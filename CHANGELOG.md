@@ -8,6 +8,8 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 First release: cull a photo library from any browser, without ever changing
 it.
 
@@ -43,3 +45,6 @@ it.
   by hand.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
+
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/philcifone/photorx/releases/tag/v0.1.0
