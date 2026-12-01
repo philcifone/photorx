@@ -53,6 +53,9 @@ pub struct AppState {
     pub folder_index: Mutex<Option<Arc<folders::Index>>>,
     /// The library's inotify watches.
     pub watch: watch::Watch,
+    /// Folders left out of the library (D-38), relative to it: the
+    /// `excluded` setting, kept here for the scanner.
+    pub excluded: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
     pub library_read_only: bool,
     /// The header pass (headers.rs) is running.
@@ -169,7 +172,16 @@ struct ScanHooks<'a>(&'a AppState);
 impl scan::Hooks for ScanHooks<'_> {
     fn skip(&self, dir: &std::path::Path) -> bool {
         // The data folder may sit inside the library; never index it.
-        dir == self.0.data
+        if dir == self.0.data {
+            return true;
+        }
+        let excluded = self.0.excluded.read().unwrap();
+        !excluded.is_empty()
+            && dir
+                .strip_prefix(&self.0.library)
+                .ok()
+                .and_then(|rel| rel.to_str())
+                .is_some_and(|rel| excluded.contains(rel))
     }
     fn entering(&mut self, dir: &std::path::Path) {
         self.0.watch.add(dir);
@@ -588,9 +600,38 @@ async fn patch_settings(
             serde_json::Value::String(dir.to_string_lossy().into_owned()),
         );
     }
-    let settings = crate::settings::update(&mut st.db.lock().unwrap(), &patch)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    if let Some(list) = patch.get("excluded") {
+        let list: Vec<String> =
+            serde_json::from_value(list.clone()).map_err(|_| bad("excluded: a list of folders"))?;
+        let clean = crate::settings::clean_excluded(&list).map_err(bad)?;
+        patch.insert("excluded".into(), serde_json::json!(clean));
+    }
+    let settings = {
+        let mut db = st.db.lock().unwrap();
+        crate::settings::update(&mut db, &patch)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?
+    };
+    if patch.contains_key("excluded") {
+        apply_exclusions(&st, &settings.excluded);
+    }
     Ok(Json(settings_view(&st, settings)))
+}
+
+/// Put a new exclusion list into effect (D-38): rescan every folder that
+/// joined or left it. A newly excluded folder is then not looked at, so its
+/// photos go missing (decisions kept); one included again is read again,
+/// and its photos come back as they were.
+fn apply_exclusions(st: &Shared, list: &[String]) {
+    let new: std::collections::HashSet<String> = list.iter().cloned().collect();
+    let changed: Vec<String> = {
+        let mut excluded = st.excluded.write().unwrap();
+        let changed = excluded.symmetric_difference(&new).cloned().collect();
+        *excluded = new;
+        changed
+    };
+    if !changed.is_empty() {
+        request_changes(st, changed);
+    }
 }
 
 /// Back up now (replacing today's backup), whatever the setting.

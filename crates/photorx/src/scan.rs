@@ -277,7 +277,8 @@ impl Scanner<'_> {
                 .prepare_cached(sql)?
                 .execute(params![stamp, rel])?;
         }
-        self.report.moved = relink_moves(self.conn, self.root, stamp)?;
+        let moved = relink_moves(self.conn, self.root, stamp, &|p| self.left_out(p))?;
+        self.report.moved = moved;
         self.report.added = self.conn.query_row(
             "SELECT count(*) FROM photos WHERE first_seen = ?1 AND missing_since IS NULL",
             [stamp],
@@ -481,7 +482,16 @@ const MISSING_FOLDER: &str = "UPDATE photos SET missing_since = ?1
 ///
 /// Candidates are looked up in hash maps, so relinking a renamed folder of 200,000
 /// photos is as quick as one.
-fn relink_moves(conn: &Connection, root: &Path, stamp: i64) -> Result<u64> {
+///
+/// Photos in folders the scan leaves out (`left_out`: an excluded folder,
+/// D-38) are missing only because they are not looked at; their files are
+/// still there, so they are never candidates.
+fn relink_moves(
+    conn: &Connection,
+    root: &Path,
+    stamp: i64,
+    left_out: &dyn Fn(&str) -> bool,
+) -> Result<u64> {
     #[allow(clippy::type_complexity)]
     let fresh: Vec<(i64, i64, String, String, String, i64, i64)> = conn
         .prepare(
@@ -517,12 +527,27 @@ fn relink_moves(conn: &Connection, root: &Path, stamp: i64) -> Result<u64> {
     let mut missing: HashMap<i64, BySize> = HashMap::new();
     {
         let mut q = conn.prepare(
-            "SELECT id, size, mtime_ns, fingerprint FROM photos
-             WHERE missing_since IS NOT NULL ORDER BY id DESC",
+            "SELECT p.id, p.size, p.mtime_ns, p.fingerprint, p.folder_id, f.path
+             FROM photos p JOIN folders f ON f.id = p.folder_id
+             WHERE p.missing_since IS NOT NULL ORDER BY p.id DESC",
         )?;
         let mut rows = q.query([])?;
+        // Whether each folder is left out, worked out once per folder.
+        let mut folder_left_out: HashMap<i64, bool> = HashMap::new();
         while let Some(r) = rows.next()? {
             let (id, size, mtime): (i64, i64, i64) = (r.get(0)?, r.get(1)?, r.get(2)?);
+            let folder: i64 = r.get(4)?;
+            let out = match folder_left_out.get(&folder) {
+                Some(&out) => out,
+                None => {
+                    let out = left_out(&r.get::<_, String>(5)?);
+                    folder_left_out.insert(folder, out);
+                    out
+                }
+            };
+            if out {
+                continue;
+            }
             let entry = missing.entry(size).or_default();
             match r.get::<_, Option<Vec<u8>>>(3)? {
                 Some(fp) => entry.by_fp.entry(fp).or_default().push(id),
@@ -877,6 +902,52 @@ mod tests {
         // Breadth first, root first; never the skipped or hidden folder.
         assert_eq!(h.entered, vec![f.root.clone(), f.root.join("sub")]);
         assert!(h.commits >= 1);
+    }
+
+    /// Hooks that leave out one folder, as an exclusion does.
+    struct Excluding(PathBuf);
+    impl Hooks for Excluding {
+        fn skip(&self, dir: &Path) -> bool {
+            dir == self.0
+        }
+    }
+
+    #[test]
+    fn an_excluded_folder_keeps_its_decisions_and_its_photos() {
+        let mut f = Fixture::new("exclude");
+        f.mkdir("sub/deep");
+        f.write("sub/deep/a.jpg", "photo a");
+        f.scan();
+        let id = f.id_of("sub/deep/a.jpg").unwrap();
+        f.pick(id);
+        // Excluded: hidden (missing), decision kept.
+        let mut out = Excluding(f.root.join("sub"));
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let r = scan(&f.conn, &f.root, &[Scope::Tree("sub".into())], &mut out).unwrap();
+        assert_eq!(r.newly_missing, 1);
+        assert_eq!(f.id_of("sub/deep/a.jpg"), None);
+        // A copy elsewhere with the same size and mtime is not a move of
+        // it: the original is still on disk, only not looked at.
+        let copy = f.root.join("b.jpg");
+        fs::copy(f.root.join("sub/deep/a.jpg"), &copy).unwrap();
+        let mtime = fs::metadata(f.root.join("sub/deep/a.jpg"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&copy)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let r = scan(&f.conn, &f.root, &[Scope::all()], &mut out).unwrap();
+        assert_eq!((r.added, r.moved), (1, 0));
+        // Included again: the same photo, decision and all.
+        let r = f.scan_part(&[Scope::Tree("sub".into())]);
+        assert_eq!(r.newly_missing, 0);
+        assert_eq!(f.id_of("sub/deep/a.jpg"), Some(id));
+        assert_eq!(f.flag(id), 1);
     }
 
     #[test]

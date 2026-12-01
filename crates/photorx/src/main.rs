@@ -158,6 +158,7 @@ fn serve(args: ServeArgs) -> Result<()> {
     let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
 
     let conn = db::open(&data.join(db::DB_FILE))?;
+    let excluded = settings::load(&conn)?.excluded.into_iter().collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
@@ -175,6 +176,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         last_full: Mutex::new(None),
         folder_index: Mutex::new(None),
         watch,
+        excluded: std::sync::RwLock::new(excluded),
         library_read_only: read_only_mount(&library).unwrap_or(false),
         reading_headers: AtomicBool::new(false),
         // Header reading is mostly waiting on the disk; half the render
