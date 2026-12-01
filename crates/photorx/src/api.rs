@@ -557,7 +557,7 @@ async fn start_export(
         std::fs::create_dir_all(&base).map_err(|e| anyhow::anyhow!("{}: {e}", base.display()))?;
     }
     // Checked before anything is made in it, in case the library moved
-    // (a different --library) since the folder was chosen.
+    // (a different --root) since the folder was chosen.
     let base = base.canonicalize().map_err(|_| {
         bad(format!(
             "the export folder {} is gone; choose another in Settings",

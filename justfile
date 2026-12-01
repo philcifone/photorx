@@ -23,7 +23,7 @@ build-all: web build
 serve library="~/Pictures": build-all
     mkdir -p data
     [ -s data/token ] || (head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > data/token && chmod 600 data/token)
-    target/release/photorx serve --library {{library}} --data ./data --host 0.0.0.0 --token-file data/token
+    target/release/photorx serve --root {{library}} --data ./data --host 0.0.0.0 --token-file data/token
 
 # Frontend hot-reload server on :5174 (0.0.0.0); needs `photorx serve` on :7979.
 web-dev:

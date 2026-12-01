@@ -73,9 +73,11 @@ struct BackupArgs {
 
 #[derive(clap::Args)]
 struct ServeArgs {
-    /// The photo library. Only ever read.
-    #[arg(long)]
-    library: PathBuf,
+    // Named as glitchRx's flag is (D-35); `--library` is the old name.
+    /// The photo library: the folder photoRx indexes and culls. Only ever
+    /// read.
+    #[arg(long, visible_alias = "library", value_name = "LIBRARY")]
+    root: PathBuf,
     /// Where photoRx keeps everything it writes: database, thumbnail
     /// cache, exports. Default: $XDG_DATA_HOME/photorx.
     #[arg(long)]
@@ -131,11 +133,11 @@ fn backup_cmd(args: BackupArgs) -> Result<()> {
 
 fn serve(args: ServeArgs) -> Result<()> {
     let library = args
-        .library
+        .root
         .canonicalize()
-        .with_context(|| format!("--library {}", args.library.display()))?;
+        .with_context(|| format!("--root {}", args.root.display()))?;
     if !library.is_dir() {
-        bail!("--library {} is not a directory", library.display());
+        bail!("--root {} is not a directory", library.display());
     }
     let data = match args.data {
         Some(d) => d,
