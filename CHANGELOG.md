@@ -8,6 +8,12 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+Big libraries: photoRx stays quick and usable on hundreds of thousands of
+photos, folders can be left out, and a folder can be viewed with
+everything below it.
+
 ### Added
 
 - **Exclude folders from the library:** the eye on a folder's row in the
@@ -16,11 +22,11 @@ version always opens in a later one.
   flags, stars and labels; Settings lists excluded folders to include them
   again. Useful for other apps' libraries and caches, or an export folder
   inside the library you would rather not see.
-- **View all photos below a folder:** the first row of a folder's
-  subfolders opens one grid of every photo in it and in all the folders below it, by
-  capture date, ready to cull and filter like any folder. The photo view
-  says which folder each one is from. A quarter of a million photos open
-  in about a second.
+- **View all pictures in a folder,** its subfolders included: the first
+  row of a folder's subfolders opens one grid of every photo in it and
+  below it, by capture date, ready to cull and filter like any folder. The
+  photo view says which folder each one is from. A quarter of a million
+  photos open in about a second.
 
 ### Changed
 
@@ -38,7 +44,6 @@ version always opens in a later one.
   all at once.
 - **No blank page between folders:** the folder you are in stays on screen
   until the next one is ready, and thumbnails fade in as they arrive.
-
 - **Exports show up in the library** when the export folder is inside it:
   each exported copy is a photo of its own, with its own flags, stars and
   label, so the same photo can be culled one way in one project and
@@ -83,5 +88,6 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/philcifone/photorx/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/philcifone/photorx/releases/tag/v0.1.0
