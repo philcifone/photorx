@@ -150,9 +150,11 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   stays out of logs.
 - **Reach it over your own network or a VPN** such as WireGuard. Do not
   forward the port to the internet.
-- **Folders:** `--root` is the library. The folder picker for the export
-  folder only reaches folders inside the home folder of the user running
-  the server.
+- **Folders:** `--root` is the library. photoRx remembers it: started
+  without `--root`, it opens the library used last, and Settings can switch
+  to another (each keeps its own decisions). With `--root`, the library is
+  fixed for that run. The folder pickers only reach folders inside the
+  home folder of the user running the server.
 - **Data:** the database, thumbnail cache and backups live in
   `~/.local/share/photorx`, or wherever `--data` says. Any filesystem works.
 - **Very large libraries:** photoRx watches every folder for changes, and

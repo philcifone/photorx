@@ -8,8 +8,22 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the library in Settings,** as in glitchRx, and switch back to
+  any library photoRx has opened before. Each library keeps its own flags,
+  stars, labels and excluded folders; the other settings, the thumbnail
+  cache and the export folder are shared. Switching restarts photoRx in a
+  moment. Started with `--root`, the library is fixed for that run, and
+  Settings says so; without it, photoRx opens the library chosen last, so
+  `--root` is needed only the first time.
+
 ### Changed
 
+- **Settings that follow you** (auto-advance, double tap, backups, the
+  export folder) are now kept in `config.toml` in the data folder, moved
+  there from the database on the first start. Data folders from 0.2 open
+  as they are.
 - **A shorter top bar,** 44 px, with its tabs reaching 4 px below it (it
   was 52 px), to match glitchRx and the family's sites.
 
