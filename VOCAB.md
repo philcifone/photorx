@@ -228,6 +228,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **User namespace.** A Linux sandbox where an ordinary user acts as root
   for things like mounts (`unshare --user --map-root-user --mount`); used to
   test bind mounts without sudo.
+- **Topic branch.** A short-lived branch for one piece of work
+  (`export-skip`), merged into `main` with a merge commit that says what it
+  did. Replaced phase branches on 2026-12-01, as glitchRx works.
+- **Release; tag.** A numbered version (`0.1.0`) marked in git by an
+  annotated tag (`v0.1.0`) on the merge commit that made it.
+- **Semantic Versioning (SemVer).** MAJOR.MINOR.PATCH. Before 1.0, a new
+  feature raises the middle number and a fix the last.
+- **Keep a Changelog.** The format of `CHANGELOG.md`: an Unreleased section
+  on top, then one section per version, written for people using the app.
+- **Deploy key.** An SSH key that can read one GitHub repository and
+  nothing else. One key per repository, so photoRx and glitchRx each need
+  their own; an `~/.ssh/config` `Host` alias picks the right one.
+- **Personal prod vs. beta server.** Your own always-on copy, which may see
+  your files, vs. a separate copy for other people, which must not.
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as
