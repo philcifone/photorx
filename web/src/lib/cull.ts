@@ -62,7 +62,8 @@ export type Stamp =
   | { kind: 'pick' }
   | { kind: 'reject' }
   | { kind: 'stars'; n: number }
-  | { kind: 'color'; color: Color };
+  | { kind: 'color'; color: Color }
+  | { kind: 'undo' };
 
 export function stampFor(patch: DecisionPatch): Stamp | null {
   if (patch.flag === 1) return { kind: 'pick' };

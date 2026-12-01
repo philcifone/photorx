@@ -5,14 +5,26 @@
 
      Soft keys on a deck (style B, Phil, 2026-12-01; D-31): a key goes down
      when pressed, by finger, mouse or keyboard (`press`), and a key that is
-     on stays half down, tinted with its own color. -->
+     on stays half down, tinted with its own color.
+
+     Undo (D-32) is the last key: it reverses the last change and goes back
+     to that photo. Dimmed when there is nothing to undo. -->
 <script lang="ts">
-  import { Flag, FlagOff, Star } from '@lucide/svelte';
+  import { Flag, FlagOff, Star, Undo2 } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import { COLORS } from '../lib/cull';
 
-  let { decision, ondecide }: { decision: Decision; ondecide: (p: DecisionPatch) => void } =
-    $props();
+  let {
+    decision,
+    ondecide,
+    canUndo,
+    onundo,
+  }: {
+    decision: Decision;
+    ondecide: (p: DecisionPatch) => void;
+    canUndo: boolean;
+    onundo: () => void;
+  } = $props();
 
   // The key that shows pressed: held by a pointer, or briefly after a key
   // on the keyboard. A tap shows pressed for at least MIN_MS, so a quick
@@ -38,15 +50,39 @@
     }, wait);
   }
 
-  /** Pointer handlers for one key. */
-  const hold = (id: string) => ({
+  // On touch, a key acts when the finger lifts on it (pointerup), like a
+  // hardware key, instead of waiting for the browser's click. The click
+  // can also be lost: Chrome swallows the first tap after a quick flick
+  // (to stop a fling), which ate an Undo right after a flick-to-reject.
+  // Mouse and keyboard still act on click; the click that follows a
+  // touch is skipped so a press never counts twice.
+  let touchedId = '';
+  let touchedAt = 0;
+
+  /** Handlers for one key: the pressed look, and `act` when pressed. */
+  const key = (id: string, act: () => void) => ({
     onpointerdown: () => {
       pressing = id;
       downAt = performance.now();
     },
-    onpointerup: () => release(id),
+    onpointerup: (e: PointerEvent) => {
+      release(id);
+      const el = e.currentTarget as HTMLButtonElement;
+      if (e.pointerType === 'mouse' || el.disabled) return;
+      // Touch is captured by the key it started on; act only if it ends
+      // on it too.
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      touchedId = id;
+      touchedAt = performance.now();
+      act();
+    },
     onpointerleave: () => release(id),
     onpointercancel: () => release(id),
+    onclick: () => {
+      if (touchedId === id && performance.now() - touchedAt < 800) return;
+      act();
+    },
   });
 </script>
 
@@ -59,8 +95,7 @@
       aria-pressed={decision.flag === 1}
       aria-label="Pick (P)"
       title="Pick (P)"
-      {...hold('pick')}
-      onclick={() => ondecide({ flag: decision.flag === 1 ? 0 : 1 })}
+      {...key('pick', () => ondecide({ flag: decision.flag === 1 ? 0 : 1 }))}
     >
       <Flag size={20} strokeWidth={1.75} fill={decision.flag === 1 ? 'currentColor' : 'none'} />
     </button>
@@ -71,8 +106,7 @@
       aria-pressed={decision.flag === -1}
       aria-label="Reject (X)"
       title="Reject (X)"
-      {...hold('reject')}
-      onclick={() => ondecide({ flag: decision.flag === -1 ? 0 : -1 })}
+      {...key('reject', () => ondecide({ flag: decision.flag === -1 ? 0 : -1 }))}
     >
       <FlagOff size={20} strokeWidth={1.75} />
     </button>
@@ -88,8 +122,7 @@
         aria-checked={decision.rating === n}
         aria-label={`${n} star${n > 1 ? 's' : ''} (${n})`}
         title={`${n} (${n})`}
-        {...hold(`star${n}`)}
-        onclick={() => ondecide({ rating: decision.rating === n ? 0 : n })}
+        {...key(`star${n}`, () => ondecide({ rating: decision.rating === n ? 0 : n }))}
       >
         <Star size={18} strokeWidth={1.75} fill={decision.rating >= n ? 'currentColor' : 'none'} />
       </button>
@@ -107,12 +140,24 @@
         aria-checked={decision.color === c}
         aria-label={`${c} label (${i < 4 ? i + 6 : 'Shift+6'})`}
         title={`${c} (${i < 4 ? i + 6 : 'Shift+6'})`}
-        {...hold(`color-${c}`)}
-        onclick={() => ondecide({ color: decision.color === c ? null : c })}
+        {...key(`color-${c}`, () => ondecide({ color: decision.color === c ? null : c }))}
       >
         <span class="dot" class:on={decision.color === c} style:--c={`var(--label-${c})`}></span>
       </button>
     {/each}
+  </div>
+
+  <div class="group">
+    <button
+      class="key undo"
+      class:pressing={pressing === 'undo'}
+      disabled={!canUndo}
+      aria-label="Undo (Ctrl+Z)"
+      title="Undo the last change (Ctrl+Z)"
+      {...key('undo', onundo)}
+    >
+      <Undo2 size={19} strokeWidth={1.75} />
+    </button>
   </div>
 </div>
 
@@ -155,6 +200,12 @@
     :global(:root:not([data-theme='light'])) .star.on {
       color: var(--label-yellow);
     }
+  }
+  /* Off looks off (design.md rule 8): nothing to undo, dimmed and flat. */
+  .undo:disabled {
+    opacity: 0.4;
+    box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-edge);
+    cursor: default;
   }
   .dot {
     width: 16px;

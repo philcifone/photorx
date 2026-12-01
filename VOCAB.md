@@ -204,6 +204,14 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Stamp, slide (drift), hold.** The loupe's feedback for a decision: the
   mark shown softly on the photo; the photo drifting out as the next
   drifts in; the short wait before moving on, so the stamp is seen.
+- **Undo stack.** The list of changes, newest last, that undo walks back
+  through. Code calls it `undoStack`, because `history` is the browser's.
+- **Tap zone, double tap, flick.** A region of the screen that does one
+  thing when tapped (the side quarters); two taps within 300 ms; a short,
+  quick drag (down 60 px within half a second).
+- **Fling.** What a browser calls a flick that should keep scrolling. Chrome
+  swallows the next tap to stop a fling, so photoRx's keys act on the
+  finger lifting (`pointerup`) rather than on `click`.
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as

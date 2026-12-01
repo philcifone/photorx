@@ -29,7 +29,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.6 | ✓ **Basic filter**: picks only, a color | D-29 |
 | 2.7 | ✓ **Export**: copy the files in view to the export folder | D-25, D-30 |
 | 2.8 | ✓ **Keys and feedback**: soft keys, a card in dark mode, a lighter gray, the stamp and slide | D-31; the picker is in `~/.claude/patterns/keys/` |
-| 2.9 | ○ **Phone gestures** in the loupe | Brought forward by Phil (2026-12-01); options round |
+| 2.9 | ✓ **Phone gestures** in the loupe: side taps, double tap to pick, flick down to reject | D-33, option A without an undo gesture |
+| 2.10 | ✓ **Undo**: a key on the cull bar and Ctrl+Z | D-32 |
 
 ## Phase 3: formats and viewing
 
@@ -37,7 +38,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 |---|---|---|
 | 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26; editing waits for phase 6 |
 | 3.2 | ○ **Stacks**: one cell per shot, a setting, expandable; the format badge in the loupe opens the stack's files side by side | D-22; brings in a first, small part of compare |
-| 3.3 | ○ **Zoom on demand**: Z, double tap, pinch | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
+| 3.3 | ○ **Zoom on demand**: Z and pinch (double tap is pick, D-33) | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
 
 ## Phase 4: organizing
 
@@ -71,6 +72,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ## Later, in no set order
 
+- ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
+- ○ **Redo**, if undo turns out to need it.
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
 - ○ A view-only mode for guests, before sharing the Cloudflare link widely
   (everyone with the token can change decisions today).

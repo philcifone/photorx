@@ -21,6 +21,7 @@
   } from './lib/api';
   import { buildTree, findNode } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
+  import { remember, type UndoStep } from './lib/undo';
   import { moveCursor } from './lib/gridnav';
   import {
     fromQuery,
@@ -54,6 +55,9 @@
   let folderId = $state<number | null>(null);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
+  // Undo (D-32): what each change replaced, newest last. Cleared when the
+  // folder changes. (Not called `history`: that is the browser's.)
+  let undoStack = $state<UndoStep[]>([]);
 
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it
   // was set, plus new arrivals that match; photos changed so they no longer
@@ -144,6 +148,7 @@
       photos = [];
       loupe = null;
       cursor = null;
+      undoStack = [];
       // A new folder starts unfiltered (Phil, 2026-12-01), unless its
       // address carries a filter (a reload or a bookmark): set below.
       filter = NO_FILTER;
@@ -224,6 +229,8 @@
     const photo = shown[i];
     const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
     Object.assign(photo, patch);
+    const step = { id: photo.id, before };
+    undoStack = remember(undoStack, step, photo);
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
     if ((advance || settings.auto_advance) && i + 1 < shown.length) {
@@ -239,10 +246,39 @@
       Object.assign(photo, await updatePhoto(photo.id, patch));
     } catch (e) {
       Object.assign(photo, before);
+      undoStack = undoStack.filter((s) => s !== step);
       error = String(e);
     } finally {
       saving--;
     }
+  }
+
+  /** Undo the last change (D-32): go back to that photo (in the loupe it
+   *  slides back; in the grid the highlight moves) and restore what it was.
+   *  Returns whether there was anything to undo. */
+  function undo(): boolean {
+    const step = undoStack.at(-1);
+    if (!step) return false;
+    undoStack = undoStack.slice(0, -1);
+    const i = shown.findIndex((p) => p.id === step.id);
+    if (i >= 0) {
+      if (loupe !== null) movePhoto(i);
+      else cursor = i;
+    }
+    const photo = shown[i] ?? photos.find((p) => p.id === step.id);
+    if (!photo) return true; // gone from the folder; nothing left to restore
+    const now = { flag: photo.flag, rating: photo.rating, color: photo.color };
+    Object.assign(photo, step.before);
+    saving++;
+    updatePhoto(photo.id, step.before)
+      .then((saved) => Object.assign(photo, saved))
+      .catch((e) => {
+        Object.assign(photo, now);
+        undoStack = [...undoStack, step];
+        error = String(e);
+      })
+      .finally(() => saving--);
+    return true;
   }
 
   function closePhoto() {
@@ -263,6 +299,14 @@
 
   function onGridKey(e: KeyboardEvent) {
     if (loupe !== null || folderId === null || !shown.length) return;
+    // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
+      const target = e.target as HTMLElement | null;
+      if (document.querySelector('dialog[open]') || target?.closest('input, textarea')) return;
+      e.preventDefault();
+      undo();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Not while a dialog is open, or while typing.
     if (document.querySelector('dialog[open]')) return;
@@ -458,6 +502,8 @@
       flushMove(); // a press during the wait belongs to the next photo
       if (loupe !== null) decide(loupe, patch, advance);
     }}
+    canUndo={undoStack.length > 0}
+    onundo={undo}
   />
 {/if}
 

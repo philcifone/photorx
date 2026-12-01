@@ -1,5 +1,10 @@
 <!-- One photo, full screen, on the neutral stage. Arrow keys or a swipe
      move through the folder; Escape, Space or Enter go back to the grid.
+
+     Phone gestures (option A, Phil, 2026-12-01; D-33): tap the left or
+     right quarter to go back or on, double tap the middle to pick, flick
+     down to reject, swipe sideways to move. Undo is a key on the cull bar
+     and Ctrl+Z (D-32), not a gesture.
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives.
 
@@ -9,7 +14,7 @@
      as a new photo. Gentle on purpose: seen a thousand times a session.
      Sizes and timings are the --st-* and --sl-* tokens in app.css. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { keyAction, keyFor, stampFor, type Stamp } from '../lib/cull';
@@ -22,6 +27,8 @@
     onmove,
     onclose,
     ondecide,
+    canUndo,
+    onundo,
   }: {
     photos: Photo[];
     index: number;
@@ -29,6 +36,9 @@
     onclose: () => void;
     /** Change the current photo's decision, then maybe move on. */
     ondecide: (patch: DecisionPatch, advance: boolean) => void;
+    canUndo: boolean;
+    /** Undo the last change; returns whether there was one. */
+    onundo: () => boolean;
   } = $props();
 
   const photo = $derived(photos[index]);
@@ -59,7 +69,16 @@
    *  move (App.svelte), so `photo` is then the photo it was applied to. */
   function decide(patch: DecisionPatch, advance: boolean) {
     ondecide(patch, advance);
-    const mark = stampFor(patch);
+    showStamp(stampFor(patch));
+  }
+
+  /** Undo, then stamp the undo mark on the photo it went back to. */
+  function undo() {
+    bar?.press('undo');
+    if (onundo()) showStamp({ kind: 'undo' });
+  }
+
+  function showStamp(mark: Stamp | null) {
     if (mark && !still) {
       const n = ++stamps;
       stamp = { id: photo.id, n, mark };
@@ -126,6 +145,11 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
+      e.preventDefault();
+      if (!e.repeat) undo();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const cull = keyAction(e.code, e.shiftKey, photo);
     if (cull) {
@@ -144,17 +168,67 @@
     e.preventDefault();
   }
 
-  // Horizontal swipe: a press that ends 50+ px to one side, mostly sideways.
-  let start: { x: number; y: number } | null = null;
+  // --- touch gestures (D-33) --------------------------------------------
+  //
+  // One finger on the photo, read when it lifts. Touches that start on a
+  // control (the bars, the info panel) are the control's own. A second
+  // finger (a pinch) cancels the gesture.
+  const SWIPE = 50; // px sideways to move
+  const FLICK = 60; // px down to reject
+  const FLICK_MS = 500; // a flick is quick; a slow drag down is not one
+  const TAP = 10; // px a tap may wander
+  const DOUBLE_MS = 300; // the second tap of a double tap, within this
+  let touch: { x: number; y: number; t: number } | null = null;
+  let fingers = 0;
+  let lastTap: { x: number; y: number; t: number } | null = null;
+
   function down(e: PointerEvent) {
-    if (e.pointerType !== 'mouse') start = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'mouse') return;
+    fingers++;
+    const onControl = (e.target as Element).closest('button, a, header, .cull, .info');
+    touch = fingers === 1 && !onControl ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
   }
+
   function up(e: PointerEvent) {
-    if (!start) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    start = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    if (e.pointerType === 'mouse') return;
+    fingers = Math.max(0, fingers - 1);
+    if (!touch) return;
+    const dx = e.clientX - touch.x;
+    const dy = e.clientY - touch.y;
+    const dt = performance.now() - touch.t;
+    touch = null;
+    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      go(dx < 0 ? 1 : -1);
+    } else if (dy > FLICK && dy > Math.abs(dx) * 1.5 && dt < FLICK_MS) {
+      decide({ flag: photo.flag === -1 ? 0 : -1 }, false);
+    } else if (Math.abs(dx) < TAP && Math.abs(dy) < TAP) {
+      tap(e.clientX, e.clientY);
+    }
+  }
+
+  function cancel() {
+    fingers = Math.max(0, fingers - 1);
+    touch = null;
+  }
+
+  /** The side quarters move at once; only the middle waits for a second
+   *  tap, so moving through photos never lags. */
+  function tap(x: number, y: number) {
+    const w = innerWidth;
+    const now = performance.now();
+    if (x < w / 4) {
+      lastTap = null;
+      go(-1);
+    } else if (x > (w * 3) / 4) {
+      lastTap = null;
+      go(1);
+    } else if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
+      lastTap = null;
+      bar?.press('pick');
+      decide({ flag: photo.flag === 1 ? 0 : 1 }, false);
+    } else {
+      lastTap = { x, y, t: now };
+    }
   }
 </script>
 
@@ -168,7 +242,7 @@
   tabindex="-1"
   onpointerdown={down}
   onpointerup={up}
-  onpointercancel={() => (start = null)}
+  onpointercancel={cancel}
 >
   {#key photo.id}
     <!-- While it drifts out, this block keeps showing its own photo (and
@@ -190,6 +264,8 @@
                 <Flag size={48} strokeWidth={1.75} fill="currentColor" />
               {:else if stamp.mark.kind === 'reject'}
                 <FlagOff size={48} strokeWidth={1.75} />
+              {:else if stamp.mark.kind === 'undo'}
+                <Undo2 size={48} strokeWidth={1.75} />
               {:else if stamp.mark.kind === 'stars'}
                 <span class="stars">{'★'.repeat(stamp.mark.n)}</span>
               {:else}
@@ -229,7 +305,7 @@
   {/if}
 
   <div class="cull">
-    <CullBar bind:this={bar} decision={photo} ondecide={(p) => decide(p, false)} />
+    <CullBar bind:this={bar} decision={photo} ondecide={(p) => decide(p, false)} {canUndo} onundo={undo} />
   </div>
 
   <button class="icon-btn glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>
