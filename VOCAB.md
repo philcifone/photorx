@@ -62,6 +62,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   exposure, **orientation** (which way up the photo is).
 - **ICC profile.** A description of a photo's color space (sRGB, Display P3,
   Adobe RGB). Browsers use it to show colors correctly: **color management**.
+- **APP2 segment.** A block in a JPEG's header; ICC profiles live in one or
+  more of them, since a JPEG block holds at most 64 KB. Untagged images are
+  read as sRGB.
+- **Wide gamut.** Color spaces with more saturated colors than sRGB, such as
+  Display P3 (iPhones) and Adobe RGB (some cameras and scanners).
 - **XMP.** Adobe's open metadata format, XML. Stored either inside the file
   (JPEG, TIFF, DNG) or next to it in a **sidecar** file.
 - **Sidecar.** A small `.xmp` file next to a photo carrying its metadata.

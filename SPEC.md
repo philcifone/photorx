@@ -347,8 +347,8 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 - One crate, not three (allowed by 3.2).
 - Fingerprints are made when a thumbnail is first shown, not by a header pass,
   so move detection mostly relies on the mtime match (section 3.4).
-- Thumbnails do not carry the source's ICC profile yet; wide-gamut photos look
-  slightly dull in the grid.
+- Thumbnails did not carry the source's ICC profile (fixed in phase 1:
+  thumbnails v2 embed it; Adobe RGB and Display P3 checked on real files).
 - A folder's photos come in one response, without paging, and the grid is not
   virtualized; fine at 1,000-photo folders, revisited in phase 1.
 - Thumbnails are cached by the browser for an hour, not forever under

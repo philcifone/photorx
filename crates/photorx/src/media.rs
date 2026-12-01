@@ -87,19 +87,87 @@ pub fn fingerprint(path: &Path) -> Result<[u8; 32]> {
 /// Make a JPEG thumbnail of the photo at `path` for the given tier.
 pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
     let target = tier.long_edge();
-    let img = match kind {
-        "jpeg" => decode_jpeg(&std::fs::read(path)?, target, None)?,
-        "raf" => decode_jpeg(&raf_preview(path)?, target, None)?,
-        "cr2" => {
-            // The rotation lives in the CR2's own tags, not in its preview.
-            let (jpeg, orientation) = cr2_preview(path)?;
-            decode_jpeg(&jpeg, target, Some(orientation))?
+    // Each source also yields its ICC profile, if it has one.
+    let (img, icc) = match kind {
+        "jpeg" | "raf" | "cr2" => {
+            let (data, orientation) = match kind {
+                "jpeg" => (std::fs::read(path)?, None),
+                "raf" => (raf_preview(path)?, None),
+                // The rotation lives in the CR2's own tags, not in its preview.
+                _ => cr2_preview(path).map(|(j, o)| (j, Some(o)))?,
+            };
+            (decode_jpeg(&data, target, orientation)?, jpeg_icc(&data))
         }
         _ => decode_other(path, target)?,
     };
     // 4:2:0 at quality 82: small files, no visible loss at screen size.
-    let jpeg = turbojpeg::compress_image(&img, 82, Subsamp::Sub2x2)?;
-    Ok(jpeg.to_vec())
+    let jpeg = turbojpeg::compress_image(&img, 82, Subsamp::Sub2x2)?.to_vec();
+    Ok(match icc {
+        Some(profile) => with_icc(&jpeg, &profile),
+        None => jpeg,
+    })
+}
+
+/// The signature that opens every ICC chunk in a JPEG's APP2 segments.
+const ICC_SIG: &[u8; 12] = b"ICC_PROFILE\0";
+
+/// A JPEG's ICC profile, if it carries one. JPEG segments hold at most
+/// 64 KB, so a profile is split over several APP2 segments, each opening
+/// with ICC_SIG, its sequence number and the total count; this puts the
+/// pieces back in order.
+pub fn jpeg_icc(data: &[u8]) -> Option<Vec<u8>> {
+    let mut chunks: Vec<(u8, &[u8])> = Vec::new();
+    let mut i = 2; // past SOI
+    while i + 4 <= data.len() && data[i] == 0xFF {
+        let marker = data[i + 1];
+        if marker == 0xDA || marker == 0xD9 {
+            break; // start of scan / end of image: no more headers
+        }
+        let len = u16::from_be_bytes([data[i + 2], data[i + 3]]) as usize;
+        let body = data.get(i + 4..i + 2 + len)?;
+        if marker == 0xE2 && body.len() > 14 && body.starts_with(ICC_SIG) {
+            chunks.push((body[12], &body[14..]));
+        }
+        i += 2 + len;
+    }
+    if chunks.is_empty() {
+        return None;
+    }
+    chunks.sort_by_key(|(seq, _)| *seq);
+    Some(
+        chunks
+            .into_iter()
+            .flat_map(|(_, c)| c.iter().copied())
+            .collect(),
+    )
+}
+
+/// `jpeg` with `profile` embedded, so browsers color-manage it: the photo
+/// keeps its color space (Display P3, Adobe RGB) instead of being read as
+/// sRGB and looking dull. The APP2 segments go after the JFIF header.
+pub fn with_icc(jpeg: &[u8], profile: &[u8]) -> Vec<u8> {
+    const MAX: usize = 65535 - 2 - 14; // segment length minus its own header
+    let pieces: Vec<&[u8]> = profile.chunks(MAX).collect();
+    if pieces.is_empty() || pieces.len() > 255 || jpeg.len() < 4 {
+        return jpeg.to_vec();
+    }
+    // After SOI, and after APP0 (JFIF) when it is there, which must come first.
+    let mut at = 2;
+    if jpeg[2] == 0xFF && jpeg[3] == 0xE0 && jpeg.len() > 6 {
+        at = 4 + u16::from_be_bytes([jpeg[4], jpeg[5]]) as usize;
+    }
+    let mut out = Vec::with_capacity(jpeg.len() + profile.len() + 18 * pieces.len());
+    out.extend_from_slice(&jpeg[..at]);
+    for (n, piece) in pieces.iter().enumerate() {
+        out.extend_from_slice(&[0xFF, 0xE2]);
+        out.extend_from_slice(&((piece.len() + 2 + 14) as u16).to_be_bytes());
+        out.extend_from_slice(ICC_SIG);
+        out.push(n as u8 + 1);
+        out.push(pieces.len() as u8);
+        out.extend_from_slice(piece);
+    }
+    out.extend_from_slice(&jpeg[at..]);
+    out
 }
 
 /// The JPEG preview Fujifilm embeds in every RAF. The header is fixed:
@@ -268,7 +336,7 @@ fn jpeg_orientation(data: &[u8]) -> Orientation {
 
 /// PNG, WebP, TIFF, BMP through the `image` crate, which also reads their
 /// orientation tags.
-fn decode_other(path: &Path, target: u32) -> Result<RgbImage> {
+fn decode_other(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
     let _one_at_a_time = if std::fs::metadata(path)?.len() > BIG_FILE {
         Some(BIG_DECODE.lock().unwrap_or_else(|e| e.into_inner()))
     } else {
@@ -284,9 +352,10 @@ fn decode_other(path: &Path, target: u32) -> Result<RgbImage> {
         bail!("{w}x{h} is too large");
     }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let icc = decoder.icc_profile().ok().flatten();
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
-    Ok(shrink(img, target).into_rgb8())
+    Ok((shrink(img, target).into_rgb8(), icc))
 }
 
 /// Fit within `target` x `target`, keeping the aspect ratio; never enlarge.
@@ -356,6 +425,20 @@ mod tests {
         let img = decode_jpeg(&out, 512, Some(o)).unwrap();
         assert_eq!((img.width(), img.height()), (32, 64));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn icc_round_trips_through_a_thumbnail() {
+        // A profile big enough to need three APP2 segments.
+        let profile: Vec<u8> = (0..150_000u32).map(|i| (i % 251) as u8).collect();
+        let src = RgbImage::from_fn(64, 48, |_, _| image::Rgb([10, 20, 30]));
+        let plain = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
+        assert_eq!(jpeg_icc(&plain), None);
+        let tagged = with_icc(&plain, &profile);
+        assert_eq!(jpeg_icc(&tagged), Some(profile));
+        // Still a JPEG that decodes to the same size.
+        let back = decode_jpeg(&tagged, 512, None).unwrap();
+        assert_eq!((back.width(), back.height()), (64, 48));
     }
 
     #[test]

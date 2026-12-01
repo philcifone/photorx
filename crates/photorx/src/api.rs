@@ -23,6 +23,9 @@ use crate::db::{self, DecisionPatch};
 use crate::media::{self, Tier};
 use crate::{assets, scan};
 
+/// Bumped when thumbnails change; part of each cached file's name.
+const THUMB_VERSION: u32 = 2;
+
 /// Name of the cookie that carries the access token.
 const TOKEN_COOKIE: &str = "photorx_token";
 
@@ -390,7 +393,10 @@ fn cached_thumb(
     };
     let hex: String = fp.iter().map(|b| format!("{b:02x}")).collect();
     let dir = st.data.join("cache/thumbs").join(&hex[..2]);
-    let file = dir.join(format!("{hex}-{}.jpg", tier.suffix()));
+    // The version goes up whenever thumbnails are made differently, so old
+    // cached ones are not served (v2: with the source's ICC profile). Old
+    // files just sit unused; the cache can be deleted at any time.
+    let file = dir.join(format!("{hex}-{}{THUMB_VERSION}.jpg", tier.suffix()));
     if let Ok(bytes) = std::fs::read(&file) {
         return Ok(bytes);
     }
