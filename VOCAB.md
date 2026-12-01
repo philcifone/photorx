@@ -77,6 +77,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   brightness (simultaneous contrast).
 - **Stage** (`--stage` in `web/src/app.css`). The code's name for the photo
   surround: the area behind the grid and the loupe.
+- **Stage line** (`--stage-line`). The neutral hairline dividing grid cells.
 - **Chrome.** Everything on screen that is not the content: bars, buttons, panels.
 
 ## Architecture

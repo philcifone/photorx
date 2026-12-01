@@ -22,6 +22,7 @@
   --danger: #9d0006;
   --stage: #a6a6a6; /* neutral gray behind photos (light theme) */
   --stage-fg: #1a1a1a; /* text on the stage */
+  --stage-line: #8c8c8c; /* dividers on the stage: neutral, like it */
   --bar: rgb(251 247 236 / 0.82);
   --glass: rgb(40 40 40 / 0.55); /* controls floating on a photo */
   color-scheme: light;
@@ -42,6 +43,7 @@
     --danger: #fb4934;
     --stage: #262626; /* neutral gray behind photos (dark theme) */
     --stage-fg: #d4d4d4;
+    --stage-line: #3d3d3d;
     --bar: rgb(40 40 40 / 0.82);
     color-scheme: dark;
   }
@@ -61,6 +63,7 @@
   --danger: #fb4934;
   --stage: #262626;
   --stage-fg: #d4d4d4;
+  --stage-line: #3d3d3d;
   --bar: rgb(40 40 40 / 0.82);
   color-scheme: dark;
 }

@@ -52,25 +52,26 @@
 </div>
 
 <style>
+  /* Cells touch, and each draws a hairline on its right and bottom edge,
+     so the grid reads as a table of cells and every row of marks clearly
+     belongs to the photo above it (Phil, 2026-11-30). Borders on the cells,
+     not a colored gap, so a short last row leaves no colored holes. */
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 4px;
-    padding: 4px;
   }
   @media (max-width: 480px) {
     .grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 2px;
-      padding: 2px;
     }
   }
   .cell {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    padding: 6px 6px 4px;
-    border-radius: 4px;
+    padding: 8px 8px 4px;
+    border-right: 1px solid var(--stage-line);
+    border-bottom: 1px solid var(--stage-line);
   }
   /* A square for the photo; the marks row follows it. */
   .frame {
