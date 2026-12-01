@@ -8,7 +8,14 @@
      follow you between devices. -->
 <script lang="ts">
   import { Check } from '@lucide/svelte';
-  import { backupNow, getSettings, updateSettings, type Settings, type SettingsView } from '../lib/api';
+  import {
+    backupNow,
+    getSettings,
+    switchLibrary,
+    updateSettings,
+    type Settings,
+    type SettingsView,
+  } from '../lib/api';
   import { formatSize } from '../lib/exif';
   import { COLORS, type DoubleTap } from '../lib/cull';
   import FolderPicker from './FolderPicker.svelte';
@@ -27,6 +34,45 @@
     if (!view || !picker) return;
     const rel = await picker.pick('Export folder', view.export.rel);
     if (rel !== null) await change('export_dir', rel);
+  }
+
+  // Switching the library (D-41): photoRx starts again with it, so the
+  // page waits until the server answers with the new library, then loads
+  // afresh at the top (folder ids belong to one library).
+  let switching = $state<string | null>(null);
+  const SWITCH_GIVE_UP_MS = 30_000;
+
+  async function chooseLibrary() {
+    if (!view || !picker) return;
+    const rel = await picker.pick('Library', view.library.rel);
+    if (rel !== null) await switchTo({ path: rel });
+  }
+
+  async function switchTo(to: { path: string } | { known: string }) {
+    error = '';
+    try {
+      const r = await switchLibrary(to);
+      if (!r.restarting) return; // already the library in use
+      switching = r.name;
+      const until = Date.now() + SWITCH_GIVE_UP_MS;
+      await new Promise((ok) => setTimeout(ok, 600)); // let it stop first
+      while (Date.now() < until) {
+        try {
+          if ((await getSettings()).library.path === r.path) {
+            location.replace(location.pathname); // fresh, at the top
+            return;
+          }
+        } catch {
+          // Not answering yet: it is starting.
+        }
+        await new Promise((ok) => setTimeout(ok, 400));
+      }
+      switching = null;
+      error = 'photoRx did not come back with the new library. Check its log; it opens at the next start.';
+    } catch (e) {
+      switching = null;
+      error = String(e);
+    }
   }
 
   /** Open the dialog, with fresh settings and the current backup list. */
@@ -110,6 +156,48 @@
     <p class="dim small note">This device only.</p>
 
     {#if view}
+      <h3 class="section-label">Library</h3>
+      <section class="group">
+        <div class="row">
+          <span class="text">
+            <span>{view.library.name}</span>
+            <span class="dim small mono">{view.library.path}</span>
+          </span>
+          {#if !view.library.pinned && view.export.can_browse}
+            <button class="action" onclick={chooseLibrary} disabled={switching !== null}
+              >Change</button
+            >
+          {/if}
+        </div>
+        {#if !view.library.pinned}
+          {#each view.library.others as other (other.path)}
+            <div class="row">
+              <span class="text">
+                <span>{other.name}</span>
+                <span class="dim small mono">{other.path}</span>
+              </span>
+              <button
+                class="action"
+                onclick={() => switchTo({ known: other.path })}
+                disabled={switching !== null}>Switch</button
+              >
+            </div>
+          {/each}
+        {/if}
+      </section>
+      {#if switching}
+        <p class="small note" role="status">Opening {switching}...</p>
+      {:else if view.library.pinned}
+        <p class="dim small note">
+          Set with --root for this run. Start photoRx without it to switch libraries here.
+        </p>
+      {:else}
+        <p class="dim small note">
+          Each library keeps its own flags, stars, labels and excluded folders. Switching restarts
+          photoRx, which takes a moment.
+        </p>
+      {/if}
+
       <h3 class="section-label">Culling</h3>
       <section class="group">
         <label class="row">

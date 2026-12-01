@@ -168,6 +168,18 @@ export interface BackupFile {
 /** GET /api/settings: the settings, and what the backups card shows. */
 export interface SettingsView {
   settings: Settings;
+  /** The library card (D-41). */
+  library: {
+    /** The library in use, as a full path. */
+    path: string;
+    name: string;
+    /** Given with --root: it cannot be switched here. */
+    pinned: boolean;
+    /** The same folder relative to home, for the folder browser. */
+    rel: string | null;
+    /** Other libraries photoRx knows, to switch back to. */
+    others: { path: string; name: string }[];
+  };
   backups: { dir: string; keep: number; files: BackupFile[] };
   export: {
     /** The export folder in effect, as a full path. */
@@ -189,6 +201,21 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+/** Switch to another library (D-41): a folder from the folder browser
+ *  (relative to home), or a known library by its full path. photoRx then
+ *  starts again with it (`restarting`), at `path`. */
+export async function switchLibrary(
+  to: { path: string } | { known: string },
+): Promise<{ restarting: boolean; name: string; path: string }> {
+  const res = await fetch('/api/library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(to),
   });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
