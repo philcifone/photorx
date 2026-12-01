@@ -36,11 +36,14 @@ Same practice as glitchRx (Phil, 2026-12-01: the two apps are a family and
 develop in parallel).
 
 - Repository since 2026-11-30, license GPL-3.0-or-later (`LICENSE`). Remote:
-  `git@github.com:philcifone/photorx.git` (private for now). **Never push**
-  or deploy unless Phil says so.
+  `git@github.com:philcifone/photorx.git` (private for now). **Never push,
+  tag or deploy** unless Phil asks; he usually does all three himself.
 - Work on short topic branches cut from `main`, named for what they do
-  (`root-flag`, `export-skip`, `hosting-docs`). Once the gate is green,
-  merge into `main` with a merge commit that says what the branch did:
+  (`root-flag`, `export-skip`, `hosting-docs`).
+- **Merge into `main` only when Phil asks** (Phil, 2026-12-01: as in
+  glitchRx); he reviews first, so `main` holds only what he has seen. Until
+  then a finished branch waits, gate green, with a short summary of what is
+  on it. Merge with a commit that says what the branch did:
   `git merge --no-ff BRANCH -m "Merge branch 'BRANCH': what it did"`.
 - Commit as needed without asking (Phil, 2026-11-30): small, working
   commits. Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`,
@@ -50,9 +53,10 @@ develop in parallel).
   version for the workspace (`Cargo.toml`) and `web/package.json`. On a
   `release-X.Y.Z` branch: move `CHANGELOG.md`'s Unreleased section under
   the new version and date, bump both versions, commit
-  `chore(release): X.Y.Z`, merge into `main` as
-  `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`, and tag that merge commit
-  `git tag -a vX.Y.Z -m "photoRx X.Y.Z"`.
+  `chore(release): X.Y.Z`, and when Phil asks, merge into `main` as
+  `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`. The tag goes on that
+  merge commit, `git tag -a vX.Y.Z -m "photoRx X.Y.Z"`, made by Phil unless
+  he asks.
 - Keep `CHANGELOG.md`'s Unreleased section current as work merges: written
   for people using photoRx, not as a commit log.
 - At a release, or when a planned block of work ends, stop and summarize:
