@@ -56,9 +56,6 @@ pub struct AppState {
     pub rescan_pending: AtomicBool,
     /// The server user's home folder: where the folder browser may go.
     pub home: Option<PathBuf>,
-    /// Folders inside the library the last scan left out (the export
-    /// folder, D-36), by their library path. The watcher ignores them.
-    pub excluded_at: Mutex<Vec<PathBuf>>,
     /// The running or last export (one at a time).
     pub export: Mutex<Option<Arc<export::Job>>>,
 }
@@ -102,25 +99,6 @@ pub async fn daily_backup(st: Shared) {
     }
 }
 
-/// What the scan leaves out: the data folder, and the export folder, which
-/// may sit inside the library (D-36), perhaps reached through another
-/// mount, so it is matched by identity on disk rather than by path.
-fn scan_exclusions(st: &AppState, db: &rusqlite::Connection) -> scan::Exclude {
-    let mut ex = scan::Exclude::default();
-    if let Ok(data) = st.data.canonicalize() {
-        ex.paths.push(data);
-    }
-    if let Some(id) = crate::dirid::of(&st.data) {
-        ex.ids.push(id);
-    }
-    if let Ok(settings) = crate::settings::load(db)
-        && let Some(id) = crate::dirid::of(&export_dir(st, &settings))
-    {
-        ex.ids.push(id);
-    }
-    ex
-}
-
 /// Run a scan on a blocking thread, unless one is already running.
 pub fn start_scan(st: Shared) {
     if st.scanning.swap(true, Ordering::SeqCst) {
@@ -128,10 +106,11 @@ pub fn start_scan(st: Shared) {
         return;
     }
     tokio::task::spawn_blocking(move || {
+        // The data folder may sit inside the library; never index it.
+        let exclude = st.data.canonicalize().ok();
         let result = {
             let mut db = st.db.lock().unwrap();
-            let exclude = scan_exclusions(&st, &db);
-            scan::scan(&mut db, &st.library, &exclude)
+            scan::scan(&mut db, &st.library, exclude.as_deref())
         };
         match result {
             Ok(r) => {
@@ -156,7 +135,6 @@ pub fn start_scan(st: Shared) {
                 if changed {
                     st.generation.fetch_add(1, Ordering::SeqCst);
                 }
-                *st.excluded_at.lock().unwrap() = r.excluded_at.clone();
                 *last = Some(r);
             }
             Err(e) => eprintln!("photorx: scan failed: {e:#}"),
@@ -410,64 +388,17 @@ fn export_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
         .unwrap_or_else(|| st.data.join("exports"))
 }
 
-/// May photoRx export here? (SPEC 2.1, D-36.) Not into the data folder's
-/// top level, and not into a folder that holds library photos: the scan
-/// leaves the export folder out, which would hide them, and the library's
-/// own files are never written. A new or photo-free folder inside the
-/// library is fine; photoRx only ever adds new files there. `path` must
-/// be canonical; it need not exist yet (a folder about to be made).
+/// May photoRx export here? Anywhere but its own data folder's top level
+/// (SPEC 2.1, D-36). A folder inside the library is fine: exports only ever
+/// add new files, never overwriting, and show up as photos of their own,
+/// with decisions of their own. `path` must be canonical.
 fn writable_target(st: &AppState, path: &std::path::Path) -> Result<(), ApiError> {
     if path == st.data {
         return Err(bad(
             "choose a folder other than photoRx's data folder itself",
         ));
     }
-    if let Some(rel) = library_folder(st, path)?
-        && holds_photos(st, &rel)?
-    {
-        return Err(bad(
-            "that folder holds photos from the library; choose an empty folder or make a new one",
-        ));
-    }
     Ok(())
-}
-
-/// The library folder `path` is, as a path relative to the library, if it
-/// is one: by path, or else by identity on disk, which also finds it
-/// through another mount (the glitch and export folders in Phil's
-/// container). None for a folder outside the library or not there yet.
-fn library_folder(st: &AppState, path: &std::path::Path) -> Result<Option<String>, ApiError> {
-    if let Ok(rel) = path.strip_prefix(&st.library) {
-        return Ok(Some(rel.to_string_lossy().into_owned()));
-    }
-    let Some(id) = crate::dirid::of(path) else {
-        return Ok(None);
-    };
-    // The folder list, then the stats with the database free for culling.
-    let folders: Vec<String> = {
-        let db = st.db.lock().unwrap();
-        let mut q = db.prepare_cached("SELECT path FROM folders")?;
-        q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?
-    };
-    Ok(folders
-        .into_iter()
-        .find(|rel| crate::dirid::of(&st.library.join(rel)) == Some(id)))
-}
-
-/// Whether the library folder `rel` ('' for the root) holds any photo that
-/// is on disk, at any depth.
-fn holds_photos(st: &AppState, rel: &str) -> Result<bool, ApiError> {
-    let db = st.db.lock().unwrap();
-    let prefix = format!("{rel}/");
-    // substr rather than LIKE, so a folder name with % or _ in it matches
-    // only itself.
-    let any: bool = db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM photos WHERE missing_since IS NULL
-             AND (?1 = '' OR substr(path, 1, length(?2)) = ?2))",
-        rusqlite::params![rel, prefix],
-        |r| r.get(0),
-    )?;
-    Ok(any)
 }
 
 /// Change some settings: `{"auto_advance": true}`. `export_dir` arrives
@@ -546,8 +477,7 @@ struct NewDir {
 }
 
 /// Make one new, empty folder (only when asked), and list it. A taken name
-/// is refused rather than reused, as is one inside a folder of library
-/// photos (D-36).
+/// is refused rather than reused.
 async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
@@ -641,7 +571,7 @@ async fn start_export(
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(bad(format!("cannot make {}: {e}", d.display()))),
         }
-        // A link that leads into the library is caught here.
+        // Resolved, so a link is checked where it really leads.
         let d = d
             .canonicalize()
             .map_err(|e| bad(format!("{}: {e}", d.display())))?;

@@ -16,7 +16,6 @@ mod assets;
 mod backup;
 mod browse;
 mod db;
-mod dirid;
 mod export;
 mod headers;
 mod media;
@@ -179,7 +178,6 @@ fn serve(args: ServeArgs) -> Result<()> {
         rescan_pending: AtomicBool::new(false),
         home: browse::home_dir(),
         export: Mutex::new(None),
-        excluded_at: Mutex::new(Vec::new()),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()

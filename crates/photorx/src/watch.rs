@@ -11,7 +11,7 @@
 //! scan trigger another, forever. Only creates, writes, renames, removals
 //! and attribute changes count.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -29,15 +29,13 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 pub const PERIODIC: Duration = Duration::from_secs(15 * 60);
 
 /// Whether an event means the library changed (not just that it was read).
-/// `ours` are folders photoRx writes to that may sit inside the library
-/// (the data folder, the export folder): changes there are not the
-/// library's.
-fn is_change(kind: &EventKind, paths: &[PathBuf], ours: &[PathBuf]) -> bool {
+fn is_change(kind: &EventKind, paths: &[PathBuf], data: &Path) -> bool {
     let relevant = !matches!(
         kind,
         EventKind::Access(_) | EventKind::Modify(ModifyKind::Metadata(MetadataKind::AccessTime))
     );
-    relevant && !paths.iter().all(|p| ours.iter().any(|o| p.starts_with(o)))
+    // Changes inside the data folder (if it sits in the library) are ours.
+    relevant && !paths.iter().all(|p| p.starts_with(data))
 }
 
 /// Start watching the library. Returns the watcher, which must be kept
@@ -61,16 +59,14 @@ pub fn start(st: Shared, rt: tokio::runtime::Handle) -> Option<notify::Recommend
         );
         return None;
     }
+    let data = st.data.clone();
     std::thread::Builder::new()
         .name("photorx-watch".into())
         .spawn(move || {
             // Waiting for the first event of a burst.
             while let Ok(first) = rx.recv() {
                 let Ok(ev) = first else { continue };
-                // Read each time: the export folder is found by the scan.
-                let mut ours = st.excluded_at.lock().unwrap().clone();
-                ours.push(st.data.clone());
-                if !is_change(&ev.kind, &ev.paths, &ours) {
+                if !is_change(&ev.kind, &ev.paths, &data) {
                     continue;
                 }
                 // Then until it settles, or MAX_WAIT.
@@ -101,10 +97,7 @@ mod tests {
 
     #[test]
     fn reads_are_not_changes() {
-        let data = &[
-            PathBuf::from("/lib/.photorx"),
-            PathBuf::from("/lib/exports"),
-        ][..];
+        let data = Path::new("/lib/.photorx");
         let file = vec![PathBuf::from("/lib/a.jpg")];
         assert!(!is_change(&EventKind::Access(AccessKind::Any), &file, data));
         assert!(!is_change(
@@ -118,13 +111,6 @@ mod tests {
         assert!(!is_change(
             &EventKind::Create(CreateKind::File),
             &ours,
-            data
-        ));
-        // Nor are exports landing in the export folder inside it (D-36).
-        let export = vec![PathBuf::from("/lib/exports/2026/a.jpg")];
-        assert!(!is_change(
-            &EventKind::Create(CreateKind::File),
-            &export,
             data
         ));
     }

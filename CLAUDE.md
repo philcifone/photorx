@@ -69,8 +69,8 @@ develop in parallel).
   code path renames, deletes or modifies anything under the library root,
   sidecars included. The only thing photoRx adds is new files in the export
   folder the user chose, which may be inside the library (SPEC D-36), never
-  overwriting; the scan leaves that folder out. Everything else goes to the
-  data folder. Tests run against a read-only fixture library.
+  overwriting; exports there are indexed as photos of their own. Everything
+  else goes to the data folder. Tests run against a read-only fixture library.
 - **No import step.** The index follows the disk; missing files are marked, not
   deleted from the index.
 - **Decisions outlive paths** (fingerprint relinking, D-11).

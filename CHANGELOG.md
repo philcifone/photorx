@@ -8,6 +8,14 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- **Exports show up in the library** when the export folder is inside it:
+  each exported copy is a photo of its own, with its own flags, stars and
+  label, so the same photo can be culled one way in one project and
+  another way in another. 0.1.0 left the export folder out of the grid.
+  Any folder can be the export folder now, except photoRx's data folder.
+
 ## [0.1.0] - 2026-12-01
 
 First release: cull a photo library from any browser, without ever changing
