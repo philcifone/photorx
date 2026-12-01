@@ -54,12 +54,14 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-37 | Big libraries | A library of any size must stay usable while it is scanned (Phil, 2026-12-01, after the first prod scan: 568,639 photos in 167,887 folders, 33 minutes, during which photoRx answered nothing, and again at every 15-minute rescan; he means to cull the 250,000-photo `iphone` folder some day, so excluding big folders is a convenience, not the fix). photoRx answers from its first second: the scan runs on its own thread and database connection, reads a batch of folders before writing them in one short transaction (milliseconds of write lock), and walks breadth first so the tree fills in from the top. Each folder is watched as the scan reads it. Changes rescan only the folders they touched. The safety-net full scan runs at 20 times the last full scan's length, from 15 minutes to a day. The folder tree is served a level at a time from an index in memory. Measured with `just bench` on a library shaped like Phil's (168k folders, 588k photos). An exclusion list (folders never scanned) follows as its own step. | Phil, 2026-12-01 |
 | D-38 | Excluded folders | A list of folders left out of the library (the `excluded` setting, paths relative to it), for other apps' libraries and caches, or exports one does not want to see (Phil, 2026-12-01). Option B of the options round: a folder is excluded from its row in the folder tree (an eye-off key on hover, right click, or press and hold on a phone), after a confirmation that names its photo count; Settings lists the excluded folders, each with Include. An excluded folder is never read; its photos are marked missing, so they vanish from the tree and grid with their decisions kept, and come back as they were when it is included again. Photos in an excluded folder are never taken for the old copy of a moved photo. Excluding a folder covers its subfolders; the library itself cannot be excluded. No folders are excluded by default, and no app caches are guessed at. | Phil, 2026-12-01 |
 | D-39 | All photos below | A folder's subfolder list starts with a "View all pictures in this folder" row, with the total; the top bar then reads "FOLDER · All photos" (wording Phil, 2026-12-01). It opens one grid of every photo in the folder and all folders below it, by capture date, with the usual filters, culling, loupe and export (Phil, 2026-12-01: option A of the options round, in 0.2.0). Address `#/f/ID/all`; Back returns to the folder. The loupe shows each photo's folder under its name. Built for 250,000 photos: `GET /api/folders/{id}/below` answers from a read-only connection of its own, one indexed path-range query, as newline-delimited JSON in chunks of 2,000 compact rows, gzipped; the grid shows the first chunk at once and the rest join it as they arrive (iphone in the test library: 2.4 MB, all of it in about 1 s). No schema change: sorting by capture date without an index costs about 0.1 s at that size. On the library's root it is the phase 4 "All photos". | Phil, 2026-12-01 |
+| D-40 | Cull, then edit | Direction (Phil, 2026-12-01): photoRx becomes a culling app followed by a photo editor; culling is the first mode, an **edit mode** the second, inside photoRx. Edit mode starts with glitchRx's basic adjustments (its Adjust group: levels, curves, HSL, color balance, invert), copied or shared (D-9), non-destructive as recipes (D-2, D-27). Its saved form is a **`.phrx`** file, as glitchRx has `.glrx`: the recipe in glitchRx's format (D-27, so not a second recipe format) with what photoRx needs around it; its contents need a brief. glitchRx stays a separate app: photoRx reads `.glrx` (D-26) and opens a `.glrx`, or any photo, in glitchRx in one step (section 10). Culling and editing are developed separately: edit mode lives in its own modules, merges into `main` in slices, and stays hidden behind a setting until it is ready. Open for the edit-mode brief: where edits live (the data folder, since the library is never written, section 2) and where `.phrx` files are saved (the export folder, a download, or both); whether glitchRx opens `.phrx`. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
 Goals:
 
 - Cull a large library fast, from a phone or a desktop, without importing it.
+- Then edit: a light, non-destructive edit mode after culling (D-40).
 - Keep every decision portable: a standard export (XMP, CSV, JSON) at any time.
 - Be one binary and one data folder; trivially backed up and moved.
 
@@ -67,7 +69,7 @@ Non-goals (v1):
 
 - Viewing and sharing galleries with others (Immich and PhotoPrism do that).
 - Writing to the library, ever. That includes sidecars, renames, deletes and moves.
-- Pixel editing. Light edits come later, as recipes, never as new pixels (D-2).
+- Destructive editing. Edits come later, in edit mode, as recipes, never as new pixels in the library (D-2, D-40).
 - Accounts and per-user permissions (D-3).
 
 ## 2. Invariants
@@ -382,7 +384,7 @@ breaking old exports.
 
 ## 10. glitchRx handoff (MVP step 6)
 
-"Send to glitchRx" on a photo. Either opens glitchRx with the photo's path (when
+"Open in glitchRx" on a photo or a `.glrx`, in one step (D-40). Either opens glitchRx with the photo's path (when
 both see the same library) or posts the file to glitchRx's upload. Chosen when
 step 6 is planned; it needs a small glitchRx change either way.
 

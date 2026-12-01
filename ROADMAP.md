@@ -65,16 +65,23 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
 
-## Phase 6: glitchRx and editing
+## Phase 6: edit mode, and glitchRx
 
-- ○ **Open in glitchRx**: a photo or a `.glrx`.
-- ○ **Adjust**: glitchRx's classic adjustments (curves, levels, ...), copied.
-- ○ **Recipes**: glitchRx's layered recipe format for photoRx's own edits
-  (D-27), non-destructive.
-- ○ **Open and export `.glrx`** in photoRx. Later, a photoRx project file
-  (working name `.phrx`) that glitchRx can also open (Phil, 2026-12-01: a
-  note, not a decision).
-- ○ **Shared crates and UI package** with glitchRx (D-9).
+photoRx is cull, then edit (D-40): edit mode is the second mode, inside
+photoRx; glitchRx stays its own app, one step away. Edit mode is built
+in its own modules and slices, hidden behind a setting until it is ready,
+so culling work goes on beside it.
+
+- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs a
+  small glitchRx change).
+- ○ **Edit mode**: glitchRx's Adjust group (levels, curves, HSL, color
+  balance, invert), non-destructive (D-2, D-27). Brief first: where edits
+  live, the mode switch, the phone layout.
+- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
+  inside (D-27, D-40). Brief first: contents, where it is saved, whether
+  glitchRx opens it.
+- ○ **Shared crates and UI package** with glitchRx (D-9): the adjustments
+  are the likely first, since a recipe must render the same in both apps.
 
 ## Postponed
 
