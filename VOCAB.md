@@ -166,6 +166,53 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   read-only check against a real read-only mount.
 - **inotify.** The Linux kernel's file-change notification. One **watch** per
   folder; the system limit is `fs.inotify.max_user_watches`.
+- **Breadth first.** Walking a tree a level at a time: every top-level
+  folder, then every folder one level down, and so on. The opposite,
+  **depth first**, finishes one branch before starting the next. photoRx's
+  scan is breadth first so the top of the tree appears first.
+- **Scope** (scan). The part of the library a scan covers: the whole
+  library, a folder and everything below it, or one folder's own files.
+  The watcher's changes become scopes, so a change rescans only its folder.
+- **Write lock.** SQLite lets many connections read at once but only one
+  write at a time. Under **WAL** (write-ahead log) the readers carry on
+  while the writer writes. The scan holds the lock only while writing a
+  batch, never while reading the disk.
+- **Busy handler.** What a connection does when another holds the write
+  lock: photoRx's tries again every 2 ms (SQLite's own timeout naps up to
+  100 ms at a time and oversleeps the short gaps between batches).
+- **Exclude / excluded folder** (D-38). A folder left out of the library:
+  never read, its photos hidden, their decisions kept. "Exclusion list" is
+  the setting that holds them (`excluded`). Include brings one back.
+- **Long press / press and hold.** Holding a finger on something for about
+  half a second, the touch stand-in for a right click. iOS Safari raises no
+  event for it, so photoRx times the hold itself.
+- **All photos below.** photoRx's view of every photo in a folder and its
+  subfolders, together (Phil: "view all photos in this directory tree").
+  Lightroom calls the same idea "show photos in subfolders"; in general it
+  is a recursive listing.
+- **Streaming (a response).** Sending an answer in pieces that the
+  receiver can use as each one arrives, rather than all at the end.
+  photoRx streams "All photos below" as **NDJSON** (newline-delimited
+  JSON): one complete JSON value per line, so each line can be parsed on
+  its own.
+- **gzip (Content-Encoding).** Compression the browser undoes by itself
+  when the server says the answer is gzipped. Repetitive text like a photo
+  list shrinks several times over (14.8 MB to 2.4 MB for 250,000 photos).
+- **Range query.** Asking an index for the values between two bounds,
+  `path >= 'a/' AND path < 'a0'`, which finds everything under folder `a`
+  without reading every row.
+- **Flash of empty content.** A blank or wrong in-between screen while the
+  next page loads (Phil: "a flash every time I change the page"). photoRx
+  avoids it by keeping the current page up until the next one's data has
+  arrived, then swapping both in at once.
+- **Lazy loading.** Fetching something only when it is needed: the folder
+  tree asks for a folder's subfolders when it is opened.
+- **Race condition.** A bug that depends on the order two things happen in,
+  such as a page reading the folder tree in the instant before a scan
+  finished writing it.
+- **Safety-net scan.** The periodic full scan that catches what the watcher
+  cannot see. It runs at 20 times the last full scan's length, so it never
+  keeps the disks busy more than about 5% of the time.
 - **Debounce.** Waiting for a burst of events to go quiet and then acting once.
   Copying 500 photos in triggers one rescan, not 500.
 - **Polling.** The page asking the server at an interval whether anything
@@ -242,6 +289,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   their own; an `~/.ssh/config` `Host` alias picks the right one.
 - **Personal prod vs. beta server.** Your own always-on copy, which may see
   your files, vs. a separate copy for other people, which must not.
+- **Hard link.** A second name for the same file: it takes no space of its
+  own. The big test library is 588,000 hard links to a few tiny images.
+  ext4 allows 65,000 links to one file.
+- **Benchmark** (`just bench`). A repeatable timing run against a fixed
+  input, so changes can be compared before and after.
+- **Blocking.** A request that cannot be answered until something else
+  finishes: today, every request that reads the database waits for a scan.
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as

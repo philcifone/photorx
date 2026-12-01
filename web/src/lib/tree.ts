@@ -1,46 +1,17 @@
-// Turn the server's flat folder list into a tree with recursive totals.
-// Folders with no photos anywhere below them are left out.
+// The folder tree arrives a level at a time (GET /api/folders/{id}), with
+// each folder's totals worked out by the server (crates/photorx/src/folders.rs).
+// Only folders with photos somewhere below them are sent.
 
 import type { Folder } from './api';
 
-export interface TreeNode {
-  folder: Folder;
-  name: string; // last path segment
-  total: number; // photos here and in every subfolder
-  children: TreeNode[];
+/** A folder's own name: the last part of its path. */
+export function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
 }
 
-export function buildTree(folders: Folder[]): TreeNode | null {
-  const nodes = new Map<number, TreeNode>();
-  for (const f of folders) {
-    const name = f.path === '' ? '' : f.path.slice(f.path.lastIndexOf('/') + 1);
-    nodes.set(f.id, { folder: f, name, total: f.count, children: [] });
-  }
-  let root: TreeNode | null = null;
-  for (const node of nodes.values()) {
-    const parent = node.folder.parent === null ? undefined : nodes.get(node.folder.parent);
-    if (parent) parent.children.push(node);
-    else if (node.folder.path === '') root = node;
-  }
-  if (!root) return null;
-  // Totals bottom-up, then drop empty branches and sort by name.
-  const settle = (n: TreeNode): number => {
-    n.total = n.folder.count + n.children.reduce((sum, c) => sum + settle(c), 0);
-    n.children = n.children
-      .filter((c) => c.total > 0)
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    return n.total;
-  };
-  settle(root);
-  return root;
-}
-
-/** The node for a folder id, searching depth-first. */
-export function findNode(node: TreeNode, id: number): TreeNode | null {
-  if (node.folder.id === id) return node;
-  for (const c of node.children) {
-    const hit = findNode(c, id);
-    if (hit) return hit;
-  }
-  return null;
+/** Folders by name, as people read numbers: part9 before part10. */
+export function byName(folders: Folder[]): Folder[] {
+  return [...folders].sort((a, b) =>
+    nameOf(a.path).localeCompare(nameOf(b.path), undefined, { numeric: true }),
+  );
 }

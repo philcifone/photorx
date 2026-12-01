@@ -27,6 +27,9 @@ pub struct Settings {
     pub export_dir: Option<String>,
     /// What a double tap does in the loupe (D-34).
     pub double_tap: DoubleTap,
+    /// Folders left out of the library (D-38), relative to it: never
+    /// scanned, their photos hidden, their decisions kept.
+    pub excluded: Vec<String>,
 }
 
 /// The double tap's action (D-34): a flag, a star rating or a color label.
@@ -58,8 +61,37 @@ impl Default for Settings {
             backups: true,
             export_dir: None,
             double_tap: DoubleTap::Pick,
+            excluded: Vec::new(),
         }
     }
+}
+
+/// Tidy a list of excluded folders: each a relative path inside the
+/// library ("2024/trip", no leading or trailing slash, no "." or ".."),
+/// sorted, and none inside another (excluding a folder covers its
+/// subfolders). The library itself cannot be excluded.
+pub fn clean_excluded(paths: &[String]) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in paths {
+        let p = p.trim_matches('/');
+        if p.is_empty() {
+            return Err("the library itself cannot be excluded".into());
+        }
+        if p.split('/').any(|c| c.is_empty() || c == "." || c == "..") || p.contains('\0') {
+            return Err(format!("not a folder in the library: {p}"));
+        }
+        out.push(p.to_string());
+    }
+    out.sort();
+    out.dedup();
+    // Sorted, a folder comes right before the folders inside it.
+    let mut kept: Vec<String> = Vec::new();
+    for p in out {
+        if !kept.last().is_some_and(|k| p.starts_with(&format!("{k}/"))) {
+            kept.push(p);
+        }
+    }
+    Ok(kept)
 }
 
 /// The settings, defaults filled in for anything not stored.
@@ -108,7 +140,10 @@ pub fn update(conn: &mut Connection, patch: &Map<String, Value>) -> Result<Setti
     }
     let next: Settings = serde_json::from_value(Value::Object(merged.clone()))
         .map_err(|e| format!("bad setting value: {e}"))?;
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    // Immediate: read, then write (see db::update_decision).
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
     for k in patch.keys() {
         tx.execute(
             "INSERT INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)
@@ -124,6 +159,18 @@ pub fn update(conn: &mut Connection, patch: &Map<String, Value>) -> Result<Setti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excluded_folders_are_tidied() {
+        let given = ["iphone/", "/photoprism", "iphone/2019", "a b", "iphone"].map(String::from);
+        assert_eq!(
+            clean_excluded(&given).unwrap(),
+            vec!["a b", "iphone", "photoprism"]
+        );
+        for bad in ["", "/", "a/../b", "a//b", "./a"] {
+            assert!(clean_excluded(&[bad.to_string()]).is_err(), "{bad}");
+        }
+    }
     use crate::db::open_in_memory;
     use serde_json::json;
 

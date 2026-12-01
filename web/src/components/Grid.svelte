@@ -7,6 +7,7 @@
      row height is measured from a drawn cell (all rows are the same
      height), so CSS stays the one place that decides a cell's size. -->
 <script lang="ts">
+  import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
   import { Flag, FlagOff, Star } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
@@ -156,6 +157,7 @@
               src={thumbUrl(photo.id, 'g')}
               alt={photo.name}
               decoding="async"
+              use:fadeIn
               onerror={() => (failed = new Set(failed).add(photo.id))}
             />
           {/if}

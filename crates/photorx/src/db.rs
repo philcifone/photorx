@@ -10,6 +10,9 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer, Serialize};
 
+/// The database's file name, in the data folder.
+pub const DB_FILE: &str = "photorx.db";
+
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
 pub const SCHEMA_VERSION: i64 = 3;
@@ -96,8 +99,24 @@ pub fn open(path: &Path) -> Result<Connection> {
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;",
     )?;
+    // The scanner and the header pass write on connections of their own.
+    // When one holds the write lock, a writer here waits for it instead of
+    // failing at once.
+    conn.busy_handler(Some(wait_for_lock))?;
     migrate(&mut conn)?;
     Ok(conn)
+}
+
+/// How a connection waits for another's write lock: try again every 2 ms,
+/// for up to 10 s. SQLite's own `busy_timeout` backs off to 100 ms naps,
+/// which oversleeps the short gaps between a scan's batches (each holds the
+/// lock for milliseconds); checking often gets a save in at the first gap.
+fn wait_for_lock(tries: i32) -> bool {
+    if tries >= 5_000 {
+        return false;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    true
 }
 
 /// A fresh database in memory, for tests.
@@ -199,7 +218,10 @@ pub fn update_decision(
     patch: &DecisionPatch,
     now_ms: i64,
 ) -> Result<Option<Decision>> {
-    let tx = conn.transaction()?;
+    // Immediate: it reads, then writes. A deferred transaction would have
+    // to upgrade its read to a write, which fails outright (no waiting)
+    // if the scanner committed in between.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let exists: Option<i64> = tx
         .query_row("SELECT id FROM photos WHERE id = ?1", [photo_id], |r| {
             r.get(0)

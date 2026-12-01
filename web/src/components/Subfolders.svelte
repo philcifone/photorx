@@ -2,18 +2,40 @@
      the stage. Shown above the grid, so a folder with no photos of its own
      (upload/, a year folder) leads somewhere instead of an empty page. -->
 <script lang="ts">
-  import { ChevronRight, Folder } from '@lucide/svelte';
-  import type { TreeNode } from '../lib/tree';
+  import { ChevronRight, Folder, Images } from '@lucide/svelte';
+  import type { Folder as FolderInfo } from '../lib/api';
+  import { nameOf } from '../lib/tree';
 
-  let { nodes, onselect }: { nodes: TreeNode[]; onselect: (id: number) => void } = $props();
+  let {
+    nodes,
+    total,
+    onselect,
+    onall,
+  }: {
+    nodes: FolderInfo[];
+    /** Photos in the folder and everything below it. */
+    total: number;
+    onselect: (id: number) => void;
+    /** Open "All photos below" (D-39). */
+    onall: () => void;
+  } = $props();
 </script>
 
 <ul class="group" aria-label="Subfolders">
-  {#each nodes as node (node.folder.id)}
+  <!-- First: every photo below, in one grid (D-39; wording Phil, 2026-12-01). -->
+  <li>
+    <button onclick={onall}>
+      <Images size={20} strokeWidth={1.75} />
+      <span class="name">View all pictures in this folder</span>
+      <span class="count">{total.toLocaleString()}</span>
+      <ChevronRight size={18} strokeWidth={1.75} />
+    </button>
+  </li>
+  {#each nodes as node (node.id)}
     <li>
-      <button onclick={() => onselect(node.folder.id)}>
+      <button onclick={() => onselect(node.id)}>
         <Folder size={20} strokeWidth={1.75} />
-        <span class="name">{node.name}</span>
+        <span class="name">{nameOf(node.path)}</span>
         <span class="count">{node.total.toLocaleString()}</span>
         <ChevronRight size={18} strokeWidth={1.75} />
       </button>

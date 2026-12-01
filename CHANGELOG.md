@@ -8,7 +8,36 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Exclude folders from the library:** the eye on a folder's row in the
+  folder list (or a right click, or press and hold on a phone) leaves that
+  folder out. photoRx stops reading it and hides its photos, keeping their
+  flags, stars and labels; Settings lists excluded folders to include them
+  again. Useful for other apps' libraries and caches, or an export folder
+  inside the library you would rather not see.
+- **View all photos below a folder:** the first row of a folder's
+  subfolders opens one grid of every photo in it and in all the folders below it, by
+  capture date, ready to cull and filter like any folder. The photo view
+  says which folder each one is from. A quarter of a million photos open
+  in about a second.
+
 ### Changed
+
+- **Big libraries stay usable while they are scanned.** photoRx answers
+  from its first second, however large the library: the folder tree shows
+  within a moment and fills in from the top as the first scan goes, and
+  culling, browsing and saving never wait on a scan. Tested on a library of
+  168,000 folders and 588,000 photos. Before, photoRx answered nothing
+  until the scan ended, which on a large library on a NAS took half an
+  hour, and again at every rescan.
+- **Changes show up in about two seconds,** and only the folders that
+  changed are read again. The full safety-net rescan runs less often on a
+  big library (up to once a day) and no longer interrupts anything.
+- **The folder tree loads as you open it,** a level at a time, instead of
+  all at once.
+- **No blank page between folders:** the folder you are in stays on screen
+  until the next one is ready, and thumbnails fade in as they arrive.
 
 - **Exports show up in the library** when the export folder is inside it:
   each exported copy is a photo of its own, with its own flags, stars and

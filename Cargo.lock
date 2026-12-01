@@ -717,6 +717,7 @@ dependencies = [
  "axum",
  "blake3",
  "clap",
+ "flate2",
  "if-addrs",
  "image",
  "kamadak-exif",

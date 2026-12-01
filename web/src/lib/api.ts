@@ -4,19 +4,30 @@ export interface Status {
   library: string;
   library_read_only: boolean;
   scanning: boolean;
+  /** While scanning: what it has found so far. */
+  progress: { folders: number; photos: number } | null;
   photos: number;
-  /** Photos whose EXIF and fingerprint are not read yet. */
-  headers_pending: number;
-  /** Goes up when what the GUI shows may have changed; reload when it does. */
+  /** Goes up when photos may have changed; reload the open folder. */
   generation: number;
+  /** Goes up as a scan writes: the folder tree may have grown. */
+  tree_generation: number;
   last_scan: { folders: number; photos: number; millis: number } | null;
 }
 
+/** A folder, as the tree shows it. */
 export interface Folder {
   id: number;
   path: string; // relative to the library; '' is the root
   parent: number | null;
   count: number; // photos directly inside
+  total: number; // photos here and in every folder below
+  subfolders: number; // subfolders with photos somewhere below them
+}
+
+/** A folder and its subfolders that hold photos: one level of the tree. */
+export interface Level {
+  folder: Folder;
+  children: Folder[];
 }
 
 export type Color = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
@@ -35,6 +46,8 @@ export interface Photo extends Decision {
   id: number;
   name: string;
   kind: string;
+  /** In "All photos below" (D-39): the photo's folder, relative to the one shown. */
+  folder?: string;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -61,7 +74,10 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export const getStatus = () => getJson<Status>('/api/status');
-export const getFolders = () => getJson<Folder[]>('/api/folders');
+/** The library's root folder, with its subfolders. */
+export const getRootFolder = () => getJson<Level>('/api/folders');
+/** One folder, with its subfolders. The tree asks as folders open. */
+export const getFolder = (id: number) => getJson<Level>(`/api/folders/${id}`);
 export const getPhotos = (folder: number) => getJson<Photo[]>(`/api/folders/${folder}/photos`);
 export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Decision> {
   const res = await fetch(`/api/photos/${id}`, {
@@ -71,6 +87,60 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
   });
   if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
   return res.json() as Promise<Decision>;
+}
+
+/** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
+type BelowRow = [number, string, string, Decision['flag'], number, Color | null, number];
+
+/** Every photo in a folder and the folders below it, by capture date
+ *  (D-39). The server sends a chunk per line; each is handed to `onchunk`
+ *  as it arrives, so the grid fills while the rest is on its way. */
+export async function streamBelow(
+  folder: number,
+  onchunk: (photos: Photo[]) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`/api/folders/${folder}/below`, { signal });
+  if (!res.ok || !res.body) throw new Error(`photos below: ${res.status} ${await res.text()}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const names = new Map<number, string>(); // folder paths, sent once each
+  const take = (line: string) => {
+    if (!line) return;
+    const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
+    for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
+    onchunk(
+      chunk.photos.map(([id, name, kind, flag, rating, color, f]) => ({
+        id,
+        name,
+        kind,
+        flag,
+        rating,
+        color,
+        folder: names.get(f) ?? '',
+      })),
+    );
+  };
+  let rest = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    rest += value;
+    let nl: number;
+    while ((nl = rest.indexOf('\n')) >= 0) {
+      take(rest.slice(0, nl));
+      rest = rest.slice(nl + 1);
+    }
+  }
+  take(rest);
+}
+
+/** The same, all at once (a reload, which swaps the whole list). */
+export async function getBelow(folder: number): Promise<Photo[]> {
+  const all: Photo[] = [];
+  await streamBelow(folder, (chunk) => {
+    for (const p of chunk) all.push(p);
+  });
+  return all;
 }
 
 export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
@@ -84,6 +154,8 @@ export interface Settings {
   backups: boolean;
   /** Full path of the chosen export folder; null for <data>/exports. */
   export_dir: string | null;
+  /** Folders left out of the library (D-38), relative to it. */
+  excluded: string[];
 }
 
 export interface BackupFile {

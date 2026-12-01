@@ -17,6 +17,7 @@ mod backup;
 mod browse;
 mod db;
 mod export;
+mod folders;
 mod headers;
 mod media;
 mod meta;
@@ -28,7 +29,7 @@ use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
@@ -156,26 +157,34 @@ fn serve(args: ServeArgs) -> Result<()> {
         .transpose()?;
     let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
 
-    let conn = db::open(&data.join("photorx.db"))?;
+    let conn = db::open(&data.join(db::DB_FILE))?;
+    let excluded = settings::load(&conn)?.excluded.into_iter().collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
+    let (watch, events) = watch::Watch::new();
     let state = Arc::new(api::AppState {
         library: library.clone(),
         data: data.clone(),
         token: token.clone(),
         db: Mutex::new(conn),
         renders: tokio::sync::Semaphore::new(renders),
-        scanning: AtomicBool::new(false),
+        scans: Mutex::new(api::ScanQueue::default()),
+        scan_folders: AtomicU64::new(0),
+        scan_photos: AtomicU64::new(0),
         last_scan: Mutex::new(None),
+        last_full: Mutex::new(None),
+        folder_index: Mutex::new(None),
+        watch,
+        excluded: std::sync::RwLock::new(excluded),
         library_read_only: read_only_mount(&library).unwrap_or(false),
         reading_headers: AtomicBool::new(false),
         // Header reading is mostly waiting on the disk; half the render
         // slots keeps it from crowding out thumbnails.
         header_workers: (renders / 2).max(1),
-        headers_read: std::sync::atomic::AtomicU64::new(0),
-        generation: std::sync::atomic::AtomicU64::new(0),
-        rescan_pending: AtomicBool::new(false),
+        headers_read: AtomicU64::new(0),
+        generation: AtomicU64::new(0),
+        tree_generation: AtomicU64::new(0),
         home: browse::home_dir(),
         export: Mutex::new(None),
     });
@@ -196,7 +205,10 @@ fn serve(args: ServeArgs) -> Result<()> {
             &library,
             &data,
         );
-        api::start_scan(state.clone());
+        // Answer at once; the first scan runs in the background, watching
+        // each folder as it reads it, and the tree fills in as it goes.
+        watch::listen(state.clone(), events);
+        api::request_full(&state);
         // The daily database backup (SPEC D-24): checked hourly, made once
         // a day while the setting is on. The first check waits a minute,
         // so startup's scan goes first.
@@ -209,15 +221,15 @@ fn serve(args: ServeArgs) -> Result<()> {
                 api::daily_backup(daily.clone()).await;
             }
         });
-        // Kept alive for the life of the server; dropping it stops watching.
-        let _watcher = watch::start(state.clone(), tokio::runtime::Handle::current());
+        // The safety-net full scan, when due (watch::safety_interval).
         let periodic = state.clone();
         tokio::spawn(async move {
-            let mut every = tokio::time::interval(watch::PERIODIC);
-            every.tick().await; // the first tick is immediate; startup already scanned
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
             loop {
                 every.tick().await;
-                api::start_scan(periodic.clone());
+                if api::full_scan_due(&periodic) {
+                    api::request_full(&periodic);
+                }
             }
         });
         axum::serve(listener, api::router(state))

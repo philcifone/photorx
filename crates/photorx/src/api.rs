@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
@@ -19,9 +20,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
-use crate::db::{self, DecisionPatch};
+use crate::db::{self, DB_FILE, DecisionPatch};
+use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
-use crate::{assets, browse, export, scan};
+use crate::{assets, browse, export, scan, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -38,8 +40,22 @@ pub struct AppState {
     /// Thumbnails rendered at once. Decoding is CPU-bound; the limit keeps
     /// a grid of a thousand lazy images from queueing a thousand threads.
     pub renders: Semaphore,
-    pub scanning: AtomicBool,
+    /// Scans asked for and not yet run, and whether the scan thread runs.
+    pub scans: Mutex<ScanQueue>,
+    /// The running scan's totals so far (for progress).
+    pub scan_folders: AtomicU64,
+    pub scan_photos: AtomicU64,
     pub last_scan: Mutex<Option<scan::Report>>,
+    /// When the last full scan ended, and how long it took (for the
+    /// safety-net schedule, `watch::safety_interval`).
+    pub last_full: Mutex<Option<(Instant, Duration)>>,
+    /// The folder tree in memory (folders.rs).
+    pub folder_index: Mutex<Option<Arc<folders::Index>>>,
+    /// The library's inotify watches.
+    pub watch: watch::Watch,
+    /// Folders left out of the library (D-38), relative to it: the
+    /// `excluded` setting, kept here for the scanner.
+    pub excluded: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
     pub library_read_only: bool,
     /// The header pass (headers.rs) is running.
@@ -51,9 +67,10 @@ pub struct AppState {
     /// Goes up whenever what the GUI shows may have changed (photos added,
     /// moved or gone; capture dates read). Pages poll it and reload.
     pub generation: AtomicU64,
-    /// A scan was asked for while one was running; run another after it,
-    /// so no change is missed.
-    pub rescan_pending: AtomicBool,
+    /// Goes up with every batch a scan commits: the folder tree may have
+    /// grown, but no folder's photos changed (each folder's photos commit
+    /// together). Pages reload the tree, not the open folder.
+    pub tree_generation: AtomicU64,
     /// The server user's home folder: where the folder browser may go.
     pub home: Option<PathBuf>,
     /// The running or last export (one at a time).
@@ -65,8 +82,10 @@ pub type Shared = Arc<AppState>;
 pub fn router(state: Shared) -> Router {
     Router::new()
         .route("/api/status", get(status))
-        .route("/api/folders", get(folders))
+        .route("/api/folders", get(root_folder))
+        .route("/api/folders/{id}", get(one_folder))
         .route("/api/folders/{id}/photos", get(folder_photos))
+        .route("/api/folders/{id}/below", get(photos_below))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
@@ -99,71 +118,220 @@ pub async fn daily_backup(st: Shared) {
     }
 }
 
-/// Run a scan on a blocking thread, unless one is already running.
-pub fn start_scan(st: Shared) {
-    if st.scanning.swap(true, Ordering::SeqCst) {
-        st.rescan_pending.store(true, Ordering::SeqCst);
-        return;
-    }
-    tokio::task::spawn_blocking(move || {
-        // The data folder may sit inside the library; never index it.
-        let exclude = st.data.canonicalize().ok();
-        let result = {
-            let mut db = st.db.lock().unwrap();
-            scan::scan(&mut db, &st.library, exclude.as_deref())
-        };
-        match result {
-            Ok(r) => {
-                eprintln!(
-                    "photorx: scanned {} photos in {} folders ({} ms){}",
-                    r.photos,
-                    r.folders,
-                    r.millis,
-                    if r.newly_missing > 0 {
-                        format!(", {} now missing", r.newly_missing)
-                    } else {
-                        String::new()
-                    }
-                );
-                let mut last = st.last_scan.lock().unwrap();
-                let changed = r.added > 0
-                    || r.moved > 0
-                    || r.newly_missing > 0
-                    || last
-                        .as_ref()
-                        .is_none_or(|l| l.folders != r.folders || l.photos != r.photos);
-                if changed {
-                    st.generation.fetch_add(1, Ordering::SeqCst);
-                }
-                *last = Some(r);
-            }
-            Err(e) => eprintln!("photorx: scan failed: {e:#}"),
-        }
-        st.scanning.store(false, Ordering::SeqCst);
-        if st.rescan_pending.swap(false, Ordering::SeqCst) {
-            start_scan(st.clone());
-        }
-        start_headers(st);
-    });
+/// Scans waiting to run. Requests made while a scan runs pile up here and
+/// run together after it, so no change is missed and none is scanned twice.
+#[derive(Default)]
+pub struct ScanQueue {
+    /// The scan thread is running.
+    pub running: bool,
+    /// A full scan is wanted.
+    pub full: bool,
+    /// Paths the watcher saw change (scan::resolve makes scopes of them).
+    pub changed: Vec<String>,
 }
 
-/// Run the header pass on a blocking thread, unless it is already running.
-/// A scan starts it; anything the scan found new or changed gets read.
+/// Ask for a scan of the whole library.
+pub fn request_full(st: &Shared) {
+    let mut q = st.scans.lock().unwrap();
+    q.full = true;
+    run_scans(st, q);
+}
+
+/// Ask for a rescan of what changed at these paths (relative to the
+/// library; "" means everything).
+pub fn request_changes(st: &Shared, changed: Vec<String>) {
+    let mut q = st.scans.lock().unwrap();
+    if changed.iter().any(|c| c.is_empty()) {
+        q.full = true;
+    }
+    q.changed.extend(changed);
+    run_scans(st, q);
+}
+
+/// Start the scan thread unless it is running. It runs on a thread of its
+/// own rather than tokio's blocking pool: on a big library a full scan
+/// takes many minutes.
+fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
+    if q.running {
+        return;
+    }
+    q.running = true;
+    drop(q);
+    let st2 = st.clone();
+    let spawned = std::thread::Builder::new()
+        .name("photorx-scan".into())
+        .spawn(move || scan_thread(st2));
+    if let Err(e) = spawned {
+        eprintln!("photorx: cannot start scanning: {e}");
+        st.scans.lock().unwrap().running = false;
+    }
+}
+
+/// What the scan tells the rest of the server as it goes.
+struct ScanHooks<'a>(&'a AppState);
+
+impl scan::Hooks for ScanHooks<'_> {
+    fn skip(&self, dir: &std::path::Path) -> bool {
+        // The data folder may sit inside the library; never index it.
+        if dir == self.0.data {
+            return true;
+        }
+        let excluded = self.0.excluded.read().unwrap();
+        !excluded.is_empty()
+            && dir
+                .strip_prefix(&self.0.library)
+                .ok()
+                .and_then(|rel| rel.to_str())
+                .is_some_and(|rel| excluded.contains(rel))
+    }
+    fn entering(&mut self, dir: &std::path::Path) {
+        self.0.watch.add(dir);
+    }
+    fn committed(&mut self, folders: u64, photos: u64) {
+        self.0.scan_folders.store(folders, Ordering::Relaxed);
+        self.0.scan_photos.store(photos, Ordering::Relaxed);
+        self.0.tree_generation.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Run queued scans until none are left, then read headers.
+fn scan_thread(st: Shared) {
+    // A connection of its own, so the rest of the server never waits on a
+    // scan (scan.rs).
+    let conn = match db::open(&st.data.join(DB_FILE)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("photorx: cannot scan: {e:#}");
+            st.scans.lock().unwrap().running = false;
+            return;
+        }
+    };
+    loop {
+        let (full, changed) = {
+            let mut q = st.scans.lock().unwrap();
+            if !q.full && q.changed.is_empty() {
+                q.running = false;
+                // While a scan runs, the folder index is rebuilt at most
+                // every few seconds, so pages may hold a slightly old tree.
+                // One more change now, with the scan over, has them fetch
+                // the final one.
+                st.tree_generation.fetch_add(1, Ordering::SeqCst);
+                break;
+            }
+            (std::mem::take(&mut q.full), std::mem::take(&mut q.changed))
+        };
+        st.scan_folders.store(0, Ordering::Relaxed);
+        st.scan_photos.store(0, Ordering::Relaxed);
+        let scopes = if full {
+            Ok(vec![scan::Scope::all()])
+        } else {
+            scan::resolve(&conn, &st.library, &changed)
+        };
+        let result = scopes.and_then(|s| scan::scan(&conn, &st.library, &s, &mut ScanHooks(&st)));
+        match result {
+            Ok(r) => finished(&st, r),
+            Err(e) => eprintln!("photorx: scan failed: {e:#}"),
+        }
+    }
+    start_headers(st);
+}
+
+/// Log a scan and tell the pages about it.
+fn finished(st: &AppState, r: scan::Report) {
+    let mut news = Vec::new();
+    for (n, what) in [
+        (r.added, "new"),
+        (r.restored, "back"),
+        (r.moved, "moved"),
+        (r.newly_missing, "now missing"),
+    ] {
+        if n > 0 {
+            news.push(format!("{n} {what}"));
+        }
+    }
+    let news = if news.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", news.join(", "))
+    };
+    let mut last = st.last_scan.lock().unwrap();
+    if r.full {
+        eprintln!(
+            "photorx: scanned {} photos in {} folders ({} ms){news}",
+            r.photos, r.folders, r.millis
+        );
+        *st.last_full.lock().unwrap() = Some((Instant::now(), Duration::from_millis(r.millis)));
+    } else if !news.is_empty() {
+        eprintln!(
+            "photorx: rescanned {} folders ({} ms){news}",
+            r.folders, r.millis
+        );
+    }
+    let changed =
+        r.added > 0 || r.restored > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
+    if changed {
+        st.generation.fetch_add(1, Ordering::SeqCst);
+    }
+    if r.full || last.is_none() {
+        *last = Some(r);
+    }
+}
+
+/// Whether the safety-net full scan is due (watch::safety_interval).
+pub fn full_scan_due(st: &AppState) -> bool {
+    if st.scans.lock().unwrap().running {
+        return false;
+    }
+    st.last_full
+        .lock()
+        .unwrap()
+        .is_some_and(|(ended, took)| ended.elapsed() >= watch::safety_interval(took))
+}
+
+/// The folder tree in memory, rebuilt if it may be out of date (folders.rs).
+fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
+    let key = (
+        st.generation.load(Ordering::SeqCst),
+        st.tree_generation.load(Ordering::SeqCst),
+    );
+    // Held while rebuilding, so a burst of requests rebuilds once.
+    let mut cached = st.folder_index.lock().unwrap();
+    if let Some(ix) = cached.as_ref() {
+        let scanning = st.scans.lock().unwrap().running;
+        if ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING) {
+            return Ok(ix.clone());
+        }
+    }
+    let ix = Arc::new(folders::Index::build(&st.data.join(DB_FILE), key)?);
+    *cached = Some(ix.clone());
+    Ok(ix)
+}
+
+/// Run the header pass on a thread of its own, unless it is already
+/// running. A scan starts it; anything the scan found new or changed gets
+/// read.
 pub fn start_headers(st: Shared) {
     if st.reading_headers.swap(true, Ordering::SeqCst) {
         return;
     }
-    tokio::task::spawn_blocking(move || {
-        match crate::headers::run(&st) {
-            // New capture dates can reorder a folder.
-            Ok(n) if n > 0 => {
-                st.generation.fetch_add(1, Ordering::SeqCst);
+    let st2 = st.clone();
+    let spawned = std::thread::Builder::new()
+        .name("photorx-headers".into())
+        .spawn(move || {
+            let st = st2;
+            match crate::headers::run(&st) {
+                // New capture dates can reorder a folder.
+                Ok(n) if n > 0 => {
+                    st.generation.fetch_add(1, Ordering::SeqCst);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
             }
-            Ok(_) => {}
-            Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
-        }
+            st.reading_headers.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
         st.reading_headers.store(false, Ordering::SeqCst);
-    });
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -210,21 +378,29 @@ struct Status {
     /// The library is on a read-only mount (SPEC 2.1).
     library_read_only: bool,
     scanning: bool,
+    /// While scanning: folders and photos found so far.
+    progress: Option<Progress>,
     last_scan: Option<scan::Report>,
     photos: i64,
-    /// Photos whose EXIF and fingerprint are not read yet.
-    headers_pending: i64,
-    /// See `AppState::generation`.
+    /// See `AppState::generation` and `tree_generation`.
     generation: u64,
+    tree_generation: u64,
+}
+
+#[derive(Serialize)]
+struct Progress {
+    folders: u64,
+    photos: u64,
 }
 
 async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
-    let (photos, headers_pending): (i64, i64) = st.db.lock().unwrap().query_row(
-        "SELECT count(*), count(*) FILTER (WHERE header_at IS NULL)
-         FROM photos WHERE missing_since IS NULL",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let ix = {
+        let st = st.clone();
+        tokio::task::spawn_blocking(move || folder_index(&st))
+            .await
+            .map_err(|e| anyhow::anyhow!(e))??
+    };
+    let scanning = st.scans.lock().unwrap().running;
     Ok(Json(Status {
         library: st
             .library
@@ -232,48 +408,53 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Library".into()),
         library_read_only: st.library_read_only,
-        scanning: st.scanning.load(Ordering::SeqCst),
+        scanning,
+        progress: scanning.then(|| Progress {
+            folders: st.scan_folders.load(Ordering::Relaxed),
+            photos: st.scan_photos.load(Ordering::Relaxed),
+        }),
         last_scan: st.last_scan.lock().unwrap().clone(),
-        photos,
-        headers_pending,
+        photos: ix.root().map_or(0, |r| r.total),
         generation: st.generation.load(Ordering::SeqCst),
+        tree_generation: st.tree_generation.load(Ordering::SeqCst),
     }))
 }
 
 async fn rescan(State(st): State<Shared>) -> StatusCode {
-    start_scan(st);
+    request_full(&st);
     StatusCode::ACCEPTED
 }
 
+/// A folder and its shown subfolders: one level of the tree.
 #[derive(Serialize)]
-struct Folder {
-    id: i64,
-    path: String,
-    parent: Option<i64>,
-    /// Photos directly in this folder.
-    count: i64,
+struct Level {
+    folder: Folder,
+    children: Vec<Folder>,
 }
 
-/// Every folder with its direct photo count. The frontend builds the tree
-/// and the totals; a flat list is simpler to page and cache.
-async fn folders(State(st): State<Shared>) -> ApiResult<Json<Vec<Folder>>> {
-    let db = st.db.lock().unwrap();
-    let mut q = db.prepare(
-        "SELECT f.id, f.path, f.parent_id,
-                (SELECT count(*) FROM photos p WHERE p.folder_id = f.id AND p.missing_since IS NULL)
-         FROM folders f ORDER BY f.path",
-    )?;
-    let rows = q
-        .query_map([], |r| {
-            Ok(Folder {
-                id: r.get(0)?,
-                path: r.get(1)?,
-                parent: r.get(2)?,
-                count: r.get(3)?,
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(rows))
+/// The library's root folder and its subfolders.
+async fn root_folder(State(st): State<Shared>) -> ApiResult<Json<Level>> {
+    level(st, None).await
+}
+
+/// One folder and its subfolders. The tree asks for each as it is opened.
+async fn one_folder(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Level>> {
+    level(st, Some(id)).await
+}
+
+async fn level(st: Shared, id: Option<i64>) -> ApiResult<Json<Level>> {
+    let ix = tokio::task::spawn_blocking(move || folder_index(&st))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))??;
+    let folder = match id {
+        None => ix.root(),
+        Some(id) => ix.get(id),
+    }
+    .ok_or_else(not_found)?;
+    Ok(Json(Level {
+        folder: folder.clone(),
+        children: ix.children(folder.id).into_iter().cloned().collect(),
+    }))
 }
 
 #[derive(Serialize)]
@@ -316,6 +497,135 @@ async fn folder_photos(
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(rows))
+}
+
+/// Photos per line of `photos_below`: the page shows each line as it
+/// arrives, so the grid starts filling before the last line is sent.
+const BELOW_CHUNK: usize = 2_000;
+
+/// Every photo in a folder and in all the folders below it, by capture date:
+/// "All photos below" (D-39); for the root, the whole library.
+///
+/// Built for 250,000 photos and more. One query, on a read-only connection
+/// of its own (so nothing else waits for it), sorted once. The answer is
+/// newline-delimited JSON, a chunk of photos per line, each photo a compact
+/// array rather than an object (a third of the size):
+///
+/// ```text
+/// {"folders":{"812":"000/0010APPLE"},"photos":[[id,name,kind,flag,rating,color,folder],...]}
+/// ```
+///
+/// `folders` names each folder the first time one of its photos appears,
+/// relative to the folder asked about, so the loupe can say where a photo
+/// is from.
+///
+/// Sent gzipped when the browser accepts it (they all do): the list is
+/// repetitive text and shrinks several times over, which matters on a
+/// phone over WireGuard. The browser unzips as it reads, so the first
+/// chunk still shows first.
+async fn photos_below(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let gzip = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("gzip"));
+    let body = tokio::task::spawn_blocking(move || -> ApiResult<Vec<u8>> {
+        let body = below_lines(&st, id)?;
+        if !gzip {
+            return Ok(body);
+        }
+        use std::io::Write;
+        let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(&body).map_err(|e| anyhow::anyhow!(e))?;
+        Ok(z.finish().map_err(|e| anyhow::anyhow!(e))?)
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!(e))??;
+    let mut res = ([(header::CONTENT_TYPE, "application/x-ndjson")], body).into_response();
+    if gzip {
+        res.headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    Ok(res)
+}
+
+/// The photos of `photos_below`. ?1 is the folder's path ("" for the
+/// library), ?2 the owner. The folder's descendants are the paths from
+/// "dir/" up to, not including, "dir0" ('0' is the character after '/'):
+/// a range the path index answers, where LIKE 'dir/%' would scan every
+/// folder and mistake '_' and '%' in names for wildcards. "dir b" and
+/// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
+const BELOW_SQL: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
+        d.color, p.folder_id
+ FROM photos p
+ JOIN folders f ON f.id = p.folder_id
+ LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+ WHERE p.missing_since IS NULL
+   AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
+ ORDER BY p.taken_at IS NULL, p.taken_at, p.name, p.id";
+
+/// One photo of `photos_below`: id, name, kind, flag, rating, color, folder.
+type Row = (i64, String, String, i64, i64, Option<String>, i64);
+
+fn below_lines(st: &AppState, id: i64) -> ApiResult<Vec<u8>> {
+    let ix = folder_index(st)?;
+    let base = ix.get(id).ok_or_else(not_found)?.path.clone();
+    let conn = Connection::open_with_flags(
+        st.data.join(DB_FILE),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let mut q = conn.prepare(BELOW_SQL)?;
+    let mut rows = q.query(params![base, db::OWNER])?;
+
+    let mut out = Vec::new();
+    let mut named = std::collections::HashSet::new();
+    let mut folders = serde_json::Map::new();
+    let mut photos: Vec<Row> = Vec::with_capacity(BELOW_CHUNK);
+    /// Write one line, and start the next chunk.
+    fn line(
+        out: &mut Vec<u8>,
+        folders: &mut serde_json::Map<String, serde_json::Value>,
+        photos: &mut Vec<Row>,
+    ) -> ApiResult<()> {
+        let json = serde_json::json!({ "folders": folders, "photos": photos });
+        serde_json::to_writer(&mut *out, &json).map_err(|e| anyhow::anyhow!(e))?;
+        out.push(b'\n');
+        folders.clear();
+        photos.clear();
+        Ok(())
+    }
+    while let Some(r) = rows.next()? {
+        let row: Row = (
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+            r.get(6)?,
+        );
+        if named.insert(row.6) {
+            let path = ix.get(row.6).map_or("", |f| f.path.as_str());
+            let rel = if base.is_empty() {
+                path
+            } else {
+                path.strip_prefix(base.as_str())
+                    .map_or(path, |p| p.trim_start_matches('/'))
+            };
+            folders.insert(row.6.to_string(), rel.into());
+        }
+        photos.push(row);
+        if photos.len() == BELOW_CHUNK {
+            line(&mut out, &mut folders, &mut photos)?;
+        }
+    }
+    if !photos.is_empty() || out.is_empty() {
+        line(&mut out, &mut folders, &mut photos)?;
+    }
+    Ok(out)
 }
 
 /// The settings, and what the backups and export cards show.
@@ -422,9 +732,38 @@ async fn patch_settings(
             serde_json::Value::String(dir.to_string_lossy().into_owned()),
         );
     }
-    let settings = crate::settings::update(&mut st.db.lock().unwrap(), &patch)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    if let Some(list) = patch.get("excluded") {
+        let list: Vec<String> =
+            serde_json::from_value(list.clone()).map_err(|_| bad("excluded: a list of folders"))?;
+        let clean = crate::settings::clean_excluded(&list).map_err(bad)?;
+        patch.insert("excluded".into(), serde_json::json!(clean));
+    }
+    let settings = {
+        let mut db = st.db.lock().unwrap();
+        crate::settings::update(&mut db, &patch)
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?
+    };
+    if patch.contains_key("excluded") {
+        apply_exclusions(&st, &settings.excluded);
+    }
     Ok(Json(settings_view(&st, settings)))
+}
+
+/// Put a new exclusion list into effect (D-38): rescan every folder that
+/// joined or left it. A newly excluded folder is then not looked at, so its
+/// photos go missing (decisions kept); one included again is read again,
+/// and its photos come back as they were.
+fn apply_exclusions(st: &Shared, list: &[String]) {
+    let new: std::collections::HashSet<String> = list.iter().cloned().collect();
+    let changed: Vec<String> = {
+        let mut excluded = st.excluded.write().unwrap();
+        let changed = excluded.symmetric_difference(&new).cloned().collect();
+        *excluded = new;
+        changed
+    };
+    if !changed.is_empty() {
+        request_changes(st, changed);
+    }
 }
 
 /// Back up now (replacing today's backup), whatever the setting.
@@ -943,6 +1282,41 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "All photos below" takes the folder and everything under it, and
+    /// nothing from folders whose names merely start the same (D-39).
+    #[test]
+    fn photos_below_stay_below() {
+        let conn = db::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO folders (id, path, parent_id, last_seen) VALUES
+                 (1, '', NULL, 0), (2, 'a', 1, 0), (3, 'a/b', 2, 0), (4, 'a/b/c_d', 3, 0),
+                 (5, 'a b', 1, 0), (6, 'a-x', 1, 0), (7, 'ab', 1, 0), (8, 'a0', 1, 0);
+             INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, taken_at,
+                                 first_seen, last_seen, missing_since) VALUES
+                 (10, 2, 'a/1.jpg', '1.jpg', 'jpeg', 1, 0, 30, 0, 0, NULL),
+                 (11, 3, 'a/b/2.jpg', '2.jpg', 'jpeg', 1, 0, 10, 0, 0, NULL),
+                 (12, 4, 'a/b/c_d/3.jpg', '3.jpg', 'jpeg', 1, 0, 20, 0, 0, NULL),
+                 (13, 3, 'a/b/gone.jpg', 'gone.jpg', 'jpeg', 1, 0, 5, 0, 0, 9),
+                 (14, 5, 'a b/4.jpg', '4.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (15, 6, 'a-x/5.jpg', '5.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (16, 7, 'ab/6.jpg', '6.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (17, 8, 'a0/7.jpg', '7.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL);",
+        )
+        .unwrap();
+        let ids = |path: &str| -> Vec<i64> {
+            let mut q = conn.prepare(BELOW_SQL).unwrap();
+            q.query_map(params![path, db::OWNER], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        // By capture date, the missing one left out.
+        assert_eq!(ids("a"), vec![11, 12, 10]);
+        assert_eq!(ids("a/b"), vec![11, 12]);
+        assert_eq!(ids("a/b/c_d"), vec![12]);
+        assert_eq!(ids("").len(), 7); // the whole library
+    }
 
     /// Every public path is a real file in the embedded frontend, and none
     /// is under /api. (Skipped when the frontend was not built: the

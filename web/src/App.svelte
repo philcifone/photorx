@@ -8,18 +8,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    getFolders,
+    getBelow,
+    getFolder,
+    getRootFolder,
+    streamBelow,
     getSettings,
     getPhotos,
     getStatus,
     rescan,
     updatePhoto,
+    updateSettings,
     type DecisionPatch,
     type Folder,
+    type Level,
     type Photo,
     type Settings,
   } from './lib/api';
-  import { buildTree, findNode } from './lib/tree';
+  import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { moveCursor } from './lib/gridnav';
@@ -40,6 +45,7 @@
   import TopBar from './components/TopBar.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
+  import ExcludeDialog from './components/ExcludeDialog.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -49,10 +55,19 @@
   let foldersLoaded = $state(false);
   let photosLoading = $state(false);
   let error = $state('');
-  let folders = $state<Folder[]>([]);
-  const tree = $derived(buildTree(folders));
+  // The folder tree arrives a level at a time (lib/tree.ts): the root,
+  // then each folder's subfolders as it is opened. Only open folders'
+  // levels are kept, and they are what a change reloads.
+  let root = $state<Folder | null>(null);
+  let levels = $state(new Map<number, Folder[]>());
+  let treeOpen = $state(new Set<number>());
+  // The open folder, with its subfolders (for the stage and the back arrow).
+  let current = $state<Level | null>(null);
 
   let folderId = $state<number | null>(null);
+  // "All photos below" (D-39): the open folder's grid holds every photo in
+  // it and below it, by capture date. Address #/f/<id>/all.
+  let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
   // Undo (D-32): what each change replaced, newest last. Cleared when the
@@ -97,6 +112,7 @@
   // are still being saved (a reload waits for them, so it cannot show a
   // value from before the save).
   let generation = -1;
+  let treeSeen = '';
   let saving = 0;
   // Server-side settings (SPEC D-23). Until they load, the defaults.
   let settings = $state<Settings>({
@@ -104,9 +120,25 @@
     backups: true,
     export_dir: null,
     double_tap: 'pick',
+    excluded: [],
   });
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
+  let excludeDialog = $state<ExcludeDialog>();
+
+  /** Exclude a folder (D-38), after the dialog confirms. The server
+   *  rescans it; the next poll, soon after, drops it from the tree. If the
+   *  open folder is in it, go back to the folder list. */
+  async function exclude(f: Folder) {
+    // From the server, not this page's copy, which may be older.
+    const now = (await getSettings()).settings.excluded;
+    const view = await updateSettings({ excluded: [...now, f.path] });
+    settings = view.settings;
+    if (folder && (folder.path === f.path || folder.path.startsWith(`${f.path}/`))) {
+      location.hash = '#/';
+    }
+    setTimeout(poll, 300);
+  }
 
   /** Export the photos in view (SPEC D-30), into a subfolder named after
    *  this folder unless changed. Photos that no longer match the filter
@@ -120,57 +152,108 @@
     });
   }
 
-  const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
-  const folderLabel = $derived(folder ? folder.path || libraryName : '');
+  const folder = $derived(current?.folder.id === folderId ? current.folder : null);
+  const folderLabel = $derived(
+    // Not a slash: the phone's bar shows what follows the last one.
+    folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
+  );
   // The phone's back arrow goes up one folder. From a top-level folder (or
   // the root) it goes to the folder list.
-  const upHref = $derived.by(() => {
-    const parent = folder?.parent == null ? null : folders.find((f) => f.id === folder.parent);
-    return parent && parent.path !== '' ? `#/f/${parent.id}` : '#/';
-  });
-  // Subfolders of the open folder that hold photos somewhere below them.
-  const subfolders = $derived(
-    tree && folderId !== null ? (findNode(tree, folderId)?.children ?? []) : [],
+  const upHref = $derived(
+    below && folder
+      ? `#/f/${folder.id}` // back to the folder itself
+      : folder?.parent != null && folder.parent !== root?.id
+        ? `#/f/${folder.parent}`
+        : '#/',
   );
+  // Subfolders of the open folder that hold photos somewhere below them.
+  // Not in "All photos below": the grid already holds theirs.
+  const subfolders = $derived(folder && current && !below ? byName(current.children) : []);
 
   // --- address bar -------------------------------------------------------
 
-  function parseHash(): { f: number | null; p: number | null; q: string } {
-    const m = location.hash.match(/^#\/f\/(\d+)(?:\/p\/(\d+))?(?:\?(.*))?$/);
-    return { f: m ? Number(m[1]) : null, p: m?.[2] ? Number(m[2]) : null, q: m?.[3] ?? '' };
+  function parseHash(): { f: number | null; all: boolean; p: number | null; q: string } {
+    const m = location.hash.match(/^#\/f\/(\d+)(\/all)?(?:\/p\/(\d+))?(?:\?(.*))?$/);
+    return {
+      f: m ? Number(m[1]) : null,
+      all: Boolean(m?.[2]),
+      p: m?.[3] ? Number(m[3]) : null,
+      q: m?.[4] ?? '',
+    };
   }
 
   /** The address for the open folder, a photo in it, and the filter. */
   function hashFor(photoId: number | null): string {
     const q = toQuery(filter);
-    return `#/f/${folderId}${photoId !== null ? `/p/${photoId}` : ''}${q ? `?${q}` : ''}`;
+    const all = below ? '/all' : '';
+    return `#/f/${folderId}${all}${photoId !== null ? `/p/${photoId}` : ''}${q ? `?${q}` : ''}`;
+  }
+
+  // Changing folders (Phil, 2026-12-01: no flash between pages): the next
+  // folder's photos and subfolders are fetched while the current one stays
+  // on screen, then both are shown at once. Only a slow answer (SLOW_MS)
+  // clears the screen to say it is loading.
+  const SLOW_MS = 400;
+  // Each folder change gets a number; an answer for an older one is dropped
+  // (a quicker click on another folder wins).
+  let loadSeq = 0;
+  let streaming: AbortController | null = null;
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Show a folder: its photos and its level of the tree, fresh state. */
+  function showFolder(
+    f: number | null,
+    list: Photo[],
+    level: Level | null,
+    loading = false,
+    all = false,
+  ) {
+    folderId = f;
+    below = all;
+    photos = list;
+    current = level;
+    photosLoading = loading;
+    loupe = null;
+    cursor = null;
+    undoStack = [];
+    // A new folder starts unfiltered (Phil, 2026-12-01), unless its
+    // address carries a filter (a reload or a bookmark): set by the caller.
+    filter = NO_FILTER;
+    members = null;
+    gridEl?.scrollTo(0, 0);
   }
 
   async function applyHash() {
-    const { f, p, q } = parseHash();
-    if (f !== folderId) {
-      folderId = f;
-      photos = [];
-      loupe = null;
-      cursor = null;
-      undoStack = [];
-      // A new folder starts unfiltered (Phil, 2026-12-01), unless its
-      // address carries a filter (a reload or a bookmark): set below.
-      filter = NO_FILTER;
-      members = null;
-      if (f !== null) {
-        photosLoading = true;
+    const { f, all, p, q } = parseHash();
+    if (f !== folderId || all !== below) {
+      const seq = ++loadSeq;
+      clearTimeout(slowTimer);
+      streaming?.abort();
+      streaming = null;
+      if (f === null) {
+        showFolder(null, [], null);
+      } else {
+        slowTimer = setTimeout(() => {
+          if (seq === loadSeq) showFolder(f, [], null, true, all);
+        }, SLOW_MS);
         try {
-          const fresh = await getPhotos(f);
-          // A quicker click on another folder wins; drop this answer.
-          if (folderId !== f) return;
-          photos = fresh;
+          if (all) await openBelow(f, seq);
+          else {
+            const [list, level] = await Promise.all([
+              getPhotos(f),
+              getFolder(f).catch(() => null), // gone: the grid says so
+            ]);
+            if (seq !== loadSeq) return;
+            showFolder(f, list, level);
+          }
         } catch (e) {
+          if (seq !== loadSeq || (e instanceof DOMException && e.name === 'AbortError')) return;
+          showFolder(f, [], null, false, all);
           error = String(e);
         } finally {
-          if (folderId === f) photosLoading = false;
+          if (seq === loadSeq) clearTimeout(slowTimer);
         }
-        gridEl?.scrollTo(0, 0);
+        if (seq !== loadSeq) return;
       }
       if (q) setFilter(fromQuery(q), false);
     } else if (toQuery(fromQuery(q)) !== toQuery(filter)) {
@@ -180,6 +263,88 @@
     const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
+  }
+
+  /** Open "All photos below" a folder (D-39): its first chunk replaces the
+   *  page (no flash, as for a folder), the rest join the grid as they
+   *  arrive. Hundreds of thousands of photos take a second or two. */
+  async function openBelow(f: number, seq: number) {
+    const level = await getFolder(f).catch(() => null);
+    if (seq !== loadSeq) return;
+    const ac = new AbortController();
+    streaming = ac;
+    let first = true;
+    await streamBelow(
+      f,
+      (chunk) => {
+        if (seq !== loadSeq) return ac.abort();
+        if (first) {
+          first = false;
+          clearTimeout(slowTimer);
+          showFolder(f, chunk, level, false, true);
+          return;
+        }
+        photos.push(...chunk);
+        // Under a filter, new arrivals that match join it.
+        if (members) {
+          const keep = members;
+          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter)).map((ph) => ph.id)]);
+        }
+      },
+      ac.signal,
+    );
+    if (seq === loadSeq && first) showFolder(f, [], level, false, true); // nothing below
+    if (streaming === ac) streaming = null;
+  }
+
+  /** Fetch the open folder and its subfolders. */
+  async function loadCurrent(f: number) {
+    try {
+      const level = await getFolder(f);
+      if (folderId === f) current = level;
+    } catch {
+      if (folderId === f) current = null; // gone since; the grid says so
+    }
+  }
+
+  /** Fetch a folder's subfolders for the tree. */
+  async function loadLevel(id: number) {
+    try {
+      const level = await getFolder(id);
+      levels = new Map(levels).set(id, byName(level.children));
+    } catch {
+      // Gone since it was shown: close it.
+      const open = new Set(treeOpen);
+      open.delete(id);
+      treeOpen = open;
+    }
+  }
+
+  /** Open or close a folder in the tree, fetching its subfolders the
+   *  first time. */
+  function toggleFolder(id: number) {
+    const open = new Set(treeOpen);
+    if (open.has(id)) {
+      open.delete(id);
+    } else {
+      open.add(id);
+      if (!levels.has(id)) loadLevel(id);
+    }
+    treeOpen = open;
+  }
+
+  /** Fetch the root and every open folder again; drop closed ones. */
+  async function reloadTree() {
+    const top = await getRootFolder();
+    const first = root === null;
+    root = top.folder;
+    // Open folders keep their lists until refetched below; the root's is new.
+    const kept = new Map<number, Folder[]>();
+    for (const [id, list] of levels) if (treeOpen.has(id)) kept.set(id, list);
+    kept.set(top.folder.id, byName(top.children));
+    levels = kept;
+    if (first) treeOpen = new Set([...treeOpen, top.folder.id]); // the root starts open
+    await Promise.all([...treeOpen].filter((id) => id !== top.folder.id).map(loadLevel));
   }
 
   function openFolder(id: number) {
@@ -354,10 +519,17 @@
     const s = await getStatus();
     libraryName = s.library;
     scanning = s.scanning;
+    // The tree changes with either counter; a folder's photos only with
+    // `generation` (a scan writes each folder's photos together).
+    const treeKey = `${s.generation}/${s.tree_generation}`;
+    if (treeKey !== treeSeen) {
+      treeSeen = treeKey;
+      await reloadTree();
+      foldersLoaded = true;
+      if (folderId !== null) await loadCurrent(folderId);
+    }
     if (s.generation !== generation && saving === 0) {
       generation = s.generation;
-      folders = await getFolders();
-      foldersLoaded = true;
       if (folderId !== null) await reloadPhotos();
     }
   }
@@ -368,8 +540,10 @@
     const f = folderId;
     if (f === null) return;
     const openId = cursor !== null ? shown[cursor]?.id : null;
-    const fresh = await getPhotos(f);
-    if (folderId !== f) return; // the folder changed while loading
+    const all = below;
+    if (all && streaming) return; // still arriving; it is current already
+    const fresh = all ? await getBelow(f) : await getPhotos(f);
+    if (folderId !== f || below !== all) return; // the view changed while loading
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
       const keep = members;
@@ -416,7 +590,7 @@
     refresh()
       .then(applyHash)
       .catch((e) => (error = String(e)))
-      .finally(() => (timer = setTimeout(poll, POLL_MS)));
+      .finally(() => (timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS)));
     window.addEventListener('hashchange', applyHash);
     document.addEventListener('visibilitychange', poll);
     return () => {
@@ -442,8 +616,17 @@
   />
 
   <aside class="folders">
-    {#if tree}
-      <FolderTree root={tree} {libraryName} selected={folderId} onselect={openFolder} />
+    {#if root && root.total > 0}
+      <FolderTree
+        {root}
+        {levels}
+        open={treeOpen}
+        {libraryName}
+        selected={folderId}
+        onselect={openFolder}
+        ontoggle={toggleFolder}
+        onexclude={(f) => excludeDialog?.show(f)}
+      />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
     {:else if foldersLoaded}
@@ -460,7 +643,12 @@
       <p class="note">Choose a folder.</p>
     {:else}
       {#if subfolders.length}
-        <Subfolders nodes={subfolders} onselect={openFolder} />
+        <Subfolders
+          nodes={subfolders}
+          total={folder?.total ?? 0}
+          onselect={openFolder}
+          onall={() => (location.hash = `#/f/${folderId}/all`)}
+        />
       {/if}
       {#if photos.length}
         <FilterBar
@@ -515,8 +703,15 @@
 
 <svelte:window onkeydown={onGridKey} />
 
-<SettingsDialog bind:this={settingsDialog} onchange={(s) => (settings = s)} />
+<SettingsDialog
+  bind:this={settingsDialog}
+  onchange={(s) => {
+    settings = s;
+    setTimeout(poll, 300); // including a folder again rescans it
+  }}
+/>
 <ExportDialog bind:this={exportDialog} />
+<ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 
 <style>
   .app {

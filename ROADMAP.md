@@ -35,6 +35,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.9 | ✓ **Phone gestures** in the loupe: side taps, double tap to pick, flick down to reject | D-33, option A without an undo gesture |
 | 2.10 | ✓ **Undo**: a key on the cull bar and Ctrl+Z | D-32 |
 | 2.11 | ✓ **Double tap setting**; X and Info as soft keys | D-34 |
+| 2.13 | ◐ **Big libraries** (0.2.0): usable at any size, and folders left out by choice | D-37. Done on branch `big-library`: a big test library and `just bench`; scans that never block; rescans of changed folders only; the tree a level at a time. the exclusion list (D-38); no blank page between folders; thumbnails fade in; All photos below (D-39). Next: Phil's review, then release 0.2.0. Prod stopped until this ships. |
 
 ## Phase 3: formats and viewing
 
@@ -50,7 +51,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
   apply a decision to all.
 - ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
   file name.
-- ○ **All photos**: one grid of the whole library.
+- ◐ **All photos**: one grid of the whole library. The view exists as "All photos below" a folder (D-39, 0.2.0); left: a way to it from the library itself.
 - ○ **Smart collections**: saved filters. Phil's name for the button: "Save this view", at the right end of the filter row (2026-12-01).
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes.
 

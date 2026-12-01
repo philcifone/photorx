@@ -76,9 +76,11 @@ out of memory. photoRx itself uses little; the most it needs is while it
 makes thumbnails, a few photos at a time.
 
 The log also says whether the library's mount is read-only ("both guards
-on") and how many photos the first scan found. A large library may hit the
-kernel's limit on watched folders; photoRx then says so and rescans every
-15 minutes instead. Raise `fs.inotify.max_user_watches` to fix it (on the
+on") and how many photos the first scan found. photoRx answers from the
+start; on a large library the folder tree fills in while the first scan
+runs. A very large library may hit the kernel's limit on watched folders;
+photoRx then says so, and changes beyond the limit show up at the next
+periodic full scan. Raise `fs.inotify.max_user_watches` to fix it (on the
 host, for a container).
 
 **5. Open it** at `http://SERVER-ADDRESS:7979/?token=YOUR-TOKEN` once on
