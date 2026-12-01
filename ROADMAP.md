@@ -15,6 +15,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ✓ **Phase 1** (2026-11-30): EXIF pass and info panel, capture-date order,
   ICC in thumbnails, watcher with live reload, virtualized grid, PWA, family
   top bar, light/dark toggle. Merged into `main` 2026-12-01.
+- ✓ **Phase 2** (2026-12-01): backups, settings, culling in the grid, filter,
+  export, soft keys, phone gestures, undo. Released as **0.1.0**.
   - ○ The real app icon (Phil's call; a placeholder until then).
 
 ## Phase 2: usable for real
