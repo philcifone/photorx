@@ -16,6 +16,7 @@
   let {
     where,
     count,
+    total = null,
     inFolder,
     upHref,
     scanning,
@@ -24,8 +25,10 @@
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
-    /** Photos in the open folder (hidden when 0). */
+    /** Photos showing in the open folder (hidden when 0). */
     count: number;
+    /** All photos in the folder, when a filter shows fewer: "50 of 1,237". */
+    total?: number | null;
     inFolder: boolean;
     /** Where the phone's back arrow goes: up one folder. */
     upHref: string;
@@ -75,7 +78,9 @@
     <span class="where" title={where}>
       <span class="full">{where}</span><span class="leaf">{leaf}</span>
     </span>
-    {#if count > 0}
+    {#if total !== null}
+      <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
+    {:else if count > 0}
       <span class="count">{count.toLocaleString()} photos</span>
     {/if}
     <button

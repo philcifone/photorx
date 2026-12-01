@@ -57,6 +57,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Stack.** The files of one shot shown as one cell: same folder, same base
   name (`DSCF0007.RAF` + `DSCF0007.JPG`). The **cover** is the file shown.
   **Expanding** a stack shows its files as separate cells again.
+- **Filter row.** The strip above the grid that narrows what shows: flag and
+  color. A photo that **no longer matches** after you change it stays until the
+  filter is **refreshed** (applied again).
 - **Smart collection.** A saved filter: "picked, green label, X100V, 2026". It
   updates itself as decisions change.
 - **Hierarchical keyword.** A tag with a path, `places/philly`. Matching

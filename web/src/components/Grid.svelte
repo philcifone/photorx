@@ -16,6 +16,8 @@
     photos,
     scroller,
     current = null,
+    mismatchOf = () => null,
+    topInset = 0,
     columns = $bindable(1),
     firstVisible = $bindable(0),
     onopen,
@@ -26,6 +28,11 @@
     /** The current photo: highlighted, open in the loupe, or last open.
      *  It wears a ring, and the grid keeps it in view. */
     current?: number | null;
+    /** Which parts of the filter a photo no longer matches (null: it
+     *  matches, or there is no filter). Such photos stay, marked. */
+    mismatchOf?: (p: Photo) => { flag: boolean; color: boolean } | null;
+    /** Height of what sits stuck over the grid's top (the filter row). */
+    topInset?: number;
     /** Out: columns now, for moving the highlight up and down. */
     columns?: number;
     /** Out: the first photo in view, where the highlight starts. */
@@ -101,7 +108,7 @@
     columns = cols;
   });
   $effect(() => {
-    const top = Math.max(0, scrollTop - boxTop);
+    const top = Math.max(0, scrollTop + topInset - boxTop);
     firstVisible = Math.min(photos.length - 1, Math.ceil(top / rowH) * cols);
   });
 
@@ -113,7 +120,7 @@
     untrack(() => {
       const top = boxTop + Math.floor(i / cols) * rowH;
       const el = scroller!;
-      if (top < el.scrollTop) el.scrollTop = top;
+      if (top < el.scrollTop + topInset) el.scrollTop = top - topInset;
       else if (top + rowH > el.scrollTop + el.clientHeight)
         el.scrollTop = top + rowH - el.clientHeight;
     });
@@ -133,6 +140,7 @@
   >
     {#each slice as photo, j (photo.id)}
       {@const i = first + j}
+      {@const off = mismatchOf(photo)}
       <button
         class="cell"
         class:rejected={photo.flag === -1}
@@ -158,7 +166,7 @@
              the cell's bottom edge (option B, Phil, 2026-12-01). -->
         <span class="marks">
           {#if photo.flag !== 0 || photo.rating > 0}
-            <span class="badges">
+            <span class="badges" class:contradicts={off?.flag}>
               {#if photo.flag === 1}
                 <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
               {:else if photo.flag === -1}
@@ -172,6 +180,10 @@
             </span>
           {/if}
         </span>
+        {#if off}
+          <!-- No longer matches the filter; leaves when it changes. -->
+          <span class="off" title="No longer matches the filter">*</span>
+        {/if}
         {#if photo.color}
           <span class="bar" style:background={`var(--label-${photo.color})`}></span>
         {/if}
@@ -287,6 +299,21 @@
     bottom: -1px;
     height: 4px;
     pointer-events: none;
+  }
+  /* A photo that no longer matches the filter (Phil, 2026-12-01): a red
+     asterisk at the end of the marks row, and a red outline on the flag
+     pill when the flag is what changed. */
+  .off {
+    position: absolute;
+    right: 8px;
+    bottom: 5px;
+    color: var(--label-red);
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .badges.contradicts {
+    outline: 1.5px solid var(--label-red);
   }
   .placeholder {
     color: var(--stage-fg);

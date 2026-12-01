@@ -26,7 +26,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.3 | ✓ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
 | 2.4 | ✓ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |
 | 2.5 | ✓ **Badge review** and the purple label key | Options round; include the grid's highlight ring (faint in the light theme) |
-| 2.6 | ○ **Basic filter**: picks only, a color | Options round |
+| 2.6 | ✓ **Basic filter**: picks only, a color | D-29 |
 | 2.7 | ○ **Copy photos**: the files in the current filter to a chosen folder | D-25; a dialog says how many and where |
 
 ## Phase 3: formats and viewing
@@ -44,7 +44,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
   file name.
 - ○ **All photos**: one grid of the whole library.
-- ○ **Smart collections**: saved filters.
+- ○ **Smart collections**: saved filters. Phil's name for the button: "Save this view", at the right end of the filter row (2026-12-01).
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes.
 
 ## Phase 5: export, the rest

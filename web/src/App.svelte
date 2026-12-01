@@ -1,7 +1,7 @@
 <!-- The app shell (phase 0): a top bar, the folder tree, and the grid of the
      chosen folder; the loupe opens over everything.
 
-     The address bar holds the place (#/f/<folder>/p/<photo>), so a reload
+     The address bar holds the place (#/f/<folder>/p/<photo>?<filter>), so a reload
      or the phone's back gesture does the expected thing: opening a photo
      adds a history entry, moving between photos replaces it, so Back
      returns to the grid rather than stepping through every photo seen. -->
@@ -22,6 +22,16 @@
   import { buildTree, findNode } from './lib/tree';
   import { keyAction } from './lib/cull';
   import { moveCursor } from './lib/gridnav';
+  import {
+    fromQuery,
+    isActive,
+    matches,
+    mismatch,
+    NO_FILTER,
+    toQuery,
+    type Filter,
+  } from './lib/filter';
+  import FilterBar from './components/FilterBar.svelte';
   import FolderTree from './components/FolderTree.svelte';
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
@@ -42,7 +52,32 @@
 
   let folderId = $state<number | null>(null);
   let photos = $state<Photo[]>([]);
-  let loupe = $state<number | null>(null); // index into photos
+  let loupe = $state<number | null>(null); // index into shown
+
+  // The filter (ROADMAP 2.6). `members` are the photos it matched when it
+  // was set, plus new arrivals that match; photos changed so they no longer
+  // match stay among them until the filter changes (Phil, 2026-12-01), and
+  // are marked. Null: no filter, everything shows.
+  let filter = $state<Filter>(NO_FILTER);
+  let members = $state<Set<number> | null>(null);
+  const shown = $derived(members ? photos.filter((p) => members!.has(p.id)) : photos);
+  const stale = $derived.by(() => {
+    let count = 0;
+    let flag = false;
+    let color = false;
+    if (members) {
+      for (const p of shown) {
+        const m = mismatch(p, filter);
+        if (m) {
+          count++;
+          flag ||= m.flag;
+          color ||= m.color;
+        }
+      }
+    }
+    return { count, flag, color };
+  });
+  let filterHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or
   // the one last open. The loupe and the grid share it, so closing the
   // loupe leaves the highlight where you were.
@@ -77,18 +112,28 @@
 
   // --- address bar -------------------------------------------------------
 
-  function parseHash(): { f: number | null; p: number | null } {
-    const m = location.hash.match(/^#\/f\/(\d+)(?:\/p\/(\d+))?$/);
-    return { f: m ? Number(m[1]) : null, p: m?.[2] ? Number(m[2]) : null };
+  function parseHash(): { f: number | null; p: number | null; q: string } {
+    const m = location.hash.match(/^#\/f\/(\d+)(?:\/p\/(\d+))?(?:\?(.*))?$/);
+    return { f: m ? Number(m[1]) : null, p: m?.[2] ? Number(m[2]) : null, q: m?.[3] ?? '' };
+  }
+
+  /** The address for the open folder, a photo in it, and the filter. */
+  function hashFor(photoId: number | null): string {
+    const q = toQuery(filter);
+    return `#/f/${folderId}${photoId !== null ? `/p/${photoId}` : ''}${q ? `?${q}` : ''}`;
   }
 
   async function applyHash() {
-    const { f, p } = parseHash();
+    const { f, p, q } = parseHash();
     if (f !== folderId) {
       folderId = f;
       photos = [];
       loupe = null;
       cursor = null;
+      // A new folder starts unfiltered (Phil, 2026-12-01), unless its
+      // address carries a filter (a reload or a bookmark): set below.
+      filter = NO_FILTER;
+      members = null;
       if (f !== null) {
         photosLoading = true;
         try {
@@ -103,9 +148,12 @@
         }
         gridEl?.scrollTo(0, 0);
       }
+      if (q) setFilter(fromQuery(q), false);
+    } else if (toQuery(fromQuery(q)) !== toQuery(filter)) {
+      setFilter(fromQuery(q), false); // Back or Forward across a filter change
     }
     if (p === null) pushedPhoto = false;
-    const i = p === null ? -1 : photos.findIndex((ph) => ph.id === p);
+    const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
   }
@@ -117,13 +165,26 @@
   function openPhoto(i: number) {
     pushedPhoto = true;
     cursor = i;
-    location.hash = `#/f/${folderId}/p/${photos[i].id}`;
+    location.hash = hashFor(shown[i].id);
   }
 
   function movePhoto(i: number) {
-    history.replaceState(null, '', `#/f/${folderId}/p/${photos[i].id}`);
+    history.replaceState(null, '', hashFor(shown[i].id));
     loupe = i;
     cursor = i;
+  }
+
+  /** Set the filter: recompute who shows, keep the highlight on the same
+   *  photo if it still shows, and (unless the address is the source)
+   *  update the address. Setting the same filter again is the Refresh. */
+  function setFilter(f: Filter, updateAddress = true) {
+    const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
+    filter = f;
+    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f)).map((p) => p.id)) : null;
+    const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
+    cursor = i >= 0 ? i : null;
+    if (cursor === null) gridEl?.scrollTo(0, 0);
+    if (updateAddress) history.replaceState(null, '', hashFor(null));
   }
 
   // --- culling -------------------------------------------------------------
@@ -131,12 +192,12 @@
   /** Change a photo's decision at once on screen, then save it. On failure
    *  the old values come back and the error shows. */
   async function decide(i: number, patch: DecisionPatch, advance: boolean) {
-    const photo = photos[i];
+    const photo = shown[i];
     const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
     Object.assign(photo, patch);
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
-    if ((advance || settings.auto_advance) && i + 1 < photos.length) {
+    if ((advance || settings.auto_advance) && i + 1 < shown.length) {
       if (loupe !== null) movePhoto(i + 1);
       else cursor = i + 1;
     }
@@ -153,7 +214,7 @@
 
   function closePhoto() {
     if (pushedPhoto) history.back();
-    else history.replaceState(null, '', `#/f/${folderId}`);
+    else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
     loupe = null;
   }
@@ -166,21 +227,21 @@
   // photo (option A, Phil, 2026-12-01).
 
   function onGridKey(e: KeyboardEvent) {
-    if (loupe !== null || folderId === null || !photos.length) return;
+    if (loupe !== null || folderId === null || !shown.length) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Not while a dialog is open, or while typing.
     if (document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
 
-    const moved = moveCursor(e.key, cursor, photos.length, gridColumns, gridFirstVisible);
+    const moved = moveCursor(e.key, cursor, shown.length, gridColumns, gridFirstVisible);
     if (moved !== null) {
       e.preventDefault();
       cursor = moved;
       return;
     }
     if (cursor === null) return;
-    const cull = keyAction(e.code, e.shiftKey, photos[cursor]);
+    const cull = keyAction(e.code, e.shiftKey, shown[cursor]);
     if (cull) {
       e.preventDefault();
       if (!e.repeat) decide(cursor, cull.patch, cull.advance);
@@ -222,18 +283,23 @@
   async function reloadPhotos() {
     const f = folderId;
     if (f === null) return;
-    const openId = cursor !== null ? photos[cursor]?.id : null;
+    const openId = cursor !== null ? shown[cursor]?.id : null;
     const fresh = await getPhotos(f);
     if (folderId !== f) return; // the folder changed while loading
+    // Under a filter: keep who was showing, and add new photos that match.
+    if (members) {
+      const keep = members;
+      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter)).map((p) => p.id));
+    }
     photos = fresh;
     if (cursor !== null) {
-      const i = fresh.findIndex((p) => p.id === openId);
-      cursor = i >= 0 ? i : fresh.length ? Math.min(cursor, fresh.length - 1) : null;
+      const i = shown.findIndex((p) => p.id === openId);
+      cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
     }
     if (loupe !== null) {
-      const i = fresh.findIndex((p) => p.id === openId);
+      const i = shown.findIndex((p) => p.id === openId);
       if (i >= 0) movePhoto(i);
-      else if (fresh.length) movePhoto(Math.min(loupe, fresh.length - 1));
+      else if (shown.length) movePhoto(Math.min(loupe, shown.length - 1));
       else closePhoto();
     }
   }
@@ -280,7 +346,8 @@
 <div class="app" class:has-folder={folderId !== null}>
   <TopBar
     where={folderLabel}
-    count={photos.length}
+    count={shown.length}
+    total={members ? photos.length : null}
     inFolder={folderId !== null}
     {upHref}
     {scanning}
@@ -310,14 +377,27 @@
         <Subfolders nodes={subfolders} onselect={openFolder} />
       {/if}
       {#if photos.length}
+        <FilterBar
+          {filter}
+          {stale}
+          bind:height={filterHeight}
+          onchange={(f) => setFilter(f)}
+          onrefresh={() => setFilter(filter)}
+        />
+      {/if}
+      {#if shown.length}
         <Grid
-          {photos}
+          photos={shown}
+          mismatchOf={(p) => (members ? mismatch(p, filter) : null)}
+          topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
           bind:columns={gridColumns}
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}
         />
+      {:else if photos.length}
+        <p class="note">No photos here match this filter.</p>
       {:else if subfolders.length}
         <!-- Subfolders only: nothing more to say. -->
       {:else if scanning}
@@ -331,9 +411,9 @@
   </main>
 </div>
 
-{#if loupe !== null && photos[loupe]}
+{#if loupe !== null && shown[loupe]}
   <Loupe
-    {photos}
+    photos={shown}
     index={loupe}
     onmove={movePhoto}
     onclose={closePhoto}
