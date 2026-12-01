@@ -315,8 +315,14 @@
       <X size={21} strokeWidth={1.75} />
     </button>
     <div class="title">
-      <span class="name">{photo.name}</span>
-      <span class="pos">{index + 1} / {photos.length}</span>
+      <div class="line">
+        <span class="name">{photo.name}</span>
+        <span class="pos">{index + 1} / {photos.length}</span>
+      </div>
+      {#if photo.folder}
+        <!-- In "All photos below" (D-39): where this one is from. -->
+        <span class="from">{photo.folder}</span>
+      {/if}
     </div>
     <button
       class="key"
@@ -470,8 +476,21 @@
     flex: 1;
     min-width: 0;
     display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+  .line {
+    display: flex;
     gap: 10px;
     align-items: baseline;
+    min-width: 0;
+  }
+  .from {
+    opacity: 0.65;
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .name {
     overflow: hidden;

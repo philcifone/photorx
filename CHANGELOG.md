@@ -16,6 +16,11 @@ version always opens in a later one.
   flags, stars and labels; Settings lists excluded folders to include them
   again. Useful for other apps' libraries and caches, or an export folder
   inside the library you would rather not see.
+- **All photos below a folder:** the first row of a folder's subfolders
+  opens one grid of every photo in it and in all the folders below it, by
+  capture date, ready to cull and filter like any folder. The photo view
+  says which folder each one is from. A quarter of a million photos open
+  in about a second.
 
 ### Changed
 
@@ -31,6 +36,8 @@ version always opens in a later one.
   big library (up to once a day) and no longer interrupts anything.
 - **The folder tree loads as you open it,** a level at a time, instead of
   all at once.
+- **No blank page between folders:** the folder you are in stays on screen
+  until the next one is ready, and thumbnails fade in as they arrive.
 
 - **Exports show up in the library** when the export folder is inside it:
   each exported copy is a photo of its own, with its own flags, stars and

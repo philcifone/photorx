@@ -12,6 +12,7 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 blake3 = "1"
 clap = { version = "4", features = ["derive", "env"] }
+flate2 = "1"
 if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp"] }
 kamadak-exif = "0.6"

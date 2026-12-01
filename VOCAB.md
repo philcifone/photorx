@@ -186,6 +186,21 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Long press / press and hold.** Holding a finger on something for about
   half a second, the touch stand-in for a right click. iOS Safari raises no
   event for it, so photoRx times the hold itself.
+- **All photos below.** photoRx's view of every photo in a folder and its
+  subfolders, together (Phil: "view all photos in this directory tree").
+  Lightroom calls the same idea "show photos in subfolders"; in general it
+  is a recursive listing.
+- **Streaming (a response).** Sending an answer in pieces that the
+  receiver can use as each one arrives, rather than all at the end.
+  photoRx streams "All photos below" as **NDJSON** (newline-delimited
+  JSON): one complete JSON value per line, so each line can be parsed on
+  its own.
+- **gzip (Content-Encoding).** Compression the browser undoes by itself
+  when the server says the answer is gzipped. Repetitive text like a photo
+  list shrinks several times over (14.8 MB to 2.4 MB for 250,000 photos).
+- **Range query.** Asking an index for the values between two bounds,
+  `path >= 'a/' AND path < 'a0'`, which finds everything under folder `a`
+  without reading every row.
 - **Flash of empty content.** A blank or wrong in-between screen while the
   next page loads (Phil: "a flash every time I change the page"). photoRx
   avoids it by keeping the current page up until the next one's data has

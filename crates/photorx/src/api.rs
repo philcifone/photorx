@@ -85,6 +85,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/folders", get(root_folder))
         .route("/api/folders/{id}", get(one_folder))
         .route("/api/folders/{id}/photos", get(folder_photos))
+        .route("/api/folders/{id}/below", get(photos_below))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
@@ -496,6 +497,135 @@ async fn folder_photos(
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(rows))
+}
+
+/// Photos per line of `photos_below`: the page shows each line as it
+/// arrives, so the grid starts filling before the last line is sent.
+const BELOW_CHUNK: usize = 2_000;
+
+/// Every photo in a folder and in all the folders below it, by capture date:
+/// "All photos below" (D-39); for the root, the whole library.
+///
+/// Built for 250,000 photos and more. One query, on a read-only connection
+/// of its own (so nothing else waits for it), sorted once. The answer is
+/// newline-delimited JSON, a chunk of photos per line, each photo a compact
+/// array rather than an object (a third of the size):
+///
+/// ```text
+/// {"folders":{"812":"000/0010APPLE"},"photos":[[id,name,kind,flag,rating,color,folder],...]}
+/// ```
+///
+/// `folders` names each folder the first time one of its photos appears,
+/// relative to the folder asked about, so the loupe can say where a photo
+/// is from.
+///
+/// Sent gzipped when the browser accepts it (they all do): the list is
+/// repetitive text and shrinks several times over, which matters on a
+/// phone over WireGuard. The browser unzips as it reads, so the first
+/// chunk still shows first.
+async fn photos_below(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
+    let gzip = headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("gzip"));
+    let body = tokio::task::spawn_blocking(move || -> ApiResult<Vec<u8>> {
+        let body = below_lines(&st, id)?;
+        if !gzip {
+            return Ok(body);
+        }
+        use std::io::Write;
+        let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        z.write_all(&body).map_err(|e| anyhow::anyhow!(e))?;
+        Ok(z.finish().map_err(|e| anyhow::anyhow!(e))?)
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!(e))??;
+    let mut res = ([(header::CONTENT_TYPE, "application/x-ndjson")], body).into_response();
+    if gzip {
+        res.headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    Ok(res)
+}
+
+/// The photos of `photos_below`. ?1 is the folder's path ("" for the
+/// library), ?2 the owner. The folder's descendants are the paths from
+/// "dir/" up to, not including, "dir0" ('0' is the character after '/'):
+/// a range the path index answers, where LIKE 'dir/%' would scan every
+/// folder and mistake '_' and '%' in names for wildcards. "dir b" and
+/// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
+const BELOW_SQL: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
+        d.color, p.folder_id
+ FROM photos p
+ JOIN folders f ON f.id = p.folder_id
+ LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+ WHERE p.missing_since IS NULL
+   AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
+ ORDER BY p.taken_at IS NULL, p.taken_at, p.name, p.id";
+
+/// One photo of `photos_below`: id, name, kind, flag, rating, color, folder.
+type Row = (i64, String, String, i64, i64, Option<String>, i64);
+
+fn below_lines(st: &AppState, id: i64) -> ApiResult<Vec<u8>> {
+    let ix = folder_index(st)?;
+    let base = ix.get(id).ok_or_else(not_found)?.path.clone();
+    let conn = Connection::open_with_flags(
+        st.data.join(DB_FILE),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let mut q = conn.prepare(BELOW_SQL)?;
+    let mut rows = q.query(params![base, db::OWNER])?;
+
+    let mut out = Vec::new();
+    let mut named = std::collections::HashSet::new();
+    let mut folders = serde_json::Map::new();
+    let mut photos: Vec<Row> = Vec::with_capacity(BELOW_CHUNK);
+    /// Write one line, and start the next chunk.
+    fn line(
+        out: &mut Vec<u8>,
+        folders: &mut serde_json::Map<String, serde_json::Value>,
+        photos: &mut Vec<Row>,
+    ) -> ApiResult<()> {
+        let json = serde_json::json!({ "folders": folders, "photos": photos });
+        serde_json::to_writer(&mut *out, &json).map_err(|e| anyhow::anyhow!(e))?;
+        out.push(b'\n');
+        folders.clear();
+        photos.clear();
+        Ok(())
+    }
+    while let Some(r) = rows.next()? {
+        let row: Row = (
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+            r.get(6)?,
+        );
+        if named.insert(row.6) {
+            let path = ix.get(row.6).map_or("", |f| f.path.as_str());
+            let rel = if base.is_empty() {
+                path
+            } else {
+                path.strip_prefix(base.as_str())
+                    .map_or(path, |p| p.trim_start_matches('/'))
+            };
+            folders.insert(row.6.to_string(), rel.into());
+        }
+        photos.push(row);
+        if photos.len() == BELOW_CHUNK {
+            line(&mut out, &mut folders, &mut photos)?;
+        }
+    }
+    if !photos.is_empty() || out.is_empty() {
+        line(&mut out, &mut folders, &mut photos)?;
+    }
+    Ok(out)
 }
 
 /// The settings, and what the backups and export cards show.
@@ -1152,6 +1282,41 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "All photos below" takes the folder and everything under it, and
+    /// nothing from folders whose names merely start the same (D-39).
+    #[test]
+    fn photos_below_stay_below() {
+        let conn = db::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO folders (id, path, parent_id, last_seen) VALUES
+                 (1, '', NULL, 0), (2, 'a', 1, 0), (3, 'a/b', 2, 0), (4, 'a/b/c_d', 3, 0),
+                 (5, 'a b', 1, 0), (6, 'a-x', 1, 0), (7, 'ab', 1, 0), (8, 'a0', 1, 0);
+             INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, taken_at,
+                                 first_seen, last_seen, missing_since) VALUES
+                 (10, 2, 'a/1.jpg', '1.jpg', 'jpeg', 1, 0, 30, 0, 0, NULL),
+                 (11, 3, 'a/b/2.jpg', '2.jpg', 'jpeg', 1, 0, 10, 0, 0, NULL),
+                 (12, 4, 'a/b/c_d/3.jpg', '3.jpg', 'jpeg', 1, 0, 20, 0, 0, NULL),
+                 (13, 3, 'a/b/gone.jpg', 'gone.jpg', 'jpeg', 1, 0, 5, 0, 0, 9),
+                 (14, 5, 'a b/4.jpg', '4.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (15, 6, 'a-x/5.jpg', '5.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (16, 7, 'ab/6.jpg', '6.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL),
+                 (17, 8, 'a0/7.jpg', '7.jpg', 'jpeg', 1, 0, 1, 0, 0, NULL);",
+        )
+        .unwrap();
+        let ids = |path: &str| -> Vec<i64> {
+            let mut q = conn.prepare(BELOW_SQL).unwrap();
+            q.query_map(params![path, db::OWNER], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        // By capture date, the missing one left out.
+        assert_eq!(ids("a"), vec![11, 12, 10]);
+        assert_eq!(ids("a/b"), vec![11, 12]);
+        assert_eq!(ids("a/b/c_d"), vec![12]);
+        assert_eq!(ids("").len(), 7); // the whole library
+    }
 
     /// Every public path is a real file in the embedded frontend, and none
     /// is under /api. (Skipped when the frontend was not built: the

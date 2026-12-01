@@ -46,6 +46,8 @@ export interface Photo extends Decision {
   id: number;
   name: string;
   kind: string;
+  /** In "All photos below" (D-39): the photo's folder, relative to the one shown. */
+  folder?: string;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -85,6 +87,60 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
   });
   if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
   return res.json() as Promise<Decision>;
+}
+
+/** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
+type BelowRow = [number, string, string, Decision['flag'], number, Color | null, number];
+
+/** Every photo in a folder and the folders below it, by capture date
+ *  (D-39). The server sends a chunk per line; each is handed to `onchunk`
+ *  as it arrives, so the grid fills while the rest is on its way. */
+export async function streamBelow(
+  folder: number,
+  onchunk: (photos: Photo[]) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`/api/folders/${folder}/below`, { signal });
+  if (!res.ok || !res.body) throw new Error(`photos below: ${res.status} ${await res.text()}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const names = new Map<number, string>(); // folder paths, sent once each
+  const take = (line: string) => {
+    if (!line) return;
+    const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
+    for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
+    onchunk(
+      chunk.photos.map(([id, name, kind, flag, rating, color, f]) => ({
+        id,
+        name,
+        kind,
+        flag,
+        rating,
+        color,
+        folder: names.get(f) ?? '',
+      })),
+    );
+  };
+  let rest = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    rest += value;
+    let nl: number;
+    while ((nl = rest.indexOf('\n')) >= 0) {
+      take(rest.slice(0, nl));
+      rest = rest.slice(nl + 1);
+    }
+  }
+  take(rest);
+}
+
+/** The same, all at once (a reload, which swaps the whole list). */
+export async function getBelow(folder: number): Promise<Photo[]> {
+  const all: Photo[] = [];
+  await streamBelow(folder, (chunk) => {
+    for (const p of chunk) all.push(p);
+  });
+  return all;
 }
 
 export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
