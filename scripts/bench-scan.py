@@ -3,7 +3,8 @@
 
 Starts `target/release/photorx serve` on its own port with a fresh data
 folder (never a real one), probes it every 100 ms with a request that reads the database
-(as nearly every request does), and reports: how soon it
+(as nearly every request does), and now and then a decision save, and
+reports: how soon it
 first answers, how long the first scan takes, the longest time it stops
 answering after that, and how big the folder list is. Then it asks for a
 rescan and measures the same while that runs.
@@ -40,6 +41,18 @@ def get(path, timeout=2.0):
         return None, 0, time.monotonic() - t
 
 
+def patch(path, body):
+    """Seconds a PATCH took, or None if it failed."""
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method="PATCH", data=body.encode(),
+                                 headers={"Cookie": f"photorx_token={TOKEN}", "Content-Type": "application/json"})
+    t = time.monotonic()
+    try:
+        urllib.request.urlopen(req, timeout=5).read()
+        return time.monotonic() - t
+    except Exception:
+        return None
+
+
 def post(path):
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method="POST", data=b"", headers={"Cookie": f"photorx_token={TOKEN}"})
     try:
@@ -50,13 +63,22 @@ def post(path):
 
 def watch(log, until_scans, limit, started, answering=False):
     """Probe until the log shows `until_scans` scans; return (first answer,
-    longest gap, slowest answer), in seconds. With `answering`, the server
-    is known to be up already, so silence counts from the start."""
+    longest gap, slowest answer, slowest save), in seconds. With
+    `answering`, the server is known to be up already, so silence counts
+    from the start. Every fifth probe also saves a decision (photo 1's
+    flag), as culling during a scan does."""
     first = 0.0 if answering else None
     down_since = None
     worst_gap = 0.0
     slowest = 0.0
+    slowest_save = 0.0
+    n = 0
     while True:
+        n += 1
+        if first is not None and n % 5 == 0:
+            took = patch("/api/photos/1", '{"flag": 0}')
+            if took is not None:
+                slowest_save = max(slowest_save, took)
         now = time.monotonic() - started
         status, _, took = get("/api/settings", timeout=1.0)
         if status == 200:
@@ -72,10 +94,10 @@ def watch(log, until_scans, limit, started, answering=False):
             if f.read().count("scanned ") >= until_scans:
                 if down_since is not None:
                     worst_gap = max(worst_gap, time.monotonic() - started - down_since)
-                return first, worst_gap, slowest
+                return first, worst_gap, slowest, slowest_save
         if now > limit:
             print(f"gave up after {limit} s")
-            return first, worst_gap, slowest
+            return first, worst_gap, slowest, slowest_save
         time.sleep(0.1)
 
 
@@ -96,22 +118,24 @@ def main():
         )
     try:
         started = time.monotonic()
-        first, gap, slowest = watch(log, 1, args.limit, started)
+        first, gap, slowest, save = watch(log, 1, args.limit, started)
         scan = [l.strip() for l in open(log) if "scanned " in l]
         print(f"first scan:  {scan[-1] if scan else 'not finished'}")
         print(f"  first answer after   {first:.1f} s" if first is not None else "  never answered")
         print(f"  longest silence      {gap:.1f} s (after the first answer)")
         print(f"  slowest answer       {slowest * 1000:.0f} ms")
+        print(f"  slowest save         {save * 1000:.0f} ms")
         status, size, took = get("/api/folders", timeout=60)
-        print(f"  folder list          {size / 1e6:.1f} MB in {took * 1000:.0f} ms")
+        print(f"  folder list (top)    {size / 1e3:.1f} KB in {took * 1000:.0f} ms")
 
         post("/api/rescan")
         started = time.monotonic()
-        _, gap, slowest = watch(log, 2, args.limit, started, answering=True)
+        _, gap, slowest, save = watch(log, 2, args.limit, started, answering=True)
         scan = [l.strip() for l in open(log) if "scanned " in l]
         print(f"rescan:      {scan[-1] if len(scan) > 1 else 'not finished'}")
         print(f"  longest silence      {gap:.1f} s")
         print(f"  slowest answer       {slowest * 1000:.0f} ms")
+        print(f"  slowest save         {save * 1000:.0f} ms")
         print(f"data folder: {sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(DATA) for f in fs) / 1e6:.0f} MB")
     finally:
         server.terminate()

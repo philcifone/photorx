@@ -108,7 +108,10 @@ pub fn update(conn: &mut Connection, patch: &Map<String, Value>) -> Result<Setti
     }
     let next: Settings = serde_json::from_value(Value::Object(merged.clone()))
         .map_err(|e| format!("bad setting value: {e}"))?;
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    // Immediate: read, then write (see db::update_decision).
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
     for k in patch.keys() {
         tx.execute(
             "INSERT INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)

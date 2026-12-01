@@ -13,10 +13,10 @@ use anyhow::Result;
 use rusqlite::params;
 
 use crate::api::AppState;
-use crate::{media, meta, scan};
+use crate::{db, media, meta, scan};
 
 /// Photos per batch: big enough to keep the workers busy, small enough
-/// that the database lock is held only briefly when writing.
+/// that the write lock is held only briefly.
 const BATCH: usize = 128;
 
 /// Read headers until none are pending. Returns how many photos were read.
@@ -25,10 +25,12 @@ const BATCH: usize = 128;
 pub fn run(st: &AppState) -> Result<u64> {
     let started = Instant::now();
     let mut done = 0u64;
+    // A connection of its own: when the scanner holds the write lock, this
+    // pass waits for it without holding up the requests on `st.db`.
+    let mut db = db::open(&st.data.join(db::DB_FILE))?;
     loop {
         let batch: Vec<(i64, String, String, Option<Vec<u8>>)> = {
-            let db = st.db.lock().unwrap();
-            let mut q = db.prepare(
+            let mut q = db.prepare_cached(
                 "SELECT id, path, kind, fingerprint FROM photos
                  WHERE header_at IS NULL AND missing_since IS NULL LIMIT ?1",
             )?;
@@ -72,8 +74,7 @@ pub fn run(st: &AppState) -> Result<u64> {
         // pass does not retry it forever; a rescan that sees the file
         // change clears it again.
         let now = scan::now_ms();
-        let mut db = st.db.lock().unwrap();
-        let tx = db.transaction()?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         {
             let mut up = tx.prepare(
                 "UPDATE photos SET header_at = ?2, fingerprint = coalesce(?3, fingerprint),

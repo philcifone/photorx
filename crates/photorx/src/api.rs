@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
@@ -19,9 +20,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
-use crate::db::{self, DecisionPatch};
+use crate::db::{self, DB_FILE, DecisionPatch};
+use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
-use crate::{assets, browse, export, scan};
+use crate::{assets, browse, export, scan, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -38,8 +40,19 @@ pub struct AppState {
     /// Thumbnails rendered at once. Decoding is CPU-bound; the limit keeps
     /// a grid of a thousand lazy images from queueing a thousand threads.
     pub renders: Semaphore,
-    pub scanning: AtomicBool,
+    /// Scans asked for and not yet run, and whether the scan thread runs.
+    pub scans: Mutex<ScanQueue>,
+    /// The running scan's totals so far (for progress).
+    pub scan_folders: AtomicU64,
+    pub scan_photos: AtomicU64,
     pub last_scan: Mutex<Option<scan::Report>>,
+    /// When the last full scan ended, and how long it took (for the
+    /// safety-net schedule, `watch::safety_interval`).
+    pub last_full: Mutex<Option<(Instant, Duration)>>,
+    /// The folder tree in memory (folders.rs).
+    pub folder_index: Mutex<Option<Arc<folders::Index>>>,
+    /// The library's inotify watches.
+    pub watch: watch::Watch,
     /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
     pub library_read_only: bool,
     /// The header pass (headers.rs) is running.
@@ -51,9 +64,10 @@ pub struct AppState {
     /// Goes up whenever what the GUI shows may have changed (photos added,
     /// moved or gone; capture dates read). Pages poll it and reload.
     pub generation: AtomicU64,
-    /// A scan was asked for while one was running; run another after it,
-    /// so no change is missed.
-    pub rescan_pending: AtomicBool,
+    /// Goes up with every batch a scan commits: the folder tree may have
+    /// grown, but no folder's photos changed (each folder's photos commit
+    /// together). Pages reload the tree, not the open folder.
+    pub tree_generation: AtomicU64,
     /// The server user's home folder: where the folder browser may go.
     pub home: Option<PathBuf>,
     /// The running or last export (one at a time).
@@ -65,7 +79,8 @@ pub type Shared = Arc<AppState>;
 pub fn router(state: Shared) -> Router {
     Router::new()
         .route("/api/status", get(status))
-        .route("/api/folders", get(folders))
+        .route("/api/folders", get(root_folder))
+        .route("/api/folders/{id}", get(one_folder))
         .route("/api/folders/{id}/photos", get(folder_photos))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
@@ -99,71 +114,209 @@ pub async fn daily_backup(st: Shared) {
     }
 }
 
-/// Run a scan on a blocking thread, unless one is already running.
-pub fn start_scan(st: Shared) {
-    if st.scanning.swap(true, Ordering::SeqCst) {
-        st.rescan_pending.store(true, Ordering::SeqCst);
-        return;
-    }
-    tokio::task::spawn_blocking(move || {
-        // The data folder may sit inside the library; never index it.
-        let exclude = st.data.canonicalize().ok();
-        let result = {
-            let mut db = st.db.lock().unwrap();
-            scan::scan(&mut db, &st.library, exclude.as_deref())
-        };
-        match result {
-            Ok(r) => {
-                eprintln!(
-                    "photorx: scanned {} photos in {} folders ({} ms){}",
-                    r.photos,
-                    r.folders,
-                    r.millis,
-                    if r.newly_missing > 0 {
-                        format!(", {} now missing", r.newly_missing)
-                    } else {
-                        String::new()
-                    }
-                );
-                let mut last = st.last_scan.lock().unwrap();
-                let changed = r.added > 0
-                    || r.moved > 0
-                    || r.newly_missing > 0
-                    || last
-                        .as_ref()
-                        .is_none_or(|l| l.folders != r.folders || l.photos != r.photos);
-                if changed {
-                    st.generation.fetch_add(1, Ordering::SeqCst);
-                }
-                *last = Some(r);
-            }
-            Err(e) => eprintln!("photorx: scan failed: {e:#}"),
-        }
-        st.scanning.store(false, Ordering::SeqCst);
-        if st.rescan_pending.swap(false, Ordering::SeqCst) {
-            start_scan(st.clone());
-        }
-        start_headers(st);
-    });
+/// Scans waiting to run. Requests made while a scan runs pile up here and
+/// run together after it, so no change is missed and none is scanned twice.
+#[derive(Default)]
+pub struct ScanQueue {
+    /// The scan thread is running.
+    pub running: bool,
+    /// A full scan is wanted.
+    pub full: bool,
+    /// Paths the watcher saw change (scan::resolve makes scopes of them).
+    pub changed: Vec<String>,
 }
 
-/// Run the header pass on a blocking thread, unless it is already running.
-/// A scan starts it; anything the scan found new or changed gets read.
+/// Ask for a scan of the whole library.
+pub fn request_full(st: &Shared) {
+    let mut q = st.scans.lock().unwrap();
+    q.full = true;
+    run_scans(st, q);
+}
+
+/// Ask for a rescan of what changed at these paths (relative to the
+/// library; "" means everything).
+pub fn request_changes(st: &Shared, changed: Vec<String>) {
+    let mut q = st.scans.lock().unwrap();
+    if changed.iter().any(|c| c.is_empty()) {
+        q.full = true;
+    }
+    q.changed.extend(changed);
+    run_scans(st, q);
+}
+
+/// Start the scan thread unless it is running. It runs on a thread of its
+/// own rather than tokio's blocking pool: on a big library a full scan
+/// takes many minutes.
+fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
+    if q.running {
+        return;
+    }
+    q.running = true;
+    drop(q);
+    let st2 = st.clone();
+    let spawned = std::thread::Builder::new()
+        .name("photorx-scan".into())
+        .spawn(move || scan_thread(st2));
+    if let Err(e) = spawned {
+        eprintln!("photorx: cannot start scanning: {e}");
+        st.scans.lock().unwrap().running = false;
+    }
+}
+
+/// What the scan tells the rest of the server as it goes.
+struct ScanHooks<'a>(&'a AppState);
+
+impl scan::Hooks for ScanHooks<'_> {
+    fn skip(&self, dir: &std::path::Path) -> bool {
+        // The data folder may sit inside the library; never index it.
+        dir == self.0.data
+    }
+    fn entering(&mut self, dir: &std::path::Path) {
+        self.0.watch.add(dir);
+    }
+    fn committed(&mut self, folders: u64, photos: u64) {
+        self.0.scan_folders.store(folders, Ordering::Relaxed);
+        self.0.scan_photos.store(photos, Ordering::Relaxed);
+        self.0.tree_generation.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Run queued scans until none are left, then read headers.
+fn scan_thread(st: Shared) {
+    // A connection of its own, so the rest of the server never waits on a
+    // scan (scan.rs).
+    let conn = match db::open(&st.data.join(DB_FILE)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("photorx: cannot scan: {e:#}");
+            st.scans.lock().unwrap().running = false;
+            return;
+        }
+    };
+    loop {
+        let (full, changed) = {
+            let mut q = st.scans.lock().unwrap();
+            if !q.full && q.changed.is_empty() {
+                q.running = false;
+                // While a scan runs, the folder index is rebuilt at most
+                // every few seconds, so pages may hold a slightly old tree.
+                // One more change now, with the scan over, has them fetch
+                // the final one.
+                st.tree_generation.fetch_add(1, Ordering::SeqCst);
+                break;
+            }
+            (std::mem::take(&mut q.full), std::mem::take(&mut q.changed))
+        };
+        st.scan_folders.store(0, Ordering::Relaxed);
+        st.scan_photos.store(0, Ordering::Relaxed);
+        let scopes = if full {
+            Ok(vec![scan::Scope::all()])
+        } else {
+            scan::resolve(&conn, &st.library, &changed)
+        };
+        let result = scopes.and_then(|s| scan::scan(&conn, &st.library, &s, &mut ScanHooks(&st)));
+        match result {
+            Ok(r) => finished(&st, r),
+            Err(e) => eprintln!("photorx: scan failed: {e:#}"),
+        }
+    }
+    start_headers(st);
+}
+
+/// Log a scan and tell the pages about it.
+fn finished(st: &AppState, r: scan::Report) {
+    let mut news = Vec::new();
+    for (n, what) in [
+        (r.added, "new"),
+        (r.moved, "moved"),
+        (r.newly_missing, "now missing"),
+    ] {
+        if n > 0 {
+            news.push(format!("{n} {what}"));
+        }
+    }
+    let news = if news.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", news.join(", "))
+    };
+    let mut last = st.last_scan.lock().unwrap();
+    if r.full {
+        eprintln!(
+            "photorx: scanned {} photos in {} folders ({} ms){news}",
+            r.photos, r.folders, r.millis
+        );
+        *st.last_full.lock().unwrap() = Some((Instant::now(), Duration::from_millis(r.millis)));
+    } else if !news.is_empty() {
+        eprintln!(
+            "photorx: rescanned {} folders ({} ms){news}",
+            r.folders, r.millis
+        );
+    }
+    let changed = r.added > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
+    if changed {
+        st.generation.fetch_add(1, Ordering::SeqCst);
+    }
+    if r.full || last.is_none() {
+        *last = Some(r);
+    }
+}
+
+/// Whether the safety-net full scan is due (watch::safety_interval).
+pub fn full_scan_due(st: &AppState) -> bool {
+    if st.scans.lock().unwrap().running {
+        return false;
+    }
+    st.last_full
+        .lock()
+        .unwrap()
+        .is_some_and(|(ended, took)| ended.elapsed() >= watch::safety_interval(took))
+}
+
+/// The folder tree in memory, rebuilt if it may be out of date (folders.rs).
+fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
+    let key = (
+        st.generation.load(Ordering::SeqCst),
+        st.tree_generation.load(Ordering::SeqCst),
+    );
+    // Held while rebuilding, so a burst of requests rebuilds once.
+    let mut cached = st.folder_index.lock().unwrap();
+    if let Some(ix) = cached.as_ref() {
+        let scanning = st.scans.lock().unwrap().running;
+        if ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING) {
+            return Ok(ix.clone());
+        }
+    }
+    let ix = Arc::new(folders::Index::build(&st.data.join(DB_FILE), key)?);
+    *cached = Some(ix.clone());
+    Ok(ix)
+}
+
+/// Run the header pass on a thread of its own, unless it is already
+/// running. A scan starts it; anything the scan found new or changed gets
+/// read.
 pub fn start_headers(st: Shared) {
     if st.reading_headers.swap(true, Ordering::SeqCst) {
         return;
     }
-    tokio::task::spawn_blocking(move || {
-        match crate::headers::run(&st) {
-            // New capture dates can reorder a folder.
-            Ok(n) if n > 0 => {
-                st.generation.fetch_add(1, Ordering::SeqCst);
+    let st2 = st.clone();
+    let spawned = std::thread::Builder::new()
+        .name("photorx-headers".into())
+        .spawn(move || {
+            let st = st2;
+            match crate::headers::run(&st) {
+                // New capture dates can reorder a folder.
+                Ok(n) if n > 0 => {
+                    st.generation.fetch_add(1, Ordering::SeqCst);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
             }
-            Ok(_) => {}
-            Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
-        }
+            st.reading_headers.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
         st.reading_headers.store(false, Ordering::SeqCst);
-    });
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -210,21 +363,29 @@ struct Status {
     /// The library is on a read-only mount (SPEC 2.1).
     library_read_only: bool,
     scanning: bool,
+    /// While scanning: folders and photos found so far.
+    progress: Option<Progress>,
     last_scan: Option<scan::Report>,
     photos: i64,
-    /// Photos whose EXIF and fingerprint are not read yet.
-    headers_pending: i64,
-    /// See `AppState::generation`.
+    /// See `AppState::generation` and `tree_generation`.
     generation: u64,
+    tree_generation: u64,
+}
+
+#[derive(Serialize)]
+struct Progress {
+    folders: u64,
+    photos: u64,
 }
 
 async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
-    let (photos, headers_pending): (i64, i64) = st.db.lock().unwrap().query_row(
-        "SELECT count(*), count(*) FILTER (WHERE header_at IS NULL)
-         FROM photos WHERE missing_since IS NULL",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let ix = {
+        let st = st.clone();
+        tokio::task::spawn_blocking(move || folder_index(&st))
+            .await
+            .map_err(|e| anyhow::anyhow!(e))??
+    };
+    let scanning = st.scans.lock().unwrap().running;
     Ok(Json(Status {
         library: st
             .library
@@ -232,48 +393,53 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Library".into()),
         library_read_only: st.library_read_only,
-        scanning: st.scanning.load(Ordering::SeqCst),
+        scanning,
+        progress: scanning.then(|| Progress {
+            folders: st.scan_folders.load(Ordering::Relaxed),
+            photos: st.scan_photos.load(Ordering::Relaxed),
+        }),
         last_scan: st.last_scan.lock().unwrap().clone(),
-        photos,
-        headers_pending,
+        photos: ix.root().map_or(0, |r| r.total),
         generation: st.generation.load(Ordering::SeqCst),
+        tree_generation: st.tree_generation.load(Ordering::SeqCst),
     }))
 }
 
 async fn rescan(State(st): State<Shared>) -> StatusCode {
-    start_scan(st);
+    request_full(&st);
     StatusCode::ACCEPTED
 }
 
+/// A folder and its shown subfolders: one level of the tree.
 #[derive(Serialize)]
-struct Folder {
-    id: i64,
-    path: String,
-    parent: Option<i64>,
-    /// Photos directly in this folder.
-    count: i64,
+struct Level {
+    folder: Folder,
+    children: Vec<Folder>,
 }
 
-/// Every folder with its direct photo count. The frontend builds the tree
-/// and the totals; a flat list is simpler to page and cache.
-async fn folders(State(st): State<Shared>) -> ApiResult<Json<Vec<Folder>>> {
-    let db = st.db.lock().unwrap();
-    let mut q = db.prepare(
-        "SELECT f.id, f.path, f.parent_id,
-                (SELECT count(*) FROM photos p WHERE p.folder_id = f.id AND p.missing_since IS NULL)
-         FROM folders f ORDER BY f.path",
-    )?;
-    let rows = q
-        .query_map([], |r| {
-            Ok(Folder {
-                id: r.get(0)?,
-                path: r.get(1)?,
-                parent: r.get(2)?,
-                count: r.get(3)?,
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(rows))
+/// The library's root folder and its subfolders.
+async fn root_folder(State(st): State<Shared>) -> ApiResult<Json<Level>> {
+    level(st, None).await
+}
+
+/// One folder and its subfolders. The tree asks for each as it is opened.
+async fn one_folder(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Level>> {
+    level(st, Some(id)).await
+}
+
+async fn level(st: Shared, id: Option<i64>) -> ApiResult<Json<Level>> {
+    let ix = tokio::task::spawn_blocking(move || folder_index(&st))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))??;
+    let folder = match id {
+        None => ix.root(),
+        Some(id) => ix.get(id),
+    }
+    .ok_or_else(not_found)?;
+    Ok(Json(Level {
+        folder: folder.clone(),
+        children: ix.children(folder.id).into_iter().cloned().collect(),
+    }))
 }
 
 #[derive(Serialize)]
