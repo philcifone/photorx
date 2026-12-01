@@ -9,6 +9,7 @@
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
 //! - [`scan`]: walking the library into the index
+//! - [`watch`]: rescanning when the library changes
 
 mod api;
 mod assets;
@@ -17,6 +18,7 @@ mod headers;
 mod media;
 mod meta;
 mod scan;
+mod watch;
 
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};
@@ -131,6 +133,8 @@ fn serve(args: ServeArgs) -> Result<()> {
         // slots keeps it from crowding out thumbnails.
         header_workers: (renders / 2).max(1),
         headers_read: std::sync::atomic::AtomicU64::new(0),
+        generation: std::sync::atomic::AtomicU64::new(0),
+        rescan_pending: AtomicBool::new(false),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -150,6 +154,17 @@ fn serve(args: ServeArgs) -> Result<()> {
             &data,
         );
         api::start_scan(state.clone());
+        // Kept alive for the life of the server; dropping it stops watching.
+        let _watcher = watch::start(state.clone(), tokio::runtime::Handle::current());
+        let periodic = state.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(watch::PERIODIC);
+            every.tick().await; // the first tick is immediate; startup already scanned
+            loop {
+                every.tick().await;
+                api::start_scan(periodic.clone());
+            }
+        });
         axum::serve(listener, api::router(state))
             .with_graceful_shutdown(async {
                 let _ = tokio::signal::ctrl_c().await;

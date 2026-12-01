@@ -130,6 +130,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   read-only check against a real read-only mount.
 - **inotify.** The Linux kernel's file-change notification. One **watch** per
   folder; the system limit is `fs.inotify.max_user_watches`.
+- **Debounce.** Waiting for a burst of events to go quiet and then acting once.
+  Copying 500 photos in triggers one rescan, not 500.
+- **Polling.** The page asking the server at an interval whether anything
+  changed. The alternative is **push** (WebSocket, server-sent events), where
+  the server tells the page. Polling a tiny status is simpler and enough here.
+- **Generation counter.** A number the server bumps whenever its data changes.
+  Clients compare it with the last one they saw, a cheap "anything new?" check.
 - **Decompression bomb.** A small file that claims huge dimensions, to exhaust
   memory when decoded. Guarded by a pixel-count cap.
 

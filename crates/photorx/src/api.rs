@@ -48,6 +48,12 @@ pub struct AppState {
     pub header_workers: usize,
     /// Photos whose headers were read since startup (for progress).
     pub headers_read: AtomicU64,
+    /// Goes up whenever what the GUI shows may have changed (photos added,
+    /// moved or gone; capture dates read). Pages poll it and reload.
+    pub generation: AtomicU64,
+    /// A scan was asked for while one was running; run another after it,
+    /// so no change is missed.
+    pub rescan_pending: AtomicBool,
 }
 
 pub type Shared = Arc<AppState>;
@@ -68,6 +74,7 @@ pub fn router(state: Shared) -> Router {
 /// Run a scan on a blocking thread, unless one is already running.
 pub fn start_scan(st: Shared) {
     if st.scanning.swap(true, Ordering::SeqCst) {
+        st.rescan_pending.store(true, Ordering::SeqCst);
         return;
     }
     tokio::task::spawn_blocking(move || {
@@ -90,11 +97,24 @@ pub fn start_scan(st: Shared) {
                         String::new()
                     }
                 );
-                *st.last_scan.lock().unwrap() = Some(r);
+                let mut last = st.last_scan.lock().unwrap();
+                let changed = r.added > 0
+                    || r.moved > 0
+                    || r.newly_missing > 0
+                    || last
+                        .as_ref()
+                        .is_none_or(|l| l.folders != r.folders || l.photos != r.photos);
+                if changed {
+                    st.generation.fetch_add(1, Ordering::SeqCst);
+                }
+                *last = Some(r);
             }
             Err(e) => eprintln!("photorx: scan failed: {e:#}"),
         }
         st.scanning.store(false, Ordering::SeqCst);
+        if st.rescan_pending.swap(false, Ordering::SeqCst) {
+            start_scan(st.clone());
+        }
         start_headers(st);
     });
 }
@@ -106,8 +126,13 @@ pub fn start_headers(st: Shared) {
         return;
     }
     tokio::task::spawn_blocking(move || {
-        if let Err(e) = crate::headers::run(&st) {
-            eprintln!("photorx: header pass failed: {e:#}");
+        match crate::headers::run(&st) {
+            // New capture dates can reorder a folder.
+            Ok(n) if n > 0 => {
+                st.generation.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(_) => {}
+            Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
         }
         st.reading_headers.store(false, Ordering::SeqCst);
     });
@@ -151,6 +176,8 @@ struct Status {
     photos: i64,
     /// Photos whose EXIF and fingerprint are not read yet.
     headers_pending: i64,
+    /// See `AppState::generation`.
+    generation: u64,
 }
 
 async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
@@ -171,6 +198,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
         last_scan: st.last_scan.lock().unwrap().clone(),
         photos,
         headers_pending,
+        generation: st.generation.load(Ordering::SeqCst),
     }))
 }
 

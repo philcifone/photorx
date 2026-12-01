@@ -2,8 +2,13 @@
 
 export interface Status {
   library: string;
+  library_read_only: boolean;
   scanning: boolean;
   photos: number;
+  /** Photos whose EXIF and fingerprint are not read yet. */
+  headers_pending: number;
+  /** Goes up when what the GUI shows may have changed; reload when it does. */
+  generation: number;
   last_scan: { folders: number; photos: number; millis: number } | null;
 }
 

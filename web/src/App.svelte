@@ -37,6 +37,11 @@
   // True when the open photo was opened from the grid in this session, so
   // closing it can simply go Back. False after a reload on a photo link.
   let pushedPhoto = false;
+  // The server's change counter as of our last load, and how many decisions
+  // are still being saved (a reload waits for them, so it cannot show a
+  // value from before the save).
+  let generation = -1;
+  let saving = 0;
 
   const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
   const folderLabel = $derived(folder ? folder.path || libraryName : '');
@@ -101,11 +106,14 @@
     const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
     Object.assign(photo, patch);
     if (advance && i + 1 < photos.length) movePhoto(i + 1);
+    saving++;
     try {
       Object.assign(photo, await updatePhoto(photo.id, patch));
     } catch (e) {
       Object.assign(photo, before);
       error = String(e);
+    } finally {
+      saving--;
     }
   }
 
@@ -116,28 +124,76 @@
     loupe = null;
   }
 
-  // --- scanning ----------------------------------------------------------
+  // --- live updates --------------------------------------------------------
+  //
+  // The server watches the library and rescans on its own (SPEC 3.4). The
+  // page asks for the status every few seconds while it is visible; when
+  // the change counter has moved, it reloads the folder list and the open
+  // folder. Polling a tiny JSON is simpler than a push channel and costs
+  // nothing noticeable at this scale.
+
+  const POLL_MS = 5000;
+  const POLL_SCANNING_MS = 1000;
 
   async function refresh() {
     const s = await getStatus();
     libraryName = s.library;
     scanning = s.scanning;
-    folders = await getFolders();
-    if (scanning) setTimeout(refresh, 1000);
+    if (s.generation !== generation && saving === 0) {
+      generation = s.generation;
+      folders = await getFolders();
+      if (folderId !== null) await reloadPhotos();
+    }
+  }
+
+  /** Fetch the open folder again, keeping the loupe on the same photo.
+   *  If that photo is gone, the loupe stays at the same position. */
+  async function reloadPhotos() {
+    const f = folderId;
+    if (f === null) return;
+    const openId = loupe !== null ? photos[loupe]?.id : null;
+    const fresh = await getPhotos(f);
+    if (folderId !== f) return; // the folder changed while loading
+    photos = fresh;
+    if (loupe !== null) {
+      const i = fresh.findIndex((p) => p.id === openId);
+      if (i >= 0) movePhoto(i);
+      else if (fresh.length) movePhoto(Math.min(loupe, fresh.length - 1));
+      else closePhoto();
+    }
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function poll() {
+    clearTimeout(timer);
+    if (document.visibilityState !== 'visible') return; // resumes on return
+    refresh()
+      .catch(() => {
+        /* the server may be restarting; try again next time */
+      })
+      .finally(() => {
+        timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS);
+      });
   }
 
   async function startRescan() {
     scanning = true;
     await rescan();
-    setTimeout(refresh, 300);
+    setTimeout(poll, 300);
   }
 
   onMount(() => {
     refresh()
       .then(applyHash)
-      .catch((e) => (error = String(e)));
+      .catch((e) => (error = String(e)))
+      .finally(() => (timer = setTimeout(poll, POLL_MS)));
     window.addEventListener('hashchange', applyHash);
-    return () => window.removeEventListener('hashchange', applyHash);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('hashchange', applyHash);
+      document.removeEventListener('visibilitychange', poll);
+    };
   });
 </script>
 

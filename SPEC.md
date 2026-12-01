@@ -141,6 +141,13 @@ listing every file takes seconds.
 stat-only rescan (default every 15 minutes) catches what inotify misses (network
 filesystems, watch limits). At 100k files the directory count may exceed
 `fs.inotify.max_user_watches`; the server reports it and falls back to rescans.
+Events are debounced (a scan 1.5 s after things go quiet, at most 10 s after the
+first event), and read-only events (access, atime) are ignored, or making a
+thumbnail would trigger a rescan. A scan asked for while one runs queues one more.
+The GUI learns of changes by polling `GET /api/status` (every 5 s while the page
+is visible, every second during a scan) and reloading when its `generation`
+counter moves; the counter goes up when a scan adds, moves or loses photos, and
+when the header pass reads capture dates (which can reorder a folder).
 
 **Supported in v1:** JPEG, RAF and CR2 (embedded previews), PNG, WebP, TIFF, BMP. Listed
 but shown as placeholders: other RAW formats, PSD, AVIF, glitchRx `.glrx`

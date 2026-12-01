@@ -25,6 +25,8 @@ pub struct Report {
     /// Photos found under a new path and relinked to their old row, so
     /// their decisions followed them (a rename or a move).
     pub moved: u64,
+    /// Photos seen for the first time.
+    pub added: u64,
     /// Paths skipped because they are not valid UTF-8.
     pub skipped: u64,
     pub millis: u64,
@@ -171,6 +173,11 @@ pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Resul
         params![stamp],
     )?;
     report.moved = relink_moves(&tx, root, stamp)?;
+    report.added = tx.query_row(
+        "SELECT count(*) FROM photos WHERE first_seen = ?1 AND missing_since IS NULL",
+        params![stamp],
+        |r| r.get::<_, i64>(0),
+    )? as u64;
     report.newly_missing = tx.query_row(
         "SELECT count(*) FROM photos WHERE missing_since = ?1",
         params![stamp],
@@ -442,7 +449,7 @@ mod tests {
         f.pick(id);
         fs::copy(f.root.join("a.jpg"), f.root.join("sub/a-copy.jpg")).unwrap();
         let r = f.scan();
-        assert_eq!(r.moved, 0);
+        assert_eq!((r.moved, r.added), (0, 1));
         let copy = f.id_of("sub/a-copy.jpg").unwrap();
         assert_ne!(copy, id);
         assert_eq!((f.flag(id), f.flag(copy)), (1, 0));
