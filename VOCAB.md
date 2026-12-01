@@ -186,6 +186,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Long press / press and hold.** Holding a finger on something for about
   half a second, the touch stand-in for a right click. iOS Safari raises no
   event for it, so photoRx times the hold itself.
+- **Flash of empty content.** A blank or wrong in-between screen while the
+  next page loads (Phil: "a flash every time I change the page"). photoRx
+  avoids it by keeping the current page up until the next one's data has
+  arrived, then swapping both in at once.
 - **Lazy loading.** Fetching something only when it is needed: the folder
   tree asks for a folder's subfolders when it is opened.
 - **Race condition.** A bug that depends on the order two things happen in,

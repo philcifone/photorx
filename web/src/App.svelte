@@ -170,32 +170,59 @@
     return `#/f/${folderId}${photoId !== null ? `/p/${photoId}` : ''}${q ? `?${q}` : ''}`;
   }
 
+  // Changing folders (Phil, 2026-12-01: no flash between pages): the next
+  // folder's photos and subfolders are fetched while the current one stays
+  // on screen, then both are shown at once. Only a slow answer (SLOW_MS)
+  // clears the screen to say it is loading.
+  const SLOW_MS = 400;
+  let loadingFolder: number | null = null;
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Show a folder: its photos and its level of the tree, fresh state. */
+  function showFolder(f: number | null, list: Photo[], level: Level | null, loading = false) {
+    folderId = f;
+    photos = list;
+    current = level;
+    photosLoading = loading;
+    loupe = null;
+    cursor = null;
+    undoStack = [];
+    // A new folder starts unfiltered (Phil, 2026-12-01), unless its
+    // address carries a filter (a reload or a bookmark): set by the caller.
+    filter = NO_FILTER;
+    members = null;
+    gridEl?.scrollTo(0, 0);
+  }
+
   async function applyHash() {
     const { f, p, q } = parseHash();
     if (f !== folderId) {
-      folderId = f;
-      photos = [];
-      loupe = null;
-      cursor = null;
-      undoStack = [];
-      // A new folder starts unfiltered (Phil, 2026-12-01), unless its
-      // address carries a filter (a reload or a bookmark): set below.
-      filter = NO_FILTER;
-      members = null;
-      if (f !== null) {
-        photosLoading = true;
-        loadCurrent(f);
+      clearTimeout(slowTimer);
+      loadingFolder = f;
+      if (f === null) {
+        showFolder(null, [], null);
+      } else {
+        slowTimer = setTimeout(() => {
+          if (loadingFolder === f) showFolder(f, [], null, true);
+        }, SLOW_MS);
         try {
-          const fresh = await getPhotos(f);
+          const [list, level] = await Promise.all([
+            getPhotos(f),
+            getFolder(f).catch(() => null), // gone: the grid says so
+          ]);
           // A quicker click on another folder wins; drop this answer.
-          if (folderId !== f) return;
-          photos = fresh;
+          if (loadingFolder !== f) return;
+          showFolder(f, list, level);
         } catch (e) {
+          if (loadingFolder !== f) return;
+          showFolder(f, [], null);
           error = String(e);
         } finally {
-          if (folderId === f) photosLoading = false;
+          if (loadingFolder === f) {
+            loadingFolder = null;
+            clearTimeout(slowTimer);
+          }
         }
-        gridEl?.scrollTo(0, 0);
       }
       if (q) setFilter(fromQuery(q), false);
     } else if (toQuery(fromQuery(q)) !== toQuery(filter)) {
