@@ -26,7 +26,7 @@
   <li>
     <button onclick={onall}>
       <Images size={20} strokeWidth={1.75} />
-      <span class="name">View all photos from this directory</span>
+      <span class="name">View all photos</span>
       <span class="count">{total.toLocaleString()}</span>
       <ChevronRight size={18} strokeWidth={1.75} />
     </button>
