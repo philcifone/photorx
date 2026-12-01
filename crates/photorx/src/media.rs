@@ -107,6 +107,12 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
 /// at 88 its length, both big-endian u32. Only those bytes are read, not
 /// the whole RAW (a few MB instead of 30+).
 pub fn raf_preview(path: &Path) -> Result<Vec<u8>> {
+    raf_preview_prefix(path, u64::MAX)
+}
+
+/// The first `limit` bytes of a RAF's embedded JPEG (all of it with
+/// `u64::MAX`). The EXIF pass needs only the start, where the EXIF block is.
+pub fn raf_preview_prefix(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let mut f = File::open(path)?;
     let len = f.metadata()?.len();
     let mut head = [0u8; 92];
@@ -119,7 +125,7 @@ pub fn raf_preview(path: &Path) -> Result<Vec<u8>> {
         "RAF preview offset/length out of range"
     );
     f.seek(SeekFrom::Start(off))?;
-    let mut jpeg = vec![0u8; size as usize];
+    let mut jpeg = vec![0u8; size.min(limit) as usize];
     f.read_exact(&mut jpeg)?;
     ensure!(jpeg.starts_with(&[0xFF, 0xD8]), "RAF preview is not a JPEG");
     Ok(jpeg)

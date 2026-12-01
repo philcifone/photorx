@@ -5,13 +5,17 @@
 //! - [`api`]: routes, access token
 //! - [`assets`]: the embedded Svelte frontend (`build.rs`)
 //! - [`db`]: SQLite schema and migrations
-//! - [`media`]: thumbnails, RAF previews, fingerprints
+//! - [`headers`]: the background EXIF and fingerprint pass
+//! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
+//! - [`meta`]: reading EXIF
 //! - [`scan`]: walking the library into the index
 
 mod api;
 mod assets;
 mod db;
+mod headers;
 mod media;
+mod meta;
 mod scan;
 
 use std::io::Read;
@@ -122,6 +126,11 @@ fn serve(args: ServeArgs) -> Result<()> {
         scanning: AtomicBool::new(false),
         last_scan: Mutex::new(None),
         library_read_only: read_only_mount(&library).unwrap_or(false),
+        reading_headers: AtomicBool::new(false),
+        // Header reading is mostly waiting on the disk; half the render
+        // slots keeps it from crowding out thumbnails.
+        header_workers: (renders / 2).max(1),
+        headers_read: std::sync::atomic::AtomicU64::new(0),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()

@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -54,6 +54,24 @@ const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (owner_id, photo_id)
     );
+    "#,
+    // 1 -> 2: what the header pass reads (SPEC 3.4, step 2). header_at is
+    // when it ran (NULL: not yet, or the file changed since).
+    r#"
+    ALTER TABLE photos ADD COLUMN header_at   INTEGER;
+    ALTER TABLE photos ADD COLUMN taken_at    TEXT;     -- 'YYYY-MM-DD HH:MM:SS', camera local time
+    ALTER TABLE photos ADD COLUMN make        TEXT;
+    ALTER TABLE photos ADD COLUMN model       TEXT;
+    ALTER TABLE photos ADD COLUMN lens        TEXT;
+    ALTER TABLE photos ADD COLUMN iso         INTEGER;
+    ALTER TABLE photos ADD COLUMN aperture    REAL;
+    ALTER TABLE photos ADD COLUMN shutter     TEXT;     -- '1/250', '2s'
+    ALTER TABLE photos ADD COLUMN focal_mm    REAL;
+    ALTER TABLE photos ADD COLUMN width       INTEGER;  -- as stored, before orientation
+    ALTER TABLE photos ADD COLUMN height      INTEGER;
+    ALTER TABLE photos ADD COLUMN orientation INTEGER;
+    CREATE INDEX photos_by_folder_date ON photos(folder_id, taken_at, name);
+    CREATE INDEX photos_pending_header ON photos(header_at) WHERE header_at IS NULL;
     "#,
 ];
 

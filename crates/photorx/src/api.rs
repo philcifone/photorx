@@ -5,7 +5,7 @@
 //! cookie and redirects to the clean URL.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
@@ -13,7 +13,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -39,6 +39,12 @@ pub struct AppState {
     pub last_scan: Mutex<Option<scan::Report>>,
     /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
     pub library_read_only: bool,
+    /// The header pass (headers.rs) is running.
+    pub reading_headers: AtomicBool,
+    /// Threads the header pass uses.
+    pub header_workers: usize,
+    /// Photos whose headers were read since startup (for progress).
+    pub headers_read: AtomicU64,
 }
 
 pub type Shared = Arc<AppState>;
@@ -50,7 +56,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/folders/{id}/photos", get(folder_photos))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
-        .route("/api/photos/{id}", patch(update_photo))
+        .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
@@ -86,6 +92,21 @@ pub fn start_scan(st: Shared) {
             Err(e) => eprintln!("photorx: scan failed: {e:#}"),
         }
         st.scanning.store(false, Ordering::SeqCst);
+        start_headers(st);
+    });
+}
+
+/// Run the header pass on a blocking thread, unless it is already running.
+/// A scan starts it; anything the scan found new or changed gets read.
+pub fn start_headers(st: Shared) {
+    if st.reading_headers.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tokio::task::spawn_blocking(move || {
+        if let Err(e) = crate::headers::run(&st) {
+            eprintln!("photorx: header pass failed: {e:#}");
+        }
+        st.reading_headers.store(false, Ordering::SeqCst);
     });
 }
 
@@ -125,13 +146,16 @@ struct Status {
     scanning: bool,
     last_scan: Option<scan::Report>,
     photos: i64,
+    /// Photos whose EXIF and fingerprint are not read yet.
+    headers_pending: i64,
 }
 
 async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
-    let photos: i64 = st.db.lock().unwrap().query_row(
-        "SELECT count(*) FROM photos WHERE missing_since IS NULL",
+    let (photos, headers_pending): (i64, i64) = st.db.lock().unwrap().query_row(
+        "SELECT count(*), count(*) FILTER (WHERE header_at IS NULL)
+         FROM photos WHERE missing_since IS NULL",
         [],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok(Json(Status {
         library: st
@@ -143,6 +167,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
         scanning: st.scanning.load(Ordering::SeqCst),
         last_scan: st.last_scan.lock().unwrap().clone(),
         photos,
+        headers_pending,
     }))
 }
 
@@ -204,7 +229,8 @@ async fn folder_photos(
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
-         WHERE p.folder_id = ?1 AND p.missing_since IS NULL ORDER BY p.name",
+         WHERE p.folder_id = ?1 AND p.missing_since IS NULL
+         ORDER BY p.taken_at IS NULL, p.taken_at, p.name",
     )?;
     let rows = q
         .query_map(params![id, db::OWNER], |r| {
@@ -221,6 +247,68 @@ async fn folder_photos(
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(rows))
+}
+
+/// Everything known about one photo, for the loupe's EXIF panel.
+#[derive(Serialize)]
+struct PhotoDetail {
+    id: i64,
+    path: String,
+    name: String,
+    kind: String,
+    size: i64,
+    #[serde(flatten)]
+    meta: crate::meta::Meta,
+    #[serde(flatten)]
+    decision: db::Decision,
+}
+
+async fn photo_detail(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<PhotoDetail>> {
+    let db = st.db.lock().unwrap();
+    let detail = db
+        .query_row(
+            "SELECT p.id, p.path, p.name, p.kind, p.size,
+                    p.taken_at, p.make, p.model, p.lens, p.iso, p.aperture, p.shutter,
+                    p.focal_mm, p.width, p.height, p.orientation,
+                    coalesce(d.flag, 0), coalesce(d.rating, 0), d.color
+             FROM photos p
+             LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+             WHERE p.id = ?1",
+            params![id, db::OWNER],
+            |r| {
+                Ok(PhotoDetail {
+                    id: r.get(0)?,
+                    path: r.get(1)?,
+                    name: r.get(2)?,
+                    kind: r.get(3)?,
+                    size: r.get(4)?,
+                    meta: crate::meta::Meta {
+                        taken_at: r.get(5)?,
+                        make: r.get(6)?,
+                        model: r.get(7)?,
+                        lens: r.get(8)?,
+                        iso: r.get(9)?,
+                        aperture: r.get(10)?,
+                        shutter: r.get(11)?,
+                        focal_mm: r.get(12)?,
+                        width: r.get(13)?,
+                        height: r.get(14)?,
+                        orientation: r.get(15)?,
+                    },
+                    decision: db::Decision {
+                        flag: r.get(16)?,
+                        rating: r.get(17)?,
+                        color: r.get(18)?,
+                    },
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(not_found)?;
+    Ok(Json(detail))
 }
 
 /// Change a photo's flag, stars or color label; returns the result.

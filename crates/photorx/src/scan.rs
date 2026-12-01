@@ -90,6 +90,9 @@ pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Resul
                  fingerprint = CASE WHEN photos.size = excluded.size
                                      AND photos.mtime_ns = excluded.mtime_ns
                                     THEN photos.fingerprint END,
+                 header_at = CASE WHEN photos.size = excluded.size
+                                   AND photos.mtime_ns = excluded.mtime_ns
+                                  THEN photos.header_at END,
                  size = excluded.size,
                  mtime_ns = excluded.mtime_ns,
                  last_seen = excluded.last_seen,

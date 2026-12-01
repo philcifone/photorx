@@ -1,0 +1,194 @@
+//! EXIF for the header pass (SPEC 3.4, step 2): date, camera, lens,
+//! exposure and dimensions, read from the start of each file only.
+//!
+//! Where each format keeps its EXIF:
+//! - JPEG: an APP1 block near the start of the file.
+//! - RAF: inside the embedded JPEG (whose offset the RAF header gives).
+//! - CR2 and TIFF: the file is itself a TIFF, so its tags are the EXIF.
+//! - PNG, WebP, BMP: rarely any; we take the dimensions from the header.
+//!
+//! Everything is best effort: a field we cannot read is None, never an error.
+
+use std::fs::File;
+use std::io::{Cursor, Read};
+use std::path::Path;
+
+use exif::{Exif, In, Tag, Value};
+use serde::Serialize;
+
+use crate::media;
+
+/// How much of a file the EXIF reader looks at. EXIF blocks are limited to
+/// 64 KB in JPEG; CR2 keeps all its tags before the preview (about 95 KB
+/// in on a 6D). 256 KB covers both with room to spare.
+const HEAD: u64 = 256 * 1024;
+
+/// What the header pass learns about a photo. Field names match the
+/// database columns and the JSON the GUI gets.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+pub struct Meta {
+    /// When the shutter fired, camera local time, "YYYY-MM-DD HH:MM:SS".
+    /// Sorts correctly as text.
+    pub taken_at: Option<String>,
+    pub make: Option<String>,
+    pub model: Option<String>,
+    pub lens: Option<String>,
+    pub iso: Option<u32>,
+    /// f-number, e.g. 2.8.
+    pub aperture: Option<f64>,
+    /// Exposure time as people write it: "1/250", "2s".
+    pub shutter: Option<String>,
+    pub focal_mm: Option<f64>,
+    /// As stored, before the orientation is applied.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// EXIF orientation, 1 to 8 (1 = as stored).
+    pub orientation: Option<u32>,
+}
+
+/// Read what we can about the photo at `path`.
+pub fn read(path: &Path, kind: &str) -> Meta {
+    let exif = match kind {
+        "jpeg" => head(path).ok().and_then(from_container),
+        "raf" => media::raf_preview_prefix(path, HEAD)
+            .ok()
+            .and_then(from_container),
+        "cr2" | "tiff" => head(path)
+            .ok()
+            .and_then(|b| exif::Reader::new().read_raw(b).ok()),
+        _ => None,
+    };
+    let mut meta = exif.as_ref().map(from_exif).unwrap_or_default();
+    if kind == "raf" {
+        // A RAF's EXIF lives in its preview JPEG, so the dimensions it gives
+        // are the preview's (4416x2944 on an X100V), not the photo's. Blank
+        // beats wrong; the RAF header's own dimensions come later.
+        meta.width = None;
+        meta.height = None;
+    }
+    // No dimensions from EXIF (or no EXIF): ask the decoder, which reads
+    // just the header.
+    if (meta.width.is_none() || meta.height.is_none())
+        && let Some((w, h)) = dimensions(path, kind)
+    {
+        meta.width = Some(w);
+        meta.height = Some(h);
+    }
+    meta
+}
+
+fn head(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    File::open(path)?.take(HEAD).read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+fn from_container(bytes: Vec<u8>) -> Option<Exif> {
+    exif::Reader::new()
+        .read_from_container(&mut Cursor::new(bytes))
+        .ok()
+}
+
+fn from_exif(e: &Exif) -> Meta {
+    let field = |tag| e.get_field(tag, In::PRIMARY);
+    let uint = |tag| field(tag).and_then(|f| f.value.get_uint(0));
+    let ratio = |tag| match field(tag).map(|f| &f.value) {
+        Some(Value::Rational(v)) if !v.is_empty() && v[0].denom != 0 => Some(v[0].to_f64()),
+        _ => None,
+    };
+    let text = |tag| match field(tag).map(|f| &f.value) {
+        Some(Value::Ascii(v)) if !v.is_empty() => {
+            let s = String::from_utf8_lossy(&v[0]);
+            let s = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+            (!s.is_empty()).then(|| s.to_string())
+        }
+        _ => None,
+    };
+    let taken_at = [Tag::DateTimeOriginal, Tag::DateTimeDigitized, Tag::DateTime]
+        .into_iter()
+        .find_map(|tag| match field(tag).map(|f| &f.value) {
+            Some(Value::Ascii(v)) if !v.is_empty() => exif::DateTime::from_ascii(&v[0]).ok(),
+            _ => None,
+        })
+        .map(|d| {
+            format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                d.year, d.month, d.day, d.hour, d.minute, d.second
+            )
+        });
+    // Canon writes the make in the model too ("Canon EOS 6D"); keep both
+    // as written and let the GUI decide what to show.
+    Meta {
+        taken_at,
+        make: text(Tag::Make),
+        model: text(Tag::Model),
+        lens: text(Tag::LensModel),
+        iso: uint(Tag::PhotographicSensitivity),
+        aperture: ratio(Tag::FNumber),
+        shutter: ratio(Tag::ExposureTime).map(shutter_text),
+        focal_mm: ratio(Tag::FocalLength),
+        width: uint(Tag::PixelXDimension).or_else(|| uint(Tag::ImageWidth)),
+        height: uint(Tag::PixelYDimension).or_else(|| uint(Tag::ImageLength)),
+        orientation: uint(Tag::Orientation),
+    }
+}
+
+/// 0.004 -> "1/250", 0.5 -> "1/2", 2.0 -> "2s", 1.3 -> "1.3s".
+fn shutter_text(secs: f64) -> String {
+    if secs <= 0.0 {
+        String::new()
+    } else if secs < 1.0 {
+        format!("1/{}", (1.0 / secs).round() as u64)
+    } else if secs.fract() == 0.0 {
+        format!("{secs}s")
+    } else {
+        format!("{secs:.1}s")
+    }
+}
+
+/// Width and height from the image header, without decoding pixels.
+fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
+    match kind {
+        "jpeg" => {
+            let bytes = head(path).ok()?;
+            let h = turbojpeg::read_header(&bytes).ok()?;
+            Some((h.width as u32, h.height as u32))
+        }
+        "raf" | "cr2" => None, // the preview's size is not the photo's
+        _ => image::ImageReader::open(path)
+            .ok()?
+            .with_guessed_format()
+            .ok()?
+            .into_dimensions()
+            .ok(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shutter_speeds() {
+        assert_eq!(shutter_text(1.0 / 250.0), "1/250");
+        assert_eq!(shutter_text(0.5), "1/2");
+        assert_eq!(shutter_text(2.0), "2s");
+        assert_eq!(shutter_text(1.3), "1.3s");
+    }
+
+    #[test]
+    fn plain_jpeg_gets_dimensions_without_exif() {
+        let img = image::RgbImage::from_fn(40, 30, |_, _| image::Rgb([1, 2, 3]));
+        let jpeg = turbojpeg::compress_image(&img, 80, turbojpeg::Subsamp::Sub2x2).unwrap();
+        let dir = std::env::temp_dir().join(format!("photorx-meta-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.jpg");
+        std::fs::write(&p, &jpeg[..]).unwrap();
+        let m = read(&p, "jpeg");
+        assert_eq!(
+            (m.width, m.height, m.taken_at.as_deref()),
+            (Some(40), Some(30), None)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
