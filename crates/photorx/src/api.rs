@@ -492,11 +492,13 @@ main{width:min(360px,100%);background:var(--card);border-radius:14px;padding:24p
 h1{font:400 1.4rem Georgia,serif;margin:0 0 4px}
 p{color:var(--dim);margin:0 0 18px;font-size:.9rem}
 code{white-space:nowrap}
+img{width:64px;height:64px;border-radius:14px}
 input,button{font:inherit;width:100%;min-height:44px;border:none;border-radius:10px}
 input{background:var(--fill);color:var(--fg);padding:0 12px;font-size:16px}
 button{margin-top:10px;background:var(--accent);color:var(--on);font-weight:600}
 </style></head>
 <body><main>
+<img src="/apple-touch-icon.png" alt="">
 <h1>photoRx</h1>
 <p>Paste the access token: the part after <code>?token=</code> in the address <code>photorx serve</code> printed.</p>
 <form method="get" action="">
@@ -538,10 +540,25 @@ async fn guard(State(st): State<Shared>, req: Request, next: Next) -> Response {
     res
 }
 
+/// Files that need no token: the web app manifest and its icons. Browsers
+/// fetch a manifest without cookies, and iOS fetches the home-screen icon
+/// on its own, so these must be public. They are static and say nothing
+/// about the photos. (As in glitchRx.)
+const PUBLIC: &[&str] = &[
+    "/manifest.webmanifest",
+    "/favicon.svg",
+    "/icon.svg",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable-512.png",
+    "/apple-touch-icon.png",
+];
+
 async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
     if let Some(token) = &st.token {
         let from_cookie = cookie_token(req.headers()).is_some_and(|t| same_secret(&t, token));
-        if !from_cookie {
+        let public = PUBLIC.contains(&req.uri().path());
+        if !from_cookie && !public {
             if query_token(&req).is_some_and(|t| same_secret(&t, token)) {
                 let cookie = format!(
                     "{TOKEN_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
@@ -583,6 +600,26 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every public path is a real file in the embedded frontend, and none
+    /// is under /api. (Skipped when the frontend was not built: the
+    /// placeholder build has no icons.)
+    #[test]
+    fn public_paths_are_static_icons() {
+        let built = crate::assets::ASSETS
+            .iter()
+            .any(|(p, _, _)| *p == "manifest.webmanifest");
+        for path in PUBLIC {
+            assert!(!path.starts_with("/api"), "{path}");
+            if built {
+                let name = path.trim_start_matches('/');
+                assert!(
+                    crate::assets::ASSETS.iter().any(|(p, _, _)| *p == name),
+                    "{path} is public but not in the build"
+                );
+            }
+        }
+    }
 
     #[test]
     fn secret_comparison() {

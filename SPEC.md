@@ -364,6 +364,10 @@ change to a copied piece is noted in both projects' CHANGELOGs.
   fingerprint URLs.
 - Culling works in the loupe only, not on a selected grid cell.
 - The top bar is a plain bar, not the family hanging-tab pattern (phase 1).
+- Phase 1: installable as a PWA (manifest, icons, iOS meta tags), without a
+  service worker, which browsers allow only over HTTPS or on localhost. The
+  manifest and icons are served without the token, as in glitchRx. The icon is
+  a placeholder until Phil chooses one.
 - Added beyond the plan: CR2 previews, the subfolder list, cell dividers.
 
 ## 12. Testing and quality

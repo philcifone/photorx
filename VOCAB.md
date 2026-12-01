@@ -140,6 +140,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Decompression bomb.** A small file that claims huge dimensions, to exhaust
   memory when decoded. Guarded by a pixel-count cap.
 
+- **PWA (progressive web app).** A website that can be installed like an app
+  (home screen icon, its own window, no browser bars), declared by a **web app
+  manifest** (`manifest.webmanifest`). "Installable app" means this.
+- **Service worker.** A script a PWA can register to work offline and cache
+  files. Browsers allow it only over HTTPS or on localhost, so photoRx over
+  plain HTTP has none; it installs and runs fine without.
+- **Maskable icon.** An app icon drawn with a safe margin, so Android can crop
+  it into a circle, squircle or square without cutting into the artwork.
+
 ## Infrastructure
 
 - **Read-only bind mount.** Making a folder appear inside a container, with
