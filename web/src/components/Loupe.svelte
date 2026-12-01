@@ -7,8 +7,10 @@
      and Ctrl+Z (D-32), not a gesture. What the double tap does is a
      setting (D-34); pick by default.
 
-     The header's X and Info are soft keys like the cull bar's. X stays
-     down a moment (CLOSE_MS) before the loupe closes, so the press is seen.
+     The header is one translucent bar (Phil, 2026-12-01) holding X, the
+     name and Info; X and Info are soft keys standing on it, like the cull
+     bar's on their deck. X stays down a moment (CLOSE_MS) before the loupe
+     closes, so the press is seen.
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives.
 
@@ -303,34 +305,30 @@
   {/key}
 
   <header>
-    <div class="deck pad">
-      <button
-        class="key"
-        class:pressing={header.pressing === 'close'}
-        aria-label="Back to the grid (Escape)"
-        title="Back to the grid (Escape)"
-        {...header.key('close', close)}
-      >
-        <X size={21} strokeWidth={1.75} />
-      </button>
-    </div>
+    <button
+      class="key"
+      class:pressing={header.pressing === 'close'}
+      aria-label="Back to the grid (Escape)"
+      title="Back to the grid (Escape)"
+      {...header.key('close', close)}
+    >
+      <X size={21} strokeWidth={1.75} />
+    </button>
     <div class="title">
       <span class="name">{photo.name}</span>
       <span class="pos">{index + 1} / {photos.length}</span>
     </div>
-    <div class="deck pad">
-      <button
-        class="key"
-        class:on={info}
-        class:pressing={header.pressing === 'info'}
-        aria-pressed={info}
-        aria-label="Photo info (I)"
-        title="Photo info (I)"
-        {...header.key('info', toggleInfo)}
-      >
-        <Info size={21} strokeWidth={1.75} />
-      </button>
-    </div>
+    <button
+      class="key"
+      class:on={info}
+      class:pressing={header.pressing === 'info'}
+      aria-pressed={info}
+      aria-label="Photo info (I)"
+      title="Photo info (I)"
+      {...header.key('info', toggleInfo)}
+    >
+      <Info size={21} strokeWidth={1.75} />
+    </button>
   </header>
 
   {#if info}
@@ -379,7 +377,7 @@
     width: 100%;
     height: 100%;
     /* Room for the header above and the cull bar below. */
-    padding: max(56px, env(safe-area-inset-top)) 8px calc(84px + env(safe-area-inset-bottom));
+    padding: calc(max(6px, env(safe-area-inset-top)) + 52px) 8px calc(84px + env(safe-area-inset-bottom));
   }
   .photo {
     object-fit: contain;
@@ -452,8 +450,21 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
-    color: var(--stage-fg);
+    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+    color: var(--fg);
+    /* The family's translucent bar: the cards' color, frosted. */
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--card) 78%, transparent);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    header {
+      background: var(--card);
+    }
+  }
+  header .key {
+    width: 38px;
+    height: 38px;
   }
   .title {
     flex: 1;
@@ -472,18 +483,14 @@
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
-  /* One key on its own small deck, matching the cull bar. Info, when
-     open, stays half down in the accent tint (the key shows its state). */
-  .pad {
-    padding: 5px;
-    border-radius: 14px;
-  }
-  .pad .key.on {
+  /* Info, when open, stays half down in the accent tint (the key shows
+     its state). */
+  header .key.on {
     color: var(--key-pick);
   }
   .info {
     position: absolute;
-    top: calc(max(6px, env(safe-area-inset-top)) + 52px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 54px);
     right: 8px;
     left: 8px;
     bottom: calc(72px + env(safe-area-inset-bottom));
