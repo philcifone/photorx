@@ -42,6 +42,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-25 | Copy photos | Copies the image files themselves (not a list) of the current filter, or of the selection once there is one, to a folder the user chooses outside the library. A dialog first says how many files go where. Existing files at the destination are never overwritten. A stack copies all its files (to confirm when built). | Phil, 2026-12-01 |
 | D-26 | glitchRx projects | `.glrx` files in the library are photos to cull: grid and loupe show the project's `preview.jpg` (the edited result, 1024 px today; glitchRx may raise it). The zip is read by exact entry names with size caps, as glitchRx does. Later: open and export `.glrx` in photoRx, and possibly a photoRx project format glitchRx can open (a note). | Phil, 2026-12-01 |
 | D-27 | Edit recipes | photoRx's future edits use glitchRx's layered recipe format, shared with it (D-9), not a second format. | Phil, 2026-12-01 |
+| D-28 | Badges | On a grid cell, a dark pill below the photo holds the flag (pick: a white filled flag, so no label color can be mistaken for it; reject: a red slashed flag) and the stars; the color label is a 4 px bar along the cell's bottom edge, in the Gruvbox label colors. The current photo wears a 3 px accent ring with a white inner edge. Purple's key is Shift + 6. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
@@ -267,7 +268,7 @@ Views:
   built in phase 0). On a phone, the back arrow goes up one folder.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
   rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
-  Badges for pick, reject and color on each cell.
+  Badges for pick, reject, stars and color on each cell (D-28).
 - **Stacks** (Phil, 2026-11-30): files of the same shot (`DSCF0007.RAF` and
   `DSCF0007.JPG`, same folder and base name) show as one cell. A decision on a
   stack applies to the stack. A small format label on the cell says what it
@@ -290,7 +291,7 @@ Culling keys (Lightroom-like, because they are familiar; D-5):
 | P / X / U | pick / reject / clear flag |
 | 0 to 5 | stars |
 | 6 / 7 / 8 / 9 | red / yellow / green / blue label |
-| Shift + 6 | purple label (proposed; settle in the phase 2 options round) |
+| Shift + 6 | purple label (D-28) |
 | Shift + P / X / U / 0-5 | apply once and advance, whether auto-advance is on or off |
 | Left / Right | previous / next (in the grid, Up / Down by row, Home / End) |
 | Space or Enter | toggle grid and loupe |
@@ -413,5 +414,4 @@ Cloud sync, face recognition, maps, AI tagging, video.
 
 ## 14. Open questions for Phil
 
-1. **Purple label key.** Shift + 6 is a placeholder (section 7); settle it in the
-   phase 2 options round.
+None at the moment. (The purple key was settled as Shift + 6, D-28.)

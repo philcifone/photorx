@@ -25,8 +25,7 @@ export function keyAction(code: string, shift: boolean, current: Decision): KeyA
     const n = Number(digit);
     if (n <= 5) patch = { rating: n };
     else {
-      // 6 to 9: red, yellow, green, blue; Shift+6 purple (a placeholder
-      // until the phase 2 options round). Pressing a photo's own color
+      // 6 to 9: red, yellow, green, blue; Shift+6 purple (D-28). Pressing a photo's own color
       // again clears it. Colors never advance, since Shift is taken.
       const color = shift && n === 6 ? 'purple' : COLORS[n - 6];
       if (shift && n !== 6) return null;

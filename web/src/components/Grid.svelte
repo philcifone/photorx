@@ -154,9 +154,10 @@
         </span>
         <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
              row is there even when empty, so every grid row lines up. The
-             badges' look is still provisional (phase 2 options round). -->
+             pill holds the flag and stars; the color label is a bar along
+             the cell's bottom edge (option B, Phil, 2026-12-01). -->
         <span class="marks">
-          {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
+          {#if photo.flag !== 0 || photo.rating > 0}
             <span class="badges">
               {#if photo.flag === 1}
                 <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
@@ -168,12 +169,12 @@
                   ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
                 >
               {/if}
-              {#if photo.color}
-                <span class="dot" style:background={`var(--label-${photo.color})`}></span>
-              {/if}
             </span>
           {/if}
         </span>
+        {#if photo.color}
+          <span class="bar" style:background={`var(--label-${photo.color})`}></span>
+        {/if}
       </button>
     {/each}
   </div>
@@ -195,6 +196,7 @@
     will-change: transform;
   }
   .cell {
+    position: relative; /* for the color bar */
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -217,9 +219,12 @@
     padding-top: 4px;
   }
   /* The current photo: a green ring inside the cell, so it never covers
-     the neighbors' dividers. */
+     the neighbors' dividers, with a white inner edge so it shows on the
+     light gray too (Phil, 2026-12-01). */
   .cell.current {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow:
+      inset 0 0 0 3px var(--accent),
+      inset 0 0 0 4px rgb(255 255 255 / 0.85);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);
@@ -263,8 +268,9 @@
     gap: 2px;
     height: 16px;
   }
+  /* White, so no label color can be mistaken for a pick (Phil, 2026-12-01). */
   .pick {
-    color: var(--label-green);
+    color: #fff;
   }
   .reject {
     color: var(--label-red);
@@ -272,10 +278,15 @@
   .stars {
     color: var(--label-yellow);
   }
-  .dot {
-    width: 10px;
-    height: 10px !important;
-    border-radius: 50%;
+  /* The color label: a stripe across the cell's bottom edge, over the
+     divider, away from the photo, readable at a glance while scrolling. */
+  .bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 4px;
+    pointer-events: none;
   }
   .placeholder {
     color: var(--stage-fg);

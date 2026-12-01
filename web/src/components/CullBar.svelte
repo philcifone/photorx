@@ -91,8 +91,9 @@
     border-radius: 10px;
     color: rgb(238 238 238 / 0.7);
   }
+  /* A pick is a white, filled flag, as on the grid (Phil, 2026-12-01). */
   .pick {
-    color: var(--label-green);
+    color: #fff;
   }
   .reject {
     color: var(--label-red);

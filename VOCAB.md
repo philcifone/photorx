@@ -50,6 +50,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Loupe.** One photo filling the screen (from a jeweler's magnifier).
 - **Compare (two-up).** Two photos side by side, to choose between near-identical
   frames.
+- **Badge.** A mark on a grid cell: the **pill** below the photo holds the flag
+  and stars; the **color bar** along the cell's bottom edge shows the color label.
 - **Highlight** (keyboard focus). The one grid cell the culling keys act on,
   shown with a green ring. Not a selection: selecting several is batch culling.
 - **Stack.** The files of one shot shown as one cell: same folder, same base
