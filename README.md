@@ -1,0 +1,208 @@
+# photoRx (photoraxia)
+
+**Cull a photo library from any browser, without ever changing it.**
+
+<p>
+  <a href="https://github.com/philcifone/photorx/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/philcifone/photorx?label=version&style=flat-square&labelColor=1d2021&color=79740e"></a>
+  <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-d79921?style=flat-square&labelColor=1d2021">
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-458588?style=flat-square&labelColor=1d2021"></a>
+  <img alt="Rust 1.88 or newer" src="https://img.shields.io/badge/rust-1.88%2B-a89984?style=flat-square&labelColor=1d2021&logo=rust&logoColor=d5c4a1">
+  <img alt="Runs on Linux, and in the browser on any device" src="https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20any%20browser-a89984?style=flat-square&labelColor=1d2021">
+</p>
+
+**[What's new](CHANGELOG.md)** · **[Hosting](docs/hosting.md)** · **[glitchRx](https://github.com/philcifone/glitchrx)**
+
+<!-- Phil: an introduction in your own words goes here, as in glitchRx's README. -->
+
+photoRx runs on the computer that holds your photos and serves a culling
+app to any browser: a computer, a tablet, or a phone on your network. It
+reads your library where it is, with no import step, and keeps every
+decision in its own data folder. Your photos are never moved, renamed or
+changed. It is the culling half of a family with
+[glitchRx](https://github.com/philcifone/glitchrx), and the two run side by
+side.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Keys and gestures](#keys-and-gestures)
+- [Running it on a server or for a phone](#running-it-on-a-server-or-for-a-phone)
+- [Safety rules](#safety-rules)
+- [Privacy](#privacy)
+- [Development](#development)
+- [License](#license)
+
+## What it does
+
+- **Browses the library as it is on disk:** a folder tree, a grid ordered
+  by capture date, and a full-screen view with each photo's camera,
+  exposure and file details. JPEG, PNG, WebP, TIFF, BMP, and the previews
+  inside Fujifilm RAF and Canon CR2 files.
+- **Follows the disk:** new, moved and deleted photos show up on their own.
+  A moved or renamed photo keeps its decisions.
+- **Culling:** pick or reject, one to five stars, and a color label, by
+  keyboard, by the keys under the photo, or by touch. Undo steps back one
+  decision at a time.
+- **Filter** the grid by flag and color label.
+- **Export** the photos in view, with their sidecars, to a folder you
+  choose. Nothing is ever overwritten.
+- **Daily database backups,** and settings kept on the server, so they
+  follow you from device to device.
+
+## Install
+
+There are no ready-made downloads yet: you build it from source. It takes
+a few minutes and about 2 GB of memory; the result is a single program that
+needs nothing else to run but libjpeg-turbo.
+
+### Requirements
+
+- **Rust**, stable, 1.88 or newer: your distribution's package if it is new
+  enough (Arch's is), otherwise [rustup](https://rustup.rs).
+- **Node.js and npm** (a current LTS), to build the web app.
+- **libjpeg-turbo** with its TurboJPEG headers.
+- **git**, and optionally [just](https://github.com/casey/just), which runs
+  the build steps below by name.
+
+| System | Install |
+| --- | --- |
+| Arch Linux | `sudo pacman -S --needed base-devel git rust nodejs npm libjpeg-turbo just` |
+| Debian, Ubuntu | `sudo apt install build-essential git pkg-config nodejs npm libturbojpeg0-dev`, then rustup from rustup.rs |
+| Fedora | `sudo dnf install gcc git pkgconf nodejs npm turbojpeg-devel`, then rustup |
+
+These are the same as glitchRx's: a machine that builds one builds the
+other.
+
+### Build
+
+```
+git clone https://github.com/philcifone/photorx.git
+cd photorx
+just build-all                       # the web app, then the program with it inside
+```
+
+Without `just`:
+
+```
+cd web && npm ci && npm run build && cd ..
+cargo build --release
+```
+
+The program is `target/release/photorx`. The web app is built into it, so
+it runs anywhere you copy it (with libjpeg-turbo installed).
+
+### Update
+
+`git pull` alone does not change the program you run: the web app is built
+into it, so build again after pulling.
+
+```
+git pull && just build-all
+```
+
+A data folder made by an older version always opens in a newer one.
+
+## Quick start
+
+```
+photorx serve --root ~/Pictures
+```
+
+Open `http://127.0.0.1:7979` in a browser. The folder tree fills in as the
+library is scanned; thumbnails are made as you scroll and kept for next
+time. Choose a folder, open a photo, and cull.
+
+## Keys and gestures
+
+| Key | In the grid (on the highlighted photo) and the photo view |
+| --- | --- |
+| P / X / U | Pick / reject / clear the flag |
+| 1 to 5, 0 | Stars, or none |
+| 6, 7, 8, 9, Shift+6 | Red, yellow, green, blue, purple label |
+| Shift with a flag or star key | Move on to the next photo, once |
+| Ctrl+Z | Undo the last change |
+| Arrow keys | Move the highlight, or the photo |
+| Space, Enter, Escape | Open the highlighted photo; back to the grid |
+| I | Photo details |
+
+On a phone, in the photo view: tap the left or right quarter of the photo
+to go back or on, double tap to pick (or the action chosen in Settings),
+flick down to reject, swipe sideways to move.
+
+## Running it on a server or for a phone
+
+```
+photorx serve --root ~/Pictures                                  # http://127.0.0.1:7979, this machine only
+photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone over LAN or WireGuard
+```
+
+- `--host 0.0.0.0` listens on every network interface and prints a URL for
+  each address.
+- **Use `--token`** whenever anything but this computer can reach it: there
+  are no accounts, so anyone who can reach the port can use it, and through
+  it read folders in the server user's home folder and write exports.
+  `--token` adds a generated secret to the printed URL; open that URL once
+  per browser and a cookie keeps you signed in. To keep the same token
+  across restarts, set your own in the `PHOTORX_TOKEN` environment variable
+  or a file (`--token-file FILE`); it is then printed as `?token=...` and
+  stays out of logs.
+- **Reach it over your own network or a VPN** such as WireGuard. Do not
+  forward the port to the internet.
+- **Folders:** `--root` is the library. The folder picker for the export
+  folder only reaches folders inside the home folder of the user running
+  the server.
+- **Data:** the database, thumbnail cache and backups live in
+  `~/.local/share/photorx`, or wherever `--data` says. Any filesystem works.
+- **On a phone, add it to the home screen** (Safari: Share, then Add to
+  Home Screen). It opens full screen with its own icon, like an app.
+
+`docs/hosting.md` covers running it as a service on Linux, and a worked
+example in a container beside glitchRx, with a photo library mounted
+read-only.
+
+## Safety rules
+
+- **Your photos are never changed:** library files are opened read-only,
+  and nothing in the library is ever renamed, moved or deleted, sidecars
+  included. Decisions live in photoRx's own database.
+- **The only thing photoRx ever adds** is new files in the export folder
+  you choose, and **it never overwrites**: a file already there is skipped,
+  a different one with the same name is saved as `name-2.ext`. If the
+  export folder is inside the library, photoRx leaves it out of the grid,
+  even when it reaches it through another mount.
+- **For a second guard,** mount the library read-only (and the export
+  folder, if it is inside the library, as its own writable mount). At
+  startup photoRx says whether the library's mount is read-only.
+- **The thumbnail cache is disposable:** delete it at any time; it costs
+  time, not data.
+
+## Privacy
+
+- photoRx makes **no outgoing network connections**, ever. `photorx serve`
+  only answers the browsers that connect to it.
+- Every font, script and icon of the web app is built into the program
+  (Young Serif, Outfit and Courier Prime). No analytics, no tracking.
+
+## Development
+
+```
+just check        # fmt, clippy (warnings denied), all tests, then svelte-check and vitest
+just web          # install web deps and build the web app into web/dist
+just serve        # build everything and serve ~/Pictures on the LAN, token in ./data/token
+just web-dev      # the web app with hot reload on :5174, proxying /api to photorx serve on :7979
+```
+
+Layout:
+
+- `crates/photorx`: the server and the `photorx` command
+- `web/`: the Svelte web app, embedded into the program at build time
+- `docs/`: hosting
+
+`SPEC.md` describes how everything behaves and why, with every design
+decision dated; `VOCAB.md` defines the terms; `ROADMAP.md` holds the plan.
+
+## License
+
+GPL-3.0-or-later. See `LICENSE`.

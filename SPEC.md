@@ -255,12 +255,15 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   read-only, data folder on its own ZFS dataset (snapshot it). On bare metal the
   unit's `ReadOnlyPaths=` gives the same second guard without a container.
   A Docker/Podman image as well, since the brief says container.
-- **Phil's production** (2026-12-01; deferred, ROADMAP 2.1): the LXC that runs
-  glitchRx, on another port. The library is `/home/phil/media/photography`, a
-  read-only bind mount of `/samizdat/photography` (already snapshotted by
-  sanoid/syncoid); glitchRx's folder is `/home/phil/media/glitch`. Updated by
-  rsync for now; git and CI/CD later. Reached over WireGuard (mostly dev) and a
-  Cloudflare Tunnel (production, and a few people Phil shares it with).
+- **Phil's production** (2026-12-01, ROADMAP 2.1; `docs/hosting.md` section
+  2): his personal prod, in the LXC that runs glitchRx, set up exactly as
+  glitchRx's (its `docs/hosting.md` section 8): runs as `phil`, the unit in
+  the docs, cloned from GitHub and built there, LAN and WireGuard only, no
+  tunnel. Port 7979 beside glitchRx's 7878. `--root
+  /home/phil/media/photography`, a read-only bind mount of
+  `/samizdat/photography`; the export folder `/home/phil/media/photorx`, a
+  writable bind mount of `/samizdat/photography/photorx` (D-36). Friends and
+  testers will get a separate beta server, holding nothing personal, later.
 - **Desktop:** a Tauri wrapper, as `glitchrx-desktop`, later.
 - **Dev:** `photorx serve --root ~/Pictures --data ./data --host 0.0.0.0
   --port 7979 --token`. `./data` is gitignored.

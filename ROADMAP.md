@@ -21,7 +21,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 | # | Item | Notes |
 |---|---|---|
-| 2.1 | ○ **Deployment** to the glitchRx LXC | Deferred by Phil (2026-12-01): rsync for now, git and CI/CD later. Facts in SPEC section 6. With it: choose the library in the app, as glitchRx does (Phil, 2026-12-01); each library keeps its own decisions, and `--library` still pins one. Check that the export folder is not the library seen through another mount. |
+| 2.1 | ◐ **Deployment** to the glitchRx LXC, as glitchRx's (Phil, 2026-12-01: personal prod; not deferred after all) | Done: `--root` (D-35), exports inside the library left out of the scan (D-36), README, `docs/hosting.md`, CHANGELOG and glitchRx's release practice, release 0.1.0. Left: Phil runs the steps in `docs/hosting.md` section 2. Choosing the library in the app moved to 2.12. |
+| 2.12 | ○ **Choose the library in the app**, as glitchRx does: Settings, saved in `config.toml`; `--root` pins it | Needs a brief and options round first: each library keeping its own decisions changes how the data folder is laid out, and settings and first run need choices. |
 | 2.2 | ✓ **Database backups**: automatic, daily, on by default, a setting; `photorx backup` | D-24 |
 | 2.3 | ✓ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
 | 2.4 | ✓ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |
@@ -73,6 +74,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ## Later, in no set order
 
+- ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions or a view-only mode first.
+- ○ **Release builds** made by GitHub Actions, so a server downloads a release instead of building; for both apps.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
