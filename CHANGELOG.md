@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- **A shorter top bar,** 44 px, with its tabs reaching 4 px below it (it
+  was 52 px), to match glitchRx and the family's sites.
+
 ## [0.2.0] - 2026-12-01
 
 Big libraries: photoRx stays quick and usable on hundreds of thousands of
