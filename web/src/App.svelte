@@ -26,6 +26,11 @@
 
   let libraryName = $state('Library');
   let scanning = $state(false);
+  // Whether the folder list, and the open folder's photos, have arrived.
+  // Until they have, an empty list means "not yet", not "none", so the
+  // empty-folder message waits for them.
+  let foldersLoaded = $state(false);
+  let photosLoading = $state(false);
   let error = $state('');
   let folders = $state<Folder[]>([]);
   const tree = $derived(buildTree(folders));
@@ -70,10 +75,16 @@
       photos = [];
       loupe = null;
       if (f !== null) {
+        photosLoading = true;
         try {
-          photos = await getPhotos(f);
+          const fresh = await getPhotos(f);
+          // A quicker click on another folder wins; drop this answer.
+          if (folderId !== f) return;
+          photos = fresh;
         } catch (e) {
           error = String(e);
+        } finally {
+          if (folderId === f) photosLoading = false;
         }
         gridEl?.scrollTo(0, 0);
       }
@@ -142,6 +153,7 @@
     if (s.generation !== generation && saving === 0) {
       generation = s.generation;
       folders = await getFolders();
+      foldersLoaded = true;
       if (folderId !== null) await reloadPhotos();
     }
   }
@@ -212,8 +224,10 @@
       <FolderTree root={tree} {libraryName} selected={folderId} onselect={openFolder} />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
-    {:else}
+    {:else if foldersLoaded}
       <p class="note">No photos found.</p>
+    {:else}
+      <p class="note later">Loading...</p>
     {/if}
   </aside>
 
@@ -228,7 +242,13 @@
       {/if}
       {#if photos.length}
         <Grid {photos} scroller={gridEl} current={loupe} onopen={openPhoto} />
-      {:else if !subfolders.length}
+      {:else if subfolders.length}
+        <!-- Subfolders only: nothing more to say. -->
+      {:else if scanning}
+        <p class="note">Scanning the library...</p>
+      {:else if photosLoading}
+        <p class="note later">Loading...</p>
+      {:else}
         <p class="note">No photos in this folder.</p>
       {/if}
     {/if}
@@ -279,6 +299,17 @@
   .stage .note {
     color: var(--stage-fg);
     opacity: 0.7;
+  }
+  /* Shown only if loading takes a while: a folder that loads in a blink
+     shows nothing in between, rather than a flash of "Loading...". The
+     delay is pure CSS, so there is no timer to clean up. */
+  .note.later {
+    animation: later 0s 500ms backwards;
+  }
+  @keyframes later {
+    from {
+      visibility: hidden;
+    }
   }
 
   /* Phones: one column at a time. The folder list, or the grid with a
