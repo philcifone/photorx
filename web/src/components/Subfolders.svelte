@@ -3,17 +3,18 @@
      (upload/, a year folder) leads somewhere instead of an empty page. -->
 <script lang="ts">
   import { ChevronRight, Folder } from '@lucide/svelte';
-  import type { TreeNode } from '../lib/tree';
+  import type { Folder as FolderInfo } from '../lib/api';
+  import { nameOf } from '../lib/tree';
 
-  let { nodes, onselect }: { nodes: TreeNode[]; onselect: (id: number) => void } = $props();
+  let { nodes, onselect }: { nodes: FolderInfo[]; onselect: (id: number) => void } = $props();
 </script>
 
 <ul class="group" aria-label="Subfolders">
-  {#each nodes as node (node.folder.id)}
+  {#each nodes as node (node.id)}
     <li>
-      <button onclick={() => onselect(node.folder.id)}>
+      <button onclick={() => onselect(node.id)}>
         <Folder size={20} strokeWidth={1.75} />
-        <span class="name">{node.name}</span>
+        <span class="name">{nameOf(node.path)}</span>
         <span class="count">{node.total.toLocaleString()}</span>
         <ChevronRight size={18} strokeWidth={1.75} />
       </button>

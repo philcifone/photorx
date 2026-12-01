@@ -4,19 +4,30 @@ export interface Status {
   library: string;
   library_read_only: boolean;
   scanning: boolean;
+  /** While scanning: what it has found so far. */
+  progress: { folders: number; photos: number } | null;
   photos: number;
-  /** Photos whose EXIF and fingerprint are not read yet. */
-  headers_pending: number;
-  /** Goes up when what the GUI shows may have changed; reload when it does. */
+  /** Goes up when photos may have changed; reload the open folder. */
   generation: number;
+  /** Goes up as a scan writes: the folder tree may have grown. */
+  tree_generation: number;
   last_scan: { folders: number; photos: number; millis: number } | null;
 }
 
+/** A folder, as the tree shows it. */
 export interface Folder {
   id: number;
   path: string; // relative to the library; '' is the root
   parent: number | null;
   count: number; // photos directly inside
+  total: number; // photos here and in every folder below
+  subfolders: number; // subfolders with photos somewhere below them
+}
+
+/** A folder and its subfolders that hold photos: one level of the tree. */
+export interface Level {
+  folder: Folder;
+  children: Folder[];
 }
 
 export type Color = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
@@ -61,7 +72,10 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export const getStatus = () => getJson<Status>('/api/status');
-export const getFolders = () => getJson<Folder[]>('/api/folders');
+/** The library's root folder, with its subfolders. */
+export const getRootFolder = () => getJson<Level>('/api/folders');
+/** One folder, with its subfolders. The tree asks as folders open. */
+export const getFolder = (id: number) => getJson<Level>(`/api/folders/${id}`);
 export const getPhotos = (folder: number) => getJson<Photo[]>(`/api/folders/${folder}/photos`);
 export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Decision> {
   const res = await fetch(`/api/photos/${id}`, {

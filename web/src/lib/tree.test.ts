@@ -1,35 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, findNode } from './tree';
+import type { Folder } from './api';
+import { byName, nameOf } from './tree';
 
-describe('buildTree', () => {
-  it('sums totals and drops empty branches', () => {
-    const root = buildTree([
-      { id: 1, path: '', parent: null, count: 2 },
-      { id: 2, path: 'a', parent: 1, count: 0 },
-      { id: 3, path: 'a/b', parent: 2, count: 5 },
-      { id: 4, path: 'empty', parent: 1, count: 0 },
-    ])!;
-    expect(root.total).toBe(7);
-    expect(root.children.map((c) => c.name)).toEqual(['a']);
-    expect(root.children[0].total).toBe(5);
-  });
+const folder = (id: number, path: string): Folder => ({
+  id,
+  path,
+  parent: 1,
+  count: 1,
+  total: 1,
+  subfolders: 0,
+});
 
-  it('finds nested nodes', () => {
-    const root = buildTree([
-      { id: 1, path: '', parent: null, count: 0 },
-      { id: 2, path: 'upload', parent: 1, count: 0 },
-      { id: 3, path: 'upload/part-1', parent: 2, count: 4 },
-    ])!;
-    expect(findNode(root, 2)?.children.map((c) => c.name)).toEqual(['part-1']);
-    expect(findNode(root, 99)).toBeNull();
+describe('folder names', () => {
+  it('takes the last part of the path', () => {
+    expect(nameOf('2024/upload/part-1')).toBe('part-1');
+    expect(nameOf('top')).toBe('top');
+    expect(nameOf('')).toBe('');
   });
 
   it('sorts numerically', () => {
-    const root = buildTree([
-      { id: 1, path: '', parent: null, count: 0 },
-      { id: 2, path: 'part10', parent: 1, count: 1 },
-      { id: 3, path: 'part9', parent: 1, count: 1 },
-    ])!;
-    expect(root.children.map((c) => c.name)).toEqual(['part9', 'part10']);
+    const sorted = byName([folder(2, 'a/part10'), folder(3, 'a/part9'), folder(4, 'a/Part1')]);
+    expect(sorted.map((f) => nameOf(f.path))).toEqual(['Part1', 'part9', 'part10']);
   });
 });

@@ -8,7 +8,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    getFolders,
+    getFolder,
+    getRootFolder,
     getSettings,
     getPhotos,
     getStatus,
@@ -16,10 +17,11 @@
     updatePhoto,
     type DecisionPatch,
     type Folder,
+    type Level,
     type Photo,
     type Settings,
   } from './lib/api';
-  import { buildTree, findNode } from './lib/tree';
+  import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { moveCursor } from './lib/gridnav';
@@ -49,8 +51,14 @@
   let foldersLoaded = $state(false);
   let photosLoading = $state(false);
   let error = $state('');
-  let folders = $state<Folder[]>([]);
-  const tree = $derived(buildTree(folders));
+  // The folder tree arrives a level at a time (lib/tree.ts): the root,
+  // then each folder's subfolders as it is opened. Only open folders'
+  // levels are kept, and they are what a change reloads.
+  let root = $state<Folder | null>(null);
+  let levels = $state(new Map<number, Folder[]>());
+  let treeOpen = $state(new Set<number>());
+  // The open folder, with its subfolders (for the stage and the back arrow).
+  let current = $state<Level | null>(null);
 
   let folderId = $state<number | null>(null);
   let photos = $state<Photo[]>([]);
@@ -97,6 +105,7 @@
   // are still being saved (a reload waits for them, so it cannot show a
   // value from before the save).
   let generation = -1;
+  let treeSeen = '';
   let saving = 0;
   // Server-side settings (SPEC D-23). Until they load, the defaults.
   let settings = $state<Settings>({
@@ -120,18 +129,15 @@
     });
   }
 
-  const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
+  const folder = $derived(current?.folder.id === folderId ? current.folder : null);
   const folderLabel = $derived(folder ? folder.path || libraryName : '');
   // The phone's back arrow goes up one folder. From a top-level folder (or
   // the root) it goes to the folder list.
-  const upHref = $derived.by(() => {
-    const parent = folder?.parent == null ? null : folders.find((f) => f.id === folder.parent);
-    return parent && parent.path !== '' ? `#/f/${parent.id}` : '#/';
-  });
-  // Subfolders of the open folder that hold photos somewhere below them.
-  const subfolders = $derived(
-    tree && folderId !== null ? (findNode(tree, folderId)?.children ?? []) : [],
+  const upHref = $derived(
+    folder?.parent != null && folder.parent !== root?.id ? `#/f/${folder.parent}` : '#/',
   );
+  // Subfolders of the open folder that hold photos somewhere below them.
+  const subfolders = $derived(folder && current ? byName(current.children) : []);
 
   // --- address bar -------------------------------------------------------
 
@@ -160,6 +166,7 @@
       members = null;
       if (f !== null) {
         photosLoading = true;
+        loadCurrent(f);
         try {
           const fresh = await getPhotos(f);
           // A quicker click on another folder wins; drop this answer.
@@ -180,6 +187,56 @@
     const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
+  }
+
+  /** Fetch the open folder and its subfolders. */
+  async function loadCurrent(f: number) {
+    try {
+      const level = await getFolder(f);
+      if (folderId === f) current = level;
+    } catch {
+      if (folderId === f) current = null; // gone since; the grid says so
+    }
+  }
+
+  /** Fetch a folder's subfolders for the tree. */
+  async function loadLevel(id: number) {
+    try {
+      const level = await getFolder(id);
+      levels = new Map(levels).set(id, byName(level.children));
+    } catch {
+      // Gone since it was shown: close it.
+      const open = new Set(treeOpen);
+      open.delete(id);
+      treeOpen = open;
+    }
+  }
+
+  /** Open or close a folder in the tree, fetching its subfolders the
+   *  first time. */
+  function toggleFolder(id: number) {
+    const open = new Set(treeOpen);
+    if (open.has(id)) {
+      open.delete(id);
+    } else {
+      open.add(id);
+      if (!levels.has(id)) loadLevel(id);
+    }
+    treeOpen = open;
+  }
+
+  /** Fetch the root and every open folder again; drop closed ones. */
+  async function reloadTree() {
+    const top = await getRootFolder();
+    const first = root === null;
+    root = top.folder;
+    // Open folders keep their lists until refetched below; the root's is new.
+    const kept = new Map<number, Folder[]>();
+    for (const [id, list] of levels) if (treeOpen.has(id)) kept.set(id, list);
+    kept.set(top.folder.id, byName(top.children));
+    levels = kept;
+    if (first) treeOpen = new Set([...treeOpen, top.folder.id]); // the root starts open
+    await Promise.all([...treeOpen].filter((id) => id !== top.folder.id).map(loadLevel));
   }
 
   function openFolder(id: number) {
@@ -354,10 +411,17 @@
     const s = await getStatus();
     libraryName = s.library;
     scanning = s.scanning;
+    // The tree changes with either counter; a folder's photos only with
+    // `generation` (a scan writes each folder's photos together).
+    const treeKey = `${s.generation}/${s.tree_generation}`;
+    if (treeKey !== treeSeen) {
+      treeSeen = treeKey;
+      await reloadTree();
+      foldersLoaded = true;
+      if (folderId !== null) await loadCurrent(folderId);
+    }
     if (s.generation !== generation && saving === 0) {
       generation = s.generation;
-      folders = await getFolders();
-      foldersLoaded = true;
       if (folderId !== null) await reloadPhotos();
     }
   }
@@ -416,7 +480,7 @@
     refresh()
       .then(applyHash)
       .catch((e) => (error = String(e)))
-      .finally(() => (timer = setTimeout(poll, POLL_MS)));
+      .finally(() => (timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS)));
     window.addEventListener('hashchange', applyHash);
     document.addEventListener('visibilitychange', poll);
     return () => {
@@ -442,8 +506,16 @@
   />
 
   <aside class="folders">
-    {#if tree}
-      <FolderTree root={tree} {libraryName} selected={folderId} onselect={openFolder} />
+    {#if root && root.total > 0}
+      <FolderTree
+        {root}
+        {levels}
+        open={treeOpen}
+        {libraryName}
+        selected={folderId}
+        onselect={openFolder}
+        ontoggle={toggleFolder}
+      />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
     {:else if foldersLoaded}

@@ -1,46 +1,46 @@
 <!-- The library's folders as they are on disk, with photo counts. A row
-     selects its folder; the chevron opens or closes it. -->
+     selects its folder; the chevron opens or closes it. A folder's
+     subfolders are fetched when it is first opened (`ontoggle`), so a
+     library of 100,000 folders costs no more than one of ten. -->
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { ChevronRight } from '@lucide/svelte';
-  import type { TreeNode } from '../lib/tree';
+  import type { Folder } from '../lib/api';
+  import { nameOf } from '../lib/tree';
 
   let {
     root,
+    levels,
+    open,
     libraryName,
     selected,
     onselect,
+    ontoggle,
   }: {
-    root: TreeNode;
+    root: Folder;
+    /** Subfolders of each folder fetched so far, in order. */
+    levels: Map<number, Folder[]>;
+    /** Open folders by id. */
+    open: Set<number>;
     libraryName: string;
     selected: number | null;
     onselect: (id: number) => void;
+    ontoggle: (id: number) => void;
   } = $props();
-
-  // Open folders by id. The root starts open (read once, on purpose: a
-  // rescan rebuilds the tree but should not reset what is open).
-  let open = $state(new Set<number>([untrack(() => root.folder.id)]));
-
-  function toggle(id: number) {
-    const next = new Set(open);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    open = next;
-  }
 </script>
 
-{#snippet row(node: TreeNode, depth: number)}
-  {@const id = node.folder.id}
+{#snippet row(folder: Folder, depth: number)}
+  {@const id = folder.id}
   {@const isOpen = open.has(id)}
+  {@const children = levels.get(id) ?? []}
   <li>
     <div class="row" class:selected={selected === id} style:--depth={depth}>
-      {#if node.children.length}
+      {#if folder.subfolders > 0}
         <button
           class="chev"
           class:open={isOpen}
           aria-label={isOpen ? 'Close folder' : 'Open folder'}
           aria-expanded={isOpen}
-          onclick={() => toggle(id)}
+          onclick={() => ontoggle(id)}
         >
           <ChevronRight size={16} strokeWidth={1.75} />
         </button>
@@ -48,13 +48,13 @@
         <span class="chev"></span>
       {/if}
       <button class="name" onclick={() => onselect(id)}>
-        <span class="label">{depth === 0 ? libraryName : node.name}</span>
-        <span class="count">{node.total.toLocaleString()}</span>
+        <span class="label">{depth === 0 ? libraryName : nameOf(folder.path)}</span>
+        <span class="count">{folder.total.toLocaleString()}</span>
       </button>
     </div>
-    {#if isOpen && node.children.length}
+    {#if isOpen && children.length}
       <ul>
-        {#each node.children as child (child.folder.id)}
+        {#each children as child (child.id)}
           {@render row(child, depth + 1)}
         {/each}
       </ul>
