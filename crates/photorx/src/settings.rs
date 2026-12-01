@@ -25,6 +25,28 @@ pub struct Settings {
     /// Where exports go (SPEC D-30): an absolute path inside the server
     /// user's home, outside the library. None: `<data>/exports`.
     pub export_dir: Option<String>,
+    /// What a double tap does in the loupe (D-34).
+    pub double_tap: DoubleTap,
+}
+
+/// The double tap's action (D-34): a flag, a star rating or a color label.
+/// It toggles, like the key it stands for. Stored as its name ("star3");
+/// any other value is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DoubleTap {
+    Pick,
+    Reject,
+    Star1,
+    Star2,
+    Star3,
+    Star4,
+    Star5,
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    Purple,
 }
 
 impl Default for Settings {
@@ -35,6 +57,7 @@ impl Default for Settings {
             auto_advance: false,
             backups: true,
             export_dir: None,
+            double_tap: DoubleTap::Pick,
         }
     }
 }
@@ -120,6 +143,17 @@ mod tests {
             .query_row("SELECT count(*) FROM settings", [], |r| r.get(0))
             .unwrap();
         assert_eq!(n, 1);
+    }
+
+    #[test]
+    fn double_tap_takes_only_known_actions() {
+        let mut c = open_in_memory().unwrap();
+        assert_eq!(load(&c).unwrap().double_tap, DoubleTap::Pick);
+        let s = update(&mut c, &patch(json!({"double_tap": "star3"}))).unwrap();
+        assert_eq!(s.double_tap, DoubleTap::Star3);
+        assert!(update(&mut c, &patch(json!({"double_tap": "star6"}))).is_err());
+        assert!(update(&mut c, &patch(json!({"double_tap": "Green"}))).is_err());
+        assert_eq!(load(&c).unwrap().double_tap, DoubleTap::Star3);
     }
 
     #[test]

@@ -72,3 +72,21 @@ export function stampFor(patch: DecisionPatch): Stamp | null {
   if (patch.color) return { kind: 'color', color: patch.color };
   return null;
 }
+
+// --- double tap (D-34) -----------------------------------------------------
+
+/** What a double tap does in the loupe: a setting, stored on the server. */
+export type DoubleTap = 'pick' | 'reject' | 'star1' | 'star2' | 'star3' | 'star4' | 'star5' | Color;
+
+/** The change a double tap makes, and the key it presses. It toggles,
+ *  like the key it stands for: on a photo that already has it, it clears. */
+export function doubleTapPatch(action: DoubleTap, d: Decision): { patch: DecisionPatch; key: string } {
+  if (action === 'pick') return { patch: { flag: d.flag === 1 ? 0 : 1 }, key: 'pick' };
+  if (action === 'reject') return { patch: { flag: d.flag === -1 ? 0 : -1 }, key: 'reject' };
+  if (action.startsWith('star')) {
+    const n = Number(action.slice(4));
+    return { patch: { rating: d.rating === n ? 0 : n }, key: action };
+  }
+  const c = action as Color;
+  return { patch: { color: d.color === c ? null : c }, key: `color-${c}` };
+}

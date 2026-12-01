@@ -311,6 +311,18 @@ input[type='text'] {
   background: var(--fill);
 }
 
+/* A dropdown, filled like a text field. */
+select {
+  font: inherit;
+  color: inherit;
+  word-spacing: inherit;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
 /* ---------------------------------------------------------------------------
    Keys (Phil, 2026-12-01; D-31; ~/.claude/patterns/keys.md, style B): toggle
    buttons drawn as soft keys standing 2 px off a .deck. Pressing pushes a

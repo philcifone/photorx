@@ -13,6 +13,7 @@
   import { Flag, FlagOff, Star, Undo2 } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import { COLORS } from '../lib/cull';
+  import { Presser } from '../lib/press.svelte';
 
   let {
     decision,
@@ -26,64 +27,15 @@
     onundo: () => void;
   } = $props();
 
-  // The key that shows pressed: held by a pointer, or briefly after a key
-  // on the keyboard. A tap shows pressed for at least MIN_MS, so a quick
-  // tap still visibly goes down.
-  const MIN_MS = 90;
-  let pressing = $state<string | null>(null);
-  let downAt = 0;
+  // The pressed look and touch handling live in lib/press.svelte.ts,
+  // shared with the loupe's header keys.
+  const presser = new Presser();
+  const key = (id: string, act: () => void) => presser.key(id, act);
 
   /** Show `id` pressed for a moment (the keyboard did it). */
   export function press(id: string | null) {
-    if (!id) return;
-    pressing = id;
-    downAt = performance.now();
-    setTimeout(() => {
-      if (pressing === id && performance.now() - downAt >= MIN_MS) pressing = null;
-    }, MIN_MS + 20);
+    presser.press(id);
   }
-
-  function release(id: string) {
-    const wait = Math.max(0, MIN_MS - (performance.now() - downAt));
-    setTimeout(() => {
-      if (pressing === id) pressing = null;
-    }, wait);
-  }
-
-  // On touch, a key acts when the finger lifts on it (pointerup), like a
-  // hardware key, instead of waiting for the browser's click. The click
-  // can also be lost: Chrome swallows the first tap after a quick flick
-  // (to stop a fling), which ate an Undo right after a flick-to-reject.
-  // Mouse and keyboard still act on click; the click that follows a
-  // touch is skipped so a press never counts twice.
-  let touchedId = '';
-  let touchedAt = 0;
-
-  /** Handlers for one key: the pressed look, and `act` when pressed. */
-  const key = (id: string, act: () => void) => ({
-    onpointerdown: () => {
-      pressing = id;
-      downAt = performance.now();
-    },
-    onpointerup: (e: PointerEvent) => {
-      release(id);
-      const el = e.currentTarget as HTMLButtonElement;
-      if (e.pointerType === 'mouse' || el.disabled) return;
-      // Touch is captured by the key it started on; act only if it ends
-      // on it too.
-      const r = el.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-      touchedId = id;
-      touchedAt = performance.now();
-      act();
-    },
-    onpointerleave: () => release(id),
-    onpointercancel: () => release(id),
-    onclick: () => {
-      if (touchedId === id && performance.now() - touchedAt < 800) return;
-      act();
-    },
-  });
 </script>
 
 <div class="bar deck" role="toolbar" aria-label="Cull">
@@ -91,7 +43,7 @@
     <button
       class="key pick"
       class:on={decision.flag === 1}
-      class:pressing={pressing === 'pick'}
+      class:pressing={presser.pressing === 'pick'}
       aria-pressed={decision.flag === 1}
       aria-label="Pick (P)"
       title="Pick (P)"
@@ -102,7 +54,7 @@
     <button
       class="key reject"
       class:on={decision.flag === -1}
-      class:pressing={pressing === 'reject'}
+      class:pressing={presser.pressing === 'reject'}
       aria-pressed={decision.flag === -1}
       aria-label="Reject (X)"
       title="Reject (X)"
@@ -117,7 +69,7 @@
       <button
         class="key star"
         class:on={decision.rating >= n}
-        class:pressing={pressing === `star${n}`}
+        class:pressing={presser.pressing === `star${n}`}
         role="radio"
         aria-checked={decision.rating === n}
         aria-label={`${n} star${n > 1 ? 's' : ''} (${n})`}
@@ -134,7 +86,7 @@
       <button
         class="key"
         class:on={decision.color === c}
-        class:pressing={pressing === `color-${c}`}
+        class:pressing={presser.pressing === `color-${c}`}
         style:--tint={`var(--label-${c})`}
         role="radio"
         aria-checked={decision.color === c}
@@ -150,7 +102,7 @@
   <div class="group">
     <button
       class="key undo"
-      class:pressing={pressing === 'undo'}
+      class:pressing={presser.pressing === 'undo'}
       disabled={!canUndo}
       aria-label="Undo (Ctrl+Z)"
       title="Undo the last change (Ctrl+Z)"

@@ -10,6 +10,7 @@
   import { Check } from '@lucide/svelte';
   import { backupNow, getSettings, updateSettings, type Settings, type SettingsView } from '../lib/api';
   import { formatSize } from '../lib/exif';
+  import { COLORS, type DoubleTap } from '../lib/cull';
   import FolderPicker from './FolderPicker.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
@@ -122,6 +123,31 @@
             checked={view.settings.auto_advance}
             onchange={(e) => change('auto_advance', e.currentTarget.checked)}
           />
+        </label>
+        <label class="row">
+          <span class="text">
+            <span>Double tap</span>
+            <span class="dim small">On a photo, by touch. Again to clear</span>
+          </span>
+          <select
+            value={view.settings.double_tap}
+            onchange={(e) => change('double_tap', e.currentTarget.value as DoubleTap)}
+          >
+            <optgroup label="Flag">
+              <option value="pick">Pick</option>
+              <option value="reject">Reject</option>
+            </optgroup>
+            <optgroup label="Stars">
+              {#each [1, 2, 3, 4, 5] as n (n)}
+                <option value={`star${n}`}>{n} star{n > 1 ? 's' : ''}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Color">
+              {#each COLORS as c (c)}
+                <option value={c}>{c[0].toUpperCase() + c.slice(1)}</option>
+              {/each}
+            </optgroup>
+          </select>
         </label>
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>

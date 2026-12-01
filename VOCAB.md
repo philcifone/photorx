@@ -212,6 +212,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Fling.** What a browser calls a flick that should keep scrolling. Chrome
   swallows the next tap to stop a fling, so photoRx's keys act on the
   finger lifting (`pointerup`) rather than on `click`.
+- **Effect loop.** A Svelte effect that changes a value it also reads, so
+  it re-runs itself until Svelte stops it (`effect_update_depth_exceeded`).
+  Fixed in the info panel on 2026-12-01.
+- **Raw state** (`$state.raw`). Reactive state that is replaced whole, never
+  changed in place, so Svelte does not wrap it in a deep proxy.
+- **`<optgroup>`.** The labeled sections inside a dropdown (Flag, Stars,
+  Color in the double tap setting).
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as

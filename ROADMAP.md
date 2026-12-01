@@ -31,6 +31,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.8 | ✓ **Keys and feedback**: soft keys, a card in dark mode, a lighter gray, the stamp and slide | D-31; the picker is in `~/.claude/patterns/keys/` |
 | 2.9 | ✓ **Phone gestures** in the loupe: side taps, double tap to pick, flick down to reject | D-33, option A without an undo gesture |
 | 2.10 | ✓ **Undo**: a key on the cull bar and Ctrl+Z | D-32 |
+| 2.11 | ✓ **Double tap setting**; X and Info as soft keys | D-34 |
 
 ## Phase 3: formats and viewing
 

@@ -74,9 +74,13 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
 }
 
 export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
+import type { DoubleTap } from './cull';
+
 /** Settings that follow the user between devices (SPEC D-23). */
 export interface Settings {
   auto_advance: boolean;
+  /** What a double tap does in the loupe (D-34). */
+  double_tap: DoubleTap;
   backups: boolean;
   /** Full path of the chosen export folder; null for <data>/exports. */
   export_dir: string | null;

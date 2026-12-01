@@ -16,14 +16,20 @@
 
   let { id }: { id: number } = $props();
 
-  let detail = $state<PhotoDetail | null>(null);
+  // Raw: the details are replaced whole, never changed in place, so they
+  // need no deep proxy.
+  let detail = $state.raw<PhotoDetail | null>(null);
   let failed = $state(false);
 
+  // Depends on `id` only. It must not read `detail` back after setting it:
+  // that made the effect depend on its own output and loop (Svelte's
+  // effect_update_depth_exceeded), so the cache hit is checked locally.
   $effect(() => {
     const want = id;
+    const hit = cache.get(want);
     failed = false;
-    detail = cache.get(want) ?? null;
-    if (detail) return;
+    detail = hit ?? null;
+    if (hit) return;
     getPhoto(want)
       .then((d) => {
         cache.set(want, d);

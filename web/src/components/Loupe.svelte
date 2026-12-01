@@ -4,7 +4,11 @@
      Phone gestures (option A, Phil, 2026-12-01; D-33): tap the left or
      right quarter to go back or on, double tap the middle to pick, flick
      down to reject, swipe sideways to move. Undo is a key on the cull bar
-     and Ctrl+Z (D-32), not a gesture.
+     and Ctrl+Z (D-32), not a gesture. What the double tap does is a
+     setting (D-34); pick by default.
+
+     The header's X and Info are soft keys like the cull bar's. X stays
+     down a moment (CLOSE_MS) before the loupe closes, so the press is seen.
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives.
 
@@ -17,7 +21,8 @@
   import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
-  import { keyAction, keyFor, stampFor, type Stamp } from '../lib/cull';
+  import { doubleTapPatch, keyAction, keyFor, stampFor, type DoubleTap, type Stamp } from '../lib/cull';
+  import { Presser } from '../lib/press.svelte';
   import CullBar from './CullBar.svelte';
   import ExifPanel from './ExifPanel.svelte';
 
@@ -29,6 +34,7 @@
     ondecide,
     canUndo,
     onundo,
+    doubleTap,
   }: {
     photos: Photo[];
     index: number;
@@ -39,7 +45,21 @@
     canUndo: boolean;
     /** Undo the last change; returns whether there was one. */
     onundo: () => boolean;
+    doubleTap: DoubleTap;
   } = $props();
+
+  // The header's keys (X and Info), pressed like the cull bar's.
+  const header = new Presser();
+  const CLOSE_MS = 160;
+  let closing = false;
+
+  /** Press X, then close once the press has been seen. */
+  function close() {
+    if (closing) return;
+    closing = true;
+    header.press('close', CLOSE_MS);
+    setTimeout(onclose, still ? 0 : CLOSE_MS);
+  }
 
   const photo = $derived(photos[index]);
   let bar = $state<CullBar>();
@@ -160,10 +180,13 @@
       }
       return;
     }
-    if (e.code === 'KeyI') toggleInfo();
+    if (e.code === 'KeyI') {
+      header.press('info');
+      toggleInfo();
+    }
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
-    else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') onclose();
+    else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') close();
     else return;
     e.preventDefault();
   }
@@ -224,8 +247,9 @@
       go(1);
     } else if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
       lastTap = null;
-      bar?.press('pick');
-      decide({ flag: photo.flag === 1 ? 0 : 1 }, false);
+      const { patch, key } = doubleTapPatch(doubleTap, photo);
+      bar?.press(key);
+      decide(patch, false);
     } else {
       lastTap = { x, y, t: now };
     }
@@ -279,23 +303,34 @@
   {/key}
 
   <header>
-    <button class="icon-btn glass" aria-label="Back to the grid" onclick={onclose}>
-      <X size={22} strokeWidth={1.75} />
-    </button>
+    <div class="deck pad">
+      <button
+        class="key"
+        class:pressing={header.pressing === 'close'}
+        aria-label="Back to the grid (Escape)"
+        title="Back to the grid (Escape)"
+        {...header.key('close', close)}
+      >
+        <X size={21} strokeWidth={1.75} />
+      </button>
+    </div>
     <div class="title">
       <span class="name">{photo.name}</span>
       <span class="pos">{index + 1} / {photos.length}</span>
     </div>
-    <button
-      class="icon-btn glass info-btn"
-      class:on={info}
-      aria-pressed={info}
-      aria-label="Photo info (I)"
-      title="Photo info (I)"
-      onclick={toggleInfo}
-    >
-      <Info size={22} strokeWidth={1.75} />
-    </button>
+    <div class="deck pad">
+      <button
+        class="key"
+        class:on={info}
+        class:pressing={header.pressing === 'info'}
+        aria-pressed={info}
+        aria-label="Photo info (I)"
+        title="Photo info (I)"
+        {...header.key('info', toggleInfo)}
+      >
+        <Info size={21} strokeWidth={1.75} />
+      </button>
+    </div>
   </header>
 
   {#if info}
@@ -437,10 +472,14 @@
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
-  /* Lit when the panel is open: the button shows the state it changes. */
-  .info-btn.on {
-    color: var(--accent-fg);
-    background: var(--accent);
+  /* One key on its own small deck, matching the cull bar. Info, when
+     open, stays half down in the accent tint (the key shows its state). */
+  .pad {
+    padding: 5px;
+    border-radius: 14px;
+  }
+  .pad .key.on {
+    color: var(--key-pick);
   }
   .info {
     position: absolute;

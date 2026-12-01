@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyAction, keyFor, stampFor } from './cull';
+import { doubleTapPatch, keyAction, keyFor, stampFor } from './cull';
 import type { Decision } from './api';
 
 const none: Decision = { flag: 0, rating: 0, color: null };
@@ -47,5 +47,20 @@ describe('keyFor and stampFor', () => {
     expect(stampFor({ flag: 0 })).toBeNull();
     expect(stampFor({ rating: 0 })).toBeNull();
     expect(stampFor({ color: null })).toBeNull();
+  });
+});
+
+describe('doubleTapPatch', () => {
+  const d: Decision = { flag: 0, rating: 0, color: null };
+  it('sets the chosen action, pressing its key', () => {
+    expect(doubleTapPatch('pick', d)).toEqual({ patch: { flag: 1 }, key: 'pick' });
+    expect(doubleTapPatch('star4', d)).toEqual({ patch: { rating: 4 }, key: 'star4' });
+    expect(doubleTapPatch('green', d)).toEqual({ patch: { color: 'green' }, key: 'color-green' });
+  });
+  it('clears it when the photo already has it', () => {
+    expect(doubleTapPatch('reject', { ...d, flag: -1 }).patch).toEqual({ flag: 0 });
+    expect(doubleTapPatch('star4', { ...d, rating: 4 }).patch).toEqual({ rating: 0 });
+    expect(doubleTapPatch('star2', { ...d, rating: 4 }).patch).toEqual({ rating: 2 });
+    expect(doubleTapPatch('green', { ...d, color: 'green' }).patch).toEqual({ color: null });
   });
 });

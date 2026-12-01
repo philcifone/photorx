@@ -99,7 +99,12 @@
   let generation = -1;
   let saving = 0;
   // Server-side settings (SPEC D-23). Until they load, the defaults.
-  let settings = $state<Settings>({ auto_advance: false, backups: true, export_dir: null });
+  let settings = $state<Settings>({
+    auto_advance: false,
+    backups: true,
+    export_dir: null,
+    double_tap: 'pick',
+  });
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
 
@@ -504,6 +509,7 @@
     }}
     canUndo={undoStack.length > 0}
     onundo={undo}
+    doubleTap={settings.double_tap}
   />
 {/if}
 
