@@ -292,8 +292,9 @@ Culling keys (Lightroom-like, because they are familiar; D-5):
 | 6 / 7 / 8 / 9 | red / yellow / green / blue label |
 | Shift + 6 | purple label (proposed; settle in the phase 2 options round) |
 | Shift + P / X / U / 0-5 | apply once and advance, whether auto-advance is on or off |
-| Left / Right | previous / next |
+| Left / Right | previous / next (in the grid, Up / Down by row, Home / End) |
 | Space or Enter | toggle grid and loupe |
+| Escape | close the loupe; in the grid, clear the highlight |
 | Z | 100% zoom |
 
 Auto-advance is a visible toggle; whether it is on by default is a UI call for
@@ -387,7 +388,7 @@ The order of the work from phase 2 on is in `ROADMAP.md` (reorganized
   waits until "all photos" views make it matter).
 - Thumbnails are cached by the browser for an hour, not forever under
   fingerprint URLs.
-- Culling works in the loupe only, not on a selected grid cell.
+- Culling worked in the loupe only (phase 2: the keys work on the grid's highlight, option A).
 - The top bar was a plain bar, not the family hanging-tab pattern (phase 1: built, D-21).
 - Phase 1: installable as a PWA (manifest, icons, iOS meta tags), without a
   service worker, which browsers allow only over HTTPS or on localhost. The

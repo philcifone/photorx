@@ -20,6 +20,8 @@
     type Settings,
   } from './lib/api';
   import { buildTree, findNode } from './lib/tree';
+  import { keyAction } from './lib/cull';
+  import { moveCursor } from './lib/gridnav';
   import FolderTree from './components/FolderTree.svelte';
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
@@ -41,6 +43,12 @@
   let folderId = $state<number | null>(null);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into photos
+  // The current photo: the grid's highlight, the one open in the loupe, or
+  // the one last open. The loupe and the grid share it, so closing the
+  // loupe leaves the highlight where you were.
+  let cursor = $state<number | null>(null);
+  let gridColumns = $state(1);
+  let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
   // True when the open photo was opened from the grid in this session, so
   // closing it can simply go Back. False after a reload on a photo link.
@@ -80,6 +88,7 @@
       folderId = f;
       photos = [];
       loupe = null;
+      cursor = null;
       if (f !== null) {
         photosLoading = true;
         try {
@@ -98,6 +107,7 @@
     if (p === null) pushedPhoto = false;
     const i = p === null ? -1 : photos.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
+    if (loupe !== null) cursor = loupe;
   }
 
   function openFolder(id: number) {
@@ -106,12 +116,14 @@
 
   function openPhoto(i: number) {
     pushedPhoto = true;
+    cursor = i;
     location.hash = `#/f/${folderId}/p/${photos[i].id}`;
   }
 
   function movePhoto(i: number) {
     history.replaceState(null, '', `#/f/${folderId}/p/${photos[i].id}`);
     loupe = i;
+    cursor = i;
   }
 
   // --- culling -------------------------------------------------------------
@@ -122,8 +134,12 @@
     const photo = photos[i];
     const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
     Object.assign(photo, patch);
-    // Shift advances once; auto-advance always does.
-    if ((advance || settings.auto_advance) && i + 1 < photos.length) movePhoto(i + 1);
+    // Shift advances once; auto-advance always does. In the loupe that
+    // shows the next photo; in the grid it moves the highlight.
+    if ((advance || settings.auto_advance) && i + 1 < photos.length) {
+      if (loupe !== null) movePhoto(i + 1);
+      else cursor = i + 1;
+    }
     saving++;
     try {
       Object.assign(photo, await updatePhoto(photo.id, patch));
@@ -140,6 +156,42 @@
     else history.replaceState(null, '', `#/f/${folderId}`);
     pushedPhoto = false;
     loupe = null;
+  }
+
+  // --- keyboard culling in the grid ----------------------------------------
+  //
+  // Arrow keys (and Home / End) move the highlight; the culling keys act
+  // on it; Space or Enter opens it; Escape clears it. The loupe has its own
+  // keys, so this only runs while it is closed. A click still opens a
+  // photo (option A, Phil, 2026-12-01).
+
+  function onGridKey(e: KeyboardEvent) {
+    if (loupe !== null || folderId === null || !photos.length) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Not while a dialog is open, or while typing.
+    if (document.querySelector('dialog[open]')) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('input, textarea, select')) return;
+
+    const moved = moveCursor(e.key, cursor, photos.length, gridColumns, gridFirstVisible);
+    if (moved !== null) {
+      e.preventDefault();
+      cursor = moved;
+      return;
+    }
+    if (cursor === null) return;
+    const cull = keyAction(e.code, e.shiftKey, photos[cursor]);
+    if (cull) {
+      e.preventDefault();
+      if (!e.repeat) decide(cursor, cull.patch, cull.advance);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      // A focused button (Tab) handles its own Enter / Space.
+      if (t?.closest('button, a')) return;
+      e.preventDefault();
+      openPhoto(cursor);
+    } else if (e.key === 'Escape') {
+      cursor = null;
+    }
   }
 
   // --- live updates --------------------------------------------------------
@@ -170,10 +222,14 @@
   async function reloadPhotos() {
     const f = folderId;
     if (f === null) return;
-    const openId = loupe !== null ? photos[loupe]?.id : null;
+    const openId = cursor !== null ? photos[cursor]?.id : null;
     const fresh = await getPhotos(f);
     if (folderId !== f) return; // the folder changed while loading
     photos = fresh;
+    if (cursor !== null) {
+      const i = fresh.findIndex((p) => p.id === openId);
+      cursor = i >= 0 ? i : fresh.length ? Math.min(cursor, fresh.length - 1) : null;
+    }
     if (loupe !== null) {
       const i = fresh.findIndex((p) => p.id === openId);
       if (i >= 0) movePhoto(i);
@@ -254,7 +310,14 @@
         <Subfolders nodes={subfolders} onselect={openFolder} />
       {/if}
       {#if photos.length}
-        <Grid {photos} scroller={gridEl} current={loupe} onopen={openPhoto} />
+        <Grid
+          {photos}
+          scroller={gridEl}
+          current={cursor}
+          bind:columns={gridColumns}
+          bind:firstVisible={gridFirstVisible}
+          onopen={openPhoto}
+        />
       {:else if subfolders.length}
         <!-- Subfolders only: nothing more to say. -->
       {:else if scanning}
@@ -277,6 +340,8 @@
     ondecide={(patch, advance) => loupe !== null && decide(loupe, patch, advance)}
   />
 {/if}
+
+<svelte:window onkeydown={onGridKey} />
 
 <SettingsDialog bind:this={settingsDialog} onchange={(s) => (settings = s)} />
 

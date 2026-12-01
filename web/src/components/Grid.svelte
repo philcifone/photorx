@@ -16,13 +16,20 @@
     photos,
     scroller,
     current = null,
+    columns = $bindable(1),
+    firstVisible = $bindable(0),
     onopen,
   }: {
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
     scroller: HTMLElement | undefined;
-    /** The photo open in the loupe; the grid keeps it in view. */
+    /** The current photo: highlighted, open in the loupe, or last open.
+     *  It wears a ring, and the grid keeps it in view. */
     current?: number | null;
+    /** Out: columns now, for moving the highlight up and down. */
+    columns?: number;
+    /** Out: the first photo in view, where the highlight starts. */
+    firstVisible?: number;
     onopen: (index: number) => void;
   } = $props();
 
@@ -89,7 +96,16 @@
     measure();
   });
 
-  // Keep the loupe's photo in view, so closing the loupe lands on it.
+  // Report the layout to the keyboard handler (App.svelte).
+  $effect(() => {
+    columns = cols;
+  });
+  $effect(() => {
+    const top = Math.max(0, scrollTop - boxTop);
+    firstVisible = Math.min(photos.length - 1, Math.ceil(top / rowH) * cols);
+  });
+
+  // Keep the current photo in view, so closing the loupe lands on it.
   // Scrolls only when the photo's row is off screen.
   $effect(() => {
     const i = current;
@@ -199,6 +215,11 @@
     align-items: center;
     justify-content: center;
     padding-top: 4px;
+  }
+  /* The current photo: a green ring inside the cell, so it never covers
+     the neighbors' dividers. */
+  .cell.current {
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);
