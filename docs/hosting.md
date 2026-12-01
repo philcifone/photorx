@@ -117,33 +117,15 @@ glitch folder.
 
 ### 2.1 Clone
 
-A private repository needs a deploy key, and **GitHub lets a key be the
-deploy key of one repository only**, so glitchRx's key cannot be reused.
-Make a second key and give it its own host name, so git knows which key
-goes with which repository:
+The repository is public, so cloning over HTTPS needs no key, as for
+glitchRx:
 
 ```sh
-ssh-keygen -t ed25519 -f ~/.ssh/photorx_deploy -N "" -C "photorx deploy key"
-cat >> ~/.ssh/config <<'EOF'
-
-Host github-photorx
-    HostName github.com
-    User git
-    IdentityFile ~/.ssh/photorx_deploy
-    IdentitiesOnly yes
-EOF
-cat ~/.ssh/photorx_deploy.pub
+git clone https://github.com/philcifone/photorx.git ~/photorx
 ```
 
-Add the printed public key to the repository as a **read-only** deploy key
-(Settings, Deploy keys), then:
-
-```sh
-git clone git@github-photorx:philcifone/photorx.git ~/photorx
-```
-
-Once the repository is public, plain `git clone https://github.com/philcifone/photorx.git`
-works too, with no key.
+(A private repository would need a read-only deploy key, one per
+repository, since GitHub does not let one key serve two.)
 
 ### 2.2 Mounts
 
@@ -232,7 +214,7 @@ cd ~/photorx && git pull --ff-only && just build-all && sudo systemctl restart p
 
 Checklist:
 
-- [ ] Deploy key for photorx (its own key, its own `Host` in `~/.ssh/config`); clone in `~/photorx`
+- [ ] Cloned over HTTPS into `~/photorx`
 - [ ] `photography/photorx` made and owned like `glitchrx`; `mp2` added; container rebooted
 - [ ] `just build-all`
 - [ ] Token file, service enabled, journal shows "both guards on"
