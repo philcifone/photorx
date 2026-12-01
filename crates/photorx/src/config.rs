@@ -1,0 +1,229 @@
+//! photoRx's config file, `<data>/config.toml` (SPEC 3.3, D-41): which
+//! library is chosen, every library photoRx has opened and where its
+//! database lives, and the settings that follow the user between devices.
+//!
+//! ```toml
+//! version = 1
+//! library = "/home/phil/Pictures"
+//!
+//! [settings]
+//! auto_advance = true
+//!
+//! [[libraries]]
+//! path = "/home/phil/Pictures"
+//! folder = ""
+//!
+//! [[libraries]]
+//! path = "/home/phil/media/iphone"
+//! folder = "libraries/2"
+//! ```
+//!
+//! As glitchRx keeps its `config.toml` (its SPEC D-45), except that this
+//! one lives in the data folder rather than `~/.config`: a test server
+//! with its own `--data` then never touches the real settings, and the
+//! data folder stays the one thing to back up or move.
+//!
+//! Each library has a folder of its own for its database and backups
+//! (`folder`, relative to the data folder). The first library's is the
+//! data folder itself, so a data folder from 0.2 keeps its `photorx.db`
+//! where it is; nothing is moved. Two libraries never share a database:
+//! paths are stored relative to the library, so two libraries that both
+//! hold `2024/IMG_0001.JPG` would otherwise share that photo's decisions.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+
+pub const CONFIG_FILE: &str = "config.toml";
+/// Bumped when the file's meaning changes; older files are read and
+/// brought forward, newer ones refused (SPEC 2: versioned formats).
+pub const VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub version: u32,
+    /// The library chosen in Settings. `--root` overrides it for a run,
+    /// without changing it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library: Option<PathBuf>,
+    /// Settings that follow the user (settings.rs), only those changed
+    /// from their defaults. Before `libraries`: TOML wants plain tables
+    /// before arrays of tables.
+    pub settings: toml::Table,
+    /// Every library photoRx has opened.
+    pub libraries: Vec<Library>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Library {
+    /// The library's folder, canonical.
+    pub path: PathBuf,
+    /// Its database and backups, relative to the data folder ("" for the
+    /// data folder itself).
+    pub folder: String,
+}
+
+impl Config {
+    /// The registered library at `path`, if any.
+    pub fn find(&self, path: &Path) -> Option<&Library> {
+        self.libraries.iter().find(|l| l.path == path)
+    }
+
+    /// The folder for `path`'s database, registering the library if it is
+    /// new: the data folder itself for the first, then `libraries/2`,
+    /// `libraries/3` and on. Numbers are never reused.
+    pub fn register(&mut self, path: &Path) -> String {
+        if let Some(l) = self.find(path) {
+            return l.folder.clone();
+        }
+        let folder = if self.libraries.is_empty() {
+            String::new()
+        } else {
+            let next = self
+                .libraries
+                .iter()
+                .filter_map(|l| l.folder.strip_prefix("libraries/")?.parse::<u32>().ok())
+                .max()
+                .unwrap_or(1)
+                + 1;
+            format!("libraries/{next}")
+        };
+        self.libraries.push(Library {
+            path: path.to_path_buf(),
+            folder: folder.clone(),
+        });
+        folder
+    }
+}
+
+/// The config file, loaded, and written back on each change.
+pub struct Store {
+    file: PathBuf,
+    values: Mutex<Config>,
+}
+
+impl Store {
+    /// Load `<data>/config.toml`. A missing file is a new (or 0.2) data
+    /// folder: `created` says so, so the caller can bring older settings
+    /// across. A file that does not parse stops photoRx rather than being
+    /// replaced, since it says which database belongs to which library.
+    pub fn open(data: &Path) -> Result<(Store, bool)> {
+        let file = data.join(CONFIG_FILE);
+        let (mut values, created) = match std::fs::read_to_string(&file) {
+            Ok(text) => (
+                toml::from_str::<Config>(&text).with_context(|| {
+                    format!(
+                        "{}: not a photoRx config file; fix or remove it",
+                        file.display()
+                    )
+                })?,
+                false,
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), true),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", file.display())),
+        };
+        if values.version > VERSION {
+            bail!(
+                "{} was written by a newer photoRx (version {}); update photoRx",
+                file.display(),
+                values.version
+            );
+        }
+        values.version = VERSION;
+        Ok((
+            Store {
+                file,
+                values: Mutex::new(values),
+            },
+            created,
+        ))
+    }
+
+    pub fn get(&self) -> Config {
+        self.values.lock().unwrap().clone()
+    }
+
+    /// Change the config and write it, if `f` succeeds. The file is
+    /// written beside the old one and renamed over it, so it is never
+    /// half written.
+    pub fn update<T, E: From<String>>(
+        &self,
+        f: impl FnOnce(&mut Config) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut values = self.values.lock().unwrap();
+        let mut next = values.clone();
+        let out = f(&mut next)?;
+        if next != *values {
+            write(&self.file, &next).map_err(|e| E::from(format!("{e:#}")))?;
+            *values = next;
+        }
+        Ok(out)
+    }
+}
+
+fn write(file: &Path, values: &Config) -> Result<()> {
+    let text = toml::to_string(values).context("writing the config")?;
+    let tmp = file.with_extension("toml.partial");
+    std::fs::write(
+        &tmp,
+        format!("# photoRx's settings, written by photoRx (SPEC D-41).\n{text}"),
+    )
+    .with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, file).with_context(|| format!("writing {}", file.display()))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn libraries_get_folders_of_their_own_and_survive_a_reload() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (store, created) = Store::open(tmp.path()).unwrap();
+        assert!(created);
+        let a = Path::new("/photos/a");
+        let b = Path::new("/photos/b");
+        let folders = store
+            .update(|c| -> Result<_, String> {
+                c.library = Some(a.into());
+                c.settings.insert("auto_advance".into(), true.into());
+                Ok((c.register(a), c.register(b), c.register(a)))
+            })
+            .unwrap();
+        assert_eq!(
+            folders,
+            (String::new(), "libraries/2".into(), String::new())
+        );
+
+        let (again, created) = Store::open(tmp.path()).unwrap();
+        assert!(!created);
+        let c = again.get();
+        assert_eq!(c, store.get());
+        assert_eq!(c.version, VERSION);
+        assert_eq!(c.find(b).unwrap().folder, "libraries/2");
+
+        // A failed change writes nothing.
+        let r: Result<(), String> = again.update(|c| {
+            c.library = None;
+            Err("no".into())
+        });
+        assert!(r.is_err());
+        assert_eq!(
+            Store::open(tmp.path()).unwrap().0.get().library,
+            Some(a.into())
+        );
+    }
+
+    #[test]
+    fn a_damaged_or_newer_file_stops_photorx() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join(CONFIG_FILE), "library = [").unwrap();
+        assert!(Store::open(tmp.path()).is_err());
+        std::fs::write(tmp.path().join(CONFIG_FILE), "version = 99").unwrap();
+        assert!(Store::open(tmp.path()).is_err());
+    }
+}

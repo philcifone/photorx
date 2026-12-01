@@ -34,7 +34,15 @@ const TOKEN_COOKIE: &str = "photorx_token";
 /// Shared server state.
 pub struct AppState {
     pub library: PathBuf,
+    /// The data folder: config, thumbnail cache, default exports.
     pub data: PathBuf,
+    /// This library's own folder inside it (D-41): its database and
+    /// backups. The data folder itself for the first library.
+    pub library_data: PathBuf,
+    /// `config.toml`: the chosen library, the known ones, settings.
+    pub config: crate::config::Store,
+    /// The library was given with --root: Settings cannot switch it.
+    pub pinned: bool,
     pub token: Option<String>,
     pub db: Mutex<Connection>,
     /// Thumbnails rendered at once. Decoding is CPU-bound; the limit keeps
@@ -79,6 +87,13 @@ pub struct AppState {
 
 pub type Shared = Arc<AppState>;
 
+impl AppState {
+    /// This library's database file.
+    pub fn db_file(&self) -> PathBuf {
+        self.library_data.join(DB_FILE)
+    }
+}
+
 pub fn router(state: Shared) -> Router {
     Router::new()
         .route("/api/status", get(status))
@@ -91,6 +106,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
+        .route("/api/library", post(switch_library))
         .route("/api/dirs", get(list_dirs).post(new_dir))
         .route("/api/export", get(export_progress).post(start_export))
         .route("/api/export/cancel", post(cancel_export))
@@ -103,14 +119,14 @@ pub fn router(state: Shared) -> Router {
 pub async fn daily_backup(st: Shared) {
     let on = {
         let db = st.db.lock().unwrap();
-        crate::settings::load(&db)
+        crate::settings::load(&db, &st.config.get())
             .map(|s| s.backups)
             .unwrap_or(true)
     };
-    if !on || crate::backup::done_today(&st.data) {
+    if !on || crate::backup::done_today(&st.library_data) {
         return;
     }
-    let data = st.data.clone();
+    let data = st.library_data.clone();
     match tokio::task::spawn_blocking(move || crate::backup::run(&data)).await {
         Ok(Ok(out)) => eprintln!("photorx: backed up the database to {}", out.display()),
         Ok(Err(e)) => eprintln!("photorx: backup failed: {e:#}"),
@@ -198,7 +214,7 @@ impl scan::Hooks for ScanHooks<'_> {
 fn scan_thread(st: Shared) {
     // A connection of its own, so the rest of the server never waits on a
     // scan (scan.rs).
-    let conn = match db::open(&st.data.join(DB_FILE)) {
+    let conn = match db::open(&st.db_file()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("photorx: cannot scan: {e:#}");
@@ -302,7 +318,7 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
             return Ok(ix.clone());
         }
     }
-    let ix = Arc::new(folders::Index::build(&st.data.join(DB_FILE), key)?);
+    let ix = Arc::new(folders::Index::build(&st.db_file(), key)?);
     *cached = Some(ix.clone());
     Ok(ix)
 }
@@ -574,7 +590,7 @@ fn below_lines(st: &AppState, id: i64) -> ApiResult<Vec<u8>> {
     let ix = folder_index(st)?;
     let base = ix.get(id).ok_or_else(not_found)?.path.clone();
     let conn = Connection::open_with_flags(
-        st.data.join(DB_FILE),
+        st.db_file(),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     let mut q = conn.prepare(BELOW_SQL)?;
@@ -632,8 +648,36 @@ fn below_lines(st: &AppState, id: i64) -> ApiResult<Vec<u8>> {
 #[derive(Serialize)]
 struct SettingsView {
     settings: crate::settings::Settings,
+    library: LibraryView,
     backups: BackupsView,
     export: ExportView,
+}
+
+/// The library card (D-41).
+#[derive(Serialize)]
+struct LibraryView {
+    /// The library in use, as a full path.
+    path: String,
+    name: String,
+    /// Given with --root: Settings cannot switch it.
+    pinned: bool,
+    /// The same folder relative to home, where the folder browser starts.
+    rel: Option<String>,
+    /// The other libraries photoRx knows, to switch back to in one tap
+    /// (those still there).
+    others: Vec<OtherLibrary>,
+}
+
+#[derive(Serialize)]
+struct OtherLibrary {
+    path: String,
+    name: String,
+}
+
+fn folder_name(p: &std::path::Path) -> String {
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.to_string_lossy().into_owned())
 }
 
 #[derive(Serialize)]
@@ -660,7 +704,28 @@ struct BackupsView {
 }
 
 fn settings_view(st: &AppState, settings: crate::settings::Settings) -> SettingsView {
-    let dir = crate::backup::dir(&st.data);
+    let dir = crate::backup::dir(&st.library_data);
+    let library = LibraryView {
+        path: st.library.to_string_lossy().into_owned(),
+        name: folder_name(&st.library),
+        pinned: st.pinned,
+        rel: st
+            .home
+            .as_deref()
+            .filter(|h| st.library.starts_with(h))
+            .map(|h| browse::relative(h, &st.library)),
+        others: st
+            .config
+            .get()
+            .libraries
+            .iter()
+            .filter(|l| l.path != st.library && l.path.is_dir())
+            .map(|l| OtherLibrary {
+                path: l.path.to_string_lossy().into_owned(),
+                name: folder_name(&l.path),
+            })
+            .collect(),
+    };
     let out = export_dir(st, &settings);
     let rel = st
         .home
@@ -675,6 +740,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
     };
     SettingsView {
         export,
+        library,
         settings,
         backups: BackupsView {
             dir: dir.to_string_lossy().into_owned(),
@@ -685,7 +751,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
 }
 
 async fn get_settings(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
-    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings)))
 }
 
@@ -740,7 +806,8 @@ async fn patch_settings(
     }
     let settings = {
         let mut db = st.db.lock().unwrap();
-        crate::settings::update(&mut db, &patch)
+        st.config
+            .update(|cfg| crate::settings::update(&mut db, cfg, &patch))
             .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?
     };
     if patch.contains_key("excluded") {
@@ -766,14 +833,101 @@ fn apply_exclusions(st: &Shared, list: &[String]) {
     }
 }
 
+#[derive(Deserialize)]
+struct SwitchLibrary {
+    /// A folder from the folder browser, relative to home.
+    #[serde(default)]
+    path: Option<String>,
+    /// Or one of the libraries photoRx knows, as its full path.
+    #[serde(default)]
+    known: Option<String>,
+}
+
+/// Switch to another library (D-41): remember it in `config.toml`, answer,
+/// then start again in place with it (restart.rs). Each library keeps its
+/// own database, so nothing is lost either way.
+async fn switch_library(
+    State(st): State<Shared>,
+    Json(req): Json<SwitchLibrary>,
+) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
+    if st.pinned {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "this run's library was given with --root; start photoRx without it to switch here"
+                .into(),
+        ));
+    }
+    if st
+        .export
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|j| !j.finished.load(Ordering::Relaxed))
+    {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "an export is running; switch when it is done".into(),
+        ));
+    }
+    let target = match (req.path, req.known) {
+        (Some(rel), None) => {
+            let home = home(&st)?;
+            browse::resolve(&home, &rel)
+                .filter(|p| p.is_dir())
+                .ok_or_else(|| bad("no such folder in your home folder"))?
+        }
+        (None, Some(full)) => {
+            let p = PathBuf::from(full);
+            if st.config.get().find(&p).is_none() || !p.is_dir() {
+                return Err(bad("not a library photoRx knows"));
+            }
+            p
+        }
+        _ => return Err(bad("give either path or known")),
+    };
+    if target == st.data || target.starts_with(&st.data) {
+        return Err(bad(
+            "the library must not be photoRx's data folder, or inside it",
+        ));
+    }
+    let name = folder_name(&target);
+    if target == st.library {
+        return Ok((
+            StatusCode::OK,
+            Json(serde_json::json!({ "restarting": false, "name": name, "path": target })),
+        ));
+    }
+    st.config
+        .update(|c| -> Result<(), String> {
+            c.register(&target);
+            c.library = Some(target.clone());
+            Ok(())
+        })
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    eprintln!("photorx: switching to the library {}", target.display());
+    // Answer first, then start again: the page waits for the new library.
+    let token = st.token.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let e = crate::restart::exec_self(token.as_deref());
+        // Only reached if exec failed: carry on with the old library; the
+        // new one is chosen and opens at the next start.
+        eprintln!("photorx: could not restart ({e}); the new library opens at the next start");
+    });
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({ "restarting": true, "name": name, "path": target })),
+    ))
+}
+
 /// Back up now (replacing today's backup), whatever the setting.
 async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
-    let data = st.data.clone();
+    let data = st.library_data.clone();
     tokio::task::spawn_blocking(move || crate::backup::run(&data))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
-    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings)))
 }
 
@@ -887,7 +1041,7 @@ async fn start_export(
         ));
     }
 
-    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
     let base = export_dir(&st, &settings);
     if settings.export_dir.is_none() {
         std::fs::create_dir_all(&base).map_err(|e| anyhow::anyhow!("{}: {e}", base.display()))?;

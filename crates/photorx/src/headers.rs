@@ -27,7 +27,7 @@ pub fn run(st: &AppState) -> Result<u64> {
     let mut done = 0u64;
     // A connection of its own: when the scanner holds the write lock, this
     // pass waits for it without holding up the requests on `st.db`.
-    let mut db = db::open(&st.data.join(db::DB_FILE))?;
+    let mut db = db::open(&st.db_file())?;
     loop {
         let batch: Vec<(i64, String, String, Option<Vec<u8>>)> = {
             let mut q = db.prepare_cached(

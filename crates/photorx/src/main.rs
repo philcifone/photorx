@@ -4,10 +4,12 @@
 //! Module map:
 //! - [`api`]: routes, access token
 //! - [`assets`]: the embedded Svelte frontend (`build.rs`)
+//! - [`config`]: `config.toml`: the chosen library, the known ones, settings
 //! - [`db`]: SQLite schema and migrations
 //! - [`headers`]: the background EXIF and fingerprint pass
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
+//! - [`restart`]: starting again in place, after a library switch
 //! - [`scan`]: walking the library into the index
 //! - [`watch`]: rescanning when the library changes
 
@@ -15,12 +17,14 @@ mod api;
 mod assets;
 mod backup;
 mod browse;
+mod config;
 mod db;
 mod export;
 mod folders;
 mod headers;
 mod media;
 mod meta;
+mod restart;
 mod scan;
 mod settings;
 mod watch;
@@ -39,7 +43,7 @@ use clap::{Parser, Subcommand};
 const DEFAULT_PORT: u16 = 7979;
 
 /// The environment variable that carries the token.
-const TOKEN_ENV: &str = "PHOTORX_TOKEN";
+pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";
 
 #[derive(Parser)]
 #[command(
@@ -76,9 +80,10 @@ struct BackupArgs {
 struct ServeArgs {
     // Named as glitchRx's flag is (D-35); `--library` is the old name.
     /// The photo library: the folder photoRx indexes and culls. Only ever
-    /// read.
+    /// read. Without it, the library chosen in Settings (D-41); with it,
+    /// this library for this run, and Settings cannot switch it.
     #[arg(long, visible_alias = "library", value_name = "LIBRARY")]
-    root: PathBuf,
+    root: Option<PathBuf>,
     /// Where photoRx keeps everything it writes: database, thumbnail
     /// cache, exports. Default: $XDG_DATA_HOME/photorx.
     #[arg(long)]
@@ -117,38 +122,86 @@ fn backup_cmd(args: BackupArgs) -> Result<()> {
         Some(d) => d,
         None => default_data_dir()?,
     };
-    let db = data.join("photorx.db");
-    if !db.is_file() {
-        bail!("no database at {}", db.display());
-    }
-    let out = match args.out {
-        Some(out) => {
-            backup::copy_to(&db, &out)?;
-            out
+    // Every library's database (D-41); a 0.2 data folder has one, at the
+    // top. --out copies the chosen library's (or the only one).
+    let (store, _) = config::Store::open(&data)?;
+    let cfg = store.get();
+    let mut homes: Vec<PathBuf> = cfg.libraries.iter().map(|l| data.join(&l.folder)).collect();
+    if let Some(out) = args.out {
+        let home = cfg
+            .library
+            .as_deref()
+            .and_then(|p| cfg.find(p))
+            .map(|l| data.join(&l.folder))
+            .unwrap_or_else(|| data.clone());
+        let db = home.join(db::DB_FILE);
+        if !db.is_file() {
+            bail!("no database at {}", db.display());
         }
-        None => backup::run(&data)?,
-    };
-    println!("{}", out.display());
+        backup::copy_to(&db, &out)?;
+        println!("{}", out.display());
+        return Ok(());
+    }
+    if homes.is_empty() {
+        homes.push(data.clone());
+    }
+    let mut made = 0;
+    for home in homes {
+        if home.join(db::DB_FILE).is_file() {
+            println!("{}", backup::run(&home)?.display());
+            made += 1;
+        }
+    }
+    if made == 0 {
+        bail!("no database in {}", data.display());
+    }
     Ok(())
 }
 
 fn serve(args: ServeArgs) -> Result<()> {
-    let library = args
-        .root
-        .canonicalize()
-        .with_context(|| format!("--root {}", args.root.display()))?;
-    if !library.is_dir() {
-        bail!("--root {} is not a directory", library.display());
-    }
     let data = match args.data {
         Some(d) => d,
         None => default_data_dir()?,
     };
     std::fs::create_dir_all(&data).with_context(|| format!("--data {}", data.display()))?;
     let data = data.canonicalize()?;
-    if data == library {
-        bail!("--data must not be the library folder itself");
+    let (store, created) = config::Store::open(&data)?;
+
+    // The library: --root for this run (pinned), else the one chosen in
+    // Settings (D-41).
+    let pinned = args.root.is_some();
+    let (given, what) = match args.root {
+        Some(r) => (r, "--root"),
+        None => match store.get().library {
+            Some(l) => (l, "the library chosen in Settings"),
+            None => bail!(
+                "no library yet: start once with --root FOLDER; photoRx then \
+                 remembers it, and Settings can switch it"
+            ),
+        },
+    };
+    let library = given
+        .canonicalize()
+        .with_context(|| format!("{what}, {}", given.display()))?;
+    if !library.is_dir() {
+        bail!("{what}, {}, is not a directory", library.display());
     }
+    if data == library || library.starts_with(&data) {
+        bail!("the library must not be photoRx's data folder, or inside it");
+    }
+    // Its own folder for its database and backups; registered on first
+    // use, and remembered as the choice when given with --root and none
+    // was chosen yet (a first start).
+    let folder = store.update(|c| -> Result<String, String> {
+        if c.library.is_none() {
+            c.library = Some(library.clone());
+        }
+        Ok(c.register(&library))
+    });
+    let folder = folder.map_err(|e| anyhow::anyhow!(e))?;
+    let library_data = data.join(&folder);
+    std::fs::create_dir_all(&library_data)
+        .with_context(|| format!("creating {}", library_data.display()))?;
 
     let file_token = args
         .token_file
@@ -157,8 +210,17 @@ fn serve(args: ServeArgs) -> Result<()> {
         .transpose()?;
     let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
 
-    let conn = db::open(&data.join(db::DB_FILE))?;
-    let excluded = settings::load(&conn)?.excluded.into_iter().collect();
+    let conn = db::open(&library_data.join(db::DB_FILE))?;
+    if created {
+        // A 0.2 data folder: its settings were all in the database.
+        store
+            .update(|c| settings::adopt(&conn, c).map_err(|e| format!("{e:#}")))
+            .map_err(|e| anyhow::anyhow!(e))?;
+    }
+    let excluded = settings::load(&conn, &store.get())?
+        .excluded
+        .into_iter()
+        .collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
@@ -166,6 +228,9 @@ fn serve(args: ServeArgs) -> Result<()> {
     let state = Arc::new(api::AppState {
         library: library.clone(),
         data: data.clone(),
+        library_data: library_data.clone(),
+        config: store,
+        pinned,
         token: token.clone(),
         db: Mutex::new(conn),
         renders: tokio::sync::Semaphore::new(renders),
@@ -203,7 +268,7 @@ fn serve(args: ServeArgs) -> Result<()> {
             token.as_deref(),
             generated,
             &library,
-            &data,
+            &library_data,
         );
         // Answer at once; the first scan runs in the background, watching
         // each folder as it reads it, and the tree fills in as it goes.

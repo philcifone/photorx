@@ -21,8 +21,10 @@ notify = { version = "8", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync", "time"] }
 turbojpeg = { version = "1", default-features = false, features = ["pkg-config", "image"] }
 
 [dev-dependencies]
+tempfile = "3"
 walkdir = "2"
