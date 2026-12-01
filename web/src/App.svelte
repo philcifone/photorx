@@ -239,7 +239,7 @@
         <Subfolders nodes={subfolders} onselect={openFolder} />
       {/if}
       {#if photos.length}
-        <Grid {photos} onopen={openPhoto} />
+        <Grid {photos} scroller={gridEl} current={loupe} onopen={openPhoto} />
       {:else if !subfolders.length}
         <p class="note">No photos in this folder.</p>
       {/if}

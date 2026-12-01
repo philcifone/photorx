@@ -352,12 +352,14 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 ### Phase 0: deviations from this spec
 
 - One crate, not three (allowed by 3.2).
-- Fingerprints are made when a thumbnail is first shown, not by a header pass,
-  so move detection mostly relies on the mtime match (section 3.4).
+- Fingerprints were made when a thumbnail was first shown, not by a header
+  pass (fixed in phase 1: the header pass makes every fingerprint).
 - Thumbnails did not carry the source's ICC profile (fixed in phase 1:
   thumbnails v2 embed it; Adobe RGB and Display P3 checked on real files).
 - A folder's photos come in one response, without paging, and the grid is not
-  virtualized; fine at 1,000-photo folders, revisited in phase 1.
+  virtualized (phase 1: the grid is virtualized. The single response stays: about
+  80 bytes a photo, so 100 KB at 1,237 photos and under 1 MB at 10,000. Paging
+  waits until "all photos" views make it matter).
 - Thumbnails are cached by the browser for an hour, not forever under
   fingerprint URLs.
 - Culling works in the loupe only, not on a selected grid cell.

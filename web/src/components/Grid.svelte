@@ -1,69 +1,182 @@
-<!-- Thumbnails of one folder on the neutral stage. Images load lazily, so
-     the server only renders what scrolls into view. Phase 1 replaces this
-     with a virtualized grid for very large folders (SPEC 7). -->
+<!-- Thumbnails of one folder on the neutral stage, virtualized (SPEC 7): only
+     the rows in view, plus a few above and below, exist in the page. A
+     10,000-photo folder costs the same as a 50-photo one.
+
+     How: the grid is a tall empty box as high as all its rows would be. The
+     rows in view are drawn inside it, moved down to where they belong. The
+     row height is measured from a drawn cell (all rows are the same
+     height), so CSS stays the one place that decides a cell's size. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { Flag, FlagOff, Star } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
+  import { columnsFor, visibleRows } from '../lib/virtual';
 
-  let { photos, onopen }: { photos: Photo[]; onopen: (index: number) => void } = $props();
+  let {
+    photos,
+    scroller,
+    current = null,
+    onopen,
+  }: {
+    photos: Photo[];
+    /** The element that scrolls (the stage), whose scroll position we follow. */
+    scroller: HTMLElement | undefined;
+    /** The photo open in the loupe; the grid keeps it in view. */
+    current?: number | null;
+    onopen: (index: number) => void;
+  } = $props();
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
   let failed = $state(new Set<number>());
+
+  let box = $state<HTMLElement>(); // the tall box
+  let width = $state(0); // the box's width, from bind:clientWidth
+  let scrollTop = $state(0);
+  let viewHeight = $state(0);
+  let boxTop = 0; // where the box starts inside the scroller
+
+  const OVERSCAN = 3; // rows drawn beyond the view, each way
+
+  const cols = $derived(columnsFor(width));
+  const rows = $derived(Math.ceil(photos.length / cols));
+  // Before anything is drawn, a guess: the square plus padding, marks row
+  // and border (8 + 4 + 22 + 1 = 35, less the 16 of side padding).
+  let rowHeight = $state(0);
+  const estimate = $derived(width / cols + 19);
+  const rowH = $derived(rowHeight || estimate);
+  const range = $derived(visibleRows(scrollTop - boxTop, viewHeight, rowH, rows, OVERSCAN));
+  const first = $derived(range.start * cols);
+  const slice = $derived(photos.slice(first, range.end * cols));
+
+  // Measure a drawn cell after each render. Effects run after the DOM is
+  // updated, so the cell is current. A cell's height never depends on this
+  // number, so measuring cannot feed back into itself. (An earlier version
+  // divided the drawn grid's height by its row count; the two came from
+  // different renders and the estimate swung wildly.)
+  $effect(() => {
+    void slice;
+    void width;
+    const h = box?.querySelector<HTMLElement>('.cell')?.offsetHeight ?? 0;
+    if (h > 0 && Math.abs(h - rowHeight) > 0.5) rowHeight = h;
+  });
+
+  /** Read where things are. Cheap: two rects and two numbers. */
+  function measure() {
+    if (!scroller || !box) return;
+    boxTop =
+      box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scrollTop = scroller.scrollTop;
+    viewHeight = scroller.clientHeight;
+  }
+
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      ro.disconnect();
+    };
+  });
+
+  // Content above the grid (the subfolder list) can change height.
+  $effect(() => {
+    void photos;
+    void width;
+    measure();
+  });
+
+  // Keep the loupe's photo in view, so closing the loupe lands on it.
+  // Scrolls only when the photo's row is off screen.
+  $effect(() => {
+    const i = current;
+    if (i === null || !scroller) return;
+    untrack(() => {
+      const top = boxTop + Math.floor(i / cols) * rowH;
+      const el = scroller!;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top + rowH > el.scrollTop + el.clientHeight)
+        el.scrollTop = top + rowH - el.clientHeight;
+    });
+  });
 </script>
 
-<div class="grid">
-  {#each photos as photo, i (photo.id)}
-    <button class="cell" class:rejected={photo.flag === -1} title={photo.name} onclick={() => onopen(i)}>
-      <span class="frame">
-        {#if failed.has(photo.id)}
-          <span class="placeholder">{photo.name}</span>
-        {:else}
-          <img
-            src={thumbUrl(photo.id, 'g')}
-            alt={photo.name}
-            loading="lazy"
-            decoding="async"
-            onerror={() => (failed = new Set(failed).add(photo.id))}
-          />
-        {/if}
-      </span>
-      <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
-           row is there even when empty, so every grid row lines up. The
-           badges' look is still provisional (phase 2 options round). -->
-      <span class="marks">
-        {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
-        <span class="badges">
-          {#if photo.flag === 1}
-            <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
-          {:else if photo.flag === -1}
-            <span class="reject"><FlagOff size={13} strokeWidth={2} /></span>
-          {/if}
-          {#if photo.rating > 0}
-            <span class="stars"><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span>
-          {/if}
-          {#if photo.color}
-            <span class="dot" style:background={`var(--label-${photo.color})`}></span>
+<div
+  class="box"
+  bind:this={box}
+  bind:clientWidth={width}
+  style:height={`${rows * rowH}px`}
+>
+  <div
+    class="grid"
+    style:grid-template-columns={`repeat(${cols}, minmax(0, 1fr))`}
+    style:transform={`translateY(${range.start * rowH}px)`}
+  >
+    {#each slice as photo, j (photo.id)}
+      {@const i = first + j}
+      <button
+        class="cell"
+        class:rejected={photo.flag === -1}
+        class:current={i === current}
+        title={photo.name}
+        onclick={() => onopen(i)}
+      >
+        <span class="frame">
+          {#if failed.has(photo.id)}
+            <span class="placeholder">{photo.name}</span>
+          {:else}
+            <img
+              src={thumbUrl(photo.id, 'g')}
+              alt={photo.name}
+              decoding="async"
+              onerror={() => (failed = new Set(failed).add(photo.id))}
+            />
           {/if}
         </span>
-        {/if}
-      </span>
-    </button>
-  {/each}
+        <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
+             row is there even when empty, so every grid row lines up. The
+             badges' look is still provisional (phase 2 options round). -->
+        <span class="marks">
+          {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
+            <span class="badges">
+              {#if photo.flag === 1}
+                <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
+              {:else if photo.flag === -1}
+                <span class="reject"><FlagOff size={13} strokeWidth={2} /></span>
+              {/if}
+              {#if photo.rating > 0}
+                <span class="stars"
+                  ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
+                >
+              {/if}
+              {#if photo.color}
+                <span class="dot" style:background={`var(--label-${photo.color})`}></span>
+              {/if}
+            </span>
+          {/if}
+        </span>
+      </button>
+    {/each}
+  </div>
 </div>
 
 <style>
+  .box {
+    position: relative;
+  }
   /* Cells touch, and each draws a hairline on its right and bottom edge,
      so the grid reads as a table of cells and every row of marks clearly
      belongs to the photo above it (Phil, 2026-11-30). Borders on the cells,
-     not a colored gap, so a short last row leaves no colored holes. */
+     not a colored gap, so a short last row leaves no colored holes. The
+     column count comes from lib/virtual.ts (150 px cells; 3 on phones). */
   .grid {
+    position: absolute;
+    inset: 0 0 auto 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  }
-  @media (max-width: 480px) {
-    .grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
+    will-change: transform;
   }
   .cell {
     min-width: 0;
