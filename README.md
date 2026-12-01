@@ -170,8 +170,8 @@ read-only.
 - **The only thing photoRx ever adds** is new files in the export folder
   you choose, and **it never overwrites**: a file already there is skipped,
   a different one with the same name is saved as `name-2.ext`. If the
-  export folder is inside the library, photoRx leaves it out of the grid,
-  even when it reaches it through another mount.
+  export folder is inside the library, the copies show up there as photos
+  of their own, with their own decisions.
 - **For a second guard,** mount the library read-only (and the export
   folder, if it is inside the library, as its own writable mount). At
   startup photoRx says whether the library's mount is read-only.

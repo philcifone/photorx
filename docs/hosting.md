@@ -27,8 +27,9 @@ user running photoRx, and does not follow symlinks out of it. For example:
 
 Mounting the library read-only adds a second guard on top of photoRx never
 changing a photo. The export folder may be inside the library's own
-dataset or disk, reached through its own writable mount: photoRx sees that
-it is the same folder and leaves it out of the grid.
+dataset or disk, reached through its own writable mount. Exports then show
+up in the library as photos of their own, with decisions of their own,
+apart from the originals they were copied from.
 
 **3. Make a token,** readable only by you:
 
@@ -169,9 +170,9 @@ gives the new folder the glitch folder's owner, which the container can
 already write to, whichever way its user ids are mapped.
 
 Inside the library, photoRx sees both folders as ordinary folders,
-`glitchrx/` and `photorx/`. It shows `glitchrx/` (glitchRx's work, which
-photoRx will show as edits later) and leaves out `photorx/` once it is the
-export folder, so exported copies never appear twice.
+`glitchrx/` and `photorx/`. `photorx/` fills with your exports, each a photo
+of its own: culling a copy there leaves the original, and any other copy of
+it, as they were. Export into a subfolder per project to keep them apart.
 
 ### 2.3 Build and run
 
