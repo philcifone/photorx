@@ -217,6 +217,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   work (say a culling fix and edit mode) can then be open at once, each
   with its own editor, session and dev server, without stashing or
   switching. `git worktree add ../photoraxia-edit BRANCH`.
+- **Package (packaging).** The app prepared for a system's installer, so
+  people install it with `pacman`, `apt` or `dnf` instead of building it.
+  Arch's community packages live in the **AUR** (a `PKGBUILD` script);
+  Debian's are `.deb`, Fedora's `.rpm`. A **container image** (Docker,
+  Podman) is the usual way to install on a NAS. Planned for later.
+- **Static linking.** Building a library (libjpeg-turbo) into the program
+  itself rather than loading it from the system at start, so the one file
+  runs with nothing else installed. Its opposite is dynamic linking, what
+  photoRx does today.
 - **Flash of empty content.** A blank or wrong in-between screen while the
   next page loads (Phil: "a flash every time I change the page"). photoRx
   avoids it by keeping the current page up until the next one's data has
