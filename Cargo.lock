@@ -647,6 +647,7 @@ dependencies = [
  "if-addrs",
  "image",
  "kamadak-exif",
+ "libc",
  "rusqlite",
  "serde",
  "serde_json",

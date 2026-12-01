@@ -121,6 +121,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         renders: tokio::sync::Semaphore::new(renders),
         scanning: AtomicBool::new(false),
         last_scan: Mutex::new(None),
+        library_read_only: read_only_mount(&library).unwrap_or(false),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -191,7 +192,16 @@ fn announce(
     } else {
         eprintln!("  open {}", url(host));
     }
-    eprintln!("  library (read only): {}", library.display());
+    eprintln!("  library: {}", library.display());
+    match read_only_mount(library) {
+        Some(true) => eprintln!("  library mount: read-only (both guards on)"),
+        Some(false) => eprintln!(
+            "  note: the library's mount is writable. photoRx never writes to it, but in \
+             production mount it read-only as a second guard (a read-only bind mount, or \
+             ReadOnlyPaths= in the systemd unit)"
+        ),
+        None => eprintln!("  note: could not tell whether the library's mount is read-only"),
+    }
     eprintln!("  data: {}", data.display());
     if token.is_some() && !generated {
         eprintln!("  (the token is the one you supplied; it is not printed)");
@@ -206,6 +216,20 @@ fn announce(
         eprintln!("  note: built without the web UI; run `just web` and rebuild");
     }
     eprintln!("  Ctrl-C to stop");
+}
+
+/// Whether the filesystem holding `path` is mounted read-only, from the
+/// kernel's own flag (statvfs ST_RDONLY). This is what a read-only bind
+/// mount, a container's `:ro` volume or systemd's `ReadOnlyPaths=` set.
+/// None if the kernel cannot be asked.
+fn read_only_mount(path: &Path) -> Option<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: statvfs only writes into the struct we pass, and `c` is a
+    // valid NUL-terminated path for the duration of the call.
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::statvfs(c.as_ptr(), &mut st) };
+    (rc == 0).then_some(st.f_flag & libc::ST_RDONLY != 0)
 }
 
 /// Pick the access token (glitchRx's rules): `--token=SECRET`, then
@@ -284,6 +308,15 @@ mod tests {
 
     fn s(v: &str) -> Option<String> {
         Some(v.to_string())
+    }
+
+    #[test]
+    fn read_only_mount_check() {
+        // /tmp is writable, and a path that does not exist cannot be asked
+        // about. The read-only case needs a mount to test against; it was
+        // checked by hand with a read-only bind mount in a user namespace.
+        assert_eq!(read_only_mount(Path::new("/tmp")), Some(false));
+        assert_eq!(read_only_mount(Path::new("/no/such/path")), None);
     }
 
     #[test]

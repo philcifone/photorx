@@ -130,8 +130,12 @@ listing every file takes seconds.
    priority. Full-size JPEGs must be read whole, so a full warm of a large
    library is an overnight job, and that is fine because it is never blocking.
 4. **Reconcile:** a path that vanished is marked `missing_since`. A new path
-   whose (size, fingerprint) matches a missing row takes over that row (a move).
-   It never takes over a row whose file is still present (that is a duplicate).
+   that matches a missing row takes over that row (a move), keeping its id and
+   decisions. The match is the same size, then the fingerprint when the old row
+   has one, otherwise the same modification time to the nanosecond (which
+   renames and `mv` keep). Until the header pass computes every fingerprint,
+   most rows only have the mtime to go on. A new path never takes over a row
+   whose file is still present (that is a duplicate).
 
 **Watching:** inotify (the `notify` crate), one watch per directory. A periodic
 stat-only rescan (default every 15 minutes) catches what inotify misses (network
@@ -328,7 +332,7 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Viewable 2026-11-30: browse, grid, loupe, auth, CR2, subfolders, culling keys with a provisional cull bar and grid badges. Left: read-only warning, reconcile tests |
+| 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Done 2026-11-30: browse, grid with cell dividers, loupe, auth, CR2, subfolders, culling keys with a provisional cull bar and grid badges, move relinking, read-only mount check. Awaiting Phil's review |
 | 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | |
 | 2 | Culling done properly: phone gestures, auto-advance, compare, badges and their options round | |
 | 3 | Filters and smart collections | |
@@ -336,6 +340,21 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 | 5 | Export: selects, XMP, manifests | |
 | 6 | glitchRx handoff; extract shared crates (D-9) | |
 | Later | Other RAW previews, full RAW decode, recipe edits, duplicates, multi-user, Tauri app, CLI batch commands, reading existing XMP sidecars into the index | |
+
+### Phase 0: deviations from this spec
+
+- One crate, not three (allowed by 3.2).
+- Fingerprints are made when a thumbnail is first shown, not by a header pass,
+  so move detection mostly relies on the mtime match (section 3.4).
+- Thumbnails do not carry the source's ICC profile yet; wide-gamut photos look
+  slightly dull in the grid.
+- A folder's photos come in one response, without paging, and the grid is not
+  virtualized; fine at 1,000-photo folders, revisited in phase 1.
+- Thumbnails are cached by the browser for an hour, not forever under
+  fingerprint URLs.
+- Culling works in the loupe only, not on a selected grid cell.
+- The top bar is a plain bar, not the family hanging-tab pattern (phase 1).
+- Added beyond the plan: CR2 previews, the subfolder list, cell dividers.
 
 ## 12. Testing and quality
 

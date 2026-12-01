@@ -117,6 +117,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **SQLite, WAL.** The database is one file. **WAL** (write-ahead log) mode lets
   the server read while it writes.
 - **Migration.** Code that upgrades an older database to the current schema.
+- **statvfs, ST_RDONLY.** The system call that reports on a mounted
+  filesystem, and its flag for "mounted read-only". photoRx checks it at
+  startup to see whether the second guard is on.
+- **User namespace (`unshare -r`).** A way to get root-like powers, such as
+  making mounts, inside a private sandbox without being root. Used to test the
+  read-only check against a real read-only mount.
 - **inotify.** The Linux kernel's file-change notification. One **watch** per
   folder; the system limit is `fs.inotify.max_user_watches`.
 - **Decompression bomb.** A small file that claims huge dimensions, to exhaust

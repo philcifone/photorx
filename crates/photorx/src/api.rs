@@ -37,6 +37,8 @@ pub struct AppState {
     pub renders: Semaphore,
     pub scanning: AtomicBool,
     pub last_scan: Mutex<Option<scan::Report>>,
+    /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
+    pub library_read_only: bool,
 }
 
 pub type Shared = Arc<AppState>;
@@ -118,6 +120,8 @@ type ApiResult<T> = Result<T, ApiError>;
 struct Status {
     /// The library folder's own name, for the top of the folder tree.
     library: String,
+    /// The library is on a read-only mount (SPEC 2.1).
+    library_read_only: bool,
     scanning: bool,
     last_scan: Option<scan::Report>,
     photos: i64,
@@ -135,6 +139,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Library".into()),
+        library_read_only: st.library_read_only,
         scanning: st.scanning.load(Ordering::SeqCst),
         last_scan: st.last_scan.lock().unwrap().clone(),
         photos,
