@@ -186,7 +186,7 @@
   // the stamp is seen landing on the photo it belongs to (D-31). Anything
   // else that moves (a key, a swipe, another decision) cancels or finishes
   // that wait, so a quick second press never lands on the old photo.
-  const HOLD_MS = 170;
+  const HOLD_MS = 180; // Phil's tuning, 2026-12-01
   let pendingTo: number | null = null;
   let pendingTimer: ReturnType<typeof setTimeout> | undefined;
   function flushMove() {

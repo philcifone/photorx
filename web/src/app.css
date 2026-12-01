@@ -112,12 +112,13 @@
   --label-purple: #d3869b;
   /* The stamp and slide in the loupe (D-31), gentle enough to see a
      thousand times. Tuned in ~/.claude/patterns/keys/ (Tune stamp and
-     slide), whose values paste straight in here. */
-  --st-size: 104px;
-  --st-shade: 0.3;
-  --st-icon: 0.65;
-  --st-sat: 65%;
-  --st-dur: 650ms;
+     slide), whose values paste straight in here; these are Phil's
+     (2026-12-01). The hold before moving on is HOLD_MS in App.svelte. */
+  --st-size: 120px;
+  --st-shade: 0.18;
+  --st-icon: 0.5;
+  --st-sat: 55%;
+  --st-dur: 825ms;
   --sl-dist: 4%;
   --sl-dur: 240ms;
 }

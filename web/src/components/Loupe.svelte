@@ -65,7 +65,7 @@
       stamp = { id: photo.id, n, mark };
       setTimeout(() => {
         if (stamp?.n === n) stamp = null;
-      }, token('--st-dur', 650) + 50);
+      }, token('--st-dur', 825) + 50);
     }
   }
 
