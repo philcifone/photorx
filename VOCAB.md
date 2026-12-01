@@ -51,6 +51,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 - **RAW, RAF.** A RAW file holds the sensor data before processing. RAF is
   Fujifilm's RAW format (`DSCF5390.RAF` in `~/Pictures`).
+- **CR2, CR3.** Canon's RAW formats. CR2 (to about 2018, the 6D among them)
+  is TIFF-based; CR3 (newer bodies) is built like an MP4 file.
+- **TIFF, IFD.** TIFF is a container format many RAWs are built on. Its
+  **IFDs** (image file directories) are lists of tagged values, such as where a
+  preview image starts and how long it is.
 - **Embedded preview (embedded JPEG).** A full or reduced JPEG the camera stores
   inside a RAW file, which shows a RAW photo without decoding it.
 - **EXIF.** Metadata the camera writes into the file: date, camera, lens,
@@ -70,6 +75,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Photo surround.** The background directly around a photo. Kept neutral gray,
   because a colored surround shifts how you see the photo's colors and
   brightness (simultaneous contrast).
+- **Stage** (`--stage` in `web/src/app.css`). The code's name for the photo
+  surround: the area behind the grid and the loupe.
 - **Chrome.** Everything on screen that is not the content: bars, buttons, panels.
 
 ## Architecture
@@ -90,6 +97,18 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **DCT scaling.** JPEG stores 8x8 blocks of frequencies (the **DCT**).
   libjpeg-turbo can decode straight to 1/2, 1/4 or 1/8 size by using fewer of
   them, which makes thumbnails several times faster.
+- **Lazy loading** (`loading="lazy"`). The browser fetches an image only when
+  it scrolls near the screen, so the server renders thumbnails on demand.
+- **`minmax(0, 1fr)`** (CSS grid). A column that may shrink below its
+  content's width. A plain `1fr` cannot, which made the phone layout wider
+  than the screen in the first build.
+- **`KeyboardEvent.code` vs `.key`.** `code` names the physical key
+  (`Digit5`), `key` the character it typed (`%` with Shift). The culling keys
+  read `code`, so Shift+5 still means 5.
+- **Optimistic update.** Showing a change on screen before the server confirms
+  it, and undoing it if the save fails. Why culling feels instant.
+- **Cull bar** (`CullBar.svelte`, provisional). The strip of flag, star and
+  color controls at the bottom of the loupe.
 - **Virtualized grid.** A grid that only puts the visible rows in the page, so
   100,000 photos scroll like 100.
 - **Cursor pagination.** Asking for "the next 200 after this one" instead of

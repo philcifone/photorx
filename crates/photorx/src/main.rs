@@ -1,0 +1,313 @@
+//! photoRx: a self-hosted photo culling tool that never writes to your
+//! library. See SPEC.md.
+//!
+//! Module map:
+//! - [`api`]: routes, access token
+//! - [`assets`]: the embedded Svelte frontend (`build.rs`)
+//! - [`db`]: SQLite schema and migrations
+//! - [`media`]: thumbnails, RAF previews, fingerprints
+//! - [`scan`]: walking the library into the index
+
+mod api;
+mod assets;
+mod db;
+mod media;
+mod scan;
+
+use std::io::Read;
+use std::net::{IpAddr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand};
+
+/// Default port. glitchRx has 7878.
+const DEFAULT_PORT: u16 = 7979;
+
+/// The environment variable that carries the token.
+const TOKEN_ENV: &str = "PHOTORX_TOKEN";
+
+#[derive(Parser)]
+#[command(
+    name = "photorx",
+    version,
+    about = "Cull a photo library from any browser. Never writes to it."
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Serve the web GUI.
+    Serve(ServeArgs),
+}
+
+#[derive(clap::Args)]
+struct ServeArgs {
+    /// The photo library. Only ever read.
+    #[arg(long)]
+    library: PathBuf,
+    /// Where photoRx keeps everything it writes: database, thumbnail
+    /// cache, exports. Default: $XDG_DATA_HOME/photorx.
+    #[arg(long)]
+    data: Option<PathBuf>,
+    /// Address to listen on. 0.0.0.0 for the LAN or a VPN (use a token).
+    #[arg(long, default_value = "127.0.0.1")]
+    host: IpAddr,
+    #[arg(long, default_value_t = DEFAULT_PORT)]
+    port: u16,
+    /// Require an access token. Without a value it comes from --token-file
+    /// or PHOTORX_TOKEN, or else one is generated and printed.
+    #[arg(long, num_args = 0..=1, require_equals = true)]
+    token: Option<Option<String>>,
+    /// Read the access token from a file (its first line).
+    #[arg(long)]
+    token_file: Option<PathBuf>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let result = match cli.cmd {
+        Cmd::Serve(args) => serve(args),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("photorx: {e:#}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn serve(args: ServeArgs) -> Result<()> {
+    let library = args
+        .library
+        .canonicalize()
+        .with_context(|| format!("--library {}", args.library.display()))?;
+    if !library.is_dir() {
+        bail!("--library {} is not a directory", library.display());
+    }
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    std::fs::create_dir_all(&data).with_context(|| format!("--data {}", data.display()))?;
+    let data = data.canonicalize()?;
+    if data == library {
+        bail!("--data must not be the library folder itself");
+    }
+
+    let file_token = args
+        .token_file
+        .as_deref()
+        .map(read_token_file)
+        .transpose()?;
+    let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
+
+    let conn = db::open(&data.join("photorx.db"))?;
+    // Leave a few cores for everything else on the machine.
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let renders = threads.saturating_sub(2).max(2);
+    let state = Arc::new(api::AppState {
+        library: library.clone(),
+        data: data.clone(),
+        token: token.clone(),
+        db: Mutex::new(conn),
+        renders: tokio::sync::Semaphore::new(renders),
+        scanning: AtomicBool::new(false),
+        last_scan: Mutex::new(None),
+    });
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async move {
+        let addr = SocketAddr::new(args.host, args.port);
+        let listener = tokio::net::TcpListener::bind(addr)
+            .await
+            .with_context(|| format!("cannot listen on {addr}"))?;
+        announce(
+            args.host,
+            args.port,
+            token.as_deref(),
+            generated,
+            &library,
+            &data,
+        );
+        api::start_scan(state.clone());
+        axum::serve(listener, api::router(state))
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+                eprintln!("\nphotorx: stopped");
+            })
+            .await?;
+        Ok(())
+    })
+}
+
+fn default_data_dir() -> Result<PathBuf> {
+    if let Some(x) = std::env::var_os("XDG_DATA_HOME").filter(|x| !x.is_empty()) {
+        return Ok(PathBuf::from(x).join("photorx"));
+    }
+    let home = std::env::var_os("HOME").context("no HOME; pass --data")?;
+    Ok(PathBuf::from(home).join(".local/share/photorx"))
+}
+
+/// Print where to point a browser, plus warnings about exposure.
+fn announce(
+    host: IpAddr,
+    port: u16,
+    token: Option<&str>,
+    generated: bool,
+    library: &Path,
+    data: &Path,
+) {
+    let suffix = match token {
+        None => String::new(),
+        Some(t) if generated => format!("/?token={t}"),
+        Some(_) => "/?token=...".to_string(),
+    };
+    let url = |ip: IpAddr| match ip {
+        IpAddr::V6(v6) => format!("http://[{v6}]:{port}{suffix}"),
+        IpAddr::V4(v4) => format!("http://{v4}:{port}{suffix}"),
+    };
+    eprintln!("photorx serve {}", env!("CARGO_PKG_VERSION"));
+    if host.is_unspecified() {
+        // Listening everywhere: list this machine's addresses (LAN, VPN).
+        let mut addrs: Vec<IpAddr> = if_addrs::get_if_addrs()
+            .map(|v| v.into_iter().map(|i| i.ip()).collect())
+            .unwrap_or_default();
+        addrs.retain(|ip| ip.is_ipv4() || host.is_ipv6());
+        addrs.sort_by_key(|ip| (ip.is_loopback(), *ip));
+        addrs.dedup();
+        for ip in addrs {
+            eprintln!("  open {}", url(ip));
+        }
+    } else {
+        eprintln!("  open {}", url(host));
+    }
+    eprintln!("  library (read only): {}", library.display());
+    eprintln!("  data: {}", data.display());
+    if token.is_some() && !generated {
+        eprintln!("  (the token is the one you supplied; it is not printed)");
+    }
+    if !host.is_loopback() && token.is_none() {
+        eprintln!(
+            "  warning: reachable from other machines with no access token \
+             (set {TOKEN_ENV} or add --token)"
+        );
+    }
+    if !assets::BUILT {
+        eprintln!("  note: built without the web UI; run `just web` and rebuild");
+    }
+    eprintln!("  Ctrl-C to stop");
+}
+
+/// Pick the access token (glitchRx's rules): `--token=SECRET`, then
+/// `--token-file`, then PHOTORX_TOKEN; a bare `--token` with none of those
+/// generates one. Returns the token and whether it was generated (only a
+/// generated token is printed, so a chosen one stays out of logs).
+fn resolve_token(
+    flag: Option<Option<String>>,
+    file: Option<String>,
+    env: Option<String>,
+) -> Result<(Option<String>, bool)> {
+    let given = |t: String, what: &str| -> Result<(Option<String>, bool)> {
+        check_token(&t, what)?;
+        Ok((Some(t), false))
+    };
+    if let Some(Some(t)) = &flag
+        && !t.is_empty()
+    {
+        return given(t.clone(), "--token");
+    }
+    if let Some(t) = file {
+        return given(t, "the --token-file");
+    }
+    if let Some(t) = env.filter(|t| !t.is_empty()) {
+        return given(t, TOKEN_ENV);
+    }
+    Ok(match flag {
+        Some(_) => (Some(random_hex(16)?), true),
+        None => (None, false),
+    })
+}
+
+/// A token travels in a URL and a cookie, so it is limited to characters
+/// that need no escaping in either.
+fn check_token(t: &str, what: &str) -> Result<()> {
+    if t.is_empty() {
+        bail!("{what} is empty");
+    }
+    if !t
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-_.~".contains(c))
+    {
+        bail!("{what} may only use letters, digits and -_.~");
+    }
+    Ok(())
+}
+
+fn read_token_file(path: &Path) -> Result<String> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("--token-file {}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path)
+            && meta.permissions().mode() & 0o077 != 0
+        {
+            eprintln!(
+                "photorx: warning: {} can be read by other users (chmod 600 it)",
+                path.display()
+            );
+        }
+    }
+    Ok(text.lines().next().unwrap_or("").trim().to_string())
+}
+
+/// `n` random bytes from the kernel, as hex.
+fn random_hex(n: usize) -> Result<String> {
+    let mut buf = vec![0u8; n];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut buf)?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &str) -> Option<String> {
+        Some(v.to_string())
+    }
+
+    #[test]
+    fn token_precedence() {
+        assert_eq!(resolve_token(None, None, None).unwrap(), (None, false));
+        assert_eq!(
+            resolve_token(Some(s("flag")), s("file"), s("env")).unwrap(),
+            (s("flag"), false)
+        );
+        assert_eq!(
+            resolve_token(Some(None), s("file"), s("env")).unwrap(),
+            (s("file"), false)
+        );
+        assert_eq!(
+            resolve_token(Some(None), None, s("env")).unwrap(),
+            (s("env"), false)
+        );
+        // PHOTORX_TOKEN alone switches the token on, as in glitchRx.
+        assert_eq!(
+            resolve_token(None, None, s("env")).unwrap(),
+            (s("env"), false)
+        );
+        let (t, generated) = resolve_token(Some(None), None, s("")).unwrap();
+        assert!(generated && t.unwrap().len() == 32);
+        assert!(resolve_token(Some(s("bad token")), None, None).is_err());
+    }
+}

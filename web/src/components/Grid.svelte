@@ -1,0 +1,139 @@
+<!-- Thumbnails of one folder on the neutral stage. Images load lazily, so
+     the server only renders what scrolls into view. Phase 1 replaces this
+     with a virtualized grid for very large folders (SPEC 7). -->
+<script lang="ts">
+  import { Flag, FlagOff, Star } from '@lucide/svelte';
+  import { thumbUrl, type Photo } from '../lib/api';
+
+  let { photos, onopen }: { photos: Photo[]; onopen: (index: number) => void } = $props();
+
+  // Photos whose thumbnail could not be made (unsupported or damaged).
+  let failed = $state(new Set<number>());
+</script>
+
+<div class="grid">
+  {#each photos as photo, i (photo.id)}
+    <button class="cell" class:rejected={photo.flag === -1} title={photo.name} onclick={() => onopen(i)}>
+      {#if failed.has(photo.id)}
+        <span class="placeholder">{photo.name}</span>
+      {:else}
+        <img
+          src={thumbUrl(photo.id, 'g')}
+          alt={photo.name}
+          loading="lazy"
+          decoding="async"
+          onerror={() => (failed = new Set(failed).add(photo.id))}
+        />
+      {/if}
+      {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
+        <!-- Provisional badges; their look gets an options round in phase 2. -->
+        <span class="badges">
+          {#if photo.flag === 1}
+            <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
+          {:else if photo.flag === -1}
+            <span class="reject"><FlagOff size={13} strokeWidth={2} /></span>
+          {/if}
+          {#if photo.rating > 0}
+            <span class="stars"><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span>
+          {/if}
+          {#if photo.color}
+            <span class="dot" style:background={`var(--label-${photo.color})`}></span>
+          {/if}
+        </span>
+      {/if}
+    </button>
+  {/each}
+</div>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+  @media (max-width: 480px) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2px;
+      padding: 2px;
+    }
+  }
+  .cell {
+    position: relative;
+    min-width: 0;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    padding: 6px;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .cell:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  @media (hover: hover) {
+    .cell:hover {
+      background: rgb(255 255 255 / 0.06);
+    }
+  }
+  /* The image fills the cell's padding box and object-fit letterboxes it,
+     so portrait and landscape photos both show whole. (A percentage
+     max-height inside a grid cell is ignored by Safari, which cropped
+     portrait photos on the iPhone; this works everywhere.) */
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 6px;
+    object-fit: contain;
+    display: block;
+  }
+  /* Off looks off (design.md rule 8): rejected photos are dimmed. */
+  .rejected img {
+    opacity: 0.35;
+  }
+  .badges {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px;
+    border-radius: 9px;
+    background: rgb(0 0 0 / 0.55);
+    color: #eee;
+    font-size: 0.75rem;
+    line-height: 1;
+  }
+  .badges > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+  }
+  .pick {
+    color: var(--label-green);
+  }
+  .reject {
+    color: var(--label-red);
+  }
+  .stars {
+    color: var(--label-yellow);
+  }
+  .dot {
+    width: 10px;
+    height: 10px !important;
+    border-radius: 50%;
+  }
+  .placeholder {
+    color: var(--stage-fg);
+    opacity: 0.6;
+    font-size: 0.75rem;
+    word-break: break-all;
+    text-align: center;
+  }
+</style>

@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+# Phase 0 is one crate; it splits into photorx-core / -serve / -cli when the
+# CLI's batch commands arrive (SPEC 3.2).
+members = ["crates/photorx"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.88"
+publish = false
+
+[profile.dev.package."*"]
+# Dependencies optimized even in debug builds: image decoding and resizing
+# are unusably slow unoptimized.
+opt-level = 2

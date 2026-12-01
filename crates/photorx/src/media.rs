@@ -1,0 +1,368 @@
+//! Thumbnails and previews (SPEC 3.5).
+//!
+//! Every function here opens library files read-only and returns bytes;
+//! writing the result into the cache is the caller's job, and the cache is
+//! always in the data folder.
+
+use std::fs::File;
+use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use anyhow::{Context, Result, bail, ensure};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage, imageops::FilterType};
+use turbojpeg::{Decompressor, Image, PixelFormat, ScalingFactor, Subsamp};
+
+/// Thumbnail sizes, by their long edge in pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    /// Grid cells: 512 px covers a ~170 px cell on a 3x phone screen.
+    Grid,
+    /// The loupe.
+    Preview,
+}
+
+impl Tier {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "g" => Some(Tier::Grid),
+            "p" => Some(Tier::Preview),
+            _ => None,
+        }
+    }
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Tier::Grid => "g",
+            Tier::Preview => "p",
+        }
+    }
+    fn long_edge(self) -> u32 {
+        match self {
+            Tier::Grid => 512,
+            Tier::Preview => 2048,
+        }
+    }
+}
+
+/// Refuse to decode anything claiming more pixels than this (a
+/// "decompression bomb" guard). 200 MP is above any current camera.
+const MAX_PIXELS: usize = 200_000_000;
+
+/// Memory one decode may use. Film scans are big (a 16-bit TIFF of 400+ MB
+/// in `~/Pictures/filmscans`), above the `image` crate's 512 MB default.
+const MAX_ALLOC: u64 = 3 << 30;
+
+/// Files above this size decode one at a time, so a folder of film scans
+/// cannot take every render slot and exhaust memory together.
+const BIG_FILE: u64 = 64 << 20;
+static BIG_DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// How much of each end of a file goes into its fingerprint.
+const FINGERPRINT_SPAN: u64 = 256 * 1024;
+
+/// The fingerprint (SPEC D-11): BLAKE3 of the size plus the first and last
+/// 256 KiB. Reads at most 512 KiB however big the file is, and is still
+/// unique in practice, since a camera file's first bytes hold its EXIF
+/// (timestamp, serial, frame counter).
+pub fn fingerprint(path: &Path) -> Result<[u8; 32]> {
+    let mut f = File::open(path)?;
+    let len = f.metadata()?.len();
+    let mut h = blake3::Hasher::new();
+    h.update(&len.to_le_bytes());
+    let mut buf = Vec::with_capacity(FINGERPRINT_SPAN as usize);
+    if len <= 2 * FINGERPRINT_SPAN {
+        f.read_to_end(&mut buf)?;
+        h.update(&buf);
+    } else {
+        (&mut f).take(FINGERPRINT_SPAN).read_to_end(&mut buf)?;
+        h.update(&buf);
+        buf.clear();
+        f.seek(SeekFrom::End(-(FINGERPRINT_SPAN as i64)))?;
+        f.read_to_end(&mut buf)?;
+        h.update(&buf);
+    }
+    Ok(*h.finalize().as_bytes())
+}
+
+/// Make a JPEG thumbnail of the photo at `path` for the given tier.
+pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
+    let target = tier.long_edge();
+    let img = match kind {
+        "jpeg" => decode_jpeg(&std::fs::read(path)?, target, None)?,
+        "raf" => decode_jpeg(&raf_preview(path)?, target, None)?,
+        "cr2" => {
+            // The rotation lives in the CR2's own tags, not in its preview.
+            let (jpeg, orientation) = cr2_preview(path)?;
+            decode_jpeg(&jpeg, target, Some(orientation))?
+        }
+        _ => decode_other(path, target)?,
+    };
+    // 4:2:0 at quality 82: small files, no visible loss at screen size.
+    let jpeg = turbojpeg::compress_image(&img, 82, Subsamp::Sub2x2)?;
+    Ok(jpeg.to_vec())
+}
+
+/// The JPEG preview Fujifilm embeds in every RAF. The header is fixed:
+/// the magic "FUJIFILMCCD-RAW", then at byte 84 the preview's offset and
+/// at 88 its length, both big-endian u32. Only those bytes are read, not
+/// the whole RAW (a few MB instead of 30+).
+pub fn raf_preview(path: &Path) -> Result<Vec<u8>> {
+    let mut f = File::open(path)?;
+    let len = f.metadata()?.len();
+    let mut head = [0u8; 92];
+    f.read_exact(&mut head).context("RAF header too short")?;
+    ensure!(head.starts_with(b"FUJIFILMCCD-RAW"), "not a RAF file");
+    let off = u32::from_be_bytes(head[84..88].try_into().unwrap()) as u64;
+    let size = u32::from_be_bytes(head[88..92].try_into().unwrap()) as u64;
+    ensure!(
+        size > 0 && size < 64 << 20 && off.saturating_add(size) <= len,
+        "RAF preview offset/length out of range"
+    );
+    f.seek(SeekFrom::Start(off))?;
+    let mut jpeg = vec![0u8; size as usize];
+    f.read_exact(&mut jpeg)?;
+    ensure!(jpeg.starts_with(&[0xFF, 0xD8]), "RAF preview is not a JPEG");
+    Ok(jpeg)
+}
+
+/// The full-size JPEG Canon embeds in every CR2, and the photo's
+/// orientation. A CR2 is a TIFF file: an 8-byte header ("II*\0", then the
+/// offset of the first IFD), "CR" at byte 8, and a chain of IFDs (image file
+/// directories: lists of 12-byte tag entries). The first IFD describes the
+/// preview: StripOffsets (0x111) and StripByteCounts (0x117) say where its
+/// JPEG is, and Orientation (0x112) which way up the photo is. Only the
+/// header, that IFD and the JPEG are read.
+pub fn cr2_preview(path: &Path) -> Result<(Vec<u8>, Orientation)> {
+    let mut f = File::open(path)?;
+    let len = f.metadata()?.len();
+    let mut head = [0u8; 16];
+    f.read_exact(&mut head).context("CR2 header too short")?;
+    let le = match &head[..4] {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => bail!("not a TIFF-based file"),
+    };
+    ensure!(&head[8..10] == b"CR", "not a CR2 file");
+    let u16_at = |b: &[u8]| {
+        let b = [b[0], b[1]];
+        if le {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
+    };
+    let u32_at = |b: &[u8]| {
+        let b = [b[0], b[1], b[2], b[3]];
+        if le {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
+    };
+
+    // The first IFD: a count, then that many 12-byte entries.
+    let ifd = u32_at(&head[4..8]) as u64;
+    f.seek(SeekFrom::Start(ifd))?;
+    let mut count = [0u8; 2];
+    f.read_exact(&mut count)?;
+    let count = u16_at(&count) as usize;
+    ensure!(
+        count > 0 && count < 512,
+        "implausible IFD entry count {count}"
+    );
+    let mut entries = vec![0u8; count * 12];
+    f.read_exact(&mut entries)?;
+
+    let (mut off, mut size, mut orient) = (None, None, 1u32);
+    for e in entries.chunks_exact(12) {
+        let (tag, kind) = (u16_at(&e[0..2]), u16_at(&e[2..4]));
+        // A single value sits in the entry itself: a SHORT (type 3) in its
+        // first two bytes, a LONG (type 4) in all four.
+        let value = match kind {
+            3 => u16_at(&e[8..10]) as u32,
+            4 => u32_at(&e[8..12]),
+            _ => continue,
+        };
+        match tag {
+            0x0111 => off = Some(value as u64),
+            0x0117 => size = Some(value as u64),
+            0x0112 => orient = value,
+            _ => {}
+        }
+    }
+    let (Some(off), Some(size)) = (off, size) else {
+        bail!("CR2 has no preview in its first IFD");
+    };
+    ensure!(
+        size > 0 && size < 64 << 20 && off.saturating_add(size) <= len,
+        "CR2 preview offset/length out of range"
+    );
+    f.seek(SeekFrom::Start(off))?;
+    let mut jpeg = vec![0u8; size as usize];
+    f.read_exact(&mut jpeg)?;
+    ensure!(jpeg.starts_with(&[0xFF, 0xD8]), "CR2 preview is not a JPEG");
+    let orientation = Orientation::from_exif(orient as u8).unwrap_or(Orientation::NoTransforms);
+    Ok((jpeg, orientation))
+}
+
+/// Decode a JPEG to at least `target` px on its long edge, then shrink to
+/// exactly that. The trick: libjpeg-turbo can decode at 1/2, 1/4 or 1/8
+/// size straight from the DCT coefficients, skipping most of the work, so
+/// we pick the smallest scale that is still big enough and let a proper
+/// resampling filter do the last step. `orientation` overrides the JPEG's
+/// own EXIF orientation (for previews whose container holds it).
+fn decode_jpeg(data: &[u8], target: u32, orientation: Option<Orientation>) -> Result<RgbImage> {
+    let mut d = Decompressor::new()?;
+    let header = d.read_header(data)?;
+    if header.width.saturating_mul(header.height) > MAX_PIXELS {
+        bail!("{}x{} is too large", header.width, header.height);
+    }
+    let long = header.width.max(header.height);
+    let factor = [
+        ScalingFactor::ONE_EIGHTH,
+        ScalingFactor::ONE_QUARTER,
+        ScalingFactor::ONE_HALF,
+    ]
+    .into_iter()
+    .find(|f| f.scale(long) >= target as usize)
+    .unwrap_or(ScalingFactor::ONE);
+    d.set_scaling_factor(factor)?;
+    let scaled = header.scaled(factor);
+
+    let (w, h) = (scaled.width, scaled.height);
+    let mut pixels = vec![0u8; w * h * 3];
+    d.decompress(
+        data,
+        Image {
+            pixels: &mut pixels[..],
+            width: w,
+            pitch: w * 3,
+            height: h,
+            format: PixelFormat::RGB,
+        },
+    )?;
+    let img = RgbImage::from_raw(w as u32, h as u32, pixels).context("pixel buffer size")?;
+    let mut img = shrink(DynamicImage::ImageRgb8(img), target);
+    img.apply_orientation(orientation.unwrap_or_else(|| jpeg_orientation(data)));
+    Ok(img.into_rgb8())
+}
+
+/// The EXIF orientation of a JPEG, or "as stored" when there is none.
+fn jpeg_orientation(data: &[u8]) -> Orientation {
+    exif::Reader::new()
+        .read_from_container(&mut Cursor::new(data))
+        .ok()
+        .and_then(|e| {
+            e.get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+                .and_then(|f| f.value.get_uint(0))
+        })
+        .and_then(|v| Orientation::from_exif(v as u8))
+        .unwrap_or(Orientation::NoTransforms)
+}
+
+/// PNG, WebP, TIFF, BMP through the `image` crate, which also reads their
+/// orientation tags.
+fn decode_other(path: &Path, target: u32) -> Result<RgbImage> {
+    let _one_at_a_time = if std::fs::metadata(path)?.len() > BIG_FILE {
+        Some(BIG_DECODE.lock().unwrap_or_else(|e| e.into_inner()))
+    } else {
+        None
+    };
+    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(MAX_ALLOC);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder()?;
+    let (w, h) = decoder.dimensions();
+    if (w as usize).saturating_mul(h as usize) > MAX_PIXELS {
+        bail!("{w}x{h} is too large");
+    }
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(shrink(img, target).into_rgb8())
+}
+
+/// Fit within `target` x `target`, keeping the aspect ratio; never enlarge.
+fn shrink(img: DynamicImage, target: u32) -> DynamicImage {
+    if img.width().max(img.height()) <= target {
+        img
+    } else {
+        // Triangle widens its support with the scale factor, so it averages
+        // every source pixel: no aliasing, and much faster than Lanczos.
+        img.resize(target, target, FilterType::Triangle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tiers_round_trip() {
+        for t in [Tier::Grid, Tier::Preview] {
+            assert_eq!(Tier::parse(t.suffix()), Some(t));
+        }
+        assert_eq!(Tier::parse("x"), None);
+    }
+
+    #[test]
+    fn jpeg_thumbnail_is_shrunk_and_valid() {
+        // A 1200x800 gradient, encoded, then thumbnailed to the grid tier.
+        let src = RgbImage::from_fn(1200, 800, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, 90])
+        });
+        let jpeg = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
+        let thumb = decode_jpeg(&jpeg, 512, None).unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (512, 341));
+    }
+
+    #[test]
+    fn cr2_preview_from_a_minimal_file() {
+        // A hand-built little-endian CR2: header, a 3-entry IFD at 16
+        // (offset, length, orientation 6 = rotate 90), then a tiny JPEG.
+        let src = RgbImage::from_fn(64, 32, |_, _| image::Rgb([200, 100, 50]));
+        let jpeg = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
+        let jpeg_off = 16 + 2 + 3 * 12 + 4;
+        let mut f = b"II*\0\x10\0\0\0CR\x02\0\0\0\0\0".to_vec();
+        f.extend_from_slice(&3u16.to_le_bytes());
+        for (tag, kind, value) in [
+            (0x0111u16, 4u16, jpeg_off as u32),
+            (0x0112, 3, 6),
+            (0x0117, 4, jpeg.len() as u32),
+        ] {
+            f.extend_from_slice(&tag.to_le_bytes());
+            f.extend_from_slice(&kind.to_le_bytes());
+            f.extend_from_slice(&1u32.to_le_bytes());
+            f.extend_from_slice(&value.to_le_bytes());
+        }
+        f.extend_from_slice(&0u32.to_le_bytes()); // no next IFD
+        f.extend_from_slice(&jpeg);
+
+        let dir = std::env::temp_dir().join(format!("photorx-cr2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.cr2");
+        std::fs::write(&p, &f).unwrap();
+        let (out, o) = cr2_preview(&p).unwrap();
+        assert_eq!(out, jpeg.to_vec());
+        assert_eq!(o, Orientation::Rotate90);
+        // Rotated, so the 64x32 preview comes out 32x64.
+        let img = decode_jpeg(&out, 512, Some(o)).unwrap();
+        assert_eq!((img.width(), img.height()), (32, 64));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn raf_rejects_garbage() {
+        let dir = std::env::temp_dir().join(format!("photorx-raf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("bad.raf");
+        std::fs::write(
+            &p,
+            b"not a raf at all, just text that is long enough to have a header....................",
+        )
+        .unwrap();
+        assert!(raf_preview(&p).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

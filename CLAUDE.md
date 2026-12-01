@@ -32,8 +32,10 @@ Report the real output. Never assume success.
 ## Git
 
 - Git repository since 2026-11-30, branch `main`, no remote. License GPL-3.0-or-later (`LICENSE`).
-- Commit or push only when Phil asks. Conventional Commits (`feat:`, `fix:`,
-  `docs:`, ...). No AI attribution lines.
+- Commit as needed without asking (Phil, 2026-11-30): small, working
+  commits, one per slice. **Never push or deploy** unless Phil says so; there
+  is no remote yet. Conventional Commits (`feat:`, `fix:`, `docs:`, ...). No AI
+  attribution lines.
 - Work on phase branches (`phase-0-prototype`, ...) cut from `main`. Never merge
   into `main` unless Phil asks.
 - At each phase boundary, stop and summarize: what was built, test results,

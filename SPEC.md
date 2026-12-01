@@ -138,7 +138,7 @@ stat-only rescan (default every 15 minutes) catches what inotify misses (network
 filesystems, watch limits). At 100k files the directory count may exceed
 `fs.inotify.max_user_watches`; the server reports it and falls back to rescans.
 
-**Supported in v1:** JPEG, RAF (embedded preview), PNG, WebP, TIFF, BMP. Listed
+**Supported in v1:** JPEG, RAF and CR2 (embedded previews), PNG, WebP, TIFF, BMP. Listed
 but shown as placeholders: other RAW formats, PSD, AVIF, glitchRx `.glrx`
 projects. Hidden files, the data folder and `@eaDir`-style system folders are
 skipped.
@@ -148,8 +148,12 @@ skipped.
 - **JPEG:** libjpeg-turbo, decoding at 1/2, 1/4 or 1/8 scale straight from the
   DCT (much faster than decoding full size and shrinking), then a quality
   resize to the tier size.
-- **RAF:** read the header, seek to the embedded JPEG, then as JPEG. Other RAW
-  formats keep their previews in TIFF-structured headers; added per format later.
+- **RAF:** read the header, seek to the embedded JPEG, then as JPEG.
+- **CR2** (Canon, added 2026-11-30 for Phil's 6D files): a TIFF file whose
+  first IFD points at a full-size JPEG and holds the orientation. Other
+  TIFF-based RAWs (NEF, ARW, DNG) keep previews in other IFDs; added per format
+  when a real file is at hand. CR3 is a different container (ISO-BMFF) and needs
+  its own reader.
 - **Orientation** is applied when the thumbnail is made, so the browser never
   has to.
 - **Color:** the source's ICC profile is copied into each thumbnail, and the
@@ -224,12 +228,24 @@ Layouts go through an options round before they are built
 
 Views:
 
-- **Folders:** the tree as it is on disk, with counts.
+- **Folders:** the tree as it is on disk, with counts. Opening a folder shows
+  its subfolders that hold photos as a list above its own photos, so a folder
+  with no photos of its own (`upload/`) leads somewhere (Phil, 2026-11-30;
+  built in phase 0). On a phone, the back arrow goes up one folder.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
   rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
   Badges for pick, reject and color on each cell.
-- **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom, an EXIF
-  panel behind a toggle.
+- **Stacks** (Phil, 2026-11-30): files of the same shot (`DSCF0007.RAF` and
+  `DSCF0007.JPG`, same folder and base name) show as one cell. A decision on a
+  stack applies to the stack. A small format label on the cell says what it
+  holds; Phil's first idea is `JPEG`, `RAW`, `TIFF`, `JPG+RAW`. The wording and
+  look get a visual review when it is built (phase 2), and the loupe needs a
+  way to switch between the stack's files.
+- **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
+- **EXIF panel** (Phil, 2026-11-30): a toggle in the loupe shows the photo's
+  EXIF (date, camera, lens, exposure, dimensions, file name and size). It
+  follows the photo as you move, and stays open or closed until toggled.
+  Needs the header pass (SPEC 3.4, step 2); planned for phase 1.
 - **Compare:** two up, side by side (MVP step 2 or 3).
 - **Filter bar and smart collections** (MVP step 3).
 
@@ -312,8 +328,8 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Approved, 2026-11-30 |
-| 1 | MVP step 1 done properly: watcher, virtualized grid, PWA, styling per the confirmed preset | |
+| 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Viewable 2026-11-30: browse, grid, loupe, auth, CR2, subfolders, culling keys with a provisional cull bar and grid badges. Left: read-only warning, reconcile tests |
+| 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | |
 | 2 | Culling done properly: phone gestures, auto-advance, compare, badges and their options round | |
 | 3 | Filters and smart collections | |
 | 4 | Keywords, title, caption, notes | |

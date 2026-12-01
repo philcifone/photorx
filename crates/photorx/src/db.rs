@@ -1,0 +1,307 @@
+//! The SQLite store: the index of what is on disk, and (from phase 2) every
+//! decision. One file, `photorx.db`, in the data folder.
+//!
+//! The schema version lives in `PRAGMA user_version`; `migrate` brings any
+//! older database up to date, so old data folders always open (SPEC 2.6).
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// The schema this build writes. Bump it together with a new entry in
+/// `MIGRATIONS`.
+pub const SCHEMA_VERSION: i64 = 1;
+
+/// Migrations, in order. Entry `n` takes a database from version `n` to
+/// `n + 1`. Never edit a shipped entry; add a new one.
+const MIGRATIONS: &[&str] = &[
+    // 0 -> 1: the phase 0 index, plus the decisions table so phase 2 does
+    // not need a migration of its own. `owner_id` is there for multi-user
+    // later (SPEC D-3); everything is owner 1 for now.
+    r#"
+    CREATE TABLE folders (
+        id        INTEGER PRIMARY KEY,
+        path      TEXT    NOT NULL UNIQUE,      -- relative to the library; '' is the root
+        parent_id INTEGER REFERENCES folders(id),
+        last_seen INTEGER NOT NULL              -- scan stamp (unix ms)
+    );
+    CREATE TABLE photos (
+        id            INTEGER PRIMARY KEY,
+        folder_id     INTEGER NOT NULL REFERENCES folders(id),
+        path          TEXT    NOT NULL UNIQUE,  -- relative to the library
+        name          TEXT    NOT NULL,         -- file name, for sorting
+        kind          TEXT    NOT NULL,         -- jpeg, raf, cr2, png, webp, tiff, bmp
+        size          INTEGER NOT NULL,
+        mtime_ns      INTEGER NOT NULL,
+        fingerprint   BLOB,                     -- SPEC D-11; NULL until computed
+        first_seen    INTEGER NOT NULL,
+        last_seen     INTEGER NOT NULL,
+        missing_since INTEGER                   -- set when a scan no longer finds it
+    );
+    CREATE INDEX photos_by_folder ON photos(folder_id, name);
+    CREATE INDEX photos_by_fingerprint ON photos(fingerprint);
+    CREATE TABLE decisions (
+        owner_id   INTEGER NOT NULL DEFAULT 1,
+        photo_id   INTEGER NOT NULL REFERENCES photos(id),
+        flag       INTEGER NOT NULL DEFAULT 0,  -- -1 reject, 0 none, 1 pick
+        rating     INTEGER NOT NULL DEFAULT 0,  -- 0..5
+        color      TEXT,                        -- red, yellow, green, blue, purple
+        title      TEXT,
+        caption    TEXT,
+        notes      TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, photo_id)
+    );
+    "#,
+];
+
+/// Open (or create) the database and bring it to `SCHEMA_VERSION`.
+pub fn open(path: &Path) -> Result<Connection> {
+    let mut conn = Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
+    // WAL lets readers carry on while the scanner writes; NORMAL sync is
+    // safe with WAL (a power cut can lose the last commit, never corrupt).
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA foreign_keys = ON;",
+    )?;
+    migrate(&mut conn)?;
+    Ok(conn)
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version > SCHEMA_VERSION {
+        bail!(
+            "the database is schema version {version}, newer than this build understands \
+             ({SCHEMA_VERSION}); use a newer photorx"
+        );
+    }
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        // user_version cannot take a bound parameter.
+        tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Decisions (SPEC D-5): flag, stars, color label. Owner 1 until multi-user.
+
+/// The one owner of every decision for now (SPEC D-3).
+pub const OWNER: i64 = 1;
+
+/// The color labels, in key order (6, 7, 8, 9, then purple).
+pub const COLORS: [&str; 5] = ["red", "yellow", "green", "blue", "purple"];
+
+/// A photo's culling decisions. A photo with no row has the default: no
+/// flag, no stars, no label.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Decision {
+    /// -1 reject, 0 none, 1 pick.
+    pub flag: i64,
+    /// 0 to 5.
+    pub rating: i64,
+    pub color: Option<String>,
+}
+
+/// A change to a decision. Absent fields stay as they are; `color: null`
+/// clears the label.
+#[derive(Debug, Default, Deserialize)]
+pub struct DecisionPatch {
+    pub flag: Option<i64>,
+    pub rating: Option<i64>,
+    #[serde(default, deserialize_with = "present")]
+    pub color: Option<Option<String>>,
+}
+
+/// Tells "field absent" (None) from "field is null" (Some(None)). Serde's
+/// default folds both into None; this runs only when the field is present.
+fn present<'de, D, T>(d: D) -> std::result::Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+impl DecisionPatch {
+    /// Check the values before anything is written.
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        if let Some(f) = self.flag
+            && !(-1..=1).contains(&f)
+        {
+            return Err(format!("flag must be -1, 0 or 1, not {f}"));
+        }
+        if let Some(r) = self.rating
+            && !(0..=5).contains(&r)
+        {
+            return Err(format!("rating must be 0 to 5, not {r}"));
+        }
+        if let Some(Some(c)) = &self.color
+            && !COLORS.contains(&c.as_str())
+        {
+            return Err(format!(
+                "color must be one of {COLORS:?} or null, not {c:?}"
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Apply a validated patch to a photo's decision and return the result.
+/// None when there is no such photo.
+pub fn update_decision(
+    conn: &mut Connection,
+    photo_id: i64,
+    patch: &DecisionPatch,
+    now_ms: i64,
+) -> Result<Option<Decision>> {
+    let tx = conn.transaction()?;
+    let exists: Option<i64> = tx
+        .query_row("SELECT id FROM photos WHERE id = ?1", [photo_id], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    let mut d: Decision = tx
+        .query_row(
+            "SELECT flag, rating, color FROM decisions WHERE owner_id = ?1 AND photo_id = ?2",
+            params![OWNER, photo_id],
+            |r| {
+                Ok(Decision {
+                    flag: r.get(0)?,
+                    rating: r.get(1)?,
+                    color: r.get(2)?,
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or_default();
+    if let Some(f) = patch.flag {
+        d.flag = f;
+    }
+    if let Some(r) = patch.rating {
+        d.rating = r;
+    }
+    if let Some(c) = &patch.color {
+        d.color = c.clone();
+    }
+    tx.execute(
+        "INSERT INTO decisions (owner_id, photo_id, flag, rating, color, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (owner_id, photo_id) DO UPDATE SET
+             flag = excluded.flag, rating = excluded.rating,
+             color = excluded.color, updated_at = excluded.updated_at",
+        params![OWNER, photo_id, d.flag, d.rating, d.color, now_ms],
+    )?;
+    tx.commit()?;
+    Ok(Some(d))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_and_reopens() {
+        let dir = std::env::temp_dir().join(format!("photorx-db-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("t.db");
+        drop(open(&path).unwrap());
+        let conn = open(&path).unwrap();
+        let v: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, SCHEMA_VERSION);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An in-memory database with one folder and one photo (id 1).
+    fn with_photo() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        migrate(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO folders (id, path, last_seen) VALUES (1, '', 0);
+             INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+             VALUES (1, 1, 'a.jpg', 'a.jpg', 'jpeg', 1, 0, 0, 0);",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn patch(json: &str) -> DecisionPatch {
+        let p: DecisionPatch = serde_json::from_str(json).unwrap();
+        p.validate().unwrap();
+        p
+    }
+
+    #[test]
+    fn decisions_merge_and_clear() {
+        let mut conn = with_photo();
+        let d = update_decision(&mut conn, 1, &patch(r#"{"flag": 1}"#), 10)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            d,
+            Decision {
+                flag: 1,
+                rating: 0,
+                color: None
+            }
+        );
+        // Absent fields are kept.
+        let d = update_decision(
+            &mut conn,
+            1,
+            &patch(r#"{"color": "green", "rating": 3}"#),
+            11,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            d,
+            Decision {
+                flag: 1,
+                rating: 3,
+                color: Some("green".into())
+            }
+        );
+        // null clears the label; the rest stays.
+        let d = update_decision(&mut conn, 1, &patch(r#"{"color": null}"#), 12)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            d,
+            Decision {
+                flag: 1,
+                rating: 3,
+                color: None
+            }
+        );
+        // No such photo.
+        assert!(
+            update_decision(&mut conn, 99, &patch("{}"), 13)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn decision_values_are_checked() {
+        for bad in [
+            r#"{"flag": 2}"#,
+            r#"{"rating": 6}"#,
+            r#"{"color": "orange"}"#,
+        ] {
+            let p: DecisionPatch = serde_json::from_str(bad).unwrap();
+            assert!(p.validate().is_err(), "{bad}");
+        }
+    }
+}

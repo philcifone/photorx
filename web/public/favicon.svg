@@ -1,0 +1,6 @@
+<!-- Placeholder icon for phase 0: a green rounded square with a white
+     frame. The real icon is Phil's call. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#79740e"/>
+  <rect x="14" y="18" width="36" height="28" rx="3" fill="none" stroke="#fbf7ec" stroke-width="4"/>
+</svg>

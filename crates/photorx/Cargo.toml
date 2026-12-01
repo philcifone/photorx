@@ -1,0 +1,23 @@
+[package]
+name = "photorx"
+description = "photoRx: a self-hosted photo culling tool that never writes to your library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+blake3 = "1"
+clap = { version = "4", features = ["derive", "env"] }
+if-addrs = "0.15"
+image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp"] }
+kamadak-exif = "0.6"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync"] }
+turbojpeg = { version = "1", default-features = false, features = ["pkg-config", "image"] }
+walkdir = "2"

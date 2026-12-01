@@ -1,0 +1,152 @@
+/* photoRx web GUI: global styles.
+ *
+ * Tokens copied from glitchRx (web/src/app.css): muted Gruvbox, one green
+ * accent, iOS-style grouped cards and hairlines. One deliberate change:
+ * --stage, the surround behind photos, is a neutral gray in both themes
+ * (SPEC D-19), because a warm surround shifts how a photo's color reads.
+ *
+ * The theme follows the system. Dark values are listed twice (media query
+ * and explicit attribute) for the theme toggle that comes later. */
+
+:root {
+  --bg: #f4efe0;
+  --card: #fbf7ec;
+  --fill: rgb(60 56 54 / 0.07);
+  --fill-strong: rgb(60 56 54 / 0.14);
+  --line: #ddd3ba;
+  --fg: #3c3836;
+  --fg-dim: #928374;
+  --accent: #79740e;
+  --accent-fg: #fbf7ec;
+  --accent-soft: rgb(121 116 14 / 0.16);
+  --danger: #9d0006;
+  --stage: #a6a6a6; /* neutral gray behind photos (light theme) */
+  --stage-fg: #1a1a1a; /* text on the stage */
+  --bar: rgb(251 247 236 / 0.82);
+  --glass: rgb(40 40 40 / 0.55); /* controls floating on a photo */
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #1d2021;
+    --card: #282828;
+    --fill: rgb(235 219 178 / 0.08);
+    --fill-strong: rgb(235 219 178 / 0.16);
+    --line: #3a3735;
+    --fg: #ebdbb2;
+    --fg-dim: #928374;
+    --accent: #b8bb26;
+    --accent-fg: #1d2021;
+    --accent-soft: rgb(184 187 38 / 0.18);
+    --danger: #fb4934;
+    --stage: #262626; /* neutral gray behind photos (dark theme) */
+    --stage-fg: #d4d4d4;
+    --bar: rgb(40 40 40 / 0.82);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #1d2021;
+  --card: #282828;
+  --fill: rgb(235 219 178 / 0.08);
+  --fill-strong: rgb(235 219 178 / 0.16);
+  --line: #3a3735;
+  --fg: #ebdbb2;
+  --fg-dim: #928374;
+  --accent: #b8bb26;
+  --accent-fg: #1d2021;
+  --accent-soft: rgb(184 187 38 / 0.18);
+  --danger: #fb4934;
+  --stage: #262626;
+  --stage-fg: #d4d4d4;
+  --bar: rgb(40 40 40 / 0.82);
+  color-scheme: dark;
+}
+
+:root {
+  --font-head: 'Young Serif', Georgia, serif;
+  --font: 'Outfit Variable', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Courier Prime', ui-monospace, Menlo, Consolas, monospace;
+  --hairline: 1px solid var(--line);
+  --radius: 10px;
+  --radius-lg: 14px;
+  --pad: 16px;
+  --touch: 44px;
+  --bar-h: 52px;
+  /* Color labels and culling marks: Gruvbox's bright hues, which read on
+     both the light and the dark stage. */
+  --label-red: #fb4934;
+  --label-yellow: #fabd2f;
+  --label-green: #b8bb26;
+  --label-blue: #83a598;
+  --label-purple: #d3869b;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* One screen; only panels inside it scroll. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.4;
+  /* Outfit's word space is narrow; glitchRx widens it the same way. */
+  word-spacing: 0.06em;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  height: 100%;
+}
+
+h1,
+h2,
+.serif {
+  font-family: var(--font-head);
+  font-weight: 400;
+  margin: 0;
+  line-height: 1.2;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* Icon buttons: a comfortable touch target around a small glyph. */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border-radius: var(--radius);
+  color: var(--accent);
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Hover only where there is a mouse: iOS keeps tapped elements "hovered". */
+@media (hover: hover) {
+  .icon-btn:not(:disabled):hover {
+    background: var(--fill);
+  }
+}
