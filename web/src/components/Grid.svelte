@@ -14,19 +14,24 @@
 <div class="grid">
   {#each photos as photo, i (photo.id)}
     <button class="cell" class:rejected={photo.flag === -1} title={photo.name} onclick={() => onopen(i)}>
-      {#if failed.has(photo.id)}
-        <span class="placeholder">{photo.name}</span>
-      {:else}
-        <img
-          src={thumbUrl(photo.id, 'g')}
-          alt={photo.name}
-          loading="lazy"
-          decoding="async"
-          onerror={() => (failed = new Set(failed).add(photo.id))}
-        />
-      {/if}
-      {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
-        <!-- Provisional badges; their look gets an options round in phase 2. -->
+      <span class="frame">
+        {#if failed.has(photo.id)}
+          <span class="placeholder">{photo.name}</span>
+        {:else}
+          <img
+            src={thumbUrl(photo.id, 'g')}
+            alt={photo.name}
+            loading="lazy"
+            decoding="async"
+            onerror={() => (failed = new Set(failed).add(photo.id))}
+          />
+        {/if}
+      </span>
+      <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
+           row is there even when empty, so every grid row lines up. The
+           badges' look is still provisional (phase 2 options round). -->
+      <span class="marks">
+        {#if photo.flag !== 0 || photo.rating > 0 || photo.color}
         <span class="badges">
           {#if photo.flag === 1}
             <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
@@ -40,7 +45,8 @@
             <span class="dot" style:background={`var(--label-${photo.color})`}></span>
           {/if}
         </span>
-      {/if}
+        {/if}
+      </span>
     </button>
   {/each}
 </div>
@@ -60,14 +66,25 @@
     }
   }
   .cell {
-    position: relative;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 6px 4px;
+    border-radius: 4px;
+  }
+  /* A square for the photo; the marks row follows it. */
+  .frame {
+    position: relative;
     aspect-ratio: 1;
     display: grid;
     place-items: center;
-    padding: 6px;
-    border-radius: 4px;
-    overflow: hidden;
+  }
+  .marks {
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 4px;
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);
@@ -78,8 +95,8 @@
       background: rgb(255 255 255 / 0.06);
     }
   }
-  /* The image fills the cell's padding box and object-fit letterboxes it,
-     so portrait and landscape photos both show whole. (A percentage
+  /* The image fills the square frame and object-fit letterboxes it, so
+     portrait and landscape photos both show whole. (A percentage
      max-height inside a grid cell is ignored by Safari, which cropped
      portrait photos on the iPhone; this works everywhere.) */
   img {
@@ -87,7 +104,6 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    padding: 6px;
     object-fit: contain;
     display: block;
   }
@@ -96,9 +112,6 @@
     opacity: 0.35;
   }
   .badges {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
     display: flex;
     align-items: center;
     gap: 5px;
