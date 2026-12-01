@@ -219,6 +219,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   changed in place, so Svelte does not wrap it in a deep proxy.
 - **`<optgroup>`.** The labeled sections inside a dropdown (Flag, Stars,
   Color in the double tap setting).
+- **Bind mount.** The same folder made to appear at a second path (Proxmox's
+  `mpN:` lines). Each mount can be read-only or writable on its own.
+- **Inode; device number.** A file or folder's number within its filesystem,
+  and the filesystem's number. Every path to one folder, bind mounts
+  included, gives the same pair, so photoRx compares those (`dirid.rs`)
+  to know the export folder is inside the library.
+- **User namespace.** A Linux sandbox where an ordinary user acts as root
+  for things like mounts (`unshare --user --map-root-user --mount`); used to
+  test bind mounts without sudo.
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as

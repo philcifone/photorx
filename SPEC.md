@@ -50,6 +50,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-33 | Phone gestures | In the loupe: tap the left or right quarter for previous or next (at once), double tap the middle to pick (toggle), flick down to reject (toggle), swipe sideways to move. Double tap no longer means zoom: zoom (3.3) is pinch and Z. On touch, keys act when the finger lifts on them, not on the browser's click (which Chrome can swallow after a flick). A haptic tick waits for later. | Phil, 2026-12-01 |
 | D-34 | Double tap setting; header keys | What a double tap does in the loupe is a setting (`double_tap`, stored on the server): pick, reject, 1 to 5 stars, or a color label. It toggles like its key and presses it. Default pick. The loupe header is one translucent bar (the family's frosted card color) holding X, the name and Info, with X and Info as soft keys standing on it; X (and Escape, Space, Enter) shows pressed for 160 ms before the loupe closes. | Phil, 2026-12-01 |
 | D-35 | `--root` | The library flag is `--root`, as glitchRx's is, so the two services' command lines read alike; `--library` stays as another name for it. | Phil, 2026-12-01 |
+| D-36 | Exports inside the library | The export folder may be inside the library (Phil, 2026-12-01: his exports belong in the photography dataset, at `photography/photorx`, mounted writable at `~/media/photorx` beside the read-only library mount). Invariant 1 becomes: the library's files are never changed; the only thing photoRx adds is new files in the chosen export folder, never overwriting. The scan and the watcher leave the export folder out, matched by (device, inode) rather than path, since it is reached through another mount; so copies never show up twice. A folder that holds library photos cannot be the export folder (leaving it out would hide them); a new or empty one can. Tested end to end with real bind mounts in a user namespace. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
@@ -70,10 +71,12 @@ Non-goals (v1):
 
 Tests enforce these.
 
-1. **The library is never written.** Files under the library root are opened
-   read-only. No code path creates, renames, deletes or modifies anything
-   there. In production the library is also mounted read-only, as a second
-   guard. At startup the server checks whether the library is writable
+1. **The library's files are never changed.** Files under the library root
+   are opened read-only. No code path renames, deletes or modifies anything
+   there. The one thing photoRx may add is new files in the export folder
+   the user chose, which may sit inside the library, never overwriting
+   (D-36). In production the library is also mounted read-only, as a second
+   guard, with the export folder as a separate writable mount. At startup the server checks whether the library is writable
    (`statvfs`) and, if so, prints that the second guard is missing.
 2. **No import.** The index mirrors the disk. A new file appears without a user
    action; a missing file is marked missing, never forgotten, so its decisions

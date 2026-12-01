@@ -61,10 +61,12 @@ develop in parallel).
 
 ## Invariants (tests enforce these; SPEC section 2)
 
-- **The library is never written.** Open library files read-only. No code path
-  creates, renames, deletes or modifies anything under the library root, sidecars
-  included. All output goes to the data folder or an export folder outside the
-  library. Tests run against a read-only fixture library.
+- **The library's files are never changed.** Open library files read-only. No
+  code path renames, deletes or modifies anything under the library root,
+  sidecars included. The only thing photoRx adds is new files in the export
+  folder the user chose, which may be inside the library (SPEC D-36), never
+  overwriting; the scan leaves that folder out. Everything else goes to the
+  data folder. Tests run against a read-only fixture library.
 - **No import step.** The index follows the disk; missing files are marked, not
   deleted from the index.
 - **Decisions outlive paths** (fingerprint relinking, D-11).
