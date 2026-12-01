@@ -1,0 +1,13 @@
+# Rust build output
+/target/
+
+# Development data folder: database, thumbnail cache, sidecar mirror
+/data/
+
+# Frontend dependencies and build output (embedded at cargo build time)
+/web/node_modules/
+/web/dist/
+
+# Editor leftovers
+*.swp
+*~

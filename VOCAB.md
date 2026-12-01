@@ -1,0 +1,120 @@
+# Vocabulary
+
+Shared terms for Photoraxia (the project) and photoRx (the app, binary `photorx`), so we can name things precisely. Grouped by topic.
+It grows as the project does.
+
+## Your words and the standard ones
+
+A two-way map: the word in the brief, and the term you'll see in docs, code and
+other tools.
+
+| In the brief | Standard term | Note |
+|---|---|---|
+| "land" | **LAN** (local area network) | Your home network. |
+| "gooey" | **GUI** (graphical user interface) | |
+| "broadcast on my network" | **listening on 0.0.0.0** / **serving on the LAN** | The server accepts connections on every network interface. "Broadcast" in networking means one packet sent to every machine at once; being *discoverable* by name (like a printer) is **mDNS** (Bonjour, Avahi). |
+| "token off" / "token auth based access" | **token auth** (a shared secret) | One password for everyone, kept in a **cookie** after the first visit. Not per-user accounts. |
+| "pick ins" | **picks**, **selects** | "Picks" for the flag, "selects" for the set of picked photos. |
+| "pull an image" | **open** / **hand off** | Sending a photo from photoraxia to glitchRx is a **handoff**. |
+
+## Icons (approved 2026-11-30)
+
+Lucide at stroke 1.75. One icon, one meaning, everywhere.
+
+| Icon | Meaning |
+|---|---|
+| Flag | Pick (tap the badge to clear it) |
+| Flag with a slash | Reject |
+| Colored dot | Color label |
+| Star | Rating |
+
+## Culling
+
+- **Culling.** Going through a shoot to decide which photos to keep, work on or
+  ignore. Photoraxia's main job.
+- **Flag: pick, reject, unflagged.** A three-way mark per photo. A reject is a
+  mark, never a delete.
+- **Rating (stars).** 0 to 5. Independent of the flag.
+- **Color label.** Red, yellow, green, blue, purple. What each color means is up
+  to you.
+- **Auto-advance.** After marking a photo, move to the next one automatically.
+  In photoRx, Shift + a culling key does it once even when it is off.
+- **Loupe.** One photo filling the screen (from a jeweler's magnifier).
+- **Compare (two-up).** Two photos side by side, to choose between near-identical
+  frames.
+- **Smart collection.** A saved filter: "picked, green label, X100V, 2026". It
+  updates itself as decisions change.
+- **Hierarchical keyword.** A tag with a path, `places/philly`. Matching
+  `places` finds everything under it.
+
+## Files and metadata
+
+- **RAW, RAF.** A RAW file holds the sensor data before processing. RAF is
+  Fujifilm's RAW format (`DSCF5390.RAF` in `~/Pictures`).
+- **Embedded preview (embedded JPEG).** A full or reduced JPEG the camera stores
+  inside a RAW file, which shows a RAW photo without decoding it.
+- **EXIF.** Metadata the camera writes into the file: date, camera, lens,
+  exposure, **orientation** (which way up the photo is).
+- **ICC profile.** A description of a photo's color space (sRGB, Display P3,
+  Adobe RGB). Browsers use it to show colors correctly: **color management**.
+- **XMP.** Adobe's open metadata format, XML. Stored either inside the file
+  (JPEG, TIFF, DNG) or next to it in a **sidecar** file.
+- **Sidecar.** A small `.xmp` file next to a photo carrying its metadata.
+  photoRx names them after the whole file name: `DSCF5390.RAF.xmp`.
+- **Mirror tree.** A folder that copies the library's folder structure, holding
+  only sidecars. Photoraxia writes sidecars there, never into the library.
+- **Manifest.** A CSV or JSON list of photos and their decisions.
+
+## Look
+
+- **Photo surround.** The background directly around a photo. Kept neutral gray,
+  because a colored surround shifts how you see the photo's colors and
+  brightness (simultaneous contrast).
+- **Chrome.** Everything on screen that is not the content: bars, buttons, panels.
+
+## Architecture
+
+- **Library.** The photo folder photoraxia reads (`~/Pictures` in development).
+- **Data folder.** Everything photoraxia writes: database, cache, sidecars,
+  settings. Back up this one folder.
+- **Index.** The database's record of what files exist and their EXIF. Rebuilt
+  from disk; your **decisions** (flags, labels, tags, notes) are what matter.
+- **Scan.** Walking the library to update the index. **Walk** (list files),
+  **read headers** (EXIF, fingerprint), **thumbnails**.
+- **Fingerprint.** A hash of a file's size plus its first and last 256 KiB. Fast,
+  and enough to recognize a file after it is renamed or moved.
+- **Content hash.** A hash of the whole file. Slower; used to find duplicates.
+- **Reconcile.** Matching the index to the disk after a scan: new, moved,
+  missing.
+- **Thumbnail tiers.** Two sizes: **grid** (512 px) and **preview** (2048 px).
+- **DCT scaling.** JPEG stores 8x8 blocks of frequencies (the **DCT**).
+  libjpeg-turbo can decode straight to 1/2, 1/4 or 1/8 size by using fewer of
+  them, which makes thumbnails several times faster.
+- **Virtualized grid.** A grid that only puts the visible rows in the page, so
+  100,000 photos scroll like 100.
+- **Cursor pagination.** Asking for "the next 200 after this one" instead of
+  "page 37"; stays fast deep into a big folder.
+- **SQLite, WAL.** The database is one file. **WAL** (write-ahead log) mode lets
+  the server read while it writes.
+- **Migration.** Code that upgrades an older database to the current schema.
+- **inotify.** The Linux kernel's file-change notification. One **watch** per
+  folder; the system limit is `fs.inotify.max_user_watches`.
+- **Decompression bomb.** A small file that claims huge dimensions, to exhaust
+  memory when decoded. Guarded by a pixel-count cap.
+
+## Infrastructure
+
+- **Read-only bind mount.** Making a folder appear inside a container, with
+  writes refused by the kernel. The second guard on the library.
+- **`ReadOnlyPaths=`.** The systemd unit setting that does the same for a
+  service on bare metal.
+- **Hard link, copy, clone (reflink).** A hard link is a second name for the same
+  file (same filesystem *and* same mount only). A copy duplicates the bytes. A
+  clone shares the bytes until one side changes; ZFS 2.2+ does this as **block
+  cloning**.
+- **PWA (progressive web app).** A website that installs to the home screen and
+  opens without browser chrome.
+- **Secure context.** A page on HTTPS or localhost. Some browser features
+  (service workers, the share sheet) need one.
+- **Constant-time comparison.** Checking a token without leaking, through
+  timing, how many characters matched.

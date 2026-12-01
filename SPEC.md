@@ -1,0 +1,342 @@
+# Photoraxia: Specification
+
+Version 0.2 (draft), 2026-11-30. Written from `pre-brief.md`, Phil's answers in it,
+and his review of v0.1 the same day. The app is **photoRx**; the project is
+**Photoraxia** (as glitchRx / glitcharaxia).
+This file is the source of truth for behavior; `VOCAB.md` defines the terms and
+`CLAUDE.md` holds the rules for agents.
+
+Status legend in the decision log: **Phil** = Phil decided (date given);
+**Proposed** = Claude's recommendation, waiting for Phil's OK. Nothing marked
+Proposed that is hard to undo (file formats, names, the schema) gets built past
+the prototype without that OK. As of v0.2 every entry is decided.
+
+## Decision log
+
+| ID | Topic | Decision | Status |
+|---|---|---|---|
+| D-1 | Product | A self-hosted, browser-based culling and metadata tool. It reads a photo library and never writes to it; all decisions live in its own data folder. | Phil, brief |
+| D-2 | Relationship to glitchRx | Separate apps. Photoraxia may grow into a "normal" light editor (crop, levels, curves, white balance); glitchRx stays the glitch app. A pick can be sent to glitchRx. | Phil, 2026-11-30 |
+| D-3 | Users | Single user for v1, behind one shared token like glitchRx. A second user means a second instance (its own library and data folder) until real multi-user is designed. The schema carries an `owner_id` column from day one so multi-user later is not a migration of every row (D-14). | Phil, 2026-11-30 |
+| D-4 | XMP sidecars | Only on demand, written to a mirror tree inside the data folder, never next to the originals. The UI says plainly where they went and how to copy them in (section 9). The library is mounted read-only in production, so nothing could be written there anyway. | Phil, 2026-11-30 |
+| D-5 | Pick / reject | Pick is the primary culling tool; reject exists and never deletes anything. Phil does not use stars but does use color labels. Keys P / X / U (familiar from Lightroom; nothing else is borrowed from it). Stars stay visible in the UI for those who use them. | Phil, 2026-11-30 |
+| D-6 | Scale target | Design for 100,000 photos, usually in folders of roughly 1,000 to 10,000 (camera and card splits). | Phil, 2026-11-30 |
+| D-7 | Access | Token auth over the LAN or WireGuard, as glitchRx does it; also runs local-only with no token. Phone, desktop browser, PWA; a desktop (Tauri) wrapper later, as glitchRx has. | Phil, brief |
+| D-8 | Stack | Rust (axum), SQLite (rusqlite, bundled), Svelte 5 + Vite frontend embedded in the binary. Same as glitchRx so code and habits carry over. | Phil, brief |
+| D-9 | Shared code with glitchRx | **Copy now, extract later.** The prototype copies the small pieces it needs from glitchRx (token handling, embedded assets, startup banner, design tokens). Once both apps' needs are clear (after MVP step 2), the common parts move to shared crates and a shared Svelte package. Extracting first means designing an API around one user. | Phil, 2026-11-30 |
+| D-10 | RAW previews | Pull "show the embedded JPEG" forward into the prototype. 886 of the 2,403 files in `~/Pictures` are Fujifilm RAF; without it a third of the grid is blank. RAF's embedded preview is a fixed header lookup (offset at byte 84), so it is cheap. Full RAW decoding stays "later". | Phil, 2026-11-30 |
+| D-11 | Photo identity | A photo row is keyed by an integer id. Its **path** finds it today; its **fingerprint** (BLAKE3 of the size plus the first and last 256 KiB) finds it again after a rename or move. A full content hash is computed later, in the background, for duplicate detection. | Phil, 2026-11-30 |
+| D-12 | Compatibility | **Its own thing** (Phil, 2026-11-30). No work goes into matching Lightroom, darktable or any other app's quirks. Exports use open formats (XMP, CSV, JSON) so the data is never locked in, but where a standard is ambiguous photoRx picks its own answer. | Phil, 2026-11-30 |
+| D-13 | Sidecar naming | The full file name plus `.xmp` (`DSCF5390.RAF.xmp`), so a RAW and a JPEG of the same shot never share a sidecar. Written only to the mirror tree in the data folder. | Phil, 2026-11-30 |
+| D-14 | Data folder | One folder holds everything: `photorx.db`, `cache/`, `xmp/`, `config.toml`. Back it up, or snapshot it, and you have everything that matters. `cache/` can be deleted at any time. | Phil, 2026-11-30 |
+| D-15 | Port | 7979 (glitchRx has 7878). Frontend dev server on 5174 (glitchRx's is 5173). | Phil, 2026-11-30 |
+| D-16 | Names | App and binary **photoRx** (`photorx`); project and repo **Photoraxia**. Crates `photorx-core`, `photorx-serve`, `photorx-cli`; env var `PHOTORX_TOKEN`. No software of that name found (2026-11-30); RxPhoto, a clinical photo app, is the nearest. | Phil, 2026-11-30 |
+| D-17 | License | GPL-3.0-or-later, matching glitchRx, so code can move between them freely. | Phil, 2026-11-30 |
+| D-18 | Style | The glitchRx "iOS app" preset with the family top bar (`~/.claude/patterns/top-bar.md`), Gruvbox chrome, green accent. | Phil, 2026-11-30 |
+| D-19 | Photo surround | Neutral gray behind photos in the grid, loupe and compare, in both themes, so the warm Gruvbox background does not tint how color and exposure are judged. Gruvbox for everything else. | Phil, 2026-11-30 |
+| D-20 | Icons | Lucide `flag` for pick, `flag` with a slash for reject, colored dots for labels, `star` for ratings. Table in `VOCAB.md`. | Phil, 2026-11-30 |
+
+## 1. Goals and non-goals
+
+Goals:
+
+- Cull a large library fast, from a phone or a desktop, without importing it.
+- Keep every decision portable: a standard export (XMP, CSV, JSON) at any time.
+- Be one binary and one data folder; trivially backed up and moved.
+
+Non-goals (v1):
+
+- Viewing and sharing galleries with others (Immich and PhotoPrism do that).
+- Writing to the library, ever. That includes sidecars, renames, deletes and moves.
+- Pixel editing. Light edits come later, as recipes, never as new pixels (D-2).
+- Accounts and per-user permissions (D-3).
+
+## 2. Invariants
+
+Tests enforce these.
+
+1. **The library is never written.** Files under the library root are opened
+   read-only. No code path creates, renames, deletes or modifies anything
+   there. In production the library is also mounted read-only, as a second
+   guard. At startup the server checks whether the library is writable
+   (`statvfs`) and, if so, prints that the second guard is missing.
+2. **No import.** The index mirrors the disk. A new file appears without a user
+   action; a missing file is marked missing, never forgotten, so its decisions
+   come back if it returns.
+3. **Decisions outlive paths.** A rename or move keeps ratings, flags, labels,
+   tags and notes (D-11).
+4. **The cache is disposable.** Deleting `cache/` costs time, not data.
+5. **No network calls at runtime,** no external fonts, scripts or analytics.
+6. **Schema and file formats are versioned.** Old data folders always open.
+
+## 3. Architecture
+
+### 3.1 Process
+
+```
+browser / PWA / (later) Tauri window
+        |  HTTP, token cookie
+photorx serve  (axum, tokio)
+   |-- api        JSON routes, auth
+   |-- assets     embedded Svelte build
+   |-- index      scanner, watcher, SQLite access
+   |-- media      decode, thumbnail, preview, EXIF, RAF preview extraction
+   |-- export     copy, sidecars, manifests       (MVP step 5)
+        |                       |
+  library (read-only)     data folder (read-write)
+```
+
+### 3.2 Repository layout (planned)
+
+```
+Cargo.toml            workspace
+crates/
+  photorx-core/    index, media, export; no HTTP
+  photorx-serve/   axum server, embedded GUI
+  photorx-cli/     the binary `photorx`: serve now; scan, export later (batch work)
+web/                  Svelte 5 + Vite
+docs/                 roadmap, hosting, decisions that outgrow this file
+```
+
+The prototype may start as a single crate and split when the CLI arrives.
+
+### 3.3 Data folder
+
+```
+<data>/
+  photorx.db           SQLite, WAL mode: every decision
+  config.toml          library root, export folders, preferences
+  cache/thumbs/ab/<fingerprint>-g.jpg    grid tier, 512 px long edge
+  cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
+  xmp/<mirror of the library tree>       sidecars, on demand (D-4)
+  exports/                             default export target
+```
+
+Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size:
+50 KB per grid thumbnail (5 GB at 100k photos), previews only for photos opened.
+
+### 3.4 Scanner
+
+Built for 100k files on a ZFS pool, where reading every byte takes hours but
+listing every file takes seconds.
+
+1. **Walk** (stat only, parallel): path, size, mtime. Rows appear immediately;
+   the grid is usable before anything else finishes.
+2. **Read headers** (worker pool): EXIF (date, camera, lens, exposure,
+   orientation, dimensions) and the fingerprint. Only the first and last
+   256 KiB of each file are read.
+3. **Thumbnails** (worker pool, priority queue): whatever is on screen jumps the
+   queue; the open folder goes next; the rest warms in the background at low
+   priority. Full-size JPEGs must be read whole, so a full warm of a large
+   library is an overnight job, and that is fine because it is never blocking.
+4. **Reconcile:** a path that vanished is marked `missing_since`. A new path
+   whose (size, fingerprint) matches a missing row takes over that row (a move).
+   It never takes over a row whose file is still present (that is a duplicate).
+
+**Watching:** inotify (the `notify` crate), one watch per directory. A periodic
+stat-only rescan (default every 15 minutes) catches what inotify misses (network
+filesystems, watch limits). At 100k files the directory count may exceed
+`fs.inotify.max_user_watches`; the server reports it and falls back to rescans.
+
+**Supported in v1:** JPEG, RAF (embedded preview), PNG, WebP, TIFF, BMP. Listed
+but shown as placeholders: other RAW formats, PSD, AVIF, glitchRx `.glrx`
+projects. Hidden files, the data folder and `@eaDir`-style system folders are
+skipped.
+
+### 3.5 Images
+
+- **JPEG:** libjpeg-turbo, decoding at 1/2, 1/4 or 1/8 scale straight from the
+  DCT (much faster than decoding full size and shrinking), then a quality
+  resize to the tier size.
+- **RAF:** read the header, seek to the embedded JPEG, then as JPEG. Other RAW
+  formats keep their previews in TIFF-structured headers; added per format later.
+- **Orientation** is applied when the thumbnail is made, so the browser never
+  has to.
+- **Color:** the source's ICC profile is copied into each thumbnail, and the
+  browser color-manages it. Display P3 and Adobe RGB photos look right without
+  converting pixels. (glitchRx's ICC code replaces this when it is shared.)
+- **Loupe at 100%:** a JPEG's original bytes are served as they are; a RAF's
+  embedded preview is served as is.
+- **Limits:** a pixel-count cap before decoding (decompression bombs, the same
+  hole glitchRx's `docs/hosting.md` lists).
+
+## 4. Data model
+
+SQLite, `PRAGMA user_version` for the schema version, migrations in code.
+
+```sql
+folders     (id, path UNIQUE, parent_id)
+photos      (id, folder_id, path UNIQUE, size, mtime_ns, fingerprint,
+             content_hash NULL, kind, width, height, orientation,
+             taken_at, camera_make, camera_model, lens, iso, aperture,
+             shutter, focal_mm, first_seen, last_seen, missing_since NULL)
+decisions   (owner_id DEFAULT 1, photo_id, flag  -- -1 reject, 0 none, 1 pick
+             rating 0..5, color NULL, title, caption, notes, updated_at,
+             PRIMARY KEY (owner_id, photo_id))
+tags        (id, parent_id NULL, name, UNIQUE (parent_id, name))
+photo_tags  (owner_id, photo_id, tag_id)
+collections (id, owner_id, name, filter_json, filter_version)
+```
+
+Paths are stored relative to the library root, so moving the whole library to a
+new mount point is a config change. Every decision change also bumps
+`updated_at`, which later lets exports be incremental.
+
+## 5. HTTP API (prototype subset)
+
+| Route | Purpose |
+|---|---|
+| `GET /` and assets | the embedded GUI |
+| `GET /api/folders` | the folder tree with photo counts |
+| `GET /api/photos?folder=&cursor=&limit=` | a page of photos with their decisions |
+| `GET /api/photos/{id}` | one photo: EXIF, decisions |
+| `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
+| `GET /api/original/{id}` | the original bytes (loupe at 100%) |
+| `GET /api/status` | scan progress: walked, headers read, thumbnails warmed |
+| `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes (MVP step 2) |
+
+Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
+
+## 6. Access and deployment
+
+- **Token** (copied from glitchRx): `--token`, `--token-file` or
+  `PHOTORX_TOKEN`; a bare `--token` generates one and prints the full URL.
+  `?token=...` sets an HttpOnly, SameSite=Strict cookie and redirects to the
+  clean URL. Compared in constant time.
+- **Local only:** `--host 127.0.0.1` and no token.
+- **LAN / WireGuard:** `--host 0.0.0.0 --token`. The startup banner lists every
+  address, as glitchRx's does.
+- **PWA:** a manifest and icons, so it installs to an iOS home screen.
+  Service-worker features need HTTPS; over plain LAN HTTP it still installs and
+  runs standalone.
+- **Production:** Arch LXC, systemd unit, env file, library bind-mounted
+  read-only, data folder on its own ZFS dataset (snapshot it). On bare metal the
+  unit's `ReadOnlyPaths=` gives the same second guard without a container.
+  A Docker/Podman image as well, since the brief says container.
+- **Desktop:** a Tauri wrapper, as `glitchrx-desktop`, later.
+- **Dev:** `photorx serve --library ~/Pictures --data ./data --host 0.0.0.0
+  --port 7979 --token`. `./data` is gitignored.
+
+## 7. GUI
+
+Layouts go through an options round before they are built
+(`~/.claude/feature-design.md`). This section lists what must exist, not where.
+
+Views:
+
+- **Folders:** the tree as it is on disk, with counts.
+- **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
+  rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
+  Badges for pick, reject and color on each cell.
+- **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom, an EXIF
+  panel behind a toggle.
+- **Compare:** two up, side by side (MVP step 2 or 3).
+- **Filter bar and smart collections** (MVP step 3).
+
+Culling keys (Lightroom-like, because they are familiar; D-5):
+
+| Key | Action |
+|---|---|
+| P / X / U | pick / reject / clear flag |
+| 0 to 5 | stars |
+| 6 / 7 / 8 / 9 | red / yellow / green / blue label |
+| Shift + 6 | purple label (proposed; settle in the phase 2 options round) |
+| Shift + P / X / U / 0-5 | apply once and advance, whether auto-advance is on or off |
+| Left / Right | previous / next |
+| Space or Enter | toggle grid and loupe |
+| Z | 100% zoom |
+
+Auto-advance is a visible toggle; whether it is on by default is a UI call for
+Phil. Phone gestures (swipe to move, a gesture for pick) are decided in the
+options round.
+
+States to cover for each view: empty library, scanning, thumbnail not yet made,
+unsupported file, missing file (moved or unmounted), 10,000-photo folder,
+320 px phone to wide desktop, light and dark, touch / mouse / keyboard.
+
+Style: D-18 to D-20. Stars are visible on grid cells and in the loupe (D-5).
+
+## 8. Metadata (MVP step 4)
+
+Keywords are hierarchical (`places/philly`). Title, caption and notes are plain text. All of it lives
+in SQLite, never in the file.
+
+## 9. Export (MVP step 5)
+
+**Selects:** the current filter's photos to an output folder.
+
+- Copy by default. A clone (`copy_file_range`, which ZFS 2.2+ can turn into a
+  block clone that takes no extra space) is tried first.
+- Hard links only work when the output is on the same mount as the source, which
+  a read-only bind mount prevents; offered only when it can work.
+
+**XMP sidecars:** on demand (D-4), into `<data>/xmp/`, mirroring the library tree
+and named `<file name>.xmp` (D-13). Nothing is ever written next to the
+originals; in production the library is read-only anyway. The export screen says,
+in plain words, that the sidecars were saved in the data folder, not with the
+photos, and gives the command for anyone who wants them there. It copies only
+files that do not exist yet, so a sidecar another program already keeps beside a
+photo (darktable keeps its edit history in one) is never replaced:
+
+```
+rsync -av --ignore-existing <data>/xmp/ <library>/
+```
+
+Mapping (D-12; photoRx's own choices, using standard fields where one fits):
+
+| photoRx | XMP |
+|---|---|
+| Stars | `xmp:Rating` 0 to 5 |
+| Pick / reject | `photorx:Flag` = 1 / -1 |
+| Color | `xmp:Label` = red / yellow / green / blue / purple |
+| Keywords | `dc:subject` (flat) and `photorx:Keywords` (with the hierarchy) |
+| Title / caption | `dc:title` / `dc:description` |
+| Notes | `photorx:Notes` |
+
+Every sidecar carries `photorx:Version`, so the format can change without
+breaking old exports.
+
+**Manifests:** CSV and JSON of the current filter: path, decisions, keywords, EXIF.
+
+## 10. glitchRx handoff (MVP step 6)
+
+"Send to glitchRx" on a photo. Either opens glitchRx with the photo's path (when
+both see the same library) or posts the file to glitchRx's upload. Chosen when
+step 6 is planned; it needs a small glitchRx change either way.
+
+Keeping the apps in step (D-9): shared crates for the server shell, codecs and
+recipes, and a shared Svelte package for the UI kit and tokens. Until then, a
+change to a copied piece is noted in both projects' CHANGELOGs.
+
+## 11. Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Approved, 2026-11-30 |
+| 1 | MVP step 1 done properly: watcher, virtualized grid, PWA, styling per the confirmed preset | |
+| 2 | Culling done properly: phone gestures, auto-advance, compare, badges and their options round | |
+| 3 | Filters and smart collections | |
+| 4 | Keywords, title, caption, notes | |
+| 5 | Export: selects, XMP, manifests | |
+| 6 | glitchRx handoff; extract shared crates (D-9) | |
+| Later | Other RAW previews, full RAW decode, recipe edits, duplicates, multi-user, Tauri app, CLI batch commands, reading existing XMP sidecars into the index | |
+
+## 12. Testing and quality
+
+Gate (`just check`): `cargo fmt --check`, `cargo clippy -- -D warnings`,
+`cargo test`, `svelte-check`, `vitest`. Required tests from phase 0:
+
+- No write to the library: the test suite runs against a fixture library made
+  read-only, and every operation must succeed.
+- Reconcile: rename, move, delete, re-add, duplicate.
+- RAF preview extraction on a small fixture; a truncated file fails cleanly.
+- Auth: no token, wrong token, cookie, `?token=` redirect.
+
+## 13. Out of scope for now
+
+Cloud sync, face recognition, maps, AI tagging, video.
+
+## 14. Open questions for Phil
+
+1. **Purple label key.** Shift + 6 is a placeholder (section 7); settle it in the
+   phase 2 options round.

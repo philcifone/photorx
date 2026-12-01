@@ -1,0 +1,102 @@
+# CLAUDE.md
+
+Operational rules for agents working on Photoraxia, whose app and binary are
+**photoRx** (`photorx`), as glitcharaxia's are glitchRx. `SPEC.md` is the source of
+truth for behavior (with a decision log, D-numbers), and `VOCAB.md` defines the
+terms. `pre-brief.md` is the original brief, kept for history; where it and the
+spec disagree, the spec wins.
+
+Sister project: glitchRx at `~/coding/glitcharaxia`. Photoraxia copies its server
+shell, token auth, embedded assets and design tokens (SPEC D-9). Read the
+glitchRx original before re-implementing any of those, and keep behavior the same
+unless the spec says otherwise. When a copied piece changes in one project, note
+it in both CHANGELOGs.
+
+## Order of precedence
+
+This file, then `~/.claude/design.md`, then `~/.claude/CLAUDE.md`. New features
+follow `~/.claude/feature-design.md` (size it, brief, options round, slices).
+
+## Gate
+
+Run `just check` before calling any work done (once it exists; until then the
+same commands by hand):
+
+- `cargo fmt --check`
+- `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo test --workspace`
+- `svelte-check` and `vitest` in `web/`, when `web/node_modules` exists
+
+Report the real output. Never assume success.
+
+## Git
+
+- Git repository since 2026-11-30, branch `main`, no remote. License GPL-3.0-or-later (`LICENSE`).
+- Commit or push only when Phil asks. Conventional Commits (`feat:`, `fix:`,
+  `docs:`, ...). No AI attribution lines.
+- Work on phase branches (`phase-0-prototype`, ...) cut from `main`. Never merge
+  into `main` unless Phil asks.
+- At each phase boundary, stop and summarize: what was built, test results,
+  deviations from the spec, open questions, next step.
+
+## Invariants (tests enforce these; SPEC section 2)
+
+- **The library is never written.** Open library files read-only. No code path
+  creates, renames, deletes or modifies anything under the library root, sidecars
+  included. All output goes to the data folder or an export folder outside the
+  library. Tests run against a read-only fixture library.
+- **No import step.** The index follows the disk; missing files are marked, not
+  deleted from the index.
+- **Decisions outlive paths** (fingerprint relinking, D-11).
+- **The cache is disposable.** Nothing in `cache/` may be the only copy of anything.
+- **Versioned formats.** Any change to the SQLite schema, `config.toml` or an
+  export format bumps its version and ships a migration. Old data folders open.
+- **No network calls at runtime.**
+
+## Dev environment
+
+- Library for development: `~/Pictures` (about 2,400 files, 37 GB: JPEG, Fujifilm
+  RAF, PNG, WebP, TIFF; some darktable `.xmp` sidecars). Read-only use only.
+- Data folder for development: `./data` (gitignored).
+- Server on port 7979, bound to 0.0.0.0 with a token (`PHOTORX_TOKEN`). glitchRx is often running
+  on 7878; do not touch it. Frontend dev server on 5174.
+- Check for a running photorx server before starting one. Report the port and
+  the LAN URL when it starts.
+- Tools on this machine: Rust 1.91, Node 22, `exiftool` and `vips` (for checking
+  results by hand only; the binary must not depend on them).
+
+## Style
+
+- No emojis in any file, including markdown.
+- Well-commented, conventional Rust and TypeScript. A brief note where a
+  technique is interesting.
+- Keep `VOCAB.md` updated when a new term enters the conversation or the code,
+  including Phil's words mapped to the standard ones.
+- State assumptions and proceed; ask only when the answer changes the work.
+  Creative calls (names, UI layout, icons, wording) are Phil's: propose, recommend
+  one, wait.
+- After a tangent, give a short "current status / next step" recap.
+
+## Compatibility
+
+photoRx is its own thing (SPEC D-12). Do not spend effort matching Lightroom,
+darktable or other apps' behavior or formats. Use an open standard where one fits
+cleanly; where it is ambiguous, choose our own answer and record it in the spec.
+
+## GUI design
+
+Decided by Phil, 2026-11-30 (SPEC D-18 to D-20):
+
+- The glitchRx "iOS app" preset: grouped rounded cards, hairline separators,
+  translucent bars, iOS switches and segmented controls. Tokens start as a copy of
+  `~/coding/glitcharaxia/web/src/app.css`.
+- The family top bar (`~/.claude/patterns/top-bar.md`).
+- Young Serif for headings, Outfit for body, Courier Prime for mono, self-hosted.
+- Gruvbox, dark and light with a toggle, green accent, **except behind photos**:
+  the grid, loupe and compare use a neutral gray surround in both themes, so the
+  warm background does not tint how color is judged.
+- Stars are always visible, though Phil does not use them himself.
+- Lucide icons at stroke 1.75; the icon table is in `VOCAB.md`. Interaction
+  conventions from `~/.claude/design.md` apply as written.
+- The prototype is deliberately plain: layouts beyond it go through an options
+  round first (`~/.claude/feature-design.md`).
