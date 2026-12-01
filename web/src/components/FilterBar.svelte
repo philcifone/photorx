@@ -6,7 +6,10 @@
      filter changes (Phil, 2026-12-01). While there are any, the filter
      control they contradict gets a red outline, and "n no longer match"
      offers to refresh the view. Phase 4's full filter bar, and "Save this
-     view", grow from this row. -->
+     view", grow from this row.
+
+     Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
+     chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
   import type { Color } from '../lib/api';
   import { COLORS } from '../lib/cull';
@@ -43,12 +46,11 @@
   }
 </script>
 
-<div class="filter" role="toolbar" aria-label="Filter" bind:offsetHeight={height}>
-  <div class="segmented" role="radiogroup"
-    aria-label="Flag"
-  >
+<div class="filter deck" role="toolbar" aria-label="Filter" bind:offsetHeight={height}>
+  <div class="keyseg" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
       <button
+        class="key"
         role="radio"
         aria-checked={filter.flag === f.id}
         class:on={filter.flag === f.id}
@@ -61,9 +63,10 @@
   <div class="colors" class:contradicted={stale.color} role="group" aria-label="Color labels">
     {#each COLORS as c (c)}
       <button
-        class="dot"
+        class="key dot"
         class:on={filter.colors.includes(c)}
         style:--c={`var(--label-${c})`}
+        style:--tint={`var(--label-${c})`}
         aria-pressed={filter.colors.includes(c)}
         aria-label={`${c} label`}
         title={`${c[0].toUpperCase()}${c.slice(1)} label`}
@@ -96,30 +99,24 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 14px;
-    padding: 8px 12px;
+    gap: 10px 18px;
+    padding: 9px 12px 10px;
     color: var(--fg);
-    border-bottom: var(--hairline);
-    background: color-mix(in srgb, var(--card) 85%, transparent);
-    backdrop-filter: saturate(180%) blur(20px);
   }
-  .segmented {
+  .keyseg {
     flex: none;
   }
   .colors {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 7px;
     border-radius: 9px;
   }
-  /* A dot per color: outlined when off, filled with a ring when on. Each
-     has a full touch target around a small mark. */
+  /* A key per color: an outlined dot when off, filled when on. */
   .dot {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
   }
   .dot::before {
     content: '';
@@ -130,16 +127,13 @@
     box-sizing: border-box;
   }
   .dot.on::before {
-    width: 16px;
-    height: 16px;
     background: var(--c);
-    box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--c);
   }
   /* The part of the filter that photos on screen now contradict (Phil,
      2026-12-01): outlined in Gruvbox red. */
   .contradicted {
     outline: 1.5px solid var(--label-red);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   .end {
     margin-left: auto;
@@ -162,11 +156,15 @@
       gap: 6px 8px;
       padding: 6px 8px;
     }
-    .segmented button {
-      padding: 4px 8px;
+    .keyseg .key {
+      padding: 0 9px;
+    }
+    .colors {
+      gap: 5px;
     }
     .dot {
-      width: 28px;
+      width: 30px;
+      height: 32px;
     }
   }
 </style>

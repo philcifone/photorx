@@ -28,6 +28,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.5 | ✓ **Badge review** and the purple label key | Options round; include the grid's highlight ring (faint in the light theme) |
 | 2.6 | ✓ **Basic filter**: picks only, a color | D-29 |
 | 2.7 | ✓ **Export**: copy the files in view to the export folder | D-25, D-30 |
+| 2.8 | ✓ **Keys and feedback**: soft keys, a card in dark mode, a lighter gray, the stamp and slide | D-31; the picker is in `~/.claude/patterns/keys/` |
+| 2.9 | ○ **Phone gestures** in the loupe | Brought forward by Phil (2026-12-01); options round |
 
 ## Phase 3: formats and viewing
 
@@ -66,10 +68,10 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 ## Postponed
 
 - ⏸ **Compare**: two photos side by side (except the stack view in 3.2).
-- ⏸ **Phone gestures** for pick and reject.
 
 ## Later, in no set order
 
+- ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
 - ○ A view-only mode for guests, before sharing the Cloudflare link widely
   (everyone with the token can change decisions today).
 - ○ More RAW formats (Nikon, Sony, DNG), full RAW decoding.

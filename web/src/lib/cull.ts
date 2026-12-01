@@ -36,3 +36,38 @@ export function keyAction(code: string, shift: boolean, current: Decision): KeyA
   if (!patch) return null;
   return { patch, advance: shift && canAdvance };
 }
+
+/** Which on-screen key a change presses (for the pressed look when the
+ *  keyboard does it): 'pick', 'reject', 'star3', 'color-green', or null.
+ *  A change that clears something presses the key that was on. */
+export function keyFor(patch: DecisionPatch, before: Decision): string | null {
+  if (patch.flag !== undefined) {
+    const f = patch.flag !== 0 ? patch.flag : before.flag;
+    return f === 1 ? 'pick' : f === -1 ? 'reject' : null;
+  }
+  if (patch.rating !== undefined) {
+    const r = patch.rating || before.rating;
+    return r ? `star${r}` : null;
+  }
+  if (patch.color !== undefined) {
+    const c = patch.color ?? before.color;
+    return c ? `color-${c}` : null;
+  }
+  return null;
+}
+
+/** The mark stamped on the photo for a change, or null when the change
+ *  clears something (clearing is not stamped). */
+export type Stamp =
+  | { kind: 'pick' }
+  | { kind: 'reject' }
+  | { kind: 'stars'; n: number }
+  | { kind: 'color'; color: Color };
+
+export function stampFor(patch: DecisionPatch): Stamp | null {
+  if (patch.flag === 1) return { kind: 'pick' };
+  if (patch.flag === -1) return { kind: 'reject' };
+  if (patch.rating) return { kind: 'stars', n: patch.rating };
+  if (patch.color) return { kind: 'color', color: patch.color };
+  return null;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyAction } from './cull';
+import { keyAction, keyFor, stampFor } from './cull';
 import type { Decision } from './api';
 
 const none: Decision = { flag: 0, rating: 0, color: null };
@@ -27,5 +27,25 @@ describe('keyAction', () => {
   it('ignores other keys', () => {
     expect(keyAction('KeyQ', false, none)).toBeNull();
     expect(keyAction('ArrowRight', false, none)).toBeNull();
+  });
+});
+
+describe('keyFor and stampFor', () => {
+  const none = { flag: 0, rating: 0, color: null } as const;
+  it('names the key a change presses, the lit one when clearing', () => {
+    expect(keyFor({ flag: 1 }, none)).toBe('pick');
+    expect(keyFor({ flag: 0 }, { ...none, flag: -1 })).toBe('reject');
+    expect(keyFor({ flag: 0 }, none)).toBeNull();
+    expect(keyFor({ rating: 3 }, none)).toBe('star3');
+    expect(keyFor({ rating: 0 }, { ...none, rating: 4 })).toBe('star4');
+    expect(keyFor({ color: null }, { ...none, color: 'blue' })).toBe('color-blue');
+  });
+  it('stamps setting, not clearing', () => {
+    expect(stampFor({ flag: 1 })).toEqual({ kind: 'pick' });
+    expect(stampFor({ rating: 2 })).toEqual({ kind: 'stars', n: 2 });
+    expect(stampFor({ color: 'green' })).toEqual({ kind: 'color', color: 'green' });
+    expect(stampFor({ flag: 0 })).toBeNull();
+    expect(stampFor({ rating: 0 })).toBeNull();
+    expect(stampFor({ color: null })).toBeNull();
   });
 });

@@ -20,7 +20,7 @@
     type Settings,
   } from './lib/api';
   import { buildTree, findNode } from './lib/tree';
-  import { keyAction } from './lib/cull';
+  import { keyAction, stampFor } from './lib/cull';
   import { moveCursor } from './lib/gridnav';
   import {
     fromQuery,
@@ -182,7 +182,22 @@
     location.hash = hashFor(shown[i].id);
   }
 
+  // A decision in the loupe that moves on waits a beat first (HOLD_MS), so
+  // the stamp is seen landing on the photo it belongs to (D-31). Anything
+  // else that moves (a key, a swipe, another decision) cancels or finishes
+  // that wait, so a quick second press never lands on the old photo.
+  const HOLD_MS = 170;
+  let pendingTo: number | null = null;
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  function flushMove() {
+    if (pendingTo === null) return;
+    const to = pendingTo;
+    movePhoto(to);
+  }
+
   function movePhoto(i: number) {
+    clearTimeout(pendingTimer);
+    pendingTo = null;
     history.replaceState(null, '', hashFor(shown[i].id));
     loupe = i;
     cursor = i;
@@ -212,8 +227,12 @@
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
     if ((advance || settings.auto_advance) && i + 1 < shown.length) {
-      if (loupe !== null) movePhoto(i + 1);
-      else cursor = i + 1;
+      if (loupe !== null) {
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        pendingTo = i + 1;
+        clearTimeout(pendingTimer);
+        pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
+      } else cursor = i + 1;
     }
     saving++;
     try {
@@ -227,6 +246,8 @@
   }
 
   function closePhoto() {
+    clearTimeout(pendingTimer);
+    pendingTo = null;
     if (pushedPhoto) history.back();
     else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
@@ -433,7 +454,10 @@
     index={loupe}
     onmove={movePhoto}
     onclose={closePhoto}
-    ondecide={(patch, advance) => loupe !== null && decide(loupe, patch, advance)}
+    ondecide={(patch, advance) => {
+      flushMove(); // a press during the wait belongs to the next photo
+      if (loupe !== null) decide(loupe, patch, advance);
+    }}
   />
 {/if}
 

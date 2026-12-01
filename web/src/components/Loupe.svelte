@@ -1,11 +1,18 @@
 <!-- One photo, full screen, on the neutral stage. Arrow keys or a swipe
      move through the folder; Escape, Space or Enter go back to the grid.
      The grid thumbnail shows at once (it is already cached) and the sharper
-     preview replaces it when it arrives. -->
+     preview replaces it when it arrives.
+
+     Feedback for a decision (D-31, Phil, 2026-12-01): the key goes down,
+     the mark is stamped softly on the photo, and moving on drifts the
+     photo out and the next one in, so a near-identical frame still reads
+     as a new photo. Gentle on purpose: seen a thousand times a session.
+     Sizes and timings are the --st-* and --sl-* tokens in app.css. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Info, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, X } from '@lucide/svelte';
+  import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
-  import { keyAction } from '../lib/cull';
+  import { keyAction, keyFor, stampFor, type Stamp } from '../lib/cull';
   import CullBar from './CullBar.svelte';
   import ExifPanel from './ExifPanel.svelte';
 
@@ -25,6 +32,61 @@
   } = $props();
 
   const photo = $derived(photos[index]);
+  let bar = $state<CullBar>();
+
+  // --- feedback ------------------------------------------------------------
+
+  const still =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** A token from app.css as a number: times in ms, lengths as written.
+   *  Times are read with their unit, because the build minifies `240ms`
+   *  to `.24s` (a plain parseFloat read that as 0.24 ms). */
+  function token(name: string, fallback: number): number {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const v = parseFloat(raw);
+    if (!Number.isFinite(v)) return fallback;
+    return raw.endsWith('ms') ? v : raw.endsWith('s') ? v * 1000 : v;
+  }
+
+  // The stamp on the photo: which photo, what mark, and a counter so a
+  // second press on the same photo restarts it.
+  let stamp = $state<{ id: number; n: number; mark: Stamp } | null>(null);
+  let stamps = 0;
+
+  /** Pass the change on, then stamp its mark (if it sets one). In that
+   *  order: a press during the wait before moving on first finishes the
+   *  move (App.svelte), so `photo` is then the photo it was applied to. */
+  function decide(patch: DecisionPatch, advance: boolean) {
+    ondecide(patch, advance);
+    const mark = stampFor(patch);
+    if (mark && !still) {
+      const n = ++stamps;
+      stamp = { id: photo.id, n, mark };
+      setTimeout(() => {
+        if (stamp?.n === n) stamp = null;
+      }, token('--st-dur', 650) + 50);
+    }
+  }
+
+  // Which way the last move went, for the drift: 1 forward, -1 back.
+  let dir = $state(1);
+  let shownIndex = -1; // none yet
+  $effect.pre(() => {
+    if (shownIndex >= 0 && index !== shownIndex) dir = index > shownIndex ? 1 : -1;
+    shownIndex = index;
+  });
+
+  /** The photo drifting a little way out or in, eased both ways. `dx` is
+   *  the side it moves toward (out) or comes from (in). */
+  function drift(_node: Element, { dx }: { dx: number }) {
+    const dist = token('--sl-dist', 4);
+    return {
+      duration: still ? 0 : token('--sl-dur', 240),
+      easing: cubicInOut,
+      css: (t: number) => `transform: translateX(${(1 - t) * dx * dist}%); opacity: ${t}`,
+    };
+  }
 
   // The info panel stays open or closed across photos and visits, per
   // device. Storage can be unavailable (private mode); then it just
@@ -68,7 +130,10 @@
     const cull = keyAction(e.code, e.shiftKey, photo);
     if (cull) {
       e.preventDefault();
-      if (!e.repeat) ondecide(cull.patch, cull.advance);
+      if (!e.repeat) {
+        bar?.press(keyFor(cull.patch, photo));
+        decide(cull.patch, cull.advance);
+      }
       return;
     }
     if (e.code === 'KeyI') toggleInfo();
@@ -106,14 +171,35 @@
   onpointercancel={() => (start = null)}
 >
   {#key photo.id}
-    <img class="photo" src={thumbUrl(photo.id, 'g')} alt="" aria-hidden="true" />
-    <img
-      class="photo sharp"
-      class:shown={sharp}
-      src={thumbUrl(photo.id, 'p')}
-      alt={photo.name}
-      onload={() => (sharp = true)}
-    />
+    <!-- While it drifts out, this block keeps showing its own photo (and
+         stamp): Svelte stops updating a block on its way out. -->
+    <div class="slide" in:drift={{ dx: dir }} out:drift={{ dx: -dir }}>
+      <img class="photo" src={thumbUrl(photo.id, 'g')} alt="" aria-hidden="true" />
+      <img
+        class="photo sharp"
+        class:shown={sharp}
+        src={thumbUrl(photo.id, 'p')}
+        alt={photo.name}
+        onload={() => (sharp = true)}
+      />
+      {#if stamp && stamp.id === photo.id}
+        {#key stamp.n}
+          <div class="stamp-area" aria-hidden="true">
+            <div class="stamp">
+              {#if stamp.mark.kind === 'pick'}
+                <Flag size={48} strokeWidth={1.75} fill="currentColor" />
+              {:else if stamp.mark.kind === 'reject'}
+                <FlagOff size={48} strokeWidth={1.75} />
+              {:else if stamp.mark.kind === 'stars'}
+                <span class="stars">{'★'.repeat(stamp.mark.n)}</span>
+              {:else}
+                <span class="disc" style:--c={`var(--label-${stamp.mark.color})`}></span>
+              {/if}
+            </div>
+          </div>
+        {/key}
+      {/if}
+    </div>
   {/key}
 
   <header>
@@ -143,7 +229,7 @@
   {/if}
 
   <div class="cull">
-    <CullBar decision={photo} ondecide={(p) => ondecide(p, false)} />
+    <CullBar bind:this={bar} decision={photo} ondecide={(p) => decide(p, false)} />
   </div>
 
   <button class="icon-btn glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>
@@ -169,14 +255,77 @@
     user-select: none;
     outline: none;
   }
-  .photo {
+  .slide {
+    position: absolute;
+    inset: 0;
+  }
+  /* The photo, and the box the stamp centers in: the same padding, so the
+     stamp lands on the middle of the photo itself. */
+  .photo,
+  .stamp-area {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: contain;
     /* Room for the header above and the cull bar below. */
-    padding: max(56px, env(safe-area-inset-top)) 8px calc(72px + env(safe-area-inset-bottom));
+    padding: max(56px, env(safe-area-inset-top)) 8px calc(84px + env(safe-area-inset-bottom));
+  }
+  .photo {
+    object-fit: contain;
+  }
+  .stamp-area {
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+  /* The stamp (Phil's spec, 2026-12-01): a shadow with a feathered edge
+     rather than a hard circle; the mark fainter and slightly softened;
+     colors muted toward gray; a tiny ease in and out, no bounce. */
+  .stamp {
+    display: grid;
+    place-items: center;
+    width: var(--st-size);
+    height: var(--st-size);
+    border-radius: 50%;
+    color: #fff;
+    background: radial-gradient(closest-side, rgb(0 0 0 / var(--st-shade)) 55%, rgb(0 0 0 / 0) 100%);
+    animation: stamp var(--st-dur) ease-in-out forwards;
+  }
+  .stamp > :global(*) {
+    opacity: var(--st-icon);
+    filter: blur(0.35px) drop-shadow(0 0 5px rgb(0 0 0 / 0.25));
+  }
+  .stars {
+    display: block;
+    line-height: 1;
+    font-size: calc(var(--st-size) * 0.24);
+    letter-spacing: 1px;
+    color: color-mix(in oklab, var(--label-yellow) var(--st-sat), #8f8f8f);
+  }
+  .disc {
+    display: block;
+    width: 38%;
+    height: 38%;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--c) var(--st-sat), #8f8f8f);
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.5);
+  }
+  @keyframes stamp {
+    0% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+    22% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1);
+    }
   }
   .sharp {
     opacity: 0;
@@ -251,8 +400,9 @@
   }
   /* Narrow screens: the bar wraps to two rows, so leave it more room. */
   @media (max-width: 560px) {
-    .photo {
-      padding-bottom: calc(118px + env(safe-area-inset-bottom));
+    .photo,
+    .stamp-area {
+      padding-bottom: calc(124px + env(safe-area-inset-bottom));
     }
   }
   .side {

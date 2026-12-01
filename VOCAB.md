@@ -198,6 +198,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   writes refused by the kernel. The second guard on the library.
 - **`ReadOnlyPaths=`.** The systemd unit setting that does the same for a
   service on bare metal.
+- **Key, deck.** A toggle button drawn as a key you press (it goes down,
+  and stays half down while on), and the card the keys stand on. Styles
+  and tokens: `~/.claude/patterns/keys.md`.
+- **Stamp, slide (drift), hold.** The loupe's feedback for a decision: the
+  mark shown softly on the photo; the photo drifting out as the next
+  drifts in; the short wait before moving on, so the stamp is seen.
+- **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
+  the reusable designs shared between projects (top bar, edge tab, keys).
+- **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as
+  `.24s`, which is why the loupe reads times with their unit.
 - **Export.** photoRx's main action: copying the photo files in view to the
   **export folder** (a setting), outside the library. Later it also writes XMP
   and lists.
