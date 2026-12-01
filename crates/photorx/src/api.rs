@@ -9,19 +9,19 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
 use crate::db::{self, DecisionPatch};
 use crate::media::{self, Tier};
-use crate::{assets, scan};
+use crate::{assets, browse, export, scan};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -54,6 +54,10 @@ pub struct AppState {
     /// A scan was asked for while one was running; run another after it,
     /// so no change is missed.
     pub rescan_pending: AtomicBool,
+    /// The server user's home folder: where the folder browser may go.
+    pub home: Option<PathBuf>,
+    /// The running or last export (one at a time).
+    pub export: Mutex<Option<Arc<export::Job>>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -68,6 +72,9 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
+        .route("/api/dirs", get(list_dirs).post(new_dir))
+        .route("/api/export", get(export_progress).post(start_export))
+        .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
@@ -181,6 +188,10 @@ impl From<anyhow::Error> for ApiError {
     fn from(e: anyhow::Error) -> Self {
         ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"))
     }
+}
+
+fn bad(msg: impl Into<String>) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, msg.into())
 }
 
 fn not_found() -> ApiError {
@@ -307,11 +318,25 @@ async fn folder_photos(
     Ok(Json(rows))
 }
 
-/// The settings, and what the backups card shows.
+/// The settings, and what the backups and export cards show.
 #[derive(Serialize)]
 struct SettingsView {
     settings: crate::settings::Settings,
     backups: BackupsView,
+    export: ExportView,
+}
+
+#[derive(Serialize)]
+struct ExportView {
+    /// The export folder in effect, as a full path.
+    dir: String,
+    /// It is the default, `<data>/exports`.
+    default: bool,
+    /// The same folder relative to home, where the folder browser starts
+    /// (None when it lies outside home).
+    rel: Option<String>,
+    /// Whether there is a home folder to browse at all.
+    can_browse: bool,
 }
 
 #[derive(Serialize)]
@@ -326,7 +351,20 @@ struct BackupsView {
 
 fn settings_view(st: &AppState, settings: crate::settings::Settings) -> SettingsView {
     let dir = crate::backup::dir(&st.data);
+    let out = export_dir(st, &settings);
+    let rel = st
+        .home
+        .as_deref()
+        .filter(|h| out.starts_with(h))
+        .map(|h| browse::relative(h, &out));
+    let export = ExportView {
+        dir: out.to_string_lossy().into_owned(),
+        default: settings.export_dir.is_none(),
+        rel,
+        can_browse: st.home.is_some(),
+    };
     SettingsView {
+        export,
         settings,
         backups: BackupsView {
             dir: dir.to_string_lossy().into_owned(),
@@ -341,11 +379,52 @@ async fn get_settings(State(st): State<Shared>) -> ApiResult<Json<SettingsView>>
     Ok(Json(settings_view(&st, settings)))
 }
 
-/// Change some settings: `{"auto_advance": true}`.
+/// The export folder in effect: the setting, or `<data>/exports`.
+fn export_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
+    settings
+        .export_dir
+        .as_ref()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| st.data.join("exports"))
+}
+
+/// May photoRx write here? Never inside the library (SPEC 2.1), and not
+/// over its own data folder's top level. `path` must be canonical.
+fn writable_target(st: &AppState, path: &std::path::Path) -> Result<(), ApiError> {
+    if path.starts_with(&st.library) {
+        return Err(bad(
+            "that folder is inside the library, which photoRx never writes to",
+        ));
+    }
+    if path == st.data {
+        return Err(bad(
+            "choose a folder other than photoRx's data folder itself",
+        ));
+    }
+    Ok(())
+}
+
+/// Change some settings: `{"auto_advance": true}`. `export_dir` arrives
+/// as a folder from the browser (relative to home), or null for the
+/// default, and is stored as a full path.
 async fn patch_settings(
     State(st): State<Shared>,
-    Json(patch): Json<serde_json::Map<String, serde_json::Value>>,
+    Json(mut patch): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<SettingsView>> {
+    if let Some(serde_json::Value::String(rel)) = patch.get("export_dir") {
+        let home = st
+            .home
+            .as_deref()
+            .ok_or_else(|| bad("the server has no home folder"))?;
+        let dir = browse::resolve(home, rel)
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| bad("no such folder in your home folder"))?;
+        writable_target(&st, &dir)?;
+        patch.insert(
+            "export_dir".into(),
+            serde_json::Value::String(dir.to_string_lossy().into_owned()),
+        );
+    }
     let settings = crate::settings::update(&mut st.db.lock().unwrap(), &patch)
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
     Ok(Json(settings_view(&st, settings)))
@@ -360,6 +439,191 @@ async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
     let settings = crate::settings::load(&st.db.lock().unwrap())?;
     Ok(Json(settings_view(&st, settings)))
+}
+
+// ---------------------------------------------------------------------------
+// Choosing a folder (copied from glitchRx, SPEC D-9)
+
+#[derive(Deserialize)]
+struct DirQuery {
+    #[serde(default)]
+    path: String,
+}
+
+fn home(st: &AppState) -> Result<PathBuf, ApiError> {
+    st.home.clone().ok_or_else(|| {
+        ApiError(
+            StatusCode::NOT_FOUND,
+            "the server has no home folder".into(),
+        )
+    })
+}
+
+/// The folders inside a folder under home.
+async fn list_dirs(
+    State(st): State<Shared>,
+    Query(q): Query<DirQuery>,
+) -> ApiResult<Json<browse::Listing>> {
+    let home = home(&st)?;
+    tokio::task::spawn_blocking(move || browse::list(&home, &q.path))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map(Json)
+        .ok_or_else(not_found)
+}
+
+#[derive(Deserialize)]
+struct NewDir {
+    /// The folder to make it in, relative to home.
+    path: String,
+    name: String,
+}
+
+/// Make one new, empty folder (only when asked), and list it. A taken name
+/// is refused rather than reused. Never inside the library.
+async fn new_dir(
+    State(st): State<Shared>,
+    Json(req): Json<NewDir>,
+) -> ApiResult<Json<browse::Listing>> {
+    let home = home(&st)?;
+    let name = req.name.trim().to_owned();
+    if !browse::plain_name(&name) {
+        return Err(bad(
+            "a folder name, without slashes, not starting with a dot",
+        ));
+    }
+    let parent = browse::resolve(&home, &req.path).ok_or_else(not_found)?;
+    writable_target(&st, &parent.join(&name))?;
+    let dir = parent.join(&name);
+    std::fs::create_dir(&dir).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            ApiError(StatusCode::CONFLICT, format!("{name} is already there"))
+        }
+        std::io::ErrorKind::PermissionDenied => ApiError(
+            StatusCode::FORBIDDEN,
+            format!("no permission to make a folder in ~/{}", req.path),
+        ),
+        _ => ApiError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("cannot make {name}: {e}"),
+        ),
+    })?;
+    browse::list(&home, &browse::relative(&home, &dir))
+        .map(Json)
+        .ok_or_else(not_found)
+}
+
+// ---------------------------------------------------------------------------
+// Export (SPEC D-25, D-30)
+
+#[derive(Deserialize)]
+struct ExportRequest {
+    /// The photos, in the order they show.
+    ids: Vec<i64>,
+    /// A folder to make (or use) inside the export folder; "" for none.
+    #[serde(default)]
+    subfolder: String,
+    /// Copy each photo's `.xmp` sidecar too.
+    #[serde(default)]
+    sidecars: bool,
+}
+
+/// Start copying photos to the export folder. One export at a time.
+async fn start_export(
+    State(st): State<Shared>,
+    Json(req): Json<ExportRequest>,
+) -> ApiResult<Json<export::Progress>> {
+    if let Some(job) = st.export.lock().unwrap().as_ref()
+        && !job.finished.load(Ordering::Relaxed)
+    {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "an export is already running".into(),
+        ));
+    }
+    if req.ids.is_empty() || req.ids.len() > 1_000_000 {
+        return Err(bad("no photos to export"));
+    }
+    let sub = req.subfolder.trim();
+    if !sub.is_empty() && !browse::plain_name(sub) {
+        return Err(bad(
+            "a subfolder name, without slashes, not starting with a dot",
+        ));
+    }
+
+    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    let base = export_dir(&st, &settings);
+    if settings.export_dir.is_none() {
+        std::fs::create_dir_all(&base).map_err(|e| anyhow::anyhow!("{}: {e}", base.display()))?;
+    }
+    // Checked before anything is made in it, in case the library moved
+    // (a different --library) since the folder was chosen.
+    let base = base.canonicalize().map_err(|_| {
+        bad(format!(
+            "the export folder {} is gone; choose another in Settings",
+            base.display()
+        ))
+    })?;
+    writable_target(&st, &base)?;
+    let dest = if sub.is_empty() {
+        base
+    } else {
+        let d = base.join(sub);
+        match std::fs::create_dir(&d) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(bad(format!("cannot make {}: {e}", d.display()))),
+        }
+        // A link that leads into the library is caught here.
+        let d = d
+            .canonicalize()
+            .map_err(|e| bad(format!("{}: {e}", d.display())))?;
+        if !d.is_dir() {
+            return Err(bad(format!("{} is a file, not a folder", d.display())));
+        }
+        writable_target(&st, &d)?;
+        d
+    };
+
+    // The photos' files, in the order given.
+    let photos = {
+        let conn = st.db.lock().unwrap();
+        let mut q = conn
+            .prepare_cached("SELECT path, name, missing_since IS NULL FROM photos WHERE id = ?1")?;
+        let mut out = Vec::with_capacity(req.ids.len());
+        for id in &req.ids {
+            let row: Option<(String, String, bool)> = q
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional()?;
+            out.push(match row {
+                Some((rel, name, true)) => (name, Some(st.library.join(rel))),
+                Some((_, name, false)) => (name, None),
+                None => (format!("photo {id}"), None),
+            });
+        }
+        out
+    };
+
+    let job = Arc::new(export::Job::new(dest, photos.len()));
+    *st.export.lock().unwrap() = Some(job.clone());
+    let runner = job.clone();
+    let sidecars = req.sidecars;
+    tokio::task::spawn_blocking(move || runner.run(photos, sidecars));
+    Ok(Json(job.progress()))
+}
+
+/// The running or last export, if any.
+async fn export_progress(State(st): State<Shared>) -> Json<Option<export::Progress>> {
+    Json(st.export.lock().unwrap().as_ref().map(|j| j.progress()))
+}
+
+/// Stop after the file being copied now; what is copied stays.
+async fn cancel_export(State(st): State<Shared>) -> Json<Option<export::Progress>> {
+    let guard = st.export.lock().unwrap();
+    if let Some(job) = guard.as_ref() {
+        job.cancel.store(true, Ordering::Relaxed);
+    }
+    Json(guard.as_ref().map(|j| j.progress()))
 }
 
 /// Everything known about one photo, for the loupe's EXIF panel.

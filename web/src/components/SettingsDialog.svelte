@@ -4,12 +4,13 @@
      group of rows.
 
      Appearance is a display preference, so it is per device (this
-     browser). Culling and backups are stored on the server and follow you
-     between devices. -->
+     browser). Culling, export and backups are stored on the server and
+     follow you between devices. -->
 <script lang="ts">
   import { Check } from '@lucide/svelte';
   import { backupNow, getSettings, updateSettings, type Settings, type SettingsView } from '../lib/api';
   import { formatSize } from '../lib/exif';
+  import FolderPicker from './FolderPicker.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
   let { onchange }: { onchange: (s: Settings) => void } = $props();
@@ -18,6 +19,14 @@
   let view = $state<SettingsView | null>(null);
   let error = $state('');
   let backingUp = $state(false);
+  let picker = $state<FolderPicker>();
+
+  /** Choose the export folder in the folder browser (SPEC D-30). */
+  async function chooseExportFolder() {
+    if (!view || !picker) return;
+    const rel = await picker.pick('Export folder', view.export.rel);
+    if (rel !== null) await change('export_dir', rel);
+  }
 
   /** Open the dialog, with fresh settings and the current backup list. */
   export function show(): void {
@@ -117,6 +126,28 @@
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
 
+      <h3 class="section-label">Export</h3>
+      <section class="group">
+        <div class="row">
+          <span class="text">
+            <span>Export folder</span>
+            <span class="dim small mono">{view.export.dir}</span>
+          </span>
+          {#if view.export.can_browse}
+            <button class="action" onclick={chooseExportFolder}>Change</button>
+          {/if}
+        </div>
+        {#if !view.export.default}
+          <div class="row">
+            <span class="dim small">The default is the data folder's exports folder.</span>
+            <button class="action" onclick={() => change('export_dir', null)}>Use default</button>
+          </div>
+        {/if}
+      </section>
+      <p class="dim small note">
+        Where Export copies photos. Any folder in the server's home folder, outside the library.
+      </p>
+
       <h3 class="section-label">Database backups</h3>
       <section class="group">
         <label class="row">
@@ -157,6 +188,8 @@
     {/if}
   </div>
 </dialog>
+
+<FolderPicker bind:this={picker} />
 
 <style>
   .head {
@@ -238,5 +271,9 @@
   }
   .error {
     color: var(--danger);
+  }
+  .mono {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
   }
 </style>

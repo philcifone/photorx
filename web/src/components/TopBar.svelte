@@ -1,15 +1,17 @@
 <!-- The family top bar (~/.claude/patterns/top-bar.md; chosen by Phil,
      2026-11-30): "photoRx" in a dark tab hanging from the top-left corner,
      then a frosted bar in the cards' color with the folder, its count,
-     rescan, the theme toggle and Settings. There is no green action tab on the right
-     until photoRx has a main action (Export, later).
+     rescan, the theme toggle and Settings, and at the right the name tab's
+     mirror image in green: Export, the main action (Phil, 2026-12-01).
 
      On phones, inside a folder, the back arrow takes the name tab's place,
      so the folder's name gets the room; the tab shows on the folder list.
+     Export becomes an icon, and the theme toggle leaves the bar (it is in
+     Settings).
 
      The tab's shape and measuring are as in glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { ChevronLeft, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { ChevronLeft, Download, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
 
@@ -22,6 +24,8 @@
     scanning,
     onrescan,
     onsettings,
+    canExport,
+    onexport,
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
@@ -35,14 +39,21 @@
     scanning: boolean;
     onrescan: () => void;
     onsettings: () => void;
+    /** There are photos in view to export. */
+    canExport: boolean;
+    onexport: () => void;
   } = $props();
 
-  // The tab is measured, because its depth changes in a home-screen app (it
-  // reaches up behind the status bar), and the curve is drawn to fit.
+  // The tabs are measured, because their depth changes in a home-screen app
+  // (they reach up behind the status bar), and the curve is drawn to fit.
+  // Measured on Export, which always shows: on phones inside a folder the
+  // name tab is hidden and would measure 0.
   const DEPTH = 58; // px below the safe area: the bar's 52, and 6 more
   let tabH = $state(DEPTH);
+  let endW = $state(140);
+  // The curve leaves the Export tab room for its icon on phones.
   const curve = $derived.by(() => {
-    const { s, k } = hangingCurve(tabH);
+    const { s, k } = hangingCurve(tabH, Math.min(52, endW - 24));
     return { s, path: hangingPath(tabH, s, k), box: `0 0 ${(s + 1).toFixed(2)} ${tabH}` };
   });
 
@@ -62,7 +73,7 @@
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
-  <a class="tab name" href="#/" bind:clientHeight={tabH} title="All folders">
+  <a class="tab name" href="#/" title="All folders">
     <svg viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"
       ><path d={curve.path} /></svg
     >
@@ -81,7 +92,7 @@
     {#if total !== null}
       <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
     {:else if count > 0}
-      <span class="count">{count.toLocaleString()} photos</span>
+      <span class="count">{count.toLocaleString()}<span class="unit"> photos</span></span>
     {/if}
     <button
       class="icon-btn"
@@ -94,7 +105,7 @@
       <RefreshCw size={20} strokeWidth={1.75} />
     </button>
     <button
-      class="icon-btn"
+      class="icon-btn theme"
       aria-label={dark ? 'Light theme' : 'Dark theme'}
       title={dark ? 'Light theme' : 'Dark theme'}
       onclick={toggleTheme}
@@ -109,12 +120,29 @@
       <Settings size={20} strokeWidth={1.75} />
     </button>
   </div>
+
+  <!-- Export, in the name tab's mirror image, green. -->
+  <button
+    class="tab end"
+    bind:clientWidth={endW}
+    bind:clientHeight={tabH}
+    disabled={!canExport}
+    onclick={onexport}
+    title={canExport ? 'Export the photos in view' : 'Open a folder to export its photos'}
+    aria-label="Export"
+  >
+    <svg viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"
+      ><path d={curve.path} /></svg
+    >
+    <span class="in"><Download size={18} strokeWidth={2} /><span class="label">Export</span></span>
+  </button>
 </header>
 
 <style>
   header {
     /* The name tab is sized for its word; --bar-h comes from app.css. */
     --name-w: 140px;
+    --end-w: 140px;
     --safe-top: env(safe-area-inset-top);
     --safe-left: env(safe-area-inset-left);
     --safe-right: env(safe-area-inset-right);
@@ -123,7 +151,10 @@
     position: relative;
     z-index: 2; /* the tab hangs over the content below */
     display: grid;
-    grid-template-columns: calc(var(--name-w) + var(--safe-left)) minmax(0, 1fr);
+    grid-template-columns:
+      calc(var(--name-w) + var(--safe-left))
+      minmax(0, 1fr)
+      calc(var(--end-w) + var(--safe-right));
     grid-template-rows: var(--bar-h);
     align-items: center;
     padding-top: var(--safe-top);
@@ -131,11 +162,13 @@
   }
 
   /* The bar: the cards' color, frosted, on a layer behind the contents. It
-     starts under the tab's flat part, so none shows around the curve. */
+     runs from under one tab's flat part to under the other's, so none
+     shows around the curves. */
   header::before {
     content: '';
     position: absolute;
-    inset: 0 0 0 calc(var(--safe-left) + max(0px, var(--name-w) - var(--flare) - 6px));
+    inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) 0
+      calc(var(--safe-left) + max(0px, var(--name-w) - var(--flare) - 6px));
     z-index: -1;
     border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--card) 78%, transparent);
@@ -204,6 +237,55 @@
     border-radius: 6px;
   }
 
+  /* ---- Export: the name tab's mirror image, in the accent ---------- */
+
+  .end {
+    --fill: var(--accent);
+    grid-column: 3;
+    grid-row: 1;
+    padding: var(--safe-top) var(--safe-right) 0 calc(var(--flare) / 2);
+    justify-items: center;
+    color: var(--accent-fg);
+    font-weight: 600;
+    /* Only the painted tab takes taps, not the empty corner above its
+       curve. (Taps on the parts still reach the button's handler.) */
+    pointer-events: none;
+  }
+  .end::before {
+    inset: 0 0 0 var(--flare);
+  }
+  .end svg {
+    left: 0;
+    transform: scaleX(-1);
+  }
+  .end::before,
+  .end svg path,
+  .end .in {
+    pointer-events: auto;
+  }
+  .end .in {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: calc(var(--tab-h) - var(--bar-h));
+  }
+  .end:disabled {
+    --fill: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
+    cursor: default;
+  }
+  .end:disabled .in {
+    opacity: 0.6;
+  }
+  .end:focus-visible {
+    outline: none;
+  }
+  .end:focus-visible .in {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+
   /* ---- The bar's contents ---------------------------------------- */
 
   .middle {
@@ -212,7 +294,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 calc(4px + var(--safe-right)) 0 8px;
+    padding: 0 4px 0 8px;
   }
   .where {
     flex: 1;
@@ -244,20 +326,32 @@
 
   /* ---- Phones ------------------------------------------------------ */
 
+  /* Phones: Export becomes a narrower tab around its icon, and the theme
+     toggle leaves the bar for Settings (Phil, 2026-12-01). */
   @media (max-width: 599px) {
     header {
       --name-w: 122px;
+      --end-w: 68px;
+    }
+    .label,
+    .theme {
+      display: none;
     }
   }
   @media (max-width: 429px) {
     header {
       --name-w: 114px;
+      --end-w: 64px;
     }
     .name h1 {
       font-size: 1.08rem;
     }
     .middle {
       gap: 4px;
+    }
+    /* "1,237", not "1,237 photos": the folder's name needs the room. */
+    .unit {
+      display: none;
     }
   }
   @media (max-width: 359px) {
@@ -272,10 +366,13 @@
      arrow instead of the name tab, and the bar runs edge to edge. */
   @media (max-width: 720px) {
     .in-folder {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) calc(var(--end-w) + var(--safe-right));
     }
     .in-folder::before {
-      inset: 0;
+      inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) 0 0;
+    }
+    .in-folder .end {
+      grid-column: 2;
     }
     .in-folder .name {
       display: none;

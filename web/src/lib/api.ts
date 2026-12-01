@@ -78,6 +78,8 @@ export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`
 export interface Settings {
   auto_advance: boolean;
   backups: boolean;
+  /** Full path of the chosen export folder; null for <data>/exports. */
+  export_dir: string | null;
 }
 
 export interface BackupFile {
@@ -91,10 +93,21 @@ export interface BackupFile {
 export interface SettingsView {
   settings: Settings;
   backups: { dir: string; keep: number; files: BackupFile[] };
+  export: {
+    /** The export folder in effect, as a full path. */
+    dir: string;
+    /** It is the default, <data>/exports. */
+    default: boolean;
+    /** The same folder relative to home, for the folder browser. */
+    rel: string | null;
+    can_browse: boolean;
+  };
 }
 
 export const getSettings = () => getJson<SettingsView>('/api/settings');
 
+/** Settings to change. `export_dir` is sent as a folder relative to
+ *  home (from the folder browser), or null for the default. */
 export async function updateSettings(patch: Partial<Settings>): Promise<SettingsView> {
   const res = await fetch('/api/settings', {
     method: 'PATCH',
@@ -115,3 +128,52 @@ export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */
 export const thumbUrl = (id: number, tier: 'g' | 'p') => `/api/thumb/${id}/${tier}`;
+
+// --- choosing a folder on the server (as glitchRx) -------------------------
+
+/** The folders inside a folder under the server user's home. */
+export interface DirListing {
+  /** Relative to home; '' is home itself. */
+  path: string;
+  parent: string | null;
+  dirs: { name: string; path: string }[];
+}
+
+async function sendJson<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json() as Promise<T>;
+}
+
+export const listDirs = (path: string) =>
+  getJson<DirListing>(`/api/dirs?path=${encodeURIComponent(path)}`);
+export const newDir = (path: string, name: string) => sendJson<DirListing>('/api/dirs', { path, name });
+
+// --- export (SPEC D-25, D-30) ----------------------------------------------
+
+export interface ExportProgress {
+  /** The folder being copied into, as a full path. */
+  dest: string;
+  total: number;
+  done: number;
+  copied: number;
+  /** Copied under a new name (name-2.jpg): the name was taken. */
+  renamed: number;
+  /** Already there (same file): left alone. */
+  skipped: number;
+  sidecars: number;
+  bytes: number;
+  errors: string[];
+  failed: number;
+  cancelled: boolean;
+  finished: boolean;
+}
+
+export const startExport = (ids: number[], subfolder: string, sidecars: boolean) =>
+  sendJson<ExportProgress>('/api/export', { ids, subfolder, sidecars });
+export const exportProgress = () => getJson<ExportProgress | null>('/api/export');
+export const cancelExport = () => sendJson<ExportProgress | null>('/api/export/cancel', {});

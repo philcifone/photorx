@@ -226,6 +226,53 @@ input[type='checkbox'].switch:checked::before {
   font-weight: 600;
 }
 
+/* Dialog buttons, from glitchRx: a soft filled button, and .primary for
+   the one solid call to action. Bare buttons stay the default here. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: var(--radius);
+  background: var(--fill);
+  font-weight: 500;
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn:active:not(:disabled) {
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  .btn:not(.primary):not(:disabled):hover {
+    background: var(--fill-strong);
+  }
+  .btn.primary:not(:disabled):hover {
+    filter: brightness(1.08);
+  }
+}
+
+input[type='text'] {
+  font: inherit;
+  color: inherit;
+  /* Browsers reset word spacing on form controls; take the page's. */
+  word-spacing: inherit;
+  min-height: 36px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--fill);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

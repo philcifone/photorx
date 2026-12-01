@@ -38,6 +38,7 @@
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import ExportDialog from './components/ExportDialog.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -94,8 +95,21 @@
   let generation = -1;
   let saving = 0;
   // Server-side settings (SPEC D-23). Until they load, the defaults.
-  let settings = $state<Settings>({ auto_advance: false, backups: true });
+  let settings = $state<Settings>({ auto_advance: false, backups: true, export_dir: null });
   let settingsDialog = $state<SettingsDialog>();
+  let exportDialog = $state<ExportDialog>();
+
+  /** Export the photos in view (SPEC D-30), into a subfolder named after
+   *  this folder unless changed. Photos that no longer match the filter
+   *  are offered separately. */
+  function openExport() {
+    const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
+    exportDialog?.show({
+      ids: shown.map((p) => p.id),
+      stale: members ? shown.filter((p) => mismatch(p, filter)).map((p) => p.id) : [],
+      subfolder: name,
+    });
+  }
 
   const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
   const folderLabel = $derived(folder ? folder.path || libraryName : '');
@@ -353,6 +367,8 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
+    canExport={folderId !== null && shown.length > 0}
+    onexport={openExport}
   />
 
   <aside class="folders">
@@ -424,6 +440,7 @@
 <svelte:window onkeydown={onGridKey} />
 
 <SettingsDialog bind:this={settingsDialog} onchange={(s) => (settings = s)} />
+<ExportDialog bind:this={exportDialog} />
 
 <style>
   .app {

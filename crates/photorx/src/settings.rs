@@ -22,6 +22,9 @@ pub struct Settings {
     pub auto_advance: bool,
     /// Make a daily copy of the database (SPEC D-24).
     pub backups: bool,
+    /// Where exports go (SPEC D-30): an absolute path inside the server
+    /// user's home, outside the library. None: `<data>/exports`.
+    pub export_dir: Option<String>,
 }
 
 impl Default for Settings {
@@ -31,6 +34,7 @@ impl Default for Settings {
             // once). Phil's call to flip.
             auto_advance: false,
             backups: true,
+            export_dir: None,
         }
     }
 }

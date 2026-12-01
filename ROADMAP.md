@@ -21,13 +21,13 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 | # | Item | Notes |
 |---|---|---|
-| 2.1 | ○ **Deployment** to the glitchRx LXC | Deferred by Phil (2026-12-01): rsync for now, git and CI/CD later. Facts in SPEC section 6. |
+| 2.1 | ○ **Deployment** to the glitchRx LXC | Deferred by Phil (2026-12-01): rsync for now, git and CI/CD later. Facts in SPEC section 6. With it: choose the library in the app, as glitchRx does (Phil, 2026-12-01); each library keeps its own decisions, and `--library` still pins one. Check that the export folder is not the library seen through another mount. |
 | 2.2 | ✓ **Database backups**: automatic, daily, on by default, a setting; `photorx backup` | D-24 |
 | 2.3 | ✓ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
 | 2.4 | ✓ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |
 | 2.5 | ✓ **Badge review** and the purple label key | Options round; include the grid's highlight ring (faint in the light theme) |
 | 2.6 | ✓ **Basic filter**: picks only, a color | D-29 |
-| 2.7 | ○ **Copy photos**: the files in the current filter to a chosen folder | D-25; a dialog says how many and where |
+| 2.7 | ✓ **Export**: copy the files in view to the export folder | D-25, D-30 |
 
 ## Phase 3: formats and viewing
 

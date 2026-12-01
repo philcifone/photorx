@@ -17,6 +17,7 @@ other tools.
 | "pick ins" | **picks**, **selects** | "Picks" for the flag, "selects" for the set of picked photos. |
 | "pull an image" | **open** / **hand off** | Sending a photo from photoraxia to glitchRx is a **handoff**. |
 | "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
+| "set up the server" | **deploy**, **production install** | The **server** is the `photorx` program itself, not a machine: it runs wherever it is started (today, the dev instance on this machine). Deploying puts it on the LXC to run for good. |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
 
 ## Icons (approved 2026-11-30)
@@ -35,6 +36,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Gear | Settings |
 | Check | Done (closes a sheet or dialog) |
 | Chevron left | Up one folder (phones) |
+| Download (arrow into a tray) | Export (the green tab) |
+| Folder plus | New folder (folder browser) |
 
 ## Culling
 
@@ -195,6 +198,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   writes refused by the kernel. The second guard on the library.
 - **`ReadOnlyPaths=`.** The systemd unit setting that does the same for a
   service on bare metal.
+- **Export.** photoRx's main action: copying the photo files in view to the
+  **export folder** (a setting), outside the library. Later it also writes XMP
+  and lists.
+- **Action tab.** The green tab at the top bar's right, the name tab's mirror
+  image: the app's one main action (Export).
+- **Atomic create (`create_new`, `O_EXCL`).** Making a file only if nothing has
+  the name, checked and done by the filesystem in one step, so two writers can
+  never both take it. Export claims each name this way before copying into it.
+- **`copy_file_range`.** The Linux call `std::fs::copy` uses: the kernel copies
+  without the data passing through the program, and can clone where the
+  filesystem allows.
 - **Hard link, copy, clone (reflink).** A hard link is a second name for the same
   file (same filesystem *and* same mount only). A copy duplicates the bytes. A
   clone shares the bytes until one side changes; ZFS 2.2+ does this as **block

@@ -14,7 +14,9 @@
 mod api;
 mod assets;
 mod backup;
+mod browse;
 mod db;
+mod export;
 mod headers;
 mod media;
 mod meta;
@@ -172,6 +174,8 @@ fn serve(args: ServeArgs) -> Result<()> {
         headers_read: std::sync::atomic::AtomicU64::new(0),
         generation: std::sync::atomic::AtomicU64::new(0),
         rescan_pending: AtomicBool::new(false),
+        home: browse::home_dir(),
+        export: Mutex::new(None),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
