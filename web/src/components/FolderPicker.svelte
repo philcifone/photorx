@@ -117,7 +117,7 @@
           <button type="button" class="icon-btn" onclick={() => (newName = null)} title="Cancel" aria-label="Cancel"
             ><X size={20} strokeWidth={1.75} /></button
           >
-          <button type="submit" class="btn primary" disabled={!newName.trim()}>Make</button>
+          <button type="submit" class="button primary" disabled={!newName.trim()}>Make</button>
         </form>
         {#if newError}<p class="err small">{newError}</p>{/if}
       {/if}

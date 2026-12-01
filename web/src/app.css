@@ -227,8 +227,10 @@ input[type='checkbox'].switch:checked::before {
 }
 
 /* Dialog buttons, from glitchRx: a soft filled button, and .primary for
-   the one solid call to action. Bare buttons stay the default here. */
-.btn {
+   the one solid call to action. Bare buttons stay the default here. Named
+   .button, not .btn: components keep their own local .btn (the cull bar),
+   and a global .btn leaked into it. */
+.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -239,23 +241,23 @@ input[type='checkbox'].switch:checked::before {
   background: var(--fill);
   font-weight: 500;
 }
-.btn.primary {
+.button.primary {
   background: var(--accent);
   color: var(--accent-fg);
   font-weight: 600;
 }
-.btn:disabled {
+.button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.btn:active:not(:disabled) {
+.button:active:not(:disabled) {
   opacity: 0.6;
 }
 @media (hover: hover) {
-  .btn:not(.primary):not(:disabled):hover {
+  .button:not(.primary):not(:disabled):hover {
     background: var(--fill-strong);
   }
-  .btn.primary:not(:disabled):hover {
+  .button.primary:not(:disabled):hover {
     filter: brightness(1.08);
   }
 }

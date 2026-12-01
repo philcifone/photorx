@@ -235,16 +235,16 @@
 
   <div class="foot">
     {#if step === 'form'}
-      <button class="btn" onclick={close}>Cancel</button>
-      <button class="btn primary" onclick={copy} disabled={!view || !chosen.length || !subfolderOk}>
+      <button class="button" onclick={close}>Cancel</button>
+      <button class="button primary" onclick={copy} disabled={!view || !chosen.length || !subfolderOk}>
         Copy {chosen.length.toLocaleString()}
       </button>
     {:else if step === 'running'}
-      <button class="btn" onclick={stop} disabled={progress?.cancelled}>
+      <button class="button" onclick={stop} disabled={progress?.cancelled}>
         {progress?.cancelled ? 'Stopping...' : 'Stop'}
       </button>
     {:else}
-      <button class="btn primary" onclick={close}>Done</button>
+      <button class="button primary" onclick={close}>Done</button>
     {/if}
   </div>
 </dialog>

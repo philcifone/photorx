@@ -92,7 +92,7 @@
     {#if total !== null}
       <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
     {:else if count > 0}
-      <span class="count">{count.toLocaleString()}<span class="unit"> photos</span></span>
+      <span class="count">{count.toLocaleString()}<span class="unit">{' '}photos</span></span>
     {/if}
     <button
       class="icon-btn"
