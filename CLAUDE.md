@@ -10,7 +10,8 @@ Sister project: glitchRx at `~/coding/glitcharaxia`. Photoraxia copies its serve
 shell, token auth, embedded assets and design tokens (SPEC D-9). Read the
 glitchRx original before re-implementing any of those, and keep behavior the same
 unless the spec says otherwise. When a copied piece changes in one project, note
-it in both CHANGELOGs.
+it in both CHANGELOGs, and keep shared practice (git, releases, hosting
+docs) the same in both.
 
 ## Order of precedence
 
@@ -31,15 +32,32 @@ Report the real output. Never assume success.
 
 ## Git
 
-- Git repository since 2026-11-30, branch `main`, no remote. License GPL-3.0-or-later (`LICENSE`).
+Same practice as glitchRx (Phil, 2026-12-01: the two apps are a family and
+develop in parallel).
+
+- Repository since 2026-11-30, license GPL-3.0-or-later (`LICENSE`). Remote:
+  `git@github.com:philcifone/photorx.git` (private for now). **Never push**
+  or deploy unless Phil says so.
+- Work on short topic branches cut from `main`, named for what they do
+  (`root-flag`, `export-skip`, `hosting-docs`). Once the gate is green,
+  merge into `main` with a merge commit that says what the branch did:
+  `git merge --no-ff BRANCH -m "Merge branch 'BRANCH': what it did"`.
 - Commit as needed without asking (Phil, 2026-11-30): small, working
-  commits, one per slice. **Never push or deploy** unless Phil says so; there
-  is no remote yet. Conventional Commits (`feat:`, `fix:`, `docs:`, ...). No AI
-  attribution lines.
-- Work on phase branches (`phase-0-prototype`, ...) cut from `main`. Never merge
-  into `main` unless Phil asks.
-- At each phase boundary, stop and summarize: what was built, test results,
-  deviations from the spec, open questions, next step.
+  commits. Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`,
+  `refactor:`, `test:`, `style:`). No AI attribution lines.
+- **Releases** follow glitchRx's. Versions are Semantic Versioning: before
+  1.0, a new feature raises the middle number and a fix the last. One
+  version for the workspace (`Cargo.toml`) and `web/package.json`. On a
+  `release-X.Y.Z` branch: move `CHANGELOG.md`'s Unreleased section under
+  the new version and date, bump both versions, commit
+  `chore(release): X.Y.Z`, merge into `main` as
+  `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`, and tag that merge commit
+  `git tag -a vX.Y.Z -m "photoRx X.Y.Z"`.
+- Keep `CHANGELOG.md`'s Unreleased section current as work merges: written
+  for people using photoRx, not as a commit log.
+- At a release, or when a planned block of work ends, stop and summarize:
+  what was built, test results, deviations from the spec, open questions,
+  next step.
 
 ## Invariants (tests enforce these; SPEC section 2)
 
