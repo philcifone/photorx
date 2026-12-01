@@ -46,7 +46,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 | # | Item | Notes |
 |---|---|---|
-| 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26; editing waits for phase 6 |
+| 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26. Not started: the scan skips `.glrx` today; what shows from glitchRx are its exports (JPEG, PNG, TIFF), ordinary photos. Editing waits for edit mode (phase 5) |
 | 3.2 | ○ **Stacks**: one cell per shot, a setting, expandable; the format badge in the loupe opens the stack's files side by side | D-22; brings in a first, small part of compare |
 | 3.3 | ○ **Zoom on demand**: Z and pinch (double tap is pick, D-33) | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
 
@@ -57,33 +57,42 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
   file name.
 - ◐ **All photos**: one grid of the whole library. The view exists as "All photos below" a folder (D-39, 0.2.0); left: a way to it from the library itself.
-- ○ **Smart collections**: saved filters. Phil's name for the button: "Save this view", at the right end of the filter row (2026-12-01).
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes.
 
-## Phase 5: export, the rest
+## Phase 5: edit mode, the start (D-40)
+
+Between organizing and the rest (Phil, 2026-12-01): set photoRx up for
+edit mode. Brief, options round and slice plan first; built in its own
+modules, hidden behind a setting until it is ready.
+
+- ○ **The mode switch**: cull and edit, on a phone and a desktop.
+- ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
+  HSL, color balance, invert), non-destructive (D-2, D-27), likely as the
+  first crate shared with glitchRx (D-9), so a recipe renders the same in
+  both.
+- ○ **Export the edited photo** as seamlessly as glitchRx saves one: the
+  share sheet or save viewer on a phone, the export folder, a download.
+  The library is never written (section 2 of the spec).
+
+## Phase 6: glitchRx and `.phrx`
+
+- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs a
+  small glitchRx change).
+- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
+  inside (D-27, D-40). Brief first: contents, where it is saved, whether
+  glitchRx opens it.
+- ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
+
+## Phase 7: export lists
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
 
-## Phase 6: edit mode, and glitchRx
-
-photoRx is cull, then edit (D-40): edit mode is the second mode, inside
-photoRx; glitchRx stays its own app, one step away. Edit mode is built
-in its own modules and slices, hidden behind a setting until it is ready,
-so culling work goes on beside it.
-
-- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs a
-  small glitchRx change).
-- ○ **Edit mode**: glitchRx's Adjust group (levels, curves, HSL, color
-  balance, invert), non-destructive (D-2, D-27). Brief first: where edits
-  live, the mode switch, the phone layout.
-- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
-  inside (D-27, D-40). Brief first: contents, where it is saved, whether
-  glitchRx opens it.
-- ○ **Shared crates and UI package** with glitchRx (D-9): the adjustments
-  are the likely first, since a recipe must render the same in both apps.
-
 ## Postponed
+
+- ⏸ **Smart collections**: saved filters. Phil's name for the button: "Save
+  this view", at the right end of the filter row. Parked by Phil,
+  2026-12-01: exports cover it for now; core culling first.
 
 - ⏸ **Compare**: two photos side by side (except the stack view in 3.2).
 
