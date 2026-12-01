@@ -242,6 +242,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   their own; an `~/.ssh/config` `Host` alias picks the right one.
 - **Personal prod vs. beta server.** Your own always-on copy, which may see
   your files, vs. a separate copy for other people, which must not.
+- **Hard link.** A second name for the same file: it takes no space of its
+  own. The big test library is 588,000 hard links to a few tiny images.
+  ext4 allows 65,000 links to one file.
+- **Benchmark** (`just bench`). A repeatable timing run against a fixed
+  input, so changes can be compared before and after.
+- **Blocking.** A request that cannot be answered until something else
+  finishes: today, every request that reads the database waits for a scan.
 - **Tool chest** (your word) **= pattern library**: `~/.claude/patterns/`,
   the reusable designs shared between projects (top bar, edge tab, keys).
 - **Minification.** The build shrinks CSS and JS; it rewrote `240ms` as

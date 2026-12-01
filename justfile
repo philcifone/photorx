@@ -28,3 +28,12 @@ serve library="~/Pictures": build-all
 # Frontend hot-reload server on :5174 (0.0.0.0); needs `photorx serve` on :7979.
 web-dev:
     cd web && npm run dev
+
+# A big test library in target/big-library (~170k folders, ~590k photos,
+# about 0.7 GB: the photos are hard links to a few tiny images).
+big-library scale="1.0":
+    scripts/big-library.py --scale {{scale}} --force
+
+# Time scans and responsiveness against the big library (its own port and data).
+bench: build-all
+    scripts/bench-scan.py
