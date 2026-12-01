@@ -171,7 +171,8 @@
         {/if}
       </section>
       <p class="dim small note">
-        Where Export copies photos. Any folder in the server's home folder, outside the library.
+        Where Export copies photos: any folder in the server's home folder. Inside the library it
+        must be new or hold no photos, and is left out of the grid.
       </p>
 
       <h3 class="section-label">Database backups</h3>

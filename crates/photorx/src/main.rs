@@ -16,6 +16,7 @@ mod assets;
 mod backup;
 mod browse;
 mod db;
+mod dirid;
 mod export;
 mod headers;
 mod media;
@@ -44,7 +45,7 @@ const TOKEN_ENV: &str = "PHOTORX_TOKEN";
 #[command(
     name = "photorx",
     version,
-    about = "Cull a photo library from any browser. Never writes to it."
+    about = "Cull a photo library from any browser. Never changes its files."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -178,6 +179,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         rescan_pending: AtomicBool::new(false),
         home: browse::home_dir(),
         export: Mutex::new(None),
+        excluded_at: Mutex::new(Vec::new()),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -275,9 +277,9 @@ fn announce(
     match read_only_mount(library) {
         Some(true) => eprintln!("  library mount: read-only (both guards on)"),
         Some(false) => eprintln!(
-            "  note: the library's mount is writable. photoRx never writes to it, but in \
+            "  note: the library's mount is writable. photoRx never changes its files, but in \
              production mount it read-only as a second guard (a read-only bind mount, or \
-             ReadOnlyPaths= in the systemd unit)"
+             ReadOnlyPaths= in the systemd unit), with the export folder as its own mount"
         ),
         None => eprintln!("  note: could not tell whether the library's mount is read-only"),
     }

@@ -33,7 +33,9 @@ it.
   longer match stay in view, marked, until you refresh.
 - **Export** the photos in view, with their sidecars, into a folder you
   choose in Settings. Nothing is ever overwritten: a file already there is
-  skipped, a different one with the same name is saved as `name-2.ext`.
+  skipped, a different one with the same name is saved as `name-2.ext`. The
+  export folder may be inside the library (new, or without photos); photoRx
+  leaves it out of the grid, even when it reaches it through another mount.
 - **Settings,** kept on the server so they follow you between devices:
   auto-advance, double tap, the export folder, daily database backups.
   Light and dark themes for each device.

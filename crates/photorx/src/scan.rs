@@ -6,13 +6,14 @@
 //! `metadata` stats files. Nothing is opened for writing.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use rusqlite::{Connection, Transaction, params};
 use walkdir::WalkDir;
 
+use crate::dirid::{self, DirId};
 use crate::media;
 
 /// What a scan found, for the log and `/api/status`.
@@ -30,6 +31,19 @@ pub struct Report {
     /// Paths skipped because they are not valid UTF-8.
     pub skipped: u64,
     pub millis: u64,
+    /// Folders left out because they are excluded (the export folder,
+    /// found inside the library), by their path in the library. The
+    /// watcher ignores changes there. Not shown in /api/status.
+    #[serde(skip)]
+    pub excluded_at: Vec<PathBuf>,
+}
+
+/// Folders the scan leaves out: by path (the data folder), or by identity
+/// on disk (the export folder, however it is mounted; D-36).
+#[derive(Debug, Default)]
+pub struct Exclude {
+    pub paths: Vec<PathBuf>,
+    pub ids: Vec<DirId>,
 }
 
 /// The kind of photo a file name names, or None for files we do not list.
@@ -60,9 +74,10 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Walk `root` and bring the index in line with it. `exclude` is a path to
-/// leave out (the data folder, should it live inside the library).
-pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Result<Report> {
+/// Walk `root` and bring the index in line with it, leaving out the
+/// folders in `exclude` (the data and export folders, should they live
+/// inside the library).
+pub fn scan(conn: &mut Connection, root: &Path, exclude: &Exclude) -> Result<Report> {
     let started = Instant::now();
     // Every row this scan touches gets this stamp; rows left with an older
     // one were not found. Millisecond resolution, and never equal to the
@@ -74,6 +89,7 @@ pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Resul
     // Folder ids by relative path. walkdir yields a directory before its
     // contents, so a parent is always known before its children.
     let mut folder_ids: HashMap<String, i64> = HashMap::new();
+    let mut excluded_at: Vec<PathBuf> = Vec::new();
     {
         let mut upsert_folder = tx.prepare(
             "INSERT INTO folders (path, parent_id, last_seen) VALUES (?1, ?2, ?3)
@@ -108,10 +124,21 @@ pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Resul
                 if e.depth() == 0 {
                     return true;
                 }
-                if exclude.is_some_and(|x| e.path() == x) {
+                if !e.file_type().is_dir() {
+                    return true;
+                }
+                if skip_dir(&e.file_name().to_string_lossy()) {
                     return false;
                 }
-                !(e.file_type().is_dir() && skip_dir(&e.file_name().to_string_lossy()))
+                // One stat per folder (not per file), only when there is
+                // something to compare with.
+                let excluded = exclude.paths.iter().any(|x| e.path() == x)
+                    || (!exclude.ids.is_empty()
+                        && dirid::of(e.path()).is_some_and(|id| exclude.ids.contains(&id)));
+                if excluded {
+                    excluded_at.push(e.path().to_path_buf());
+                }
+                !excluded
             });
 
         for entry in walker {
@@ -184,6 +211,7 @@ pub fn scan(conn: &mut Connection, root: &Path, exclude: Option<&Path>) -> Resul
         |r| r.get::<_, i64>(0),
     )? as u64;
     tx.commit()?;
+    report.excluded_at = excluded_at;
     report.millis = started.elapsed().as_millis() as u64;
     Ok(report)
 }
@@ -315,7 +343,7 @@ mod tests {
         fn scan(&mut self) -> Report {
             // Distinct stamps even on a fast machine.
             std::thread::sleep(std::time::Duration::from_millis(2));
-            scan(&mut self.conn, &self.root, None).unwrap()
+            scan(&mut self.conn, &self.root, &Exclude::default()).unwrap()
         }
         fn id_of(&self, rel: &str) -> Option<i64> {
             self.conn
@@ -438,6 +466,29 @@ mod tests {
         f.scan();
         assert_eq!(f.id_of("a.jpg"), Some(id));
         assert_eq!(f.flag(id), 1);
+    }
+
+    #[test]
+    fn export_folder_is_left_out_by_identity() {
+        // The export folder inside the library, reached from outside it
+        // through a link, as Phil's container reaches it through a second
+        // bind mount: matched by (device, inode), so never indexed (D-36).
+        let mut f = Fixture::new("exportskip");
+        f.write("a.jpg", "photo a");
+        fs::create_dir(f.root.join("exports")).unwrap();
+        f.write("exports/a.jpg", "a copy");
+        let alias = f.root.with_extension("alias");
+        let _ = fs::remove_file(&alias);
+        std::os::unix::fs::symlink(f.root.join("exports"), &alias).unwrap();
+        let exclude = Exclude {
+            paths: vec![],
+            ids: vec![dirid::of(&alias).unwrap()],
+        };
+        let r = scan(&mut f.conn, &f.root, &exclude).unwrap();
+        fs::remove_file(&alias).unwrap();
+        assert_eq!(r.photos, 1);
+        assert_eq!(f.id_of("exports/a.jpg"), None);
+        assert_eq!(r.excluded_at, vec![f.root.join("exports")]);
     }
 
     #[test]
