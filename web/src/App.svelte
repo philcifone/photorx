@@ -25,6 +25,7 @@
   import Loupe from './components/Loupe.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
+  import SettingsDialog from './components/SettingsDialog.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -51,6 +52,7 @@
   let saving = 0;
   // Server-side settings (SPEC D-23). Until they load, the defaults.
   let settings = $state<Settings>({ auto_advance: false, backups: true });
+  let settingsDialog = $state<SettingsDialog>();
 
   const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
   const folderLabel = $derived(folder ? folder.path || libraryName : '');
@@ -227,6 +229,7 @@
     {upHref}
     {scanning}
     onrescan={startRescan}
+    onsettings={() => settingsDialog?.show()}
   />
 
   <aside class="folders">
@@ -274,6 +277,8 @@
     ondecide={(patch, advance) => loupe !== null && decide(loupe, patch, advance)}
   />
 {/if}
+
+<SettingsDialog bind:this={settingsDialog} onchange={(s) => (settings = s)} />
 
 <style>
   .app {

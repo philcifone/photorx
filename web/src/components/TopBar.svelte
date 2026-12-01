@@ -1,7 +1,7 @@
 <!-- The family top bar (~/.claude/patterns/top-bar.md; chosen by Phil,
      2026-11-30): "photoRx" in a dark tab hanging from the top-left corner,
      then a frosted bar in the cards' color with the folder, its count,
-     rescan and the theme toggle. There is no green action tab on the right
+     rescan, the theme toggle and Settings. There is no green action tab on the right
      until photoRx has a main action (Export, later).
 
      On phones, inside a folder, the back arrow takes the name tab's place,
@@ -9,9 +9,9 @@
 
      The tab's shape and measuring are as in glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { ChevronLeft, Moon, RefreshCw, Sun } from '@lucide/svelte';
+  import { ChevronLeft, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
-  import { currentTheme, setTheme, type Theme } from '../lib/theme';
+  import { setTheme, theme } from '../lib/theme.svelte';
 
   let {
     where,
@@ -20,6 +20,7 @@
     upHref,
     scanning,
     onrescan,
+    onsettings,
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
@@ -30,6 +31,7 @@
     upHref: string;
     scanning: boolean;
     onrescan: () => void;
+    onsettings: () => void;
   } = $props();
 
   // The tab is measured, because its depth changes in a home-screen app (it
@@ -45,17 +47,10 @@
   const leaf = $derived(where.slice(where.lastIndexOf('/') + 1));
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
-  // in dark. Until it is used, the system decides, and the icon follows.
-  let theme = $state<Theme>(currentTheme());
-  $effect(() => {
-    const mq = matchMedia('(prefers-color-scheme: dark)');
-    const follow = () => (theme = currentTheme());
-    mq.addEventListener('change', follow);
-    return () => mq.removeEventListener('change', follow);
-  });
+  // in dark. It is a shortcut; Settings also offers System.
+  const dark = $derived(theme.current === 'dark');
   function toggleTheme() {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(theme);
+    setTheme(dark ? 'light' : 'dark');
   }
 </script>
 
@@ -95,15 +90,18 @@
     </button>
     <button
       class="icon-btn"
-      aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
-      title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+      aria-label={dark ? 'Light theme' : 'Dark theme'}
+      title={dark ? 'Light theme' : 'Dark theme'}
       onclick={toggleTheme}
     >
-      {#if theme === 'dark'}
+      {#if dark}
         <Sun size={20} strokeWidth={1.75} />
       {:else}
         <Moon size={20} strokeWidth={1.75} />
       {/if}
+    </button>
+    <button class="icon-btn" aria-label="Settings" title="Settings" onclick={onsettings}>
+      <Settings size={20} strokeWidth={1.75} />
     </button>
   </div>
 </header>

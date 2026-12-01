@@ -1,0 +1,242 @@
+<!-- Settings (SPEC D-23; layout chosen by Phil, 2026-12-01): a card on
+     desktop, a sheet from the bottom on phones, the same dialog as
+     glitchRx's. Grouped as iOS does: a small grey label, then a rounded
+     group of rows.
+
+     Appearance is a display preference, so it is per device (this
+     browser). Culling and backups are stored on the server and follow you
+     between devices. -->
+<script lang="ts">
+  import { Check } from '@lucide/svelte';
+  import { backupNow, getSettings, updateSettings, type Settings, type SettingsView } from '../lib/api';
+  import { formatSize } from '../lib/exif';
+  import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
+
+  let { onchange }: { onchange: (s: Settings) => void } = $props();
+
+  let dialog: HTMLDialogElement;
+  let view = $state<SettingsView | null>(null);
+  let error = $state('');
+  let backingUp = $state(false);
+
+  /** Open the dialog, with fresh settings and the current backup list. */
+  export function show(): void {
+    error = '';
+    dialog.showModal();
+    getSettings()
+      .then((v) => (view = v))
+      .catch((e) => (error = String(e)));
+  }
+
+  const THEMES: { id: ThemeChoice; label: string }[] = [
+    { id: 'light', label: 'Light' },
+    { id: 'dark', label: 'Dark' },
+    { id: 'system', label: 'System' },
+  ];
+
+  /** Change one setting at once on screen, then save it; on failure the
+   *  old value comes back and the error shows. */
+  async function change<K extends keyof Settings>(key: K, value: Settings[K]) {
+    if (!view) return;
+    const before = view.settings[key];
+    view.settings[key] = value;
+    error = '';
+    try {
+      view = await updateSettings({ [key]: value });
+      onchange(view.settings);
+    } catch (e) {
+      view.settings[key] = before;
+      error = String(e);
+    }
+  }
+
+  async function backUp() {
+    backingUp = true;
+    error = '';
+    try {
+      view = await backupNow();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      backingUp = false;
+    }
+  }
+
+  /** "Today, 1:11 AM", "Yesterday, ...", or "Nov 29, 1:11 AM". */
+  function when(ms: number): string {
+    const d = new Date(ms);
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    if (day === start) return `Today, ${time}`;
+    if (day === start - 86_400_000) return `Yesterday, ${time}`;
+    return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`;
+  }
+
+  const last = $derived(view?.backups.files[0] ?? null);
+</script>
+
+<dialog bind:this={dialog} aria-labelledby="settings-title">
+  <div class="head">
+    <h2 id="settings-title">Settings</h2>
+    <button class="icon-btn" onclick={() => dialog.close()} title="Done" aria-label="Done">
+      <Check size={20} strokeWidth={1.75} />
+    </button>
+  </div>
+
+  <div class="body">
+    <h3 class="section-label">Appearance</h3>
+    <div class="segmented" role="radiogroup" aria-label="Appearance">
+      {#each THEMES as t (t.id)}
+        <button
+          role="radio"
+          aria-checked={theme.choice === t.id}
+          class:on={theme.choice === t.id}
+          onclick={() => setTheme(t.id)}>{t.label}</button
+        >
+      {/each}
+    </div>
+    <p class="dim small note">This device only.</p>
+
+    {#if view}
+      <h3 class="section-label">Culling</h3>
+      <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Auto-advance</span>
+            <span class="dim small">Next photo after a flag, star or color</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={view.settings.auto_advance}
+            onchange={(e) => change('auto_advance', e.currentTarget.checked)}
+          />
+        </label>
+      </section>
+      <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
+
+      <h3 class="section-label">Database backups</h3>
+      <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Daily backups</span>
+            <span class="dim small">The newest {view.backups.keep} are kept</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={view.settings.backups}
+            onchange={(e) => change('backups', e.currentTarget.checked)}
+          />
+        </label>
+        <div class="row">
+          <span class="text">
+            <span>Last backup</span>
+            <span class="dim small">
+              {last ? `${when(last.at)}, ${formatSize(last.bytes)}` : 'None yet'}
+            </span>
+          </span>
+          <button class="action" onclick={backUp} disabled={backingUp}>
+            {backingUp ? 'Backing up...' : 'Back up now'}
+          </button>
+        </div>
+      </section>
+      <p class="dim small note">
+        These copies only help if the database itself gets damaged. They sit on the same disk, so
+        they don't help if the machine fails. Include this folder in your own backups:
+      </p>
+      <code class="path">{view.backups.dir}</code>
+    {:else if !error}
+      <p class="dim small note">Loading...</p>
+    {/if}
+
+    {#if error}
+      <p class="error small note" role="alert">{error}</p>
+    {/if}
+  </div>
+</dialog>
+
+<style>
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 4px var(--pad);
+    border-bottom: var(--hairline);
+  }
+  .head h2 {
+    font-size: 1.2rem;
+  }
+  .body {
+    padding: 8px var(--pad) var(--pad);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 120px);
+    background: var(--bg);
+  }
+  .section-label {
+    margin: 10px 4px 0;
+  }
+  .group {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 4px 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+    min-width: 0;
+  }
+  .row + .row {
+    border-top: var(--hairline);
+  }
+  label.row {
+    cursor: pointer;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  .action {
+    flex: none;
+    color: var(--accent);
+    font-weight: 600;
+    padding: 8px 0;
+  }
+  .action:disabled {
+    color: var(--fg-dim);
+    cursor: default;
+  }
+  .small {
+    font-size: 0.8rem;
+  }
+  .note {
+    margin: 0 4px;
+  }
+  /* The folder to copy into one's own backups: selectable in one tap. */
+  .path {
+    margin: 0 4px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--fill);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+    user-select: all;
+    -webkit-user-select: all;
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

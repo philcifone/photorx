@@ -8,7 +8,7 @@ import './app.css';
 
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { applySavedTheme } from './lib/theme';
+import { applySavedTheme } from './lib/theme.svelte';
 
 applySavedTheme();
 mount(App, { target: document.getElementById('app')! });

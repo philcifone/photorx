@@ -32,6 +32,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Info (i in a circle) | Photo info panel in the loupe (key I) |
 | Refresh arrows | Rescan the library (spins while scanning) |
 | Moon / Sun | Switch to the dark / light theme (shows where it goes) |
+| Gear | Settings |
+| Check | Done (closes a sheet or dialog) |
 | Chevron left | Up one folder (phones) |
 
 ## Culling
