@@ -249,7 +249,8 @@ Views:
 - **EXIF panel** (Phil, 2026-11-30): a toggle in the loupe shows the photo's
   EXIF (date, camera, lens, exposure, dimensions, file name and size). It
   follows the photo as you move, and stays open or closed until toggled.
-  Needs the header pass (SPEC 3.4, step 2); planned for phase 1.
+  Built in phase 1: an info button (and the I key) in the loupe's header opens
+  a card of the details; open or closed is remembered per device.
 - **Compare:** two up, side by side (MVP step 2 or 3).
 - **Filter bar and smart collections** (MVP step 3).
 

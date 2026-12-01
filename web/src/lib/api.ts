@@ -32,6 +32,23 @@ export interface Photo extends Decision {
   kind: string;
 }
 
+/** Everything known about one photo (GET /api/photos/{id}). */
+export interface PhotoDetail extends Photo {
+  path: string;
+  size: number;
+  taken_at: string | null;
+  make: string | null;
+  model: string | null;
+  lens: string | null;
+  iso: number | null;
+  aperture: number | null;
+  shutter: string | null;
+  focal_mm: number | null;
+  width: number | null;
+  height: number | null;
+  orientation: number | null;
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
@@ -51,6 +68,7 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
   return res.json() as Promise<Decision>;
 }
 
+export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
 export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */

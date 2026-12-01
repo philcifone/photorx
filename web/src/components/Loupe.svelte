@@ -3,10 +3,11 @@
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Info, X } from '@lucide/svelte';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { keyAction } from '../lib/cull';
   import CullBar from './CullBar.svelte';
+  import ExifPanel from './ExifPanel.svelte';
 
   let {
     photos,
@@ -24,6 +25,27 @@
   } = $props();
 
   const photo = $derived(photos[index]);
+
+  // The info panel stays open or closed across photos and visits, per
+  // device. Storage can be unavailable (private mode); then it just
+  // starts closed.
+  const INFO_KEY = 'photorx.info';
+  let info = $state(readInfo());
+  function readInfo(): boolean {
+    try {
+      return localStorage.getItem(INFO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function toggleInfo() {
+    info = !info;
+    try {
+      localStorage.setItem(INFO_KEY, info ? '1' : '0');
+    } catch {
+      /* not remembered; fine */
+    }
+  }
   let sharp = $state(false); // the preview tier has loaded
 
   // Reset on every photo change, and warm the neighbors' previews so
@@ -49,7 +71,8 @@
       if (!e.repeat) ondecide(cull.patch, cull.advance);
       return;
     }
-    if (e.key === 'ArrowRight') go(1);
+    if (e.code === 'KeyI') toggleInfo();
+    else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
     else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') onclose();
     else return;
@@ -101,7 +124,23 @@
       <span class="name">{photo.name}</span>
       <span class="pos">{index + 1} / {photos.length}</span>
     </div>
+    <button
+      class="icon-btn glass info-btn"
+      class:on={info}
+      aria-pressed={info}
+      aria-label="Photo info (I)"
+      title="Photo info (I)"
+      onclick={toggleInfo}
+    >
+      <Info size={22} strokeWidth={1.75} />
+    </button>
   </header>
+
+  {#if info}
+    <div class="info">
+      <ExifPanel id={photo.id} />
+    </div>
+  {/if}
 
   <div class="cull">
     <CullBar decision={photo} ondecide={(p) => ondecide(p, false)} />
@@ -157,6 +196,7 @@
     color: var(--stage-fg);
   }
   .title {
+    flex: 1;
     min-width: 0;
     display: flex;
     gap: 10px;
@@ -171,6 +211,30 @@
     opacity: 0.65;
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
+  }
+  /* Lit when the panel is open: the button shows the state it changes. */
+  .info-btn.on {
+    color: var(--accent-fg);
+    background: var(--accent);
+  }
+  .info {
+    position: absolute;
+    top: calc(max(6px, env(safe-area-inset-top)) + 52px);
+    right: 8px;
+    left: 8px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .info > :global(*) {
+    pointer-events: auto;
+  }
+  @media (max-width: 560px) {
+    .info {
+      bottom: calc(118px + env(safe-area-inset-bottom));
+    }
   }
   .glass {
     color: #eee;
