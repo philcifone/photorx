@@ -49,11 +49,18 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26. Not started: the scan skips `.glrx` today; what shows from glitchRx are its exports (JPEG, PNG, TIFF), ordinary photos. Editing waits for edit mode (phase 5) |
 | 3.2 | ○ **Stacks**: one cell per shot, a setting, expandable; the format badge in the loupe opens the stack's files side by side | D-22; brings in a first, small part of compare |
 | 3.3 | ○ **Zoom on demand**: Z and pinch (double tap is pick, D-33) | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
+| 3.4 | ○ **Burst grouping**: shots taken moments apart grouped into one cell, like a stack, opened to cull them | Phil, 2026-12-01 ("sounds awesome"). Builds on 3.2; the gap that makes a burst needs an options round |
+| 3.5 | ○ **Compare**: two to four photos side by side, culled in place; the way to choose within a burst | Un-parked by Phil, 2026-12-01. Builds on 3.2's side-by-side view |
+| 3.6 | ○ **Grid size**: larger or smaller thumbnails; pinch on a phone, a control on a desktop | Phil, 2026-12-01. Remembered per device |
+| 3.7 | ○ **Position line**: a thin line across the top showing where the current photo sits between the first and last of those shown | Phil, 2026-12-01: subtle, a simple line; position only, not picks or progress through decisions. In the loupe the open photo; in the grid the highlighted one, else the scroll position |
 
 ## Phase 4: organizing
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
+- ○ **Rejects in the filter**, beside All, Picks and Unflagged, to review
+  what was rejected (Phil, 2026-12-01).
+- ○ **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
 - ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
   file name.
 - ◐ **All photos**: one grid of the whole library. The view exists as "All photos below" a folder (D-39, 0.2.0); left: a way to it from the library itself.
@@ -94,7 +101,8 @@ modules, hidden behind a setting until it is ready.
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.
 
-- ⏸ **Compare**: two photos side by side (except the stack view in 3.2).
+- ⏸ **A histogram** in the photo view: not for culling (Phil, 2026-12-01);
+  perhaps in edit mode.
 
 ## Later, in no set order
 
