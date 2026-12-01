@@ -341,7 +341,7 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 | Phase | Scope | Status |
 |---|---|---|
 | 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Done 2026-11-30: browse, grid with cell dividers, loupe, auth, CR2, subfolders, culling keys with a provisional cull bar and grid badges, move relinking, read-only mount check. Awaiting Phil's review |
-| 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | |
+| 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | Built 2026-11-30: header pass (EXIF + fingerprints, schema v2), capture-date order, info panel, ICC in thumbnails, watcher with live GUI reload, virtualized grid, PWA. Open: family top bar and theme toggle (options round with Phil), real app icon |
 | 2 | Culling done properly: phone gestures, auto-advance, compare, badges and their options round | |
 | 3 | Filters and smart collections | |
 | 4 | Keywords, title, caption, notes | |
