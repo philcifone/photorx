@@ -51,6 +51,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-34 | Double tap setting; header keys | What a double tap does in the loupe is a setting (`double_tap`, stored on the server): pick, reject, 1 to 5 stars, or a color label. It toggles like its key and presses it. Default pick. The loupe header is one translucent bar (the family's frosted card color) holding X, the name and Info, with X and Info as soft keys standing on it; X (and Escape, Space, Enter) shows pressed for 160 ms before the loupe closes. | Phil, 2026-12-01 |
 | D-35 | `--root` | The library flag is `--root`, as glitchRx's is, so the two services' command lines read alike; `--library` stays as another name for it. | Phil, 2026-12-01 |
 | D-36 | Exports inside the library | The export folder may be inside the library (Phil, 2026-12-01: his exports belong in the photography dataset, at `photography/photorx`, mounted writable at `~/media/photorx` beside the read-only library mount). Invariant 1 becomes: the library's files are never changed; the only thing photoRx adds is new files in the chosen export folder, never overwriting. **Exports are indexed like any photo** (Phil, 2026-12-01, revising 0.1.0, which left the export folder out of the scan): each copy is a photo of its own with decisions of its own, so one photo can belong to two projects and be culled differently in each. Relinking (D-11) only looks at photos that are missing, so a copy made while its original is present never takes over the original's decisions. Any folder but the data folder's top level can be the export folder. | Phil, 2026-12-01 |
+| D-37 | Big libraries | A library of any size must stay usable while it is scanned (Phil, 2026-12-01, after the first prod scan: 568,639 photos in 167,887 folders, 33 minutes, during which photoRx answered nothing, and again at every 15-minute rescan; he means to cull the 250,000-photo `iphone` folder some day, so excluding big folders is a convenience, not the fix). photoRx answers from its first second: the scan runs on its own thread and database connection, reads a batch of folders before writing them in one short transaction (milliseconds of write lock), and walks breadth first so the tree fills in from the top. Each folder is watched as the scan reads it. Changes rescan only the folders they touched. The safety-net full scan runs at 20 times the last full scan's length, from 15 minutes to a day. The folder tree is served a level at a time from an index in memory. Measured with `just bench` on a library shaped like Phil's (168k folders, 588k photos). An exclusion list (folders never scanned) follows as its own step. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
@@ -147,8 +148,14 @@ Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size
 Built for 100k files on a ZFS pool, where reading every byte takes hours but
 listing every file takes seconds.
 
-1. **Walk** (stat only, parallel): path, size, mtime. Rows appear immediately;
-   the grid is usable before anything else finishes.
+1. **Walk** (stat only): path, size, mtime, breadth first, so the top of the
+   folder tree appears within seconds and fills in downward (D-37). The scan
+   has its own thread and database connection; it reads a batch of folders
+   (2,000 rows or 200 ms) from disk, then writes it in one short
+   transaction, so requests never wait on it. Each folder's photos are
+   written together, so a folder that shows is complete. A scan can cover
+   the whole library or part of it: one folder's files, or a folder and
+   everything below it.
 2. **Read headers** (worker pool): EXIF (date, camera, lens, exposure,
    orientation, dimensions) and the fingerprint. Only the first and last
    256 KiB of each file are read.
@@ -164,17 +171,23 @@ listing every file takes seconds.
    most rows only have the mtime to go on. A new path never takes over a row
    whose file is still present (that is a duplicate).
 
-**Watching:** inotify (the `notify` crate), one watch per directory. A periodic
-stat-only rescan (default every 15 minutes) catches what inotify misses (network
-filesystems, watch limits). At 100k files the directory count may exceed
-`fs.inotify.max_user_watches`; the server reports it and falls back to rescans.
-Events are debounced (a scan 1.5 s after things go quiet, at most 10 s after the
-first event), and read-only events (access, atime) are ignored, or making a
-thumbnail would trigger a rescan. A scan asked for while one runs queues one more.
-The GUI learns of changes by polling `GET /api/status` (every 5 s while the page
-is visible, every second during a scan) and reloading when its `generation`
-counter moves; the counter goes up when a scan adds, moves or loses photos, and
-when the header pass reads capture dates (which can reorder a folder).
+**Watching:** inotify (the `notify` crate), one watch per directory, added as
+the scan first reads each folder, so the library is walked once and photoRx
+answers before the walk ends. Events are debounced (a scan 1.5 s after the
+last change, at most 10 s after the first), and read-only events (access,
+atime) are ignored and do not extend the wait, or making a thumbnail would
+trigger a rescan. A burst rescans only what it touched: the folder of each
+changed file, and the whole of each folder created, renamed or removed
+(D-37). Requests made while a scan runs are queued and merged. A full scan
+at startup, and then a safety-net full scan at 20 times the last one's
+length (15 minutes to a day), catches what inotify misses: network
+filesystems, changes while photoRx was stopped, folders past
+`fs.inotify.max_user_watches` (the server says when it reaches the limit).
+The GUI learns of changes by polling `GET /api/status` (every 5 s while the
+page is visible, every second during a scan). Its `generation` counter goes
+up when a scan adds, moves or loses photos and when the header pass reads
+capture dates (reload the open folder); `tree_generation` goes up with each
+batch a scan writes (reload the tree).
 
 **Supported in v1:** JPEG, RAF and CR2 (embedded previews), PNG, WebP, TIFF, BMP. Listed
 but shown as placeholders: other RAW formats, PSD, AVIF, glitchRx `.glrx`
@@ -229,12 +242,13 @@ new mount point is a config change. Every decision change also bumps
 | Route | Purpose |
 |---|---|
 | `GET /` and assets | the embedded GUI |
-| `GET /api/folders` | the folder tree with photo counts |
+| `GET /api/folders` | the root folder and its subfolders, with photo counts and totals |
+| `GET /api/folders/{id}` | one folder and its subfolders: the tree, a level at a time (D-37) |
 | `GET /api/photos?folder=&cursor=&limit=` | a page of photos with their decisions |
 | `GET /api/photos/{id}` | one photo: EXIF, decisions |
 | `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
 | `GET /api/original/{id}` | the original bytes (loupe at 100%) |
-| `GET /api/status` | scan progress: walked, headers read, thumbnails warmed |
+| `GET /api/status` | scanning, progress (folders and photos found), change counters |
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes (MVP step 2) |
 
 Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.

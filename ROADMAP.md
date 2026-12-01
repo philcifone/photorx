@@ -35,6 +35,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.9 | ✓ **Phone gestures** in the loupe: side taps, double tap to pick, flick down to reject | D-33, option A without an undo gesture |
 | 2.10 | ✓ **Undo**: a key on the cull bar and Ctrl+Z | D-32 |
 | 2.11 | ✓ **Double tap setting**; X and Info as soft keys | D-34 |
+| 2.13 | ◐ **Big libraries** (0.2.0): usable at any size, and folders left out by choice | D-37. Done on branch `big-library`: a big test library and `just bench`; scans that never block; rescans of changed folders only; the tree a level at a time. Next: the exclusion list (option B: exclude from the folder tree, the list in Settings to undo). Prod stopped until this ships. |
 
 ## Phase 3: formats and viewing
 

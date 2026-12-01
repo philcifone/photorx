@@ -10,6 +10,19 @@ version always opens in a later one.
 
 ### Changed
 
+- **Big libraries stay usable while they are scanned.** photoRx answers
+  from its first second, however large the library: the folder tree shows
+  within a moment and fills in from the top as the first scan goes, and
+  culling, browsing and saving never wait on a scan. Tested on a library of
+  168,000 folders and 588,000 photos. Before, photoRx answered nothing
+  until the scan ended, which on a large library on a NAS took half an
+  hour, and again at every rescan.
+- **Changes show up in about two seconds,** and only the folders that
+  changed are read again. The full safety-net rescan runs less often on a
+  big library (up to once a day) and no longer interrupts anything.
+- **The folder tree loads as you open it,** a level at a time, instead of
+  all at once.
+
 - **Exports show up in the library** when the export folder is inside it:
   each exported copy is a photo of its own, with its own flags, stars and
   label, so the same photo can be culled one way in one project and

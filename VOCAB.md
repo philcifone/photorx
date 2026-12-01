@@ -166,6 +166,28 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   read-only check against a real read-only mount.
 - **inotify.** The Linux kernel's file-change notification. One **watch** per
   folder; the system limit is `fs.inotify.max_user_watches`.
+- **Breadth first.** Walking a tree a level at a time: every top-level
+  folder, then every folder one level down, and so on. The opposite,
+  **depth first**, finishes one branch before starting the next. photoRx's
+  scan is breadth first so the top of the tree appears first.
+- **Scope** (scan). The part of the library a scan covers: the whole
+  library, a folder and everything below it, or one folder's own files.
+  The watcher's changes become scopes, so a change rescans only its folder.
+- **Write lock.** SQLite lets many connections read at once but only one
+  write at a time. Under **WAL** (write-ahead log) the readers carry on
+  while the writer writes. The scan holds the lock only while writing a
+  batch, never while reading the disk.
+- **Busy handler.** What a connection does when another holds the write
+  lock: photoRx's tries again every 2 ms (SQLite's own timeout naps up to
+  100 ms at a time and oversleeps the short gaps between batches).
+- **Lazy loading.** Fetching something only when it is needed: the folder
+  tree asks for a folder's subfolders when it is opened.
+- **Race condition.** A bug that depends on the order two things happen in,
+  such as a page reading the folder tree in the instant before a scan
+  finished writing it.
+- **Safety-net scan.** The periodic full scan that catches what the watcher
+  cannot see. It runs at 20 times the last full scan's length, so it never
+  keeps the disks busy more than about 5% of the time.
 - **Debounce.** Waiting for a burst of events to go quiet and then acting once.
   Copying 500 photos in triggers one rescan, not 500.
 - **Polling.** The page asking the server at an interval whether anything
