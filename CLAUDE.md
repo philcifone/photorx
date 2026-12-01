@@ -3,7 +3,7 @@
 Operational rules for agents working on Photoraxia, whose app and binary are
 **photoRx** (`photorx`), as glitcharaxia's are glitchRx. `SPEC.md` is the source of
 truth for behavior (with a decision log, D-numbers), and `VOCAB.md` defines the
-terms. `pre-brief.md` is the original brief, kept for history; where it and the
+terms. `ROADMAP.md` holds the order of the work. `pre-brief.md` is the original brief, kept for history; where it and the
 spec disagree, the spec wins.
 
 Sister project: glitchRx at `~/coding/glitcharaxia`. Photoraxia copies its server

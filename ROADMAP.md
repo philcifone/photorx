@@ -1,0 +1,77 @@
+# Roadmap
+
+Where photoRx is going, in order. Reorganized with Phil on 2026-12-01: first
+an app usable for real culling, then formats and viewing, then the rest.
+`SPEC.md` holds the behavior and the decision log (D-numbers); this file holds
+the order. Each feature still goes through `~/.claude/feature-design.md`
+(brief, options round, slices) when its turn comes.
+
+Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
+
+## Done
+
+- ✓ **Phase 0, prototype** (2026-11-30): scan, folder tree, grid, loupe,
+  keyboard culling, token auth, LAN, CR2 previews, move relinking.
+- ✓ **Phase 1** (2026-11-30): EXIF pass and info panel, capture-date order,
+  ICC in thumbnails, watcher with live reload, virtualized grid, PWA, family
+  top bar, light/dark toggle. Merged into `main` 2026-12-01.
+  - ○ The real app icon (Phil's call; a placeholder until then).
+
+## Phase 2: usable for real
+
+| # | Item | Notes |
+|---|---|---|
+| 2.1 | ○ **Deployment** to the glitchRx LXC | Deferred by Phil (2026-12-01): rsync for now, git and CI/CD later. Facts in SPEC section 6. |
+| 2.2 | ○ **Database backups**: automatic, daily, on by default, a setting; `photorx backup` | D-24 |
+| 2.3 | ○ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
+| 2.4 | ○ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |
+| 2.5 | ○ **Badge review** and the purple label key | Options round |
+| 2.6 | ○ **Basic filter**: picks only, a color | Options round |
+| 2.7 | ○ **Copy photos**: the files in the current filter to a chosen folder | D-25; a dialog says how many and where |
+
+## Phase 3: formats and viewing
+
+| # | Item | Notes |
+|---|---|---|
+| 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26; editing waits for phase 6 |
+| 3.2 | ○ **Stacks**: one cell per shot, a setting, expandable; the format badge in the loupe opens the stack's files side by side | D-22; brings in a first, small part of compare |
+| 3.3 | ○ **Zoom on demand**: Z, double tap, pinch | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
+
+## Phase 4: organizing
+
+- ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
+  apply a decision to all.
+- ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
+  file name.
+- ○ **All photos**: one grid of the whole library.
+- ○ **Smart collections**: saved filters.
+- ○ **Keywords** (nested: `places/philly`), title, caption, notes.
+
+## Phase 5: export, the rest
+
+- ○ **XMP sidecars** into the data folder (SPEC 9).
+- ○ **CSV and JSON lists** of the current filter.
+
+## Phase 6: glitchRx and editing
+
+- ○ **Open in glitchRx**: a photo or a `.glrx`.
+- ○ **Adjust**: glitchRx's classic adjustments (curves, levels, ...), copied.
+- ○ **Recipes**: glitchRx's layered recipe format for photoRx's own edits
+  (D-27), non-destructive.
+- ○ **Open and export `.glrx`** in photoRx. Later, a photoRx project file
+  (working name `.phrx`) that glitchRx can also open (Phil, 2026-12-01: a
+  note, not a decision).
+- ○ **Shared crates and UI package** with glitchRx (D-9).
+
+## Postponed
+
+- ⏸ **Compare**: two photos side by side (except the stack view in 3.2).
+- ⏸ **Phone gestures** for pick and reject.
+
+## Later, in no set order
+
+- ○ A view-only mode for guests, before sharing the Cloudflare link widely
+  (everyone with the token can change decisions today).
+- ○ More RAW formats (Nikon, Sony, DNG), full RAW decoding.
+- ○ Duplicates, multi-user, a desktop app (Tauri), a command-line tool,
+  reading existing XMP sidecars into the index.

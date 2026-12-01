@@ -16,6 +16,8 @@ other tools.
 | "token off" / "token auth based access" | **token auth** (a shared secret) | One password for everyone, kept in a **cookie** after the first visit. Not per-user accounts. |
 | "pick ins" | **picks**, **selects** | "Picks" for the flag, "selects" for the set of picked photos. |
 | "pull an image" | **open** / **hand off** | Sending a photo from photoraxia to glitchRx is a **handoff**. |
+| "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
+| "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
 
 ## Icons (approved 2026-11-30)
 
@@ -46,12 +48,22 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Loupe.** One photo filling the screen (from a jeweler's magnifier).
 - **Compare (two-up).** Two photos side by side, to choose between near-identical
   frames.
+- **Highlight** (keyboard focus). The one grid cell the culling keys act on,
+  shown with a green ring. Not a selection: selecting several is batch culling.
+- **Stack.** The files of one shot shown as one cell: same folder, same base
+  name (`DSCF0007.RAF` + `DSCF0007.JPG`). The **cover** is the file shown.
+  **Expanding** a stack shows its files as separate cells again.
 - **Smart collection.** A saved filter: "picked, green label, X100V, 2026". It
   updates itself as decisions change.
 - **Hierarchical keyword.** A tag with a path, `places/philly`. Matching
   `places` finds everything under it.
 
 ## Files and metadata
+
+- **`.glrx`.** A glitchRx project: a zip holding the original photo, the recipe
+  (the layered edit, a "setlist" in glitchRx) and a preview of the result.
+- **Recipe.** A list of edits replayed on the original, never baked into new
+  pixels (non-destructive editing).
 
 - **RAW, RAF.** A RAW file holds the sensor data before processing. RAF is
   Fujifilm's RAW format (`DSCF5390.RAF` in `~/Pictures`).
@@ -164,6 +176,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   it into a circle, squircle or square without cutting into the artwork.
 
 ## Infrastructure
+
+- **Database backup.** A consistent copy of `photorx.db` taken while the server
+  runs (SQLite's `VACUUM INTO`). Protects against a damaged database, not against
+  losing the disk: that needs **off-machine** backups (your sanoid/syncoid).
+- **Retention.** How many old backups are kept before the oldest is deleted.
+- **Roadmap** (`ROADMAP.md`). The order of the work; the spec says what, the
+  roadmap says when.
 
 - **Read-only bind mount.** Making a folder appear inside a container, with
   writes refused by the kernel. The second guard on the library.

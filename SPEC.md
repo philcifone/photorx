@@ -1,6 +1,6 @@
 # Photoraxia: Specification
 
-Version 0.2 (draft), 2026-11-30. Written from `pre-brief.md`, Phil's answers in it,
+Version 0.3 (draft), 2026-12-01 (v0.2: 2026-11-30). Written from `pre-brief.md`, Phil's answers in it,
 and his review of v0.1 the same day. The app is **photoRx**; the project is
 **Photoraxia** (as glitchRx / glitcharaxia).
 This file is the source of truth for behavior; `VOCAB.md` defines the terms and
@@ -36,6 +36,12 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-19 | Photo surround | Neutral gray behind photos in the grid, loupe and compare, in both themes, so the warm Gruvbox background does not tint how color and exposure are judged. Gruvbox for everything else. | Phil, 2026-11-30 |
 | D-20 | Icons | Lucide `flag` for pick, `flag` with a slash for reject, colored dots for labels, `star` for ratings. Table in `VOCAB.md`. | Phil, 2026-11-30 |
 | D-21 | Top bar | The family top bar with the name tab, and no green action tab until Export exists. On phones inside a folder, a back arrow and the folder's own name replace the name tab. A moon/sun icon on the bar switches the theme (no "follow system" choice until there are settings). | Phil, 2026-11-30 |
+| D-22 | Stacks | Decisions stay per file. A stack is worked out, not stored: files in the same folder with the same base name (any case, any types: RAF+JPG, JPG+TIF+PSD). A decision on a stack is written to every file in it, in one transaction; files that disagree show as mixed until the next decision. The JPEG is the cover. Stacking is a setting (on by default), and a stack can be expanded in the grid. In the loupe, the stack's format badge opens its files side by side (a RAW and a PSD are not the same picture). | Phil, 2026-12-01 |
+| D-23 | Settings | Behavior settings (auto-advance, backups, ...) live on the server, in SQLite per owner, so they follow you between devices. Display preferences (theme, info panel) stay per device in the browser. One settings menu holds them all. | Phil, 2026-12-01 |
+| D-24 | Database backups | Automatic daily copies of the database into `<data>/backups/`, on by default, kept 14 days, a setting. The settings card says plainly that these only protect against a damaged database, not against losing the machine, and shows the folder's full path so the user can include it in their own backups. `photorx backup` makes one on demand. Off-machine backup is the user's job. | Phil, 2026-12-01 |
+| D-25 | Copy photos | Copies the image files themselves (not a list) of the current filter, or of the selection once there is one, to a folder the user chooses outside the library. A dialog first says how many files go where. Existing files at the destination are never overwritten. A stack copies all its files (to confirm when built). | Phil, 2026-12-01 |
+| D-26 | glitchRx projects | `.glrx` files in the library are photos to cull: grid and loupe show the project's `preview.jpg` (the edited result, 1024 px today; glitchRx may raise it). The zip is read by exact entry names with size caps, as glitchRx does. Later: open and export `.glrx` in photoRx, and possibly a photoRx project format glitchRx can open (a note). | Phil, 2026-12-01 |
+| D-27 | Edit recipes | photoRx's future edits use glitchRx's layered recipe format, shared with it (D-9), not a second format. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
@@ -109,6 +115,7 @@ The prototype may start as a single crate and split when the CLI arrives.
   config.toml          library root, export folders, preferences
   cache/thumbs/ab/<fingerprint>-g.jpg    grid tier, 512 px long edge
   cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
+  backups/photorx-YYYY-MM-DD.db         daily database copies (D-24)
   xmp/<mirror of the library tree>       sidecars, on demand (D-4)
   exports/                             default export target
 ```
@@ -229,6 +236,12 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   read-only, data folder on its own ZFS dataset (snapshot it). On bare metal the
   unit's `ReadOnlyPaths=` gives the same second guard without a container.
   A Docker/Podman image as well, since the brief says container.
+- **Phil's production** (2026-12-01; deferred, ROADMAP 2.1): the LXC that runs
+  glitchRx, on another port. The library is `/home/phil/media/photography`, a
+  read-only bind mount of `/samizdat/photography` (already snapshotted by
+  sanoid/syncoid); glitchRx's folder is `/home/phil/media/glitch`. Updated by
+  rsync for now; git and CI/CD later. Reached over WireGuard (mostly dev) and a
+  Cloudflare Tunnel (production, and a few people Phil shares it with).
 - **Desktop:** a Tauri wrapper, as `glitchrx-desktop`, later.
 - **Dev:** `photorx serve --library ~/Pictures --data ./data --host 0.0.0.0
   --port 7979 --token`. `./data` is gitignored.
@@ -338,6 +351,9 @@ recipes, and a shared Svelte package for the UI kit and tokens. Until then, a
 change to a copied piece is noted in both projects' CHANGELOGs.
 
 ## 11. Phases
+
+The order of the work from phase 2 on is in `ROADMAP.md` (reorganized
+2026-12-01); this table is kept as the record of phases 0 and 1.
 
 | Phase | Scope | Status |
 |---|---|---|
