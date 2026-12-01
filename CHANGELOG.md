@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Exclude folders from the library:** the eye on a folder's row in the
+  folder list (or a right click, or press and hold on a phone) leaves that
+  folder out. photoRx stops reading it and hides its photos, keeping their
+  flags, stars and labels; Settings lists excluded folders to include them
+  again. Useful for other apps' libraries and caches, or an export folder
+  inside the library you would rather not see.
+
 ### Changed
 
 - **Big libraries stay usable while they are scanned.** photoRx answers

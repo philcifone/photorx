@@ -48,6 +48,9 @@ pub struct Report {
     pub moved: u64,
     /// Photos seen for the first time.
     pub added: u64,
+    /// Photos that were missing and are back (a folder included again, a
+    /// drive mounted again).
+    pub restored: u64,
     /// Paths skipped because they are not valid UTF-8.
     pub skipped: u64,
     pub millis: u64,
@@ -238,6 +241,8 @@ struct Found {
 
 impl Scanner<'_> {
     fn run(&mut self, scopes: &[Scope]) -> Result<()> {
+        // Missing photos in the scopes now, to tell how many come back.
+        let missing_before = self.count_missing(scopes, i64::MAX)?;
         for scope in scopes {
             let rel = scope.path();
             if self.left_out(rel) || !self.root.join(rel).is_dir() {
@@ -268,14 +273,14 @@ impl Scanner<'_> {
         self.conn.execute_batch("BEGIN IMMEDIATE")?;
         let stamp = self.stamp;
         for scope in scopes {
-            let (sql, rel) = match scope {
-                Scope::Tree(p) if p.is_empty() => (MISSING_ALL, p),
-                Scope::Tree(p) => (MISSING_TREE, p),
-                Scope::Folder(p) => (MISSING_FOLDER, p),
-            };
+            let sql = format!(
+                "UPDATE photos SET missing_since = ?1
+                 WHERE last_seen < ?1 AND missing_since IS NULL AND {}",
+                in_scope(scope)
+            );
             self.conn
-                .prepare_cached(sql)?
-                .execute(params![stamp, rel])?;
+                .prepare_cached(&sql)?
+                .execute(params![stamp, scope.path()])?;
         }
         let moved = relink_moves(self.conn, self.root, stamp, &|p| self.left_out(p))?;
         self.report.moved = moved;
@@ -289,8 +294,32 @@ impl Scanner<'_> {
             [stamp],
             |r| r.get::<_, i64>(0),
         )? as u64;
+        // Those missing before and not now came back, or moved (counted
+        // apart, by `relink_moves`).
+        let still_missing = self.count_missing(scopes, stamp)?;
+        self.report.restored = missing_before
+            .saturating_sub(still_missing)
+            .saturating_sub(self.report.moved);
         self.conn.execute_batch("COMMIT")?;
         Ok(())
+    }
+
+    /// Photos in the scopes that went missing before `before`.
+    fn count_missing(&self, scopes: &[Scope], before: i64) -> Result<u64> {
+        let mut n = 0;
+        for scope in scopes {
+            let sql = format!(
+                "SELECT count(*) FROM photos
+                 WHERE missing_since IS NOT NULL AND missing_since < ?1 AND {}",
+                in_scope(scope)
+            );
+            n += self
+                .conn
+                .prepare_cached(&sql)?
+                .query_row(params![before, scope.path()], |r| r.get::<_, i64>(0))?
+                as u64;
+        }
+        Ok(n)
     }
 
     /// Whether a scope lies in a folder the scan never enters (hidden, a
@@ -456,18 +485,19 @@ impl Scanner<'_> {
     }
 }
 
-/// Mark what a scope's walk did not find. ?1 is the scan's stamp, ?2 the
-/// scope's path. A folder's descendants are the paths from "dir/" up to
-/// (not including) "dir0": '0' is the character after '/'.
-const MISSING_ALL: &str = "UPDATE photos SET missing_since = ?1
-     WHERE last_seen < ?1 AND missing_since IS NULL AND ?2 = ''";
-const MISSING_TREE: &str = "UPDATE photos SET missing_since = ?1
-     WHERE last_seen < ?1 AND missing_since IS NULL
-       AND folder_id IN (SELECT id FROM folders
-                         WHERE path = ?2 OR (path >= ?2 || '/' AND path < ?2 || '0'))";
-const MISSING_FOLDER: &str = "UPDATE photos SET missing_since = ?1
-     WHERE last_seen < ?1 AND missing_since IS NULL
-       AND folder_id = (SELECT id FROM folders WHERE path = ?2)";
+/// The SQL condition for "this photo is in the scope", with the scope's
+/// path as ?2. A folder's descendants are the paths from "dir/" up to (not
+/// including) "dir0": '0' is the character after '/'.
+fn in_scope(scope: &Scope) -> &'static str {
+    match scope {
+        Scope::Tree(p) if p.is_empty() => "?2 = ''",
+        Scope::Tree(_) => {
+            "folder_id IN (SELECT id FROM folders
+                           WHERE path = ?2 OR (path >= ?2 || '/' AND path < ?2 || '0'))"
+        }
+        Scope::Folder(_) => "folder_id = (SELECT id FROM folders WHERE path = ?2)",
+    }
+}
 
 /// Reconcile (SPEC 3.4, step 4): a file that appeared in this scan and
 /// matches a photo that is missing is that photo, renamed or moved. The old
@@ -945,7 +975,7 @@ mod tests {
         assert_eq!((r.added, r.moved), (1, 0));
         // Included again: the same photo, decision and all.
         let r = f.scan_part(&[Scope::Tree("sub".into())]);
-        assert_eq!(r.newly_missing, 0);
+        assert_eq!((r.newly_missing, r.restored), (0, 1));
         assert_eq!(f.id_of("sub/deep/a.jpg"), Some(id));
         assert_eq!(f.flag(id), 1);
     }

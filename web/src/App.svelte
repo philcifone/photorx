@@ -15,6 +15,7 @@
     getStatus,
     rescan,
     updatePhoto,
+    updateSettings,
     type DecisionPatch,
     type Folder,
     type Level,
@@ -42,6 +43,7 @@
   import TopBar from './components/TopBar.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
+  import ExcludeDialog from './components/ExcludeDialog.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -113,9 +115,25 @@
     backups: true,
     export_dir: null,
     double_tap: 'pick',
+    excluded: [],
   });
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
+  let excludeDialog = $state<ExcludeDialog>();
+
+  /** Exclude a folder (D-38), after the dialog confirms. The server
+   *  rescans it; the next poll, soon after, drops it from the tree. If the
+   *  open folder is in it, go back to the folder list. */
+  async function exclude(f: Folder) {
+    // From the server, not this page's copy, which may be older.
+    const now = (await getSettings()).settings.excluded;
+    const view = await updateSettings({ excluded: [...now, f.path] });
+    settings = view.settings;
+    if (folder && (folder.path === f.path || folder.path.startsWith(`${f.path}/`))) {
+      location.hash = '#/';
+    }
+    setTimeout(poll, 300);
+  }
 
   /** Export the photos in view (SPEC D-30), into a subfolder named after
    *  this folder unless changed. Photos that no longer match the filter
@@ -515,6 +533,7 @@
         selected={folderId}
         onselect={openFolder}
         ontoggle={toggleFolder}
+        onexclude={(f) => excludeDialog?.show(f)}
       />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
@@ -587,8 +606,15 @@
 
 <svelte:window onkeydown={onGridKey} />
 
-<SettingsDialog bind:this={settingsDialog} onchange={(s) => (settings = s)} />
+<SettingsDialog
+  bind:this={settingsDialog}
+  onchange={(s) => {
+    settings = s;
+    setTimeout(poll, 300); // including a folder again rescans it
+  }}
+/>
 <ExportDialog bind:this={exportDialog} />
+<ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 
 <style>
   .app {

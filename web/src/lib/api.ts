@@ -98,6 +98,8 @@ export interface Settings {
   backups: boolean;
   /** Full path of the chosen export folder; null for <data>/exports. */
   export_dir: string | null;
+  /** Folders left out of the library (D-38), relative to it. */
+  excluded: string[];
 }
 
 export interface BackupFile {

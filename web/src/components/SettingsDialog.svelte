@@ -152,6 +152,29 @@
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
 
+      <h3 class="section-label">Excluded folders</h3>
+      <section class="group">
+        {#each view.settings.excluded as path (path)}
+          <div class="row">
+            <span class="mono small">{path}</span>
+            <button
+              class="action"
+              onclick={() =>
+                change(
+                  'excluded',
+                  view!.settings.excluded.filter((p) => p !== path),
+                )}>Include</button
+            >
+          </div>
+        {:else}
+          <div class="row"><span class="dim">None</span></div>
+        {/each}
+      </section>
+      <p class="dim small note">
+        Never read, photos hidden, decisions kept. To exclude a folder, use the eye on its row in the
+        folder list, or press and hold it.
+      </p>
+
       <h3 class="section-label">Export</h3>
       <section class="group">
         <div class="row">
@@ -172,7 +195,7 @@
       </section>
       <p class="dim small note">
         Where Export copies photos: any folder in the server's home folder. Inside the library,
-        copies show up as photos of their own.
+        copies show up as photos of their own, unless you exclude the folder.
       </p>
 
       <h3 class="section-label">Database backups</h3>

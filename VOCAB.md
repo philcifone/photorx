@@ -180,6 +180,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Busy handler.** What a connection does when another holds the write
   lock: photoRx's tries again every 2 ms (SQLite's own timeout naps up to
   100 ms at a time and oversleeps the short gaps between batches).
+- **Exclude / excluded folder** (D-38). A folder left out of the library:
+  never read, its photos hidden, their decisions kept. "Exclusion list" is
+  the setting that holds them (`excluded`). Include brings one back.
+- **Long press / press and hold.** Holding a finger on something for about
+  half a second, the touch stand-in for a right click. iOS Safari raises no
+  event for it, so photoRx times the hold itself.
 - **Lazy loading.** Fetching something only when it is needed: the folder
   tree asks for a folder's subfolders when it is opened.
 - **Race condition.** A bug that depends on the order two things happen in,

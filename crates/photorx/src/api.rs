@@ -240,6 +240,7 @@ fn finished(st: &AppState, r: scan::Report) {
     let mut news = Vec::new();
     for (n, what) in [
         (r.added, "new"),
+        (r.restored, "back"),
         (r.moved, "moved"),
         (r.newly_missing, "now missing"),
     ] {
@@ -265,7 +266,8 @@ fn finished(st: &AppState, r: scan::Report) {
             r.folders, r.millis
         );
     }
-    let changed = r.added > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
+    let changed =
+        r.added > 0 || r.restored > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
     if changed {
         st.generation.fetch_add(1, Ordering::SeqCst);
     }
