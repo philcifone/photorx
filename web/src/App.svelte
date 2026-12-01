@@ -7,7 +7,6 @@
      returns to the grid rather than stepping through every photo seen. -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ChevronLeft, RefreshCw } from '@lucide/svelte';
   import {
     getFolders,
     getPhotos,
@@ -23,6 +22,7 @@
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
   import Subfolders from './components/Subfolders.svelte';
+  import TopBar from './components/TopBar.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -198,26 +198,14 @@
 </script>
 
 <div class="app" class:has-folder={folderId !== null}>
-  <header class="bar">
-    {#if folderId !== null}
-      <a class="icon-btn back" href={upHref} aria-label="Up one folder">
-        <ChevronLeft size={22} strokeWidth={1.75} />
-      </a>
-    {/if}
-    <h1 class="brand">photoRx</h1>
-    <span class="where">{folderLabel}</span>
-    <span class="count">{photos.length ? `${photos.length.toLocaleString()} photos` : ''}</span>
-    <button
-      class="icon-btn"
-      class:spinning={scanning}
-      aria-label={scanning ? 'Scanning the library' : 'Rescan the library'}
-      title={scanning ? 'Scanning...' : 'Rescan the library'}
-      disabled={scanning}
-      onclick={startRescan}
-    >
-      <RefreshCw size={20} strokeWidth={1.75} />
-    </button>
-  </header>
+  <TopBar
+    where={folderLabel}
+    count={photos.length}
+    inFolder={folderId !== null}
+    {upHref}
+    {scanning}
+    onrescan={startRescan}
+  />
 
   <aside class="folders">
     {#if tree}
@@ -265,50 +253,11 @@
        its content's width, so 512 px thumbnails pushed the page wider than
        a phone screen. */
     grid-template-columns: 280px minmax(0, 1fr);
-    grid-template-rows: var(--bar-h) 1fr;
+    /* The bar's row includes the status bar's height in a home-screen app. */
+    grid-template-rows: calc(var(--bar-h) + env(safe-area-inset-top)) minmax(0, 1fr);
     grid-template-areas:
       'bar bar'
       'folders stage';
-  }
-  .bar {
-    grid-area: bar;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 6px 0 16px;
-    background: var(--bar);
-    backdrop-filter: saturate(180%) blur(20px);
-    border-bottom: var(--hairline);
-    z-index: 1;
-  }
-  .brand {
-    font-size: 1.3rem;
-  }
-  .where {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg-dim);
-  }
-  .count {
-    flex: none;
-    color: var(--fg-dim);
-    font-size: 0.85rem;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-  .back {
-    display: none;
-  }
-  .spinning :global(svg) {
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
   .folders {
     grid-area: folders;
@@ -353,16 +302,6 @@
     }
     .has-folder .stage {
       display: block;
-    }
-    .has-folder .back {
-      display: inline-grid;
-      margin-left: -10px;
-    }
-    .has-folder .brand {
-      display: none;
-    }
-    .bar {
-      padding-left: 12px;
     }
   }
 </style>

@@ -35,6 +35,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-18 | Style | The glitchRx "iOS app" preset with the family top bar (`~/.claude/patterns/top-bar.md`), Gruvbox chrome, green accent. | Phil, 2026-11-30 |
 | D-19 | Photo surround | Neutral gray behind photos in the grid, loupe and compare, in both themes, so the warm Gruvbox background does not tint how color and exposure are judged. Gruvbox for everything else. | Phil, 2026-11-30 |
 | D-20 | Icons | Lucide `flag` for pick, `flag` with a slash for reject, colored dots for labels, `star` for ratings. Table in `VOCAB.md`. | Phil, 2026-11-30 |
+| D-21 | Top bar | The family top bar with the name tab, and no green action tab until Export exists. On phones inside a folder, a back arrow and the folder's own name replace the name tab. A moon/sun icon on the bar switches the theme (no "follow system" choice until there are settings). | Phil, 2026-11-30 |
 
 ## 1. Goals and non-goals
 
@@ -282,7 +283,7 @@ States to cover for each view: empty library, scanning, thumbnail not yet made,
 unsupported file, missing file (moved or unmounted), 10,000-photo folder,
 320 px phone to wide desktop, light and dark, touch / mouse / keyboard.
 
-Style: D-18 to D-20. Stars are visible on grid cells and in the loupe (D-5).
+Style: D-18 to D-21. Stars are visible on grid cells and in the loupe (D-5).
 
 ## 8. Metadata (MVP step 4)
 
@@ -341,7 +342,7 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 | Phase | Scope | Status |
 |---|---|---|
 | 0, prototype | Serve `~/Pictures` read-only: scan, folder tree, grid, loupe, JPEG + RAF previews, token auth, LAN. Plus pick / reject, color labels and stars from the keyboard, stored in SQLite, so a real cull pass can be tried. No watching yet (scan at startup + a rescan button). Plain styling. | Done 2026-11-30: browse, grid with cell dividers, loupe, auth, CR2, subfolders, culling keys with a provisional cull bar and grid badges, move relinking, read-only mount check. Awaiting Phil's review |
-| 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | Built 2026-11-30: header pass (EXIF + fingerprints, schema v2), capture-date order, info panel, ICC in thumbnails, watcher with live GUI reload, virtualized grid, PWA. Open: family top bar and theme toggle (options round with Phil), real app icon |
+| 1 | MVP step 1 done properly: EXIF header pass and the EXIF panel, watcher, virtualized grid, PWA, styling per the confirmed preset | Built 2026-11-30: header pass (EXIF + fingerprints, schema v2), capture-date order, info panel, ICC in thumbnails, watcher with live GUI reload, virtualized grid, PWA. Top bar and theme toggle (D-21). Open: the real app icon |
 | 2 | Culling done properly: phone gestures, auto-advance, compare, badges and their options round | |
 | 3 | Filters and smart collections | |
 | 4 | Keywords, title, caption, notes | |
@@ -363,7 +364,7 @@ change to a copied piece is noted in both projects' CHANGELOGs.
 - Thumbnails are cached by the browser for an hour, not forever under
   fingerprint URLs.
 - Culling works in the loupe only, not on a selected grid cell.
-- The top bar is a plain bar, not the family hanging-tab pattern (phase 1).
+- The top bar was a plain bar, not the family hanging-tab pattern (phase 1: built, D-21).
 - Phase 1: installable as a PWA (manifest, icons, iOS meta tags), without a
   service worker, which browsers allow only over HTTPS or on localhost. The
   manifest and icons are served without the token, as in glitchRx. The icon is

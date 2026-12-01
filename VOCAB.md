@@ -27,6 +27,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Flag with a slash | Reject |
 | Colored dot | Color label |
 | Star | Rating |
+| Info (i in a circle) | Photo info panel in the loupe (key I) |
+| Refresh arrows | Rescan the library (spins while scanning) |
+| Moon / Sun | Switch to the dark / light theme (shows where it goes) |
+| Chevron left | Up one folder (phones) |
 
 ## Culling
 
@@ -84,6 +88,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   surround: the area behind the grid and the loupe.
 - **Stage line** (`--stage-line`). The neutral hairline dividing grid cells.
 - **Chrome.** Everything on screen that is not the content: bars, buttons, panels.
+- **Top bar** (`TopBar.svelte`). The family header: a frosted bar with the
+  **name tab** (the dark "photoRx" tab hanging from the top-left corner, its
+  inner end one smooth curve up into the top edge). In the family pattern an
+  app's main action is a green mirror-image tab on the right; photoRx gets one
+  when it has Export.
+- **Frosted** (glassmorphism). A translucent background that blurs what is
+  behind it (`backdrop-filter`), as iOS bars do.
+- **Safe area.** The part of a phone screen not covered by the notch, status
+  bar or home indicator (`env(safe-area-inset-*)` in CSS). Matters when the app
+  runs from the home screen.
 
 ## Architecture
 
