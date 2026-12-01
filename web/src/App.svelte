@@ -155,7 +155,7 @@
   const folder = $derived(current?.folder.id === folderId ? current.folder : null);
   const folderLabel = $derived(
     // Not a slash: the phone's bar shows what follows the last one.
-    folder ? `${folder.path || libraryName}${below ? ' · all below' : ''}` : '',
+    folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
   );
   // The phone's back arrow goes up one folder. From a top-level folder (or
   // the root) it goes to the folder list.

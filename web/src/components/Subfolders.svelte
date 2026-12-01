@@ -22,11 +22,11 @@
 </script>
 
 <ul class="group" aria-label="Subfolders">
-  <!-- First: every photo below, in one grid (D-39). Name is a placeholder. -->
+  <!-- First: every photo below, in one grid (D-39; wording Phil, 2026-12-01). -->
   <li>
     <button onclick={onall}>
       <Images size={20} strokeWidth={1.75} />
-      <span class="name">All photos below</span>
+      <span class="name">View all photos from this directory</span>
       <span class="count">{total.toLocaleString()}</span>
       <ChevronRight size={18} strokeWidth={1.75} />
     </button>

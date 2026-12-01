@@ -16,8 +16,8 @@ version always opens in a later one.
   flags, stars and labels; Settings lists excluded folders to include them
   again. Useful for other apps' libraries and caches, or an export folder
   inside the library you would rather not see.
-- **All photos below a folder:** the first row of a folder's subfolders
-  opens one grid of every photo in it and in all the folders below it, by
+- **View all photos from a directory:** the first row of a folder's
+  subfolders opens one grid of every photo in it and in all the folders below it, by
   capture date, ready to cull and filter like any folder. The photo view
   says which folder each one is from. A quarter of a million photos open
   in about a second.
