@@ -49,6 +49,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-32 | Undo | A key at the end of the cull bar, and Ctrl+Z (Cmd+Z) in the loupe and the grid; no gesture. Each change remembers what the photo was before; undo restores it, goes back to that photo (the loupe slides back and stamps an undo mark; the grid moves the highlight), and can repeat. Kept for one folder visit, at most 500 steps. The key is dimmed when there is nothing to undo. No redo yet. | Phil, 2026-12-01 |
 | D-33 | Phone gestures | In the loupe: tap the left or right quarter for previous or next (at once), double tap the middle to pick (toggle), flick down to reject (toggle), swipe sideways to move. Double tap no longer means zoom: zoom (3.3) is pinch and Z. On touch, keys act when the finger lifts on them, not on the browser's click (which Chrome can swallow after a flick). A haptic tick waits for later. | Phil, 2026-12-01 |
 | D-34 | Double tap setting; header keys | What a double tap does in the loupe is a setting (`double_tap`, stored on the server): pick, reject, 1 to 5 stars, or a color label. It toggles like its key and presses it. Default pick. The loupe header is one translucent bar (the family's frosted card color) holding X, the name and Info, with X and Info as soft keys standing on it; X (and Escape, Space, Enter) shows pressed for 160 ms before the loupe closes. | Phil, 2026-12-01 |
+| D-35 | `--root` | The library flag is `--root`, as glitchRx's is, so the two services' command lines read alike; `--library` stays as another name for it. | Phil, 2026-12-01 |
 
 ## 1. Goals and non-goals
 
@@ -258,7 +259,7 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   rsync for now; git and CI/CD later. Reached over WireGuard (mostly dev) and a
   Cloudflare Tunnel (production, and a few people Phil shares it with).
 - **Desktop:** a Tauri wrapper, as `glitchrx-desktop`, later.
-- **Dev:** `photorx serve --library ~/Pictures --data ./data --host 0.0.0.0
+- **Dev:** `photorx serve --root ~/Pictures --data ./data --host 0.0.0.0
   --port 7979 --token`. `./data` is gitignored.
 
 ## 7. GUI
