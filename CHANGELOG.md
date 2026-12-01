@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to photoRx. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/): before 1.0, a new feature raises
+the middle number and a fix the last. A data folder made by any earlier
+version always opens in a later one.
+
+## [Unreleased]
+
+First release: cull a photo library from any browser, without ever changing
+it.
+
+### Added
+
+- **Browse the library as it is on disk.** No import: the folder tree, a
+  grid ordered by capture date, and a full-screen view with the photo's
+  details (camera, exposure, file). JPEG, PNG, WebP, TIFF, and the previews
+  inside Fujifilm RAF and Canon CR2 files. Thumbnails keep each photo's
+  color profile. The library is watched, so new, moved and deleted photos
+  show up on their own; moved photos keep their decisions.
+- **Culling:** pick or reject, one to five stars, and a color label, from
+  the keyboard (P, X, U, 1 to 5, 6 to 9), the keys under the photo, or the
+  grid with a highlight moved by the arrow keys. Auto-advance moves on after
+  each decision; Shift moves on once. Each decision shows as a soft stamp on
+  the photo.
+- **Phone gestures:** tap the left or right quarter of the photo to go back
+  or on, double tap to pick (or to set the action of your choice in
+  Settings), flick down to reject, swipe to move.
+- **Undo,** as a key and with Ctrl+Z: it puts the last photo changed back as
+  it was and goes back to it.
+- **Filter** the grid by flag and color label. Photos you change so they no
+  longer match stay in view, marked, until you refresh.
+- **Export** the photos in view, with their sidecars, into a folder you
+  choose in Settings. Nothing is ever overwritten: a file already there is
+  skipped, a different one with the same name is saved as `name-2.ext`.
+- **Settings,** kept on the server so they follow you between devices:
+  auto-advance, double tap, the export folder, daily database backups.
+  Light and dark themes for each device.
+- **Daily database backups,** the newest 14 kept; `photorx backup` makes one
+  by hand.
+- **Access from any device** on your network or VPN, with a token; installs
+  to a phone's home screen as an app.
