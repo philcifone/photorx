@@ -68,10 +68,19 @@
     overflow-y: auto;
     padding: 10px 14px;
     border-radius: var(--radius-lg);
-    background: var(--glass);
-    backdrop-filter: blur(16px);
-    color: #eee;
+    /* Frosted like the loupe's top bar (Phil, 2026-12-01): the cards'
+       color, so it shows in both themes against the gray stage. */
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--card) 78%, transparent);
+    backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: 0 6px 20px var(--deck-shadow);
+    color: var(--fg);
     font-size: 0.85rem;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .panel {
+      background: var(--card);
+    }
   }
   dl {
     display: grid;
@@ -80,7 +89,7 @@
     margin: 0;
   }
   dt {
-    color: rgb(238 238 238 / 0.6);
+    color: var(--fg-dim);
   }
   dd {
     margin: 0;
@@ -89,6 +98,6 @@
   }
   .none {
     margin: 0;
-    color: rgb(238 238 238 / 0.7);
+    color: var(--fg-dim);
   }
 </style>
