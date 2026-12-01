@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -72,6 +72,17 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE photos ADD COLUMN orientation INTEGER;
     CREATE INDEX photos_by_folder_date ON photos(folder_id, taken_at, name);
     CREATE INDEX photos_pending_header ON photos(header_at) WHERE header_at IS NULL;
+    "#,
+    // 2 -> 3: settings that follow the user between devices (SPEC D-23).
+    // One row per setting; the value is JSON, so a new setting needs no
+    // migration, and one this build does not know is kept, not lost.
+    r#"
+    CREATE TABLE settings (
+        owner_id INTEGER NOT NULL DEFAULT 1,
+        key      TEXT    NOT NULL,
+        value    TEXT    NOT NULL,             -- JSON
+        PRIMARY KEY (owner_id, key)
+    );
     "#,
 ];
 

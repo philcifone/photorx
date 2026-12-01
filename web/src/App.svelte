@@ -9,6 +9,7 @@
   import { onMount } from 'svelte';
   import {
     getFolders,
+    getSettings,
     getPhotos,
     getStatus,
     rescan,
@@ -16,6 +17,7 @@
     type DecisionPatch,
     type Folder,
     type Photo,
+    type Settings,
   } from './lib/api';
   import { buildTree, findNode } from './lib/tree';
   import FolderTree from './components/FolderTree.svelte';
@@ -47,6 +49,8 @@
   // value from before the save).
   let generation = -1;
   let saving = 0;
+  // Server-side settings (SPEC D-23). Until they load, the defaults.
+  let settings = $state<Settings>({ auto_advance: false, backups: true });
 
   const folder = $derived(folders.find((f) => f.id === folderId) ?? null);
   const folderLabel = $derived(folder ? folder.path || libraryName : '');
@@ -116,7 +120,8 @@
     const photo = photos[i];
     const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
     Object.assign(photo, patch);
-    if (advance && i + 1 < photos.length) movePhoto(i + 1);
+    // Shift advances once; auto-advance always does.
+    if ((advance || settings.auto_advance) && i + 1 < photos.length) movePhoto(i + 1);
     saving++;
     try {
       Object.assign(photo, await updatePhoto(photo.id, patch));
@@ -195,6 +200,11 @@
   }
 
   onMount(() => {
+    getSettings()
+      .then((v) => (settings = v.settings))
+      .catch(() => {
+        /* defaults until the next load */
+      });
     refresh()
       .then(applyHash)
       .catch((e) => (error = String(e)))

@@ -74,6 +74,43 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
 }
 
 export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
+/** Settings that follow the user between devices (SPEC D-23). */
+export interface Settings {
+  auto_advance: boolean;
+  backups: boolean;
+}
+
+export interface BackupFile {
+  name: string;
+  bytes: number;
+  /** Unix ms. */
+  at: number;
+}
+
+/** GET /api/settings: the settings, and what the backups card shows. */
+export interface SettingsView {
+  settings: Settings;
+  backups: { dir: string; keep: number; files: BackupFile[] };
+}
+
+export const getSettings = () => getJson<SettingsView>('/api/settings');
+
+export async function updateSettings(patch: Partial<Settings>): Promise<SettingsView> {
+  const res = await fetch('/api/settings', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function backupNow(): Promise<SettingsView> {
+  const res = await fetch('/api/backup', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */

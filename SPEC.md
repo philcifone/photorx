@@ -120,6 +120,14 @@ The prototype may start as a single crate and split when the CLI arrives.
   exports/                             default export target
 ```
 
+**Backups** (D-24): `VACUUM INTO` on a read-only connection, so a backup never
+blocks culling. Daily while the setting is on (checked hourly), one file per
+day, today's replaced by "back up now", the newest 14 kept; other files in the
+folder are left alone. `photorx backup [--data DIR] [--out FILE]` does the same
+from the command line. To restore: stop the server, copy the backup over
+`photorx.db`, delete `photorx.db-wal` and `photorx.db-shm` if present, start
+it. An older backup opens like any old database (migrations bring it forward).
+
 Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size:
 50 KB per grid thumbnail (5 GB at 100k photos), previews only for photos opened.
 

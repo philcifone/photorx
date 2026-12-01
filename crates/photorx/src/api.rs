@@ -66,9 +66,30 @@ pub fn router(state: Shared) -> Router {
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
+        .route("/api/settings", get(get_settings).patch(patch_settings))
+        .route("/api/backup", post(backup_now))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
+}
+
+/// Make today's backup if backups are on and it is not made yet.
+pub async fn daily_backup(st: Shared) {
+    let on = {
+        let db = st.db.lock().unwrap();
+        crate::settings::load(&db)
+            .map(|s| s.backups)
+            .unwrap_or(true)
+    };
+    if !on || crate::backup::done_today(&st.data) {
+        return;
+    }
+    let data = st.data.clone();
+    match tokio::task::spawn_blocking(move || crate::backup::run(&data)).await {
+        Ok(Ok(out)) => eprintln!("photorx: backed up the database to {}", out.display()),
+        Ok(Err(e)) => eprintln!("photorx: backup failed: {e:#}"),
+        Err(e) => eprintln!("photorx: backup failed: {e}"),
+    }
 }
 
 /// Run a scan on a blocking thread, unless one is already running.
@@ -153,6 +174,12 @@ impl IntoResponse for ApiError {
 impl From<rusqlite::Error> for ApiError {
     fn from(e: rusqlite::Error) -> Self {
         ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("database: {e}"))
+    }
+}
+
+impl From<anyhow::Error> for ApiError {
+    fn from(e: anyhow::Error) -> Self {
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"))
     }
 }
 
@@ -278,6 +305,61 @@ async fn folder_photos(
         })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(rows))
+}
+
+/// The settings, and what the backups card shows.
+#[derive(Serialize)]
+struct SettingsView {
+    settings: crate::settings::Settings,
+    backups: BackupsView,
+}
+
+#[derive(Serialize)]
+struct BackupsView {
+    /// The folder's full path, shown so the user can include it in their
+    /// own backups (SPEC D-24).
+    dir: String,
+    keep: usize,
+    /// Newest first.
+    files: Vec<crate::backup::BackupFile>,
+}
+
+fn settings_view(st: &AppState, settings: crate::settings::Settings) -> SettingsView {
+    let dir = crate::backup::dir(&st.data);
+    SettingsView {
+        settings,
+        backups: BackupsView {
+            dir: dir.to_string_lossy().into_owned(),
+            keep: crate::backup::KEEP,
+            files: crate::backup::list(&dir),
+        },
+    }
+}
+
+async fn get_settings(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
+    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    Ok(Json(settings_view(&st, settings)))
+}
+
+/// Change some settings: `{"auto_advance": true}`.
+async fn patch_settings(
+    State(st): State<Shared>,
+    Json(patch): Json<serde_json::Map<String, serde_json::Value>>,
+) -> ApiResult<Json<SettingsView>> {
+    let settings = crate::settings::update(&mut st.db.lock().unwrap(), &patch)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    Ok(Json(settings_view(&st, settings)))
+}
+
+/// Back up now (replacing today's backup), whatever the setting.
+async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
+    let data = st.data.clone();
+    tokio::task::spawn_blocking(move || crate::backup::run(&data))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    let settings = crate::settings::load(&st.db.lock().unwrap())?;
+    Ok(Json(settings_view(&st, settings)))
 }
 
 /// Everything known about one photo, for the loupe's EXIF panel.

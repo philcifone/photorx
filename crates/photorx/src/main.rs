@@ -13,11 +13,13 @@
 
 mod api;
 mod assets;
+mod backup;
 mod db;
 mod headers;
 mod media;
 mod meta;
 mod scan;
+mod settings;
 mod watch;
 
 use std::io::Read;
@@ -51,6 +53,20 @@ struct Cli {
 enum Cmd {
     /// Serve the web GUI.
     Serve(ServeArgs),
+    /// Copy the database to a backup file, safely, even while the server
+    /// runs. Without --out: today's file in <data>/backups/, as the daily
+    /// backup does.
+    Backup(BackupArgs),
+}
+
+#[derive(clap::Args)]
+struct BackupArgs {
+    /// The data folder. Default: $XDG_DATA_HOME/photorx.
+    #[arg(long)]
+    data: Option<PathBuf>,
+    /// Write the copy here instead.
+    #[arg(long)]
+    out: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -80,6 +96,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::Serve(args) => serve(args),
+        Cmd::Backup(args) => backup_cmd(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -88,6 +105,26 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+fn backup_cmd(args: BackupArgs) -> Result<()> {
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    let db = data.join("photorx.db");
+    if !db.is_file() {
+        bail!("no database at {}", db.display());
+    }
+    let out = match args.out {
+        Some(out) => {
+            backup::copy_to(&db, &out)?;
+            out
+        }
+        None => backup::run(&data)?,
+    };
+    println!("{}", out.display());
+    Ok(())
 }
 
 fn serve(args: ServeArgs) -> Result<()> {
@@ -154,6 +191,18 @@ fn serve(args: ServeArgs) -> Result<()> {
             &data,
         );
         api::start_scan(state.clone());
+        // The daily database backup (SPEC D-24): checked hourly, made once
+        // a day while the setting is on. The first check waits a minute,
+        // so startup's scan goes first.
+        let daily = state.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(3600));
+            loop {
+                every.tick().await;
+                api::daily_backup(daily.clone()).await;
+            }
+        });
         // Kept alive for the life of the server; dropping it stops watching.
         let _watcher = watch::start(state.clone(), tokio::runtime::Handle::current());
         let periodic = state.clone();
