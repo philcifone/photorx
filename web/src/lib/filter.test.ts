@@ -17,6 +17,10 @@ describe('filter', () => {
     const unflagged = { flag: 'unflagged' as const, colors: [] };
     expect(matches(d(0), unflagged)).toBe(true);
     expect(matches(d(-1), unflagged)).toBe(false);
+    const rejects = { flag: 'reject' as const, colors: [] };
+    expect(matches(d(-1), rejects)).toBe(true);
+    expect(mismatch(d(0), rejects)).toEqual({ flag: true, color: false });
+    expect(matches(d(1), rejects)).toBe(false);
   });
 
   it('colors are any-of, and combine with the flag', () => {
@@ -33,5 +37,6 @@ describe('filter', () => {
     expect(fromQuery('color=green,red&flag=pick')).toEqual({ flag: 'pick', colors: ['red', 'green'] });
     expect(toQuery(NO_FILTER)).toBe('');
     expect(fromQuery('flag=bogus&color=teal,blue')).toEqual({ flag: 'all', colors: ['blue'] });
+    expect(fromQuery(toQuery({ flag: 'reject', colors: [] }))).toEqual({ flag: 'reject', colors: [] });
   });
 });

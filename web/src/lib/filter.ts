@@ -5,7 +5,9 @@
 import { COLORS } from './cull';
 import type { Color, Decision } from './api';
 
-export type FlagFilter = 'all' | 'pick' | 'unflagged';
+/** Which flags to show. 'reject': to review what was rejected (0.4.0). */
+export type FlagFilter = 'all' | 'pick' | 'reject' | 'unflagged';
+const FLAG_FILTERS: FlagFilter[] = ['all', 'pick', 'reject', 'unflagged'];
 
 export interface Filter {
   flag: FlagFilter;
@@ -21,8 +23,8 @@ export function isActive(f: Filter): boolean {
 
 /** Which parts of the filter a photo fails, or null if it matches. */
 export function mismatch(p: Decision, f: Filter): { flag: boolean; color: boolean } | null {
-  const flag =
-    (f.flag === 'pick' && p.flag !== 1) || (f.flag === 'unflagged' && p.flag !== 0);
+  const want = { all: null, pick: 1, reject: -1, unflagged: 0 }[f.flag];
+  const flag = want !== null && p.flag !== want;
   const color = f.colors.length > 0 && !(p.color && f.colors.includes(p.color));
   return flag || color ? { flag, color } : null;
 }
@@ -47,7 +49,7 @@ export function fromQuery(q: string): Filter {
     .split(',')
     .filter((c): c is Color => (COLORS as string[]).includes(c));
   return {
-    flag: flag === 'pick' || flag === 'unflagged' ? flag : 'all',
+    flag: FLAG_FILTERS.includes(flag as FlagFilter) ? (flag as FlagFilter) : 'all',
     colors: COLORS.filter((c) => colors.includes(c)),
   };
 }
