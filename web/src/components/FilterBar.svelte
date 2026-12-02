@@ -11,10 +11,10 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
-  import { CircleSlash, Flag, FlagOff } from '@lucide/svelte';
+  import { CircleSlash, Flag, FlagOff, Star } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
-  import { isActive, type Filter, type FlagFilter } from '../lib/filter';
+  import { isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
   import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
@@ -31,7 +31,7 @@
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
      *  filter they contradict. */
-    stale: { count: number; flag: boolean; color: boolean };
+    stale: { count: number; flag: boolean; color: boolean; stars: boolean };
     onchange: (f: Filter) => void;
     onrefresh: () => void;
     /** The grid's chosen cell width, or null for the usual rule. */
@@ -85,7 +85,7 @@
     </button>
   {/if}
   {#if isActive(filter)}
-    <button class="link" onclick={() => onchange({ flag: 'all', colors: [] })}>Clear</button>
+    <button class="link" onclick={() => onchange(NO_FILTER)}>Clear</button>
   {/if}
 {/snippet}
 
@@ -152,6 +152,23 @@
       >
     {/each}
   </div>
+  <!-- Stars: at least so many (Phil, 2026-12-01). The cull bar's star keys:
+       lit up to the one chosen; tapping it again shows every rating. -->
+  <div class="stars" class:contradicted={stale.stars} role="radiogroup" aria-label="Stars">
+    {#each [1, 2, 3, 4, 5] as n (n)}
+      <button
+        class="key star"
+        class:on={filter.stars >= n}
+        role="radio"
+        aria-checked={filter.stars === n}
+        aria-label={`${n} star${n > 1 ? 's' : ''} or more`}
+        title={`${n} star${n > 1 ? 's' : ''} or more`}
+        onclick={() => onchange({ ...filter, stars: filter.stars === n ? 0 : n })}
+      >
+        <Star size={17} strokeWidth={1.75} fill={filter.stars >= n ? 'currentColor' : 'none'} />
+      </button>
+    {/each}
+  </div>
   <span class="end">
     <!-- On a phone, the filter's Clear sits here, where there is room, so
          the filter row stays one row. -->
@@ -195,6 +212,30 @@
     padding-top: 6px;
     padding-bottom: 7px;
     border-top: 1px solid var(--line);
+  }
+  .stars {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 9px;
+  }
+  .star {
+    width: 32px;
+    height: 30px;
+    border-radius: 8px;
+    --tint: var(--label-yellow);
+  }
+  /* Lit stars as on the cull bar: Gruvbox's darker yellow on a light key. */
+  .star.on {
+    color: #d79921;
+  }
+  :global(:root[data-theme='dark']) .star.on {
+    color: var(--label-yellow);
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .star.on {
+      color: var(--label-yellow);
+    }
   }
   /* An icon key: square-ish, like the cull bar's. */
   .keyseg .key.icon {

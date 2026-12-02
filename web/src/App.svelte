@@ -88,6 +88,7 @@
     let count = 0;
     let flag = false;
     let color = false;
+    let stars = false;
     if (members) {
       for (const p of shown) {
         const m = mismatch(p, filter);
@@ -95,10 +96,11 @@
           count++;
           flag ||= m.flag;
           color ||= m.color;
+          stars ||= m.stars;
         }
       }
     }
-    return { count, flag, color };
+    return { count, flag, color, stars };
   });
   let filterHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or

@@ -12,6 +12,7 @@
   import { Flag, FlagOff, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
+  import type { Mismatch } from '../lib/filter';
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
 
@@ -36,7 +37,7 @@
     current?: number | null;
     /** Which parts of the filter a photo no longer matches (null: it
      *  matches, or there is no filter). Such photos stay, marked. */
-    mismatchOf?: (p: Photo) => { flag: boolean; color: boolean } | null;
+    mismatchOf?: (p: Photo) => Mismatch | null;
     /** File kinds whose thumbnails wear a label (a setting). */
     labels?: string[];
     /** The chosen cell width in px, or null for the usual rule. */
@@ -279,7 +280,7 @@
              the cell's bottom edge (option B, Phil, 2026-12-01). -->
         <span class="marks">
           {#if photo.flag !== 0 || photo.rating > 0}
-            <span class="badges" class:contradicts={off?.flag}>
+            <span class="badges" class:contradicts={off?.flag || off?.stars}>
               {#if photo.flag === 1}
                 <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
               {:else if photo.flag === -1}

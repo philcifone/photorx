@@ -76,6 +76,8 @@ each get a short options round first, being new things on screen.
   with X and the name.
 - ● **`.glrx` files** in the library: grid and loupe show the project's
   edited preview, labeled GLRX in the details (D-26).
+- ● **Star filter**: at least N stars, five keys in the view toolbar
+  (Phil, 2026-12-01: pulled forward from 0.6.0's filter bar).
 - ● **File labels**: a translucent tag in the thumbnail's top right, over
   the photo and clear of the marks; one switch per format in Settings,
   GLRX alone on by default (Phil, 2026-12-01). PSD and AVIF read too
@@ -102,7 +104,7 @@ side-by-side view.
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
-- ○ **Filter bar and search**: flags, stars, colors, file type, camera,
+- ○ **Filter bar and search**: flags, colors and stars (built), file type, camera,
   date, file name.
 - ◐ **All photos**: one grid of the whole library. The view exists as
   "View all pictures in this folder" (D-39, 0.2.0); left: a way to it from
