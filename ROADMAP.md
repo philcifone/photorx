@@ -65,11 +65,12 @@ each get a short options round first, being new things on screen.
 - ● **Grid size**: larger or smaller thumbnails; pinch on a phone, a
   slider at the right end of the filter row on a desktop (option B).
   Remembered per device.
-- ○ **Position line**: a thin line across the top showing where the current
+- ● **Position line**: a thin line across the top showing where the current
   photo sits between the first and last of those shown. Phil: subtle, a
   simple line; position only, not picks or progress through decisions. In
-  the loupe the open photo; in the grid the highlighted one, else the
-  scroll position. A short marker sliding along a faint track (option C).
+  the loupe the open photo; in the grid the scroll position (the
+  highlight keeps itself in view, so the two agree). A short marker
+  sliding along a faint track (option C).
 - ● **`.glrx` files** in the library: grid and loupe show the project's
   edited preview, labeled GLRX in the details (D-26).
 - ● **File labels**: a translucent tag in the thumbnail's top right, over

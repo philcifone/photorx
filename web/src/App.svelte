@@ -45,6 +45,7 @@
   import Loupe from './components/Loupe.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
+  import PositionLine from './components/PositionLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
@@ -104,6 +105,44 @@
   // the one last open. The loupe and the grid share it, so closing the
   // loupe leaves the highlight where you were.
   let cursor = $state<number | null>(null);
+
+  // The grid's scroll position, 0 to 1, for the position line; null when
+  // everything fits and there is nowhere to go.
+  let scrolled = $state<number | null>(null);
+  function readScroll() {
+    const el = gridEl;
+    const room = el ? el.scrollHeight - el.clientHeight : 0;
+    scrolled = el && room > 1 ? el.scrollTop / room : null;
+  }
+  $effect(() => {
+    const el = gridEl;
+    if (!el) return;
+    el.addEventListener('scroll', readScroll, { passive: true });
+    const ro = new ResizeObserver(readScroll);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', readScroll);
+      ro.disconnect();
+    };
+  });
+  // The content's height changes as photos arrive, the filter changes or
+  // the size does, without a scroll: read again once it is drawn.
+  $effect(() => {
+    void shown.length;
+    void folderId;
+    void gridSize.cell;
+    requestAnimationFrame(readScroll);
+  });
+
+  // Where the position line puts its marker: the open photo in the photo
+  // view, the scroll position in the grid.
+  const position = $derived(
+    shown.length < 2
+      ? null
+      : loupe !== null
+        ? loupe / (shown.length - 1)
+        : scrolled,
+  );
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
@@ -712,6 +751,8 @@
     doubleTap={settings.double_tap}
   />
 {/if}
+
+<PositionLine at={position} loupe={loupe !== null} />
 
 <svelte:window onkeydown={onGridKey} />
 

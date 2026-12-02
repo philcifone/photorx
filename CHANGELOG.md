@@ -19,6 +19,9 @@ version always opens in a later one.
   row on a computer; double click it for the usual size. Each device
   remembers its own, and the photos in view stay in view as the size
   changes.
+- **The position line:** a short green marker along a faint line at the
+  top shows where you are between the first and last photo shown: the
+  scroll position in the grid, the open photo in the photo view.
 - **File labels** on thumbnails: a small tag in the photo's top right
   saying its format. Settings > File labels has a switch for each format;
   GLRX is on to start, the rest off.

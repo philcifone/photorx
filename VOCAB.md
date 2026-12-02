@@ -123,6 +123,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Scroll anchoring.** Keeping the same content at the top of the view when
   the layout above or around it changes size; the grid does it by hand
   when its columns change.
+- **Position line.** Phil's "progress bar": a short marker on a faint track
+  across the top, showing where you are in the photos shown. Not a
+  progress bar in the usual sense (how much is done), nor a scrollbar
+  (it does not size to what is in view or take drags).
 - **Letterboxing.** The empty bands a photo leaves when it is fit inside a
   square of another shape (`object-fit: contain`). A file label is placed
   inside them, on the photo's own corner, from the thumbnail's shape.
