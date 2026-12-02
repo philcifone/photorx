@@ -19,6 +19,7 @@ other tools.
 | "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
 | "set up the server" | **deploy**, **production install** | The **server** is the `photorx` program itself, not a machine: it runs wherever it is started (today, the dev instance on this machine). Deploying puts it on the LXC to run for good. |
 | "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
+| "layers" (in an edit) | **steps** | An edit is a list of steps, each working on the result of the one before. Layers (Photoshop's) sit side by side and blend; steps run in order. glitchRx calls them jams in its UI. |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
 
 ## Icons (approved 2026-11-30)
@@ -87,6 +88,26 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 - **`.glrx`.** A glitchRx project: a zip holding the original photo, the recipe
   (the layered edit, a "setlist" in glitchRx) and a preview of the result.
+- **`.phrx`.** A photoRx project: the same zip as a `.glrx` (the original, the
+  steps, a preview), named for the app that made it. Formats that share one
+  container this way: `.docx` and `.xlsx` (Office Open XML), `.odt` and
+  `.ods` (OpenDocument). The `mimetype` line inside tells them apart.
+- **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
+  and an opacity. Steps run in order.
+- **Exposure.** Brightening or darkening the whole picture as if more or less
+  light had reached the sensor, measured in stops (EV): +1 doubles the light.
+- **White balance.** Correcting the color cast of the light (warm tungsten,
+  cool shade), set as temperature (blue to amber) and tint (green to magenta).
+- **Sharpening.** Raising contrast along edges so detail looks crisper; the
+  usual method is the **unsharp mask** (subtract a blurred copy).
+- **Noise reduction.** Smoothing the grain high ISO leaves, ideally without
+  smoothing real detail; it works against sharpening, so the two are set
+  together.
+- **Straighten.** Rotating a few degrees to level a horizon, cropping the
+  corners that turn in.
+- **Perspective crop** (perspective correction, keystone correction).
+  Pulling a picture's four corners so converging lines (a building shot
+  from below) stand straight again.
 - **Recipe.** A list of edits replayed on the original, never baked into new
   pixels (non-destructive editing).
 - **PSD, PSB.** Photoshop's document format, and its "large document"

@@ -107,7 +107,37 @@ four slices and merged 2026-12-03; not yet released.
   full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
   full size).
 
-### 0.6.0: organizing
+### 0.6.0: edit mode, the start (D-40, D-45)
+
+Set photoRx up for edit mode (Phil, 2026-12-01; moved ahead of organizing,
+2026-12-02: right after 0.5.0). Brief, options round and
+slice plan first; built in its own modules, hidden behind a setting until
+it is ready.
+
+- ○ **The mode switch**: cull and edit, on a phone and a desktop.
+- ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
+  HSL, color balance, invert), non-destructive (D-2, D-27), likely as the
+  first crate shared with glitchRx (D-9), so a recipe renders the same in
+  both. glitchRx's code is used as it is, pinned to a tag, never changed
+  while edit mode is built (D-45).
+- ○ **Export the edited photo** as seamlessly as glitchRx saves one: the
+  share sheet or save viewer on a phone, the export folder, a download.
+  The library is never written (section 2 of the spec).
+
+- ○ **photoRx's own tools** (Phil, 2026-12-02): exposure, white balance,
+  sharpening with noise reduction, straighten, perspective crop. May move
+  into a 0.6.x or the next release, as the brief's slices fall.
+
+### 0.7.0: glitchRx and `.phrx`
+
+- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs
+  a small glitchRx change).
+- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
+  inside (D-27, D-40). Brief first: contents, where it is saved, whether
+  glitchRx opens it.
+- ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
+
+### 0.8.0: organizing
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
@@ -118,30 +148,6 @@ four slices and merged 2026-12-03; not yet released.
   the library itself.
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
   later if core culling needs the room.
-
-### 0.7.0: edit mode, the start (D-40)
-
-Set photoRx up for edit mode (Phil, 2026-12-01). Brief, options round and
-slice plan first; built in its own modules, hidden behind a setting until
-it is ready.
-
-- ○ **The mode switch**: cull and edit, on a phone and a desktop.
-- ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
-  HSL, color balance, invert), non-destructive (D-2, D-27), likely as the
-  first crate shared with glitchRx (D-9), so a recipe renders the same in
-  both.
-- ○ **Export the edited photo** as seamlessly as glitchRx saves one: the
-  share sheet or save viewer on a phone, the export folder, a download.
-  The library is never written (section 2 of the spec).
-
-### 0.8.0: glitchRx and `.phrx`
-
-- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs
-  a small glitchRx change).
-- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
-  inside (D-27, D-40). Brief first: contents, where it is saved, whether
-  glitchRx opens it.
-- ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
 
 ### 0.9.0: export lists
 
