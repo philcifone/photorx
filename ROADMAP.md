@@ -61,7 +61,8 @@ each get a short options round first, being new things on screen.
   what was rejected (Phil, 2026-12-01). The flag keys became icons to
   save room (Phil, 2026-12-01): All, flag, slashed flag, slashed circle;
   on a phone Clear moves to the view toolbar, so the filter is one row.
-- ● **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
+- ● **Sort order**: oldest or newest first (Phil, 2026-12-01; by name
+  was tried and dropped: date only, one key that flips, no drop-down).
   In a second toolbar under the filter row (Phil moved it out of
   Settings, 2026-12-01: too far away); still a setting that follows you.
 - ● **Grid size**: larger or smaller thumbnails; pinch on a phone, a
