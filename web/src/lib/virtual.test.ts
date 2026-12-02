@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnsFor, visibleRows } from './virtual';
+import { columnsFor, pinchRange, visibleRows } from './virtual';
 
 describe('virtual grid', () => {
   it('columns', () => {
@@ -7,6 +7,13 @@ describe('virtual grid', () => {
     expect(columnsFor(390)).toBe(3);
     expect(columnsFor(1020)).toBe(6);
     expect(columnsFor(1050)).toBe(7);
+    // A chosen cell width: the nearest column count.
+    expect(columnsFor(390, 390 / 4)).toBe(4);
+    expect(columnsFor(1200, 300)).toBe(4);
+    expect(columnsFor(1200, 340)).toBe(4);
+    expect(columnsFor(100, 360)).toBe(1);
+    expect(pinchRange(390, 80)).toEqual([2, 6]);
+    expect(pinchRange(1200, 80)).toEqual([1, 15]);
   });
 
   it('rows in view plus overscan', () => {

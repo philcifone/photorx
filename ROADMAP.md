@@ -62,7 +62,7 @@ each get a short options round first, being new things on screen.
   color dots wrap to a second row (option A).
 - ● **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
   A setting that follows you, in Settings > Culling (option A).
-- ○ **Grid size**: larger or smaller thumbnails; pinch on a phone, a
+- ● **Grid size**: larger or smaller thumbnails; pinch on a phone, a
   slider at the right end of the filter row on a desktop (option B).
   Remembered per device.
 - ○ **Position line**: a thin line across the top showing where the current

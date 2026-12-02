@@ -14,12 +14,15 @@
   import type { Color } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, type Filter, type FlagFilter } from '../lib/filter';
+  import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
     filter,
     stale,
     onchange,
     onrefresh,
+    cell = null,
+    oncell = () => {},
     height = $bindable(0),
   }: {
     filter: Filter;
@@ -28,6 +31,10 @@
     stale: { count: number; flag: boolean; color: boolean };
     onchange: (f: Filter) => void;
     onrefresh: () => void;
+    /** The grid's chosen cell width, or null for the usual rule. */
+    cell?: number | null;
+    /** The size slider moved (a number), or was reset (null). */
+    oncell?: (px: number | null) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
   } = $props();
@@ -40,6 +47,9 @@
     { id: 'reject', label: 'Rejects' },
     { id: 'unflagged', label: 'Unflagged' },
   ];
+
+  // Where the size slider sits: the chosen size, or the usual one.
+  const value = $derived(cell ?? DEFAULT_CELL);
 
   function toggleColor(c: Color) {
     const colors = filter.colors.includes(c)
@@ -91,6 +101,21 @@
     {#if isActive(filter)}
       <button class="link" onclick={() => onchange({ flag: 'all', colors: [] })}>Clear</button>
     {/if}
+    <!-- Thumbnail size, at the row's right end (option B, Phil,
+         2026-12-01). Desktops only: touch screens pinch the grid. -->
+    <input
+      class="size"
+      type="range"
+      min={MIN_CELL}
+      max={MAX_CELL}
+      step="1"
+      {value}
+      style:--pct={`${((value - MIN_CELL) / (MAX_CELL - MIN_CELL)) * 100}%`}
+      aria-label="Thumbnail size"
+      title="Thumbnail size. Double click for the usual size"
+      oninput={(e) => oncell(Number(e.currentTarget.value))}
+      ondblclick={() => oncell(null)}
+    />
   </span>
 </div>
 
@@ -143,6 +168,14 @@
     display: flex;
     align-items: center;
     gap: 14px;
+  }
+  .size {
+    width: 120px;
+  }
+  @media not ((hover: hover) and (pointer: fine)) {
+    .size {
+      display: none;
+    }
   }
   .link {
     color: var(--accent);

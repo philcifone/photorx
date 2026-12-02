@@ -433,3 +433,62 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Range slider, as glitchRx draws it (its app.css, D-9): a thin track,
+   accent up to the thumb (--pct, set by the component), a white knob. */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 28px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 14px; /* the focus ring follows the slider's shape */
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--pct, 0%),
+    var(--fill-strong) var(--pct, 0%)
+  );
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 2px 5px rgb(0 0 0 / 0.25);
+}
+
+input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill-strong);
+}
+
+input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 2px 5px rgb(0 0 0 / 0.25);
+}

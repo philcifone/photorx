@@ -29,6 +29,7 @@
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { moveCursor } from './lib/gridnav';
+  import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
     isActive,
@@ -661,6 +662,8 @@
           {filter}
           {stale}
           bind:height={filterHeight}
+          cell={gridSize.cell}
+          oncell={setCell}
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
         />
@@ -673,6 +676,8 @@
           scroller={gridEl}
           current={cursor}
           labels={settings.labels}
+          cell={gridSize.cell}
+          oncell={setCell}
           bind:columns={gridColumns}
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}

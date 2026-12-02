@@ -14,6 +14,11 @@ version always opens in a later one.
   what was rejected. On a phone the color dots move to a second row.
 - **Sort order** in Settings > Culling: oldest or newest first, or by file
   name. It follows you between devices.
+- **Thumbnail size:** pinch the grid on a phone or tablet (2 to 6
+  columns on a phone), or use the slider at the right end of the filter
+  row on a computer; double click it for the usual size. Each device
+  remembers its own, and the photos in view stay in view as the size
+  changes.
 - **File labels** on thumbnails: a small tag in the photo's top right
   saying its format. Settings > File labels has a switch for each format;
   GLRX is on to start, the rest off.
