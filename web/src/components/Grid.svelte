@@ -12,7 +12,8 @@
   import { Flag, FlagOff, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
-  import { columnsFor, visibleRows } from '../lib/virtual';
+  import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
+  import { MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
     photos,
@@ -20,6 +21,8 @@
     current = null,
     mismatchOf = () => null,
     labels = [],
+    cell = null,
+    oncell = () => {},
     topInset = 0,
     columns = $bindable(1),
     firstVisible = $bindable(0),
@@ -36,6 +39,10 @@
     mismatchOf?: (p: Photo) => { flag: boolean; color: boolean } | null;
     /** File kinds whose thumbnails wear a label (a setting). */
     labels?: string[];
+    /** The chosen cell width in px, or null for the usual rule. */
+    cell?: number | null;
+    /** A pinch chose a new cell width. */
+    oncell?: (px: number) => void;
     /** Height of what sits stuck over the grid's top (the filter row). */
     topInset?: number;
     /** Out: columns now, for moving the highlight up and down. */
@@ -78,7 +85,7 @@
 
   const OVERSCAN = 3; // rows drawn beyond the view, each way
 
-  const cols = $derived(columnsFor(width));
+  const cols = $derived(columnsFor(width, cell));
   const rows = $derived(Math.ceil(photos.length / cols));
   // Before anything is drawn, a guess: the square plus padding, marks row
   // and border (8 + 4 + 22 + 1 = 35, less the 16 of side padding).
@@ -101,6 +108,12 @@
     if (h > 0 && Math.abs(h - rowHeight) > 0.5) rowHeight = h;
   });
 
+  // The first photo in view, kept while scrolling, so a change of size
+  // can bring it back to the top (anchoring, as a browser does for text).
+  let anchor = 0;
+  let lastCols = 0;
+  let reanchorUntil = 0; // while re-anchoring, our own scrolls move nothing
+
   /** Read where things are. Cheap: two rects and two numbers. */
   function measure() {
     if (!scroller || !box) return;
@@ -108,7 +121,67 @@
       box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     scrollTop = scroller.scrollTop;
     viewHeight = scroller.clientHeight;
+    if (performance.now() > reanchorUntil) {
+      const top = scrollTop + topInset - boxTop;
+      anchor = top > 0 ? Math.floor(top / rowH) * cols : 0;
+    }
   }
+
+  // After a change of size: keep the anchor photo's row at the top. The
+  // row height is first estimated, then measured, so this runs again for
+  // a moment as it settles.
+  $effect(() => {
+    const c = cols;
+    const h = rowH;
+    untrack(() => {
+      if (c !== lastCols) {
+        if (lastCols && anchor > 0) reanchorUntil = performance.now() + 400;
+        lastCols = c;
+        rowHeight = 0; // measured again at the new size
+      }
+      if (scroller && performance.now() < reanchorUntil)
+        scroller.scrollTop = boxTop + Math.floor(anchor / c) * h - topInset;
+    });
+  });
+
+  // Pinch to change the size (touch screens): each step of about a third
+  // further apart (or closer) is one column fewer (or more).
+  let pinch: { d: number } | null = null;
+  const spread = (t: TouchList) =>
+    Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  function touchstart(e: TouchEvent) {
+    pinch = e.touches.length === 2 ? { d: spread(e.touches) } : null;
+  }
+  function touchmove(e: TouchEvent) {
+    if (!pinch || e.touches.length !== 2 || width <= 0) return;
+    const d = spread(e.touches);
+    const step = d > pinch.d * 1.3 ? -1 : d < pinch.d / 1.3 ? 1 : 0;
+    if (!step) return;
+    pinch.d = d;
+    const [lo, hi] = pinchRange(width, MIN_CELL);
+    const next = Math.min(hi, Math.max(lo, cols + step));
+    if (next !== cols) oncell(width / next);
+  }
+  function touchend(e: TouchEvent) {
+    if (e.touches.length < 2) pinch = null;
+  }
+  // Listened for on the box directly: a pinch is a gesture on the grid as
+  // a whole, not a control of its own (the cells are the controls).
+  $effect(() => {
+    const el = box;
+    if (!el) return;
+    const opts = { passive: true };
+    el.addEventListener('touchstart', touchstart, opts);
+    el.addEventListener('touchmove', touchmove, opts);
+    el.addEventListener('touchend', touchend, opts);
+    el.addEventListener('touchcancel', touchend, opts);
+    return () => {
+      el.removeEventListener('touchstart', touchstart);
+      el.removeEventListener('touchmove', touchmove);
+      el.removeEventListener('touchend', touchend);
+      el.removeEventListener('touchcancel', touchend);
+    };
+  });
 
   $effect(() => {
     const el = scroller;
@@ -235,6 +308,8 @@
 <style>
   .box {
     position: relative;
+    /* A pinch here sizes the grid rather than zooming the page. */
+    touch-action: pan-x pan-y;
   }
   /* Cells touch, and each draws a hairline on its right and bottom edge,
      so the grid reads as a table of cells and every row of marks clearly

@@ -117,6 +117,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Stage** (`--stage` in `web/src/app.css`). The code's name for the photo
   surround: the area behind the grid and the loupe.
 - **Stage line** (`--stage-line`). The neutral hairline dividing grid cells.
+- **Pinch.** Two fingers moving apart (zoom in: bigger thumbnails, fewer
+  columns) or together. On the grid it sizes the thumbnails instead of
+  zooming the page (CSS `touch-action: pan-x pan-y`).
+- **Scroll anchoring.** Keeping the same content at the top of the view when
+  the layout above or around it changes size; the grid does it by hand
+  when its columns change.
 - **Letterboxing.** The empty bands a photo leaves when it is fit inside a
   square of another shape (`object-fit: contain`). A file label is placed
   inside them, on the photo's own corner, from the thumbnail's shape.
