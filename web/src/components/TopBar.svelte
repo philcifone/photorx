@@ -48,7 +48,7 @@
   // (they reach up behind the status bar), and the curve is drawn to fit.
   // Measured on Export, which always shows: on phones inside a folder the
   // name tab is hidden and would measure 0.
-  const DEPTH = 58; // px below the safe area: the bar's 52, and 6 more
+  const DEPTH = 48; // px below the safe area: the bar's 44, and 4 more (the family's 44/48, as glitchRx, 2026-12-01; was 52/58)
   let tabH = $state(DEPTH);
   let endW = $state(140);
   // The curve leaves the Export tab room for its icon on phones.

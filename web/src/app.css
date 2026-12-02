@@ -102,7 +102,7 @@
   --radius-lg: 14px;
   --pad: 16px;
   --touch: 44px;
-  --bar-h: 52px;
+  --bar-h: 44px; /* the family bar: philcifone.com, glitchRx (2026-12-01; was 52) */
   /* Color labels and culling marks: Gruvbox's bright hues, which read on
      both the light and the dark stage. */
   --label-red: #fb4934;
