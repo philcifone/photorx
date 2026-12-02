@@ -8,6 +8,10 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+More than one library: choose, switch and delete them in Settings.
+
 ### Added
 
 - **Choose the library in Settings,** as in glitchRx, and switch back to
@@ -111,6 +115,7 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/philcifone/photorx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/philcifone/photorx/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/philcifone/photorx/releases/tag/v0.1.0

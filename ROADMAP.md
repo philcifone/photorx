@@ -22,13 +22,16 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
   changed folders only, the tree a level at a time, excluded folders,
   View all pictures in this folder. Released as **0.2.0**, running on
   prod.
+- ✓ **Libraries** (2026-12-01): choose, switch and delete them in Settings;
+  the 44 px family top bar. Released as **0.3.0**. Phase 2 is done, but for
+  the app icon.
 
 ## Phase 2: usable for real
 
 | # | Item | Notes |
 |---|---|---|
-| 2.1 | ◐ **Deployment** to the glitchRx LXC, as glitchRx's (Phil, 2026-12-01: personal prod; not deferred after all) | Done: `--root` (D-35), exports inside the library left out of the scan (D-36), README, `docs/hosting.md`, CHANGELOG and glitchRx's release practice, release 0.1.0. Left: Phil runs the steps in `docs/hosting.md` section 2. Choosing the library in the app moved to 2.12. |
-| 2.12 | ◐ **Choose the library in the app**, as glitchRx does: Settings, saved in `config.toml`; `--root` pins it | D-41, option A. Done on branch `choose-library`: a database per library, settings in `config.toml`, switching by restart in place, deleting a library (D-42). Waits for Phil to try it; then 0.3.0. |
+| 2.1 | ✓ **Deployment** to the glitchRx LXC, as glitchRx's: Phil's personal prod | Running since 0.2.0 (2026-12-01): `--root`, `docs/hosting.md` section 2. |
+| 2.12 | ✓ **Choose the library in the app**, as glitchRx does | D-41, D-42: a database per library, settings in `config.toml`, switch by restart in place, delete a library. Released in 0.3.0. |
 | 2.2 | ✓ **Database backups**: automatic, daily, on by default, a setting; `photorx backup` | D-24 |
 | 2.3 | ✓ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
 | 2.4 | ✓ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |
@@ -40,7 +43,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.10 | ✓ **Undo**: a key on the cull bar and Ctrl+Z | D-32 |
 | 2.11 | ✓ **Double tap setting**; X and Info as soft keys | D-34 |
 | 2.13 | ✓ **Big libraries** (0.2.0): usable at any size, and folders left out by choice | D-37, D-38, D-39. Released 2026-12-01 and running on prod. |
-| 2.14 | ○ **The family top bar at 44 px**, as glitchRx 0.4.2 (its Unreleased, 2026-12-01): the name tab and green tab reach 4 px below it | glitchRx is the original (D-9); copy its change, note it in both CHANGELOGs |
+| 2.14 | ✓ **The family top bar at 44 px**, as glitchRx | Released in 0.3.0. |
 
 ## Phase 3: formats and viewing
 
