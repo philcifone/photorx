@@ -25,6 +25,9 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ✓ **Libraries** (2026-12-01): choose, switch and delete them in Settings;
   the 44 px family top bar. Released as **0.3.0**. Phase 2 is done, but for
   the app icon.
+- ✓ **Quick culling wins** (2026-12-01): Rejects and star filters, sort
+  order, grid size, the position line, file labels, `.glrx`, AVIF and
+  Photoshop files. Released as **0.4.0**.
 
 ## Phase 2: usable for real
 
@@ -52,7 +55,7 @@ releases rather than by phase, so small wins ship soon and the bigger
 designs get a round of their own. Each release ends with Phil trying it
 before it merges. The old phase numbers survive in the D-numbers' notes.
 
-### 0.4.0: quick culling wins
+### 0.4.0: quick culling wins ✓ released 2026-12-01
 
 Small items, each on its own branch; grid size and the position line
 each get a short options round first, being new things on screen.
