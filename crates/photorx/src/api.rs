@@ -1539,7 +1539,7 @@ mod tests {
         assert_eq!(ids("a/b/c_d"), vec![12]);
         assert_eq!(ids("").len(), 7); // the whole library
 
-        // The other orders: newest first, and by name.
+        // The other order: newest first.
         let ordered = |order: Order| -> Vec<i64> {
             let mut q = conn.prepare(&below_sql(order)).unwrap();
             q.query_map(params!["a", db::OWNER], |r| r.get(0))
@@ -1548,7 +1548,6 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(ordered(Order::Newest), vec![10, 12, 11]);
-        assert_eq!(ordered(Order::Name), vec![10, 11, 12]); // 1.jpg, 2.jpg, 3.jpg
     }
 
     /// Every public path is a real file in the embedded frontend, and none

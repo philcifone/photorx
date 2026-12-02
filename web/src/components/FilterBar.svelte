@@ -45,11 +45,11 @@
     height?: number;
   } = $props();
 
-  const ORDERS: { id: Order; label: string; title: string }[] = [
-    { id: 'oldest', label: 'Oldest', title: 'By capture date, oldest first' },
-    { id: 'newest', label: 'Newest', title: 'By capture date, newest first' },
-    { id: 'name', label: 'Name', title: 'By file name' },
-  ];
+  // The sort key's two states: what it says, and what a tap does.
+  const ORDER_KEY: Record<Order, { label: string; title: string; next: Order }> = {
+    oldest: { label: 'Oldest', title: 'Oldest first. Tap for newest first', next: 'newest' },
+    newest: { label: 'Newest', title: 'Newest first. Tap for oldest first', next: 'oldest' },
+  };
 
   // Icons rather than words, to save room (Phil, 2026-12-01): the cull
   // bar's flags for Picks and Rejects, a slashed circle for Unflagged.
@@ -139,19 +139,15 @@
 </div>
 <div class="view" role="toolbar" aria-label="View">
   <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
-       too far away). Still kept on the server, so it follows you. -->
-  <div class="keyseg small" role="radiogroup" aria-label="Order">
-    {#each ORDERS as o (o.id)}
-      <button
-        class="key"
-        role="radio"
-        aria-checked={order === o.id}
-        class:on={order === o.id}
-        title={o.title}
-        onclick={() => onorder(o.id)}>{o.label}</button
-      >
-    {/each}
-  </div>
+       too far away). One key that says the order and flips it (Phil: date
+       only, no drop-down), the same on every screen. Still kept on the
+       server, so it follows you. -->
+  <button
+    class="key sortkey"
+    title={ORDER_KEY[order].title}
+    aria-label={`Order: ${ORDER_KEY[order].title}`}
+    onclick={() => onorder(ORDER_KEY[order].next)}>{ORDER_KEY[order].label}</button
+  >
   <!-- Stars: at least so many (Phil, 2026-12-01). The cull bar's star keys:
        lit up to the one chosen; tapping it again shows every rating. -->
   <div class="stars" class:contradicted={stale.stars} role="radiogroup" aria-label="Stars">
@@ -242,9 +238,13 @@
     width: 40px;
     padding: 0;
   }
-  .keyseg.small .key {
-    height: 30px;
-    font-size: 0.85rem;
+  .sortkey {
+    width: auto;
+    min-width: 76px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 0.9rem;
   }
   .keyseg {
     flex: none;

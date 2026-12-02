@@ -78,10 +78,9 @@ export const getStatus = () => getJson<Status>('/api/status');
 export const getRootFolder = () => getJson<Level>('/api/folders');
 /** One folder, with its subfolders. The tree asks as folders open. */
 export const getFolder = (id: number) => getJson<Level>(`/api/folders/${id}`);
-/** The order of a photo list (0.4.0): capture date, oldest or newest
- *  first, or file name. Photos with no capture date go last in both date
- *  orders. */
-export type Order = 'oldest' | 'newest' | 'name';
+/** The order of a photo list (0.4.0): by capture date, oldest or newest
+ *  first. Photos with no capture date go last either way. */
+export type Order = 'oldest' | 'newest';
 
 export const getPhotos = (folder: number, order: Order = 'oldest') =>
   getJson<Photo[]>(`/api/folders/${folder}/photos?order=${order}`);

@@ -17,8 +17,8 @@ version always opens in a later one.
 - **Filter by stars:** five star keys in the second toolbar; tap the third
   to see photos with three stars or more, tap it again for all of them.
   Combines with the flag and color filters, and is kept in the address.
-- **Sort order** in a second toolbar under the filter: oldest or newest
-  first, or by file name. It follows you between devices.
+- **Sort order:** a key in the second toolbar says Oldest or Newest; tap
+  it to flip the order of capture dates. It follows you between devices.
 - **Thumbnail size:** pinch the grid on a phone or tablet (2 to 6
   columns on a phone), or use the slider at the right end of the filter
   row's second toolbar on a computer; double click it for the usual size. Each device

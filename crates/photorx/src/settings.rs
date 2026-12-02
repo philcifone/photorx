@@ -52,25 +52,23 @@ pub struct Settings {
 }
 
 /// The order photos are listed in: by capture date, oldest or newest
-/// first, or by file name. Photos with no capture date go last in both
-/// date orders.
+/// first (Phil, 2026-12-01: date only; a name order was tried and taken
+/// out before release). Photos with no capture date go last either way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Order {
     #[default]
     Oldest,
     Newest,
-    Name,
 }
 
 impl Order {
-    /// The ORDER BY clause over `photos p`: one of three fixed strings,
+    /// The ORDER BY clause over `photos p`: one of two fixed strings,
     /// never built from what the browser sent.
     pub fn sql(self) -> &'static str {
         match self {
             Order::Oldest => "p.taken_at IS NULL, p.taken_at, p.name, p.id",
             Order::Newest => "p.taken_at IS NULL, p.taken_at DESC, p.name DESC, p.id DESC",
-            Order::Name => "p.name COLLATE NOCASE, p.taken_at, p.id",
         }
     }
 }
