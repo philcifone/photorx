@@ -178,7 +178,7 @@ export interface SettingsView {
     /** The same folder relative to home, for the folder browser. */
     rel: string | null;
     /** Other libraries photoRx knows, to switch back to. */
-    others: { path: string; name: string }[];
+    others: { path: string; name: string; missing: boolean }[];
   };
   backups: { dir: string; keep: number; files: BackupFile[] };
   export: {
@@ -216,6 +216,17 @@ export async function switchLibrary(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(to),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+/** Delete a library's database and backups (D-42), never its photos. */
+export async function deleteLibrary(known: string): Promise<SettingsView> {
+  const res = await fetch('/api/library', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ known }),
   });
   if (!res.ok) throw new Error(await res.text());
   return res.json();

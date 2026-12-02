@@ -74,7 +74,8 @@ impl Config {
 
     /// The folder for `path`'s database, registering the library if it is
     /// new: the data folder itself for the first, then `libraries/2`,
-    /// `libraries/3` and on. Numbers are never reused.
+    /// `libraries/3` and on. A number comes back only after its library
+    /// was deleted, which empties its folder.
     pub fn register(&mut self, path: &Path) -> String {
         if let Some(l) = self.find(path) {
             return l.folder.clone();
@@ -97,6 +98,43 @@ impl Config {
         });
         folder
     }
+}
+
+/// Delete what photoRx made for one library (D-42): its database, the
+/// SQLite files beside it, and its backups, in `home` (its folder in the
+/// data folder). Only files named as photoRx names them are removed:
+/// anything else someone put there stays, and so does the folder then.
+/// Never the library's photos, which are elsewhere and only ever read.
+/// Returns how many files went.
+pub fn delete_library_files(home: &Path) -> Result<usize> {
+    let mut gone = 0;
+    let mut remove = |p: PathBuf| -> Result<()> {
+        match std::fs::remove_file(&p) {
+            Ok(()) => {
+                gone += 1;
+                Ok(())
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e).with_context(|| format!("deleting {}", p.display())),
+        }
+    };
+    let db = home.join(crate::db::DB_FILE);
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut name = db.clone().into_os_string();
+        name.push(suffix);
+        remove(PathBuf::from(name))?;
+    }
+    let backups = crate::backup::dir(home);
+    for b in crate::backup::list(&backups) {
+        remove(backups.join(&b.name))?;
+    }
+    // Empty folders go too (remove_dir refuses a folder with anything in
+    // it), but never the data folder itself: the first library's home.
+    let _ = std::fs::remove_dir(&backups);
+    if home.parent().and_then(Path::file_name) == Some(std::ffi::OsStr::new("libraries")) {
+        let _ = std::fs::remove_dir(home);
+    }
+    Ok(gone)
 }
 
 /// The config file, loaded, and written back on each change.
@@ -216,6 +254,40 @@ mod tests {
             Store::open(tmp.path()).unwrap().0.get().library,
             Some(a.into())
         );
+    }
+
+    #[test]
+    fn deleting_a_library_takes_only_what_photorx_made() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("libraries/2");
+        std::fs::create_dir_all(home.join("backups")).unwrap();
+        for f in [
+            "photorx.db",
+            "photorx.db-wal",
+            "photorx.db-shm",
+            "backups/photorx-2026-12-01.db",
+            "backups/photorx-2026-11-30.db",
+        ] {
+            std::fs::write(home.join(f), b"x").unwrap();
+        }
+        assert_eq!(delete_library_files(&home).unwrap(), 5);
+        assert!(!home.exists()); // emptied, so removed
+
+        // Someone else's file stays, and so does its folder.
+        std::fs::create_dir_all(home.join("backups")).unwrap();
+        std::fs::write(home.join("photorx.db"), b"x").unwrap();
+        std::fs::write(home.join("backups/notes.txt"), b"mine").unwrap();
+        assert_eq!(delete_library_files(&home).unwrap(), 1);
+        assert!(home.join("backups/notes.txt").exists());
+
+        // The first library lives in the data folder itself: the folder
+        // and everything shared in it stay.
+        let data = tmp.path();
+        std::fs::write(data.join("photorx.db"), b"x").unwrap();
+        std::fs::write(data.join(CONFIG_FILE), b"version = 1").unwrap();
+        std::fs::create_dir_all(data.join("cache")).unwrap();
+        assert_eq!(delete_library_files(data).unwrap(), 1);
+        assert!(data.join(CONFIG_FILE).exists() && data.join("cache").exists());
     }
 
     #[test]

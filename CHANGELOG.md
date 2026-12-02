@@ -17,6 +17,10 @@ version always opens in a later one.
   moment. Started with `--root`, the library is fixed for that run, and
   Settings says so; without it, photoRx opens the library chosen last, so
   `--root` is needed only the first time.
+- **Delete a library** from photoRx, from its row in Settings: its
+  database and backups go (its flags, stars, labels and excluded folders),
+  never its photos. It asks first, and works for libraries whose folder is
+  gone too.
 
 ### Changed
 

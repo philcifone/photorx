@@ -282,6 +282,12 @@ input[type='checkbox'].switch:checked::before {
   color: var(--accent-fg);
   font-weight: 600;
 }
+/* For what cannot be undone (deleting a library, D-42). */
+.button.danger {
+  background: var(--danger);
+  color: #fbf1c7;
+  font-weight: 600;
+}
 .button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -290,10 +296,11 @@ input[type='checkbox'].switch:checked::before {
   opacity: 0.6;
 }
 @media (hover: hover) {
-  .button:not(.primary):not(:disabled):hover {
+  .button:not(.primary):not(.danger):not(:disabled):hover {
     background: var(--fill-strong);
   }
-  .button.primary:not(:disabled):hover {
+  .button.primary:not(:disabled):hover,
+  .button.danger:not(:disabled):hover {
     filter: brightness(1.08);
   }
 }

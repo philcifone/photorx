@@ -106,7 +106,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
-        .route("/api/library", post(switch_library))
+        .route("/api/library", post(switch_library).delete(delete_library))
         .route("/api/dirs", get(list_dirs).post(new_dir))
         .route("/api/export", get(export_progress).post(start_export))
         .route("/api/export/cancel", post(cancel_export))
@@ -663,8 +663,8 @@ struct LibraryView {
     pinned: bool,
     /// The same folder relative to home, where the folder browser starts.
     rel: Option<String>,
-    /// The other libraries photoRx knows, to switch back to in one tap
-    /// (those still there).
+    /// The other libraries photoRx knows: to switch back to in one tap, or
+    /// to delete (D-42).
     others: Vec<OtherLibrary>,
 }
 
@@ -672,6 +672,8 @@ struct LibraryView {
 struct OtherLibrary {
     path: String,
     name: String,
+    /// Its folder is gone (or unreachable): it can be deleted, not opened.
+    missing: bool,
 }
 
 fn folder_name(p: &std::path::Path) -> String {
@@ -719,10 +721,11 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
             .get()
             .libraries
             .iter()
-            .filter(|l| l.path != st.library && l.path.is_dir())
+            .filter(|l| l.path != st.library)
             .map(|l| OtherLibrary {
                 path: l.path.to_string_lossy().into_owned(),
                 name: folder_name(&l.path),
+                missing: !l.path.is_dir(),
             })
             .collect(),
     };
@@ -918,6 +921,54 @@ async fn switch_library(
         StatusCode::ACCEPTED,
         Json(serde_json::json!({ "restarting": true, "name": name, "path": target })),
     ))
+}
+
+#[derive(Deserialize)]
+struct DeleteLibrary {
+    /// One of the libraries photoRx knows, as its full path.
+    known: String,
+}
+
+/// Delete a library's database and backups (D-42), never its photos: its
+/// flags, stars, labels and excluded folders go, for good. Not the library
+/// in use (switch away first). The thumbnail cache is shared, and stays.
+async fn delete_library(
+    State(st): State<Shared>,
+    Json(req): Json<DeleteLibrary>,
+) -> ApiResult<Json<SettingsView>> {
+    let target = PathBuf::from(&req.known);
+    if target == st.library {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "this library is in use; switch to another first".into(),
+        ));
+    }
+    let Some(entry) = st.config.get().find(&target).cloned() else {
+        return Err(bad("not a library photoRx knows"));
+    };
+    let home = st.data.join(&entry.folder);
+    // Files first: if that fails, the library is still listed, to try again.
+    let gone = tokio::task::spawn_blocking(move || crate::config::delete_library_files(&home))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    st.config
+        .update(|c| -> Result<(), String> {
+            c.libraries.retain(|l| l.path != target);
+            // The choice for the next start (when this run is pinned to
+            // another) falls back to the library in use.
+            if c.library.as_deref() == Some(target.as_path()) {
+                c.library = Some(st.library.clone());
+            }
+            Ok(())
+        })
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    eprintln!(
+        "photorx: deleted the library {} from photoRx ({gone} files; its photos untouched)",
+        target.display()
+    );
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    Ok(Json(settings_view(&st, settings)))
 }
 
 /// Back up now (replacing today's backup), whatever the setting.

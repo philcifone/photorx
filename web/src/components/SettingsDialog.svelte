@@ -7,9 +7,10 @@
      browser). Culling, export and backups are stored on the server and
      follow you between devices. -->
 <script lang="ts">
-  import { Check } from '@lucide/svelte';
+  import { Check, Trash2 } from '@lucide/svelte';
   import {
     backupNow,
+    deleteLibrary,
     getSettings,
     switchLibrary,
     updateSettings,
@@ -18,6 +19,7 @@
   } from '../lib/api';
   import { formatSize } from '../lib/exif';
   import { COLORS, type DoubleTap } from '../lib/cull';
+  import DeleteLibraryDialog from './DeleteLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
@@ -28,6 +30,7 @@
   let error = $state('');
   let backingUp = $state(false);
   let picker = $state<FolderPicker>();
+  let deleter = $state<DeleteLibraryDialog>();
 
   /** Choose the export folder in the folder browser (SPEC D-30). */
   async function chooseExportFolder() {
@@ -169,21 +172,34 @@
             >
           {/if}
         </div>
-        {#if !view.library.pinned}
-          {#each view.library.others as other (other.path)}
-            <div class="row">
-              <span class="text">
-                <span>{other.name}</span>
-                <span class="dim small mono">{other.path}</span>
-              </span>
+        {#each view.library.others as other (other.path)}
+          <div class="row">
+            <span class="text">
+              <span>{other.name}</span>
+              <span class="dim small mono">{other.path}</span>
+              {#if other.missing}
+                <span class="dim small">Folder not found</span>
+              {/if}
+            </span>
+            {#if !view.library.pinned && !other.missing}
               <button
                 class="action"
                 onclick={() => switchTo({ known: other.path })}
                 disabled={switching !== null}>Switch</button
               >
-            </div>
-          {/each}
-        {/if}
+            {/if}
+            <!-- Delete (D-42): its database, never its photos; asks first. -->
+            <button
+              class="icon-btn delete"
+              onclick={() => deleter?.show(other)}
+              disabled={switching !== null}
+              title={`Delete ${other.name} from photoRx`}
+              aria-label={`Delete ${other.name} from photoRx`}
+            >
+              <Trash2 size={18} strokeWidth={1.75} />
+            </button>
+          </div>
+        {/each}
       </section>
       {#if switching}
         <p class="small note" role="status">Opening {switching}...</p>
@@ -328,6 +344,12 @@
 </dialog>
 
 <FolderPicker bind:this={picker} />
+<DeleteLibraryDialog
+  bind:this={deleter}
+  onconfirm={async (l) => {
+    view = await deleteLibrary(l.path);
+  }}
+/>
 
 <style>
   .head {
@@ -413,5 +435,9 @@
   .mono {
     font-family: var(--font-mono);
     overflow-wrap: anywhere;
+  }
+  .icon-btn.delete {
+    flex: none;
+    color: var(--danger);
   }
 </style>
