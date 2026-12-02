@@ -56,6 +56,21 @@ pub fn read(path: &Path, kind: &str) -> Meta {
         "cr2" | "tiff" => head(path)
             .ok()
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
+        // A glitchRx project: the original inside holds the EXIF (its
+        // location removed by glitchRx) and the photo's dimensions.
+        "glrx" => match crate::glrx::original_head(path, HEAD) {
+            Ok(("jpeg", b)) => {
+                let exif = from_container(b.clone());
+                let mut m = exif.as_ref().map(from_exif).unwrap_or_default();
+                if let Ok(h) = turbojpeg::read_header(&b) {
+                    m.width = Some(h.width as u32);
+                    m.height = Some(h.height as u32);
+                }
+                return m;
+            }
+            Ok(("tiff", b)) => exif::Reader::new().read_raw(b).ok(),
+            _ => None,
+        },
         _ => None,
     };
     let mut meta = exif.as_ref().map(from_exif).unwrap_or_default();
@@ -155,6 +170,7 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
             Some((h.width as u32, h.height as u32))
         }
         "raf" | "cr2" => None, // the preview's size is not the photo's
+        "glrx" => None,        // a zip: read above, from the original inside
         _ => image::ImageReader::open(path)
             .ok()?
             .with_guessed_format()

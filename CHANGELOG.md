@@ -8,6 +8,14 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **glitchRx projects (`.glrx`) in the library** show in the grid and the
+  photo view as their finished, glitched picture, sorted by the original
+  photo's capture date, and cull like any photo. The photo view's details
+  say GLRX, with the original's camera and size. The picture inside is
+  glitchRx's preview, 1024 px on its longer side.
+
 ## [0.3.0] - 2026-12-01
 
 More than one library: choose, switch and delete them in Settings.

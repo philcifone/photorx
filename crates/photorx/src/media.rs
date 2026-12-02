@@ -89,10 +89,12 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
     let target = tier.long_edge();
     // Each source also yields its ICC profile, if it has one.
     let (img, icc) = match kind {
-        "jpeg" | "raf" | "cr2" => {
+        "jpeg" | "raf" | "cr2" | "glrx" => {
             let (data, orientation) = match kind {
                 "jpeg" => (std::fs::read(path)?, None),
                 "raf" => (raf_preview(path)?, None),
+                // A glitchRx project: the finished picture inside (D-26).
+                "glrx" => (crate::glrx::preview(path)?, None),
                 // The rotation lives in the CR2's own tags, not in its preview.
                 _ => cr2_preview(path).map(|(j, o)| (j, Some(o)))?,
             };
@@ -390,6 +392,18 @@ mod tests {
         let jpeg = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
         let thumb = decode_jpeg(&jpeg, 512, None).unwrap();
         assert_eq!((thumb.width(), thumb.height()), (512, 341));
+    }
+
+    #[test]
+    fn a_glitchrx_project_is_shown_by_its_preview() {
+        let src = RgbImage::from_fn(300, 200, |_, _| image::Rgb([30, 160, 90]));
+        let preview = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("photo-glitch.glrx");
+        crate::glrx::tests::make(&p, b"original", &preview);
+        let thumb = render(&p, "glrx", Tier::Grid).unwrap();
+        let back = turbojpeg::decompress_image::<image::Rgb<u8>>(&thumb).unwrap();
+        assert_eq!((back.width(), back.height()), (300, 200)); // never enlarged
     }
 
     #[test]
