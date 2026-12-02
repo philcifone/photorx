@@ -14,6 +14,9 @@ version always opens in a later one.
   what was rejected. The flag choices are icons now, as on the cull bar (a
   flag for Picks, a slashed flag for Rejects, a slashed circle for
   Unflagged), so the filter fits one row on a phone.
+- **Filter by stars:** five star keys in the second toolbar; tap the third
+  to see photos with three stars or more, tap it again for all of them.
+  Combines with the flag and color filters, and is kept in the address.
 - **Sort order** in a second toolbar under the filter: oldest or newest
   first, or by file name. It follows you between devices.
 - **Thumbnail size:** pinch the grid on a phone or tablet (2 to 6
