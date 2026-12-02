@@ -10,7 +10,8 @@
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
   import { Flag, FlagOff, Star } from '@lucide/svelte';
-  import { thumbUrl, type Photo } from '../lib/api';
+  import { SvelteMap } from 'svelte/reactivity';
+  import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import { columnsFor, visibleRows } from '../lib/virtual';
 
   let {
@@ -18,6 +19,7 @@
     scroller,
     current = null,
     mismatchOf = () => null,
+    labels = [],
     topInset = 0,
     columns = $bindable(1),
     firstVisible = $bindable(0),
@@ -32,6 +34,8 @@
     /** Which parts of the filter a photo no longer matches (null: it
      *  matches, or there is no filter). Such photos stay, marked. */
     mismatchOf?: (p: Photo) => { flag: boolean; color: boolean } | null;
+    /** File kinds whose thumbnails wear a label (a setting). */
+    labels?: string[];
     /** Height of what sits stuck over the grid's top (the filter row). */
     topInset?: number;
     /** Out: columns now, for moving the highlight up and down. */
@@ -43,6 +47,28 @@
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
   let failed = $state(new Set<number>());
+
+  // The label a photo wears, if its kind is switched on.
+  const labelOf = $derived.by(() => {
+    const on = new Map(KINDS.filter((k) => labels.includes(k.id)).map((k) => [k.id, k.label]));
+    return (p: Photo) => on.get(p.kind);
+  });
+
+  // A label sits on the photo's own top-right corner, not the square's:
+  // the thumbnail is fit inside the square, so its corner is known only
+  // from its shape. Each labeled thumbnail's width / height, once loaded.
+  const shapes = new SvelteMap<number, number>();
+
+  /** Where a label goes in the square, as CSS percentages of its side. */
+  function corner(id: number): { top: string; right: string } | null {
+    const r = shapes.get(id);
+    if (r === undefined) return null;
+    // Wide: full width, centered vertically; tall: full height, centered
+    // across. The gap above (or beside) is half of what the photo leaves.
+    const top = r > 1 ? ((1 - 1 / r) / 2) * 100 : 0;
+    const right = r < 1 ? ((1 - r) / 2) * 100 : 0;
+    return { top: `${top}%`, right: `${right}%` };
+  }
 
   let box = $state<HTMLElement>(); // the tall box
   let width = $state(0); // the box's width, from bind:clientWidth
@@ -158,8 +184,20 @@
               alt={photo.name}
               decoding="async"
               use:fadeIn
+              onload={(e) => {
+                const img = e.currentTarget as HTMLImageElement;
+                if (labelOf(photo) && img.naturalHeight)
+                  shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
+              }}
               onerror={() => (failed = new Set(failed).add(photo.id))}
             />
+            {@const label = labelOf(photo)}
+            {@const at = label ? corner(photo.id) : null}
+            {#if label && at}
+              <!-- Over the photo, away from the marks below it (Phil,
+                   2026-12-01). -->
+              <span class="kind" style:top={at.top} style:right={at.right}>{label}</span>
+            {/if}
           {/if}
         </span>
         <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
@@ -260,6 +298,21 @@
     height: 100%;
     object-fit: contain;
     display: block;
+  }
+  /* A file label: small, translucent, in the photo's top-right corner. */
+  .kind {
+    position: absolute;
+    margin: 4px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 0.45);
+    color: rgb(255 255 255 / 0.92);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    backdrop-filter: blur(4px);
   }
   /* Off looks off (design.md rule 8): rejected photos are dimmed. */
   .rejected img {

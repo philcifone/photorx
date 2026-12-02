@@ -14,6 +14,7 @@
     getSettings,
     switchLibrary,
     updateSettings,
+    KINDS,
     type Order,
     type Settings,
     type SettingsView,
@@ -279,6 +280,27 @@
         </label>
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
+
+      <!-- One switch per file kind (Phil, 2026-12-01). -->
+      <h3 class="section-label">File labels</h3>
+      <section class="group">
+        {#each KINDS as k (k.id)}
+          <label class="row">
+            <span>{k.label}</span>
+            <input
+              type="checkbox"
+              class="switch"
+              checked={view.settings.labels.includes(k.id)}
+              onchange={(e) => {
+                const on = e.currentTarget.checked;
+                const rest = view!.settings.labels.filter((x) => x !== k.id);
+                change('labels', on ? [...rest, k.id] : rest);
+              }}
+            />
+          </label>
+        {/each}
+      </section>
+      <p class="dim small note">Shown in the top right of a thumbnail in the grid.</p>
 
       <h3 class="section-label">Excluded folders</h3>
       <section class="group">

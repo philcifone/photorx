@@ -123,6 +123,7 @@
     double_tap: 'pick',
     excluded: [],
     order: 'oldest',
+    labels: ['glrx'],
   });
   // The grid's order (0.4.0): a setting, in Settings > Culling.
   const order: Order = $derived(settings.order);
@@ -671,6 +672,7 @@
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
+          labels={settings.labels}
           bind:columns={gridColumns}
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}

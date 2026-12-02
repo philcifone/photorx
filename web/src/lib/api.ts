@@ -170,7 +170,22 @@ export interface Settings {
   excluded: string[];
   /** The grid's order (0.4.0). */
   order: Order;
+  /** File kinds whose thumbnails wear a label (0.4.0). */
+  labels: string[];
 }
+
+/** Every file kind photoRx reads, in the order Settings lists them, and
+ *  the label each wears. */
+export const KINDS: { id: string; label: string }[] = [
+  { id: 'jpeg', label: 'JPEG' },
+  { id: 'raf', label: 'RAF' },
+  { id: 'cr2', label: 'CR2' },
+  { id: 'png', label: 'PNG' },
+  { id: 'webp', label: 'WEBP' },
+  { id: 'tiff', label: 'TIFF' },
+  { id: 'bmp', label: 'BMP' },
+  { id: 'glrx', label: 'GLRX' },
+];
 
 export interface BackupFile {
   name: string;

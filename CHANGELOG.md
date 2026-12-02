@@ -10,11 +10,20 @@ version always opens in a later one.
 
 ### Added
 
+- **Rejects in the filter,** beside All, Picks and Unflagged, to look over
+  what was rejected. On a phone the color dots move to a second row.
+- **Sort order** in Settings > Culling: oldest or newest first, or by file
+  name. It follows you between devices.
+- **File labels** on thumbnails: a small tag in the photo's top right
+  saying its format. Settings > File labels has a switch for each format;
+  GLRX is on to start, the rest off.
+
 - **glitchRx projects (`.glrx`) in the library** show in the grid and the
   photo view as their finished, glitched picture, sorted by the original
   photo's capture date, and cull like any photo. The photo view's details
-  say GLRX, with the original's camera and size. The picture inside is
-  glitchRx's preview, 1024 px on its longer side.
+  say GLRX, with the original's camera and size, and so does a label on
+  the thumbnail. The picture inside is glitchRx's preview, 1024 px on its
+  longer side.
 
 ## [0.3.0] - 2026-12-01
 

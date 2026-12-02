@@ -57,19 +57,24 @@ before it merges. The old phase numbers survive in the D-numbers' notes.
 Small items, each on its own branch; grid size and the position line
 each get a short options round first, being new things on screen.
 
-- ○ **Rejects in the filter**, beside All, Picks and Unflagged, to review
-  what was rejected (Phil, 2026-12-01).
-- ○ **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
+- ● **Rejects in the filter**, beside All, Picks and Unflagged, to review
+  what was rejected (Phil, 2026-12-01). A fourth word; on a phone the
+  color dots wrap to a second row (option A).
+- ● **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
+  A setting that follows you, in Settings > Culling (option A).
 - ○ **Grid size**: larger or smaller thumbnails; pinch on a phone, a
-  control on a desktop. Remembered per device.
+  slider at the right end of the filter row on a desktop (option B).
+  Remembered per device.
 - ○ **Position line**: a thin line across the top showing where the current
   photo sits between the first and last of those shown. Phil: subtle, a
   simple line; position only, not picks or progress through decisions. In
   the loupe the open photo; in the grid the highlighted one, else the
-  scroll position.
-- ◐ **`.glrx` files** in the library: grid and loupe show the project's
-  edited preview, labeled GLRX in the details (D-26). Built on branch
-  `glrx-files`; a badge on the grid cell is in the options round.
+  scroll position. A short marker sliding along a faint track (option C).
+- ● **`.glrx` files** in the library: grid and loupe show the project's
+  edited preview, labeled GLRX in the details (D-26).
+- ● **File labels**: a translucent tag in the thumbnail's top right, over
+  the photo and clear of the marks; one switch per format in Settings,
+  GLRX alone on by default (Phil, 2026-12-01).
 
 ### 0.5.0: the culling toolkit
 

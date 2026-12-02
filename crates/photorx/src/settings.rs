@@ -45,6 +45,10 @@ pub struct Settings {
     /// The grid's order (0.4.0; option A, Phil, 2026-12-01: a setting
     /// that follows you, under Culling).
     pub order: Order,
+    /// The file kinds whose thumbnails wear a label (0.4.0; Phil,
+    /// 2026-12-01: top right, over the photo, one switch per kind).
+    /// GLRX alone by default, since a project and its export look alike.
+    pub labels: Vec<String>,
 }
 
 /// The order photos are listed in: by capture date, oldest or newest
@@ -102,6 +106,7 @@ impl Default for Settings {
             double_tap: DoubleTap::Pick,
             excluded: Vec::new(),
             order: Order::Oldest,
+            labels: vec!["glrx".into()],
         }
     }
 }
@@ -204,6 +209,13 @@ pub fn update(
     }
     let next: Settings = serde_json::from_value(Value::Object(merged.clone()))
         .map_err(|e| format!("bad setting value: {e}"))?;
+    if let Some(k) = next
+        .labels
+        .iter()
+        .find(|k| !crate::scan::KINDS.contains(&k.as_str()))
+    {
+        return Err(format!("labels: unknown file kind {k}"));
+    }
     // Immediate: read, then write (see db::update_decision).
     let tx = conn
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -303,6 +315,11 @@ mod tests {
         let s = load(&other, &cfg).unwrap();
         assert!(s.auto_advance && s.excluded.is_empty());
         // null (the default export folder) removes the stored value.
+        // Labels name known kinds only.
+        assert!(update(&mut c, &mut cfg, &patch(json!({"labels": ["glrx", "zip"]}))).is_err());
+        let s = update(&mut c, &mut cfg, &patch(json!({"labels": ["raf", "glrx"]}))).unwrap();
+        assert_eq!(s.labels, ["raf", "glrx"]);
+
         update(&mut c, &mut cfg, &patch(json!({"export_dir": "/x"}))).unwrap();
         assert!(cfg.settings.contains_key("export_dir"));
         let s = update(&mut c, &mut cfg, &patch(json!({"export_dir": null}))).unwrap();
