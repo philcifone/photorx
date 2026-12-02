@@ -11,6 +11,7 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
+  import { CircleSlash, Flag, FlagOff } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, type Filter, type FlagFilter } from '../lib/filter';
@@ -50,13 +51,14 @@
     { id: 'name', label: 'Name', title: 'By file name' },
   ];
 
-  const FLAGS: { id: FlagFilter; label: string }[] = [
+  // Icons rather than words, to save room (Phil, 2026-12-01): the cull
+  // bar's flags for Picks and Rejects, a slashed circle for Unflagged.
+  // "All" stays a word. The words stay as tooltips and for screen readers.
+  const FLAGS: { id: FlagFilter; label: string; icon?: typeof Flag }[] = [
     { id: 'all', label: 'All' },
-    { id: 'pick', label: 'Picks' },
-    // Phil, 2026-12-01 (option A): a fourth word; on a phone the color
-    // dots move to a second row.
-    { id: 'reject', label: 'Rejects' },
-    { id: 'unflagged', label: 'Unflagged' },
+    { id: 'pick', label: 'Picks', icon: Flag },
+    { id: 'reject', label: 'Rejects', icon: FlagOff },
+    { id: 'unflagged', label: 'Unflagged', icon: CircleSlash },
   ];
 
   // Where the size slider sits: the chosen size, or the usual one.
@@ -70,6 +72,23 @@
   }
 </script>
 
+<!-- Refresh and Clear: after the filter on a desktop, at the end of the
+     view toolbar on a phone. -->
+{#snippet filterEnd()}
+  {#if stale.count > 0}
+    <button
+      class="link stale"
+      onclick={onrefresh}
+      title="Photos you changed so they no longer match. They stay until the filter changes; refresh to take them out."
+    >
+      {stale.count} no longer {stale.count === 1 ? 'matches' : 'match'} · Refresh
+    </button>
+  {/if}
+  {#if isActive(filter)}
+    <button class="link" onclick={() => onchange({ flag: 'all', colors: [] })}>Clear</button>
+  {/if}
+{/snippet}
+
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
      it is shown. Star filters will join the second. -->
 <div class="bars deck" bind:offsetHeight={height}>
@@ -82,8 +101,22 @@
         aria-checked={filter.flag === f.id}
         class:on={filter.flag === f.id}
         class:contradicted={stale.flag && filter.flag === f.id}
-        onclick={() => onchange({ ...filter, flag: f.id })}>{f.label}</button
+        class:icon={f.icon}
+        aria-label={f.label}
+        title={f.label}
+        onclick={() => onchange({ ...filter, flag: f.id })}
       >
+        {#if f.icon}
+          <!-- Filled while chosen, as the cull bar's pick flag is when set. -->
+          <f.icon
+            size={19}
+            strokeWidth={1.75}
+            fill={f.id === 'pick' && filter.flag === f.id ? 'currentColor' : 'none'}
+          />
+        {:else}
+          {f.label}
+        {/if}
+      </button>
     {/each}
   </div>
 
@@ -102,20 +135,7 @@
     {/each}
   </div>
 
-  <span class="end">
-    {#if stale.count > 0}
-      <button
-        class="link stale"
-        onclick={onrefresh}
-        title="Photos you changed so they no longer match. They stay until the filter changes; refresh to take them out."
-      >
-        {stale.count} no longer {stale.count === 1 ? 'matches' : 'match'} · Refresh
-      </button>
-    {/if}
-    {#if isActive(filter)}
-      <button class="link" onclick={() => onchange({ flag: 'all', colors: [] })}>Clear</button>
-    {/if}
-  </span>
+  <span class="end wide-only">{@render filterEnd()}</span>
 </div>
 <div class="view" role="toolbar" aria-label="View">
   <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
@@ -133,6 +153,9 @@
     {/each}
   </div>
   <span class="end">
+    <!-- On a phone, the filter's Clear sits here, where there is room, so
+         the filter row stays one row. -->
+    <span class="narrow-only">{@render filterEnd()}</span>
     <!-- Thumbnail size, at the row's right end (option B, Phil,
          2026-12-01). Desktops only: touch screens pinch the grid. -->
     <input
@@ -172,6 +195,11 @@
     padding-top: 6px;
     padding-bottom: 7px;
     border-top: 1px solid var(--line);
+  }
+  /* An icon key: square-ish, like the cull bar's. */
+  .keyseg .key.icon {
+    width: 40px;
+    padding: 0;
   }
   .keyseg.small .key {
     height: 30px;
@@ -221,6 +249,19 @@
   @media not ((hover: hover) and (pointer: fine)) {
     .size {
       display: none;
+    }
+  }
+  .narrow-only {
+    display: none;
+  }
+  @media (max-width: 480px) {
+    .wide-only {
+      display: none;
+    }
+    .narrow-only {
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
   }
   .link {

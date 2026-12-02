@@ -18,6 +18,7 @@ other tools.
 | "pull an image" | **open** / **hand off** | Sending a photo from photoraxia to glitchRx is a **handoff**. |
 | "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
 | "set up the server" | **deploy**, **production install** | The **server** is the `photorx` program itself, not a machine: it runs wherever it is started (today, the dev instance on this machine). Deploying puts it on the LXC to run for good. |
+| "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
 
 ## Icons (approved 2026-11-30)
@@ -28,6 +29,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 |---|---|
 | Flag | Pick (tap the badge to clear it) |
 | Flag with a slash | Reject |
+| Circle with a slash | Unflagged (the filter; approved 2026-12-01) |
 | Colored dot | Color label |
 | Star | Rating |
 | Info (i in a circle) | Photo info panel in the loupe (key I) |

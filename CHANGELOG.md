@@ -11,7 +11,9 @@ version always opens in a later one.
 ### Added
 
 - **Rejects in the filter,** beside All, Picks and Unflagged, to look over
-  what was rejected. On a phone the color dots move to a second row.
+  what was rejected. The flag choices are icons now, as on the cull bar (a
+  flag for Picks, a slashed flag for Rejects, a slashed circle for
+  Unflagged), so the filter fits one row on a phone.
 - **Sort order** in a second toolbar under the filter: oldest or newest
   first, or by file name. It follows you between devices.
 - **Thumbnail size:** pinch the grid on a phone or tablet (2 to 6
