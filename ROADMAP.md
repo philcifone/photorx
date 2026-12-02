@@ -58,8 +58,9 @@ Small items, each on its own branch; grid size and the position line
 each get a short options round first, being new things on screen.
 
 - ● **Rejects in the filter**, beside All, Picks and Unflagged, to review
-  what was rejected (Phil, 2026-12-01). A fourth word; on a phone the
-  color dots wrap to a second row (option A).
+  what was rejected (Phil, 2026-12-01). The flag keys became icons to
+  save room (Phil, 2026-12-01): All, flag, slashed flag, slashed circle;
+  on a phone Clear moves to the view toolbar, so the filter is one row.
 - ● **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
   In a second toolbar under the filter row (Phil moved it out of
   Settings, 2026-12-01: too far away); still a setting that follows you.

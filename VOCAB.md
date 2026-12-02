@@ -28,6 +28,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 |---|---|
 | Flag | Pick (tap the badge to clear it) |
 | Flag with a slash | Reject |
+| Circle with a slash | Unflagged (the filter; approved 2026-12-01) |
 | Colored dot | Color label |
 | Star | Rating |
 | Info (i in a circle) | Photo info panel in the loupe (key I) |
