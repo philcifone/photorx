@@ -12,24 +12,25 @@ version always opens in a later one.
 
 - **Rejects in the filter,** beside All, Picks and Unflagged, to look over
   what was rejected. On a phone the color dots move to a second row.
-- **Sort order** in Settings > Culling: oldest or newest first, or by file
-  name. It follows you between devices.
+- **Sort order** in a second toolbar under the filter: oldest or newest
+  first, or by file name. It follows you between devices.
 - **Thumbnail size:** pinch the grid on a phone or tablet (2 to 6
   columns on a phone), or use the slider at the right end of the filter
-  row on a computer; double click it for the usual size. Each device
+  row's second toolbar on a computer; double click it for the usual size. Each device
   remembers its own, and the photos in view stay in view as the size
   changes.
 - **The position line:** a short green marker along a faint line at the
-  top shows where you are between the first and last photo shown: the
-  scroll position in the grid, the open photo in the photo view.
+  top of the grid shows where you are between the first and last photo
+  shown; in the photo view it sits under the bar with the name and shows
+  the open photo.
 - **AVIF and Photoshop files** (`.psd`, `.psb`) in the library. A
   Photoshop file shows its flattened picture, read without opening the
   layers, so even a 550 MB file makes a thumbnail in about a second.
   Building photoRx now needs dav1d (see the README's requirements);
   on Arch, `sudo pacman -S dav1d` before updating.
 - **File labels** on thumbnails: a small tag in the photo's top right
-  saying its format. Settings > File labels has a switch for each format;
-  GLRX is on to start, the rest off.
+  saying its format. Settings > Grid > File labels opens a switch for each
+  format; GLRX is on to start, the rest off.
 
 - **glitchRx projects (`.glrx`) in the library** show in the grid and the
   photo view as their finished, glitched picture, sorted by the original

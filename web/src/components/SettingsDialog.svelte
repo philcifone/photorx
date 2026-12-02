@@ -7,7 +7,7 @@
      browser). Culling, export and backups are stored on the server and
      follow you between devices. -->
 <script lang="ts">
-  import { Check, Trash2 } from '@lucide/svelte';
+  import { Check, ChevronRight, Trash2 } from '@lucide/svelte';
   import {
     backupNow,
     deleteLibrary,
@@ -15,7 +15,6 @@
     switchLibrary,
     updateSettings,
     KINDS,
-    type Order,
     type Settings,
     type SettingsView,
   } from '../lib/api';
@@ -45,6 +44,14 @@
   // page waits until the server answers with the new library, then loads
   // afresh at the top (folder ids belong to one library).
   let switching = $state<string | null>(null);
+
+  // The file label switches, folded away until asked for.
+  let labelsOpen = $state(false);
+  /** What the folded row says: which formats wear a label. */
+  function labelSummary(on: string[]): string {
+    const names = KINDS.filter((k) => on.includes(k.id)).map((k) => k.label);
+    return names.length === 0 ? 'None' : names.length === KINDS.length ? 'All' : names.join(', ');
+  }
   const SWITCH_GIVE_UP_MS = 30_000;
 
   async function chooseLibrary() {
@@ -88,12 +95,6 @@
       .then((v) => (view = v))
       .catch((e) => (error = String(e)));
   }
-
-  const ORDERS: { id: Order; label: string }[] = [
-    { id: 'oldest', label: 'Oldest' },
-    { id: 'newest', label: 'Newest' },
-    { id: 'name', label: 'Name' },
-  ];
 
   const THEMES: { id: ThemeChoice; label: string }[] = [
     { id: 'light', label: 'Light' },
@@ -224,23 +225,6 @@
 
       <h3 class="section-label">Culling</h3>
       <section class="group">
-        <!-- The grid's order (0.4.0; option A, Phil, 2026-12-01). -->
-        <div class="row">
-          <span class="text">
-            <span>Order</span>
-            <span class="dim small">By capture date, or by file name</span>
-          </span>
-          <div class="segmented small-seg" role="radiogroup" aria-label="Order">
-            {#each ORDERS as o (o.id)}
-              <button
-                role="radio"
-                aria-checked={view.settings.order === o.id}
-                class:on={view.settings.order === o.id}
-                onclick={() => change('order', o.id)}>{o.label}</button
-              >
-            {/each}
-          </div>
-        </div>
         <label class="row">
           <span class="text">
             <span>Auto-advance</span>
@@ -281,11 +265,20 @@
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
 
-      <!-- One switch per file kind (Phil, 2026-12-01). -->
-      <h3 class="section-label">File labels</h3>
+      <!-- One switch per file kind, folded into one row until opened
+           (Phil, 2026-12-01: it took over the whole screen). -->
+      <h3 class="section-label">Grid</h3>
       <section class="group">
+        <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
+          <span class="text">
+            <span>File labels</span>
+            <span class="dim small">{labelSummary(view.settings.labels)}</span>
+          </span>
+          <ChevronRight size={18} strokeWidth={1.75} class="chev" />
+        </button>
+        {#if labelsOpen}
         {#each KINDS as k (k.id)}
-          <label class="row">
+          <label class="row sub">
             <span>{k.label}</span>
             <input
               type="checkbox"
@@ -299,8 +292,9 @@
             />
           </label>
         {/each}
+        {/if}
       </section>
-      <p class="dim small note">Shown in the top right of a thumbnail in the grid.</p>
+      <p class="dim small note">File labels name a thumbnail's format, in its top right.</p>
 
       <h3 class="section-label">Excluded folders</h3>
       <section class="group">
@@ -486,9 +480,21 @@
     flex: none;
     color: var(--danger);
   }
-  /* A segmented control inside a row, beside its label. */
-  .small-seg {
+  /* A row that opens the rows below it. */
+  .disclosure {
+    width: 100%;
+    text-align: left;
+    color: inherit;
+  }
+  .disclosure :global(.chev) {
     flex: none;
-    font-size: 0.85rem;
+    color: var(--fg-dim);
+    transition: transform 160ms ease;
+  }
+  .disclosure[aria-expanded='true'] :global(.chev) {
+    transform: rotate(90deg);
+  }
+  .row.sub {
+    padding-left: 28px;
   }
 </style>

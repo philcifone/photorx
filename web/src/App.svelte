@@ -134,15 +134,9 @@
     requestAnimationFrame(readScroll);
   });
 
-  // Where the position line puts its marker: the open photo in the photo
-  // view, the scroll position in the grid.
-  const position = $derived(
-    shown.length < 2
-      ? null
-      : loupe !== null
-        ? loupe / (shown.length - 1)
-        : scrolled,
-  );
+  // Where the grid's position line puts its marker: the scroll position.
+  // (The photo view draws its own, under its header.)
+  const position = $derived(shown.length < 2 || loupe !== null ? null : scrolled);
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
@@ -580,6 +574,21 @@
     }
   }
 
+  /** Change the grid's order: saved as a setting (it follows you between
+   *  devices), then the open folder is fetched again in the new order. */
+  async function setOrder(next: Order) {
+    if (next === settings.order) return;
+    const before = settings.order;
+    settings = { ...settings, order: next };
+    try {
+      settings = (await updateSettings({ order: next })).settings;
+    } catch {
+      settings = { ...settings, order: before };
+      return;
+    }
+    await reloadPhotos();
+  }
+
   /** Fetch the open folder again, keeping the loupe on the same photo.
    *  If that photo is gone, the loupe stays at the same position. */
   async function reloadPhotos() {
@@ -703,6 +712,8 @@
           bind:height={filterHeight}
           cell={gridSize.cell}
           oncell={setCell}
+          {order}
+          onorder={setOrder}
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
         />
@@ -752,7 +763,7 @@
   />
 {/if}
 
-<PositionLine at={position} loupe={loupe !== null} />
+<PositionLine at={position} />
 
 <svelte:window onkeydown={onGridKey} />
 

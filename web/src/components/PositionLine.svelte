@@ -1,23 +1,25 @@
 <!-- The position line (0.4.0; option C, Phil, 2026-12-01): a short marker
      sliding along a faint track across the top, showing where you are
      between the first and last photo shown. Position only: not picks, not
-     progress through decisions. In the grid it follows the scroll; in the
-     photo view, the open photo. It reads as "where", not "how far", so the
+     progress through decisions. In the grid it follows the scroll, along
+     the stage's top edge; in the photo view it shows the open photo, just
+     under the header with X and the name (Phil, 2026-12-01). It reads as "where", not "how far", so the
      marker is a fixed short length rather than a bar that fills. -->
 <script lang="ts">
   let {
     at,
-    loupe = false,
+    under = false,
   }: {
     /** Where, from 0 (the first photo) to 1 (the last); null hides it. */
     at: number | null;
-    /** Over the photo view: along the very top of the screen. */
-    loupe?: boolean;
+    /** Along the bottom edge of the element it is placed in (the photo
+     *  view's header), instead of the stage's top. */
+    under?: boolean;
   } = $props();
 </script>
 
 {#if at !== null}
-  <div class="line" class:loupe aria-hidden="true">
+  <div class="line" class:under aria-hidden="true">
     <span class="marker" style:--at={Math.min(1, Math.max(0, at))}></span>
   </div>
 {/if}
@@ -34,14 +36,14 @@
     background: rgb(0 0 0 / 0.08); /* the track: faint on the gray surround */
     pointer-events: none;
   }
-  .line.loupe {
-    top: env(safe-area-inset-top);
+  .line.under {
+    position: absolute;
+    top: 100%;
     left: 0;
-    z-index: 11; /* over the photo view */
     background: rgb(128 128 128 / 0.18);
   }
   @media (max-width: 720px) {
-    .line {
+    .line:not(.under) {
       left: 0;
     }
   }
