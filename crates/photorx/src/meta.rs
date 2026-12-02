@@ -58,6 +58,13 @@ pub fn read(path: &Path, kind: &str) -> Meta {
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
         // A glitchRx project: the original inside holds the EXIF (its
         // location removed by glitchRx) and the photo's dimensions.
+        // Photoshop keeps EXIF as a resource, in TIFF form.
+        "psd" => crate::psd::info(path)
+            .ok()
+            .and_then(|i| i.exif)
+            .and_then(|b| exif::Reader::new().read_raw(b).ok()),
+        // AVIF is HEIF-based: its EXIF item is found the HEIF way.
+        "avif" => head(path).ok().and_then(from_container),
         "glrx" => match crate::glrx::original_head(path, HEAD) {
             Ok(("jpeg", b)) => {
                 let exif = from_container(b.clone());
@@ -171,6 +178,7 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
         }
         "raf" | "cr2" => None, // the preview's size is not the photo's
         "glrx" => None,        // a zip: read above, from the original inside
+        "psd" => crate::psd::info(path).ok().map(|i| (i.width, i.height)),
         _ => image::ImageReader::open(path)
             .ok()?
             .with_guessed_format()

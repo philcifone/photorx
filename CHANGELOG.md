@@ -22,6 +22,11 @@ version always opens in a later one.
 - **The position line:** a short green marker along a faint line at the
   top shows where you are between the first and last photo shown: the
   scroll position in the grid, the open photo in the photo view.
+- **AVIF and Photoshop files** (`.psd`, `.psb`) in the library. A
+  Photoshop file shows its flattened picture, read without opening the
+  layers, so even a 550 MB file makes a thumbnail in about a second.
+  Building photoRx now needs dav1d (see the README's requirements);
+  on Arch, `sudo pacman -S dav1d` before updating.
 - **File labels** on thumbnails: a small tag in the photo's top right
   saying its format. Settings > File labels has a switch for each format;
   GLRX is on to start, the rest off.

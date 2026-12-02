@@ -14,7 +14,7 @@ blake3 = "1"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 if-addrs = "0.15"
-image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp", "avif-native"] }
 kamadak-exif = "0.6"
 libc = "0.2"
 notify = { version = "8", default-features = false }

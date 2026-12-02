@@ -8,6 +8,7 @@
 //! - [`db`]: SQLite schema and migrations
 //! - [`glrx`]: reading glitchRx projects in the library
 //! - [`headers`]: the background EXIF and fingerprint pass
+//! - [`psd`]: the flattened picture in Photoshop files
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
 //! - [`restart`]: starting again in place, after a library switch
@@ -26,6 +27,7 @@ mod glrx;
 mod headers;
 mod media;
 mod meta;
+mod psd;
 mod restart;
 mod scan;
 mod settings;
