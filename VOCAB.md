@@ -74,6 +74,14 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (the layered edit, a "setlist" in glitchRx) and a preview of the result.
 - **Recipe.** A list of edits replayed on the original, never baked into new
   pixels (non-destructive editing).
+- **Project preview.** The finished picture a `.glrx` carries (1024 px).
+  photoRx shows a project by it, and reads the capture date from the
+  original inside.
+- **File kind.** photoRx's name for a file format (`jpeg`, `raf`, `glrx`...),
+  from the extension. **File label**: the small tag naming it on a
+  thumbnail, switched per kind in Settings.
+- **Sort order.** The order of the grid: capture date (oldest or newest
+  first) or file name.
 
 - **RAW, RAF.** A RAW file holds the sensor data before processing. RAF is
   Fujifilm's RAW format (`DSCF5390.RAF` in `~/Pictures`).
@@ -109,6 +117,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Stage** (`--stage` in `web/src/app.css`). The code's name for the photo
   surround: the area behind the grid and the loupe.
 - **Stage line** (`--stage-line`). The neutral hairline dividing grid cells.
+- **Letterboxing.** The empty bands a photo leaves when it is fit inside a
+  square of another shape (`object-fit: contain`). A file label is placed
+  inside them, on the photo's own corner, from the thumbnail's shape.
 - **Chrome.** Everything on screen that is not the content: bars, buttons, panels.
 - **Top bar** (`TopBar.svelte`). The family header: a frosted bar with the
   **name tab** (the dark "photoRx" tab hanging from the top-left corner, its

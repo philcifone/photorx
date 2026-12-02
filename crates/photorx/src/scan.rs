@@ -96,6 +96,9 @@ pub trait Hooks {
 impl Hooks for () {}
 
 /// The kind of photo a file name names, or None for files we do not list.
+/// Every kind `kind_of` gives, as the database and the GUI name them.
+pub const KINDS: &[&str] = &["jpeg", "raf", "cr2", "png", "webp", "tiff", "bmp", "glrx"];
+
 pub fn kind_of(name: &str) -> Option<&'static str> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     Some(match ext.as_str() {
@@ -989,6 +992,11 @@ mod tests {
         assert_eq!(kind_of("a.JPEG"), Some("jpeg"));
         assert_eq!(kind_of("a.tif"), Some("tiff"));
         assert_eq!(kind_of("IMG_1-glitch.GLRX"), Some("glrx"));
+        for name in [
+            "a.jpg", "a.raf", "a.cr2", "a.png", "a.webp", "a.tif", "a.bmp", "a.glrx",
+        ] {
+            assert!(KINDS.contains(&kind_of(name).unwrap()), "{name}");
+        }
         assert_eq!(kind_of("a.xmp"), None);
         assert_eq!(kind_of("noext"), None);
     }
