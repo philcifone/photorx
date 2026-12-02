@@ -78,7 +78,13 @@ export const getStatus = () => getJson<Status>('/api/status');
 export const getRootFolder = () => getJson<Level>('/api/folders');
 /** One folder, with its subfolders. The tree asks as folders open. */
 export const getFolder = (id: number) => getJson<Level>(`/api/folders/${id}`);
-export const getPhotos = (folder: number) => getJson<Photo[]>(`/api/folders/${folder}/photos`);
+/** The order of a photo list (0.4.0): capture date, oldest or newest
+ *  first, or file name. Photos with no capture date go last in both date
+ *  orders. */
+export type Order = 'oldest' | 'newest' | 'name';
+
+export const getPhotos = (folder: number, order: Order = 'oldest') =>
+  getJson<Photo[]>(`/api/folders/${folder}/photos?order=${order}`);
 export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Decision> {
   const res = await fetch(`/api/photos/${id}`, {
     method: 'PATCH',
@@ -92,15 +98,16 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
 /** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
 type BelowRow = [number, string, string, Decision['flag'], number, Color | null, number];
 
-/** Every photo in a folder and the folders below it, by capture date
- *  (D-39). The server sends a chunk per line; each is handed to `onchunk`
- *  as it arrives, so the grid fills while the rest is on its way. */
+/** Every photo in a folder and the folders below it, in `order` (D-39).
+ *  The server sends a chunk per line; each is handed to `onchunk` as it
+ *  arrives, so the grid fills while the rest is on its way. */
 export async function streamBelow(
   folder: number,
   onchunk: (photos: Photo[]) => void,
   signal?: AbortSignal,
+  order: Order = 'oldest',
 ): Promise<void> {
-  const res = await fetch(`/api/folders/${folder}/below`, { signal });
+  const res = await fetch(`/api/folders/${folder}/below?order=${order}`, { signal });
   if (!res.ok || !res.body) throw new Error(`photos below: ${res.status} ${await res.text()}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const names = new Map<number, string>(); // folder paths, sent once each
@@ -135,11 +142,16 @@ export async function streamBelow(
 }
 
 /** The same, all at once (a reload, which swaps the whole list). */
-export async function getBelow(folder: number): Promise<Photo[]> {
+export async function getBelow(folder: number, order: Order = 'oldest'): Promise<Photo[]> {
   const all: Photo[] = [];
-  await streamBelow(folder, (chunk) => {
-    for (const p of chunk) all.push(p);
-  });
+  await streamBelow(
+    folder,
+    (chunk) => {
+      for (const p of chunk) all.push(p);
+    },
+    undefined,
+    order,
+  );
   return all;
 }
 
@@ -156,6 +168,8 @@ export interface Settings {
   export_dir: string | null;
   /** Folders left out of the library (D-38), relative to it. */
   excluded: string[];
+  /** The grid's order (0.4.0). */
+  order: Order;
 }
 
 export interface BackupFile {

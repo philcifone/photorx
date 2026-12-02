@@ -482,22 +482,33 @@ struct Photo {
     decision: db::Decision,
 }
 
-/// The photos in one folder, by name. Phase 0 returns them all at once
-/// (a 10,000-photo folder is about 400 KB of JSON); cursor paging comes with
-/// the virtualized grid (SPEC 5).
+use crate::settings::Order;
+
+/// `?order=` on both photo lists (the page sends the setting); oldest
+/// when absent.
+#[derive(Deserialize, Default)]
+struct OrderQuery {
+    #[serde(default)]
+    order: Order,
+}
+
+/// The photos in one folder, in the order asked for. All at once (a
+/// 10,000-photo folder is about 400 KB of JSON).
 async fn folder_photos(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    Query(order): Query<OrderQuery>,
 ) -> ApiResult<Json<Vec<Photo>>> {
     let db = st.db.lock().unwrap();
-    let mut q = db.prepare(
+    let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          WHERE p.folder_id = ?1 AND p.missing_since IS NULL
-         ORDER BY p.taken_at IS NULL, p.taken_at, p.name",
-    )?;
+         ORDER BY {}",
+        order.order.sql()
+    ))?;
     let rows = q
         .query_map(params![id, db::OWNER], |r| {
             Ok(Photo {
@@ -542,6 +553,7 @@ const BELOW_CHUNK: usize = 2_000;
 async fn photos_below(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    Query(order): Query<OrderQuery>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     let gzip = headers
@@ -549,7 +561,7 @@ async fn photos_below(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.contains("gzip"));
     let body = tokio::task::spawn_blocking(move || -> ApiResult<Vec<u8>> {
-        let body = below_lines(&st, id)?;
+        let body = below_lines(&st, id, order.order)?;
         if !gzip {
             return Ok(body);
         }
@@ -574,26 +586,31 @@ async fn photos_below(
 /// a range the path index answers, where LIKE 'dir/%' would scan every
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
-const BELOW_SQL: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
+const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
         d.color, p.folder_id
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
  WHERE p.missing_since IS NULL
    AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
- ORDER BY p.taken_at IS NULL, p.taken_at, p.name, p.id";
+";
+
+/// BELOW_FROM in the order asked for.
+fn below_sql(order: Order) -> String {
+    format!("{BELOW_FROM} ORDER BY {}", order.sql())
+}
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color, folder.
 type Row = (i64, String, String, i64, i64, Option<String>, i64);
 
-fn below_lines(st: &AppState, id: i64) -> ApiResult<Vec<u8>> {
+fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
     let ix = folder_index(st)?;
     let base = ix.get(id).ok_or_else(not_found)?.path.clone();
     let conn = Connection::open_with_flags(
         st.db_file(),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    let mut q = conn.prepare(BELOW_SQL)?;
+    let mut q = conn.prepare(&below_sql(order))?;
     let mut rows = q.query(params![base, db::OWNER])?;
 
     let mut out = Vec::new();
@@ -1510,7 +1527,7 @@ mod tests {
         )
         .unwrap();
         let ids = |path: &str| -> Vec<i64> {
-            let mut q = conn.prepare(BELOW_SQL).unwrap();
+            let mut q = conn.prepare(&below_sql(Order::Oldest)).unwrap();
             q.query_map(params![path, db::OWNER], |r| r.get(0))
                 .unwrap()
                 .collect::<Result<_, _>>()
@@ -1521,6 +1538,17 @@ mod tests {
         assert_eq!(ids("a/b"), vec![11, 12]);
         assert_eq!(ids("a/b/c_d"), vec![12]);
         assert_eq!(ids("").len(), 7); // the whole library
+
+        // The other orders: newest first, and by name.
+        let ordered = |order: Order| -> Vec<i64> {
+            let mut q = conn.prepare(&below_sql(order)).unwrap();
+            q.query_map(params!["a", db::OWNER], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        assert_eq!(ordered(Order::Newest), vec![10, 12, 11]);
+        assert_eq!(ordered(Order::Name), vec![10, 11, 12]); // 1.jpg, 2.jpg, 3.jpg
     }
 
     /// Every public path is a real file in the embedded frontend, and none

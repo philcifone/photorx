@@ -21,6 +21,7 @@
     type DecisionPatch,
     type Folder,
     type Level,
+    type Order,
     type Photo,
     type Settings,
   } from './lib/api';
@@ -121,7 +122,10 @@
     export_dir: null,
     double_tap: 'pick',
     excluded: [],
+    order: 'oldest',
   });
+  // The grid's order (0.4.0): a setting, in Settings > Culling.
+  const order: Order = $derived(settings.order);
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
   let excludeDialog = $state<ExcludeDialog>();
@@ -240,7 +244,7 @@
           if (all) await openBelow(f, seq);
           else {
             const [list, level] = await Promise.all([
-              getPhotos(f),
+              getPhotos(f, order),
               getFolder(f).catch(() => null), // gone: the grid says so
             ]);
             if (seq !== loadSeq) return;
@@ -292,6 +296,7 @@
         }
       },
       ac.signal,
+      order,
     );
     if (seq === loadSeq && first) showFolder(f, [], level, false, true); // nothing below
     if (streaming === ac) streaming = null;
@@ -542,7 +547,7 @@
     const openId = cursor !== null ? shown[cursor]?.id : null;
     const all = below;
     if (all && streaming) return; // still arriving; it is current already
-    const fresh = all ? await getBelow(f) : await getPhotos(f);
+    const fresh = all ? await getBelow(f, order) : await getPhotos(f, order);
     if (folderId !== f || below !== all) return; // the view changed while loading
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
@@ -706,7 +711,9 @@
 <SettingsDialog
   bind:this={settingsDialog}
   onchange={(s) => {
+    const reorder = s.order !== settings.order;
     settings = s;
+    if (reorder) reloadPhotos();
     setTimeout(poll, 300); // including a folder again rescans it
   }}
 />
