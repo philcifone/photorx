@@ -45,35 +45,66 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | 2.13 | ✓ **Big libraries** (0.2.0): usable at any size, and folders left out by choice | D-37, D-38, D-39. Released 2026-12-01 and running on prod. |
 | 2.14 | ✓ **The family top bar at 44 px**, as glitchRx | Released in 0.3.0. |
 
-## Phase 3: formats and viewing
+## From 0.4.0: by release
 
-| # | Item | Notes |
-|---|---|---|
-| 3.1 | ○ **`.glrx` files** in the library: grid and loupe show the edited preview, labeled GLRX | D-26. Not started: the scan skips `.glrx` today; what shows from glitchRx are its exports (JPEG, PNG, TIFF), ordinary photos. Editing waits for edit mode (phase 5) |
-| 3.2 | ○ **Stacks**: one cell per shot, a setting, expandable; the format badge in the loupe opens the stack's files side by side | D-22; brings in a first, small part of compare |
-| 3.3 | ○ **Zoom on demand**: Z and pinch (double tap is pick, D-33) | The full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2 full size) |
-| 3.4 | ○ **Burst grouping**: shots taken moments apart grouped into one cell, like a stack, opened to cull them | Phil, 2026-12-01 ("sounds awesome"). Builds on 3.2; the gap that makes a burst needs an options round |
-| 3.5 | ○ **Compare**: two to four photos side by side, culled in place; the way to choose within a burst | Un-parked by Phil, 2026-12-01. Builds on 3.2's side-by-side view |
-| 3.6 | ○ **Grid size**: larger or smaller thumbnails; pinch on a phone, a control on a desktop | Phil, 2026-12-01. Remembered per device |
-| 3.7 | ○ **Position line**: a thin line across the top showing where the current photo sits between the first and last of those shown | Phil, 2026-12-01: subtle, a simple line; position only, not picks or progress through decisions. In the loupe the open photo; in the grid the highlighted one, else the scroll position |
+Planned with Phil, 2026-12-01: after 0.3.0 the work is grouped by size into
+releases rather than by phase, so small wins ship soon and the bigger
+designs get a round of their own. Each release ends with Phil trying it
+before it merges. The old phase numbers survive in the D-numbers' notes.
 
-## Phase 4: organizing
+### 0.4.0: quick culling wins
 
-- ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
-  apply a decision to all.
+Small items, each on its own branch; grid size and the position line
+each get a short options round first, being new things on screen.
+
 - ○ **Rejects in the filter**, beside All, Picks and Unflagged, to review
   what was rejected (Phil, 2026-12-01).
 - ○ **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
-- ○ **Filter bar and search**: flags, stars, colors, file type, camera, date,
-  file name.
-- ◐ **All photos**: one grid of the whole library. The view exists as "All photos below" a folder (D-39, 0.2.0); left: a way to it from the library itself.
-- ○ **Keywords** (nested: `places/philly`), title, caption, notes.
+- ○ **Grid size**: larger or smaller thumbnails; pinch on a phone, a
+  control on a desktop. Remembered per device.
+- ○ **Position line**: a thin line across the top showing where the current
+  photo sits between the first and last of those shown. Phil: subtle, a
+  simple line; position only, not picks or progress through decisions. In
+  the loupe the open photo; in the grid the highlighted one, else the
+  scroll position.
+- ○ **`.glrx` files** in the library: grid and loupe show the project's
+  edited preview, labeled GLRX (D-26). The scan skips `.glrx` today; what
+  shows from glitchRx are its exports (JPEG, PNG, TIFF), ordinary photos.
 
-## Phase 5: edit mode, the start (D-40)
+### 0.5.0: the culling toolkit
 
-Between organizing and the rest (Phil, 2026-12-01): set photoRx up for
-edit mode. Brief, options round and slice plan first; built in its own
-modules, hidden behind a setting until it is ready.
+One design round up front: stacks, bursts and compare share a
+side-by-side view.
+
+- ○ **Stacks**: one cell per shot (a RAF and its JPEG), a setting,
+  expandable; the format badge in the loupe opens the stack's files side
+  by side (D-22).
+- ○ **Burst grouping**: shots taken moments apart grouped into one cell,
+  like a stack, opened to cull them (Phil, 2026-12-01: "sounds awesome").
+  The gap that makes a burst needs an options round.
+- ○ **Compare**: two to four photos side by side, culled in place; the way
+  to choose within a burst. Un-parked by Phil, 2026-12-01.
+- ○ **Zoom on demand**: Z and pinch (double tap is pick, D-33). The
+  full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
+  full size).
+
+### 0.6.0: organizing
+
+- ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
+  apply a decision to all.
+- ○ **Filter bar and search**: flags, stars, colors, file type, camera,
+  date, file name.
+- ◐ **All photos**: one grid of the whole library. The view exists as
+  "View all pictures in this folder" (D-39, 0.2.0); left: a way to it from
+  the library itself.
+- ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
+  later if core culling needs the room.
+
+### 0.7.0: edit mode, the start (D-40)
+
+Set photoRx up for edit mode (Phil, 2026-12-01). Brief, options round and
+slice plan first; built in its own modules, hidden behind a setting until
+it is ready.
 
 - ○ **The mode switch**: cull and edit, on a phone and a desktop.
 - ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
@@ -84,16 +115,16 @@ modules, hidden behind a setting until it is ready.
   share sheet or save viewer on a phone, the export folder, a download.
   The library is never written (section 2 of the spec).
 
-## Phase 6: glitchRx and `.phrx`
+### 0.8.0: glitchRx and `.phrx`
 
-- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs a
-  small glitchRx change).
+- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs
+  a small glitchRx change).
 - ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
   inside (D-27, D-40). Brief first: contents, where it is saved, whether
   glitchRx opens it.
 - ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
 
-## Phase 7: export lists
+### 0.9.0: export lists
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
