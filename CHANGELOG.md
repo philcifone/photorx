@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+Quick culling wins: filter by rejects and stars, sort, resize the grid,
+see where you are, and AVIF, Photoshop and glitchRx files in the library.
+
 ### Added
 
 - **Rejects in the filter,** beside All, Picks and Unflagged, to look over
@@ -151,7 +156,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/philcifone/photorx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/philcifone/photorx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/philcifone/photorx/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/philcifone/photorx/releases/tag/v0.1.0
