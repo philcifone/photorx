@@ -27,6 +27,7 @@
   import { Presser } from '../lib/press.svelte';
   import CullBar from './CullBar.svelte';
   import ExifPanel from './ExifPanel.svelte';
+  import PositionLine from './PositionLine.svelte';
 
   let {
     photos,
@@ -335,6 +336,7 @@
     >
       <Info size={21} strokeWidth={1.75} />
     </button>
+    <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} under />
   </header>
 
   {#if info}

@@ -11,7 +11,7 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
-  import type { Color } from '../lib/api';
+  import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, type Filter, type FlagFilter } from '../lib/filter';
   import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
@@ -23,6 +23,8 @@
     onrefresh,
     cell = null,
     oncell = () => {},
+    order,
+    onorder,
     height = $bindable(0),
   }: {
     filter: Filter;
@@ -35,9 +37,18 @@
     cell?: number | null;
     /** The size slider moved (a number), or was reset (null). */
     oncell?: (px: number | null) => void;
+    /** The grid's order, and choosing another. */
+    order: Order;
+    onorder: (o: Order) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
   } = $props();
+
+  const ORDERS: { id: Order; label: string; title: string }[] = [
+    { id: 'oldest', label: 'Oldest', title: 'By capture date, oldest first' },
+    { id: 'newest', label: 'Newest', title: 'By capture date, newest first' },
+    { id: 'name', label: 'Name', title: 'By file name' },
+  ];
 
   const FLAGS: { id: FlagFilter; label: string }[] = [
     { id: 'all', label: 'All' },
@@ -59,7 +70,10 @@
   }
 </script>
 
-<div class="filter deck" role="toolbar" aria-label="Filter" bind:offsetHeight={height}>
+<!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
+     it is shown. Star filters will join the second. -->
+<div class="bars deck" bind:offsetHeight={height}>
+<div class="filter" role="toolbar" aria-label="Filter">
   <div class="keyseg" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
       <button
@@ -101,6 +115,24 @@
     {#if isActive(filter)}
       <button class="link" onclick={() => onchange({ flag: 'all', colors: [] })}>Clear</button>
     {/if}
+  </span>
+</div>
+<div class="view" role="toolbar" aria-label="View">
+  <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
+       too far away). Still kept on the server, so it follows you. -->
+  <div class="keyseg small" role="radiogroup" aria-label="Order">
+    {#each ORDERS as o (o.id)}
+      <button
+        class="key"
+        role="radio"
+        aria-checked={order === o.id}
+        class:on={order === o.id}
+        title={o.title}
+        onclick={() => onorder(o.id)}>{o.label}</button
+      >
+    {/each}
+  </div>
+  <span class="end">
     <!-- Thumbnail size, at the row's right end (option B, Phil,
          2026-12-01). Desktops only: touch screens pinch the grid. -->
     <input
@@ -118,18 +150,32 @@
     />
   </span>
 </div>
+</div>
 
 <style>
-  .filter {
+  .bars {
     position: sticky;
     top: 0;
     z-index: 1;
+  }
+  .filter,
+  .view {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px 18px;
     padding: 9px 12px 10px;
     color: var(--fg);
+  }
+  /* The second toolbar: a hairline above, a little shorter. */
+  .view {
+    padding-top: 6px;
+    padding-bottom: 7px;
+    border-top: 1px solid var(--line);
+  }
+  .keyseg.small .key {
+    height: 30px;
+    font-size: 0.85rem;
   }
   .keyseg {
     flex: none;
@@ -188,7 +234,8 @@
     font-weight: 500;
   }
   @media (max-width: 480px) {
-    .filter {
+    .filter,
+    .view {
       gap: 6px 8px;
       padding: 6px 8px;
     }

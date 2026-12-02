@@ -61,7 +61,8 @@ each get a short options round first, being new things on screen.
   what was rejected (Phil, 2026-12-01). A fourth word; on a phone the
   color dots wrap to a second row (option A).
 - ● **Sort order**: oldest or newest first, or by name (Phil, 2026-12-01).
-  A setting that follows you, in Settings > Culling (option A).
+  In a second toolbar under the filter row (Phil moved it out of
+  Settings, 2026-12-01: too far away); still a setting that follows you.
 - ● **Grid size**: larger or smaller thumbnails; pinch on a phone, a
   slider at the right end of the filter row on a desktop (option B).
   Remembered per device.
@@ -70,12 +71,14 @@ each get a short options round first, being new things on screen.
   simple line; position only, not picks or progress through decisions. In
   the loupe the open photo; in the grid the scroll position (the
   highlight keeps itself in view, so the two agree). A short marker
-  sliding along a faint track (option C).
+  sliding along a faint track (option C); in the loupe, under the header
+  with X and the name.
 - ● **`.glrx` files** in the library: grid and loupe show the project's
   edited preview, labeled GLRX in the details (D-26).
 - ● **File labels**: a translucent tag in the thumbnail's top right, over
   the photo and clear of the marks; one switch per format in Settings,
-  GLRX alone on by default (Phil, 2026-12-01).
+  GLRX alone on by default (Phil, 2026-12-01). PSD and AVIF read too
+  (D-44).
 
 ### 0.5.0: the culling toolkit
 

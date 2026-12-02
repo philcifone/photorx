@@ -133,6 +133,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Scroll anchoring.** Keeping the same content at the top of the view when
   the layout above or around it changes size; the grid does it by hand
   when its columns change.
+- **Toolbar.** A row of controls. The grid has two on one deck: the
+  **filter toolbar** (what is shown: flag, colors) and the **view
+  toolbar** (how: sort order, thumbnail size; stars to come).
+- **Disclosure row.** A row with a chevron that opens the rows under it
+  (Settings > Grid > File labels), so a long list stays out of the way.
 - **Position line.** Phil's "progress bar": a short marker on a faint track
   across the top, showing where you are in the photos shown. Not a
   progress bar in the usual sense (how much is done), nor a scrollbar
