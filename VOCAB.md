@@ -74,6 +74,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (the layered edit, a "setlist" in glitchRx) and a preview of the result.
 - **Recipe.** A list of edits replayed on the original, never baked into new
   pixels (non-destructive editing).
+- **PSD, PSB.** Photoshop's document format, and its "large document"
+  variant for files over 2 GB or 30,000 px. Layers, plus a flattened
+  **composite** of them all at the end, which is what photoRx shows.
+- **AVIF.** A photo format built on the AV1 video codec; **dav1d** is the
+  standard open-source AV1 decoder (from VideoLAN).
+- **PackBits.** A simple run-length compression (Apple's, from the 1980s)
+  that PSD uses row by row: a count byte, then either literal bytes or one
+  byte to repeat.
+- **Box downscaling.** Shrinking by averaging each block of pixels into
+  one, done while reading so the full-size picture is never held.
 - **Project preview.** The finished picture a `.glrx` carries (1024 px).
   photoRx shows a project by it, and reads the capture date from the
   original inside.

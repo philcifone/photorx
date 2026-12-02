@@ -38,9 +38,10 @@ side.
 
 - **Browses the library as it is on disk:** a folder tree, a grid ordered
   by capture date, and a full-screen view with each photo's camera,
-  exposure and file details. JPEG, PNG, WebP, TIFF, BMP, the previews
-  inside Fujifilm RAF and Canon CR2 files, and glitchRx projects (`.glrx`),
-  shown as their finished picture.
+  exposure and file details. JPEG, PNG, WebP, AVIF, TIFF, BMP, Photoshop
+  files (`.psd`, `.psb`; the flattened picture, without opening the
+  layers), the previews inside Fujifilm RAF and Canon CR2 files, and
+  glitchRx projects (`.glrx`), shown as their finished picture.
 - **Follows the disk:** new, moved and deleted photos show up on their own.
   A moved or renamed photo keeps its decisions.
 - **Culling:** pick or reject, one to five stars, and a color label, by
@@ -56,7 +57,7 @@ side.
 
 There are no ready-made downloads yet: you build it from source. It takes
 a few minutes and about 2 GB of memory; the result is a single program that
-needs nothing else to run but libjpeg-turbo.
+needs nothing else to run but libjpeg-turbo and dav1d.
 
 ### Requirements
 
@@ -64,17 +65,18 @@ needs nothing else to run but libjpeg-turbo.
   enough (Arch's is), otherwise [rustup](https://rustup.rs).
 - **Node.js and npm** (a current LTS), to build the web app.
 - **libjpeg-turbo** with its TurboJPEG headers.
+- **dav1d**, the AV1 decoder, for AVIF photos (photoRx 0.4.0 and later).
 - **git**, and optionally [just](https://github.com/casey/just), which runs
   the build steps below by name.
 
 | System | Install |
 | --- | --- |
-| Arch Linux | `sudo pacman -S --needed base-devel git rust nodejs npm libjpeg-turbo just` |
-| Debian, Ubuntu | `sudo apt install build-essential git pkg-config nodejs npm libturbojpeg0-dev`, then rustup from rustup.rs |
-| Fedora | `sudo dnf install gcc git pkgconf nodejs npm turbojpeg-devel`, then rustup |
+| Arch Linux | `sudo pacman -S --needed base-devel git rust nodejs npm libjpeg-turbo dav1d just` |
+| Debian, Ubuntu | `sudo apt install build-essential git pkg-config nodejs npm libturbojpeg0-dev libdav1d-dev`, then rustup from rustup.rs |
+| Fedora | `sudo dnf install gcc git pkgconf nodejs npm turbojpeg-devel libdav1d-devel`, then rustup |
 
-These are the same as glitchRx's: a machine that builds one builds the
-other.
+These are glitchRx's plus dav1d, which glitchRx will need too once it
+reads AVIF (its SPEC plans it behind dav1d).
 
 ### Build
 
@@ -92,7 +94,7 @@ cargo build --release
 ```
 
 The program is `target/release/photorx`. The web app is built into it, so
-it runs anywhere you copy it (with libjpeg-turbo installed).
+it runs anywhere you copy it (with libjpeg-turbo and dav1d installed).
 
 ### Update
 

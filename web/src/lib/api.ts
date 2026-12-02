@@ -182,8 +182,10 @@ export const KINDS: { id: string; label: string }[] = [
   { id: 'cr2', label: 'CR2' },
   { id: 'png', label: 'PNG' },
   { id: 'webp', label: 'WEBP' },
+  { id: 'avif', label: 'AVIF' },
   { id: 'tiff', label: 'TIFF' },
   { id: 'bmp', label: 'BMP' },
+  { id: 'psd', label: 'PSD' },
   { id: 'glrx', label: 'GLRX' },
 ];
 

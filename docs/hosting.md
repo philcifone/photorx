@@ -212,6 +212,13 @@ device, and in Settings set the export folder to `~/media/photorx`.
 cd ~/photorx && git pull --ff-only && just build-all && sudo systemctl restart photorx
 ```
 
+Before updating to 0.4.0 the first time, install dav1d (AVIF decoding),
+or the build stops at a missing `dav1d.pc`:
+
+```sh
+sudo pacman -S --needed dav1d
+```
+
 ### 2.5 Backups
 
 - The export folder is on the photography dataset, snapshotted with it.

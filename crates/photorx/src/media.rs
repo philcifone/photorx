@@ -100,6 +100,11 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
             };
             (decode_jpeg(&data, target, orientation)?, jpeg_icc(&data))
         }
+        // The flattened picture, boxed down while it is read (psd.rs).
+        "psd" => {
+            let (img, icc) = crate::psd::render(path, target)?;
+            (shrink(DynamicImage::from(img), target).into_rgb8(), icc)
+        }
         _ => decode_other(path, target)?,
     };
     // 4:2:0 at quality 82: small files, no visible loss at screen size.
@@ -336,7 +341,7 @@ fn jpeg_orientation(data: &[u8]) -> Orientation {
         .unwrap_or(Orientation::NoTransforms)
 }
 
-/// PNG, WebP, TIFF, BMP through the `image` crate, which also reads their
+/// PNG, WebP, AVIF (through dav1d), TIFF, BMP through the `image` crate, which also reads their
 /// orientation tags.
 fn decode_other(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
     let _one_at_a_time = if std::fs::metadata(path)?.len() > BIG_FILE {
