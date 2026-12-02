@@ -14,6 +14,7 @@
     getSettings,
     switchLibrary,
     updateSettings,
+    type Order,
     type Settings,
     type SettingsView,
   } from '../lib/api';
@@ -86,6 +87,12 @@
       .then((v) => (view = v))
       .catch((e) => (error = String(e)));
   }
+
+  const ORDERS: { id: Order; label: string }[] = [
+    { id: 'oldest', label: 'Oldest' },
+    { id: 'newest', label: 'Newest' },
+    { id: 'name', label: 'Name' },
+  ];
 
   const THEMES: { id: ThemeChoice; label: string }[] = [
     { id: 'light', label: 'Light' },
@@ -216,6 +223,23 @@
 
       <h3 class="section-label">Culling</h3>
       <section class="group">
+        <!-- The grid's order (0.4.0; option A, Phil, 2026-12-01). -->
+        <div class="row">
+          <span class="text">
+            <span>Order</span>
+            <span class="dim small">By capture date, or by file name</span>
+          </span>
+          <div class="segmented small-seg" role="radiogroup" aria-label="Order">
+            {#each ORDERS as o (o.id)}
+              <button
+                role="radio"
+                aria-checked={view.settings.order === o.id}
+                class:on={view.settings.order === o.id}
+                onclick={() => change('order', o.id)}>{o.label}</button
+              >
+            {/each}
+          </div>
+        </div>
         <label class="row">
           <span class="text">
             <span>Auto-advance</span>
@@ -439,5 +463,10 @@
   .icon-btn.delete {
     flex: none;
     color: var(--danger);
+  }
+  /* A segmented control inside a row, beside its label. */
+  .small-seg {
+    flex: none;
+    font-size: 0.85rem;
   }
 </style>

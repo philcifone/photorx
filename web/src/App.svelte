@@ -66,9 +66,6 @@
   let current = $state<Level | null>(null);
 
   let folderId = $state<number | null>(null);
-  // The grid's order (0.4.0). Its control comes with the options round;
-  // until then, oldest first, as always.
-  let order = $state<Order>('oldest');
   // "All photos below" (D-39): the open folder's grid holds every photo in
   // it and below it, by capture date. Address #/f/<id>/all.
   let below = $state(false);
@@ -125,7 +122,10 @@
     export_dir: null,
     double_tap: 'pick',
     excluded: [],
+    order: 'oldest',
   });
+  // The grid's order (0.4.0): a setting, in Settings > Culling.
+  const order: Order = $derived(settings.order);
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
   let excludeDialog = $state<ExcludeDialog>();
@@ -711,7 +711,9 @@
 <SettingsDialog
   bind:this={settingsDialog}
   onchange={(s) => {
+    const reorder = s.order !== settings.order;
     settings = s;
+    if (reorder) reloadPhotos();
     setTimeout(poll, 300); // including a folder again rescans it
   }}
 />

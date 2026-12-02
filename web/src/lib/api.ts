@@ -168,6 +168,8 @@ export interface Settings {
   export_dir: string | null;
   /** Folders left out of the library (D-38), relative to it. */
   excluded: string[];
+  /** The grid's order (0.4.0). */
+  order: Order;
 }
 
 export interface BackupFile {

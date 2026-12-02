@@ -482,30 +482,10 @@ struct Photo {
     decision: db::Decision,
 }
 
-/// The order photos are listed in (0.4.0): by capture date, oldest or
-/// newest first, or by file name. Photos with no capture date go last in
-/// both date orders. `?order=` on both photo lists; oldest is the default.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Order {
-    #[default]
-    Oldest,
-    Newest,
-    Name,
-}
+use crate::settings::Order;
 
-impl Order {
-    /// The ORDER BY clause: one of three fixed strings, never built from
-    /// what the browser sent.
-    fn sql(self) -> &'static str {
-        match self {
-            Order::Oldest => "p.taken_at IS NULL, p.taken_at, p.name, p.id",
-            Order::Newest => "p.taken_at IS NULL, p.taken_at DESC, p.name DESC, p.id DESC",
-            Order::Name => "p.name COLLATE NOCASE, p.taken_at, p.id",
-        }
-    }
-}
-
+/// `?order=` on both photo lists (the page sends the setting); oldest
+/// when absent.
 #[derive(Deserialize, Default)]
 struct OrderQuery {
     #[serde(default)]

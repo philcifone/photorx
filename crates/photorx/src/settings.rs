@@ -42,6 +42,33 @@ pub struct Settings {
     /// Folders left out of the library (D-38), relative to it: never
     /// scanned, their photos hidden, their decisions kept.
     pub excluded: Vec<String>,
+    /// The grid's order (0.4.0; option A, Phil, 2026-12-01: a setting
+    /// that follows you, under Culling).
+    pub order: Order,
+}
+
+/// The order photos are listed in: by capture date, oldest or newest
+/// first, or by file name. Photos with no capture date go last in both
+/// date orders.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    #[default]
+    Oldest,
+    Newest,
+    Name,
+}
+
+impl Order {
+    /// The ORDER BY clause over `photos p`: one of three fixed strings,
+    /// never built from what the browser sent.
+    pub fn sql(self) -> &'static str {
+        match self {
+            Order::Oldest => "p.taken_at IS NULL, p.taken_at, p.name, p.id",
+            Order::Newest => "p.taken_at IS NULL, p.taken_at DESC, p.name DESC, p.id DESC",
+            Order::Name => "p.name COLLATE NOCASE, p.taken_at, p.id",
+        }
+    }
 }
 
 /// The double tap's action (D-34): a flag, a star rating or a color label.
@@ -74,6 +101,7 @@ impl Default for Settings {
             export_dir: None,
             double_tap: DoubleTap::Pick,
             excluded: Vec::new(),
+            order: Order::Oldest,
         }
     }
 }
