@@ -201,6 +201,31 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Range query.** Asking an index for the values between two bounds,
   `path >= 'a/' AND path < 'a0'`, which finds everything under folder `a`
   without reading every row.
+- **Mode.** One of photoRx's two halves (D-40): **cull mode** (today's app)
+  and **edit mode** (planned). Phil: "cull > photo editor".
+- **Project file.** A single file holding an edit: `.glrx` for glitchRx,
+  `.phrx` planned for photoRx. Both keep the **recipe** (the steps), not
+  edited pixels.
+- **Feature flag.** A setting that hides unfinished work, so it can be
+  merged into `main` and released, piece by piece, without anyone seeing
+  it until it is ready. How edit mode is planned to grow.
+- **Long-lived branch.** A branch kept apart from `main` for weeks or
+  months. It drifts as `main` moves on, and merging it back gets harder
+  the longer it waits; short branches and a feature flag avoid that.
+- **Worktree (git worktree).** A second folder checked out from the same
+  repository, on a different branch, with its own files. Two pieces of
+  work (say a culling fix and edit mode) can then be open at once, each
+  with its own editor, session and dev server, without stashing or
+  switching. `git worktree add ../photoraxia-edit BRANCH`.
+- **Package (packaging).** The app prepared for a system's installer, so
+  people install it with `pacman`, `apt` or `dnf` instead of building it.
+  Arch's community packages live in the **AUR** (a `PKGBUILD` script);
+  Debian's are `.deb`, Fedora's `.rpm`. A **container image** (Docker,
+  Podman) is the usual way to install on a NAS. Planned for later.
+- **Static linking.** Building a library (libjpeg-turbo) into the program
+  itself rather than loading it from the system at start, so the one file
+  runs with nothing else installed. Its opposite is dynamic linking, what
+  photoRx does today.
 - **Flash of empty content.** A blank or wrong in-between screen while the
   next page loads (Phil: "a flash every time I change the page"). photoRx
   avoids it by keeping the current page up until the next one's data has
