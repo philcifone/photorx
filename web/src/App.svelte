@@ -21,6 +21,7 @@
     type DecisionPatch,
     type Folder,
     type Level,
+    type Order,
     type Photo,
     type Settings,
   } from './lib/api';
@@ -65,6 +66,9 @@
   let current = $state<Level | null>(null);
 
   let folderId = $state<number | null>(null);
+  // The grid's order (0.4.0). Its control comes with the options round;
+  // until then, oldest first, as always.
+  let order = $state<Order>('oldest');
   // "All photos below" (D-39): the open folder's grid holds every photo in
   // it and below it, by capture date. Address #/f/<id>/all.
   let below = $state(false);
@@ -240,7 +244,7 @@
           if (all) await openBelow(f, seq);
           else {
             const [list, level] = await Promise.all([
-              getPhotos(f),
+              getPhotos(f, order),
               getFolder(f).catch(() => null), // gone: the grid says so
             ]);
             if (seq !== loadSeq) return;
@@ -292,6 +296,7 @@
         }
       },
       ac.signal,
+      order,
     );
     if (seq === loadSeq && first) showFolder(f, [], level, false, true); // nothing below
     if (streaming === ac) streaming = null;
@@ -542,7 +547,7 @@
     const openId = cursor !== null ? shown[cursor]?.id : null;
     const all = below;
     if (all && streaming) return; // still arriving; it is current already
-    const fresh = all ? await getBelow(f) : await getPhotos(f);
+    const fresh = all ? await getBelow(f, order) : await getPhotos(f, order);
     if (folderId !== f || below !== all) return; // the view changed while loading
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
