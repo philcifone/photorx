@@ -35,6 +35,9 @@
   const FLAGS: { id: FlagFilter; label: string }[] = [
     { id: 'all', label: 'All' },
     { id: 'pick', label: 'Picks' },
+    // Phil, 2026-12-01 (option A): a fourth word; on a phone the color
+    // dots move to a second row.
+    { id: 'reject', label: 'Rejects' },
     { id: 'unflagged', label: 'Unflagged' },
   ];
 
