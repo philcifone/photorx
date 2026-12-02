@@ -71,6 +71,11 @@ sudo systemctl enable --now photorx
 journalctl -u photorx -n 12      # the addresses it listens on (the token stays out of the log)
 ```
 
+`--root` fixes the library for the service, which suits a server with one
+library. To choose it in Settings instead, start once with `--root`, then
+remove it from `ExecStart`: photoRx opens the library chosen last, and a
+switch restarts it in place (systemd sees the same process).
+
 `MemoryMax` has systemd restart the service rather than let the machine run
 out of memory. photoRx itself uses little; the most it needs is while it
 makes thumbnails, a few photos at a time.

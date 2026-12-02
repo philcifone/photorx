@@ -28,7 +28,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 | # | Item | Notes |
 |---|---|---|
 | 2.1 | ◐ **Deployment** to the glitchRx LXC, as glitchRx's (Phil, 2026-12-01: personal prod; not deferred after all) | Done: `--root` (D-35), exports inside the library left out of the scan (D-36), README, `docs/hosting.md`, CHANGELOG and glitchRx's release practice, release 0.1.0. Left: Phil runs the steps in `docs/hosting.md` section 2. Choosing the library in the app moved to 2.12. |
-| 2.12 | ○ **Choose the library in the app**, as glitchRx does: Settings, saved in `config.toml`; `--root` pins it | Needs a brief and options round first: each library keeping its own decisions changes how the data folder is laid out, and settings and first run need choices. |
+| 2.12 | ◐ **Choose the library in the app**, as glitchRx does: Settings, saved in `config.toml`; `--root` pins it | D-41, option A. Done on branch `choose-library`: a database per library, settings in `config.toml`, switching by restart in place, deleting a library (D-42). Waits for Phil to try it; then 0.3.0. |
 | 2.2 | ✓ **Database backups**: automatic, daily, on by default, a setting; `photorx backup` | D-24 |
 | 2.3 | ✓ **Settings menu**: auto-advance, backups, and every later option | D-23; options round for where it opens |
 | 2.4 | ✓ **Culling in the grid**: arrow keys move a highlight, culling keys apply, Space/Enter opens | Option A (Phil, 2026-12-01): a click still opens the photo |

@@ -226,6 +226,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   itself rather than loading it from the system at start, so the one file
   runs with nothing else installed. Its opposite is dynamic linking, what
   photoRx does today.
+- **Library (switching).** The folder photoRx culls. One at a time; each
+  has its own database in the data folder (D-41). **Pinned:** given with
+  `--root`, so Settings cannot switch it for that run.
+- **config.toml.** photoRx's settings file, in the data folder: the chosen
+  library, the libraries it knows, and the settings that follow you. TOML
+  is a plain-text format for settings (`key = value`).
+- **exec (restart in place).** A Unix call that replaces the running
+  program with another, here a fresh copy of itself, keeping the same
+  process id. photoRx does this to switch libraries. `/proc/self/exe` is a
+  name Linux gives every process for its own program file.
 - **Flash of empty content.** A blank or wrong in-between screen while the
   next page loads (Phil: "a flash every time I change the page"). photoRx
   avoids it by keeping the current page up until the next one's data has
