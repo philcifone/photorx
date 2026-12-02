@@ -67,9 +67,9 @@ each get a short options round first, being new things on screen.
   simple line; position only, not picks or progress through decisions. In
   the loupe the open photo; in the grid the highlighted one, else the
   scroll position.
-- ○ **`.glrx` files** in the library: grid and loupe show the project's
-  edited preview, labeled GLRX (D-26). The scan skips `.glrx` today; what
-  shows from glitchRx are its exports (JPEG, PNG, TIFF), ordinary photos.
+- ◐ **`.glrx` files** in the library: grid and loupe show the project's
+  edited preview, labeled GLRX in the details (D-26). Built on branch
+  `glrx-files`; a badge on the grid cell is in the options round.
 
 ### 0.5.0: the culling toolkit
 

@@ -106,6 +106,8 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
         "webp" => "webp",
         "tif" | "tiff" => "tiff",
         "bmp" => "bmp",
+        // glitchRx projects, shown by their finished picture (D-26).
+        "glrx" => "glrx",
         _ => return None,
     })
 }
@@ -986,6 +988,7 @@ mod tests {
         assert_eq!(kind_of("_MG_1013.CR2"), Some("cr2"));
         assert_eq!(kind_of("a.JPEG"), Some("jpeg"));
         assert_eq!(kind_of("a.tif"), Some("tiff"));
+        assert_eq!(kind_of("IMG_1-glitch.GLRX"), Some("glrx"));
         assert_eq!(kind_of("a.xmp"), None);
         assert_eq!(kind_of("noext"), None);
     }

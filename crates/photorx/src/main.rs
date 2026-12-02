@@ -6,6 +6,7 @@
 //! - [`assets`]: the embedded Svelte frontend (`build.rs`)
 //! - [`config`]: `config.toml`: the chosen library, the known ones, settings
 //! - [`db`]: SQLite schema and migrations
+//! - [`glrx`]: reading glitchRx projects in the library
 //! - [`headers`]: the background EXIF and fingerprint pass
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
@@ -21,6 +22,7 @@ mod config;
 mod db;
 mod export;
 mod folders;
+mod glrx;
 mod headers;
 mod media;
 mod meta;

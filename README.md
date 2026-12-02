@@ -38,8 +38,9 @@ side.
 
 - **Browses the library as it is on disk:** a folder tree, a grid ordered
   by capture date, and a full-screen view with each photo's camera,
-  exposure and file details. JPEG, PNG, WebP, TIFF, BMP, and the previews
-  inside Fujifilm RAF and Canon CR2 files.
+  exposure and file details. JPEG, PNG, WebP, TIFF, BMP, the previews
+  inside Fujifilm RAF and Canon CR2 files, and glitchRx projects (`.glrx`),
+  shown as their finished picture.
 - **Follows the disk:** new, moved and deleted photos show up on their own.
   A moved or renamed photo keeps its decisions.
 - **Culling:** pick or reject, one to five stars, and a color label, by
