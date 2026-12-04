@@ -363,6 +363,26 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_frames_the_finished_picture() {
+        // The right half kept, after a negative over the whole photo
+        // (D-56: photoRx crops the result).
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true,
+            "steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (40u32, 10u32);
+        let px = (0..w * h).flat_map(|i| if i % w < w / 2 { [0u8; 3] } else { [200; 3] });
+        let out = run_image(&r, RgbImage::from_raw(w, h, px.collect()).unwrap(), None).unwrap();
+        assert_eq!(out.dimensions(), (w / 2, h));
+        assert!(out.pixels().all(|p| p.0 == [55, 55, 55]));
+        // Saved and read back, the crop is kept.
+        let back = dto_of(&setlist_of(&dto(r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true, "steps": []}"#)).unwrap()).unwrap();
+        assert_eq!(back.crop.map(|c| c.x), Some(0.5));
+        assert!(back.crop_result);
+    }
+
+    #[test]
     fn a_new_invert_step_is_a_negative() {
         // As the page sends a step left at its default: no mode at all.
         let fresh = r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#;

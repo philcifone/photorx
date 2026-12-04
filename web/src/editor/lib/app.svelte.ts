@@ -18,13 +18,14 @@
 import * as api from './api';
 import { History } from './history';
 import { LatestOnly } from './latest';
+import { cropRect, validCrop } from './canvas';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
 import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, EffectInfo, ExportOptions, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -66,16 +67,19 @@ export interface EditPhoto {
 function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | undefined): RecipeState {
   const known = (s: { effect: string }) => !!effect(s.effect);
   const state = saved.state;
+  // The crop (D-56) as the server saved it: photoRx always frames the result.
+  const c = saved.recipe?.crop;
+  const crop = validCrop(c) ? { crop: { ...c }, crop_result: true } : {};
   if (state && Array.isArray(state.steps)) {
     const steps = state.steps
       .filter(known)
       .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false, params: { ...(s.params ?? {}) } }));
-    return { ...emptyRecipe(), ...groups.tidy(steps, groups.cleanGroups(state.groups)) };
+    return { ...emptyRecipe(), ...crop, ...groups.tidy(steps, groups.cleanGroups(state.groups)) };
   }
   const steps = (saved.recipe?.steps ?? [])
     .filter(known)
     .map((s) => ({ ...s, uid: newUid(), enabled: true, params: { ...s.params } }));
-  return { ...emptyRecipe(), steps };
+  return { ...emptyRecipe(), ...crop, steps };
 }
 
 /** An export under way (glitchRx's D-85), as the server last reported it. */
@@ -244,6 +248,7 @@ export class App {
   async open(photo: EditPhoto): Promise<void> {
     if (this.doc?.id === photo.id) return;
     void this.flush();
+    this.endCrop();
     this.doc = photo;
     this.recipe = emptyRecipe();
     this.collapsed = {};
@@ -272,6 +277,7 @@ export class App {
   /** Leave edit mode: save what is waiting, and let the pictures go. */
   close(): void {
     void this.flush();
+    this.endCrop();
     this.doc = null;
     this.editingSteps = false;
     this.comparing = false;
@@ -284,8 +290,8 @@ export class App {
     const doc = this.doc;
     if (!doc) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
-    // No steps at all: the photo goes back to its original.
-    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length ? r : null };
+    // No steps and no crop: the photo goes back to its original.
+    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop ? r : null };
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -316,6 +322,7 @@ export class App {
     return {
       encoding: r.encoding,
       channels: r.channels,
+      ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       steps: r.steps
         .filter((s) => s.enabled)
         .map(({ effect, effect_version, seed, name, params }) => ({
@@ -675,6 +682,7 @@ export class App {
       this.setImage(url);
       this.imageRevision = rev;
       this.renderMs = res.ms;
+      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
       this.error = null;
     } catch (e) {
       this.fail(e);
@@ -713,6 +721,77 @@ export class App {
     if (this.originalUrl) URL.revokeObjectURL(this.originalUrl);
     this.originalUrl = url;
     this.originalKey = key;
+  }
+
+  // -------------------------------------------------------------------------
+  // Crop (D-56): glitchRx's (its app.svelte.ts, "Crop"), copied. A frame
+  // over the whole finished picture; Crop (or Enter) applies it as one
+  // undoable change. photoRx always frames the result (glitchRx's D-69),
+  // so the Photo | Result choice is cut, and the frame never changes what
+  // the steps do.
+
+  /** The photo's own size, upright, from the last preview. */
+  photoSize = $state<{ w: number; h: number } | null>(null);
+
+  /** The crop being edited, as shares of the photo, and the picture to frame. */
+  cropping = $state<{ rect: Crop; url: string | null } | null>(null);
+
+  async startCrop(): Promise<void> {
+    const doc = this.doc;
+    if (!doc || this.cropping) return;
+    this.comparing = false;
+    this.fullView = false;
+    this.cropping = { rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) }, url: null };
+    // The state's own (reactive) object, so setting its picture shows it.
+    const c = this.cropping;
+    // Every step over the whole photo, uncropped.
+    const { crop: _c, crop_result: _r, ...whole } = this.dto();
+    try {
+      const res = await api.preview(doc.id, whole);
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+      if (this.cropping === c) c.url = url;
+      else URL.revokeObjectURL(url);
+    } catch (e) {
+      this.cancelCrop();
+      this.fail(e);
+    }
+  }
+
+  setCropRect(r: Crop): void {
+    if (this.cropping) this.cropping.rect = r;
+  }
+
+  private endCrop(): void {
+    if (this.cropping?.url) URL.revokeObjectURL(this.cropping.url);
+    this.cropping = null;
+  }
+
+  cancelCrop(): void {
+    this.endCrop();
+  }
+
+  /** Apply the frame (the whole photo removes the crop). One undo step. */
+  applyCrop(): void {
+    const c = this.cropping;
+    const size = this.photoSize;
+    if (!c || !size) return this.endCrop();
+    const px = cropRect(c.rect, size.w, size.h);
+    const whole = px.w === size.w && px.h === size.h;
+    // Shares rounded to 6 places: plenty for 100 megapixels, and a tidy recipe.
+    const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+    const next = whole ? null : { x: r6(c.rect.x), y: r6(c.rect.y), w: r6(c.rect.w), h: r6(c.rect.h) };
+    this.endCrop();
+    if (JSON.stringify(next) === JSON.stringify(this.recipe.crop ?? null)) return;
+    if (next) {
+      this.recipe.crop = next;
+      this.recipe.crop_result = true;
+    } else {
+      delete this.recipe.crop;
+      delete this.recipe.crop_result;
+    }
+    this.changed();
   }
 
   // -------------------------------------------------------------------------

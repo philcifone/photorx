@@ -55,6 +55,9 @@ export interface Rendered {
   blob: Blob;
   width: number;
   height: number;
+  /** photoRx: the photo's own size, upright (for the crop screen). */
+  photoWidth: number;
+  photoHeight: number;
   ms: number;
 }
 
@@ -71,6 +74,8 @@ export async function preview(id: number, recipe: RecipeDto, original = false, s
     blob: await res.blob(),
     width: Number(res.headers.get('x-width')),
     height: Number(res.headers.get('x-height')),
+    photoWidth: Number(res.headers.get('x-photo-width')),
+    photoHeight: Number(res.headers.get('x-photo-height')),
     ms: Number(res.headers.get('x-render-ms')),
   };
 }

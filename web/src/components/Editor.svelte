@@ -17,6 +17,9 @@
      file is never written (SPEC section 2): an edit is saved as a list of
      steps, replayed on the original.
 
+     Crop (in the Geometry group) covers the photo with glitchRx's crop
+     screen until Crop or Cancel.
+
      Keys: Escape back to the photos (or out of full view); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
      and redo; hold \ (or press and hold the photo) to see the original. -->
@@ -28,6 +31,7 @@
   import StepStack from '../editor/components/StepStack.svelte';
   import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
+  import CropTool from '../editor/components/CropTool.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
   import '../editor/editor.css';
@@ -166,6 +170,8 @@
 
   function onkey(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
+    // The crop screen has its own keys (Enter crops, Escape cancels).
+    if (app.cropping) return;
     const t = e.target as HTMLElement | null;
     // Typing in a field (a step's name, a number): its keys are its own.
     if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
@@ -249,6 +255,9 @@
       {/key}
       {#if app.comparing}<span class="chip">Original</span>{/if}
     </div>
+
+    <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
+    {#if app.cropping}<CropTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
@@ -408,6 +417,10 @@
     min-height: 0;
     position: relative;
     display: grid;
+    /* One cell exactly the photo's room, so the picture's max-height has
+       a height to measure against: an auto row grows with a portrait or
+       square picture and lets it spill under the strip. */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     overflow: hidden;
     user-select: none;

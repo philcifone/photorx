@@ -1558,7 +1558,8 @@ async fn put_edit(
         _ => None,
     };
     let now = scan::now_ms();
-    let keep = state.is_some() || !body.recipe.steps.is_empty();
+    // Nothing to keep: no steps and no crop, so back to the original.
+    let keep = state.is_some() || !body.recipe.steps.is_empty() || body.recipe.crop.is_some();
     let saved = db::set_edit(
         &st.db.lock().unwrap(),
         id,
@@ -1652,16 +1653,23 @@ async fn preview(
     };
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let (bytes, w, h, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+    let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let t0 = Instant::now();
         let (img, icc) = preview_base(&st2, id)?;
+        let long = photo_long_edge(&st2, id);
+        // The photo's own size, upright, for the crop screen's readout:
+        // the preview's shape at the photo's long edge.
+        let (bw, bh) = img.dimensions();
+        let big = bw.max(bh).max(1) as f64;
+        let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
+        let full = (at(bw), at(bh));
         let img = match &recipe {
-            Some(r) => crate::edit::run_image(r, img, photo_long_edge(&st2, id))?,
+            Some(r) => crate::edit::run_image(r, img, long)?,
             None => img,
         };
         let (w, h) = img.dimensions();
         let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
-        Ok((jpeg, w, h, t0.elapsed().as_millis()))
+        Ok((jpeg, w, h, full, t0.elapsed().as_millis()))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -1672,6 +1680,14 @@ async fn preview(
             (header::CACHE_CONTROL, "no-store".to_string()),
             (header::HeaderName::from_static("x-width"), w.to_string()),
             (header::HeaderName::from_static("x-height"), h.to_string()),
+            (
+                header::HeaderName::from_static("x-photo-width"),
+                full.0.to_string(),
+            ),
+            (
+                header::HeaderName::from_static("x-photo-height"),
+                full.1.to_string(),
+            ),
             (
                 header::HeaderName::from_static("x-render-ms"),
                 ms.to_string(),

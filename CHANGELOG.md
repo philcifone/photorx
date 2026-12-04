@@ -33,6 +33,10 @@ version always opens in a later one.
   the photo to level a horizon, and tilt it up, down or sideways to
   stand up walls that lean. The photo is enlarged just enough to leave
   no empty corners, so it keeps its shape and size.
+- **Crop**, also under Geometry: glitchRx's crop screen, a frame over the
+  whole edited photo with thirds lines, Free, Original, 1:1, 5:4 and 16:9
+  (turned with the portrait switch), Reset, and Crop or Enter to apply,
+  undoable. Moving the frame never changes the steps.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

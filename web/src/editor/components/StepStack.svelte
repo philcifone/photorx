@@ -17,6 +17,7 @@
   import { blocksOf } from '../lib/groups';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
+  import { CROP_ID } from '../lib/palette';
   import { revealIn } from '../lib/scroll';
   import EdgeTab from './EdgeTab.svelte';
   import { edgeTab } from '../lib/edgetab.svelte';
@@ -36,6 +37,8 @@
 
   /** Add a step and bring its card into view. Also the rail's way in. */
   export async function add(effect: string) {
+    // photoRx: Crop is not a step; it opens the crop screen (D-56).
+    if (effect === CROP_ID) return void app.startCrop();
     app.addStep(effect);
     await tick();
     revealIn(list?.lastElementChild);

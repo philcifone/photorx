@@ -137,6 +137,7 @@ const ICONS: Record<string, IconComponent> = {
   whitebalance: Thermometer,
   sharpen: Focus,
   straighten: Rotate3d,
+  crop: Crop,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */
