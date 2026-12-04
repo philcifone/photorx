@@ -10,7 +10,10 @@
 //! glitchRx's JSON (`dto`): a recipe of steps, each with its effect, seed
 //! and settings as text.
 
+pub mod downloads;
 pub mod dto;
+pub mod jobs;
+pub mod save;
 
 use anyhow::{Context, Result, bail};
 use glitchrx_core::raster::Raster;
@@ -106,6 +109,33 @@ pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
         .context("rendering the edit")?;
     RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
         .context("edited picture size")
+}
+
+/// Render a recipe on a photo at full size for an export (D-53), as
+/// glitchRx's exports do: step by step, saying how far it has got and
+/// stopping between pieces of work once `job` is cancelled (D-85 there).
+/// Gives the finished picture, ready to encode.
+pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> Result<Raster> {
+    let original = raster_of(img);
+    let size = (original.width, original.height);
+    let mut canvas = recipe.canvas(&original);
+    let units = glitchrx_core::Units::full(canvas.width, canvas.height);
+    let steps = recipe.prepare_for(size)?;
+    let total = steps.len();
+    let cancel = || job.is_some_and(|j| j.cancelled());
+    for (i, step) in steps.iter().enumerate() {
+        if let Some(j) = job {
+            j.rendered(i, total);
+        }
+        step.apply(&mut canvas.bytes, &units, &cancel)?;
+        if cancel() {
+            bail!("the export was cancelled");
+        }
+    }
+    if let Some(j) = job {
+        j.rendered(total, total);
+    }
+    Ok(recipe.finish(canvas, size))
 }
 
 /// Render a saved setlist on a decoded photo.
