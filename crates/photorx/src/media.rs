@@ -41,7 +41,7 @@ impl Tier {
             Tier::Full => "f",
         }
     }
-    fn long_edge(self) -> u32 {
+    pub fn long_edge(self) -> u32 {
         match self {
             Tier::Grid => 512,
             Tier::Preview => 2048,
@@ -118,9 +118,15 @@ pub fn fingerprint(path: &Path) -> Result<[u8; 32]> {
 
 /// Make a JPEG thumbnail of the photo at `path` for the given tier.
 pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
-    let target = tier.long_edge();
-    // Each source also yields its ICC profile, if it has one.
-    let (img, icc) = match kind {
+    let (img, icc) = decode(path, kind, tier.long_edge())?;
+    encode(&img, icc.as_deref(), tier)
+}
+
+/// The photo at `path`, upright, boxed to `target` pixels on its long edge
+/// (never enlarged), with its ICC profile if it has one. The library file
+/// is only read.
+pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
+    Ok(match kind {
         "jpeg" | "raf" | "cr2" | "glrx" => {
             let (data, orientation) = match kind {
                 "jpeg" => (std::fs::read(path)?, None),
@@ -138,13 +144,17 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
             (shrink(DynamicImage::from(img), target).into_rgb8(), icc)
         }
         _ => decode_other(path, target)?,
-    };
+    })
+}
+
+/// A picture as the tier's JPEG, carrying `icc` so colors show as meant.
+pub fn encode(img: &RgbImage, icc: Option<&[u8]>, tier: Tier) -> Result<Vec<u8>> {
     // Thumbnails: 4:2:0 at quality 82, small files with no visible loss at
     // screen size. Full size: see Tier::encoding.
     let (quality, subsamp) = tier.encoding();
-    let jpeg = turbojpeg::compress_image(&img, quality, subsamp)?.to_vec();
+    let jpeg = turbojpeg::compress_image(img, quality, subsamp)?.to_vec();
     Ok(match icc {
-        Some(profile) => with_icc(&jpeg, &profile),
+        Some(profile) => with_icc(&jpeg, profile),
         None => jpeg,
     })
 }

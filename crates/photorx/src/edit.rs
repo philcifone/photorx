@@ -6,16 +6,43 @@
 //! `glitchrx-core`, pinned to a released glitchRx tag; photoRx's steps will
 //! run in a shared crate of their own (D-48) once they exist.
 //!
-//! This is the first slice's start: rendering a setlist of glitchRx steps.
-//! Reading setlists that also hold photoRx's steps, the `edits` table and
-//! the previews come next.
+//! Slice 1 renders setlists of glitchRx's steps; setlists that also hold
+//! photoRx's own steps come with those tools (slice 3).
 
-// Not wired into the server yet: the first slice builds it up.
-#![allow(dead_code)]
-
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use glitchrx_core::raster::Raster;
 use glitchrx_core::recipe::Recipe;
+use image::RgbImage;
+
+/// The longest setlist accepted: a few hundred steps' worth. Stops a
+/// runaway request, not a real edit.
+pub const MAX_SETLIST: usize = 256 * 1024;
+
+/// Check that a setlist reads and every step builds, before it is saved.
+pub fn check(setlist: &str) -> Result<()> {
+    if setlist.len() > MAX_SETLIST {
+        bail!("the edit is too long");
+    }
+    let recipe = Recipe::from_toml(setlist)?;
+    recipe.validate()?;
+    Ok(())
+}
+
+/// A short name for a setlist, for cache file names: an edited photo's
+/// thumbnails are kept apart from its original ones and from older edits.
+pub fn hash(setlist: &str) -> String {
+    blake3::hash(setlist.as_bytes()).to_hex()[..12].to_string()
+}
+
+/// Render a setlist on a decoded photo (media::decode), for thumbnails,
+/// previews and exports.
+pub fn render_image(setlist: &str, img: RgbImage) -> Result<RgbImage> {
+    let (w, h) = img.dimensions();
+    let raster = Raster::new(w as usize, h as usize, img.into_raw());
+    let out = render(setlist, &raster)?;
+    RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
+        .context("edited picture size")
+}
 
 /// Render a setlist on a photo: crop, then every step in order. The
 /// original is left as it is.
@@ -73,5 +100,33 @@ mod tests {
     #[test]
     fn a_broken_setlist_is_an_error_not_a_panic() {
         assert!(render("not a setlist", &gray(&[0])).is_err());
+    }
+
+    #[test]
+    fn check_refuses_what_would_not_render() {
+        assert!(
+            check(&format!(
+                "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\n"
+            ))
+            .is_ok()
+        );
+        assert!(
+            check(&format!(
+                "{HEAD}\n[[step]]\neffect = \"nonesuch\"\neffect_version = 1\nseed = 1\n"
+            ))
+            .is_err()
+        );
+        assert!(check("not a setlist").is_err());
+    }
+
+    #[test]
+    fn an_image_round_trips_through_an_edit() {
+        let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 255, 255, 255]).unwrap();
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n"
+        );
+        let out = render_image(&setlist, img).unwrap();
+        assert_eq!(out.dimensions(), (2, 1));
+        assert_eq!(out.into_raw(), [255, 255, 255, 0, 0, 0]);
     }
 }

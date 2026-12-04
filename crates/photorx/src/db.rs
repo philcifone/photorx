@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -94,6 +94,19 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE photos ADD COLUMN seq INTEGER;
     UPDATE photos SET header_at = NULL WHERE make = 'FUJIFILM' AND missing_since IS NULL;
+    "#,
+    // 4 -> 5: edit mode (SPEC 15.3, D-45). One edit per photo: its steps as
+    // a glitchRx setlist (TOML), replayed on the original every time. Keyed
+    // by photo id like decisions, so a moved file keeps its edit (moves keep
+    // the row, D-11).
+    r#"
+    CREATE TABLE edits (
+        owner_id   INTEGER NOT NULL DEFAULT 1,
+        photo_id   INTEGER NOT NULL REFERENCES photos(id),
+        setlist    TEXT    NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, photo_id)
+    );
     "#,
 ];
 
@@ -235,6 +248,48 @@ pub fn update_decision(
     Ok(d)
 }
 
+/// A photo's edit: its setlist and when it last changed, or None.
+pub fn edit(conn: &Connection, photo_id: i64) -> Result<Option<(String, i64)>> {
+    Ok(conn
+        .query_row(
+            "SELECT setlist, updated_at FROM edits WHERE owner_id = 1 AND photo_id = ?1",
+            [photo_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// Save a photo's edit, replacing the one before; `None` removes it (the
+/// photo is back to its original). False if there is no such photo. The
+/// setlist is checked by the caller (`edit::check`).
+pub fn set_edit(
+    conn: &Connection,
+    photo_id: i64,
+    setlist: Option<&str>,
+    now_ms: i64,
+) -> Result<bool> {
+    let known: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM photos WHERE id = ?1)",
+        [photo_id],
+        |r| r.get(0),
+    )?;
+    if !known {
+        return Ok(false);
+    }
+    match setlist {
+        Some(text) => conn.execute(
+            "INSERT INTO edits (owner_id, photo_id, setlist, updated_at) VALUES (1, ?1, ?2, ?3)
+             ON CONFLICT (owner_id, photo_id) DO UPDATE SET setlist = ?2, updated_at = ?3",
+            params![photo_id, text, now_ms],
+        )?,
+        None => conn.execute(
+            "DELETE FROM edits WHERE owner_id = 1 AND photo_id = ?1",
+            [photo_id],
+        )?,
+    };
+    Ok(true)
+}
+
 /// Several changes at once, all or none: a stack's files are decided
 /// together (D-22), so a failure never leaves half a stack changed. Each
 /// photo has its own patch, since undoing a stack puts back what each file
@@ -321,6 +376,25 @@ mod tests {
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_edit_is_kept_replaced_and_removed() {
+        let conn = open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO folders (id, path, last_seen) VALUES (1, '', 0);
+             INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+             VALUES (7, 1, 'a.jpg', 'a.jpg', 'jpeg', 1, 0, 0, 0);",
+        )
+        .unwrap();
+        assert_eq!(edit(&conn, 7).unwrap(), None);
+        assert!(set_edit(&conn, 7, Some("one"), 10).unwrap());
+        assert!(set_edit(&conn, 7, Some("two"), 20).unwrap());
+        assert_eq!(edit(&conn, 7).unwrap(), Some(("two".into(), 20)));
+        assert!(set_edit(&conn, 7, None, 30).unwrap());
+        assert_eq!(edit(&conn, 7).unwrap(), None);
+        // No such photo: nothing is written.
+        assert!(!set_edit(&conn, 8, Some("x"), 40).unwrap());
     }
 
     #[test]

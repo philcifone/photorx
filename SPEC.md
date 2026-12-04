@@ -502,8 +502,13 @@ feel like glitchRx).
 ### 15.3 Where an edit lives (D-45)
 
 - **In the data folder,** as a Lightroom catalog keeps its edits: a table
-  `edits` (photo fingerprint, the setlist as TOML, when changed), keyed by
-  fingerprint so an edit follows a moved file (D-11). Schema version 5.
+  `edits` (owner, photo id, the setlist as TOML, when changed), keyed by
+  photo id like decisions: a moved file keeps its row (D-11), so it keeps
+  its edit. Schema version 5. API: `GET`, `PUT` (the setlist as the body,
+  checked before it is saved) and `DELETE /api/photos/{id}/edit`; `POST
+  /api/photos/{id}/render` renders an unsaved setlist on the cached
+  preview, for the live view while sliders move. The photo lists carry
+  `edited` (when the edit changed), which the page adds to thumbnail URLs.
   Undo for edits as for decisions: in memory, per visit.
 - **A `.phrx`** is the portable form: saving or sharing an edit, archiving
   and backing it up, moving work between the server and a desktop app.

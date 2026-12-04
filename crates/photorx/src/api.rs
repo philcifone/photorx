@@ -105,6 +105,11 @@ pub fn router(state: Shared) -> Router {
         .route("/api/rescan", post(rescan))
         .route("/api/photos", patch(update_photos))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
+        .route(
+            "/api/photos/{id}/edit",
+            get(get_edit).put(put_edit).delete(delete_edit),
+        )
+        .route("/api/photos/{id}/render", post(render_edit))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
@@ -487,6 +492,11 @@ struct Photo {
     taken_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     seq: Option<i64>,
+    /// When its edit last changed (edit mode, SPEC 15.3), if it has one:
+    /// the page adds it to thumbnail URLs, so a new edit is not hidden by
+    /// the browser's cached copy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edited: Option<i64>,
 }
 
 use crate::settings::Order;
@@ -509,9 +519,11 @@ async fn folder_photos(
     let db = st.db.lock().unwrap();
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
-                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq
+                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
+                e.updated_at
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+         LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
          WHERE p.folder_id = ?1 AND p.missing_since IS NULL
          ORDER BY {}",
         order.order.sql()
@@ -529,6 +541,7 @@ async fn folder_photos(
                 },
                 taken_at: r.get(6)?,
                 seq: r.get(7)?,
+                edited: r.get(8)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -596,10 +609,11 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id, p.taken_at, p.seq
+        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+ LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
  WHERE p.missing_since IS NULL
    AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
 ";
@@ -610,7 +624,7 @@ fn below_sql(order: Order) -> String {
 }
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color,
-/// folder, capture time, burst frame number.
+/// folder, capture time, burst frame number, when its edit changed.
 type Row = (
     i64,
     String,
@@ -620,6 +634,7 @@ type Row = (
     Option<String>,
     i64,
     Option<String>,
+    Option<i64>,
     Option<i64>,
 );
 
@@ -661,6 +676,7 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
             r.get(6)?,
             r.get(7)?,
             r.get(8)?,
+            r.get(9)?,
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -1340,24 +1356,29 @@ async fn thumb(
     Path((id, tier)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let tier = Tier::parse(&tier).ok_or_else(not_found)?;
-    let row: Option<(String, String, Option<Vec<u8>>)> = st
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, String, Option<Vec<u8>>, Option<String>)> = st
         .db
         .lock()
         .unwrap()
         .query_row(
-            "SELECT path, kind, fingerprint FROM photos WHERE id = ?1 AND missing_since IS NULL",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            "SELECT p.path, p.kind, p.fingerprint, e.setlist FROM photos p
+             LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
+             WHERE p.id = ?1 AND p.missing_since IS NULL",
+            params![id, db::OWNER],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let (rel, kind, fp) = row.ok_or_else(not_found)?;
+    let (rel, kind, fp, edit) = row.ok_or_else(not_found)?;
 
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || cached_thumb(&st2, id, &rel, &kind, fp, tier))
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        cached_thumb(&st2, id, &rel, &kind, fp, tier, edit.as_deref())
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
 
     Ok((
         [
@@ -1374,7 +1395,9 @@ async fn thumb(
 
 /// Look in `cache/thumbs/` under the photo's fingerprint, or render and
 /// store it. The cache is keyed by content, so a moved file keeps its
-/// thumbnails and a changed file gets new ones.
+/// thumbnails and a changed file gets new ones. An edited photo's are
+/// keyed by its edit too, so every edit gets its own and the original's
+/// stay for when the edit is removed.
 fn cached_thumb(
     st: &AppState,
     id: i64,
@@ -1382,12 +1405,14 @@ fn cached_thumb(
     kind: &str,
     fp: Option<Vec<u8>>,
     tier: Tier,
+    edit: Option<&str>,
 ) -> anyhow::Result<Vec<u8>> {
     let src = st.library.join(rel);
     // Full size, when the file already holds a JPEG: sent as it is, and not
     // cached (it costs only a read, and the cache would hold a copy of
-    // every photo ever zoomed).
+    // every photo ever zoomed). Not for an edited photo, which is rendered.
     if tier == Tier::Full
+        && edit.is_none()
         && let Some(bytes) = media::full_as_is(&src, kind)?
     {
         return Ok(bytes);
@@ -1408,11 +1433,22 @@ fn cached_thumb(
     // The version goes up whenever thumbnails are made differently, so old
     // cached ones are not served (v2: with the source's ICC profile). Old
     // files just sit unused; the cache can be deleted at any time.
-    let file = dir.join(format!("{hex}-{}{THUMB_VERSION}.jpg", tier.suffix()));
+    let edited = edit.map_or(String::new(), |e| format!("-e{}", crate::edit::hash(e)));
+    let file = dir.join(format!(
+        "{hex}-{}{THUMB_VERSION}{edited}.jpg",
+        tier.suffix()
+    ));
     if let Ok(bytes) = std::fs::read(&file) {
         return Ok(bytes);
     }
-    let bytes = media::render(&src, kind, tier)?;
+    let bytes = match edit {
+        None => media::render(&src, kind, tier)?,
+        Some(setlist) => {
+            let (img, icc) = media::decode(&src, kind, tier.long_edge())?;
+            let img = crate::edit::render_image(setlist, img)?;
+            media::encode(&img, icc.as_deref(), tier)?
+        }
+    };
     // Write to a temporary name and rename, so a reader never sees half a
     // file. Both are in the data folder, never the library.
     std::fs::create_dir_all(&dir)?;
@@ -1424,6 +1460,99 @@ fn cached_thumb(
     std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, &file)?;
     Ok(bytes)
+}
+
+// ---------------------------------------------------------------------------
+// Edit mode (SPEC section 15, D-45)
+
+/// A photo's edit: `{"setlist": "...", "updated_at": ms}`, or nulls when it
+/// has none.
+#[derive(Serialize)]
+struct EditBody {
+    setlist: Option<String>,
+    updated_at: Option<i64>,
+}
+
+async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
+    let e = db::edit(&st.db.lock().unwrap(), id)?;
+    Ok(Json(EditBody {
+        updated_at: e.as_ref().map(|e| e.1),
+        setlist: e.map(|e| e.0),
+    }))
+}
+
+/// Save a photo's edit: the setlist as the request body (TOML text). It is
+/// checked first, so a saved edit always renders.
+async fn put_edit(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    setlist: String,
+) -> ApiResult<Json<EditBody>> {
+    crate::edit::check(&setlist)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    let now = scan::now_ms();
+    if !db::set_edit(&st.db.lock().unwrap(), id, Some(&setlist), now)? {
+        return Err(not_found());
+    }
+    Ok(Json(EditBody {
+        setlist: Some(setlist),
+        updated_at: Some(now),
+    }))
+}
+
+/// Remove a photo's edit: back to the original.
+async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    if !db::set_edit(&st.db.lock().unwrap(), id, None, scan::now_ms())? {
+        return Err(not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The live preview while sliders move: a setlist (the body, not saved)
+/// rendered on the photo's preview-size picture, as a JPEG. It starts from
+/// the cached preview, so only the steps run each time.
+async fn render_edit(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    setlist: String,
+) -> ApiResult<Response> {
+    if setlist.len() > crate::edit::MAX_SETLIST {
+        return Err(ApiError(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "the edit is too long".into(),
+        ));
+    }
+    let row: Option<(String, String, Option<Vec<u8>>)> = st
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT path, kind, fingerprint FROM photos WHERE id = ?1 AND missing_since IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let (rel, kind, fp) = row.ok_or_else(not_found)?;
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let base = cached_thumb(&st2, id, &rel, &kind, fp, Tier::Preview, None)?;
+        let icc = media::jpeg_icc(&base);
+        let img = turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?;
+        let img = crate::edit::render_image(&setlist, img)?;
+        media::encode(&img, icc.as_deref(), Tier::Preview)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------
