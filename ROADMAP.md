@@ -136,8 +136,9 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   download, Save into the export folder, the phone's share sheet and the
   save viewer, progress and Cancel, setlists out and in. Never written
   over.
-- ○ **photoRx's own tools**: exposure, white balance, sharpening with noise
-  reduction.
+- ● **photoRx's own tools** (D-55): exposure, white balance, sharpen and
+  noise, in `rx-develop`, a crate shared with glitchRx; the tool groups
+  Light, Color, Pixel and Geometry (D-52).
 - ○ **Geometry**: crop, straighten, perspective crop.
 - ○ **`.phrx` files**: save and open photoRx's project (the same zip as a
   `.glrx`), for sharing, archiving, and moving between workspaces.

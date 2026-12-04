@@ -49,6 +49,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
+| Sun, palette, grid, crop | Edit mode's tool groups: Light, Color, Pixel, Geometry (D-55; Phil, 2026-12-04) |
+| Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -257,6 +259,30 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Polling.** Asking the server again and again how something is going
   (the export pill asks four times a second), rather than holding a
   stream open; it works through every proxy and tunnel.
+- **rx-develop.** The crate (Rust library) holding photoRx's own tools,
+  written to be shared with glitchRx (D-48, D-55). "Develop" as in
+  developing a photo: what a darkroom, or a raw developer, does.
+- **Linear light.** Pixel values in proportion to the light itself. A
+  stored JPEG value is not: the sRGB curve spends more numbers on the
+  shadows, where eyes are keen. Exposure and white balance undo the curve,
+  multiply the light, and put the curve back, so +1 stop really doubles it.
+- **Lookup table (LUT).** A table of every answer worked out once: with
+  8-bit values there are only 256 inputs per channel, so exposure and
+  white balance compute 768 numbers and then just look each pixel up.
+- **Unsharp mask.** Sharpening by subtracting a blurred copy: the
+  picture minus its blur is the fine detail, which is added back
+  stronger. The name is from the darkroom, where the mask was a blurred
+  film copy.
+- **Guided filter.** An edge-preserving smoothing: in each small window
+  the picture is fitted as a straight line of itself. Flat grain fits a
+  constant and is averaged away; an edge varies far more than grain, so
+  it passes through. Built from box averages, so it is fast.
+- **Owner (of a step).** `owner = "photorx"` in a setlist marks a step as
+  photoRx's tool, so photoRx runs it itself and glitchRx can show it
+  locked rather than refuse the file.
+- **Scale (of a render).** How big a picture is beside the photo at full
+  size. A preview a quarter as wide has scale 0.25, so a 2-pixel sharpen
+  radius becomes half a pixel there.
 - **Atomic replace.** Writing a new version of a file beside it under a
   temporary name, then renaming it over the old one: a rename is one
   step for the filesystem, so anyone reading the file sees the old one

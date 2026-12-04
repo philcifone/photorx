@@ -21,6 +21,10 @@ they use.
   export pill over the photo is glitchRx's from its `Preview.svelte`, in
   photoRx's `components/Editor.svelte`. The server's `edit/jobs.rs` and
   `edit/downloads.rs` are glitchRx 0.4.2's.
+- **photoRx's tool groups** (D-52, D-55): `lib/palette.ts` and
+  `lib/icons.ts` add Light, Color and Geometry, take groups from the
+  server rather than glitchRx's shelves, and list photoRx's own tools
+  (exposure, white balance, sharpen); each change is marked.
 - **Not copied:** `api.ts` (photoRx's own calls, in glitchRx's shapes) and
   `EditKeys.svelte` (photoRx's top-bar keys).
 - **The server side** is `crates/photorx/src/edit/dto.rs`, copied from

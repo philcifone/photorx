@@ -69,6 +69,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-52 | Tool groups | Phil, 2026-12-04, option A of two, with his word for the third. The rail and the add tab group edit mode's tools as **Light** (exposure, levels, curves), **Color** (white balance, HSL, color balance, invert), **Pixel** (sharpening, noise reduction) and **Geometry** (crop, straighten, perspective). Groups are photoRx's own, set on the server's tool list, not in the copied editor's code. | Phil, 2026-12-04 |
 | D-53 | Exporting an edit is glitchRx's export | Phil, 2026-12-04, option 1 of two. In edit mode the green tab is glitchRx's export, copied as it is (its sheet, the progress pill and Cancel, download, the share sheet, the save viewer, Save over, names kept on saving again). The filter row's Export stays photoRx's own: copying the original files of what the filter shows. The two stay separate; grid export is expected to be rare. | Phil, 2026-12-04 |
 | D-54 | Writing over photoRx's own exports | Phil, 2026-12-04 ("the extra copies got very annoying"): glitchRx's Save over and Replace come back, limited to files photoRx exported itself and that are unchanged since (the size and modified time recorded in the `written` table, schema version 5). Never the photo, never any other file. Invariant 1 (SPEC 2.1) gains this one exception. Downloads leave no record. | Phil, 2026-12-04 |
+| D-55 | photoRx's own tools: rx-develop | Phil, 2026-12-04, taking the agent's recommendations. **The shared crate is `rx-develop`** (`crates/rx-develop`): a family name, since glitchRx will depend on it too; no dependencies, plain RGB bytes in. **Tools and settings:** Exposure (`exposure`, -5 to +5 stops), White balance (`whitebalance`: `temperature` and `tint`, -100 to +100 each), Sharpen and noise (`sharpen`: `sharpen` 0 to 200 %, `radius` 0.5 to 3 px, `noise` 0 to 100). **Groups (D-52) and their icons:** Light (sun): exposure, levels, curves; Color (palette): white balance, HSL, color balance, invert; Pixel (grid): sharpen and noise; Geometry (crop): to come. **In the setlist** a photoRx step is an ordinary jam with `owner = "photorx"`; photoRx takes the setlist apart and runs each kind in its own engine, in order (15.4). Tools that reach across pixels are set in the photo's own pixels, and previews work at the photo's scale. The tools' own icons are provisional (aperture, thermometer, focus). | Phil, 2026-12-04 |
 
 ## 1. Goals and non-goals
 
@@ -492,9 +493,9 @@ retouching, not a second glitchRx. The library is never written (section
 | HSL | glitchRx `hsl` | Hue, saturation, lightness, by color range. |
 | Color balance | glitchRx `balance` | Shadows, midtones, highlights pushed toward a color. |
 | Invert | glitchRx `invert` | Seven ways, as GIMP has them: negative, linear, value, hue, saturation, lightness, solarize. glitchRx's eighth mode (samples) is a glitch and is not offered. |
-| Exposure | photoRx | Brightness in stops (EV): +1 doubles the light. |
-| White balance | photoRx | Temperature (blue to amber) and tint (green to magenta). |
-| Sharpening with noise reduction | photoRx | One tool, two sides: unsharp mask for detail, a smoothing that spares edges for grain. Set together, since each works against the other. |
+| Exposure | photoRx `exposure` | Brightness in stops (EV), -5 to +5: +1 doubles the light, worked in linear light. |
+| White balance | photoRx `whitebalance` | Temperature (blue to amber) and tint (green to magenta), -100 to +100: gains on red, green and blue in linear light, a gray keeping its brightness. |
+| Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Straighten | photoRx | Rotate a few degrees, cropping the corners that turn in. |
 | Perspective crop | photoRx | Four corners pulled so converging lines stand straight. |
 | Crop | glitchRx's `[crop]` | The part kept, as shares of the photo (already in the setlist format). |
@@ -538,9 +539,16 @@ feel like glitchRx).
   (D-45), as a Cargo git dependency; a local path override while both
   change together. glitchRx's own code is not changed during this work.
 - glitchRx's reader refuses a setlist with an effect it does not know, so
-  photoRx reads the setlist itself: its own steps run in photoRx's code,
-  glitchRx's steps are handed to `glitchrx-core` one at a time, in order,
-  on the same raster.
+  photoRx reads the setlist itself (`edit/steps.rs`): its own steps
+  (marked `owner = "photorx"`) are taken out, the rest read by glitchRx's
+  own reader, and the two kinds run in the setlist's order on the same
+  raster: glitchRx's in `glitchrx-core`, photoRx's in `rx-develop` (D-55),
+  each blended at its opacity.
+- Tools that reach across pixels (sharpening, noise) are set in the
+  photo's own pixels. A preview or thumbnail is smaller than the photo,
+  so it renders at the photo's scale (glitchRx's `Units`, the full size
+  beside the canvas): the photo's long edge comes from the index, or for
+  a RAF from its embedded JPEG's header until raw development (0.7.0).
 - The raster is glitchRx's: 8-bit RGB, upright, its color profile kept
   aside and written into exports. Edited photos are decoded with
   `glitchrx-core`'s decoder, so a setlist renders the same in both apps

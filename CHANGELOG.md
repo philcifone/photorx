@@ -23,6 +23,12 @@ version always opens in a later one.
   top bar. The arrows at the ends of the strip move to the next photo.
   Edits are kept in photoRx's data folder, never in your photos, and the
   grid shows the edited picture.
+- **photoRx's own tools in edit mode**: **Exposure** in stops,
+  **White balance** (temperature and tint), and **Sharpen and noise**,
+  which smooths grain while keeping edges and brings out fine detail.
+  The tools are grouped on the rail as Light, Color and Pixel. Sharpening
+  is set in the photo's own pixels, so the preview shows what the export
+  will look like at that size; zoom in to judge it.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds
