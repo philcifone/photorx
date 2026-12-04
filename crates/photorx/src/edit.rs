@@ -9,23 +9,183 @@
 //! Slice 1 renders setlists of glitchRx's steps; setlists that also hold
 //! photoRx's own steps come with those tools (slice 3).
 
+use std::collections::BTreeMap;
+
 use anyhow::{Context, Result, bail};
+use glitchrx_core::params::Kind;
 use glitchrx_core::raster::Raster;
-use glitchrx_core::recipe::Recipe;
+use glitchrx_core::recipe::{Recipe, Step};
 use image::RgbImage;
+use serde::{Deserialize, Serialize};
 
-/// The longest setlist accepted: a few hundred steps' worth. Stops a
-/// runaway request, not a real edit.
-pub const MAX_SETLIST: usize = 256 * 1024;
+/// The tools edit mode offers, glitchRx's id and photoRx's name for each
+/// (slice 1: glitchRx's Adjust group, D-45). photoRx's own tools join with
+/// the shared crate (D-48).
+pub const TOOLS: &[(&str, &str)] = &[
+    ("levels", "Levels"),
+    ("curves", "Curves"),
+    ("hsl", "HSL"),
+    ("balance", "Color balance"),
+    ("invert", "Invert"),
+];
 
-/// Check that a setlist reads and every step builds, before it is saved.
-pub fn check(setlist: &str) -> Result<()> {
-    if setlist.len() > MAX_SETLIST {
-        bail!("the edit is too long");
+/// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
+/// effect): photoRx offers the seven color modes only (D-47).
+const GLITCH_INVERT: &str = "samples";
+
+/// How strongly a step's result is blended over what it received, a step
+/// setting in glitchRx's format (0 to 1), offered on every step (D-47).
+const OPACITY: &str = "opacity";
+
+/// One step as the page sees it: the tool and its settings as text, as
+/// they are written in the setlist. Settings left out take the tool's
+/// defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StepData {
+    pub effect: String,
+    #[serde(default)]
+    pub params: BTreeMap<String, String>,
+    /// A step photoRx keeps but does not edit (glitchRx's own, from a
+    /// project): shown locked. Never taken from the page.
+    #[serde(default, skip_deserializing)]
+    pub locked: bool,
+}
+
+/// Write the page's steps as a setlist, with glitchRx's own writer, so the
+/// file is exactly what glitchRx writes. Settings at their default are left
+/// out, as glitchRx does, so a setlist stays short and readable.
+pub fn to_setlist(steps: &[StepData]) -> Result<String> {
+    let mut recipe = Recipe::default();
+    for (i, s) in steps.iter().enumerate() {
+        if !TOOLS.iter().any(|(id, _)| *id == s.effect) {
+            bail!("`{}` is not one of edit mode's tools", s.effect);
+        }
+        if s.effect == "invert" && s.params.get("mode").is_none_or(|m| m == GLITCH_INVERT) {
+            bail!("invert needs one of its color modes");
+        }
+        let info = glitchrx_core::effects::lookup(&s.effect)?;
+        // A seed is part of every step; the adjust tools draw no random
+        // numbers, so it is only a number in order.
+        let mut step = Step::new(&s.effect, "", i as u64 + 1)?;
+        step.params = s
+            .params
+            .iter()
+            .filter(|(k, v)| {
+                let default = if k.as_str() == OPACITY {
+                    Some("1")
+                } else {
+                    info.params
+                        .iter()
+                        .find(|p| p.name == k.as_str())
+                        .map(|p| p.default)
+                };
+                default != Some(v.as_str())
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        recipe.steps.push(step);
     }
-    let recipe = Recipe::from_toml(setlist)?;
     recipe.validate()?;
-    Ok(())
+    Ok(recipe.to_toml())
+}
+
+/// Read a setlist back into steps for the page. Steps from tools photoRx
+/// does not offer are kept, marked locked.
+pub fn from_setlist(setlist: &str) -> Result<Vec<StepData>> {
+    let recipe = Recipe::from_toml(setlist)?;
+    Ok(recipe
+        .steps
+        .into_iter()
+        .map(|s| StepData {
+            locked: !TOOLS.iter().any(|(id, _)| *id == s.effect)
+                || (s.effect == "invert"
+                    && s.params.get("mode").is_none_or(|m| m == GLITCH_INVERT)),
+            effect: s.effect,
+            params: s.params,
+        })
+        .collect())
+}
+
+/// One setting of a tool, for building its controls on the page.
+#[derive(Debug, Serialize)]
+pub struct ParamInfo {
+    pub name: &'static str,
+    /// "int", "float", "choice", "set" (several of the choices, joined by
+    /// +), or "curve" (IN:OUT pairs joined by /).
+    pub kind: &'static str,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub choices: Option<Vec<&'static str>>,
+    pub default: &'static str,
+    pub help: &'static str,
+}
+
+/// A tool, for the page's tool rail and step cards.
+#[derive(Debug, Serialize)]
+pub struct ToolInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub params: Vec<ParamInfo>,
+}
+
+/// The tools and their settings, read from glitchRx's registry so they
+/// always match the engine photoRx is built with.
+pub fn tools() -> Result<Vec<ToolInfo>> {
+    TOOLS
+        .iter()
+        .map(|&(id, name)| {
+            let info = glitchrx_core::effects::lookup(id)?;
+            let mut params: Vec<ParamInfo> = info
+                .params
+                .iter()
+                .map(|p| {
+                    let (kind, min, max, choices) = match p.kind {
+                        Kind::Int { min, max } => ("int", Some(min as f64), Some(max as f64), None),
+                        Kind::Float { min, max } => ("float", Some(min), Some(max), None),
+                        Kind::Choice(c) => ("choice", None, None, Some(c.to_vec())),
+                        Kind::Set(c) => ("set", None, None, Some(c.to_vec())),
+                        Kind::Curve => ("curve", None, None, None),
+                        _ => ("text", None, None, None),
+                    };
+                    ParamInfo {
+                        name: p.name,
+                        kind,
+                        min,
+                        max,
+                        choices,
+                        default: p.default,
+                        help: p.help,
+                    }
+                })
+                .collect();
+            // Invert: the color modes only, a negative first.
+            if id == "invert"
+                && let Some(mode) = params.iter_mut().find(|p| p.name == "mode")
+            {
+                if let Some(c) = &mut mode.choices {
+                    c.retain(|m| *m != GLITCH_INVERT);
+                }
+                mode.default = "negative";
+                mode.help = "how the colors are inverted";
+            }
+            params.push(ParamInfo {
+                name: OPACITY,
+                kind: "float",
+                min: Some(0.0),
+                max: Some(1.0),
+                choices: None,
+                default: "1",
+                help: "how strongly the step shows over the steps before it",
+            });
+            Ok(ToolInfo {
+                id,
+                name,
+                summary: info.summary,
+                params,
+            })
+        })
+        .collect()
 }
 
 /// A short name for a setlist, for cache file names: an edited photo's
@@ -102,21 +262,63 @@ mod tests {
         assert!(render("not a setlist", &gray(&[0])).is_err());
     }
 
+    fn step(effect: &str, params: &[(&str, &str)]) -> StepData {
+        StepData {
+            effect: effect.into(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            locked: false,
+        }
+    }
+
     #[test]
-    fn check_refuses_what_would_not_render() {
-        assert!(
-            check(&format!(
-                "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\n"
-            ))
-            .is_ok()
+    fn steps_round_trip_through_glitchrx_s_writer() {
+        let steps = vec![
+            step(
+                "levels",
+                &[("black", "20"), ("white", "255"), ("opacity", "0.5")],
+            ),
+            step("invert", &[("mode", "hue")]),
+        ];
+        let text = to_setlist(&steps).unwrap();
+        assert!(text.contains("format = \"glitchrx-setlist\""));
+        // Defaults are left out.
+        assert!(!text.contains("white"));
+        let back = from_setlist(&text).unwrap();
+        assert_eq!(
+            back[0],
+            step("levels", &[("black", "20"), ("opacity", "0.5")])
         );
-        assert!(
-            check(&format!(
-                "{HEAD}\n[[step]]\neffect = \"nonesuch\"\neffect_version = 1\nseed = 1\n"
-            ))
-            .is_err()
-        );
-        assert!(check("not a setlist").is_err());
+        assert_eq!(back[1], step("invert", &[("mode", "hue")]));
+        // And it renders.
+        render(&text, &gray(&[100])).unwrap();
+    }
+
+    #[test]
+    fn only_edit_mode_s_tools_are_written() {
+        assert!(to_setlist(&[step("echo", &[])]).is_err());
+        assert!(to_setlist(&[step("invert", &[])]).is_err()); // the glitch mode
+        assert!(to_setlist(&[step("levels", &[("black", "999")])]).is_err());
+    }
+
+    #[test]
+    fn glitch_steps_read_back_locked() {
+        let v = glitchrx_core::effects::lookup("echo").unwrap().version;
+        let text = format!("{HEAD}\n[[step]]\neffect = \"echo\"\neffect_version = {v}\nseed = 1\n");
+        let steps = from_setlist(&text).unwrap();
+        assert!(steps[0].locked);
+    }
+
+    #[test]
+    fn tools_come_from_the_engine() {
+        let tools = tools().unwrap();
+        assert_eq!(tools.len(), TOOLS.len());
+        let invert = tools.iter().find(|t| t.id == "invert").unwrap();
+        let mode = invert.params.iter().find(|p| p.name == "mode").unwrap();
+        assert_eq!(mode.choices.as_ref().unwrap().len(), 7);
+        assert!(invert.params.iter().any(|p| p.name == "opacity"));
     }
 
     #[test]

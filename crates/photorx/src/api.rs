@@ -110,6 +110,7 @@ pub fn router(state: Shared) -> Router {
             get(get_edit).put(put_edit).delete(delete_edit),
         )
         .route("/api/photos/{id}/render", post(render_edit))
+        .route("/api/tools", get(tools))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
@@ -1465,38 +1466,74 @@ fn cached_thumb(
 // ---------------------------------------------------------------------------
 // Edit mode (SPEC section 15, D-45)
 
-/// A photo's edit: `{"setlist": "...", "updated_at": ms}`, or nulls when it
-/// has none.
+/// A photo's edit as its steps, and when it last changed: `{"steps": [],
+/// "updated_at": null}` when it has none.
 #[derive(Serialize)]
 struct EditBody {
-    setlist: Option<String>,
+    steps: Vec<crate::edit::StepData>,
     updated_at: Option<i64>,
+}
+
+/// What the page sends: the steps, in order.
+#[derive(Deserialize)]
+struct StepsBody {
+    steps: Vec<crate::edit::StepData>,
+}
+
+/// The most steps one edit may have: far more than any real edit.
+const MAX_STEPS: usize = 200;
+
+/// The page's steps as a checked setlist, or a 400 saying what is wrong.
+fn setlist_of(body: &StepsBody) -> ApiResult<String> {
+    if body.steps.len() > MAX_STEPS {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "too many steps".into()));
+    }
+    crate::edit::to_setlist(&body.steps)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))
+}
+
+/// Edit mode's tools and their settings (`GET /api/tools`).
+async fn tools() -> ApiResult<Json<Vec<crate::edit::ToolInfo>>> {
+    Ok(Json(crate::edit::tools()?))
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
     let e = db::edit(&st.db.lock().unwrap(), id)?;
-    Ok(Json(EditBody {
-        updated_at: e.as_ref().map(|e| e.1),
-        setlist: e.map(|e| e.0),
+    Ok(Json(match e {
+        Some((setlist, at)) => EditBody {
+            steps: crate::edit::from_setlist(&setlist)?,
+            updated_at: Some(at),
+        },
+        None => EditBody {
+            steps: Vec::new(),
+            updated_at: None,
+        },
     }))
 }
 
-/// Save a photo's edit: the setlist as the request body (TOML text). It is
-/// checked first, so a saved edit always renders.
+/// Save a photo's edit. No steps removes it: the photo is back to its
+/// original. The setlist is written and checked first, so a saved edit
+/// always renders.
 async fn put_edit(
     State(st): State<Shared>,
     Path(id): Path<i64>,
-    setlist: String,
+    Json(body): Json<StepsBody>,
 ) -> ApiResult<Json<EditBody>> {
-    crate::edit::check(&setlist)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    let setlist = if body.steps.is_empty() {
+        None
+    } else {
+        Some(setlist_of(&body)?)
+    };
     let now = scan::now_ms();
-    if !db::set_edit(&st.db.lock().unwrap(), id, Some(&setlist), now)? {
+    if !db::set_edit(&st.db.lock().unwrap(), id, setlist.as_deref(), now)? {
         return Err(not_found());
     }
     Ok(Json(EditBody {
-        setlist: Some(setlist),
-        updated_at: Some(now),
+        updated_at: setlist.as_ref().map(|_| now),
+        steps: match &setlist {
+            Some(text) => crate::edit::from_setlist(text)?,
+            None => Vec::new(),
+        },
     }))
 }
 
@@ -1514,14 +1551,9 @@ async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult
 async fn render_edit(
     State(st): State<Shared>,
     Path(id): Path<i64>,
-    setlist: String,
+    Json(body): Json<StepsBody>,
 ) -> ApiResult<Response> {
-    if setlist.len() > crate::edit::MAX_SETLIST {
-        return Err(ApiError(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "the edit is too long".into(),
-        ));
-    }
+    let setlist = setlist_of(&body)?;
     let row: Option<(String, String, Option<Vec<u8>>)> = st
         .db
         .lock()
