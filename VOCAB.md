@@ -145,6 +145,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (no banding in skies). A raw file holds 12 to 14 bits from the sensor;
   "more highlight detail" comes from those extra levels above what a JPEG
   keeps, recovered while developing the raw.
+- **Depth (of an edit).** The bit depth an edit runs at, written as
+  `depth = 16` in a setlist (glitchRx's word). In photoRx the photo decides
+  it (D-61): 16 for raws and 16-bit files, 8 for the rest. In code, a
+  `Picture` is a raster of either depth (`Picture::Eight`, `Picture::Sixteen`)
+  and `Bits` is the trait both engines' sample types meet.
+- **Decode once, develop often.** The slow half of a raw (reading,
+  demosaicing: `Sensor::decode`) is done once and kept in memory; the fast
+  half (`Sensor::render`) runs on every slider move. The kept result is a
+  cache in memory, never written to disk.
 - **Developing a raw.** Turning sensor data into a picture: demosaicing
   (filling in the two colors each sensor pixel did not see), white
   balance, exposure, highlight recovery, a color profile and a tone curve.

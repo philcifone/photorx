@@ -1,0 +1,169 @@
+//! A raw's development settings (D-60): white balance, exposure and
+//! highlights on the sensor's data, before anything is clipped. The
+//! settings themselves are rx-raw's `Develop`; this is where photoRx keeps
+//! them.
+//!
+//! In a setlist they are a table of photoRx's own beside `[crop]` and
+//! `[frame]`, left out while the raw is as shot:
+//!
+//! ```toml
+//! [develop]
+//! version = 1
+//! exposure = 0.7
+//! highlights = 60
+//! ```
+//!
+//! In memory they ride in the recipe as one step of photoRx's, last, which
+//! the step runner skips (a raw's settings shape the picture the steps
+//! start from, `api::edit_source`); this keeps every function that passes a
+//! recipe around unchanged, as the frame's steps do (`edit::frame`). The
+//! table is taken out before glitchRx's reader sees the rest, and written
+//! back by `steps::write`. The page and its JSON only see `develop`.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result};
+use glitchrx_core::recipe::{Recipe, Step};
+pub use rx_raw::Develop;
+
+/// The table's name in a setlist, and the step that carries it in memory.
+pub const TABLE: &str = "develop";
+pub const EFFECT: &str = "develop";
+
+/// Whether a step is the one that carries a raw's settings.
+pub fn is_develop(effect: &str) -> bool {
+    effect == EFFECT
+}
+
+/// A raw's settings as their step's settings (text, as every step keeps
+/// them), and back.
+fn to_params(d: &Develop) -> BTreeMap<String, String> {
+    let mut p = BTreeMap::new();
+    p.insert(super::steps::OWNER_KEY.into(), super::steps::OWNER.into());
+    if d.exposure != 0.0 {
+        p.insert("exposure".into(), d.exposure.to_string());
+    }
+    if d.highlights != 0.0 {
+        p.insert("highlights".into(), d.highlights.to_string());
+    }
+    p
+}
+
+fn from_step(s: &Step) -> Result<Develop> {
+    let num = |k: &str| -> Result<f64> {
+        s.params
+            .get(k)
+            .map(|v| {
+                v.parse::<f64>()
+                    .with_context(|| format!("develop: {k} is not a number"))
+            })
+            .transpose()
+            .map(|v| v.unwrap_or(0.0))
+    };
+    let d = Develop {
+        version: s.effect_version,
+        exposure: num("exposure")?,
+        highlights: num("highlights")?,
+    };
+    d.check()?;
+    Ok(d)
+}
+
+/// The raw settings a recipe carries, untouched; as shot if none.
+pub fn of(recipe: &Recipe) -> Result<Develop> {
+    recipe
+        .steps
+        .iter()
+        .find(|s| is_develop(&s.effect))
+        .map(from_step)
+        .unwrap_or_else(|| Ok(Develop::default()))
+}
+
+/// Take the settings' step out of a recipe.
+pub fn take(recipe: &mut Recipe) -> Result<Option<Develop>> {
+    let found = recipe
+        .steps
+        .iter()
+        .find(|s| is_develop(&s.effect))
+        .map(from_step)
+        .transpose()?;
+    recipe.steps.retain(|s| !is_develop(&s.effect));
+    Ok(found)
+}
+
+/// Put the settings at the end of a recipe as their step, replacing any.
+pub fn put(recipe: &mut Recipe, d: &Develop) {
+    recipe.steps.retain(|s| !is_develop(&s.effect));
+    recipe.steps.push(Step {
+        effect: EFFECT.into(),
+        effect_version: d.version,
+        seed: 0,
+        name: None,
+        params: to_params(d),
+        mask: None,
+        pull: Vec::new(),
+    });
+}
+
+/// Check the settings a step carries.
+pub fn check_step(s: &Step) -> Result<()> {
+    from_step(s).map(|_| ())
+}
+
+/// Read a setlist's `[develop]` table.
+pub fn from_value(v: toml::Value) -> Result<Develop> {
+    let d: Develop = v.try_into().context("the raw settings ([develop])")?;
+    d.check()?;
+    Ok(d)
+}
+
+/// The `[develop]` table as setlist text: nothing for a raw as shot by
+/// the first developing (a missing table reads as exactly that).
+pub fn to_text(d: &Develop) -> Result<String> {
+    if d.is_as_shot() && d.version == 1 {
+        return Ok(String::new());
+    }
+    Ok(format!("\n[{TABLE}]\n{}", toml::to_string(d)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edit::{dto::RecipeDto, dto_of, setlist_of, steps};
+
+    const HEAD: &str =
+        "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
+
+    #[test]
+    fn raw_settings_are_saved_as_their_own_table_and_read_back() {
+        let d: RecipeDto = serde_json::from_str(
+            r#"{"develop": {"exposure": 0.7, "highlights": 60},
+                "steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"}}]}"#,
+        )
+        .unwrap();
+        let text = setlist_of(&d).unwrap();
+        assert!(
+            text.contains("[develop]\nversion = 1\nexposure = 0.7\nhighlights = 60.0\n"),
+            "{text}"
+        );
+        assert!(!text.contains("effect = \"develop\""), "{text}");
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.develop, d.develop);
+        assert_eq!(back.steps.len(), 1);
+        // In memory, last, and skipped by the runner.
+        let r = steps::read(&text).unwrap();
+        assert_eq!(r.steps.last().unwrap().effect, EFFECT);
+        assert_eq!(of(&r).unwrap().highlights, 60.0);
+        steps::validate(&r).unwrap();
+    }
+
+    #[test]
+    fn a_raw_as_shot_writes_nothing_and_bad_settings_are_refused() {
+        let d: RecipeDto = serde_json::from_str(r#"{"develop": {}, "steps": []}"#).unwrap();
+        assert!(!setlist_of(&d).unwrap().contains("develop"));
+        let bad = format!("{HEAD}\n[develop]\nexposure = 9\n");
+        assert!(steps::read(&bad).is_err());
+        let newer = format!("{HEAD}\n[develop]\nversion = 7\n");
+        assert!(steps::read(&newer).is_err());
+    }
+}

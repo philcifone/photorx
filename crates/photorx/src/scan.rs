@@ -98,7 +98,7 @@ impl Hooks for () {}
 /// The kind of photo a file name names, or None for files we do not list.
 /// Every kind `kind_of` gives, as the database and the GUI name them.
 pub const KINDS: &[&str] = &[
-    "jpeg", "raf", "cr2", "png", "webp", "avif", "tiff", "bmp", "psd", "glrx", "phrx",
+    "jpeg", "raf", "cr2", "dng", "png", "webp", "avif", "tiff", "bmp", "psd", "glrx", "phrx",
 ];
 
 pub fn kind_of(name: &str) -> Option<&'static str> {
@@ -107,6 +107,8 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
         "jpg" | "jpeg" => "jpeg",
         "raf" => "raf",
         "cr2" => "cr2",
+        // Adobe's open raw format: phones and some cameras write it (D-60).
+        "dng" => "dng",
         "png" => "png",
         "webp" => "webp",
         "tif" | "tiff" => "tiff",
@@ -996,6 +998,7 @@ mod tests {
     fn kinds() {
         assert_eq!(kind_of("DSCF5390.RAF"), Some("raf"));
         assert_eq!(kind_of("_MG_1013.CR2"), Some("cr2"));
+        assert_eq!(kind_of("IMG_2019.dng"), Some("dng"));
         assert_eq!(kind_of("a.JPEG"), Some("jpeg"));
         assert_eq!(kind_of("a.tif"), Some("tiff"));
         assert_eq!(kind_of("IMG_1-glitch.GLRX"), Some("glrx"));

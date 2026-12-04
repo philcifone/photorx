@@ -75,6 +75,8 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     // The frame (D-58) is the server's to keep: an older edit's geometry
     // steps come back from it as a frame.
     ...(saved.recipe?.frame ? { frame: { ...saved.recipe.frame } } : {}),
+    // A raw's raw settings (D-60), likewise the server's.
+    ...(saved.recipe?.develop ? { develop: { ...saved.recipe.develop } } : {}),
   };
   if (state && Array.isArray(state.steps)) {
     const steps = state.steps
@@ -339,7 +341,7 @@ export class App {
     if (!doc || this.unreadable === doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
-    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop || r.frame ? r : null };
+    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop || r.frame || r.develop ? r : null };
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -372,6 +374,7 @@ export class App {
       channels: r.channels,
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
+      ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
       steps: r.steps
         .filter((s) => s.enabled)
         .map(({ effect, effect_version, seed, name, params }) => ({

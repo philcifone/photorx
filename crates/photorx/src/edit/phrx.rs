@@ -39,15 +39,25 @@ pub const EXTENSION: &str = "phrx";
 pub const MIMETYPE: &str = "application/vnd.photorx.project";
 /// The manifest's `format`.
 pub const FORMAT: &str = "photorx-project";
-/// The format version this build writes, and the newest it reads.
-pub const VERSION: u32 = 1;
+/// The newest format version this build reads. 2 (0.7.0) adds CR2 and DNG
+/// originals; a project is written at the lowest version that holds it
+/// (`version_for`), so one with a JPEG, PNG, TIFF or RAF inside still
+/// opens in 0.6.
+pub const VERSION: u32 = 2;
+
+/// The version a project with this kind of original is written at.
+fn version_for(kind: &str) -> u32 {
+    if matches!(kind, "cr2" | "dng") { 2 } else { 1 }
+}
 
 /// The original entries a project may have, and the photo kinds they hold.
-const ORIGINALS: [(&str, &str); 4] = [
+const ORIGINALS: [(&str, &str); 6] = [
     ("original.jpg", "jpeg"),
     ("original.png", "png"),
     ("original.tif", "tiff"),
     ("original.raf", "raf"),
+    ("original.cr2", "cr2"),
+    ("original.dng", "dng"),
 ];
 
 /// `project.toml`.
@@ -115,7 +125,7 @@ impl Phrx {
             .ok_or_else(|| anyhow!("a {} photo cannot go into a project yet", self.kind))?;
         let manifest = toml::to_string(&Manifest {
             format: FORMAT.into(),
-            version: VERSION,
+            version: version_for(&self.kind),
             original: entry.into(),
             name: self.name.clone(),
             writer: Some(format!("photorx {}", env!("CARGO_PKG_VERSION"))),
@@ -233,6 +243,31 @@ pub mod tests {
     #[test]
     fn other_photos_are_refused() {
         assert!(Phrx::new(setlist(), "a.webp", "webp", b"RIFF", None).is_err());
-        assert!(!can_hold("cr2") && can_hold("raf"));
+        assert!(can_hold("cr2") && can_hold("dng") && can_hold("raf"));
+    }
+
+    #[test]
+    fn only_a_cr2_or_dng_inside_needs_version_2() {
+        // A RAF project stays at 1, so photoRx 0.6 still opens it.
+        let raf = Phrx::new(
+            setlist(),
+            "a.RAF",
+            "raf",
+            &raf_around(&jpeg_with_gps()),
+            None,
+        )
+        .unwrap();
+        let (_d, path) = through_a_file(&raf);
+        assert!(manifest_text(&path).contains("version = 1\n"));
+        let dng = Phrx::new(setlist(), "a.dng", "dng", b"II*\0dng", None).unwrap();
+        let (_d, path) = through_a_file(&dng);
+        assert!(manifest_text(&path).contains("version = 2\n"));
+        assert!(manifest_text(&path).contains("original = \"original.dng\"\n"));
+        assert_eq!(crate::glrx::original(&path).unwrap().kind, "dng");
+    }
+
+    fn manifest_text(path: &std::path::Path) -> String {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        std::io::read_to_string(z.by_name("project.toml").unwrap()).unwrap()
     }
 }

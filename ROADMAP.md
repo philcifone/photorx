@@ -188,7 +188,10 @@ six questions for Phil).
   (which takes it up in its own release): `crates/rx-raw`, slice 1 built
   2026-12-04 (decoding, developing, golden hashes); the default look waits
   on Phil's pick.
-- ○ **Edit raw files**, not their embedded JPEGs.
+- ◐ **Edit raw files**, not their embedded JPEGs: built 2026-12-04 (D-61):
+  raws develop in edit mode at 16 bits, 16-bit TIFF and PNG exports, the
+  DNG kind, CR2 and DNG in projects. Next, the raw settings card (options
+  round first).
 - ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
 
 ### 0.8.0: masks and glitchRx

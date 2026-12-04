@@ -8,6 +8,20 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Raw photos are edited from the raw itself, not the JPEG the camera
+  stored inside: RAF (X-Trans included), CR2 and DNG open in edit mode
+  developed from the sensor's data at 16 bits, and every tool works on
+  them. The first open of a raw takes a second or two; after that,
+  changes show as quickly as on a JPEG.
+- 16-bit editing: a raw, or a 16-bit PNG or TIFF, is edited and exported
+  at 16 bits. TIFF and PNG exports keep the 16 bits; JPEG, WebP and AVIF
+  are 8.
+- DNG files are listed and shown, with a DNG label.
+- A `.phrx` project can hold a CR2 or DNG photo. Such a project needs
+  photoRx 0.7.0 or later; the rest still open in 0.6.
+
 ### For code using rx-raw
 
 - New crate, `crates/rx-raw`, shared with glitchRx (D-48, D-60): RAF,

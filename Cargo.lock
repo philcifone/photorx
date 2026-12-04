@@ -1752,6 +1752,7 @@ dependencies = [
  "notify",
  "rusqlite",
  "rx-develop",
+ "rx-raw",
  "serde",
  "serde_json",
  "tempfile",

@@ -262,6 +262,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         edit_names: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),
+        sensors: Default::default(),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
