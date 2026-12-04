@@ -24,7 +24,7 @@ import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, EffectInfo, ExportOptions, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+import type { Channels, EffectInfo, ExportOptions, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -716,9 +716,9 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
-  // Export (D-53): glitchRx's, copied (its app.svelte.ts, "Export"), cut to
-  // a download and Save into a folder. No Save over, no Replace: photoRx
-  // never writes over a file.
+  // Export (D-53): glitchRx's, copied (its app.svelte.ts, "Export"): a
+  // download, Save into a folder, Save over. Replace and Save over write
+  // only over files photoRx exported itself, unchanged since (D-54).
 
   /** The export under way: what the pill over the photo shows. */
   exportRun = $state<ExportRun | null>(null);
@@ -894,6 +894,20 @@ export class App {
     await this.exporting(checked[0], async (job, live) => {
       const done = await this.askingIfTaken(checked[0], (o) => api.saveTo(doc.id, recipe, o, folder, name, withRecipe, job));
       if (done && live()) this.exported(`Saved ${done[1].join(', ')}`);
+    });
+  }
+
+  /**
+   * Save over the file this photo's edit was last saved to, with the
+   * current steps, in the format and settings it was saved with. No
+   * question: the button names the file.
+   */
+  async saveOver(last: LastSave): Promise<void> {
+    const doc = this.doc;
+    if (!doc) return;
+    await this.exporting({ format: last.format }, async (job, live) => {
+      const saved = await api.saveOver(doc.id, this.dto(true), job);
+      if (live()) this.exported(`Saved ${saved.join(', ')}`);
     });
   }
 

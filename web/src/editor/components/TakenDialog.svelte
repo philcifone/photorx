@@ -1,6 +1,6 @@
 <script lang="ts">
-  // photoRx: copied from glitchRx ec60229 (D-53). photoRx never writes over a file, so the
-  // server always says replaceable: false, and only Keep both and Cancel show.
+  // photoRx: copied from glitchRx ec60229 (D-53). Replace is offered only
+  // where the file is photoRx's own export, unchanged since (D-54).
   // Saving onto a name that is taken (D-93): Replace, Keep both or Cancel.
   // Replace writes over the file (and the setlist beside it); Keep both
   // saves under the next free -1, -2, ...; Cancel saves nothing. Where the
@@ -33,8 +33,8 @@
     <div class="body">
       <h2 id="taken-title">{ask.file || 'That name'} already exists</h2>
       {#if !ask.replaceable}
-        <!-- photoRx: never written over, so no reason given beyond that. -->
-        <p>photoRx never writes over a file. Keep both saves under the next free name.</p>
+        <!-- photoRx: its own reason. -->
+        <p>photoRx writes over only files it exported itself, unchanged since. Keep both saves under the next free name.</p>
       {:else if ask.project}
         <p>Replace it with these jams, or keep both under the next free name. The photo inside the project stays as it is.</p>
       {:else}

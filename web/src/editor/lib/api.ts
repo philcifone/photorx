@@ -3,7 +3,7 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
-import type { EffectInfo, ExportFormat, ExportOptions, RecipeDto, RecipeState } from './types';
+import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
 export interface Histogram {
@@ -234,6 +234,18 @@ export async function suggestName(
   format: ExportFormat,
 ): Promise<{ name: string; avif_keeps_profile: boolean }> {
   return json(await postJson(`/api/photos/${id}/suggest`, { ...(folder === null ? {} : { folder }), format }));
+}
+
+/** Where this photo's edit was last saved (glitchRx's D-96), or null. */
+export const lastSave = async (id: number) => json<LastSave | null>(await fetch(`/api/photos/${id}/last-save`));
+
+/**
+ * Save over the file this photo's edit was last saved to, in the format
+ * and settings it was saved with; returns the files written.
+ */
+export async function saveOver(id: number, recipe: RecipeDto, job?: string): Promise<string[]> {
+  const res = await postJson(`/api/photos/${id}/save-over`, { recipe, job });
+  return (await json<{ saved: string[] }>(res)).saved;
 }
 
 export async function recipeToToml(recipe: RecipeDto): Promise<string> {

@@ -1,8 +1,8 @@
 <script lang="ts">
   // photoRx: glitchRx's Export sheet, copied from ec60229 (D-53), cut to
   // what an edit of a library photo needs. Cut, each for a reason:
-  // - Save over and Replace (glitchRx D-96, D-93): photoRx never writes
-  //   over a file; a taken name offers Keep both only.
+  // - Save over and Replace (glitchRx D-96, D-93) are kept, but write only
+  //   over files photoRx exported itself, unchanged since (D-54).
   // - Save next to original: photoRx writes only into the export folder
   //   (or one you choose), never beside a photo in the library.
   // - Picture or Project: .phrx projects come in a later slice.
@@ -21,7 +21,7 @@
   import { app } from '../lib/app.svelte';
   import * as api from '../lib/api';
   import { WEBP_MAX_SIDE, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
-  import type { ExportFormat } from '../lib/types';
+  import type { ExportFormat, LastSave } from '../lib/types';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
   import { getSettings } from '../../lib/api';
@@ -46,6 +46,8 @@
   let typed = false;
   /** Whether AVIF can carry this photo's color profile. */
   let avifKeeps = $state(true);
+  /** Where the photo's edit was last saved, for Save over (D-96). */
+  let last = $state<LastSave | null>(null);
 
   function load(): ExportPrefs {
     try {
@@ -68,6 +70,7 @@
   export async function show(): Promise<void> {
     dialog.showModal();
     typed = false;
+    void findLast();
     try {
       const s = await getSettings();
       exportFolder = s.export.rel !== null ? `~/${s.export.rel}` : s.export.dir;
@@ -77,6 +80,22 @@
     }
     void suggest();
   }
+
+  /** Ask the server where the photo's edit was last saved (none on failure). */
+  async function findLast() {
+    last = null;
+    const id = app.doc?.id;
+    if (!id) return;
+    try {
+      const l = await api.lastSave(id);
+      if (app.doc?.id === id) last = l;
+    } catch {
+      // No Save over then; everything else still works.
+    }
+  }
+
+  /** The format's name as the format buttons say it. */
+  const formatLabel = (f: ExportFormat) => FORMATS.find((x) => x.id === f)?.label ?? f;
 
   /**
    * The server's suggestion: the name last exported under, else NAME-edit,
@@ -163,6 +182,17 @@
   </div>
 
   <div class="body">
+    {#if last}
+      <button class="group over" onclick={() => run(() => app.saveOver(last!))} disabled={!doc}>
+        <Save size={22} strokeWidth={1.75} />
+        <span class="what">
+          <span class="verb">Save over</span>
+          <span class="file">{last.file}</span>
+          <span class="dim small">{last.folder}, {formatLabel(last.format)} as before</span>
+        </span>
+      </button>
+      <h3 class="section-label">Or export as</h3>
+    {/if}
     <label class="group row name">
       <span class="lbl">Name</span>
       <input
@@ -242,7 +272,7 @@
           <Save size={18} strokeWidth={2} /> Save
         </button>
       </div>
-      <p class="dim small">With the name above, on the server. If the name is taken, it saves under the next free name instead: photoRx never writes over a file, and never into your photos' folders unless you choose one. The default folder is the export folder in Settings.</p>
+      <p class="dim small">With the name above, on the server. If the name is taken, you choose: replace it (only a file photoRx exported itself) or keep both. Your photos are never written. The default folder is the export folder in Settings.</p>
     </section>
 
     <label class="opt">
@@ -293,6 +323,46 @@
 
   .section-label {
     margin: 10px 4px 0;
+  }
+
+  /* Save over (D-96): one card that is one button, the file it writes in
+     full. Shown once the photo has been saved on the server. */
+  .group.over {
+    /* A button, so not shrunk by the scrolling column, and laid out as
+       the cards are rather than centered as buttons are. */
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 14px;
+    margin-top: 6px;
+    padding: 14px;
+    border: none;
+    color: var(--accent);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .over .what {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    color: var(--fg);
+  }
+
+  .over .verb {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .over .file {
+    overflow-wrap: anywhere;
+  }
+
+  .over:active {
+    opacity: 0.7;
   }
 
   /* The name: one row on its own card, above everything it applies to. */
