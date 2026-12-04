@@ -38,8 +38,12 @@ version always opens in a later one.
   with its setlist beside it if you like. A pill over the photo shows
   how far it has got, with Cancel. On a phone, tap Save when it is ready
   for the share sheet, or the viewer where you press and hold to save to
-  Photos. Nothing is ever written over: a taken name offers Keep both.
+  Photos. **Save over** at the top of the sheet saves the photo's last
+  export again with the current steps, and a taken name offers Replace,
+  but only for files photoRx exported itself and that nobody has changed
+  since; your photos and other files are never written over.
   Setlists can be downloaded, and loaded onto another photo.
+- **The sign-in page's heading** is set in Young Serif, as in the app.
 - **The photo view's Edit key** is now the green tab at the top right, as
   in the top bar. Edit's icon is a pencil with sparkles.
 

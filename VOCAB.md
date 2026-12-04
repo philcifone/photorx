@@ -257,6 +257,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Polling.** Asking the server again and again how something is going
   (the export pill asks four times a second), rather than holding a
   stream open; it works through every proxy and tunnel.
+- **Atomic replace.** Writing a new version of a file beside it under a
+  temporary name, then renaming it over the old one: a rename is one
+  step for the filesystem, so anyone reading the file sees the old one
+  whole or the new one whole, never half of each. Replace and Save over
+  write this way (D-54).
 - **Portal.** Moving a component's markup to the page's `<body>` so it can
   cover the whole screen, out of a panel that would clip it. The add tab
   (EdgeTab) does this.

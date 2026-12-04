@@ -68,6 +68,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-51 | Selecting photos in the grid | Phil, 2026-12-04. A tap selects a photo (a green outline) and turns the Edit tab on; tapping more selects more; tapping a selected photo opens it in the photo view. "N selected · Clear" in the filter rows and Escape deselect. Flag, star and color keys apply to every selected photo (batch culling), with no confirmation: the photos stay selected and their badges change at once, so a mistake shows, and one undo takes the whole change back. With nothing selected, Edit stays off: no editing a photo you have not chosen. Edit with several selected opens them as a filmstrip, edited one at a time, never as one batch edit. With a mouse: a click selects, Ctrl or Shift click adds, a click on the one selected photo or a double click opens it in the photo view, and the arrow keys move the selection (as in Finder). In the photo view, Edit is the green tab at the top right, as in the top bar, with the pencil-and-sparkles icon. | Phil, 2026-12-04 |
 | D-52 | Tool groups | Phil, 2026-12-04, option A of two, with his word for the third. The rail and the add tab group edit mode's tools as **Light** (exposure, levels, curves), **Color** (white balance, HSL, color balance, invert), **Pixel** (sharpening, noise reduction) and **Geometry** (crop, straighten, perspective). Groups are photoRx's own, set on the server's tool list, not in the copied editor's code. | Phil, 2026-12-04 |
 | D-53 | Exporting an edit is glitchRx's export | Phil, 2026-12-04, option 1 of two. In edit mode the green tab is glitchRx's export, copied as it is (its sheet, the progress pill and Cancel, download, the share sheet, the save viewer, Save over, names kept on saving again). The filter row's Export stays photoRx's own: copying the original files of what the filter shows. The two stay separate; grid export is expected to be rare. | Phil, 2026-12-04 |
+| D-54 | Writing over photoRx's own exports | Phil, 2026-12-04 ("the extra copies got very annoying"): glitchRx's Save over and Replace come back, limited to files photoRx exported itself and that are unchanged since (the size and modified time recorded in the `written` table, schema version 5). Never the photo, never any other file. Invariant 1 (SPEC 2.1) gains this one exception. Downloads leave no record. | Phil, 2026-12-04 |
 
 ## 1. Goals and non-goals
 
@@ -93,7 +94,9 @@ Tests enforce these.
    are opened read-only. No code path renames, deletes or modifies anything
    there. The one thing photoRx may add is new files in the export folder
    the user chose, which may sit inside the library, never overwriting
-   (D-36). In production the library is also mounted read-only, as a second
+   (D-36), with one exception: a file photoRx exported itself, unchanged
+   since (its size and modified time as recorded), may be written over
+   when the user chooses Replace or Save over (D-54). In production the library is also mounted read-only, as a second
    guard, with the export folder as a separate writable mount. At startup the server checks whether the library is writable
    (`statvfs`) and, if so, prints that the second guard is missing.
 2. **No import.** The index mirrors the disk. A new file appears without a user
@@ -608,10 +611,16 @@ embedded JPEG until 0.7.0) with a progress pill over the photo ("Step 2
 of 3", then "Encoding") and Cancel. On a phone the finished file waits in
 the pill for a tap: the share sheet, or over plain HTTP the save viewer
 (press and hold to save to Photos). Never written over: a taken name
-asks Keep both or Cancel, and files are claimed with `create_new`.
-glitchRx's Save over, Replace and Save next to original are left out
-(SPEC 2.1). Routes: `POST /api/photos/{id}/export` (a download link),
-`/save-to`, `/suggest`; `GET /api/exports/{job}` and `POST .../cancel`;
+asks Keep both, Replace or Cancel, and files are claimed with
+`create_new`. Replace, and glitchRx's **Save over** card at the top of
+the sheet (the last file saved, same format and settings, current steps),
+write only over files photoRx exported itself and that are unchanged
+since (D-54): a `written` table records each file saved (path, photo,
+format and settings, size, modified time). A replaced file is written
+beside it under a hidden name, then renamed over it in one step. Save
+next to original stays out: your photos' folders are written only when
+you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
+`/save-to`, `/suggest`, `GET /last-save`, `POST /save-over`; `GET /api/exports/{job}` and `POST .../cancel`;
 `/api/downloads` (links need no token: the 128-bit id is the secret);
 `/api/recipe/to-toml` and `/from-toml`.
 
