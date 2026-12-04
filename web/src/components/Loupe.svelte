@@ -79,6 +79,18 @@
     setTimeout(onclose, still ? 0 : CLOSE_MS);
   }
 
+  /** Edit waits like close: on a phone the photo view leaves on the
+   *  finger's lift, and the click the browser sends after it would land on
+   *  whatever lay under the Edit key (the top bar's Settings). Waiting
+   *  keeps that click on the photo view. Always waits, even with reduced
+   *  motion: the wait is for the click, not an animation. */
+  function edit() {
+    if (closing) return;
+    closing = true;
+    header.press('edit', CLOSE_MS);
+    setTimeout(onedit, CLOSE_MS);
+  }
+
   const photo = $derived(photos[index]);
   let bar = $state<CullBar>();
 
@@ -308,10 +320,7 @@
       return;
     }
     if (e.code === 'KeyE') {
-      if (!e.repeat) {
-        header.press('edit');
-        onedit();
-      }
+      if (!e.repeat) edit();
     } else if (e.code === 'KeyC') {
       if (!e.repeat && index + 1 < photos.length) {
         header.press('compare');
@@ -571,7 +580,7 @@
       class:pressing={header.pressing === 'edit'}
       aria-label="Edit (E)"
       title="Edit (E)"
-      {...header.key('edit', onedit)}
+      {...header.key('edit', edit)}
     >
       <SlidersHorizontal size={21} strokeWidth={1.75} />
     </button>
