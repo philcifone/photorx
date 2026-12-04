@@ -657,8 +657,8 @@ dependencies = [
 
 [[package]]
 name = "glitchrx-core"
-version = "0.5.0"
-source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.5.0#b3dff9f6807f52973c4e563ccac5cca94d2fe561"
+version = "0.6.0"
+source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.6.0#105c27f2a0ca4cd7bcdaca0d5ee67efc3c168a50"
 dependencies = [
  "avif-serialize",
  "crc32fast",
