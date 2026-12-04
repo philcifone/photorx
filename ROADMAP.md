@@ -117,13 +117,21 @@ four slices and merged 2026-12-03; not yet released.
 
 ### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15)
 
-An Edit tab beside Export (Phil, 2026-12-03); the layout through an
-options round. Built in its own modules, in slices, the fun tools first.
+The green tab becomes Edit (D-49); the editor is glitchRx's, copied
+(D-50). Built in its own modules, in slices, the fun tools first.
 
-- ○ **The engine and the Edit tab**: edits kept in the data folder,
+- ● **The engine and the Edit tab**: edits kept in the data folder,
   steps with opacity, and glitchRx's tools used as they are (pinned to a
   glitchRx tag, its code never changed for this): levels, curves, HSL,
-  color balance, and invert in its seven color modes.
+  color balance, and invert in its seven color modes, in glitchRx's own
+  editor (D-50). On the `edit-mode` branch.
+- ○ **Selecting in the grid** (D-51): a tap selects a photo (green
+  outline) and turns on Edit; more taps select more; a tap on a selected
+  photo opens it in the photo view; "N selected · Clear" and Escape
+  deselect; flag, star and color keys decide every selected photo. Edit
+  stays off with nothing selected.
+- ○ **The edit filmstrip**: Edit with several selected opens them as a
+  strip, edited **one by one**. Not a batch edit (Phil, 2026-12-04).
 - ○ **Export the edited photo**: the export folder, a download, the
   phone's share sheet. The library is never written.
 - ○ **photoRx's own tools**: exposure, white balance, sharpening with noise
@@ -148,7 +156,11 @@ Brief and research first.
 - ○ **Open in glitchRx** and back, a photo or a project (SPEC 10). glitchRx
   learns to open `.phrx` and keep photoRx's steps, locked, in a release of
   its own timed with this one (its sessions have a note).
-- ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
+- ○ **The rest of the shared crates and UI package** with glitchRx (D-9),
+  the editor first (D-50): after glitchRx's 0.5.0 is merged.
+- ○ **Edit in photoRx or in glitchRx**: with a photo selected, a choice of
+  which app to edit it in, when glitchRx is set up beside photoRx (Phil,
+  2026-12-04: "a family of my apps").
 
 ### 0.9.0: organizing
 
@@ -183,6 +195,8 @@ Brief and research first.
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: an Arch (AUR) package, Debian and Fedora packages, and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
+- ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
+  Settings): an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
 - ○ A view-only mode for guests, before sharing the Cloudflare link widely
   (everyone with the token can change decisions today).

@@ -23,6 +23,9 @@ other tools.
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
 | "jams", "steps and jams" | **steps** (photoRx), **jams** (glitchRx's UI) | The same thing: one effect in the list. Inside glitchRx's code they are `steps`; its pages say jams. photoRx's copy of the editor says steps. |
 | "skeleton code" | **vendoring** (copying a dependency's source into your repository) | What photoRx did with glitchRx's editor (D-50): a copy, marked with where it came from, kept close to the original so changes can be carried across. The tidier end state is a **shared package**. |
+| "tar wrapper" | **Tauri** | A toolkit that wraps a web app in a desktop window with a native app icon, using the system's web view. glitchRx has one (`glitchrx-desktop`); photoRx's is planned for later (D-7). |
+| "copy effects" | **copy and paste settings** (Lightroom: Copy Settings, Sync) | Putting one photo's steps on others. Different from **batch editing**, which changes many photos at once from one set of controls. |
+| "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
 
 ## Icons (approved 2026-11-30)
 
