@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 mod detail;
+pub mod geometry;
 mod light;
 
 /// A tool's setting: always a number, shown as a slider.

@@ -1,0 +1,355 @@
+//! Straighten and perspective: turning the picture, and tilting it as if
+//! the camera had pointed differently (SPEC 15.2, D-45).
+//!
+//! Not yet a tool: its name, id and settings are Phil's call (the options
+//! round for geometry). What is settled is the engine under any of them.
+//!
+//! **One warp for all three.** Turning the picture (straighten) and
+//! tilting it up, down or sideways (perspective) are each a rotation of
+//! the camera, and a rotation seen through a lens is a *homography*: a
+//! 3 x 3 matrix that maps each point of the photo to a point of the new
+//! picture, straight lines staying straight. The matrix is `K R K^-1`,
+//! where `K` is the lens (a focal length, here the photo's long side,
+//! about a 36 mm lens on full frame) and `R` the rotation. Each pixel of
+//! the result is looked up through the inverse matrix and read with a
+//! bicubic (Catmull-Rom) filter, which keeps fine detail sharper than
+//! averaging the four nearest pixels would.
+//!
+//! **The size stays.** A turned or tilted photo no longer fills its
+//! rectangle, so the result is enlarged just enough that its frame (the
+//! photo's own width and height) lies inside the moved photo: no empty
+//! corners, and the same shape and pixel count as before, as Lightroom's
+//! straighten keeps the crop's shape. Keeping the size means masks,
+//! placement and the crop, which glitchRx measures against the picture,
+//! all still fit (glitchRx D-2). The cost is that the result is enlarged
+//! a little: about 5 % for a 2 degree turn of a 3:2 photo.
+//!
+//! Settings are angles, not pixels, so a preview and the export agree.
+
+use std::f64::consts::PI;
+
+/// The strongest tilt, at a setting of 1 (or -1): the camera pointed 30
+/// degrees up, down or sideways.
+const MAX_TILT: f64 = 30.0;
+
+/// A warp, ready to run on a picture of any size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Warp {
+    /// Clockwise turn, in degrees.
+    pub angle: f64,
+    /// Up-down tilt, -1 to 1: above 0 the top comes forward and widens
+    /// (straightening walls that lean in when shot from below).
+    pub vertical: f64,
+    /// Side to side, -1 to 1: above 0 the right side comes forward.
+    pub horizontal: f64,
+}
+
+/// A 3 x 3 matrix, row by row.
+type Mat = [[f64; 3]; 3];
+
+fn mul(a: &Mat, b: &Mat) -> Mat {
+    let mut m = [[0.0; 3]; 3];
+    for (i, row) in m.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+        }
+    }
+    m
+}
+
+fn transpose(a: &Mat) -> Mat {
+    let mut m = [[0.0; 3]; 3];
+    for (i, row) in a.iter().enumerate() {
+        for (j, v) in row.iter().enumerate() {
+            m[j][i] = *v;
+        }
+    }
+    m
+}
+
+/// A camera rotation `r` as seen through a lens of focal length `f`
+/// pixels, in pixels from the picture's centre: `K r K^-1`.
+fn through_lens(r: &Mat, f: f64) -> Mat {
+    let k = [[f, 0.0, 0.0], [0.0, f, 0.0], [0.0, 0.0, 1.0]];
+    let k_inv = [[1.0 / f, 0.0, 0.0], [0.0, 1.0 / f, 0.0], [0.0, 0.0, 1.0]];
+    mul(&k, &mul(r, &k_inv))
+}
+
+/// Where the matrix takes the point `(x, y)` (the projective divide).
+fn map(m: &Mat, x: f64, y: f64) -> (f64, f64) {
+    let w = m[2][0] * x + m[2][1] * y + m[2][2];
+    (
+        (m[0][0] * x + m[0][1] * y + m[0][2]) / w,
+        (m[1][0] * x + m[1][1] * y + m[1][2]) / w,
+    )
+}
+
+impl Warp {
+    /// Whether the warp changes nothing.
+    pub fn is_identity(&self) -> bool {
+        self.angle == 0.0 && self.vertical == 0.0 && self.horizontal == 0.0
+    }
+
+    /// The camera's rotation: tilt up or down, then sideways, then the turn.
+    fn rotation(&self) -> Mat {
+        let rad = |deg: f64| deg * PI / 180.0;
+        let (sv, cv) = rad(self.vertical * MAX_TILT).sin_cos();
+        let (sh, ch) = rad(self.horizontal * MAX_TILT).sin_cos();
+        let (sa, ca) = rad(self.angle).sin_cos();
+        // About the x axis (rows are y, down), the y axis, and the view.
+        let rx = [[1.0, 0.0, 0.0], [0.0, cv, -sv], [0.0, sv, cv]];
+        let ry = [[ch, 0.0, sh], [0.0, 1.0, 0.0], [-sh, 0.0, ch]];
+        let rz = [[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]];
+        mul(&rz, &mul(&ry, &rx))
+    }
+
+    /// The matrix from a result pixel to the photo pixel it is read from,
+    /// both in pixels from the top left, for a `w` x `h` picture: the
+    /// result frame centred on where the photo's centre lands, shrunk
+    /// (that is, the photo enlarged) until it lies inside the moved photo.
+    pub fn sampling(&self, w: usize, h: usize) -> Mat {
+        let (w, h) = (w as f64, h as f64);
+        let f = w.max(h);
+        let r = self.rotation();
+        // A rotation's inverse is its transpose.
+        let (fwd, inv) = (through_lens(&r, f), through_lens(&transpose(&r), f));
+
+        // The photo's corners, moved, clockwise from the top left.
+        let (hw, hh) = (w / 2.0, h / 2.0);
+        let quad = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)].map(|(x, y)| map(&fwd, x, y));
+        let centre = map(&fwd, 0.0, 0.0);
+        let t = fit(&quad, centre, hw, hh);
+
+        // Result pixel (column, row) -> from the centre, shrunk by t,
+        // around the moved centre -> back through the inverse -> photo
+        // pixel. As one matrix: translate, scale, translate, inverse,
+        // translate.
+        let to_centre = [
+            [t, 0.0, -t * hw + centre.0],
+            [0.0, t, -t * hh + centre.1],
+            [0.0, 0.0, 1.0],
+        ];
+        let from_centre = [[1.0, 0.0, hw], [0.0, 1.0, hh], [0.0, 0.0, 1.0]];
+        mul(&from_centre, &mul(&inv, &to_centre))
+    }
+
+    /// Warp an RGB picture in place (see the module documentation).
+    pub fn apply(&self, rgb: &mut [u8], w: usize, h: usize) {
+        if self.is_identity() || w < 2 || h < 2 {
+            return;
+        }
+        let m = self.sampling(w, h);
+        let src = rgb.to_vec();
+        // Rows are independent: split them among the machine's cores. The
+        // result is the same however they are split.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let rows_each = h.div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            for (band, out) in rgb.chunks_mut(rows_each * w * 3).enumerate() {
+                let src = &src;
+                s.spawn(move || {
+                    for (r, row) in out.chunks_exact_mut(w * 3).enumerate() {
+                        let y = (band * rows_each + r) as f64 + 0.5;
+                        for (x, px) in row.chunks_exact_mut(3).enumerate() {
+                            // Pixel centres: (0.5, 0.5) is the first.
+                            let (sx, sy) = map(&m, x as f64 + 0.5, y);
+                            bicubic(src, w, h, sx - 0.5, sy - 0.5, px);
+                        }
+                    }
+                });
+            }
+        });
+    }
+}
+
+/// The largest share `t` (at most 1) of the half-frame `hw` x `hh` that,
+/// centred on `centre`, lies inside the convex `quad`. A rectangle lies
+/// inside a convex shape when its corners do, so each corner is pushed
+/// out from the centre until it meets the first edge.
+fn fit(quad: &[(f64, f64); 4], centre: (f64, f64), hw: f64, hh: f64) -> f64 {
+    let mut t: f64 = 1.0;
+    for i in 0..4 {
+        let (a, b) = (quad[i], quad[(i + 1) % 4]);
+        // The edge's outward normal: the side away from the centre.
+        let mut n = (b.1 - a.1, a.0 - b.0);
+        let mut d = n.0 * a.0 + n.1 * a.1;
+        if n.0 * centre.0 + n.1 * centre.1 > d {
+            n = (-n.0, -n.1);
+            d = -d;
+        }
+        let room = d - (n.0 * centre.0 + n.1 * centre.1);
+        for (cx, cy) in [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)] {
+            let reach = n.0 * cx + n.1 * cy;
+            if reach > 0.0 {
+                t = t.min(room / reach);
+            }
+        }
+    }
+    t.max(1e-3)
+}
+
+/// Catmull-Rom weights for a point `f` (0 to 1) past the second of four
+/// samples.
+fn weights(f: f64) -> [f64; 4] {
+    let (f2, f3) = (f * f, f * f * f);
+    [
+        0.5 * (-f3 + 2.0 * f2 - f),
+        0.5 * (3.0 * f3 - 5.0 * f2 + 2.0),
+        0.5 * (-3.0 * f3 + 4.0 * f2 + f),
+        0.5 * (f3 - f2),
+    ]
+}
+
+/// The colour at `(x, y)` in pixel units (0 is the first pixel's centre),
+/// from the 4 x 4 pixels around it, the edges extended.
+fn bicubic(src: &[u8], w: usize, h: usize, x: f64, y: f64, out: &mut [u8]) {
+    let (x0, y0) = (x.floor(), y.floor());
+    let (wx, wy) = (weights(x - x0), weights(y - y0));
+    let clamp = |v: f64, n: usize| (v.max(0.0) as usize).min(n - 1);
+    let mut acc = [0.0f64; 3];
+    for (j, wyj) in wy.iter().enumerate() {
+        let row = clamp(y0 + j as f64 - 1.0, h) * w;
+        for (i, wxi) in wx.iter().enumerate() {
+            let p = (row + clamp(x0 + i as f64 - 1.0, w)) * 3;
+            let wt = wxi * wyj;
+            for c in 0..3 {
+                acc[c] += wt * src[p + c] as f64;
+            }
+        }
+    }
+    for (o, a) in out.iter_mut().zip(acc) {
+        *o = a.round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A gray picture with a dark line through its centre at `deg` degrees
+    /// clockwise from level.
+    fn tilted_line(w: usize, h: usize, deg: f64) -> Vec<u8> {
+        let (s, c) = (deg * PI / 180.0).sin_cos();
+        (0..w * h)
+            .flat_map(|i| {
+                let x = (i % w) as f64 + 0.5 - w as f64 / 2.0;
+                let y = (i / w) as f64 + 0.5 - h as f64 / 2.0;
+                // Distance from the line through the centre along (c, s).
+                let v = if (x * s - y * c).abs() < 1.5 { 30 } else { 200 };
+                [v, v, v]
+            })
+            .collect()
+    }
+
+    /// The row of the darkest pixel in a column.
+    fn darkest_row(rgb: &[u8], w: usize, h: usize, x: usize) -> usize {
+        (0..h).min_by_key(|&y| rgb[(y * w + x) * 3]).unwrap()
+    }
+
+    #[test]
+    fn nothing_set_changes_nothing() {
+        let w = Warp {
+            angle: 0.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+        };
+        let mut rgb = tilted_line(30, 20, 10.0);
+        let before = rgb.clone();
+        w.apply(&mut rgb, 30, 20);
+        assert_eq!(rgb, before);
+        // And the matrix itself is the identity: no enlarging at all.
+        let m = w.sampling(30, 20);
+        assert_eq!(map(&m, 3.5, 7.5), (3.5, 7.5));
+    }
+
+    #[test]
+    fn turning_back_levels_a_tilted_line() {
+        let (w, h) = (120, 80);
+        // A line 6 degrees clockwise: its ends are 12 rows apart.
+        let mut rgb = tilted_line(w, h, 6.0);
+        let lean =
+            |rgb: &[u8]| darkest_row(rgb, w, h, w - 15) as i32 - darkest_row(rgb, w, h, 15) as i32;
+        assert!(lean(&rgb) >= 9, "{}", lean(&rgb));
+        Warp {
+            angle: -6.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+        }
+        .apply(&mut rgb, w, h);
+        assert!(lean(&rgb).abs() <= 1, "{}", lean(&rgb));
+    }
+
+    #[test]
+    fn the_frame_always_lies_inside_the_moved_photo() {
+        // Every corner of the result reads from inside the photo, for
+        // turns and tilts alike, landscape and portrait.
+        for (w, h) in [(300, 200), (200, 300)] {
+            for (angle, vertical, horizontal) in [
+                (2.0, 0.0, 0.0),
+                (-45.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+                (0.0, -0.6, 0.4),
+                (10.0, 0.5, -1.0),
+            ] {
+                let m = Warp {
+                    angle,
+                    vertical,
+                    horizontal,
+                }
+                .sampling(w, h);
+                for (x, y) in [
+                    (0.0, 0.0),
+                    (w as f64, 0.0),
+                    (w as f64, h as f64),
+                    (0.0, h as f64),
+                ] {
+                    let (sx, sy) = map(&m, x, y);
+                    let inside = (-1e-6..=w as f64 + 1e-6).contains(&sx)
+                        && (-1e-6..=h as f64 + 1e-6).contains(&sy);
+                    assert!(inside, "{angle} {vertical} {horizontal}: ({sx}, {sy})");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tilting_up_widens_the_top() {
+        // Above 0, the top comes forward: a column near the left edge at
+        // the top reads from further in than the same column at the foot.
+        let (w, h) = (300, 200);
+        let m = Warp {
+            angle: 0.0,
+            vertical: 0.5,
+            horizontal: 0.0,
+        }
+        .sampling(w, h);
+        let (top, _) = map(&m, 10.0, 5.0);
+        let (foot, _) = map(&m, 10.0, 195.0);
+        assert!(top > foot + 5.0, "{top} {foot}");
+    }
+
+    #[test]
+    fn two_degrees_enlarges_a_little() {
+        // About 5 % for a 3:2 photo, as the module documentation says.
+        let (w, h) = (3000, 2000);
+        let m = Warp {
+            angle: 2.0,
+            vertical: 0.0,
+            horizontal: 0.0,
+        }
+        .sampling(w, h);
+        let (a, _) = map(&m, 0.0, 1000.0);
+        let (b, _) = map(&m, 3000.0, 1000.0);
+        let enlarged = 3000.0 / (b - a);
+        assert!((1.03..1.07).contains(&enlarged), "{enlarged}");
+    }
+
+    #[test]
+    fn catmull_rom_weights_add_to_one_and_hit_the_samples() {
+        for f in [0.0, 0.25, 0.5, 0.9] {
+            let s: f64 = weights(f).iter().sum();
+            assert!((s - 1.0).abs() < 1e-12);
+        }
+        assert_eq!(weights(0.0), [0.0, 1.0, 0.0, 0.0]);
+    }
+}
