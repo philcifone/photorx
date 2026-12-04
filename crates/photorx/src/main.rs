@@ -260,6 +260,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         edit_exports: Default::default(),
         downloads: Default::default(),
         edit_names: Default::default(),
+        long_edges: Default::default(),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()

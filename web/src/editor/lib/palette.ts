@@ -100,7 +100,7 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert',
+  'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

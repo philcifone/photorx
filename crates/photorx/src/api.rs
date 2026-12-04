@@ -92,6 +92,8 @@ pub struct AppState {
     /// the next export to suggest (glitchRx's D-93). Kept while the server
     /// runs.
     pub edit_names: Mutex<std::collections::HashMap<i64, String>>,
+    /// Each photo's long edge at full size, as found (`photo_long_edge`).
+    pub long_edges: Mutex<std::collections::HashMap<i64, u32>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -1467,7 +1469,7 @@ fn cached_thumb(
         None => media::render(&src, kind, tier)?,
         Some(setlist) => {
             let (img, icc) = media::decode(&src, kind, tier.long_edge())?;
-            let img = crate::edit::render_image(setlist, img)?;
+            let img = crate::edit::render_image(setlist, img, photo_long_edge(st, id))?;
             media::encode(&img, icc.as_deref(), tier)?
         }
     };
@@ -1583,6 +1585,31 @@ async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult
 
 /// The photo's preview-size picture, decoded: what the live preview and
 /// the histograms start from (the cached preview, so only the steps run).
+/// A photo's long edge at full size, for rendering a smaller picture of it
+/// at the photo's scale (sharpening). Remembered once found: a RAF's means
+/// reading the header of its embedded JPEG.
+fn photo_long_edge(st: &AppState, id: i64) -> Option<u32> {
+    if let Some(&l) = st.long_edges.lock().unwrap().get(&id) {
+        return Some(l);
+    }
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, String, Option<u32>, Option<u32>)> = st
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT path, kind, width, height FROM photos WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .ok()?;
+    let (rel, kind, w, h) = row?;
+    let long = media::long_edge(&st.library.join(&rel), &kind, w.zip(h))?;
+    st.long_edges.lock().unwrap().insert(id, long);
+    Some(long)
+}
+
 fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Option<Vec<u8>>)> {
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>)> = st
@@ -1629,7 +1656,7 @@ async fn preview(
         let t0 = Instant::now();
         let (img, icc) = preview_base(&st2, id)?;
         let img = match &recipe {
-            Some(r) => crate::edit::run_image(r, img)?,
+            Some(r) => crate::edit::run_image(r, img, photo_long_edge(&st2, id))?,
             None => img,
         };
         let (w, h) = img.dimensions();
@@ -2429,7 +2456,7 @@ async fn histogram(
     let st2 = st.clone();
     let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let (img, _) = preview_base(&st2, id)?;
-        crate::edit::histogram(&recipe, req.step, img)
+        crate::edit::histogram(&recipe, req.step, img, photo_long_edge(&st2, id))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?

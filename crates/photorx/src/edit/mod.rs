@@ -36,6 +36,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("hsl", "HSL", "color"),
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
+    ("sharpen", "Sharpen and noise", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -108,10 +109,21 @@ fn raster_of(img: RgbImage) -> Raster {
     Raster::new(w as usize, h as usize, img.into_raw())
 }
 
-/// Run a recipe on a decoded photo (media::decode), for thumbnails,
-/// previews and exports.
-pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
-    let out = render(recipe, &raster_of(img), None).context("rendering the edit")?;
+/// How big a decoded picture is beside the photo at full size (1 for the
+/// photo itself, a quarter for a preview a quarter as wide): `photo_long`
+/// is the full size's long edge, if known.
+pub fn scale_of(img: &RgbImage, photo_long: Option<u32>) -> f64 {
+    let long = img.width().max(img.height()) as f64;
+    photo_long.map_or(1.0, |p| (long / p.max(1) as f64).min(1.0))
+}
+
+/// Run a recipe on a decoded photo (media::decode), for thumbnails and
+/// previews, which are smaller than the photo: `photo_long` is the photo's
+/// long edge at full size, so tools that reach across pixels (sharpening)
+/// work at the photo's scale.
+pub fn run_image(recipe: &Recipe, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
+    let scale = scale_of(&img, photo_long);
+    let out = render(recipe, &raster_of(img), None, scale).context("rendering the edit")?;
     RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
         .context("edited picture size")
 }
@@ -121,15 +133,29 @@ pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
 /// stopping between pieces of work once `job` is cancelled (D-85 there).
 /// Gives the finished picture, ready to encode.
 pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> Result<Raster> {
-    render(recipe, &raster_of(img), job)
+    render(recipe, &raster_of(img), job, 1.0)
 }
 
 /// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
-/// finish), with photoRx's steps among glitchRx's.
-pub fn render(recipe: &Recipe, original: &Raster, job: Option<&jobs::Job>) -> Result<Raster> {
+/// finish), with photoRx's steps among glitchRx's. `scale` is the
+/// original's size as a share of the photo's (see `scale_of`).
+pub fn render(
+    recipe: &Recipe,
+    original: &Raster,
+    job: Option<&jobs::Job>,
+    scale: f64,
+) -> Result<Raster> {
     let size = (original.width, original.height);
     let mut canvas = recipe.canvas(original);
-    let units = glitchrx_core::Units::full(canvas.width, canvas.height);
+    // glitchRx's way of saying so: the size this canvas would be at full
+    // size, beside its own (its previews do the same).
+    let full = |n: usize| ((n as f64 / scale.clamp(1e-3, 1.0)).round() as usize).max(n);
+    let units = glitchrx_core::Units {
+        full_width: full(canvas.width),
+        full_height: full(canvas.height),
+        width: canvas.width,
+        height: canvas.height,
+    };
     let steps = steps::prepare_for(recipe, size)?;
     let total = steps.len();
     let cancel = || job.is_some_and(|j| j.cancelled());
@@ -149,16 +175,21 @@ pub fn render(recipe: &Recipe, original: &Raster, job: Option<&jobs::Job>) -> Re
 }
 
 /// Render a saved setlist on a decoded photo.
-pub fn render_image(setlist: &str, img: RgbImage) -> Result<RgbImage> {
+pub fn render_image(setlist: &str, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
     let recipe = steps::read(setlist).context("reading the edit")?;
-    run_image(&recipe, img)
+    run_image(&recipe, img, photo_long)
 }
 
 /// Counts per level (256 each) for red, green, blue and brightness of the
 /// picture as it reaches step `index` (0 is the photo itself), for the
 /// levels and curves editors. As glitchRx measures it (its docs.rs):
 /// brightness is Rec. 709 in integer weights.
-pub fn histogram(recipe: &Recipe, index: usize, img: RgbImage) -> Result<[Vec<u32>; 4]> {
+pub fn histogram(
+    recipe: &Recipe,
+    index: usize,
+    img: RgbImage,
+    photo_long: Option<u32>,
+) -> Result<[Vec<u32>; 4]> {
     if index > recipe.steps.len() {
         bail!("there is no step {}", index + 1);
     }
@@ -166,7 +197,7 @@ pub fn histogram(recipe: &Recipe, index: usize, img: RgbImage) -> Result<[Vec<u3
         steps: recipe.steps[..index].to_vec(),
         ..recipe.clone()
     };
-    let input = run_image(&before, img)?;
+    let input = run_image(&before, img, photo_long)?;
     let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
     for p in input.as_raw().chunks_exact(3) {
         h[0][p[0] as usize] += 1;
@@ -189,7 +220,7 @@ mod tests {
     /// Render a setlist on a raster: crop, then every step in order.
     fn render(setlist: &str, original: &Raster) -> Result<Raster> {
         let recipe = steps::read(setlist).context("reading the edit")?;
-        super::render(&recipe, original, None).context("rendering the edit")
+        super::render(&recipe, original, None, 1.0).context("rendering the edit")
     }
 
     fn gray(levels: &[u8]) -> Raster {
@@ -292,6 +323,25 @@ mod tests {
     }
 
     #[test]
+    fn a_smaller_picture_is_sharpened_at_the_photo_s_scale() {
+        // A hard edge, sharpened with a radius of 2 photo pixels.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "sharpen", "seed": "0", "params": {"sharpen": "200", "radius": "2"}}]}"#,
+        ))
+        .unwrap();
+        let edge = || {
+            let px = (0..40).flat_map(|x| if x < 20 { [100u8; 3] } else { [150; 3] });
+            RgbImage::from_raw(40, 1, px.collect()).unwrap()
+        };
+        let overshoot = |img: RgbImage| img.as_raw()[20 * 3] as i32 - 150;
+        // As the photo itself, and as a picture an eighth of its size, where
+        // two photo pixels are a quarter of one: barely anything.
+        let full = overshoot(run_image(&r, edge(), None).unwrap());
+        let small = overshoot(run_image(&r, edge(), Some(320)).unwrap());
+        assert!(full > 20 && small < full / 4, "{full} {small}");
+    }
+
+    #[test]
     fn a_new_invert_step_is_a_negative() {
         // As the page sends a step left at its default: no mode at all.
         let fresh = r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#;
@@ -331,8 +381,8 @@ mod tests {
         .unwrap();
         let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
         // Before the invert: two black pixels; after it: two white ones.
-        assert_eq!(histogram(&r, 0, img.clone()).unwrap()[3][0], 2);
-        assert_eq!(histogram(&r, 1, img.clone()).unwrap()[3][255], 2);
-        assert!(histogram(&r, 2, img).is_err());
+        assert_eq!(histogram(&r, 0, img.clone(), None).unwrap()[3][0], 2);
+        assert_eq!(histogram(&r, 1, img.clone(), None).unwrap()[3][255], 2);
+        assert!(histogram(&r, 2, img, None).is_err());
     }
 }

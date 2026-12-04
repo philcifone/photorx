@@ -62,6 +62,7 @@ import BellRing from '@lucide/svelte/icons/bell-ring';
 import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
+import Focus from '@lucide/svelte/icons/focus';
 
 export type IconComponent = typeof Mountain;
 
@@ -133,6 +134,7 @@ const ICONS: Record<string, IconComponent> = {
   // photoRx's own tools.
   exposure: Aperture,
   whitebalance: Thermometer,
+  sharpen: Focus,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

@@ -229,6 +229,20 @@ pub fn raf_preview(path: &Path) -> Result<Vec<u8>> {
     raf_preview_prefix(path, u64::MAX)
 }
 
+/// The long edge of a photo at full size, as an export decodes it: a RAF's
+/// embedded JPEG until raw development comes (0.7.0), read from its header
+/// alone; otherwise the size the scan stored (`stored`).
+pub fn long_edge(path: &Path, kind: &str, stored: Option<(u32, u32)>) -> Option<u32> {
+    if kind == "raf" {
+        // The JPEG's frame header comes after its EXIF block, which holds
+        // a thumbnail: a generous start of the file reaches it.
+        let start = raf_preview_prefix(path, 1 << 20).ok()?;
+        let header = Decompressor::new().ok()?.read_header(&start).ok()?;
+        return Some(header.width.max(header.height) as u32);
+    }
+    stored.map(|(w, h)| w.max(h)).filter(|&l| l > 0)
+}
+
 /// The first `limit` bytes of a RAF's embedded JPEG (all of it with
 /// `u64::MAX`). The EXIF pass needs only the start, where the EXIF block is.
 pub fn raf_preview_prefix(path: &Path, limit: u64) -> Result<Vec<u8>> {

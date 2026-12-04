@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+mod detail;
 mod light;
 
 /// A tool's setting: always a number, shown as a slider.
@@ -49,7 +50,7 @@ pub struct ToolInfo {
 }
 
 /// Every tool, in the order the rail lists them.
-pub static TOOLS: &[&ToolInfo] = &[&light::EXPOSURE, &light::WHITE_BALANCE];
+pub static TOOLS: &[&ToolInfo] = &[&light::EXPOSURE, &light::WHITE_BALANCE, &detail::SHARPEN];
 
 /// The tool with this id.
 pub fn lookup(id: &str) -> Option<&'static ToolInfo> {
@@ -75,6 +76,13 @@ pub enum Prepared {
     /// each value on its own, whatever its neighbours (exposure, white
     /// balance).
     Tables(Box<[[u8; 256]; 3]>),
+    /// Sharpen and noise: shares of full strength, the radius in the
+    /// photo's pixels.
+    Detail {
+        amount: f64,
+        radius: f64,
+        noise: f64,
+    },
 }
 
 impl Prepared {
@@ -88,7 +96,6 @@ impl Prepared {
             width * height * 3,
             "an RGB picture of {width}x{height}"
         );
-        let _ = scale;
         match self {
             Prepared::Tables(t) => {
                 for px in rgb.chunks_exact_mut(3) {
@@ -97,6 +104,11 @@ impl Prepared {
                     px[2] = t[2][px[2] as usize];
                 }
             }
+            Prepared::Detail {
+                amount,
+                radius,
+                noise,
+            } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
         }
     }
 
@@ -107,6 +119,7 @@ impl Prepared {
             Prepared::Tables(t) => t
                 .iter()
                 .all(|c| c.iter().enumerate().all(|(i, &v)| i == v as usize)),
+            Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
         }
     }
 }
@@ -162,6 +175,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
     Ok(match id {
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
+        "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         _ => unreachable!("every listed tool is prepared here"),
     })
 }
