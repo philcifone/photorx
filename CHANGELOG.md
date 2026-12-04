@@ -17,8 +17,7 @@ version always opens in a later one.
   tapping it goes back. The full-size picture loads on the first zoom (for
   a RAW, the large JPEG inside it).
 - **Stacks:** a RAW and its JPEG (or any files of one shot with the same
-  name) show as one photo, drawn as a small pile with its formats in the
-  corner (`JPG+RAF`). Flags, stars and colors go to every file at once,
+  name) show as one photo, with its formats in the corner (`JPG+RAF`). Flags, stars and colors go to every file at once,
   and undo puts each back. Tap the formats to see the files one by one,
   and again to fold them back. Export takes all of them. Settings > Grid >
   Stacks turns it off.
