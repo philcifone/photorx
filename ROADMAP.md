@@ -107,37 +107,42 @@ four slices and merged 2026-12-03; not yet released.
   full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
   full size).
 
-### 0.6.0: edit mode, the start (D-40, D-45)
+### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15)
 
-Set photoRx up for edit mode (Phil, 2026-12-01; moved ahead of organizing,
-2026-12-02: right after 0.5.0). Brief, options round and
-slice plan first; built in its own modules, hidden behind a setting until
-it is ready.
+An Edit tab beside Export (Phil, 2026-12-03); the layout through an
+options round. Built in its own modules, in slices, the fun tools first.
 
-- ○ **The mode switch**: cull and edit, on a phone and a desktop.
-- ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
-  HSL, color balance, invert), non-destructive (D-2, D-27), likely as the
-  first crate shared with glitchRx (D-9), so a recipe renders the same in
-  both. glitchRx's code is used as it is, pinned to a tag, never changed
-  while edit mode is built (D-45).
-- ○ **Export the edited photo** as seamlessly as glitchRx saves one: the
-  share sheet or save viewer on a phone, the export folder, a download.
-  The library is never written (section 2 of the spec).
+- ○ **The engine and the Edit tab**: edits kept in the data folder,
+  steps with opacity, and glitchRx's tools used as they are (pinned to a
+  glitchRx tag, its code never changed for this): levels, curves, HSL,
+  color balance, and invert in its seven color modes.
+- ○ **Export the edited photo**: the export folder, a download, the
+  phone's share sheet. The library is never written.
+- ○ **photoRx's own tools**: exposure, white balance, sharpening with noise
+  reduction.
+- ○ **Geometry**: crop, straighten, perspective crop.
+- ○ **`.phrx` files**: save and open photoRx's project (the same zip as a
+  `.glrx`), for sharing, archiving, and moving between workspaces.
 
-- ○ **photoRx's own tools** (Phil, 2026-12-02): exposure, white balance,
-  sharpening with noise reduction, straighten, perspective crop. May move
-  into a 0.6.x or the next release, as the brief's slices fall.
+### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 
-### 0.7.0: glitchRx and `.phrx`
+Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
+Brief and research first.
 
-- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs
-  a small glitchRx change).
-- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
-  inside (D-27, D-40). Brief first: contents, where it is saved, whether
-  glitchRx opens it.
+- ○ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
+  (which takes it up in its own release).
+- ○ **Edit raw files**, not their embedded JPEGs.
+- ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
+
+### 0.8.0: masks and glitchRx
+
+- ○ **Masks**, brought across from glitchRx so the two apps mask alike.
+- ○ **Open in glitchRx** and back, a photo or a project (SPEC 10). glitchRx
+  learns to open `.phrx` and keep photoRx's steps, locked, in a release of
+  its own timed with this one (its sessions have a note).
 - ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
 
-### 0.8.0: organizing
+### 0.9.0: organizing
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
@@ -149,7 +154,7 @@ it is ready.
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
   later if core culling needs the room.
 
-### 0.9.0: export lists
+### 0.10.0: export lists
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
