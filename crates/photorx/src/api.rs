@@ -83,6 +83,21 @@ pub struct AppState {
     pub home: Option<PathBuf>,
     /// The running or last export (one at a time).
     pub export: Mutex<Option<Arc<export::Job>>>,
+    /// Exports of edits under way, by the page's id (D-53, glitchRx's
+    /// D-85): their progress, and Cancel.
+    pub edit_exports: Arc<crate::edit::jobs::Jobs>,
+    /// Finished edit exports waiting behind a download link.
+    pub downloads: crate::edit::downloads::Downloads,
+    /// The name each photo's edit was last exported under (its stem), for
+    /// the next export to suggest (glitchRx's D-93). Kept while the server
+    /// runs.
+    pub edit_names: Mutex<std::collections::HashMap<i64, String>>,
+    /// Each photo's long edge at full size, as found (`photo_long_edge`).
+    pub long_edges: Mutex<std::collections::HashMap<i64, u32>>,
+    /// Full-resolution renders kept for the zoomed view's patches (glitchRx
+    /// D-42): the photo, the setlist they show, the picture. The newest
+    /// last; two at most (the edit and the original, for comparing).
+    pub full_renders: Mutex<Vec<FullRender>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -105,6 +120,25 @@ pub fn router(state: Shared) -> Router {
         .route("/api/rescan", post(rescan))
         .route("/api/photos", patch(update_photos))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
+        .route(
+            "/api/photos/{id}/edit",
+            get(get_edit).put(put_edit).delete(delete_edit),
+        )
+        .route("/api/photos/{id}/preview", post(preview))
+        .route("/api/warp", post(warp))
+        .route("/api/photos/{id}/histogram", post(histogram))
+        .route("/api/effects", get(effects))
+        .route("/api/photos/{id}/export", post(export_edit))
+        .route("/api/photos/{id}/save-to", post(save_edit_to))
+        .route("/api/photos/{id}/suggest", post(suggest_name))
+        .route("/api/photos/{id}/last-save", get(last_save))
+        .route("/api/photos/{id}/save-over", post(save_over))
+        .route("/api/exports/{job}", get(edit_export_progress))
+        .route("/api/exports/{job}/cancel", post(cancel_edit_export))
+        .route("/api/downloads", post(stash_download))
+        .route("/api/downloads/{id}/{name}", get(fetch_download))
+        .route("/api/recipe/to-toml", post(recipe_to_toml))
+        .route("/api/recipe/from-toml", post(recipe_from_toml))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
@@ -487,6 +521,11 @@ struct Photo {
     taken_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     seq: Option<i64>,
+    /// When its edit last changed (edit mode, SPEC 15.3), if it has one:
+    /// the page adds it to thumbnail URLs, so a new edit is not hidden by
+    /// the browser's cached copy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edited: Option<i64>,
 }
 
 use crate::settings::Order;
@@ -509,9 +548,11 @@ async fn folder_photos(
     let db = st.db.lock().unwrap();
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
-                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq
+                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
+                e.updated_at
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+         LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
          WHERE p.folder_id = ?1 AND p.missing_since IS NULL
          ORDER BY {}",
         order.order.sql()
@@ -529,6 +570,7 @@ async fn folder_photos(
                 },
                 taken_at: r.get(6)?,
                 seq: r.get(7)?,
+                edited: r.get(8)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -596,10 +638,11 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id, p.taken_at, p.seq
+        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+ LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
  WHERE p.missing_since IS NULL
    AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
 ";
@@ -610,7 +653,7 @@ fn below_sql(order: Order) -> String {
 }
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color,
-/// folder, capture time, burst frame number.
+/// folder, capture time, burst frame number, when its edit changed.
 type Row = (
     i64,
     String,
@@ -620,6 +663,7 @@ type Row = (
     Option<String>,
     i64,
     Option<String>,
+    Option<i64>,
     Option<i64>,
 );
 
@@ -661,6 +705,7 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
             r.get(6)?,
             r.get(7)?,
             r.get(8)?,
+            r.get(9)?,
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -1340,24 +1385,29 @@ async fn thumb(
     Path((id, tier)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let tier = Tier::parse(&tier).ok_or_else(not_found)?;
-    let row: Option<(String, String, Option<Vec<u8>>)> = st
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, String, Option<Vec<u8>>, Option<String>)> = st
         .db
         .lock()
         .unwrap()
         .query_row(
-            "SELECT path, kind, fingerprint FROM photos WHERE id = ?1 AND missing_since IS NULL",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            "SELECT p.path, p.kind, p.fingerprint, e.setlist FROM photos p
+             LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
+             WHERE p.id = ?1 AND p.missing_since IS NULL",
+            params![id, db::OWNER],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let (rel, kind, fp) = row.ok_or_else(not_found)?;
+    let (rel, kind, fp, edit) = row.ok_or_else(not_found)?;
 
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || cached_thumb(&st2, id, &rel, &kind, fp, tier))
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        cached_thumb(&st2, id, &rel, &kind, fp, tier, edit.as_deref())
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
 
     Ok((
         [
@@ -1374,7 +1424,9 @@ async fn thumb(
 
 /// Look in `cache/thumbs/` under the photo's fingerprint, or render and
 /// store it. The cache is keyed by content, so a moved file keeps its
-/// thumbnails and a changed file gets new ones.
+/// thumbnails and a changed file gets new ones. An edited photo's are
+/// keyed by its edit too, so every edit gets its own and the original's
+/// stay for when the edit is removed.
 fn cached_thumb(
     st: &AppState,
     id: i64,
@@ -1382,12 +1434,14 @@ fn cached_thumb(
     kind: &str,
     fp: Option<Vec<u8>>,
     tier: Tier,
+    edit: Option<&str>,
 ) -> anyhow::Result<Vec<u8>> {
     let src = st.library.join(rel);
     // Full size, when the file already holds a JPEG: sent as it is, and not
     // cached (it costs only a read, and the cache would hold a copy of
-    // every photo ever zoomed).
+    // every photo ever zoomed). Not for an edited photo, which is rendered.
     if tier == Tier::Full
+        && edit.is_none()
         && let Some(bytes) = media::full_as_is(&src, kind)?
     {
         return Ok(bytes);
@@ -1408,11 +1462,37 @@ fn cached_thumb(
     // The version goes up whenever thumbnails are made differently, so old
     // cached ones are not served (v2: with the source's ICC profile). Old
     // files just sit unused; the cache can be deleted at any time.
-    let file = dir.join(format!("{hex}-{}{THUMB_VERSION}.jpg", tier.suffix()));
+    let edited = edit.map_or(String::new(), |e| format!("-e{}", crate::edit::hash(e)));
+    let file = dir.join(format!(
+        "{hex}-{}{THUMB_VERSION}{edited}.jpg",
+        tier.suffix()
+    ));
     if let Ok(bytes) = std::fs::read(&file) {
         return Ok(bytes);
     }
-    let bytes = media::render(&src, kind, tier)?;
+    let bytes = match edit {
+        None => media::render(&src, kind, tier)?,
+        // An edit renders on the photo's source (a project's original), and
+        // an empty one is that source alone (preview_base, for a project).
+        Some(setlist) => {
+            let (img, icc) = media::decode_source(&src, kind, tier.long_edge())?;
+            let img = if setlist.is_empty() {
+                img
+            } else {
+                match crate::edit::render_image(setlist, img, photo_long_edge(st, id)) {
+                    Ok(img) => img,
+                    // An edit this build cannot read (a newer photoRx's):
+                    // the photo as it is rather than a broken thumbnail,
+                    // and not cached, so it renders once the edit reads.
+                    Err(e) => {
+                        eprintln!("photorx: photo {id}: its edit does not render: {e:#}");
+                        return media::render(&src, kind, tier);
+                    }
+                }
+            };
+            media::encode(&img, icc.as_deref(), tier)?
+        }
+    };
     // Write to a temporary name and rename, so a reader never sees half a
     // file. Both are in the data folder, never the library.
     std::fs::create_dir_all(&dir)?;
@@ -1427,11 +1507,1243 @@ fn cached_thumb(
 }
 
 // ---------------------------------------------------------------------------
+// Edit mode (SPEC section 15, D-45)
+//
+// The page is glitchRx's editor, copied (web/src/editor), so these speak
+// glitchRx's shapes (crate::edit::dto): its effect list, its recipe JSON,
+// its preview and histogram requests, with a photo in place of glitchRx's
+// open document.
+
+use crate::edit::dto::{self as edto, RecipeDto};
+
+/// The tools, as glitchRx lists its effects (`GET /api/effects`).
+/// The crop screen's question (D-58): where do the geometry steps move the
+/// photo's pixels? Arithmetic only, no picture, so a dial can ask on every
+/// move.
+#[derive(Deserialize)]
+struct WarpRequest {
+    recipe: RecipeDto,
+    /// The photo's size, in pixels.
+    width: usize,
+    height: usize,
+}
+
+#[derive(Serialize)]
+struct WarpBody {
+    /// Photo pixel to result pixel, rows first.
+    matrix: [[f64; 3]; 3],
+}
+
+async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
+    if req.width == 0 || req.height == 0 || req.width > 100_000 || req.height > 100_000 {
+        return Err(bad("the photo's size is out of range"));
+    }
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let matrix = crate::edit::warp_matrix(&recipe, req.width, req.height)
+        .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(WarpBody { matrix }))
+}
+
+async fn effects() -> Json<Vec<edto::EffectDto>> {
+    Json(edto::effects())
+}
+
+/// A photo's edit: the recipe that renders, and the editor's own list as
+/// it last sent it (nulls when the photo has none).
+#[derive(Serialize)]
+struct EditBody {
+    recipe: Option<RecipeDto>,
+    state: Option<serde_json::Value>,
+    updated_at: Option<i64>,
+}
+
+async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
+    let e = db::edit(&st.db.lock().unwrap(), id)?;
+    Ok(Json(match e {
+        Some(e) => EditBody {
+            recipe: Some(crate::edit::dto_of(&e.setlist)?),
+            // A list that no longer reads is dropped: the recipe stands.
+            state: e.state.and_then(|t| serde_json::from_str(&t).ok()),
+            updated_at: Some(e.updated_at),
+        },
+        // Not edited here: a photoRx project starts from its own steps
+        // (D-57); anything else from the original.
+        None => EditBody {
+            recipe: project_steps(&st, id)?,
+            state: None,
+            updated_at: None,
+        },
+    }))
+}
+
+/// A photoRx project's own steps, or None for any other photo.
+fn project_steps(st: &AppState, id: i64) -> Result<Option<RecipeDto>, ApiError> {
+    let Ok((path, kind, _)) = photo_file(st, id) else {
+        return Ok(None); // a missing photo: as before, no edit
+    };
+    if kind != "phrx" {
+        return Ok(None);
+    }
+    let setlist = crate::glrx::setlist(&path).map_err(|e| bad(format!("{e:#}")))?;
+    let dto =
+        crate::edit::dto_of(&setlist).map_err(|e| bad(format!("the project's steps: {e:#}")))?;
+    Ok(Some(dto))
+}
+
+/// What the editor saves: the steps that render (switched-on ones), and
+/// its own list, which it reads back as it left it. No list removes the
+/// edit: the photo is back to its original.
+#[derive(Deserialize)]
+struct SaveEdit {
+    recipe: RecipeDto,
+    #[serde(default)]
+    state: Option<serde_json::Value>,
+}
+
+/// The longest editor list kept: far more than any real edit.
+const MAX_STATE: usize = 512 * 1024;
+
+async fn put_edit(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(body): Json<SaveEdit>,
+) -> ApiResult<Json<EditBody>> {
+    // Written and checked first, so a saved edit always renders.
+    let setlist = crate::edit::setlist_of(&body.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let state = match &body.state {
+        Some(v) if !v.is_null() => {
+            let t = v.to_string();
+            if t.len() > MAX_STATE {
+                return Err(bad("the edit is too long"));
+            }
+            Some(t)
+        }
+        _ => None,
+    };
+    let now = scan::now_ms();
+    // Nothing to keep: no steps and no crop, so back to the original.
+    // Except in a photoRx project, where no edit means the project's own
+    // steps: emptied, it is kept, empty.
+    let project = photo_file(&st, id).is_ok_and(|(_, kind, _)| kind == "phrx");
+    let keep =
+        project || state.is_some() || !body.recipe.steps.is_empty() || body.recipe.crop.is_some();
+    let saved = db::set_edit(
+        &st.db.lock().unwrap(),
+        id,
+        keep.then_some((setlist.as_str(), state.as_deref())),
+        now,
+    )?;
+    if !saved {
+        return Err(not_found());
+    }
+    Ok(Json(EditBody {
+        recipe: keep.then_some(body.recipe),
+        state: if keep { body.state } else { None },
+        updated_at: keep.then_some(now),
+    }))
+}
+
+/// Remove a photo's edit: back to the original.
+async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    if !db::set_edit(&st.db.lock().unwrap(), id, None, scan::now_ms())? {
+        return Err(not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The photo's preview-size picture, decoded: what the live preview and
+/// the histograms start from (the cached preview, so only the steps run).
+/// A photo's long edge at full size, for rendering a smaller picture of it
+/// at the photo's scale (sharpening). Remembered once found: a RAF's means
+/// reading the header of its embedded JPEG.
+fn photo_long_edge(st: &AppState, id: i64) -> Option<u32> {
+    if let Some(&l) = st.long_edges.lock().unwrap().get(&id) {
+        return Some(l);
+    }
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, String, Option<u32>, Option<u32>)> = st
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT path, kind, width, height FROM photos WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .ok()?;
+    let (rel, kind, w, h) = row?;
+    let long = media::long_edge(&st.library.join(&rel), &kind, w.zip(h))?;
+    st.long_edges.lock().unwrap().insert(id, long);
+    Some(long)
+}
+
+fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Option<Vec<u8>>)> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(String, String, Option<Vec<u8>>)> = st
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT path, kind, fingerprint FROM photos WHERE id = ?1 AND missing_since IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let (rel, kind, fp) = row.ok_or_else(|| anyhow::anyhow!("no such photo"))?;
+    // A photoRx project's thumbnail is its finished picture; its edit
+    // starts from the original inside, cached apart as the empty edit.
+    let source = (kind == "phrx").then_some("");
+    let base = cached_thumb(st, id, &rel, &kind, fp, Tier::Preview, source)?;
+    let icc = media::jpeg_icc(&base);
+    Ok((turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?, icc))
+}
+
+/// glitchRx's preview request: the recipe, the room it has, and whether
+/// the original is wanted instead. With `crop`, a zoomed view's patch: that
+/// part of the picture (fractions of it) at full resolution, at most
+/// `max_w` x `max_h` pixels.
+#[derive(Deserialize)]
+struct PreviewRequest {
+    recipe: RecipeDto,
+    #[serde(default)]
+    original: bool,
+    #[serde(default)]
+    crop: Option<glitchrx_core::recipe::Crop>,
+    #[serde(default)]
+    max_w: Option<u32>,
+    #[serde(default)]
+    max_h: Option<u32>,
+}
+
+/// A full-resolution render kept for patches: the photo, the setlist it
+/// shows (empty for the original), the picture and its color profile.
+#[derive(Clone)]
+pub struct FullRender {
+    id: i64,
+    key: String,
+    img: Arc<image::RgbImage>,
+    icc: Option<Arc<Vec<u8>>>,
+}
+
+/// The edit (or with no recipe, the original) at full resolution, kept for
+/// the next patch: rendered once, so panning a zoomed view only cuts and
+/// encodes (glitchRx D-42 keeps its full-resolution rasters the same way).
+fn full_render(
+    st: &AppState,
+    id: i64,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<FullRender> {
+    let key = recipe.map(crate::edit::steps::write).unwrap_or_default();
+    if let Some(r) = st
+        .full_renders
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.id == id && r.key == key)
+    {
+        return Ok(r.clone());
+    }
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    let (img, icc) = media::decode_source(&path, &kind, u32::MAX)?;
+    let img = match recipe {
+        Some(r) => crate::edit::run_image(r, img, None)?,
+        None => img,
+    };
+    let made = FullRender {
+        id,
+        key,
+        img: Arc::new(img),
+        icc: icc.map(Arc::new),
+    };
+    // Another photo's go; of this one's, the newest two stay.
+    let mut kept = st.full_renders.lock().unwrap();
+    kept.retain(|r| r.id == id);
+    if kept.len() >= 2 {
+        kept.remove(0);
+    }
+    kept.push(made.clone());
+    Ok(made)
+}
+
+/// Part of a picture, as fractions of it, cut in whole pixels (at least
+/// one) and shrunk to fit `max_w` x `max_h` if larger. Returns the pixel
+/// rectangle cut, which the page places the patch by.
+fn cut_patch(
+    img: &image::RgbImage,
+    c: &glitchrx_core::recipe::Crop,
+    max_w: u32,
+    max_h: u32,
+) -> (image::RgbImage, (u32, u32, u32, u32)) {
+    let (w, h) = img.dimensions();
+    let span = |a: f64, len: f64, n: u32| {
+        let lo = ((a.clamp(0.0, 1.0) * n as f64).floor() as u32).min(n - 1);
+        let hi = (((a + len).clamp(0.0, 1.0) * n as f64).ceil() as u32).clamp(lo + 1, n);
+        (lo, hi - lo)
+    };
+    let (x, cw) = span(c.x, c.w, w);
+    let (y, ch) = span(c.y, c.h, h);
+    let part = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
+    let (mw, mh) = (max_w.max(16), max_h.max(16));
+    let part = if cw > mw || ch > mh {
+        let s = (mw as f64 / cw as f64).min(mh as f64 / ch as f64);
+        let (tw, th) = (
+            ((cw as f64 * s).round() as u32).max(1),
+            ((ch as f64 * s).round() as u32).max(1),
+        );
+        image::imageops::resize(&part, tw, th, image::imageops::FilterType::Triangle)
+    } else {
+        part
+    };
+    (part, (x, y, cw, ch))
+}
+
+/// The live preview while settings move: the recipe (not saved) on the
+/// photo's preview picture, as a JPEG, with glitchRx's headers for its size
+/// and how long it took.
+async fn preview(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<PreviewRequest>,
+) -> ApiResult<Response> {
+    // The original keeps the crop, so it lines up with the edit when
+    // comparing (and a zoomed view's patches match).
+    let mut dto = req.recipe;
+    if req.original {
+        dto.steps.clear();
+    }
+    let recipe = if req.original && dto.crop.is_none() {
+        None
+    } else {
+        Some(crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?)
+    };
+    if let Some(c) = req.crop {
+        return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;
+    }
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let t0 = Instant::now();
+        let (img, icc) = preview_base(&st2, id)?;
+        let long = photo_long_edge(&st2, id);
+        // The photo's own size, upright, for the crop screen's readout:
+        // the preview's shape at the photo's long edge.
+        let (bw, bh) = img.dimensions();
+        let big = bw.max(bh).max(1) as f64;
+        let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
+        let full = (at(bw), at(bh));
+        let img = match &recipe {
+            Some(r) => crate::edit::run_image(r, img, long)?,
+            None => img,
+        };
+        let (w, h) = img.dimensions();
+        let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
+        Ok((jpeg, w, h, full, t0.elapsed().as_millis()))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            (header::HeaderName::from_static("x-width"), w.to_string()),
+            (header::HeaderName::from_static("x-height"), h.to_string()),
+            (
+                header::HeaderName::from_static("x-photo-width"),
+                full.0.to_string(),
+            ),
+            (
+                header::HeaderName::from_static("x-photo-height"),
+                full.1.to_string(),
+            ),
+            (
+                header::HeaderName::from_static("x-render-ms"),
+                ms.to_string(),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// A zoomed view's patch (see `PreviewRequest`): cut from the full
+/// resolution render, with `X-Crop` (the pixels cut: x,y,w,h) and the full
+/// picture's size, so the page can place it.
+async fn zoom_patch(
+    st: Shared,
+    id: i64,
+    recipe: Option<glitchrx_core::Recipe>,
+    c: glitchrx_core::recipe::Crop,
+    max_w: Option<u32>,
+    max_h: Option<u32>,
+) -> ApiResult<Response> {
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let (bytes, rect, size, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let t0 = Instant::now();
+        let full = full_render(&st2, id, recipe.as_ref())?;
+        let (part, rect) = cut_patch(&full.img, &c, max_w.unwrap_or(4096), max_h.unwrap_or(4096));
+        let jpeg = media::encode(
+            &part,
+            full.icc.as_deref().map(|v| v.as_slice()),
+            Tier::Preview,
+        )?;
+        Ok((jpeg, rect, full.img.dimensions(), t0.elapsed().as_millis()))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let header = |name: &'static str, v: String| (header::HeaderName::from_static(name), v);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            header(
+                "x-crop",
+                format!("{},{},{},{}", rect.0, rect.1, rect.2, rect.3),
+            ),
+            header("x-canvas-width", size.0.to_string()),
+            header("x-canvas-height", size.1.to_string()),
+            header("x-render-ms", ms.to_string()),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+struct HistogramRequest {
+    recipe: RecipeDto,
+    /// The step whose input is measured, from 0.
+    step: usize,
+}
+
+#[derive(Serialize)]
+struct Histogram {
+    red: Vec<u32>,
+    green: Vec<u32>,
+    blue: Vec<u32>,
+    luma: Vec<u32>,
+}
+
+// ---------------------------------------------------------------------------
+// Exporting an edit (D-53): glitchRx's export, copied. A download, or Save
+// into a folder, at full size, with progress and Cancel. Written over only
+// where the file is photoRx's own export, unchanged since (Replace and Save
+// over, D-54); never the photo, never any other file.
+
+/// Where download links live (`GET`, no token needed).
+const DOWNLOAD_PREFIX: &str = "/api/downloads/";
+/// The largest file made in the page (a setlist) that may become a link.
+const MAX_STASH: usize = 4 << 20;
+
+/// What the page asks for, in glitchRx's shape (its `ExportRequest`).
+#[derive(Deserialize)]
+struct EditExport {
+    recipe: RecipeDto,
+    format: crate::edit::save::Format,
+    /// JPEG, lossy WebP and AVIF quality, 1..=100 (default per format).
+    #[serde(default)]
+    quality: Option<u8>,
+    /// WebP: lossless.
+    #[serde(default)]
+    lossless: bool,
+    /// AVIF: 1 (slowest, smallest) to 10 (fastest).
+    #[serde(default)]
+    speed: Option<u8>,
+    /// Save: also write the setlist beside the picture.
+    #[serde(default)]
+    with_recipe: bool,
+    /// Save: the answer to a taken name. Only Keep both is honored.
+    #[serde(default)]
+    taken: Option<Taken>,
+    /// Save: only check the name (204 when free, else the 409 that asks),
+    /// rendering nothing, so the page asks before the export starts.
+    #[serde(default)]
+    check: bool,
+    /// Download: the name typed in the sheet (the extension is added).
+    #[serde(default)]
+    file_name: Option<String>,
+    /// The page's id for this export, for its progress and Cancel.
+    #[serde(default)]
+    job: Option<String>,
+}
+
+/// The answer to "DSCF0042-edit.tif already exists" (glitchRx's D-93).
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Taken {
+    /// Write over it: only a file photoRx wrote, unchanged (D-54).
+    Replace,
+    KeepBoth,
+}
+
+impl EditExport {
+    fn settings(&self) -> Result<glitchrx_core::EncodeSettings, ApiError> {
+        if self.quality.is_some_and(|q| !(1..=100).contains(&q)) {
+            return Err(bad("quality must be 1 to 100"));
+        }
+        if self.speed.is_some_and(|q| !(1..=10).contains(&q)) {
+            return Err(bad("speed must be 1 to 10"));
+        }
+        Ok(glitchrx_core::EncodeSettings {
+            quality: self.quality,
+            lossless: self.lossless,
+            speed: self.speed,
+        })
+    }
+
+    /// Track this export's progress under the page's id, if it gave one.
+    fn track(&self, st: &AppState) -> Result<Option<crate::edit::jobs::JobGuard>, ApiError> {
+        match self.job.as_deref() {
+            None => Ok(None),
+            Some(id) if crate::edit::jobs::valid_id(id) => Ok(Some(st.edit_exports.start(id))),
+            Some(_) => Err(bad("an export id is letters, digits, - and _")),
+        }
+    }
+}
+
+/// A photo's file in the library and its name, if it is there.
+fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiError> {
+    let row: Option<(String, String, String)> = st
+        .db
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT path, kind, name FROM photos WHERE id = ?1 AND missing_since IS NULL",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let (rel, kind, name) =
+        row.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no such photo".into()))?;
+    Ok((st.library.join(rel), kind, name))
+}
+
+/// The edit at full size, encoded: the photo decoded whole (read only),
+/// the steps run with progress, then the encoder. A cancel that lands
+/// while encoding (which cannot be stopped) throws the result away.
+fn export_bytes(
+    path: &std::path::Path,
+    kind: &str,
+    recipe: &glitchrx_core::Recipe,
+    format: crate::edit::save::Format,
+    settings: &glitchrx_core::EncodeSettings,
+    job: Option<&crate::edit::jobs::Job>,
+) -> anyhow::Result<Vec<u8>> {
+    if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(kind) {
+        anyhow::bail!("a project holds JPEG, PNG, TIFF and RAF photos; save this one as a picture");
+    }
+    let (img, icc) = media::decode_source(path, kind, u32::MAX)?;
+    let raster = crate::edit::render_full(recipe, img, job)?;
+    if let Some(j) = job {
+        j.encoding();
+    }
+    let bytes = match format.core() {
+        Some(f) => glitchrx_core::codec::encode_with(&raster, f, icc.as_deref(), settings)?,
+        // A project (D-57): the original file (read only, as every library
+        // file), the setlist, and the finished picture as its preview.
+        // A project's own project (Save over, or a copy) carries the
+        // original it holds, under the original's name.
+        None => {
+            let preview = glitchrx_core::project::preview(&raster, icc.as_deref())?;
+            let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+            let (name, kind, original) = if kind == "phrx" {
+                let o = crate::glrx::original(path)?;
+                (
+                    o.name.unwrap_or_else(|| file_name.into_owned()),
+                    o.kind,
+                    o.bytes,
+                )
+            } else {
+                (file_name.into_owned(), kind, std::fs::read(path)?)
+            };
+            crate::edit::phrx::Phrx::new(
+                crate::edit::steps::write(recipe),
+                &name,
+                kind,
+                &original,
+                Some(preview),
+            )?
+            .to_bytes()?
+        }
+    };
+    if job.is_some_and(|j| j.cancelled()) {
+        anyhow::bail!("the export was cancelled");
+    }
+    Ok(bytes)
+}
+
+/// `Content-Disposition` for a download named `name`. RFC 6266: an ASCII
+/// fallback plus the exact UTF-8 name. (glitchRx's `attachment`.)
+fn attachment(name: &str) -> String {
+    let ascii: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_graphic() && c != '"' && c != '\\' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!(
+        "attachment; filename=\"{ascii}\"; filename*=UTF-8''{}",
+        percent_encode(name)
+    )
+}
+
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+struct Link {
+    /// Fetch this (a plain GET) to download the file.
+    url: String,
+    name: String,
+}
+
+/// Hold a finished file behind a download link.
+fn link_to(st: &AppState, name: String, mime: String, bytes: Vec<u8>) -> Link {
+    let id = st.downloads.put(name.clone(), mime, bytes);
+    Link {
+        url: format!("{DOWNLOAD_PREFIX}{id}/{}", percent_encode(&name)),
+        name,
+    }
+}
+
+/// Remember the name an edit was exported under, for the next export.
+fn remember_name(st: &AppState, id: i64, file: &str) {
+    let stem = std::path::Path::new(file)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    st.edit_names.lock().unwrap().insert(id, stem);
+}
+
+/// The edited photo at full size, held behind a download link.
+async fn export_edit(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<EditExport>,
+) -> ApiResult<Json<Link>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let settings = req.settings()?;
+    let (path, kind, photo) = photo_file(&st, id)?;
+    let ext = req.format.extension();
+    let name = match &req.file_name {
+        Some(n) => crate::edit::save::file_name(n, ext).map_err(|e| bad(e.to_string()))?,
+        None => crate::edit::save::export_name(&photo, ext),
+    };
+    let job = req.track(&st)?;
+    let st2 = st.clone();
+    let format = req.format;
+    tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
+        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+            .map_err(|e| bad(format!("{e:#}")))?;
+        remember_name(&st2, id, &name);
+        Ok(Json(link_to(&st2, name, format.mime().to_string(), bytes)))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+/// How far an export has got. Not found: not started yet, or ended.
+async fn edit_export_progress(
+    State(st): State<Shared>,
+    Path(job): Path<String>,
+) -> ApiResult<Json<crate::edit::jobs::Progress>> {
+    st.edit_exports.progress(&job).map(Json).ok_or_else(|| {
+        ApiError(
+            StatusCode::NOT_FOUND,
+            "no export under way by that id".into(),
+        )
+    })
+}
+
+/// Stop an export: nothing it would have written is written.
+async fn cancel_edit_export(
+    State(st): State<Shared>,
+    Path(job): Path<String>,
+) -> ApiResult<StatusCode> {
+    if !crate::edit::jobs::valid_id(&job) {
+        return Err(bad("an export id is letters, digits, - and _"));
+    }
+    st.edit_exports.cancel(&job);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct StashQuery {
+    name: String,
+}
+
+/// A small file made in the page (a setlist) gets a download link too.
+async fn stash_download(
+    State(st): State<Shared>,
+    Query(q): Query<StashQuery>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> ApiResult<Json<Link>> {
+    if body.len() > MAX_STASH {
+        return Err(bad("too large for a download link"));
+    }
+    let clean = crate::edit::save::sanitize_name(&q.name);
+    if clean.is_empty() || clean.starts_with('.') || clean != q.name.trim() {
+        return Err(bad("a file name, without folders, not starting with a dot"));
+    }
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    Ok(Json(link_to(&st, clean, mime, body.to_vec())))
+}
+
+/// Fetch a download link. Needs no token: the id is the secret.
+async fn fetch_download(
+    State(st): State<Shared>,
+    Path((id, _name)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let Some(file) = st.downloads.get(&id) else {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "this download link has expired; export again".into(),
+        ));
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, file.mime),
+            (header::CONTENT_DISPOSITION, attachment(&file.name)),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        file.bytes.as_ref().clone(),
+    )
+        .into_response())
+}
+
+/// The folder a save goes into: one chosen in the folder picker (relative
+/// to home), or the export folder in Settings. Never photoRx's data folder.
+fn save_folder(st: &AppState, folder: Option<&str>) -> Result<PathBuf, ApiError> {
+    let dir = match folder {
+        Some(rel) => {
+            let home = st
+                .home
+                .as_deref()
+                .ok_or_else(|| bad("this server has no home folder to choose from"))?;
+            browse::resolve(home, rel)
+                .ok_or_else(|| bad(format!("{rel}: not a folder in your home folder")))?
+        }
+        None => {
+            let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+            let d = export_dir(st, &settings);
+            if settings.export_dir.is_none() {
+                std::fs::create_dir_all(&d).map_err(|e| anyhow::anyhow!("{}: {e}", d.display()))?;
+            }
+            d.canonicalize().map_err(|_| {
+                bad(format!(
+                    "the export folder {} is gone; choose another in Settings",
+                    d.display()
+                ))
+            })?
+        }
+    };
+    if !dir.is_dir() {
+        return Err(bad(format!("{} is not a folder", dir.display())));
+    }
+    writable_target(st, &dir)?;
+    Ok(dir)
+}
+
+/// A path as the page shows it: `~/...` under home, else in full.
+fn shown_path(st: &AppState, p: &std::path::Path) -> String {
+    match st.home.as_deref() {
+        Some(h) if p.starts_with(h) => format!("~/{}", browse::relative(h, p)),
+        _ => p.to_string_lossy().into_owned(),
+    }
+}
+
+/// The 409 that asks what to do about a taken name (glitchRx's D-93):
+/// `X-Taken` marks it as a question, and the body names the file in the way
+/// and whether Replace may be offered: only over a file photoRx wrote and
+/// that is unchanged since (D-54).
+fn taken_answer(st: &AppState, clash: &Clash) -> Response {
+    let name = clash
+        .file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let body = serde_json::json!({
+        "error": format!("{} already exists", shown_path(st, &clash.file)),
+        "file": name,
+        "replaceable": clash.replaceable,
+    });
+    let mut res = (StatusCode::CONFLICT, Json(body)).into_response();
+    res.headers_mut()
+        .insert("x-taken", HeaderValue::from_static("1"));
+    res
+}
+
+/// A save's name, taken: the file in the way, and whether Replace may be
+/// offered for it.
+struct Clash {
+    file: PathBuf,
+    replaceable: bool,
+}
+
+/// What photoRx wrote at `path`, if it did and the file is unchanged
+/// since (the same size and modified time): the only files it may ever
+/// write over (D-54).
+fn ours(st: &AppState, path: &std::path::Path) -> Option<db::Written> {
+    let w = db::written(&st.db.lock().unwrap(), &path.to_string_lossy()).ok()??;
+    let (size, mtime) = crate::edit::save::stamp(path).ok()?;
+    (w.size == size && w.mtime_ns == mtime).then_some(w)
+}
+
+/// Whether saving to `out` (with its setlist beside it) meets a file, and
+/// whether every file in the way is photoRx's own, unchanged.
+fn clash_at(st: &AppState, out: &std::path::Path, with_setlist: bool) -> Option<Clash> {
+    use crate::edit::save;
+    let file = save::clash(out, with_setlist)?;
+    let free_or_ours =
+        |p: &std::path::Path| std::fs::symlink_metadata(p).is_err() || ours(st, p).is_some();
+    let replaceable =
+        free_or_ours(out) && (!with_setlist || free_or_ours(&save::setlist_beside(out)));
+    Some(Clash { file, replaceable })
+}
+
+#[derive(Deserialize)]
+struct SaveToRequest {
+    #[serde(flatten)]
+    export: EditExport,
+    /// Relative to home; none for the export folder in Settings.
+    #[serde(default)]
+    folder: Option<String>,
+    /// The file name; the format's extension is added unless it is there.
+    name: String,
+}
+
+#[derive(Serialize)]
+struct Saved {
+    /// The files written, as the page shows them.
+    saved: Vec<String>,
+}
+
+/// How a picture was encoded, kept with its record for Save over.
+#[derive(Serialize, Deserialize, Default)]
+struct EncodeRecord {
+    #[serde(default)]
+    quality: Option<u8>,
+    #[serde(default)]
+    lossless: bool,
+    #[serde(default)]
+    speed: Option<u8>,
+}
+
+/// Why a save was not written: a name taken since it was checked (asked
+/// about again), or a failure.
+enum Refused {
+    Taken(Clash),
+    Failed(ApiError),
+}
+
+/// Write a save: the picture, and the setlist beside it when one is given;
+/// over the files there only when `replace` (and then only over files
+/// photoRx wrote, unchanged, checked again here). Records what it wrote.
+#[allow(clippy::too_many_arguments)]
+fn write_save(
+    st: &AppState,
+    id: i64,
+    out: &std::path::Path,
+    bytes: &[u8],
+    setlist: Option<&str>,
+    replace: bool,
+    format: crate::edit::save::Format,
+    encode: &EncodeRecord,
+) -> Result<Vec<PathBuf>, Refused> {
+    use crate::edit::save;
+    let beside = save::setlist_beside(out);
+    let mut files: Vec<(PathBuf, &[u8], &str)> = vec![(out.to_path_buf(), bytes, format.name())];
+    if let Some(t) = setlist {
+        files.push((beside, t.as_bytes(), "setlist"));
+    }
+    let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
+    let mut written = Vec::new();
+    for (path, data, kind) in files {
+        let exists = std::fs::symlink_metadata(&path).is_ok();
+        let result = if exists && replace {
+            if ours(st, &path).is_none() {
+                // Changed (or not ours) since the name was checked: ask again.
+                return Err(Refused::Taken(Clash {
+                    file: path,
+                    replaceable: false,
+                }));
+            }
+            save::replace(&path, data)
+        } else {
+            save::write_new(&path, data)
+        };
+        match result {
+            Ok(()) => {}
+            Err(e) if taken(&e) => {
+                let clash = clash_at(st, out, setlist.is_some()).unwrap_or(Clash {
+                    file: path,
+                    replaceable: false,
+                });
+                return Err(Refused::Taken(clash));
+            }
+            Err(e) => {
+                return Err(Refused::Failed(bad(format!(
+                    "cannot write {}: {e}",
+                    shown_path(st, &path)
+                ))));
+            }
+        }
+        let (size, mtime_ns) = save::stamp(&path).unwrap_or((-1, -1));
+        let record = db::Written {
+            path: path.to_string_lossy().into_owned(),
+            photo_id: id,
+            kind: kind.to_string(),
+            settings: (kind != "setlist")
+                .then(|| serde_json::to_string(encode).unwrap_or_default()),
+            with_setlist: kind != "setlist" && setlist.is_some(),
+            size,
+            mtime_ns,
+            saved_at: now_secs(),
+        };
+        if let Err(e) = db::record_written(&st.db.lock().unwrap(), &record) {
+            return Err(Refused::Failed(ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("saved, but not recorded: {e}"),
+            )));
+        }
+        written.push(path);
+    }
+    Ok(written)
+}
+
+/// Seconds since 1970, for records.
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Save the edited photo into a folder, with the name chosen in the sheet,
+/// and the setlist beside it if asked. A taken name is asked about (Keep
+/// both, Cancel, and Replace where the file is photoRx's own export,
+/// unchanged, D-54); a file that appears while the export renders is asked
+/// about again.
+async fn save_edit_to(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveToRequest>,
+) -> ApiResult<Response> {
+    use crate::edit::save;
+    let export = req.export;
+    let recipe = crate::edit::recipe_of(&export.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let settings = export.settings()?;
+    let dir = save_folder(&st, req.folder.as_deref())?;
+    let name =
+        save::file_name(&req.name, export.format.extension()).map_err(|e| bad(e.to_string()))?;
+    let with_setlist = export.with_recipe;
+    // Checked before the long render.
+    let (path, kind, _) = photo_file(&st, id)?;
+    let mut out = dir.join(&name);
+    let mut replace = false;
+    if let Some(c) = clash_at(&st, &out, with_setlist) {
+        match export.taken {
+            Some(Taken::KeepBoth) => out = save::free_name(&dir, &name, with_setlist),
+            Some(Taken::Replace) if c.replaceable => replace = true,
+            _ => return Ok(taken_answer(&st, &c)),
+        }
+    }
+    // Never the photo itself, whatever the records say.
+    if out.canonicalize().ok() == path.canonicalize().ok() {
+        return Err(bad("that is the photo itself; choose another name"));
+    }
+    if export.check {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    let job = export.track(&st)?;
+    let st2 = st.clone();
+    let format = export.format;
+    let encode = EncodeRecord {
+        quality: export.quality,
+        lossless: export.lossless,
+        speed: export.speed,
+    };
+    tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
+        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+            .map_err(|e| bad(format!("{e:#}")))?;
+        let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
+        match write_save(
+            &st2,
+            id,
+            &out,
+            &bytes,
+            setlist.as_deref(),
+            replace,
+            format,
+            &encode,
+        ) {
+            Ok(paths) => {
+                remember_name(
+                    &st2,
+                    id,
+                    &out.file_name().unwrap_or_default().to_string_lossy(),
+                );
+                Ok(Json(Saved {
+                    saved: paths.iter().map(|p| shown_path(&st2, p)).collect(),
+                })
+                .into_response())
+            }
+            Err(Refused::Taken(c)) => Ok(taken_answer(&st2, &c)),
+            Err(Refused::Failed(e)) => Err(e),
+        }
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+/// Where a photo's edit was last saved, for Save over (glitchRx's D-96).
+#[derive(Serialize)]
+struct LastSave {
+    /// The file's name, as on disk.
+    file: String,
+    /// Its folder, as shown.
+    folder: String,
+    format: String,
+    project: bool,
+}
+
+/// The newest file saved from this photo's edit that is still there,
+/// unchanged: what Save over writes over.
+fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
+    let list = db::written_for(&st.db.lock().unwrap(), id).ok()?;
+    let last = list
+        .into_iter()
+        .find(|w| ours(st, std::path::Path::new(&w.path)).is_some());
+    // A photoRx project photoRx wrote, unchanged since, can be saved over
+    // itself (glitchRx's "Save over NAME.glrx"; D-54 still holds).
+    last.or_else(|| {
+        let (path, kind, _) = photo_file(st, id).ok()?;
+        (kind == "phrx").then(|| ours(st, &path))?
+    })
+}
+
+async fn last_save(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Option<LastSave>>> {
+    let st2 = st.clone();
+    let last = tokio::task::spawn_blocking(move || last_save_of(&st2, id))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(last.map(|w| {
+        let p = std::path::Path::new(&w.path);
+        LastSave {
+            file: p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            folder: p.parent().map(|d| shown_path(&st, d)).unwrap_or_default(),
+            project: w.kind == "phrx",
+            format: w.kind,
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+struct SaveOverRequest {
+    recipe: RecipeDto,
+    #[serde(default)]
+    job: Option<String>,
+}
+
+/// Save over the file this photo's edit was last saved to (glitchRx's
+/// D-96): the same file, format and settings, with the current steps, and
+/// its setlist beside it again if it was saved with one. Only while that
+/// file is unchanged since photoRx wrote it (D-54).
+async fn save_over(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveOverRequest>,
+) -> ApiResult<Json<Saved>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let last = last_save_of(&st, id)
+        .ok_or_else(|| bad("nothing to save over: the last export is gone or was changed"))?;
+    let format: crate::edit::save::Format =
+        serde_json::from_value(serde_json::Value::String(last.kind.clone()))
+            .map_err(|_| bad("the last export's format is unknown"))?;
+    let encode: EncodeRecord = last
+        .settings
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+    let export = EditExport {
+        recipe: req.recipe,
+        format,
+        quality: encode.quality,
+        lossless: encode.lossless,
+        speed: encode.speed,
+        with_recipe: last.with_setlist,
+        taken: None,
+        check: false,
+        file_name: None,
+        job: req.job,
+    };
+    let settings = export.settings()?;
+    let job = export.track(&st)?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let out = PathBuf::from(&last.path);
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || -> Result<Json<Saved>, ApiError> {
+        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+            .map_err(|e| bad(format!("{e:#}")))?;
+        let setlist = last
+            .with_setlist
+            .then(|| crate::edit::steps::write(&recipe));
+        match write_save(
+            &st2,
+            id,
+            &out,
+            &bytes,
+            setlist.as_deref(),
+            true,
+            format,
+            &encode,
+        ) {
+            Ok(paths) => Ok(Json(Saved {
+                saved: paths.iter().map(|p| shown_path(&st2, p)).collect(),
+            })),
+            Err(Refused::Taken(c)) => Err(bad(format!(
+                "{} was changed since it was saved; export it again instead",
+                shown_path(&st2, &c.file)
+            ))),
+            Err(Refused::Failed(e)) => Err(e),
+        }
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+#[derive(Deserialize)]
+struct SuggestRequest {
+    /// Relative to home; none for the export folder in Settings.
+    #[serde(default)]
+    folder: Option<String>,
+    format: crate::edit::save::Format,
+}
+
+#[derive(Serialize)]
+struct Suggested {
+    /// The name to suggest, without the extension.
+    name: String,
+    /// Whether AVIF can carry the photo's color profile (glitchRx's
+    /// `avif_keeps_profile`): the sheet warns when it cannot.
+    avif_keeps_profile: bool,
+}
+
+/// The name Export suggests (glitchRx's D-93): the one the edit was last
+/// exported under, or `NAME-edit`. Never the photo's own file: where that
+/// is the name in the folder, the next free `-N` instead.
+async fn suggest_name(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SuggestRequest>,
+) -> ApiResult<Json<Suggested>> {
+    use crate::edit::save;
+    let (path, _, photo) = photo_file(&st, id)?;
+    let ext = req.format.extension();
+    let last = st.edit_names.lock().unwrap().get(&id).cloned();
+    let name = match last {
+        Some(stem) => format!("{stem}.{ext}"),
+        None => save::export_name(&photo, ext),
+    };
+    let dir = save_folder(&st, req.folder.as_deref()).ok();
+    let own = |d: &std::path::Path| d.join(&name).canonicalize().ok() == path.canonicalize().ok();
+    let name = match &dir {
+        Some(d) if own(d) => save::free_name(d, &name, false)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or(name),
+        _ => name,
+    };
+    let stem = std::path::Path::new(&name)
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // The cached preview carries the photo's profile (thumbs keep it).
+    let st2 = st.clone();
+    let avif_keeps_profile = tokio::task::spawn_blocking(move || {
+        preview_base(&st2, id)
+            .map(|(_, icc)| glitchrx_core::avif::keeps_profile(icc.as_deref()))
+            .unwrap_or(true)
+    })
+    .await
+    .unwrap_or(true);
+    Ok(Json(Suggested {
+        name: stem,
+        avif_keeps_profile,
+    }))
+}
+
+/// A recipe as a setlist (glitchRx's TOML), checked as a save is.
+async fn recipe_to_toml(Json(dto): Json<RecipeDto>) -> ApiResult<Response> {
+    let text = crate::edit::setlist_of(&dto).map_err(|e| bad(format!("{e:#}")))?;
+    Ok(([(header::CONTENT_TYPE, "application/toml")], text).into_response())
+}
+
+/// A setlist file read back as the page's recipe. Only edit mode's tools
+/// load: a glitchRx setlist with glitch steps is refused, named.
+async fn recipe_from_toml(body: String) -> ApiResult<Json<RecipeDto>> {
+    let dto = crate::edit::dto_of(&body).map_err(|e| bad(format!("not a setlist: {e:#}")))?;
+    crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(dto))
+}
+
+/// The picture as it reaches a step, as histograms (levels and curves).
+async fn histogram(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<HistogramRequest>,
+) -> ApiResult<Json<Histogram>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (img, _) = preview_base(&st2, id)?;
+        crate::edit::histogram(&recipe, req.step, img, photo_long_edge(&st2, id))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(Histogram {
+        red,
+        green,
+        blue,
+        luma,
+    }))
+}
+
+// ---------------------------------------------------------------------------
 // Access token (from glitchRx)
 
 /// Constant-time comparison, so the token cannot be guessed byte by byte
 /// from response timings.
-fn same_secret(a: &str, b: &str) -> bool {
+pub(crate) fn same_secret(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -1467,13 +2779,14 @@ const SIGN_IN: &str = r#"<!doctype html>
 <meta name="color-scheme" content="dark light">
 <title>photoRx: sign in</title>
 <style>
+@font-face{font-family:'Young Serif';font-weight:400;font-display:swap;src:url(/fonts/young-serif.woff2) format('woff2')}
 :root{--bg:#f4efe0;--card:#fbf7ec;--fg:#3c3836;--dim:#928374;--fill:rgb(60 56 54/.07);--accent:#79740e;--on:#fbf7ec}
 @media (prefers-color-scheme:dark){:root{--bg:#1d2021;--card:#282828;--fg:#ebdbb2;--fill:rgb(235 219 178/.08);--accent:#b8bb26;--on:#1d2021}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);
 font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:min(360px,100%);background:var(--card);border-radius:14px;padding:24px 20px;text-align:center}
-h1{font:400 1.4rem Georgia,serif;margin:0 0 4px}
+h1{font:400 1.4rem 'Young Serif',Georgia,serif;margin:0 0 4px}
 p{color:var(--dim);margin:0 0 18px;font-size:.9rem}
 code{white-space:nowrap}
 img{width:64px;height:64px;border-radius:14px}
@@ -1536,12 +2849,19 @@ const PUBLIC: &[&str] = &[
     "/icon-512.png",
     "/icon-maskable-512.png",
     "/apple-touch-icon.png",
+    // The sign-in page's heading font (Phil, 2026-12-04): a fixed copy in
+    // web/public, since the app's own copy has a hashed name.
+    "/fonts/young-serif.woff2",
 ];
 
 async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
     if let Some(token) = &st.token {
         let from_cookie = cookie_token(req.headers()).is_some_and(|t| same_secret(&t, token));
-        let public = PUBLIC.contains(&req.uri().path());
+        // A download link needs no token: its id is the secret (as in
+        // glitchRx; see edit/downloads.rs).
+        let public = PUBLIC.contains(&req.uri().path())
+            || (req.method() == axum::http::Method::GET
+                && req.uri().path().starts_with(DOWNLOAD_PREFIX));
         if !from_cookie && !public {
             if query_token(&req).is_some_and(|t| same_secret(&t, token)) {
                 let cookie = format!(
@@ -1584,6 +2904,23 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_patch_is_cut_in_whole_pixels_and_shrunk_to_fit() {
+        let img = image::RgbImage::from_fn(100, 50, |x, _| image::Rgb([x as u8, 0, 0]));
+        let c = |x, y, w, h| glitchrx_core::recipe::Crop { x, y, w, h };
+        // The right quarter, roomy: cut as it is, edges rounded outward.
+        let (part, rect) = cut_patch(&img, &c(0.751, 0.0, 0.25, 1.0), 1000, 1000);
+        assert_eq!(rect, (75, 0, 25, 50));
+        assert_eq!(part.dimensions(), (25, 50));
+        assert_eq!(part.get_pixel(0, 0).0[0], 75);
+        // The whole picture into 20 x 20: shrunk, its shape kept.
+        let (part, rect) = cut_patch(&img, &c(0.0, 0.0, 1.0, 1.0), 20, 20);
+        assert_eq!((rect, part.dimensions()), ((0, 0, 100, 50), (20, 10)));
+        // Nothing at all still cuts one pixel.
+        let (_, rect) = cut_patch(&img, &c(1.0, 1.0, 0.0, 0.0), 20, 20);
+        assert_eq!(rect, (99, 49, 1, 1));
+    }
 
     /// "All photos below" takes the folder and everything under it, and
     /// nothing from folders whose names merely start the same (D-39).

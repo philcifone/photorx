@@ -1,0 +1,774 @@
+<!-- Edit mode (SPEC section 15, D-47): glitchRx's editor, laid out as
+     glitchRx lays it out (its App.svelte, commit ec60229). On a desktop:
+     the photo, the steps panel beside it, and the tool rail at the right
+     edge. On a phone: the photo above, the steps as a bottom sheet with a
+     grabber (drag it up to expand, down to see only the photo), and the
+     add tab on the right edge. A status line runs along the foot.
+
+     photoRx's parts: the photo comes from the open folder, the stage
+     around it is neutral gray in both themes (D-20), and under the photo
+     is a strip of the folder's photos, with the previous and next arrows
+     at its ends, off the photo (Phil, 2026-12-04). On a phone the strip
+     is a row with the arrows and the photo's place in the list.
+
+     The steps, their history, the preview and saving live in the editor's
+     store (editor/lib/app.svelte.ts), as glitchRx's do in its App; the
+     components are glitchRx's, copied (editor/components). The library's
+     file is never written (SPEC section 2): an edit is saved as a list of
+     steps, replayed on the original.
+
+     Crop (in the Geometry group) covers the photo with glitchRx's crop
+     screen until Crop or Cancel.
+
+     Keys: Escape back to the photos (or out of full view); Left and Right,
+     the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
+     and redo; hold \ (or press and hold the photo) to see the original;
+     Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
+     trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
+<script lang="ts">
+  import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
+  import { thumbUrl, type Photo } from '../lib/api';
+  import { app } from '../editor/lib/app.svelte';
+  import { edgeTab } from '../editor/lib/edgetab.svelte';
+  import StepStack from '../editor/components/StepStack.svelte';
+  import EffectRail from '../editor/components/EffectRail.svelte';
+  import ExportDialog from '../editor/components/ExportDialog.svelte';
+  import GeometryTool from '../editor/components/GeometryTool.svelte';
+  import ZoomStage from '../editor/components/ZoomStage.svelte';
+  import SaveViewer from '../editor/components/SaveViewer.svelte';
+  import TakenDialog from '../editor/components/TakenDialog.svelte';
+  import '../editor/editor.css';
+
+  let {
+    photos,
+    index,
+    onmove,
+    onclose,
+    onsaved,
+  }: {
+    photos: Photo[];
+    index: number;
+    /** Go to another photo of the list, staying in edit mode. */
+    onmove: (i: number) => void;
+    onclose: () => void;
+    /** An edit was saved (or removed: null), for the grid's thumbnail. */
+    onsaved: (id: number, edited: number | null) => void;
+  } = $props();
+
+  const photo = $derived(photos[index]);
+
+  // Export (D-53): the green tab in the top bar opens glitchRx's sheet.
+  let exportDialog = $state<ExportDialog>();
+  export function showExport() {
+    void exportDialog?.show();
+  }
+
+  // The store edits one photo at a time: this one. Leaving saves what is
+  // waiting and lets the pictures go.
+  $effect(() => {
+    app.onsaved = onsaved;
+    return () => {
+      app.close();
+      app.onsaved = null;
+    };
+  });
+  $effect(() => {
+    void app.open({ id: photo.id, name: photo.name });
+  });
+
+  /** The steps panel: the rail adds steps through it, so the new card comes into view. */
+  let stepStack = $state<StepStack>();
+  let editorEl = $state<HTMLElement>();
+
+
+
+  // --- the bottom sheet (phones), as glitchRx's ----------------------------
+  //
+  // The panel follows the finger, and the photo grows or shrinks with it;
+  // on release it eases to the nearest of three places: expanded, normal,
+  // or down to just its grabber (full view), as an iOS sheet does. A tap
+  // expands or shrinks it, or, in full view, brings it back. Places are the
+  // stage's share of the stage and panel together, in fr out of 100.
+
+  let sheetExpanded = $state(false);
+  // The photo fills the screen in full view, and always while cropping,
+  // as in glitchRx (its App.svelte), so the frame has room on a phone.
+  const full = $derived(!!app.cropping || app.fullView);
+  type Place = 'expanded' | 'normal' | 'full';
+  const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
+  const ORDER: Place[] = ['expanded', 'normal', 'full'];
+  const SWIPE = 36;
+  const TAP = 6;
+  let grab: { y: number; from: Place; share: number; span: number } | null = null;
+  /** The stage's share while a finger drags the panel. */
+  let dragShare = $state<number | null>(null);
+
+  const place = $derived<Place>(full ? 'full' : sheetExpanded ? 'expanded' : 'normal');
+
+  function grabDown(e: PointerEvent) {
+    const handle = e.currentTarget as HTMLElement;
+    const stage = editorEl?.querySelector('.photo')?.getBoundingClientRect();
+    const sheet = handle.closest('.sheet')?.getBoundingClientRect();
+    if (!stage || !sheet) return;
+    const span = stage.height + sheet.height;
+    grab = { y: e.clientY, from: place, share: (stage.height / span) * 100, span };
+    handle.setPointerCapture(e.pointerId);
+  }
+
+  function grabMove(e: PointerEvent) {
+    if (!grab) return;
+    const dy = e.clientY - grab.y;
+    if (dragShare === null && Math.abs(dy) < TAP) return;
+    dragShare = Math.min(100, Math.max(12, grab.share + (dy / grab.span) * 100));
+  }
+
+  function grabUp(e: PointerEvent) {
+    if (!grab) return;
+    const dy = e.clientY - grab.y;
+    const from = grab.from;
+    const at = dragShare;
+    grab = null;
+    dragShare = null;
+    if (at === null) {
+      tapHandle(from);
+      return;
+    }
+    // The nearest place; a real swipe that would land back where it
+    // started goes one place on, in its direction.
+    let to = ORDER.reduce((a, b) => (Math.abs(SHARE[b] - at) < Math.abs(SHARE[a] - at) ? b : a));
+    if (to === from && Math.abs(dy) > SWIPE) {
+      const i = ORDER.indexOf(from) + Math.sign(dy);
+      to = ORDER[Math.min(ORDER.length - 1, Math.max(0, i))];
+    }
+    goTo(to);
+  }
+
+  /** A tap on the grabber: back from full view, else expand or shrink. */
+  function tapHandle(from: Place) {
+    if (from === 'full') goTo('normal');
+    else sheetExpanded = !sheetExpanded;
+  }
+
+  function goTo(p: Place) {
+    if (p === 'full') {
+      app.fullView = true;
+      return;
+    }
+    app.fullView = false;
+    sheetExpanded = p === 'expanded';
+  }
+
+  /** Rows while dragging; otherwise the classes below decide. */
+  const dragRows = $derived(
+    dragShare === null ? undefined : `minmax(0, ${dragShare}fr) minmax(var(--peek), ${100 - dragShare}fr) auto`,
+  );
+
+  // --- keys -------------------------------------------------------------------
+  //
+  // Read in the capture phase, before the components' own handlers: the
+  // rail's menu and the add tab close on Escape themselves, so Escape
+  // leaves edit mode only when neither was open as the key went down.
+
+  function onkey(e: KeyboardEvent) {
+    if (document.querySelector('dialog[open]')) return;
+    // The crop screen has its own keys (Enter crops, Escape cancels).
+    if (app.cropping) return;
+    const t = e.target as HTMLElement | null;
+    // Typing in a field (a step's name, a number): its keys are its own.
+    if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) app.redo();
+      else app.undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      app.redo();
+      return;
+    }
+    if (mod || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (edgeTab.open || editorEl?.querySelector('.rail.picked')) return;
+      e.preventDefault();
+      if (app.editingSteps) app.stopEditingSteps();
+      else if (app.fullView) app.fullView = false;
+      else onclose();
+    } else if ((e.key === 'z' || e.key === 'Z') && !e.repeat) {
+      // Fit to 100% and back, as in glitchRx.
+      e.preventDefault();
+      app.toggleZoom();
+    } else if (e.key === '\\' && !e.repeat) {
+      e.preventDefault();
+      app.compare(true);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Not while a control has the keys (a slider, a levels handle).
+      if (t && t !== document.body && !t.closest('.photo, .strip')) return;
+      const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
+      if (to < 0 || to >= photos.length) return;
+      e.preventDefault();
+      onmove(to);
+    }
+  }
+
+  function onkeyup(e: KeyboardEvent) {
+    if (e.key === '\\') app.compare(false);
+  }
+
+  // --- the strip -------------------------------------------------------------
+
+  /** The photos around this one: enough to scroll through, not a folder of
+   *  thousands at once. */
+  const STRIP = 40;
+  const stripFrom = $derived(Math.max(0, index - STRIP));
+  const strip = $derived(photos.slice(stripFrom, index + STRIP + 1));
+  let stripEl = $state<HTMLElement>();
+
+  $effect(() => {
+    void index;
+    stripEl?.querySelector('.current')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
+</script>
+
+<svelte:window onkeydowncapture={onkey} {onkeyup} />
+
+<section
+  class="editor"
+  class:expanded={sheetExpanded}
+  class:full
+  class:grabbing={dragShare !== null}
+  style:grid-template-rows={dragRows}
+  aria-label="Edit {photo.name}"
+  bind:this={editorEl}
+>
+  <div class="stage">
+    <div class="photo">
+      <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
+      <div class="zoom-area">
+        {#key photo.id}
+          <ZoomStage fallback={thumbUrl(photo, 'p')} alt={app.comparing ? 'The original' : `${photo.name}, edited`} />
+        {/key}
+      </div>
+      {#if app.comparing}<span class="chip">Original</span>{/if}
+    </div>
+
+    <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
+    {#if app.cropping}<GeometryTool />{/if}
+
+    <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
+         the step, a progress line along the bottom and an X to cancel;
+         then, on a phone, the file ready to save; then how it ended, for a
+         moment. Over the photo, outside it, so a tap is not a compare. -->
+    {#if app.exportRun}
+      {@const r = app.exportRun}
+      {@const known = r.stage === 'render' && r.total > 0}
+      <div class="working export" role="status">
+        <span class="what">{app.exportLabel()}</span>
+        <button class="icon" onclick={() => app.cancelExport()} title="Cancel" aria-label="Cancel the export">
+          <X size={18} strokeWidth={1.75} />
+        </button>
+        <span class="track" aria-hidden="true">
+          <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
+        </span>
+      </div>
+    {:else if app.ready}
+      <div class="working export" role="status">
+        <span class="what">{app.ready.name} is ready</span>
+        <button class="primary save" onclick={() => app.share()} title="Save" aria-label="Save">
+          <Save size={18} strokeWidth={2} />
+        </button>
+        <button class="icon danger" onclick={() => (app.ready = null)} title="Discard" aria-label="Discard">
+          <Trash2 size={18} strokeWidth={1.75} />
+        </button>
+      </div>
+    {:else if app.exportNote}
+      <div class="working export" role="status">
+        <Check size={16} strokeWidth={2} />
+        <span class="what">{app.exportNote}</span>
+      </div>
+    {/if}
+
+    <!-- Previous and next at the strip's ends, off the photo. -->
+    <nav class="strip-row" aria-label="Photos">
+      <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
+        <ChevronLeft size={22} strokeWidth={1.75} />
+      </button>
+      <div class="strip" bind:this={stripEl}>
+        {#each strip as p, k (p.id)}
+          {@const i = stripFrom + k}
+          <button class="thumb" class:current={i === index} aria-label={p.name} aria-current={i === index} onclick={() => onmove(i)}>
+            <img src={thumbUrl(p, 'g')} alt="" loading="lazy" draggable="false" />
+          </button>
+        {/each}
+      </div>
+      <!-- Phones: the photo's place in the list, in the strip's room. -->
+      <span class="place">{index + 1} of {photos.length}</span>
+      <button
+        class="icon-btn"
+        aria-label="Next photo"
+        title="Next photo (Right)"
+        disabled={index === photos.length - 1}
+        onclick={() => onmove(index + 1)}
+      >
+        <ChevronRight size={22} strokeWidth={1.75} />
+      </button>
+    </nav>
+  </div>
+
+  <aside class="sheet" aria-label="Steps">
+    <button
+      class="handle"
+      aria-label={full ? 'Show the steps' : sheetExpanded ? 'Shrink the steps panel' : 'Expand the steps panel'}
+      aria-expanded={full ? false : sheetExpanded}
+      onpointerdown={grabDown}
+      onpointermove={grabMove}
+      onpointerup={grabUp}
+      onpointercancel={() => {
+        grab = null;
+        dragShare = null;
+      }}
+      onclick={(e) => {
+        // Pointer taps are handled on pointerup; this is the keyboard.
+        if (e.detail === 0) tapHandle(place);
+      }}
+    >
+      <span></span>
+    </button>
+    <!-- Fades while the panel is down to its grabber. -->
+    <div class="sheet-body">
+      <StepStack bind:this={stepStack} />
+    </div>
+  </aside>
+
+  <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
+  <EffectRail away={app.editingSteps} onpick={(e) => stepStack?.add(e)} />
+
+  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
+       kept, and how long the last preview took; messages take its place. -->
+  <footer class="status">
+    {#if app.error}
+      <span class="err" role="alert">
+        {app.error}
+        <button class="dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
+      </span>
+    {:else if app.notice}
+      <span class="ok" role="status">{app.notice}</span>
+    {:else}
+      <span class="name" title={photo.name}>{photo.name}</span>
+      {#if app.notSaving}
+        <!-- Lasting, unlike the error it came with: a preview that works
+             clears that, but changes here are still not saved. -->
+        <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
+      {:else}
+        <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {/if}
+      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
+    {/if}
+  </footer>
+  <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
+       them; shown modally, they cover the page all the same. -->
+  <ExportDialog bind:this={exportDialog} />
+  <SaveViewer />
+  <TakenDialog />
+</section>
+
+<style>
+  /* Under photoRx's top bar, whose green tab and back arrow serve edit
+     mode. The rest is glitchRx's grid: the photo, the steps panel and the
+     tool rail, over the status line. */
+  .editor {
+    --ease: cubic-bezier(0.32, 0.72, 0, 1); /* an iOS sheet's settle */
+    position: fixed;
+    inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px 72px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'stage sheet rail'
+      'status status status';
+    background: var(--bg);
+    transition:
+      grid-template-rows 0.38s var(--ease),
+      grid-template-columns 0.38s var(--ease);
+  }
+
+  /* The finger leads while dragging. */
+  .editor.grabbing {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .editor {
+      transition: none;
+    }
+  }
+
+  /* The neutral gray behind the photo, as in the grid and photo view. */
+  .stage {
+    grid-area: stage;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--stage);
+    position: relative;
+  }
+
+  .photo {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
+  .zoom-area {
+    position: absolute;
+    inset: 16px;
+  }
+
+  .chip {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: 0.85rem;
+  }
+
+  /* The strip, with the arrows at its ends. Photo-view colors: it sits on
+     the neutral stage. */
+  .strip-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 84px;
+    padding: 0 4px;
+    border-top: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
+    color: var(--stage-fg);
+  }
+
+  .strip-row .icon-btn {
+    flex: none;
+    color: var(--stage-fg);
+    background: none;
+    padding: 0;
+  }
+
+  .strip {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    gap: 6px;
+    padding: 8px 2px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .thumb {
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1;
+    min-height: 0;
+    padding: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: none;
+    opacity: 0.7;
+  }
+
+  .thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .thumb.current {
+    opacity: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .place {
+    display: none;
+  }
+
+  .sheet {
+    grid-area: sheet;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-left: var(--hairline);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .handle {
+    display: none;
+  }
+
+  .sheet-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    transition: opacity 0.25s var(--ease);
+  }
+
+  .editor.full .sheet-body {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .status {
+    grid-area: status;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px var(--pad);
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    border-top: var(--hairline);
+    background: var(--bar);
+    color: var(--fg-dim);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    min-height: 30px;
+    position: relative;
+    z-index: 2;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .status .name {
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .err {
+    color: var(--danger);
+    white-space: normal;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ok {
+    color: var(--accent);
+    white-space: normal;
+  }
+
+  .dismiss {
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+  }
+
+  /* Phone: the steps become a bottom sheet under the photo. Its row never
+     goes below the peek, the grabber's height: in full view the panel
+     stays as just its grabber, to pull it back up by. The strip gives way
+     to a row with the arrows and the photo's place. */
+  @media (max-width: 760px) {
+    .editor {
+      --peek: calc(22px + env(safe-area-inset-bottom));
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 52fr) minmax(var(--peek), 48fr) auto;
+      grid-template-areas: 'stage' 'sheet' 'status';
+    }
+
+    .editor.expanded {
+      grid-template-rows: minmax(0, 22fr) minmax(var(--peek), 78fr) auto;
+    }
+
+    .editor.full {
+      grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr) auto;
+    }
+
+    /* The sheet's rounded top overlaps the stage by its radius: the
+       stage keeps that much room free at its foot. */
+    .stage {
+      padding-bottom: var(--radius-lg);
+    }
+
+    .zoom-area {
+      inset: 4px;
+    }
+
+    .strip-row {
+      height: 40px;
+      border-top: none;
+      justify-content: space-between;
+    }
+
+    .strip {
+      display: none;
+    }
+
+    .place {
+      display: inline;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wide {
+      display: none;
+    }
+
+    /* A bottom sheet: rounded top corners over the stage, with a grabber. */
+    .sheet {
+      border-left: none;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      margin-top: calc(-1 * var(--radius-lg));
+      box-shadow: 0 -4px 20px rgb(0 0 0 / 0.12);
+      position: relative;
+      z-index: 1;
+    }
+
+    .handle {
+      display: flex;
+      min-height: 22px;
+      padding: 0;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      background: none;
+      width: 100%;
+      flex: none;
+      /* The drag is ours, not a scroll. */
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .handle:hover:not(:disabled) {
+      background: none;
+    }
+
+    .handle span {
+      width: 36px;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--fill-strong);
+    }
+  }
+
+  /* ---- The export bar: glitchRx's (Preview.svelte), copied ---------- */
+
+  /* A floating "glass" pill over the photo. photoRx: its glass is dark in
+     both themes (the photo sits on neutral gray), so the words are white,
+     as on the Original chip. */
+  .working {
+    background: var(--glass);
+    backdrop-filter: saturate(180%) blur(16px);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.3),
+      0 4px 16px rgb(0 0 0 / 0.25);
+    border-radius: 999px;
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    color: #fff;
+    z-index: 2;
+  }
+
+  /* Room for its buttons, the text giving way first, and a thin progress
+     line inside the bottom edge. */
+  .working.export {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 24px);
+    padding: 3px 4px 5px 14px;
+    overflow: hidden;
+  }
+
+  .export .what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .export :global(svg) {
+    flex: none;
+  }
+
+  .export > :global(svg) {
+    color: var(--accent);
+  }
+
+  .export button {
+    flex: none;
+    min-height: 32px;
+    min-width: 32px;
+    padding: 0 6px;
+  }
+
+  .export .save {
+    border-radius: 999px;
+    padding: 0 10px;
+  }
+
+  .track {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 3px;
+    height: 2px;
+    border-radius: 1px;
+    overflow: hidden;
+    background: var(--fill);
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    transition: width 0.25s linear;
+  }
+
+  /* Encoding (or before the first answer): no telling how long. A soft
+     band sweeps across, easing in and out, and leaves the track entirely
+     before the next pass starts. */
+  .fill.sliding {
+    width: 45%;
+    transition: none;
+    border-radius: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+    animation: sweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  /* From just off the left to just off the right: the band is 45% of the
+     track, so 100 / 45 of its own width carries it clear. */
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(223%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fill.sliding {
+      animation: none;
+      width: 100%;
+      opacity: 0.6;
+    }
+  }
+</style>

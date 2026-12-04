@@ -1,5 +1,7 @@
-//! glitchRx projects in the library (D-26): a `.glrx` is culled like any
-//! photo, shown by the finished picture it carries.
+//! Projects in the library: glitchRx's `.glrx` (D-26) and photoRx's own
+//! `.phrx` (D-57), one container told apart by its `mimetype`. Each is
+//! culled like any photo, shown by the finished picture it carries; a
+//! `.phrx` also opens in edit mode, on the original inside, with its steps.
 //!
 //! A `.glrx` is a zip (glitchRx's SPEC 8.1):
 //!
@@ -25,19 +27,86 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use zip::ZipArchive;
 
-/// What the `mimetype` entry says, now and before glitchRx's rename.
-const MIMETYPES: [&str; 2] = [
+/// What the `mimetype` entry says: glitchRx's, before and after its
+/// rename, and photoRx's.
+const MIMETYPES: [&str; 3] = [
     "application/vnd.glitchrx.project",
     "application/vnd.glitcharaxia.project",
+    crate::edit::phrx::MIMETYPE,
 ];
 const MAX_ENTRIES: usize = 64;
 const MAX_TEXT: u64 = 1 << 20;
 const MAX_PREVIEW: u64 = 8 << 20;
+/// The largest original read whole (for editing): room for a raw file.
+const MAX_ORIGINAL: u64 = 512 << 20;
 
 #[derive(Deserialize)]
 struct Manifest {
-    /// The original's entry: original.jpg, .png or .tif.
+    /// `glitchrx-project` or `photorx-project`.
+    #[serde(default)]
+    format: String,
+    #[serde(default)]
+    version: u32,
+    /// The original's entry: original.jpg, .png or .tif (or .raf, photoRx).
     original: String,
+    /// The original's own file name (photoRx writes it; glitchRx may not).
+    #[serde(default)]
+    name: Option<String>,
+}
+
+/// The photo kind an original entry holds.
+fn kind_of_entry(entry: &str) -> Result<&'static str> {
+    Ok(match entry {
+        "original.jpg" => "jpeg",
+        "original.png" => "png",
+        "original.tif" => "tiff",
+        "original.raf" => "raf",
+        other => bail!("unexpected original entry {other}"),
+    })
+}
+
+fn manifest(z: &mut ZipArchive<File>) -> Result<Manifest> {
+    let text = entry(z, "project.toml", MAX_TEXT, MAX_TEXT)?;
+    let m: Manifest = toml::from_str(std::str::from_utf8(&text)?).context("project.toml")?;
+    // A photoRx project from a newer photoRx may hold what this one cannot
+    // read; say so rather than guess (glitchRx's own projects are left to
+    // glitchRx's versioning).
+    use crate::edit::phrx;
+    if m.format == phrx::FORMAT && m.version > phrx::VERSION {
+        bail!(
+            "made by a newer photoRx (project version {}; this one reads up to {})",
+            m.version,
+            phrx::VERSION
+        );
+    }
+    Ok(m)
+}
+
+/// The original photo inside, whole: its kind, its file name if the
+/// project records one, and its bytes. In memory only, never on a disk.
+pub struct Original {
+    pub kind: &'static str,
+    pub name: Option<String>,
+    pub bytes: Vec<u8>,
+}
+
+pub fn original(path: &Path) -> Result<Original> {
+    let mut z = open(path)?;
+    let m = manifest(&mut z)?;
+    let kind = kind_of_entry(&m.original)?;
+    let bytes = entry(&mut z, &m.original, MAX_ORIGINAL, MAX_ORIGINAL)?;
+    Ok(Original {
+        kind,
+        name: m.name,
+        bytes,
+    })
+}
+
+/// The project's steps, as setlist text.
+pub fn setlist(path: &Path) -> Result<String> {
+    let mut z = open(path)?;
+    let text = entry(&mut z, "setlist.toml", MAX_TEXT, MAX_TEXT)?;
+    String::from_utf8(text).context("setlist.toml is not text")
 }
 
 /// Open a project, after checking that it starts like one.
@@ -46,7 +115,7 @@ fn open(path: &Path) -> Result<ZipArchive<File>> {
     let mut start = Vec::with_capacity(128);
     (&mut f).take(128).read_to_end(&mut start)?;
     if !is_project(&start) {
-        bail!("not a glitchRx project");
+        bail!("not a glitchRx or photoRx project");
     }
     let z = ZipArchive::new(f).context("damaged project")?;
     if z.len() > MAX_ENTRIES {
@@ -79,24 +148,18 @@ pub fn preview(path: &Path) -> Result<Vec<u8>> {
 }
 
 /// The start of the original photo inside (up to `limit` bytes), and its
-/// kind ("jpeg", "png", "tiff"): where the capture date is.
+/// kind ("jpeg", "png", "tiff", "raf"): where the capture date is.
 pub fn original_head(path: &Path, limit: u64) -> Result<(&'static str, Vec<u8>)> {
     let mut z = open(path)?;
-    let text = entry(&mut z, "project.toml", MAX_TEXT, MAX_TEXT)?;
-    let m: Manifest = toml::from_str(std::str::from_utf8(&text)?).context("project.toml")?;
-    let kind = match m.original.as_str() {
-        "original.jpg" => "jpeg",
-        "original.png" => "png",
-        "original.tif" => "tiff",
-        other => bail!("unexpected original entry {other}"),
-    };
-    // The original may be large; only its start is read. The cap is
-    // glitchRx's upload limit, as its own reader has.
-    Ok((kind, entry(&mut z, &m.original, 256 << 20, limit)?))
+    let m = manifest(&mut z)?;
+    let kind = kind_of_entry(&m.original)?;
+    // The original may be large; only its start is read.
+    Ok((kind, entry(&mut z, &m.original, MAX_ORIGINAL, limit)?))
 }
 
 /// Whether `bytes` start like a project: a zip whose first entry is the
-/// uncompressed `mimetype` naming glitchRx (the OpenDocument trick).
+/// uncompressed `mimetype` naming glitchRx or photoRx (the OpenDocument
+/// trick).
 pub fn is_project(bytes: &[u8]) -> bool {
     let u16_at = |i: usize| {
         bytes

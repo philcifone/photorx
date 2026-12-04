@@ -19,7 +19,18 @@ other tools.
 | "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
 | "set up the server" | **deploy**, **production install** | The **server** is the `photorx` program itself, not a machine: it runs wherever it is started (today, the dev instance on this machine). Deploying puts it on the LXC to run for good. |
 | "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
+| "layers" (in an edit) | **steps** | An edit is a list of steps, each working on the result of the one before. Layers (Photoshop's) sit side by side and blend; steps run in order. glitchRx calls them jams in its UI. |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
+| "pixel" (a tool group) | **detail** (Lightroom, darktable) | photoRx's name for the group holding sharpening and noise reduction (D-52). Other apps call it Detail. |
+| "contact sheet" | **contact sheet**, **proof sheet** | A page of small prints of many photos with their names, as darkrooms made from a roll of negatives; today, usually a PDF. |
+| "jams", "steps and jams" | **steps** (photoRx), **jams** (glitchRx's UI) | The same thing: one effect in the list. Inside glitchRx's code they are `steps`; its pages say jams. photoRx's copy of the editor says steps. |
+| "skeleton code" | **vendoring** (copying a dependency's source into your repository) | What photoRx did with glitchRx's editor (D-50): a copy, marked with where it came from, kept close to the original so changes can be carried across. The tidier end state is a **shared package**. |
+| "tar wrapper" | **Tauri** | A toolkit that wraps a web app in a desktop window with a native app icon, using the system's web view. glitchRx has one (`glitchrx-desktop`); photoRx's is planned for later (D-7). |
+| "copy effects" | **copy and paste settings** (Lightroom: Copy Settings, Sync) | Putting one photo's steps on others. Different from **batch editing**, which changes many photos at once from one set of controls. |
+| "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
+| "picker" | **loupe** | The one-photo view. (A **picker** elsewhere is a small chooser, like a color picker or a file picker.) |
+| "batch mode" | **select mode** (Google Photos, iOS Photos) | The grid's state where taps select instead of open; entered with a **long press**, left with Done or by deselecting the last photo. The row of buttons that appears is an **action bar**. |
+| "straighten as part of the crop" | **frame** (Lightroom: Crop & Straighten; Photos: Crop) | The edit's turn and tilts, kept with the crop as `[frame]` in the setlist rather than as steps in the list (D-59). |
 
 ## Icons (approved 2026-11-30)
 
@@ -36,9 +47,14 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Refresh arrows | Rescan the library (spins while scanning) |
 | Moon / Sun | Switch to the dark / light theme (shows where it goes) |
 | Gear | Settings |
-| Check | Done (closes a sheet or dialog) |
-| Chevron left | Up one folder (phones) |
-| Download (arrow into a tray) | Export (the green tab) |
+| Check | Done (closes a sheet or dialog; ends select mode) |
+| Eye | View: the photo view over the selected photos (select mode's bar; provisional) |
+| Chevron left | Up one folder (phones); in edit mode, back to the photos |
+| Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
+| Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
+| Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
+| Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
+| Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -87,6 +103,67 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 - **`.glrx`.** A glitchRx project: a zip holding the original photo, the recipe
   (the layered edit, a "setlist" in glitchRx) and a preview of the result.
+- **`.phrx`.** A photoRx project: the same zip as a `.glrx` (the original, the
+  steps, a preview), named for the app that made it. Formats that share one
+  container this way: `.docx` and `.xlsx` (Office Open XML), `.odt` and
+  `.ods` (OpenDocument). The `mimetype` line inside tells them apart: it
+  is the zip's first entry, stored uncompressed, so a reader can identify
+  the file from its first hundred bytes without unzipping anything. The
+  sheet calls it a **Project** (Picture or Project).
+- **Source (of an edit).** What the steps run on: the photo itself, or
+  for a `.phrx` the original inside it (`media::decode_source`), not its
+  preview, which already has the steps in it.
+- **Projective transform (`matrix3d`).** A homography drawn by the
+  browser: CSS's 4 x 4 `matrix3d` holds a 3 x 3 one with the depth row and
+  column left alone. The crop screen draws the moved photo this way (D-58).
+- **Ruler dial.** A strip of tick marks that slides under a fixed needle,
+  as Photos' straighten control; photoRx's `Ruler` (D-58).
+- **Detent.** A felt stop in a dial or knob (a notch); the ruler's catch
+  at zero is a soft detent.
+- **Mode (of a screen).** One of several views of the same screen, chosen
+  with a segmented control: the crop screen's Crop, Straighten and
+  Perspective. Not the same as photoRx's cull and edit modes.
+- **Manifest.** The small file inside a container that describes the rest:
+  `project.toml` in a `.phrx` (format, version, which entry is the
+  original, what wrote it).
+- **Deterministic output.** The same input gives the same bytes every time;
+  a `.phrx` fixes its zip timestamps for this, so saving twice changes
+  nothing and backups deduplicate.
+- **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
+  and an opacity. Steps run in order.
+- **Edit mode.** photoRx's editor (Lightroom's "Develop"): the photo, its
+  **steps column**, the **tool rail** at the right edge, and the **strip**
+  of the folder's photos. **Live preview:** while a slider moves, the
+  server renders the unsaved steps on the photo's preview picture.
+  **Hold for the original:** press and hold the photo, or hold \.
+- **Setlist.** glitchRx's name for the recipe file: TOML, `[[step]]` entries
+  (glitchRx calls them jams on screen), each with its effect, the effect's
+  version and its settings. photoRx keeps the format and says "edit" and
+  "steps" on screen.
+- **Bit depth.** How many levels each color channel has: 8 bits is 256, 16
+  bits is 65,536. More levels mean smoother gradients after strong edits
+  (no banding in skies). A raw file holds 12 to 14 bits from the sensor;
+  "more highlight detail" comes from those extra levels above what a JPEG
+  keeps, recovered while developing the raw.
+- **Developing a raw.** Turning sensor data into a picture: demosaicing
+  (filling in the two colors each sensor pixel did not see), white
+  balance, exposure, highlight recovery, a color profile and a tone curve.
+  **X-Trans** is Fujifilm's sensor color pattern (6x6 instead of the usual
+  2x2 Bayer), which needs its own demosaicing.
+- **Exposure.** Brightening or darkening the whole picture as if more or less
+  light had reached the sensor, measured in stops (EV): +1 doubles the light.
+- **White balance.** Correcting the color cast of the light (warm tungsten,
+  cool shade), set as temperature (blue to amber) and tint (green to magenta).
+- **Sharpening.** Raising contrast along edges so detail looks crisper; the
+  usual method is the **unsharp mask** (subtract a blurred copy).
+- **Noise reduction.** Smoothing the grain high ISO leaves, ideally without
+  smoothing real detail; it works against sharpening, so the two are set
+  together.
+- **Straighten.** Rotating a few degrees to level a horizon, cropping the
+  corners that turn in.
+- **Perspective crop** (perspective correction, keystone correction).
+  Pulling a picture's four corners so converging lines (a building shot
+  from below) stand straight again.
 - **Recipe.** A list of edits replayed on the original, never baked into new
   pixels (non-destructive editing).
 - **PSD, PSB.** Photoshop's document format, and its "large document"
@@ -174,6 +251,107 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 ## Architecture
 
+- **Vendored copy.** Source copied from another project into this one
+  (`web/src/editor/`, from glitchRx, D-50), with a note of the commit it
+  came from and every local change marked (`photoRx:`), so a later
+  version can be compared and merged by hand. It is the step before a
+  **shared package** both apps depend on.
+- **Store.** The object that holds a page's state and the methods that
+  change it (glitchRx's `App`, photoRx's `editor/lib/app.svelte.ts`).
+  Components call its methods instead of changing state themselves, so
+  undo, the preview and saving all go through one place.
+- **DTO** (data transfer object). The shape data takes on the wire, as
+  opposed to inside the program: `RecipeDto` is a recipe as JSON for the
+  page; the server turns it into a core `Recipe` and writes it as TOML.
+- **Selection, anchor.** The photos chosen in the grid (D-51), kept as
+  ids so a filter or an opened stack does not lose them. The **anchor**
+  is the one last chosen: where a Shift click's run starts, and which
+  photo a toggling key (a color pressed again) is judged by. A Shift
+  click is a **range selection**; Ctrl click is **toggling** one.
+- **`defaultPrevented`.** A flag on a browser event saying some handler
+  already dealt with it. Escape that closes the editor is marked so, and
+  the grid, which hears the same key a moment later, leaves it alone
+  (without this it also cleared the selection).
+- **Download link.** A finished export held on the server for ten
+  minutes under a random 128-bit address; the browser fetches it as an
+  ordinary file with a proper name (a `blob:` address would be named
+  after its random id on Firefox for iOS). The address is the secret, so
+  it needs no token.
+- **Share sheet** (Web Share API). The phone's own Save Image / Save to
+  Files / AirDrop panel, opened from a page with `navigator.share`.
+  Browsers allow it only on a **secure context** (HTTPS or localhost),
+  so on the LAN over plain HTTP photoRx opens the **save viewer**
+  instead: the picture full screen, press and hold to save it.
+- **Polling.** Asking the server again and again how something is going
+  (the export pill asks four times a second), rather than holding a
+  stream open; it works through every proxy and tunnel.
+- **rx-develop.** The crate (Rust library) holding photoRx's own tools,
+  written to be shared with glitchRx (D-48, D-55). "Develop" as in
+  developing a photo: what a darkroom, or a raw developer, does.
+- **Linear light.** Pixel values in proportion to the light itself. A
+  stored JPEG value is not: the sRGB curve spends more numbers on the
+  shadows, where eyes are keen. Exposure and white balance undo the curve,
+  multiply the light, and put the curve back, so +1 stop really doubles it.
+- **Lookup table (LUT).** A table of every answer worked out once: with
+  8-bit values there are only 256 inputs per channel, so exposure and
+  white balance compute 768 numbers and then just look each pixel up.
+- **Unsharp mask.** Sharpening by subtracting a blurred copy: the
+  picture minus its blur is the fine detail, which is added back
+  stronger. The name is from the darkroom, where the mask was a blurred
+  film copy.
+- **Guided filter.** An edge-preserving smoothing: in each small window
+  the picture is fitted as a straight line of itself. Flat grain fits a
+  constant and is averaged away; an edge varies far more than grain, so
+  it passes through. Built from box averages, so it is fast.
+- **Homography.** A 3 x 3 matrix that moves every point of a picture
+  so straight lines stay straight: what a camera turning on the spot
+  does to what it sees. Straighten and Perspective are each one
+  (D-56). Perspective correction is also called **keystone correction**,
+  after the wedge shape a tilted projector throws.
+- **Resampling; bicubic (Catmull-Rom).** After a warp, a result pixel
+  falls between the photo's pixels, so its color is worked out from the
+  ones around it. Bilinear blends the nearest four (soft); bicubic
+  weighs the nearest sixteen along a smooth curve, keeping detail
+  sharper. Catmull-Rom is the common bicubic curve that passes exactly
+  through the pixels it reads.
+- **Patch (zoomed view).** The part of the picture on screen, cut from
+  a full-resolution render and laid over the enlarged preview once the
+  view holds still, so a zoomed view is sharp without rendering the
+  whole photo at full size for every pan (glitchRx D-42).
+- **Fill (after straightening).** Enlarging a turned picture just enough
+  that its frame holds no empty corners. Lightroom calls keeping the
+  frame inside the photo **constrain crop**.
+- **Owner (of a step).** `owner = "photorx"` in a setlist marks a step as
+  photoRx's tool, so photoRx runs it itself and glitchRx can show it
+  locked rather than refuse the file.
+- **Scale (of a render).** How big a picture is beside the photo at full
+  size. A preview a quarter as wide has scale 0.25, so a 2-pixel sharpen
+  radius becomes half a pixel there.
+- **Atomic replace.** Writing a new version of a file beside it under a
+  temporary name, then renaming it over the old one: a rename is one
+  step for the filesystem, so anyone reading the file sees the old one
+  whole or the new one whole, never half of each. Replace and Save over
+  write this way (D-54).
+- **Portal.** Moving a component's markup to the page's `<body>` so it can
+  cover the whole screen, out of a panel that would clip it. The add tab
+  (EdgeTab) does this.
+- **Ghost click.** On touch screens the browser sends a `click` a moment
+  after the finger lifts. If the tap already closed what was under the
+  finger, that click lands on whatever lies beneath (the photo view's Edit
+  key once opened Settings this way). Waiting a moment before closing
+  keeps the click on the old layer.
+- **`:where()`.** A CSS selector that matches like any other but adds
+  nothing to a rule's weight (specificity), used to scope glitchRx's
+  control styles to the editor without overpowering its components.
+- **Bottom sheet.** A panel that slides up from the bottom of a phone
+  screen with a **grabber** (the short bar on top) to drag it between
+  heights, as Maps does. The steps panel is one on phones.
+- **Shared crate.** A Rust library used by more than one app. photoRx uses
+  glitchRx's engine, `glitchrx-core`, as a **git dependency pinned to a
+  tag**: Cargo fetches that exact release from GitHub at build time, so
+  glitchRx's ongoing work never changes photoRx until its pin is moved
+  (D-45, D-48). **`git subtree split`** later moves a folder of one
+  repository into a repository of its own, keeping its history.
 - **Library.** The photo folder photoraxia reads (`~/Pictures` in development).
 - **Data folder.** Everything photoraxia writes: database, cache, sidecars,
   settings. Back up this one folder.
@@ -255,7 +433,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Mode.** One of photoRx's two halves (D-40): **cull mode** (today's app)
   and **edit mode** (planned). Phil: "cull > photo editor".
 - **Project file.** A single file holding an edit: `.glrx` for glitchRx,
-  `.phrx` planned for photoRx. Both keep the **recipe** (the steps), not
+  `.phrx` for photoRx. Both keep the **recipe** (the steps), not
   edited pixels.
 - **Feature flag.** A setting that hides unfinished work, so it can be
   merged into `main` and released, piece by piece, without anyone seeing

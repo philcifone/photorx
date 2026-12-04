@@ -1,0 +1,317 @@
+<script lang="ts">
+  // One step of the recipe: header (icon, name, on/off, shake, re-roll)
+  // and, when open, its parameters, sample settings, placement (always
+  // shown: it is where most of the variety comes from), seed and
+  // arrangement buttons.
+  //
+  // photoRx: copied from glitchRx (ec60229). Cut, each marked below: the
+  // sample settings, placement and seed (glitch tools), the pull section
+  // and the mask switch (masks come in 0.8.0). Steps, not jams, and the
+  // tools' plain names.
+  import Shuffle from '@lucide/svelte/icons/shuffle';
+    import ChevronUp from '@lucide/svelte/icons/chevron-up';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { app } from '../lib/app.svelte';
+  import { iconFor } from '../lib/icons';
+  import { hold, tip } from '../lib/hold';
+  import { paramShown, shakes } from '../lib/palette';
+  import type { StepState } from '../lib/types';
+  import ParamField from './ParamField.svelte';
+  import LevelsField from './LevelsField.svelte';
+  import BlendSection from './BlendSection.svelte';
+  import MoreInfo from './MoreInfo.svelte';
+  import { ticks } from '../lib/ticks';
+
+  let { step, index }: { step: StepState; index: number } = $props();
+
+  const info = $derived(app.effect(step.effect));
+  const own = $derived(info?.params.filter((p) => !p.placement) ?? []);
+  // Levels gets one editor for its points (histogram and handles, as in
+  // Photoshop); its other settings (channel) stay ordinary fields.
+  const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
+  const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
+  // Settings that apply in the step's current mode only (invert's channel
+  // and threshold, D-84) hide in the others.
+  const fields = $derived(
+    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter((p) =>
+      paramShown(info!, p.name, step.params),
+    ),
+  );
+  /** The notes for the values picked (invert: its mode's), for More info. */
+  const picked = $derived(
+    (info?.notes ?? []).filter(
+      (n) => (step.params[n.param] ?? info?.params.find((p) => p.name === n.param)?.default) === n.value,
+    ),
+  );
+  // photoRx: no sample settings, placement or seed (glitchRx's, cut).
+  const Icon = $derived(iconFor(step.effect));
+  const opacity = $derived(app.opacity(step));
+  // Open when first added. Collapsing is per card and not part of history;
+  // the app keeps it, so it survives the cards being rebuilt (Edit mode).
+  const open = $derived(!app.collapsed[step.uid]);
+
+</script>
+
+<!-- Text with `backticked` names set as code (the effects' write-ups). -->
+{#snippet coded(text: string)}{#each ticks(text) as piece, i (i)}{#if piece.code}<code>{piece.text}</code>{:else}{piece.text}{/if}{/each}{/snippet}
+
+<article class:off={!step.enabled}>
+  <!-- Held (not on the switch): Edit mode for the whole list. -->
+  <header {@attach hold(() => app.startEditingSteps(step.uid), { ignore: '.toggle' })}>
+    <span class="n">{index + 1}</span>
+    <button class="name" onclick={() => app.toggleCollapsed(step.uid)} aria-expanded={open} title={info?.summary}>
+      <span class="glyph"><Icon size={18} strokeWidth={1.75} /></span>
+      <!-- The number in Outfit: Young Serif's old-style 1 reads as "i". -->
+      {#if step.name}
+        <!-- A name of its own (D-82), with the effect's in grey. -->
+        <span class="label serif">{step.name}</span><span class="effect">{app.effectLabel(step)}</span>
+      {:else}
+        <!-- photoRx: the plain name, where glitchRx shows the id. -->
+        <span class="label serif">{app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
+      {/if}
+    </button>
+    <!-- photoRx: no mask switch until masks come (0.8.0). -->
+    {#if opacity < 1}<span class="enc">{Math.round(opacity * 100)}%</span>{/if}
+    <span class="grow"></span>
+    <label class="toggle" title={step.enabled ? 'Turn this step off' : 'Turn this step on'}>
+      <input class="switch" type="checkbox" checked={step.enabled} onchange={() => app.toggleStep(step.uid)} />
+      <span class="visually-hidden">Enabled</span>
+    </label>
+  </header>
+
+  {#if open}
+    <div class="body">
+      {#if info}
+        <section class="group">
+          <!-- Inside the card, not on its header, where it was easy to bump. -->
+          {#if own.length}<div class="shake-row">
+            <h3 class="section-label">Settings</h3>
+            {#if shakes(info)}
+              <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
+                <Shuffle size={16} strokeWidth={1.75} /> Shake
+              </button>
+            {/if}
+          </div>{/if}
+          {#each fields as spec (spec.name)}
+            <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
+          {/each}
+          {#if levels.length}
+            <LevelsField uid={step.uid} specs={levels} params={step.params} />
+          {/if}
+          <!-- What the effect does and how its settings play (2026-11-27):
+               the same write-up as docs/effects.md, folded away. -->
+          <MoreInfo>
+            {@render coded(`${info.summary} ${info.details}`)}
+            <!-- The picked mode's own note, on its own line (Phil, 2026-11-27). -->
+            {#each picked as n (n.param)}<span class="picked">{@render coded(`\`${n.value}\`: ${n.text}`)}</span>{/each}
+          </MoreInfo>
+        </section>
+        <!-- photoRx: glitchRx's sample settings, placement and seed, cut. -->
+        <BlendSection {step} />
+      {:else}
+        <p class="err">Unknown effect `{step.effect}`.</p>
+      {/if}
+
+      <!-- What to do with the step itself, apart from its settings: icons
+           only (Phil, 2026-11-24); hold one for its name. -->
+      <div class="foot" role="group" aria-label="Step">
+        <button class="icon" {@attach tip} onclick={() => app.moveStep(step.uid, -1)} disabled={!app.canMoveStep(step.uid, -1)} title="Move up" aria-label="Move up">
+          <ChevronUp size={20} strokeWidth={1.75} />
+        </button>
+        <button class="icon" {@attach tip} onclick={() => app.moveStep(step.uid, 1)} disabled={!app.canMoveStep(step.uid, 1)} title="Move down" aria-label="Move down">
+          <ChevronDown size={20} strokeWidth={1.75} />
+        </button>
+        <button class="icon" {@attach tip} onclick={() => app.duplicateStep(step.uid)} title="Duplicate" aria-label="Duplicate">
+          <Copy size={18} strokeWidth={1.75} />
+        </button>
+        <span class="grow"></span>
+        <button class="icon danger" {@attach tip} onclick={() => app.removeStep(step.uid)} title="Remove this step" aria-label="Remove step">
+          <Trash2 size={18} strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
+  {/if}
+</article>
+
+<style>
+  .num {
+    font-family: var(--font);
+    font-variant-numeric: lining-nums tabular-nums;
+    font-size: 0.9em;
+  }
+
+  .shake-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -4px 0 2px;
+  }
+
+  .shake-row .plain {
+    gap: 6px;
+    font-size: 0.9rem;
+    min-height: 34px;
+  }
+
+  /* A grouped card, as in iOS Settings. */
+  article {
+    background: var(--card);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition:
+      opacity 0.2s,
+      transform 0.15s;
+  }
+
+  article.off {
+    opacity: 0.5;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 6px 6px 12px;
+  }
+
+  .n {
+    min-width: 1.6em;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The name folds the card, and so does the rest of the header: its
+     ::after stretches over the header, under the mask switch and the
+     on/off switch (a "stretched link"; a button cannot hold buttons). */
+  header {
+    position: relative;
+  }
+
+  .name {
+    flex: 0 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 8px;
+    background: none;
+    padding: 4px 2px;
+    font-size: 1.05rem;
+  }
+
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .effect {
+    flex: none;
+    font-size: 0.8rem;
+    color: var(--fg-dim);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+
+  .name:hover:not(:disabled) {
+    background: none;
+  }
+
+  .name::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .toggle {
+    position: relative;
+    z-index: 1;
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  .glyph {
+    display: inline-flex;
+    color: var(--accent);
+  }
+
+  /* An opacity below 100%, as a small tag. */
+  .enc {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--fg-dim);
+    background: var(--fill);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    min-height: 36px;
+    cursor: pointer;
+  }
+
+  .body {
+    padding: 0 14px 4px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Sections inside the card, divided by hairlines. */
+  .group,
+  .foot {
+    border-top: var(--hairline);
+    padding: 12px 0;
+  }
+
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+  }
+
+  .foot .grow {
+    flex: 1;
+  }
+
+  /* Holding the header is a gesture (Edit mode): no text selection or
+     system menu, and the card sinks a little while held, as on iOS. */
+  header {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  article:has(> header:global(.pressing)) {
+    transform: scale(0.98);
+    transition:
+      opacity 0.2s,
+      transform 0.45s ease-in;
+  }
+
+  .err {
+    color: var(--danger);
+    margin: 0;
+    padding: 12px 0;
+  }
+
+  @media (pointer: coarse) {
+    .toggle {
+      min-height: var(--touch);
+    }
+  }
+</style>

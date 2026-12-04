@@ -21,6 +21,7 @@ mod backup;
 mod browse;
 mod config;
 mod db;
+mod edit;
 mod export;
 mod folders;
 mod glrx;
@@ -256,6 +257,11 @@ fn serve(args: ServeArgs) -> Result<()> {
         tree_generation: AtomicU64::new(0),
         home: browse::home_dir(),
         export: Mutex::new(None),
+        edit_exports: Default::default(),
+        downloads: Default::default(),
+        edit_names: Default::default(),
+        long_edges: Default::default(),
+        full_renders: Default::default(),
     });
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -456,7 +462,7 @@ fn read_token_file(path: &Path) -> Result<String> {
 }
 
 /// `n` random bytes from the kernel, as hex.
-fn random_hex(n: usize) -> Result<String> {
+pub(crate) fn random_hex(n: usize) -> Result<String> {
     let mut buf = vec![0u8; n];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut buf)?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())

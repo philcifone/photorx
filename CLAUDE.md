@@ -36,7 +36,7 @@ Same practice as glitchRx (Phil, 2026-12-01: the two apps are a family and
 develop in parallel).
 
 - Repository since 2026-11-30, license GPL-3.0-or-later (`LICENSE`). Remote:
-  `git@github.com:philcifone/photorx.git` (private for now). **Never push,
+  `git@github.com:philcifone/photorx.git`, public (as is glitchRx). **Never push,
   tag or deploy** unless Phil asks; he usually does all three himself.
 - Work on short topic branches cut from `main`, named for what they do
   (`root-flag`, `export-skip`, `hosting-docs`).
@@ -69,7 +69,9 @@ develop in parallel).
   code path renames, deletes or modifies anything under the library root,
   sidecars included. The only thing photoRx adds is new files in the export
   folder the user chose, which may be inside the library (SPEC D-36), never
-  overwriting; exports there are indexed as photos of their own. Everything
+  overwriting, except a file photoRx exported itself and that is unchanged
+  since, when the user chooses Replace or Save over (D-54); exports there
+  are indexed as photos of their own. Everything
   else goes to the data folder. Tests run against a read-only fixture library.
 - **No import step.** The index follows the disk; missing files are marked, not
   deleted from the index.

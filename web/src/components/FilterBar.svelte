@@ -11,7 +11,8 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
-  import { CircleSlash, Flag, FlagOff, Star } from '@lucide/svelte';
+  import type { Snippet } from 'svelte';
+  import { CircleSlash, Download, Flag, FlagOff, Star } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -27,6 +28,12 @@
     order,
     onorder,
     height = $bindable(0),
+    canExport,
+    onexport,
+    selectedCount = 0,
+    onclearselection = () => {},
+    off = false,
+    head,
   }: {
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
@@ -43,6 +50,20 @@
     onorder: (o: Order) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
+    /** Export the photos in view: here since the green tab became Edit
+     *  (D-49), at the end of the view row, where it also reads as "export
+     *  what the filter shows", which is what it does. */
+    canExport: boolean;
+    onexport: () => void;
+    /** How many photos are selected in the grid (D-51), and deselecting. */
+    selectedCount?: number;
+    onclearselection?: () => void;
+    /** Select mode is on: the filter rows rest, dimmed and out of reach, so
+     *  the only flag and star keys that work are the bar's, which set. */
+    off?: boolean;
+    /** A row above the filter, on the same deck: select mode's header,
+     *  under the top bar rather than over it (Phil, 2026-12-04). */
+    head?: Snippet;
   } = $props();
 
   // The sort key's two states: what it says, and what a tap does.
@@ -72,9 +93,15 @@
   }
 </script>
 
-<!-- Refresh and Clear: after the filter on a desktop, at the end of the
-     view toolbar on a phone. -->
+<!-- The selection, Refresh and Clear: after the filter on a desktop, at
+     the end of the view toolbar on a phone. -->
 {#snippet filterEnd()}
+  {#if selectedCount > 0}
+    <!-- Deselect (D-51), as Escape does. -->
+    <button class="link" onclick={onclearselection} title="Deselect (Escape)">
+      {selectedCount} selected · Clear
+    </button>
+  {/if}
   {#if stale.count > 0}
     <button
       class="link stale"
@@ -92,6 +119,8 @@
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
      it is shown. Star filters will join the second. -->
 <div class="bars deck" bind:offsetHeight={height}>
+{@render head?.()}
+<div class="rest" class:off inert={off}>
 <div class="filter" role="toolbar" aria-label="Filter">
   <div class="keyseg" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
@@ -184,7 +213,17 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
+    <button
+      class="key exportkey"
+      disabled={!canExport}
+      onclick={onexport}
+      title="Export the photos in view"
+      aria-label="Export the photos in view"
+    >
+      <Download size={17} strokeWidth={1.75} /><span>Export</span>
+    </button>
   </span>
+</div>
 </div>
 </div>
 
@@ -193,6 +232,14 @@
     position: sticky;
     top: 0;
     z-index: 1;
+  }
+  .rest {
+    transition: opacity 0.2s;
+  }
+  /* Select mode: resting (see `off`). */
+  .rest.off {
+    opacity: 0.4;
+    filter: saturate(0.4);
   }
   .filter,
   .view {
@@ -286,6 +333,30 @@
   }
   .size {
     width: 120px;
+  }
+  .exportkey {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    height: 34px;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 0.9rem;
+  }
+  .exportkey:disabled {
+    opacity: 0.45;
+  }
+  /* Narrow phones: the icon alone, so it stays on the stars' row. */
+  @media (max-width: 420px) {
+    .exportkey {
+      width: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .exportkey span {
+      display: none;
+    }
   }
   @media not ((hover: hover) and (pointer: fine)) {
     .size {

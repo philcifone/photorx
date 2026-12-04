@@ -8,11 +8,13 @@
 //   frame 1;
 // - or, when neither carries one, they were taken at most a second apart.
 // Always in the same folder, and never two files of one shot (a stack).
+// Projects stand alone (stack.ts): one carries its original's capture time
+// and frame number, so it would join the run its photo was shot in.
 // The grid's order may be oldest or newest first, so "later" is read from
 // the capture times, not the list.
 
 import type { Photo } from './api';
-import { stackKey } from './stack';
+import { ALONE, stackKey } from './stack';
 
 export interface Burst {
   key: string;
@@ -38,6 +40,7 @@ function seconds(t: string | null | undefined): number {
 /** Whether `b` continues the burst `a` is in. */
 export function linked(a: Photo, b: Photo): boolean {
   if ((a.folder ?? '') !== (b.folder ?? '') || stackKey(a) === stackKey(b)) return false;
+  if (ALONE.has(a.kind) || ALONE.has(b.kind)) return false;
   const ta = seconds(a.taken_at);
   const tb = seconds(b.taken_at);
   if (Number.isNaN(ta) || Number.isNaN(tb)) return false;

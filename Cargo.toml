@@ -2,10 +2,10 @@
 resolver = "3"
 # Phase 0 is one crate; it splits into photorx-core / -serve / -cli when the
 # CLI's batch commands arrive (SPEC 3.2).
-members = ["crates/photorx"]
+members = ["crates/photorx", "crates/rx-develop"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.88"

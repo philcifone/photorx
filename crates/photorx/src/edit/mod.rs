@@ -1,0 +1,505 @@
+//! Edit mode's engine (SPEC section 15, D-45, D-47).
+//!
+//! An edit is a setlist: glitchRx's TOML list of steps, replayed on the
+//! original photo every time, so the library's file is never touched.
+//! glitchRx's own steps (levels, curves, HSL, color balance, invert) run in
+//! `glitchrx-core`, pinned to a released glitchRx tag; photoRx's own steps
+//! (exposure, ...) run in `rx-develop`, a crate shared with glitchRx
+//! (D-48), and the two kinds are taken apart and run in order by `steps`.
+//!
+//! The page is glitchRx's editor, copied (`web/src/editor/`), and speaks
+//! glitchRx's JSON (`dto`): a recipe of steps, each with its effect, seed
+//! and settings as text.
+
+pub mod downloads;
+pub mod dto;
+pub mod frame;
+pub mod jobs;
+pub mod phrx;
+pub mod save;
+pub mod steps;
+
+use anyhow::{Context, Result, bail};
+use glitchrx_core::raster::Raster;
+use glitchrx_core::recipe::Recipe;
+use image::RgbImage;
+
+use dto::RecipeDto;
+
+/// The tools edit mode offers, in the rail's order: the id, photoRx's name
+/// and the group it shows in (D-52: light, color, pixel, geometry).
+/// glitchRx's Adjust effects run in `glitchrx-core`, the rest are photoRx's
+/// own, in `rx-develop` (D-48).
+pub const TOOLS: &[(&str, &str, &str)] = &[
+    ("exposure", "Exposure", "light"),
+    ("levels", "Levels", "light"),
+    ("curves", "Curves", "light"),
+    ("whitebalance", "White balance", "color"),
+    ("hsl", "HSL", "color"),
+    ("balance", "Color balance", "color"),
+    ("invert", "Invert", "color"),
+    ("sharpen", "Sharpen and noise", "pixel"),
+];
+
+/// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
+/// effect): photoRx offers the seven color modes only (D-47).
+pub(crate) const GLITCH_INVERT: &str = "samples";
+/// Invert's mode when the page sends none: photoRx's default.
+pub(crate) const INVERT_DEFAULT: &str = "negative";
+
+/// glitchRx's placement settings (where a step lands, in bands): a glitch
+/// tool, not offered here.
+const PLACEMENT: &[&str] = &["region", "hits", "len"];
+
+/// Refuse what edit mode does not offer: another effect, invert's glitch
+/// mode, and (until they come, 0.8.0) masks and painted pulls.
+fn check(recipe: &Recipe) -> Result<()> {
+    for (i, s) in recipe.steps.iter().enumerate() {
+        let n = i + 1;
+        // The frame's steps are put there by photoRx itself (edit::frame).
+        if frame::is_frame(&s.effect) {
+            continue;
+        }
+        if !TOOLS.iter().any(|t| t.0 == s.effect) {
+            bail!("step {n}: `{}` is not one of edit mode's tools", s.effect);
+        }
+        if s.effect == "invert" && s.params.get("mode").is_none_or(|m| m == GLITCH_INVERT) {
+            bail!("step {n}: invert needs one of its color modes");
+        }
+        if let Some(k) = PLACEMENT.iter().find(|k| s.params.contains_key(**k)) {
+            bail!("step {n}: `{k}` is a glitchRx setting");
+        }
+        if s.mask.is_some() || !s.pull.is_empty() {
+            bail!("step {n}: masks come in a later release");
+        }
+    }
+    Ok(())
+}
+
+/// The page's recipe as a checked core recipe.
+pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
+    let mut recipe = dto.to_recipe()?;
+    // The frame goes last (edit::frame); frame steps from an older page
+    // count when it sends no frame.
+    let older = frame::take(&mut recipe);
+    frame::put(&mut recipe, &dto.frame.unwrap_or(older));
+    steps::mark_own(&mut recipe);
+    // The page leaves out a setting at its default, and photoRx's default
+    // for invert (negative, dto.rs) is not glitchRx's (samples, the glitch
+    // mode). Write it out, so the setlist renders the same in glitchRx.
+    for s in recipe.steps.iter_mut().filter(|s| s.effect == "invert") {
+        s.params
+            .entry("mode".to_string())
+            .or_insert_with(|| INVERT_DEFAULT.to_string());
+    }
+    check(&recipe)?;
+    steps::validate(&recipe)?; // fail fast with a message naming the step
+    Ok(recipe)
+}
+
+/// The page's recipe as a setlist, written by glitchRx's own writer, so the
+/// file is exactly what glitchRx writes.
+pub fn setlist_of(dto: &RecipeDto) -> Result<String> {
+    Ok(steps::write(&recipe_of(dto)?))
+}
+
+/// A saved setlist back as the page's recipe.
+pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
+    let mut recipe = steps::read(setlist)?;
+    let f = frame::take(&mut recipe);
+    let mut dto = RecipeDto::from_recipe(&recipe);
+    dto.frame = (!f.is_level()).then_some(f);
+    Ok(dto)
+}
+
+/// A short name for a setlist, for cache file names: an edited photo's
+/// thumbnails are kept apart from its original ones and from older edits.
+pub fn hash(setlist: &str) -> String {
+    blake3::hash(setlist.as_bytes()).to_hex()[..12].to_string()
+}
+
+fn raster_of(img: RgbImage) -> Raster {
+    let (w, h) = img.dimensions();
+    Raster::new(w as usize, h as usize, img.into_raw())
+}
+
+/// How big a decoded picture is beside the photo at full size (1 for the
+/// photo itself, a quarter for a preview a quarter as wide): `photo_long`
+/// is the full size's long edge, if known.
+pub fn scale_of(img: &RgbImage, photo_long: Option<u32>) -> f64 {
+    let long = img.width().max(img.height()) as f64;
+    photo_long.map_or(1.0, |p| (long / p.max(1) as f64).min(1.0))
+}
+
+/// Run a recipe on a decoded photo (media::decode), for thumbnails and
+/// previews, which are smaller than the photo: `photo_long` is the photo's
+/// long edge at full size, so tools that reach across pixels (sharpening)
+/// work at the photo's scale.
+pub fn run_image(recipe: &Recipe, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
+    let scale = scale_of(&img, photo_long);
+    let out = render(recipe, &raster_of(img), None, scale).context("rendering the edit")?;
+    RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
+        .context("edited picture size")
+}
+
+/// Render a recipe on a photo at full size for an export (D-53), as
+/// glitchRx's exports do: step by step, saying how far it has got and
+/// stopping between pieces of work once `job` is cancelled (D-85 there).
+/// Gives the finished picture, ready to encode.
+pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> Result<Raster> {
+    render(recipe, &raster_of(img), job, 1.0)
+}
+
+/// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
+/// finish), with photoRx's steps among glitchRx's. `scale` is the
+/// original's size as a share of the photo's (see `scale_of`).
+pub fn render(
+    recipe: &Recipe,
+    original: &Raster,
+    job: Option<&jobs::Job>,
+    scale: f64,
+) -> Result<Raster> {
+    let size = (original.width, original.height);
+    let mut canvas = recipe.canvas(original);
+    // glitchRx's way of saying so: the size this canvas would be at full
+    // size, beside its own (its previews do the same).
+    let full = |n: usize| ((n as f64 / scale.clamp(1e-3, 1.0)).round() as usize).max(n);
+    let units = glitchrx_core::Units {
+        full_width: full(canvas.width),
+        full_height: full(canvas.height),
+        width: canvas.width,
+        height: canvas.height,
+    };
+    let steps = steps::prepare_for(recipe, size)?;
+    let total = steps.len();
+    let cancel = || job.is_some_and(|j| j.cancelled());
+    for (i, step) in steps.iter().enumerate() {
+        if let Some(j) = job {
+            j.rendered(i, total);
+        }
+        step.apply(&mut canvas.bytes, &units, &cancel)?;
+        if cancel() {
+            bail!("the export was cancelled");
+        }
+    }
+    if let Some(j) = job {
+        j.rendered(total, total);
+    }
+    Ok(recipe.finish(canvas, size))
+}
+
+/// Where the recipe's geometry steps (Straighten, Perspective) move each
+/// pixel of a `w` x `h` photo, as one matrix from photo pixels to result
+/// pixels (D-58): the crop screen draws the photo, without those steps,
+/// through it, so the parts a turn cuts away show around the frame. The
+/// steps' own matrices go from result to photo, the first step's
+/// outermost (each reads the picture the one before it made); the
+/// product, inverted, goes the other way.
+pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::geometry::Mat> {
+    use rx_develop::geometry::{IDENTITY, invert, mul};
+    let mut m = IDENTITY;
+    for step in steps::prepare_for(recipe, (w, h))? {
+        if let steps::Run::Own {
+            tool: rx_develop::Prepared::Warp(warp),
+            ..
+        } = step
+            && !warp.is_identity()
+        {
+            m = mul(&m, &warp.sampling(w, h));
+        }
+    }
+    invert(&m).context("the geometry flattens the photo")
+}
+
+/// Render a saved setlist on a decoded photo.
+pub fn render_image(setlist: &str, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
+    let recipe = steps::read(setlist).context("reading the edit")?;
+    run_image(&recipe, img, photo_long)
+}
+
+/// Counts per level (256 each) for red, green, blue and brightness of the
+/// picture as it reaches step `index` (0 is the photo itself), for the
+/// levels and curves editors. As glitchRx measures it (its docs.rs):
+/// brightness is Rec. 709 in integer weights.
+pub fn histogram(
+    recipe: &Recipe,
+    index: usize,
+    img: RgbImage,
+    photo_long: Option<u32>,
+) -> Result<[Vec<u32>; 4]> {
+    if index > recipe.steps.len() {
+        bail!("there is no step {}", index + 1);
+    }
+    let before = Recipe {
+        steps: recipe.steps[..index].to_vec(),
+        ..recipe.clone()
+    };
+    let input = run_image(&before, img, photo_long)?;
+    let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
+    for p in input.as_raw().chunks_exact(3) {
+        h[0][p[0] as usize] += 1;
+        h[1][p[1] as usize] += 1;
+        h[2][p[2] as usize] += 1;
+        let l = (2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32 + 5000) / 10000;
+        h[3][l as usize] += 1;
+    }
+    Ok(h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A setlist header, as glitchRx 0.4.2 writes it.
+    const HEAD: &str =
+        "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
+
+    /// Render a setlist on a raster: crop, then every step in order.
+    fn render(setlist: &str, original: &Raster) -> Result<Raster> {
+        let recipe = steps::read(setlist).context("reading the edit")?;
+        super::render(&recipe, original, None, 1.0).context("rendering the edit")
+    }
+
+    fn gray(levels: &[u8]) -> Raster {
+        let bytes = levels.iter().flat_map(|&v| [v, v, v]).collect();
+        Raster::new(levels.len(), 1, bytes)
+    }
+
+    #[test]
+    fn a_negative_flips_every_value() {
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n"
+        );
+        let out = render(&setlist, &gray(&[0, 64, 200, 255])).unwrap();
+        assert_eq!(
+            out.bytes,
+            [255, 255, 255, 191, 191, 191, 55, 55, 55, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn levels_stretch_and_steps_run_in_order() {
+        // Levels pull 50..200 out to 0..255; the invert after it flips that.
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"levels\"\neffect_version = 2\nseed = 1\nblack = 50\nwhite = 200\n\
+             \n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 2\nmode = \"negative\"\n"
+        );
+        let out = render(&setlist, &gray(&[50, 200])).unwrap();
+        assert_eq!(out.bytes, [255, 255, 255, 0, 0, 0]);
+    }
+
+    #[test]
+    fn the_original_is_not_changed() {
+        let photo = gray(&[10, 20]);
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n"
+        );
+        render(&setlist, &photo).unwrap();
+        assert_eq!(photo.bytes, [10, 10, 10, 20, 20, 20]);
+    }
+
+    #[test]
+    fn a_broken_setlist_is_an_error_not_a_panic() {
+        assert!(render("not a setlist", &gray(&[0])).is_err());
+    }
+
+    fn dto(json: &str) -> RecipeDto {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_page_s_recipe_becomes_glitchrx_s_setlist() {
+        let r = dto(r#"{"steps": [
+            {"effect": "levels", "seed": "1", "params": {"black": "20", "opacity": "0.5"}},
+            {"effect": "invert", "seed": "2", "params": {"mode": "hue"}}
+        ]}"#);
+        let text = setlist_of(&r).unwrap();
+        assert!(text.contains("format = \"glitchrx-setlist\""));
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.steps.len(), 2);
+        assert_eq!(
+            back.steps[0].params.get("black").map(String::as_str),
+            Some("20")
+        );
+        render(&text, &gray(&[100])).unwrap();
+    }
+
+    #[test]
+    fn only_edit_mode_s_tools_pass() {
+        assert!(setlist_of(&dto(r#"{"steps": [{"effect": "echo", "seed": "1"}]}"#)).is_err());
+        let glitch =
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "samples"}}]}"#;
+        assert!(setlist_of(&dto(glitch)).is_err());
+        assert!(
+            setlist_of(&dto(
+                r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"black": "999"}}]}"#
+            ))
+            .is_err()
+        );
+        let placed = r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"hits": "4"}}]}"#;
+        assert!(setlist_of(&dto(placed)).is_err());
+    }
+
+    #[test]
+    fn exposure_from_the_page_runs_in_order_with_its_opacity() {
+        // A stop up, at half opacity, then a negative: photoRx's step
+        // among glitchRx's.
+        let r = dto(r#"{"steps": [
+            {"effect": "exposure", "seed": "0", "params": {"exposure": "1", "opacity": "0.5"}},
+            {"effect": "invert", "seed": "1", "params": {"mode": "negative"}}
+        ]}"#);
+        let text = setlist_of(&r).unwrap();
+        assert!(text.contains("owner = \"photorx\""), "{text}");
+        let out = render(&text, &gray(&[118])).unwrap();
+        // 118 up a stop is 162; half of that over 118 is 140; inverted, 115.
+        assert_eq!(out.bytes, [115, 115, 115]);
+        // Back for the page, with its settings.
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.steps[0].effect, "exposure");
+        assert_eq!(back.steps[0].params["exposure"], "1");
+    }
+
+    #[test]
+    fn a_smaller_picture_is_sharpened_at_the_photo_s_scale() {
+        // A hard edge, sharpened with a radius of 2 photo pixels.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "sharpen", "seed": "0", "params": {"sharpen": "200", "radius": "2"}}]}"#,
+        ))
+        .unwrap();
+        let edge = || {
+            let px = (0..40).flat_map(|x| if x < 20 { [100u8; 3] } else { [150; 3] });
+            RgbImage::from_raw(40, 1, px.collect()).unwrap()
+        };
+        let overshoot = |img: RgbImage| img.as_raw()[20 * 3] as i32 - 150;
+        // As the photo itself, and as a picture an eighth of its size, where
+        // two photo pixels are a quarter of one: barely anything.
+        let full = overshoot(run_image(&r, edge(), None).unwrap());
+        let small = overshoot(run_image(&r, edge(), Some(320)).unwrap());
+        assert!(full > 20 && small < full / 4, "{full} {small}");
+    }
+
+    #[test]
+    fn straightening_keeps_the_size_and_the_middle() {
+        // A picture dark on the left, light on the right, turned 10 degrees
+        // and tilted:
+        // the same size, the middle row still dark then light, and nothing
+        // outside the photo (no black) in the corners.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "10"}},
+                         {"effect": "perspective", "seed": "0", "params": {"vertical": "20"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (60u32, 40u32);
+        let px = (0..w * h).flat_map(|i| if i % w < w / 2 { [60u8; 3] } else { [200; 3] });
+        let out = run_image(&r, RgbImage::from_raw(w, h, px.collect()).unwrap(), None).unwrap();
+        assert_eq!(out.dimensions(), (w, h));
+        let at = |x: u32, y: u32| out.get_pixel(x, y).0[0];
+        assert!(at(5, h / 2) < 80 && at(w - 6, h / 2) > 180);
+        for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+            assert!(at(x, y) >= 55, "({x}, {y}): {}", at(x, y));
+        }
+    }
+
+    #[test]
+    fn the_warp_matrix_says_where_the_render_puts_a_pixel() {
+        // One bright pixel near a corner, turned and tilted: the matrix
+        // puts it where the rendered picture has it.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "8"}},
+                         {"effect": "perspective", "seed": "0", "params": {"vertical": "30"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (120u32, 80u32);
+        let (px, py) = (40u32, 30u32);
+        let mut img = RgbImage::new(w, h);
+        img.put_pixel(px, py, image::Rgb([255, 255, 255]));
+        let out = run_image(&r, img, None).unwrap();
+        let brightest = out
+            .enumerate_pixels()
+            .max_by_key(|(_, _, p)| p.0[0])
+            .map(|(x, y, _)| (x as f64 + 0.5, y as f64 + 0.5))
+            .unwrap();
+        let m = warp_matrix(&r, w as usize, h as usize).unwrap();
+        let (x, y) = (px as f64 + 0.5, py as f64 + 0.5);
+        let d = m[2][0] * x + m[2][1] * y + m[2][2];
+        let at = (
+            (m[0][0] * x + m[0][1] * y + m[0][2]) / d,
+            (m[1][0] * x + m[1][1] * y + m[1][2]) / d,
+        );
+        assert!(
+            (at.0 - brightest.0).abs() < 1.5 && (at.1 - brightest.1).abs() < 1.5,
+            "matrix {at:?}, render {brightest:?}"
+        );
+        // Without geometry, nothing moves.
+        let none = recipe_of(&dto(r#"{"steps": []}"#)).unwrap();
+        assert_eq!(
+            warp_matrix(&none, 10, 10).unwrap(),
+            rx_develop::geometry::IDENTITY
+        );
+    }
+
+    #[test]
+    fn a_crop_frames_the_finished_picture() {
+        // The right half kept, after a negative over the whole photo
+        // (D-56: photoRx crops the result).
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true,
+            "steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (40u32, 10u32);
+        let px = (0..w * h).flat_map(|i| if i % w < w / 2 { [0u8; 3] } else { [200; 3] });
+        let out = run_image(&r, RgbImage::from_raw(w, h, px.collect()).unwrap(), None).unwrap();
+        assert_eq!(out.dimensions(), (w / 2, h));
+        assert!(out.pixels().all(|p| p.0 == [55, 55, 55]));
+        // Saved and read back, the crop is kept.
+        let back = dto_of(&setlist_of(&dto(r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true, "steps": []}"#)).unwrap()).unwrap();
+        assert_eq!(back.crop.map(|c| c.x), Some(0.5));
+        assert!(back.crop_result);
+    }
+
+    #[test]
+    fn a_new_invert_step_is_a_negative() {
+        // As the page sends a step left at its default: no mode at all.
+        let fresh = r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#;
+        let setlist = setlist_of(&dto(fresh)).unwrap();
+        assert!(setlist.contains(r#"mode = "negative""#), "{setlist}");
+    }
+
+    #[test]
+    fn the_effect_list_is_edit_mode_s() {
+        let list = dto::effects();
+        let ids: Vec<_> = list.iter().map(|e| e.id).collect();
+        assert_eq!(ids, TOOLS.iter().map(|t| t.0).collect::<Vec<_>>());
+        // photoRx's own tools under the names rx-develop gives them.
+        for t in TOOLS.iter().filter(|t| steps::is_own(t.0)) {
+            assert_eq!(rx_develop::lookup(t.0).unwrap().name, t.1);
+        }
+        let exposure = list.iter().find(|e| e.id == "exposure").unwrap();
+        assert_eq!(exposure.group, "light");
+        assert_eq!(exposure.params[0].kind, "float");
+        let invert = list.iter().find(|e| e.id == "invert").unwrap();
+        let mode = invert.params.iter().find(|p| p.name == "mode").unwrap();
+        assert_eq!(mode.choices.unwrap().len(), 7);
+        assert_eq!(mode.default, "negative");
+        assert_eq!(invert.name, "Invert");
+        // No word of glitchRx's audio mode.
+        assert!(!invert.summary.contains("sample"));
+        assert!(!mode.help.contains("sample"));
+        // No placement: every setting is the tool's own.
+        assert!(list.iter().all(|e| e.params.iter().all(|p| !p.placement)));
+    }
+
+    #[test]
+    fn a_histogram_measures_what_reaches_the_step() {
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
+        // Before the invert: two black pixels; after it: two white ones.
+        assert_eq!(histogram(&r, 0, img.clone(), None).unwrap()[3][0], 2);
+        assert_eq!(histogram(&r, 1, img.clone(), None).unwrap()[3][255], 2);
+        assert!(histogram(&r, 2, img, None).is_err());
+    }
+}

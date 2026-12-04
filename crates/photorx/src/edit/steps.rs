@@ -1,0 +1,263 @@
+//! photoRx's own steps among glitchRx's (SPEC 15.4, 15.5, D-48).
+//!
+//! A setlist is glitchRx's format, and glitchRx's reader refuses an effect
+//! it does not know. So photoRx's steps (exposure, white balance, ...)
+//! travel as ordinary `[[jam]]` entries marked `owner = "photorx"`, and
+//! photoRx takes the setlist apart itself: glitchRx's steps go to
+//! `glitchrx-core` exactly as glitchRx would read and run them, photoRx's
+//! go to `rx-develop`, and the two kinds run in the setlist's order on the
+//! same raster.
+//!
+//! Each photoRx step is held as a `glitchrx_core::Step` all the same (an
+//! effect id, a version, settings as text), so glitchRx's writer writes it
+//! and a setlist from photoRx reads exactly like one from glitchRx.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result, anyhow, bail};
+use glitchrx_core::Units;
+use glitchrx_core::recipe::{Cancel, Prepared, Recipe, Step};
+
+/// The key that marks a step as photoRx's, and its value.
+pub const OWNER_KEY: &str = "owner";
+pub const OWNER: &str = "photorx";
+/// Every step's blend over its input (glitchRx's `opacity`, D-47).
+const OPACITY_KEY: &str = "opacity";
+/// glitchRx's longest step name (its `recipe::MAX_NAME`, not exported).
+const MAX_NAME: usize = 60;
+
+/// Whether the effect is one of photoRx's tools.
+pub fn is_own(effect: &str) -> bool {
+    rx_develop::lookup(effect).is_some()
+}
+
+/// The version of a photoRx tool, for a step the page sent without one.
+pub fn own_version(effect: &str) -> Option<u32> {
+    rx_develop::lookup(effect).map(|t| t.version)
+}
+
+/// Mark photoRx's steps as photoRx's, so the setlist says whose they are
+/// (glitchRx can show them locked without knowing the tool).
+pub fn mark_own(recipe: &mut Recipe) {
+    for s in recipe.steps.iter_mut().filter(|s| is_own(&s.effect)) {
+        s.params.insert(OWNER_KEY.to_string(), OWNER.to_string());
+    }
+}
+
+/// The recipe without photoRx's steps: what glitchRx itself can read.
+fn core_part(recipe: &Recipe) -> Recipe {
+    Recipe {
+        steps: recipe
+            .steps
+            .iter()
+            .filter(|s| !is_own(&s.effect))
+            .cloned()
+            .collect(),
+        ..recipe.clone()
+    }
+}
+
+/// A step ready to run: glitchRx's, or one of photoRx's tools with its
+/// opacity.
+pub enum Run {
+    Core(Box<Prepared>),
+    Own {
+        tool: rx_develop::Prepared,
+        opacity: f64,
+    },
+}
+
+impl Run {
+    /// Run the step on raster bytes measured by `units`, blending it over
+    /// its input at its opacity.
+    pub fn apply(&self, bytes: &mut [u8], units: &Units, cancel: Cancel<'_>) -> Result<()> {
+        match self {
+            Run::Core(p) => p.apply(bytes, units, cancel)?,
+            Run::Own { tool, opacity } => {
+                if tool.is_identity() {
+                    return Ok(());
+                }
+                // How big this raster is beside the photo, for tools that
+                // reach across pixels (a preview is smaller).
+                let scale = units.width as f64 / units.full_width.max(1) as f64;
+                if *opacity < 1.0 {
+                    let before = bytes.to_vec();
+                    tool.apply(bytes, units.width, units.height, scale);
+                    glitchrx_core::mask::composite(&before, bytes, None, *opacity);
+                } else {
+                    tool.apply(bytes, units.width, units.height, scale);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A photoRx step's tool settings: without the settings every step has
+/// (whose it is, its opacity).
+fn tool_settings(step: &Step) -> BTreeMap<String, String> {
+    step.params
+        .iter()
+        .filter(|(k, _)| *k != OWNER_KEY && *k != OPACITY_KEY)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect()
+}
+
+/// Check one of photoRx's steps and make it ready to run.
+fn prepare_own(step: &Step) -> Result<Run> {
+    let tool = rx_develop::lookup(&step.effect).ok_or_else(|| {
+        anyhow!(
+            "`{}` is a photoRx tool this build does not know",
+            step.effect
+        )
+    })?;
+    if step.effect_version != tool.version {
+        bail!(
+            "{} was made with version {}, this build has version {}",
+            tool.name,
+            step.effect_version,
+            tool.version
+        );
+    }
+    if step.params.get(OWNER_KEY).is_some_and(|o| o != OWNER) {
+        bail!(
+            "{} is photoRx's tool, not {}'s",
+            tool.name,
+            step.params[OWNER_KEY]
+        );
+    }
+    if let Some(n) = &step.name
+        && (n.trim().is_empty() || n.chars().count() > MAX_NAME || n.chars().any(char::is_control))
+    {
+        bail!("a step's name is one line of at most {MAX_NAME} characters");
+    }
+    if step.mask.is_some() || !step.pull.is_empty() {
+        bail!("{}: masks come in a later release", tool.name);
+    }
+    let opacity = step.opacity()?;
+    let ready = rx_develop::prepare(&step.effect, &tool_settings(step))?;
+    Ok(Run::Own {
+        tool: ready,
+        opacity,
+    })
+}
+
+/// Check a whole recipe: glitchRx's steps and settings as glitchRx checks
+/// them, photoRx's as `rx-develop` does.
+pub fn validate(recipe: &Recipe) -> Result<()> {
+    core_part(recipe).validate()?;
+    for (i, s) in recipe.steps.iter().enumerate() {
+        if is_own(&s.effect) {
+            prepare_own(s).with_context(|| format!("step {}", i + 1))?;
+        }
+    }
+    Ok(())
+}
+
+/// Every step built for a photo of `photo` pixels, in the setlist's order.
+pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
+    let mut core = core_part(recipe).prepare_for(photo)?.into_iter();
+    recipe
+        .steps
+        .iter()
+        .map(|s| {
+            if is_own(&s.effect) {
+                prepare_own(s)
+            } else {
+                Ok(Run::Core(Box::new(
+                    core.next()
+                        .expect("one prepared step for each of glitchRx's"),
+                )))
+            }
+        })
+        .collect()
+}
+
+/// Read a setlist with photoRx's steps among glitchRx's: photoRx's are
+/// taken out, the rest read by glitchRx's own reader (its version checks
+/// and upgrades), then photoRx's are put back in their places.
+pub fn read(text: &str) -> Result<Recipe> {
+    let mut table: toml::Table = toml::from_str(text).context("not a setlist")?;
+    // photoRx's frame, kept beside the crop (edit::frame).
+    let frame = table
+        .remove(super::frame::TABLE)
+        .map(super::frame::from_value)
+        .transpose()?;
+    let mut own: Vec<(usize, Step)> = Vec::new();
+    for key in ["jam", "step"] {
+        let Some(toml::Value::Array(steps)) = table.get_mut(key) else {
+            continue;
+        };
+        let mut kept = Vec::new();
+        for (i, v) in std::mem::take(steps).into_iter().enumerate() {
+            let marked = v.get(OWNER_KEY).and_then(|o| o.as_str()) == Some(OWNER);
+            let known = v.get("effect").and_then(|e| e.as_str()).is_some_and(is_own);
+            if marked || known {
+                let step: Step = v.try_into().with_context(|| format!("step {}", i + 1))?;
+                own.push((i, step));
+            } else {
+                kept.push(v);
+            }
+        }
+        *steps = kept;
+    }
+    let rest = toml::to_string(&table).context("re-writing the setlist")?;
+    let mut recipe = Recipe::from_toml(&rest)?;
+    for (i, step) in own {
+        prepare_own(&step).with_context(|| format!("step {}", i + 1))?;
+        recipe.steps.insert(i.min(recipe.steps.len()), step);
+    }
+    // The frame goes last, as steps; an older edit's own frame steps
+    // (wherever they were) are taken up into it.
+    let older = super::frame::take(&mut recipe);
+    super::frame::put(&mut recipe, &frame.unwrap_or(older));
+    Ok(recipe)
+}
+
+/// A recipe as setlist text: glitchRx's writer for the steps, then the
+/// frame as its own table (edit::frame). Every setlist photoRx writes
+/// (saved edits, projects, exports, cache names) goes through here.
+pub fn write(recipe: &Recipe) -> String {
+    let mut r = recipe.clone();
+    let f = super::frame::take(&mut r);
+    // A frame is three plain numbers; writing them cannot fail.
+    r.to_toml() + &super::frame::to_text(&f).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str =
+        "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
+
+    #[test]
+    fn photorx_steps_keep_their_place_among_glitchrx_s() {
+        let text = format!(
+            "{HEAD}\n[[jam]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n\
+             \n[[jam]]\neffect = \"exposure\"\neffect_version = 1\nseed = 0\nowner = \"photorx\"\nexposure = 1.5\n\
+             \n[[jam]]\neffect = \"levels\"\neffect_version = 2\nseed = 3\nblack = 10\n"
+        );
+        let r = read(&text).unwrap();
+        let ids: Vec<_> = r.steps.iter().map(|s| s.effect.as_str()).collect();
+        assert_eq!(ids, ["invert", "exposure", "levels"]);
+        validate(&r).unwrap();
+        // Written back by glitchRx's writer, it reads the same.
+        let again = read(&r.to_toml()).unwrap();
+        assert_eq!(again.steps, r.steps);
+        assert!(r.to_toml().contains("owner = \"photorx\""));
+    }
+
+    #[test]
+    fn an_unknown_photorx_tool_is_refused_by_name() {
+        let text = format!(
+            "{HEAD}\n[[jam]]\neffect = \"glow\"\neffect_version = 1\nseed = 0\nowner = \"photorx\"\n"
+        );
+        let e = format!("{:#}", read(&text).unwrap_err());
+        assert!(e.contains("photoRx tool this build does not know"), "{e}");
+        let bad = format!(
+            "{HEAD}\n[[jam]]\neffect = \"exposure\"\neffect_version = 1\nseed = 0\nexposure = 12\n"
+        );
+        assert!(read(&bad).is_err());
+    }
+}

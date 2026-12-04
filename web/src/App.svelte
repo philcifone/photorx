@@ -10,6 +10,7 @@
   import {
     getBelow,
     getFolder,
+    thumbUrl,
     getRootFolder,
     streamBelow,
     getSettings,
@@ -19,6 +20,7 @@
     updatePhoto,
     updatePhotos,
     updateSettings,
+    type Decision,
     type DecisionPatch,
     type Folder,
     type Level,
@@ -33,6 +35,7 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
+  import { choose, keepShown, type Choose } from './lib/select';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -48,8 +51,13 @@
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
   import Compare from './components/Compare.svelte';
+  import Editor from './components/Editor.svelte';
+  import EditKeys from './editor/components/EditKeys.svelte';
+  import { app as editApp } from './editor/lib/app.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
+  import SelectBar from './components/SelectBar.svelte';
+  import { Check } from '@lucide/svelte';
   import PositionLine from './components/PositionLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
@@ -78,6 +86,9 @@
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
+  // The loupe over the selection only (select mode's View), or null for
+  // the whole grid. Kept only while the loupe shows one of its photos.
+  let loupeList = $state<Photo[] | null>(null);
   // Undo (D-32): what each change replaced, newest last. Cleared when the
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
@@ -90,7 +101,7 @@
     double_tap: 'pick',
     excluded: [],
     order: 'oldest',
-    labels: ['glrx'],
+    labels: ['glrx', 'phrx'],
     stacks: true,
     bursts: true,
   });
@@ -118,6 +129,9 @@
   );
   const shown = $derived(
     members ? bursted.cells.filter((p) => members!.has(p.id)) : bursted.cells,
+  );
+  const loupeIn = $derived(
+    loupeList && loupe !== null && shown[loupe] && loupeList.includes(shown[loupe]) ? loupeList : null,
   );
 
   /** A photo's files: a closed stack's all, otherwise itself. */
@@ -155,6 +169,7 @@
       openStacks = next;
     }
     if (at) cursor = cellOf(at);
+    selected = keepShown(selected, shownIds());
   }
 
   /** The grid index of the cell showing `p`: itself, or the closed stack
@@ -173,6 +188,66 @@
   // Compare (D-46): over the photo view (C), or a closed burst's frames
   // (tapping its cell). `fromGrid`: closing goes back to the grid.
   let compare = $state<{ list: Photo[]; start: number; fromGrid: boolean } | null>(null);
+
+  // --- edit mode (SPEC section 15, D-49) ------------------------------------
+  //
+  // Edit mode works on the grid's cells (a stack's cover, a burst's shown
+  // frame), from the green tab or E, in the grid or the photo view. It sits
+  // under the top bar, whose green tab becomes Export and whose back arrow
+  // leaves it.
+
+  /** The editor, for the green tab's Export. */
+  let editor = $state<Editor>();
+
+  /** Where in the edit strip the photo being edited is, or null outside
+   *  edit mode. */
+  let editing = $state<number | null>(null);
+  /** The edit strip: the selection when several are selected (edited one
+   *  by one, never as a batch: D-51), or null for the whole grid. */
+  let editList = $state<Photo[] | null>(null);
+  const editPhotos = $derived(editList ?? shown);
+
+  /** Edit cell `i` of the grid, with the whole grid in the strip. */
+  function openEdit(i: number | null) {
+    if (i === null || !shown[i]) return;
+    if (loupe !== null) closePhoto();
+    compare = null;
+    cursor = i;
+    editList = null;
+    editing = i;
+  }
+
+  /** Edit the selection: one photo with the grid in the strip, or several
+   *  as a strip of their own, starting from the one last chosen. */
+  function editSelection() {
+    const list = shown.filter((p) => selected.has(p.id));
+    if (list.length === 0) return;
+    if (list.length === 1) return openEdit(shown.indexOf(list[0]));
+    const from = cursor !== null ? list.indexOf(shown[cursor]) : -1;
+    if (loupe !== null) closePhoto();
+    compare = null;
+    editList = list;
+    editing = Math.max(0, from);
+  }
+
+  function closeEdit() {
+    const p = editing !== null ? editPhotos[editing] : undefined;
+    const i = p ? cellOf(p) : null;
+    if (i !== null) {
+      cursor = i;
+      // Back in the grid on the photo last edited, unless several were.
+      if (byTouch()) clearSelection();
+      else if (selected.size <= 1) selected = new Set([shown[i].id]);
+    }
+    editing = null;
+    editList = null;
+  }
+
+  /** A saved edit: the photo's thumbnails change, here and in the grid. */
+  function editSaved(id: number, edited: number | null) {
+    const p = photos.find((q) => q.id === id);
+    if (p) p.edited = edited;
+  }
 
   function closeCompare(kept: Photo) {
     const c = compare;
@@ -205,6 +280,73 @@
   // the one last open. The loupe and the grid share it, so closing the
   // loupe leaves the highlight where you were.
   let cursor = $state<number | null>(null);
+
+  // The selection (D-51): photo ids of the grid's cells. A tap or click
+  // chooses (lib/select.ts); Edit and the culling keys act on it. The
+  // cursor above is its anchor: the one last chosen.
+  let selected = $state(new Set<number>());
+  const shownIds = () => shown.map((p) => p.id);
+
+  // Select mode (D-51, Phil, 2026-12-04): on a phone a tap opens and a
+  // long press starts selecting; the bar along the bottom then acts on the
+  // selection. `touchUI`: the grid was last used by finger, so returning
+  // from the loupe or the editor leaves nothing selected (a ring there
+  // would look like select mode).
+  let selectMode = $state(false);
+  let touchUI = false;
+  /** A phone or tablet (a finger is the main pointer), or the grid last
+   *  used by finger: coming back to the grid starts fresh (Phil,
+   *  2026-12-04: "like a clear grid"), with nothing selected. Not from the
+   *  last tap alone: a page reloaded in the loupe has had no tap. */
+  const byTouch = () => touchUI || matchMedia('(pointer: coarse)').matches;
+
+  /** A cell was tapped or clicked: select, or open it. */
+  function onchoose(i: number, how: Choose) {
+    touchUI = how.touch;
+    const r = choose(shownIds(), selected, cursor, i, how, selectMode);
+    if ('open' in r) {
+      openPhoto(r.open);
+      return;
+    }
+    selected = r.selected;
+    cursor = r.anchor ?? cursor;
+  }
+
+  /** A cell was held down: select mode, starting with it. */
+  function onhold(i: number) {
+    touchUI = true;
+    selectMode = true;
+    selected = new Set([shown[i].id]);
+    cursor = i;
+  }
+
+  // Deselecting the last photo (or a filter hiding it) ends select mode.
+  $effect(() => {
+    if (selectMode && selected.size === 0) selectMode = false;
+  });
+
+  function clearSelection() {
+    selected = new Set();
+    selectMode = false;
+    cursor = null;
+  }
+
+  /** What every selected photo shares, for the select bar's keys: a flag,
+   *  rating or color shows lit only when all have it. */
+  const sharedDecision = $derived.by((): Decision => {
+    const cells = shown.filter((p) => selected.has(p.id));
+    const [a] = cells;
+    const all = <K extends keyof Decision>(k: K) => (a !== undefined && cells.every((c) => c[k] === a[k]) ? a[k] : null);
+    return { flag: all('flag') ?? 0, rating: all('rating') ?? 0, color: all('color') };
+  });
+
+  /** View the selection in the loupe, one by one, from the first. */
+  function viewSelection() {
+    const list = shown.filter((p) => selected.has(p.id));
+    if (!list.length) return;
+    loupeList = list;
+    void showLoupe(list[0]);
+  }
 
   // The grid's scroll position, 0 to 1, for the position line; null when
   // everything fits and there is nowhere to go.
@@ -272,12 +414,14 @@
   /** Export the photos in view (SPEC D-30), into a subfolder named after
    *  this folder unless changed. Photos that no longer match the filter
    *  are offered separately. */
-  function openExport() {
+  /** Export the photos in view, or (select mode's Export) the selection. */
+  function openExport(onlySelected = false) {
     const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
+    const cells = onlySelected ? shown.filter((p) => selected.has(p.id)) : shown;
     exportDialog?.show({
       // A stack exports all its files (D-25).
-      ids: shown.flatMap(filesOf).map((p) => p.id),
-      stale: members ? shown.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
+      ids: cells.flatMap(filesOf).map((p) => p.id),
+      stale: members ? cells.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -345,7 +489,12 @@
     photosLoading = loading;
     loupe = null;
     compare = null;
+    editing = null;
+    editList = null;
     cursor = null;
+    selected = new Set();
+    selectMode = false;
+    loupeList = null;
     undoStack = [];
     openStacks = new Set();
     openBursts = new Set();
@@ -392,7 +541,12 @@
     } else if (toQuery(fromQuery(q)) !== toQuery(filter)) {
       setFilter(fromQuery(q), false); // Back or Forward across a filter change
     }
-    if (p === null) pushedPhoto = false;
+    if (p === null) {
+      pushedPhoto = false;
+      loupeList = null;
+      // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
+      if (loupe !== null && byTouch()) clearSelection();
+    }
     const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
@@ -493,9 +647,40 @@
       compare = { list: b.frames, start: 0, fromGrid: true };
       return;
     }
+    void showLoupe(shown[i]);
+  }
+
+  // Opening the loupe waits for its sharp picture (Phil, 2026-12-04: "it
+  // should load first"), so it opens finished instead of showing the
+  // small grid picture and then swapping. The cell sinks meanwhile. A slow
+  // network gets OPEN_WAIT_MS, then the loupe opens anyway and sharpens
+  // as before. A second tap meanwhile wins.
+  const OPEN_WAIT_MS = 1200;
+  let opening = $state<number | null>(null); // the cell waiting to open
+  let openSeq = 0;
+
+  /** Resolve once `url` is decoded and ready to draw, or after `ms`. */
+  function ready(url: string, ms: number): Promise<void> {
+    const img = new Image();
+    img.src = url;
+    const done = img.decode().catch(() => {}); // a broken image opens too
+    return Promise.race([done, new Promise<void>((r) => setTimeout(r, ms))]);
+  }
+
+  async function showLoupe(photo: Photo) {
+    const seq = ++openSeq;
+    opening = shown.indexOf(photo);
+    await ready(thumbUrl(photo, 'p'), OPEN_WAIT_MS);
+    if (seq !== openSeq) return;
+    opening = null;
+    const i = shown.indexOf(photo);
+    if (i < 0) return; // gone from the grid meanwhile
     pushedPhoto = true;
     cursor = i;
-    location.hash = hashFor(shown[i].id);
+    // The loupe shows on this very frame; the address follows (its
+    // hashchange finds the loupe already there).
+    loupe = i;
+    location.hash = hashFor(photo.id);
   }
 
   // A decision in the loupe that moves on waits a beat first (HOLD_MS), so
@@ -528,6 +713,7 @@
     members = isActive(f) ? new Set(photos.filter((p) => matches(p, f)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
     cursor = i >= 0 ? i : null;
+    selected = keepShown(selected, shownIds());
     if (cursor === null) gridEl?.scrollTo(0, 0);
     if (updateAddress) history.replaceState(null, '', hashFor(null));
   }
@@ -540,18 +726,36 @@
    *  on by its own keys). */
   async function decide(i: number, patch: DecisionPatch, advance: boolean, auto = true) {
     const photo = shown[i];
+    // The next photo: in the grid's order, or the selection's in View.
+    const at = loupe !== null && loupeIn ? loupeIn.indexOf(photo) : -1;
+    const next = at >= 0 ? (loupeIn![at + 1] ? cellOf(loupeIn![at + 1]) : null) : i + 1 < shown.length ? i + 1 : null;
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
-    if ((advance || (auto && settings.auto_advance)) && i + 1 < shown.length) {
+    if ((advance || (auto && settings.auto_advance)) && next !== null) {
       if (loupe !== null) {
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        pendingTo = i + 1;
+        pendingTo = next;
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
-      } else cursor = i + 1;
+      } else {
+        cursor = next;
+        if (!touchUI) selected = new Set([shown[next].id]);
+      }
     }
     // A stack is decided as one: every file gets the change (D-22).
     await change(photo, filesOf(photo), patch);
+  }
+
+  /** Decide every selected photo at once (D-51): one change, so one undo
+   *  takes it back. No confirmation: the photos stay selected and their
+   *  marks change at once, so a mistake shows. The anchor photo is the
+   *  one a toggle (a color pressed again) is judged by. */
+  function decideSelected(patch: DecisionPatch) {
+    const cells = shown.filter((p) => selected.has(p.id));
+    if (!cells.length) return;
+    const lead = cursor !== null && selected.has(shown[cursor]?.id) ? shown[cursor] : cells[0];
+    const files = [...new Map(cells.flatMap(filesOf).map((f) => [f.id, f])).values()];
+    return change(lead, files, patch);
   }
 
   /** Decide a frame in compare: it may be folded into a closed burst, so
@@ -597,7 +801,10 @@
     const i = target ? cellOf(target) : null;
     if (i !== null && compare === null) {
       if (loupe !== null) movePhoto(i);
-      else cursor = i;
+      else {
+        cursor = i;
+        if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
+      }
     }
     // The photo, and the other files of its stack if it was one; any may
     // have gone from the folder since.
@@ -628,6 +835,14 @@
   function closePhoto() {
     clearTimeout(pendingTimer);
     pendingTo = null;
+    // Back in the grid, the photo last shown is the one selected (so Edit
+    // works on it), unless several were selected before.
+    if (loupe !== null && shown[loupe]) {
+      cursor = loupe;
+      if (byTouch()) clearSelection();
+      else if (selected.size <= 1) selected = new Set([shown[loupe].id]);
+    }
+    loupeList = null;
     if (pushedPhoto) history.back();
     else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
@@ -636,13 +851,16 @@
 
   // --- keyboard culling in the grid ----------------------------------------
   //
-  // Arrow keys (and Home / End) move the highlight; the culling keys act
-  // on it; Space or Enter opens it; Escape clears it. The loupe has its own
-  // keys, so this only runs while it is closed. A click still opens a
-  // photo (option A, Phil, 2026-12-01).
+  // Arrow keys (and Home / End) move the selection; the culling keys act
+  // on every selected photo; Space or Enter opens the anchor; Escape
+  // deselects (D-51). The loupe has its own keys, so this only runs while
+  // it is closed.
 
   function onGridKey(e: KeyboardEvent) {
-    if (loupe !== null || folderId === null || !shown.length) return;
+    // A key another view already handled (Escape that closed the editor
+    // reaches here once it has gone): not the grid's.
+    if (e.defaultPrevented) return;
+    if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
       const target = e.target as HTMLElement | null;
@@ -657,24 +875,34 @@
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
 
+    // The arrow keys move the selection, as in Finder (D-51).
     const moved = moveCursor(e.key, cursor, shown.length, gridColumns, gridFirstVisible);
     if (moved !== null) {
       e.preventDefault();
       cursor = moved;
+      selected = new Set([shown[moved].id]);
       return;
     }
-    if (cursor === null) return;
+    if (e.key === 'Escape') {
+      clearSelection();
+      return;
+    }
+    if (!selected.size || cursor === null) return;
     const cull = keyAction(e.code, e.shiftKey, shown[cursor]);
     if (cull) {
       e.preventDefault();
-      if (!e.repeat) decide(cursor, cull.patch, cull.advance);
+      if (e.repeat) return;
+      // One photo moves on (auto-advance, Shift); several stay selected.
+      if (selected.size === 1 && selected.has(shown[cursor].id)) decide(cursor, cull.patch, cull.advance);
+      else decideSelected(cull.patch);
+    } else if (e.code === 'KeyE' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) editSelection();
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button (Tab) handles its own Enter / Space.
       if (t?.closest('button, a')) return;
       e.preventDefault();
       openPhoto(cursor);
-    } else if (e.key === 'Escape') {
-      cursor = null;
     }
   }
 
@@ -739,6 +967,7 @@
       members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter)).map((p) => p.id));
     }
     photos = fresh;
+    selected = keepShown(selected, shownIds());
     if (cursor !== null) {
       const i = shown.findIndex((p) => p.id === openId);
       cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
@@ -790,6 +1019,17 @@
   });
 </script>
 
+<!-- Select mode's header (D-51): how many, and Done; the first row of
+     the filter deck, under the top bar. -->
+{#snippet selectHead()}
+  <div class="selecthead">
+    <button class="done" onclick={clearSelection} title="Done selecting (Escape)">
+      <Check size={20} strokeWidth={1.75} /> Done
+    </button>
+    <span class="count">{selected.size} selected</span>
+  </div>
+{/snippet}
+
 <div class="app" class:has-folder={folderId !== null}>
   <TopBar
     where={folderLabel}
@@ -800,9 +1040,30 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
-    canExport={folderId !== null && shown.length > 0}
-    onexport={openExport}
+    action={editing !== null
+      ? {
+          // glitchRx's export sheet (D-53), off while one runs.
+          kind: 'export',
+          enabled: !editApp.exportRun,
+          title: 'Export the edited photo',
+          run: () => editor?.showExport(),
+        }
+      : {
+          kind: 'edit',
+          // Off with nothing selected: you edit what you chose (D-51).
+          enabled: folderId !== null && selected.size > 0,
+          title: !selected.size
+            ? 'Select a photo to edit'
+            : selected.size === 1
+              ? `Edit ${shown.find((p) => selected.has(p.id))?.name ?? 'the photo'} (E)`
+              : `Edit the ${selected.size} selected photos, one by one (E)`,
+          run: editSelection,
+        }}
+    onback={editing !== null ? closeEdit : null}
+    tools={editing !== null ? editKeys : null}
   />
+
+  {#snippet editKeys()}<EditKeys />{/snippet}
 
   <aside class="folders">
     {#if root && root.total > 0}
@@ -850,6 +1111,12 @@
           onorder={setOrder}
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
+          canExport={folderId !== null && shown.length > 0}
+          onexport={() => openExport()}
+          selectedCount={selectMode ? 0 : selected.size}
+          off={selectMode}
+          head={selectMode ? selectHead : undefined}
+          onclearselection={clearSelection}
         />
       {/if}
       {#if shown.length}
@@ -859,6 +1126,7 @@
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
+          {selected}
           labels={settings.labels}
           {groupOf}
           ontoggle={toggleGroup}
@@ -867,7 +1135,22 @@
           bind:columns={gridColumns}
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}
+          {onchoose}
+          {onhold}
+          selecting={selectMode}
+          {opening}
         />
+        {#if selectMode && editing === null && loupe === null && !compare}
+          <SelectBar
+            decision={sharedDecision}
+            ondecide={decideSelected}
+            canUndo={undoStack.length > 0}
+            onundo={undo}
+            onview={viewSelection}
+            onedit={editSelection}
+            onexport={() => openExport(true)}
+          />
+        {/if}
       {:else if photos.length}
         <p class="note">No photos here match this filter.</p>
       {:else if subfolders.length}
@@ -883,7 +1166,16 @@
   </main>
 </div>
 
-{#if compare}
+{#if editing !== null && editPhotos[editing]}
+  <Editor
+    bind:this={editor}
+    photos={editPhotos}
+    index={editing}
+    onmove={(i) => (editing = i)}
+    onclose={closeEdit}
+    onsaved={editSaved}
+  />
+{:else if compare}
   <Compare
     photos={compare.list}
     start={compare.start}
@@ -897,9 +1189,13 @@
     oncompare={() => {
       if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
     }}
-    photos={shown}
-    index={loupe}
-    onmove={movePhoto}
+    onedit={() => openEdit(loupe)}
+    photos={loupeIn ?? shown}
+    index={loupeIn ? loupeIn.indexOf(shown[loupe]) : loupe}
+    onmove={(j) => {
+      const i = loupeIn ? cellOf(loupeIn[j]) : j;
+      if (i !== null) movePhoto(i);
+    }}
     onclose={closePhoto}
     ondecide={(patch, advance) => {
       flushMove(); // a press during the wait belongs to the next photo
@@ -946,6 +1242,28 @@
     overflow-y: auto;
     background: var(--card);
     border-right: var(--hairline);
+  }
+  /* Select mode's header: a row of the filter deck, the count centered. */
+  .selecthead {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--fg);
+  }
+  .selecthead .done {
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .selecthead .count {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .stage {
     grid-area: stage;

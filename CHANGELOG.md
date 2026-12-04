@@ -8,6 +8,108 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-04
+
+### Added
+
+- Select mode on a phone. A tap opens a photo; a long press starts
+  selecting, and taps then add or remove photos. A bar along the bottom
+  views, edits or exports just the selected photos, and its flag, star and
+  color keys set all of them at once. Deselect the last photo, or tap
+  Done, to leave; the filter rows dim meanwhile. Selected photos wear a
+  light gray outline, or their color label once they have one. Back from a photo, the
+  grid starts fresh. Mouse selection on a computer is unchanged.
+
+- **Edit mode** (in progress, 0.6.0): the green tab, now **Edit** (or E,
+  in the grid and the photo view), opens the photo in glitchRx's editor:
+  the steps beside the photo, the tools on the rail at the right (on a
+  phone, the add tab at the edge and the steps in a sheet you drag up or
+  down). Levels with its histogram, curves with channel tabs, HSL by color,
+  color balance, and invert in seven ways (negative, linear, value, hue,
+  saturation, lightness, solarize); every step has an opacity and an
+  on/off switch. Hold a step to rearrange the list: select several, drag
+  to reorder, rename, duplicate or remove. Hold the photo (or \, or the
+  compare key in the top bar) to see the original; undo and redo in the
+  top bar. The arrows at the ends of the strip move to the next photo.
+  Edits are kept in photoRx's data folder, never in your photos, and the
+  grid shows the edited picture.
+- **photoRx's own tools in edit mode**: **Exposure** in stops,
+  **White balance** (temperature and tint), and **Sharpen and noise**,
+  which smooths grain while keeping edges and brings out fine detail.
+  The tools are grouped on the rail as Light, Color and Pixel. Sharpening
+  is set in the photo's own pixels, so the preview shows what the export
+  will look like at that size; zoom in to judge it.
+- **Straighten** and **Perspective** on the crop screen: turn the photo
+  to level a horizon, and tilt it up, down or sideways to stand up walls
+  that lean. The photo is enlarged just enough to leave no empty corners,
+  so it keeps its shape and size. They belong to the crop, not the step
+  list, and apply to the finished picture.
+- **Crop**, the button in the Canvas card above the steps, as in
+  glitchRx (lit while the photo is cropped): glitchRx's crop screen, which
+  takes the whole screen, a frame over the whole edited photo with thirds lines, Free, Original, 1:1, 5:4 and 16:9
+  (turned with the portrait switch), Reset, and Crop or Enter to apply,
+  undoable. Moving the frame never changes the steps.
+- **The crop screen has three modes**, as in Photos: Crop, Straighten and
+  Perspective. Straighten turns the photo with a ruler dial (a gentle stop
+  at zero, a finer grid while you turn) and answers at once; Perspective
+  has two dials, vertical and horizontal. Both show the whole turned
+  photo, with what the turn cuts away dimmed around the frame. Crop applies it all as
+  one undo step, and Cancel puts it all back.
+- **Zoom** in edit mode, as in glitchRx: the zoom button beside crop, Z,
+  a double tap, or pinch (ctrl + wheel and a trackpad pinch too), up to
+  800%. Zoomed in, drag or scroll to pan; what is on screen sharpens to
+  the full-resolution edit a moment after you stop. A tap on the photo
+  hides the panels and brings them back; hold it for the original.
+  A tightly cropped photo sharpens the same way once you stop changing
+  it.
+- **Projects** (`.phrx`): Export's new Picture or Project switch saves
+  the edit as one file holding the original photo (JPEG, PNG, TIFF or
+  RAF), every step and a preview, to download or save in a folder. Where
+  the photo was taken is left out; nothing else in it changes. The same
+  container as glitchRx's `.glrx`. A `.phrx` in the library shows with a
+  PHRX label; Edit opens it with its steps, on the original inside, and
+  Save over writes your changes back into it (only into a project
+  photoRx saved, unchanged since). Pictures exported from a project take
+  its name; projects never fold into a stack or burst with them, so the
+  project and its picture sit side by side.
+- **Selecting photos in the grid**: a tap selects a photo (a green ring)
+  and more taps select more; a tap on a selected photo opens it. With a
+  mouse, a click selects, Ctrl click adds or removes one, Shift click adds
+  a run, and a double click opens. The arrow keys move the selection.
+  "N selected · Clear" in the filter row, or Escape, deselects. Flag,
+  star and color keys decide every selected photo at once, and one undo
+  takes it back. Edit works on the selection, and stays off with nothing
+  selected; with several selected it opens them as a strip, to edit one
+  by one.
+- **Export an edit**: in edit mode the green tab opens glitchRx's Export
+  sheet. Download the edited photo at full size as TIFF, PNG, JPEG, WebP
+  or AVIF, or save it into the export folder (or another you choose),
+  with its setlist beside it if you like. A pill over the photo shows
+  how far it has got, with Cancel. On a phone, tap Save when it is ready
+  for the share sheet, or the viewer where you press and hold to save to
+  Photos. **Save over** at the top of the sheet saves the photo's last
+  export again with the current steps, and a taken name offers Replace,
+  but only for files photoRx exported itself and that nobody has changed
+  since; your photos and other files are never written over.
+  Setlists can be downloaded, and loaded onto another photo.
+- **The sign-in page's heading** is set in Young Serif, as in the app.
+- **The photo view's Edit key** is now the green tab at the top right, as
+  in the top bar. Edit's icon is a pencil with sparkles.
+
+### Changed
+
+- **Export moved** from the green tab to the right end of the filter
+  rows, where it exports what the filter shows, as before.
+- **The database moves to version 5** (edits). photoRx 0.5 cannot open
+  it afterward; the daily backups can.
+
+### Fixed
+
+- An edit photoRx cannot read (a setting it does not know) is no longer
+  replaced by the first change made to it: edit mode says so, shows Not
+  saved, and leaves the stored edit alone. Its thumbnail shows the photo
+  instead of a broken image.
+
 ## [0.5.0] - 2026-12-03
 
 The culling toolkit: zoom, stacks, compare and bursts, for choosing the
@@ -195,7 +297,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/philcifone/photorx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/philcifone/photorx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/philcifone/photorx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/philcifone/photorx/compare/v0.2.0...v0.3.0

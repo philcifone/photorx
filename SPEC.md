@@ -36,7 +36,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-19 | Photo surround | Neutral gray behind photos in the grid, loupe and compare, in both themes, so the warm Gruvbox background does not tint how color and exposure are judged. Gruvbox for everything else. | Phil, 2026-11-30 |
 | D-20 | Icons | Lucide `flag` for pick, `flag` with a slash for reject, colored dots for labels, `star` for ratings. Table in `VOCAB.md`. | Phil, 2026-11-30 |
 | D-21 | Top bar | The family top bar with the name tab, and no green action tab until Export exists. On phones inside a folder, a back arrow and the folder's own name replace the name tab. A moon/sun icon on the bar switches the theme (no "follow system" choice until there are settings). | Phil, 2026-11-30 |
-| D-22 | Stacks | Decisions stay per file. A stack is worked out, not stored: files in the same folder with the same base name (any case, any types: RAF+JPG, JPG+TIF+PSD). A decision on a stack is written to every file in it, in one transaction; files that disagree show as mixed until the next decision. The JPEG is the cover. Stacking is a setting (on by default), and a stack can be expanded in the grid. In the loupe, the stack's format badge opens its files side by side (a RAW and a PSD are not the same picture). | Phil, 2026-12-01 |
+| D-22 | Stacks | Decisions stay per file. A stack is worked out, not stored: files in the same folder with the same base name (any case, any types: RAF+JPG, JPG+TIF+PSD). A decision on a stack is written to every file in it, in one transaction; files that disagree show as mixed until the next decision. The JPEG is the cover. Stacking is a setting (on by default), and a stack can be expanded in the grid. In the loupe, the stack's format badge opens its files side by side (a RAW and a PSD are not the same picture). Projects (`.glrx`, `.phrx`) never stack and never join a burst (Phil, 2026-12-04): a project is the editable document, and a picture exported from one takes its name, so they would always fold together and Edit would open the picture. | Phil, 2026-12-01 |
 | D-23 | Settings | Behavior settings (auto-advance, backups, ...) live on the server, in SQLite per owner, so they follow you between devices. Display preferences (theme, info panel) stay per device in the browser. One settings menu holds them all. | Phil, 2026-12-01 |
 | D-24 | Database backups | Automatic daily copies of the database into `<data>/backups/`, on by default, kept 14 days, a setting. The settings card says plainly that these only protect against a damaged database, not against losing the machine, and shows the folder's full path so the user can include it in their own backups. `photorx backup` makes one on demand. Off-machine backup is the user's job. | Phil, 2026-12-01 |
 | D-25 | Copy photos | Copies the image files themselves (not a list) of the current filter, or of the selection once there is one, to a folder the user chooses outside the library. A dialog first says how many files go where. Existing files at the destination are never overwritten. A stack copies all its files (to confirm when built). | Phil, 2026-12-01 |
@@ -59,7 +59,21 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-42 | Deleting a library | Phil, 2026-12-01, to clean up libraries added while trying things. The Library card lists every other library photoRx knows, including those whose folder is gone ("Folder not found": Delete only, no Switch), each with a red trash key. It asks first, in Phil's words: "Delete NAME? **This does not delete your images.** It deletes the database that holds all of your flags, stars, color labels and excluded folders for the images in this folder, and its backups. Are you sure you wish to delete it? This cannot be undone." Cancel and a red Delete. It removes only files photoRx named (`photorx.db` and its `-wal`, `-shm`, `-journal`, and backups named `photorx-DATE.db`), then the folder if that left it empty (never the data folder, the first library's home), then the library's entry in `config.toml`. Files first, so a failure leaves it listed to try again. Never the library in use (switch away first), never anything in the library itself; the shared thumbnail cache stays. `DELETE /api/library` with `{known}`. | Phil, 2026-12-01 |
 | D-43 | Rejects, sort order, file labels (0.4.0) | The filter's flag choices are All, Picks, Rejects, Unflagged, drawn as the word All and three icons (the cull bar's Flag, filled while chosen, and FlagOff; CircleSlash for Unflagged), with the words as tooltips and labels; on a phone, Refresh and Clear sit at the end of the view toolbar so the filter stays one row. Sort order is a setting (`order`: oldest or newest; default oldest; a name order was tried and dropped before release, Phil: date only, no drop-down), set by one key in a second toolbar under the filter row that says the order and flips it (Phil moved it out of Settings: too far away), following the user; photos without a capture date go last in both date orders, and `?order=` on both photo lists carries it. File labels (`labels`: a list of file kinds; default `["glrx"]`) put a small translucent tag naming the format in the top right of the photo itself (not its square), clear of the marks below; Settings > Grid > File labels is a disclosure row opening a switch per kind. Grid size: pinch on touch screens (2 to 6 columns on a phone), a slider at the right end of the second toolbar on desktops (hover and a fine pointer), 80 to 360 px cells, double click for the usual rule; kept per device as a cell width (`photorx.cell` in browser storage), so a wider window gets more columns of the same size. The position line: a 36 px marker in the accent on a faint 2 px track along the stage's top edge (in the photo view, under the header with X and the name); in the grid it follows the scroll position, in the photo view the open photo's index among those shown; hidden when fewer than two photos are shown or the grid does not scroll. Star filter (pulled forward from 0.6.0): five star keys in the view toolbar, lit up to the one chosen, meaning at least that many stars (`stars=N` in the address); tapping the chosen one again clears it; it combines with flag and colors, and photos changed below it stay, marked, like the rest of the filter. | Phil, 2026-12-01 |
 | D-44 | AVIF and Photoshop files (0.4.0) | Phil, 2026-12-01: PSD and AVIF in the library, labeled like the rest. AVIF decodes through dav1d (the `image` crate's `avif-native`), a system library as libjpeg-turbo is, and the decoder glitchRx's SPEC plans for its own AVIF reading. PSD and PSB are read by our own `psd.rs`: header and resources (ICC 1039, EXIF 1058, thumbnail 1036), the layers skipped with a seek, and the composite (RGB or gray, 8 or 16 bits, raw or PackBits) box-averaged row by row, so a 550 MB file costs about 130 MB of memory and a second. Other modes (CMYK, Lab, 32-bit, zip-compressed) fall back to the embedded 160 px thumbnail. The `psd` crate was tried and dropped: it reads the whole file and every layer. | Phil, 2026-12-01 |
+| D-45 | Edit mode's ground rules | Phil, 2026-12-02. **Steps:** an edit is a list of steps run in order on the original, called steps in photoRx (glitchRx's UI says jams; photoRx is the professional-looking one). Not layers: they do not stack side by side, each works on the one before. **Tools:** glitchRx's Adjust group as it is (levels, curves, HSL, color balance, invert), plus photoRx's own: exposure, white balance, sharpening with noise reduction, straighten, perspective crop. **glitchRx is not touched while edit mode is built:** photoRx uses `glitchrx-core` as it is, pinned to a glitchRx tag (the repository is public, so any build can fetch it), and its own tools live in photoRx's code; glitchRx learns to show photoRx's steps later, in the handoff release. photoRx renders every glitchRx step (so a `.glrx` and its thumbnail look right) but offers editing only for the photo tools; glitch steps show as locked, "only editable in glitchRx". **`.phrx` and `.glrx` are one format under the hood:** the same zip with the same entries (D-27, glitchRx SPEC 8.1), told apart by the extension, the `mimetype` line (`application/vnd.photorx.project`) and the manifest's `format` (`photorx-project`), as `.docx` and `.xlsx` share one container; each app reads both, and writes its own. An edit to a library photo lives in the data folder against its fingerprint, as a Lightroom catalog holds its edits, since the library is never written and a project carries a full copy of the original. A `.phrx` is the portable form (Phil, 2026-12-02): for saving or sharing an edit, archiving and backing it up, and moving work between workspaces (the server, a desktop app) without losing a step. Open for the brief: the 8-bit pipeline (banding under strong curves), RAW files (edits apply to the embedded JPEG, not raw development), sharing one decoder so both apps decode alike, and how an edit comes back from glitchRx. | Phil, 2026-12-02 |
 | D-46 | The culling toolkit (0.5.0) | Phil, 2026-12-02, from the options round. **Zoom:** Z toggles fitted and 100% at the cursor (100% is one photo pixel per screen pixel, so a phone's 3x screen shows every pixel); a pinch zooms between the fingers, Ctrl and the wheel (a trackpad pinch) at the cursor; up to twice 100%. Zoomed, a drag moves the photo (never past its edges), side taps, swipes and the flick stand down (the double tap still acts), Escape goes back to fitted first, and a chip under the header says the zoom and goes back to fitted. The full-size picture (`/api/thumb/{id}/f`) loads on the first zoom: a JPEG, a RAF's embedded JPEG and a project's preview are sent as they are, uncached; everything else is rendered at full size (quality 90, 4:4:4) into the cache. Moving to another photo goes back to fitted. In compare, both panes zoom and pan together. **Stacks:** the cover shows the formats in its top right, as the files' extensions (`JPG+RAF`). A pile of card edges behind the cover was built and dropped (Phil, 2026-12-03: the label is enough for now; the look may come back later). The label is a key: it opens the stack into its files, each a cell of its own wearing the label lit, and folds them back. The cover is the most widely readable file (JPEG, PNG, WebP, AVIF, TIFF, BMP, PSD, GLRX, then RAWs). A decision on a closed stack goes to every file in one transaction (`PATCH /api/photos`, a list of `{id, ...patch}`, all or none), and undo puts back what each file was; a stack whose files disagree shows a white outline on its label until the next decision. The filter goes by the cover. Export takes every file. Stacks are a setting (`stacks`, on), Settings > Grid. **Bursts** (rule A): the camera's own marker where there is one, otherwise shots at most 1 s apart in the same folder; a burst is drawn like a stack, labeled `×N`, and the same grouping is meant for grouping like photos later. The marker is Fujifilm's SequenceNumber (maker note tag 0x1101, read by our own few lines in `meta.rs`; schema 4 adds `photos.seq` and reads Fujifilm photos' headers again): a frame continues the burst when it is the next number within 10 s; every single press in continuous drive is frame 1, so those stay apart. Frames stamped the same second are ordered by file name, since two bursts can share a second. Bursts group the stacks' cells (a burst of RAW+JPEG shots is a burst of stacks), never two files of one shot, never across folders, and read the same in either sort order. A closed burst shows its picked frame, else its first; tapping it (or Enter) opens compare over its frames, and closing goes back to it in the grid. Its label opens and folds it, as a stack's. Keys on a closed burst in the grid change every frame (a quick reject of the whole run). Bursts are a setting (`bursts`, on), Settings > Grid. **Compare** (A, winner stays): the photo kept so far on the left, the next on the right; choosing one makes it the new left; on a phone in portrait the panes stack. Opened with C, or the Columns2 key in the photo view's header, on that photo and the next; Escape or C goes back to the photo view on the one kept. Left and Right (Up and Down) keep that side, as do the Keep keys either side of the cull bar (on a phone, a row of their own above it); the cull keys and bar act on the chosen pane (a ring; tap a pane or press Tab), and auto-advance does not apply. Each pane's caption says Kept or Next, the name, and its flag and stars. At the end, the right pane says the left one is the keeper. Losers are left as they are: rejecting them is a key away. Slices: zoom, stacks, compare, bursts. | Phil, 2026-12-02 |
+| D-47 | Edit mode, Phil's answers | Phil, 2026-12-03. An Edit tab in the top bar like the Export tab (the layout through an options round); opacity on every step from the first release; masks later, brought across from glitchRx so the sister apps mask alike; names Edit and Steps and the tools' plain names; `owner = "photorx"` on photoRx's steps; straighten and perspective stored with the crop; invert offers glitchRx's seven color modes; slices start with levels, curves, HSL, color balance and invert; RAW and DNG right after the first edit release (0.7.0), as a shared crate, DNG read and exported, no conversion step. SPEC section 15. | Phil, 2026-12-03 |
+| D-48 | Shared code, 16-bit and raw: the order | Phil, 2026-12-04, taking the agent's lead. **No waiting for a second copy:** glitchRx's engine already is the shared code, so what photoRx adds that glitchRx will want (exposure, white balance, sharpening and noise reduction, straighten, perspective, raw decoding, DNG) is written as a shared crate from the start: no dependency on photoRx, GPL-3.0-or-later like both apps, living in photoRx's workspace (`crates/`). Both repositories are public, so glitchRx can take it up straight from there, pinned to a photoRx tag as photoRx pins glitchRx's; it moves to a repository of its own (`git subtree split`, keeping its history) only if that gets awkward. **All of photoRx's tools go in it**, not a chosen few: it costs nothing more, and being in the library does not put a tool on glitchRx's screen; glitchRx chooses which to offer, later and in its own release. **Masks** are in glitchRx's engine already (`mask.rs`), so they are shared as they are; what photoRx brings across in 0.8.0 is the mask painting on screen. **Telling Phil when to switch** to a glitchRx session is the agent's job: when photoRx needs a glitchRx change, after each glitchRx release (photoRx moves its pin, so it can render every glitch step), and when glitchRx takes up the shared crate. Until then he stays in photoRx. glitchRx's code stays untouched during photoRx's work (D-45). **16-bit:** glitchRx's planned 0.6 (16-bit pictures, DNG export) is the one place the engine's 8-bit raster widens; photoRx does not fork it. photoRx's own tools work in floating point inside, so they gain from it at once. **Raw needs no 16-bit first:** most of a raw's extra highlight detail is recovered while developing it (exposure, white balance, highlights, in floating point, before anything is cut to 8 bits); the steps after it run at 8 bits until glitchRx's engine widens, then photoRx moves its pin and gains the rest (smoother gradients). So the order is free: photoRx 0.6.0 edit, photoRx 0.7.0 raw, and glitchRx's 16-bit release whenever Phil turns to glitchRx, best between the two or right after. | Phil, 2026-12-04 |
+| D-49 | Edit and Export in the top bar | Phil, 2026-12-04, from a marked-up screenshot. A second tab does not fit a phone's top bar (the folder name is cut short already), so the green tab becomes **Edit** (on the highlighted photo in the grid, the photo shown in the photo view; greyed out with none), and **Export the photos in view** moves to the empty right end of the filter rows (where it also reads as exporting what the filter shows). In edit mode the green tab is **Export** (the edited photo), and the bar's back chevron leaves edit mode. | Phil, 2026-12-04 |
+| D-50 | Edit mode is glitchRx's editor, copied | Phil, 2026-12-04: the first step UI was drawn afresh and did not match glitchRx ("steps and jams function like 1:1"). The page is now glitchRx's editor, copied from glitchRx commit ec60229 into `web/src/editor/` (step cards, levels with its histogram, curves with channel tabs, HSL color dots, sliders with number boxes, the on/off switch, list editing with drag and drop, the desktop tool rail, the phone's add tab and bottom sheet), with each cut marked `photoRx:`. The server speaks glitchRx's JSON for it (`edit/dto.rs`, copied from glitchRx 0.4.2). Cut until they come: masks (0.8.0), glitchRx's sample settings, placement and seeds (glitch tools), presets. Steps, not jams; tools by their plain names. The copies move to a package shared with glitchRx later, in a glitchRx release (D-48). | Phil, 2026-12-04 |
+| D-51 | Selecting photos in the grid | Phil, 2026-12-04. On a phone, **select mode** (Phil, 2026-12-04, revised the same day; `docs/briefs/select-mode.md`, option B): a tap opens a photo in the photo view; a long press (450 ms, the photo sinking a little, a buzz where the phone has one) starts select mode with that photo selected (a light gray outline, Phil, 2026-12-04, since a green label hid the accent; a photo with a color label wears that color instead, so a color set from the bar shows at once, and after select mode only the label's own bar stays); in select mode a tap selects or deselects, and deselecting the last photo, Done or Escape ends it. A row under the top bar, the first of the filter deck, says how many are selected, with Done (Phil, 2026-12-04: the top bar, with its Edit tab, stays in view). A bar along the bottom holds View (the photo view over the selection only, from the first), Edit and Export (the selection only), and under them the photo view's cull bar, which sets flag, stars or color on every selected photo and shows a key lit only when all of them share it. While it is on, the filter rows dim and rest (Phil, 2026-12-04), so the only flag and star keys that work are the bar's, which set. On a touch device, back from the photo view or the editor (View and Edit included) the grid starts fresh: nothing selected, select mode off. Compare on the bar was held back (Phil). The bar shows over the grid only, never over the photo view or the editor; the photo view opens once its sharp picture has loaded (Phil, 2026-12-04: "it should load first"), the tapped photo sinking a little meanwhile, or after 1.2 s on a slow network, sharpening then; it opens before the address changes, so the grid never shows between. The filter rows say "N selected · Clear" for a mouse selection. Flag, star and color keys apply to every selected photo (batch culling), with no confirmation: the photos stay selected and their badges change at once, so a mistake shows, and one undo takes the whole change back. With nothing selected, Edit stays off: no editing a photo you have not chosen. Edit with several selected opens them as a filmstrip, edited one at a time, never as one batch edit. With a mouse: a click selects, Ctrl or Shift click adds, a click on the one selected photo or a double click opens it in the photo view, and the arrow keys move the selection (as in Finder). In the photo view, Edit is the green tab at the top right, as in the top bar, with the pencil-and-sparkles icon. | Phil, 2026-12-04 |
+| D-52 | Tool groups | Phil, 2026-12-04, option A of two, with his word for the third. The rail and the add tab group edit mode's tools as **Light** (exposure, levels, curves), **Color** (white balance, HSL, color balance, invert), **Pixel** (sharpening, noise reduction) and **Geometry** (crop, straighten, perspective; emptied by D-59, so no longer shown). Groups are photoRx's own, set on the server's tool list, not in the copied editor's code. | Phil, 2026-12-04 |
+| D-53 | Exporting an edit is glitchRx's export | Phil, 2026-12-04, option 1 of two. In edit mode the green tab is glitchRx's export, copied as it is (its sheet, the progress pill and Cancel, download, the share sheet, the save viewer, Save over, names kept on saving again). The filter row's Export stays photoRx's own: copying the original files of what the filter shows. The two stay separate; grid export is expected to be rare. | Phil, 2026-12-04 |
+| D-54 | Writing over photoRx's own exports | Phil, 2026-12-04 ("the extra copies got very annoying"): glitchRx's Save over and Replace come back, limited to files photoRx exported itself and that are unchanged since (the size and modified time recorded in the `written` table, schema version 5). Never the photo, never any other file. Invariant 1 (SPEC 2.1) gains this one exception. Downloads leave no record. | Phil, 2026-12-04 |
+| D-55 | photoRx's own tools: rx-develop | Phil, 2026-12-04, taking the agent's recommendations. **The shared crate is `rx-develop`** (`crates/rx-develop`): a family name, since glitchRx will depend on it too; no dependencies, plain RGB bytes in. **Tools and settings:** Exposure (`exposure`, -5 to +5 stops), White balance (`whitebalance`: `temperature` and `tint`, -100 to +100 each), Sharpen and noise (`sharpen`: `sharpen` 0 to 200 %, `radius` 0.5 to 3 px, `noise` 0 to 100). **Groups (D-52) and their icons:** Light (sun): exposure, levels, curves; Color (palette): white balance, HSL, color balance, invert; Pixel (grid): sharpen and noise; Geometry (crop): to come. **In the setlist** a photoRx step is an ordinary jam with `owner = "photorx"`; photoRx takes the setlist apart and runs each kind in its own engine, in order (15.4). Tools that reach across pixels are set in the photo's own pixels, and previews work at the photo's scale. The tools' own icons are provisional (aperture, thermometer, focus). | Phil, 2026-12-04 |
+| D-56 | Geometry: straighten, perspective and crop | Phil, 2026-12-04, taking the agent's recommendations. **Straighten and Perspective are two tools** (Phil, 2026-12-04, over one tool named Transform, too close to Photoshop's), in `rx-develop`, group Geometry: `straighten` has `angle` -45 to +45 degrees (clockwise above zero, as Lightroom), `perspective` has `vertical` and `horizontal` -100 to +100 (a tilt of up to 30 degrees; above zero the top, or the right side, widens). Each is a homography (a camera rotation seen through a lens of focal length the photo's long side), read back with a Catmull-Rom filter. **The size stays:** the result is enlarged just enough to leave no empty corners (about 5 % for 2 degrees on 3:2), so the shape and pixel count are the photo's, and glitchRx's rule that steps keep the size (its D-2) holds: masks, placement and the crop still fit, and glitchRx can take the step up as it is. Rejected: geometry beside `[crop]` in the canvas, which needs a glitchRx engine release first, and which glitchRx 0.5.0 would silently ignore (its reader refuses unknown steps, not unknown tables). **Crop is glitchRx's**, already in the shared engine (`[crop]`, its D-50 and D-69), and its crop screen is copied as the editor was (D-50); photoRx always crops the result (`crop_result = true`, the Photo / Result choice hidden), so moving the frame never changes the adjustments. **Layout, first:** the step is a card with three sliders like Exposure's. Crop is glitchRx's crop button in its Canvas card at the top of the steps panel (zoom and work size cut), lit while the photo is cropped, and the crop screen takes the whole screen while open, as glitchRx's does (Phil, 2026-12-04, after first trying Crop in the Geometry menu: it sat among things that add steps, and he wanted glitchRx's consistency). The photo's full size, for its readout, comes with each preview (`X-Photo-Width`, `X-Photo-Height`). An edit holding only a crop is kept. A straighten dial on the crop screen (as in iOS Photos) may follow as a second slice. **Zoom is glitchRx's** (its SPEC 9.6, D-42; Phil, 2026-12-04): the zoom button beside crop in the Canvas card (showing the percentage while zoomed), Z, a double tap, pinch, ctrl + wheel or a trackpad pinch; 100% is one photo pixel per device pixel, up to 800%; zoomed in, a drag or the wheel pans. The preview is enlarged underneath, with a sharp patch on top: the part on screen cut from a full-resolution render, asked for 150 ms after the view holds still (`/preview` with `crop`, `max_w`, `max_h`; `X-Crop` and `X-Canvas-Width`/`-Height` place it). The server keeps the last two full-resolution renders of the photo being edited (the edit and the original), so a pan only cuts and encodes. **At fit too:** when the preview has fewer pixels than the screen shows (a tight crop of the 2048 px preview, or a large high-density screen), a patch of the whole picture from the full-resolution render takes its place 400 ms after changes stop, as glitchRx settles to an exact render. The crop screen's shapes are sized in whole pixels, so 1:1 is square to the pixel. A tap on the photo toggles full view and a hold shows the original (after 250 ms, as glitchRx; the original now comes framed by the crop, so it lines up). Later: four-corner perspective and guide lines. The step's icon is provisional (rotate-3d). | Phil, 2026-12-04 |
+| D-57 | `.phrx` projects: saving | Phil, 2026-12-04 ("go ahead with the .phrx file"), following glitchRx's D-63. **The container is `.glrx`'s** (D-45), written by photoRx (`edit/phrx.rs`) rather than glitchrx-core's `Project`, whose names are glitchRx's and which carries no raw original: `mimetype` `application/vnd.photorx.project`, `project.toml` with `format = "photorx-project"`, `version = 1`, the original's entry and file name, and `writer`; `setlist.toml`; the original stored as it is (`original.jpg`, `.png`, `.tif`, or `original.raf`: photoRx carries raw files, glitchRx does not); `preview.jpg`, the finished picture at 1024 px. Deterministic bytes (fixed timestamps and order). **Location is removed** with glitchRx's `meta::remove_location`; in a RAF, the embedded JPEG (where Fujifilm writes EXIF and GPS) is cleaned in place, its length unchanged, so the raw data does not move. Other photo kinds are refused with a message (save a picture). **Saving**: glitchRx's Picture or Project switch at the top of the Export sheet; a project is the export format `phrx`, so Download, Save in a folder, Keep both, Replace and Save over work for it as for a picture (D-54). **Opening** (option A, Phil, 2026-12-04: "look at the file directory and see, oh, that's a PHRX, and then open it"; glitchRx may follow): a `.phrx` in the library is a photo of kind `phrx`, culled like any, shown by its preview, with a PHRX label by default. In edit mode it starts from the project's own steps and renders on the original inside (decoded in memory, never unpacked); an edit of it is kept in the data folder like any other, an emptied one too (else it would fall back to the project's steps). The Save over card offers the project file itself when photoRx wrote it and it is unchanged since (D-54); any other `.phrx` is never written, only exported anew. A picture of a project takes the project's name. A project from a newer photoRx (a higher `version`) is refused with a message. |
+| D-58 | The crop screen's geometry modes | Phil, 2026-12-04, option 1 of three (modes as in Photos), over a dial always shown and plain sliders. The crop screen gets **Crop, Straighten and Perspective** modes, a segmented control above its buttons. Crop shows the ratios as before; Straighten a ruler dial for the angle (-45 to +45, steps of 0.1 degree) and a finer grid in the frame; Perspective two dials, Vertical and Horizontal (-100 to +100). The dials set the edit's frame (D-59), never steps. Crop applies the frame and the dials as one undo step; Cancel puts both back. In Straighten and Perspective the whole moved photo shows, what the turn cuts away dimmed around the frame as in Crop (Phil, 2026-12-04), the frame held still with room around it: the page draws the edit without its frame through the matrix `POST /api/warp` works out for the frame (photo pixel to result pixel; arithmetic only), as a CSS `matrix3d`, so a dial never waits for a render. Reset clears the frame and the dials. **The ruler:** drag to slide the ticks under a fixed needle; it is caught at zero while dragging (a short vibration on Android); arrow keys step by one or ten, Home or a double tap goes to zero, the wheel slides it. **For glitchRx** (Phil: the crop tool should move there): `CropTool` stays glitchRx's, with optional hooks only (a row in place of the ratios, a row of tools, a finer grid, an area to fit, a picture to draw, a Reset hook); the modes and dials are separate components (`GeometryTool`, `Ruler`) that glitchRx takes when it has the warp (rx-develop). **Corners** (four-point perspective) are deferred (Phil, 2026-12-04); if they come, they set these same three values (no new saved fields). |
+| D-59 | The frame: turn and tilts live with the crop | Phil, 2026-12-04, taking the agent's recommendations (`docs/briefs/geometry.md`): Straighten and Perspective were steps in the list while the crop was a setting of the edit, one job with two homes. Now the angle and the two tilts are the edit's **frame**, set only on the crop screen and never shown as steps. **Where:** on the finished picture, after every step and before the crop cuts it (option A), so the crop screen frames the result as a whole, as photoRx's crop already does (D-56); the tilts first, then the turn. **Saved** as a table of photoRx's own beside glitchRx's `[crop]` (option A), `[frame]` with `angle`, `vertical`, `horizontal` (a zero left out, a level frame not written), taken out before glitchRx's core reads the setlist, as photoRx's steps are; glitchRx learns the same table at the handoff (0.8.0). In memory the frame is rx-develop's two warp steps at the end of the recipe, put there on reading and taken out on writing (`edit/frame.rs`). Edits from before (dev data only; 0.6.0 had not shipped) that kept them as steps are converted on read, the first of each kind counting. The Geometry group leaves the rail, empty. | Phil, 2026-12-04 |
 
 ## 1. Goals and non-goals
 
@@ -85,7 +99,9 @@ Tests enforce these.
    are opened read-only. No code path renames, deletes or modifies anything
    there. The one thing photoRx may add is new files in the export folder
    the user chose, which may sit inside the library, never overwriting
-   (D-36). In production the library is also mounted read-only, as a second
+   (D-36), with one exception: a file photoRx exported itself, unchanged
+   since (its size and modified time as recorded), may be written over
+   when the user chooses Replace or Save over (D-54). In production the library is also mounted read-only, as a second
    guard, with the export folder as a separate writable mount. At startup the server checks whether the library is writable
    (`statvfs`) and, if so, prints that the second guard is missing.
 2. **No import.** The index mirrors the disk. A new file appears without a user
@@ -457,3 +473,229 @@ Cloud sync, face recognition, maps, AI tagging, video.
 ## 14. Open questions for Phil
 
 None at the moment. (The purple key was settled as Shift + 6, D-28.)
+
+## 15. Edit mode (planned: 0.6.0 and after; D-40, D-45)
+
+A draft, written 2026-12-03 at Phil's request; Phil's answers of the same
+day are folded in (D-47). What is left is the options round for the
+layout (15.6).
+
+### 15.1 What it is
+
+Cull, then edit (D-40): a light, non-destructive photo editor inside
+photoRx, professional in look (D-45), for the handful of adjustments Phil
+makes to most photos. Not a raw developer (yet, 15.9), not layers, not
+retouching, not a second glitchRx. The library is never written (section
+2); an edit is a list of **steps** replayed on the original.
+
+### 15.2 Tools
+
+| Tool | Source | What it does |
+|---|---|---|
+| Levels | glitchRx `levels` | Black and white points, midtone gamma, output black and white; all channels or one. |
+| Curves | glitchRx `curves` | A tone curve through up to 16 points; all channels or one. |
+| HSL | glitchRx `hsl` | Hue, saturation, lightness, by color range. |
+| Color balance | glitchRx `balance` | Shadows, midtones, highlights pushed toward a color. |
+| Invert | glitchRx `invert` | Seven ways, as GIMP has them: negative, linear, value, hue, saturation, lightness, solarize. glitchRx's eighth mode (samples) is a glitch and is not offered. |
+| Exposure | photoRx `exposure` | Brightness in stops (EV), -5 to +5: +1 doubles the light, worked in linear light. |
+| White balance | photoRx `whitebalance` | Temperature (blue to amber) and tint (green to magenta), -100 to +100: gains on red, green and blue in linear light, a gray keeping its brightness. |
+| Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
+| Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
+| Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
+| Crop | glitchRx's `[crop]` | The part kept, as shares of the photo, framing the finished picture (`crop_result`, D-56). |
+
+The first five are glitchRx's Adjust group and its invert, used as they
+are (D-45). Every step has an opacity from the first release (D-47).
+Masks come later, from glitchRx: its mask engine is in `glitchrx-core`
+already, so the work is bringing its mask tools across, so the two apps
+mask the same way (Phil: sister apps, photoRx's edit mode should look and
+feel like glitchRx).
+
+### 15.3 Where an edit lives (D-45)
+
+- **In the data folder,** as a Lightroom catalog keeps its edits: a table
+  `edits` (owner, photo id, the setlist as TOML, the editor's own list as
+  JSON, when changed), keyed by photo id like decisions: a moved file
+  keeps its row (D-11), so it keeps its edit. The setlist holds the steps
+  that render (switched-on ones); the editor's list also keeps steps
+  switched off, their names and grouping, and comes back as it was left.
+  Schema version 5. API in glitchRx's JSON shapes (D-50): `GET`, `PUT`
+  (`{recipe, state}`; the recipe is checked and written as a setlist
+  before anything is saved; no steps and no list removes the edit) and
+  `DELETE /api/photos/{id}/edit`; `POST /api/photos/{id}/preview` renders
+  an unsaved recipe on the cached preview (or the original), for the live
+  view; `POST /api/photos/{id}/histogram` counts the picture reaching a
+  step, for levels and curves; `GET /api/effects` lists the tools as
+  glitchRx lists its effects. The photo lists carry `edited` (when the
+  edit changed), which the page adds to thumbnail URLs. Undo for edits as
+  for decisions: in memory, per visit. An edit the server cannot read (a
+  setting this build does not know) is never saved over: the editor says
+  so, shows "Not saved", and keeps the stored edit as it was; its
+  thumbnail falls back to the photo as it is, uncached.
+- **A `.phrx`** is the portable form: saving or sharing an edit, archiving
+  and backing it up, moving work between the server and a desktop app.
+- **Exports** render the edit into a new file in the export folder (or a
+  download, or the phone's share sheet), never over anything but
+  photoRx's own unchanged exports (D-54).
+- Thumbnails and the photo view show the edited photo; the cache key adds
+  a hash of the setlist, so an edit changes its thumbnail at once.
+
+### 15.4 The engine
+
+- `glitchrx-core`, from the public glitchRx repository, pinned to a tag
+  (D-45), as a Cargo git dependency; a local path override while both
+  change together. glitchRx's own code is not changed during this work.
+- glitchRx's reader refuses a setlist with an effect it does not know, so
+  photoRx reads the setlist itself (`edit/steps.rs`): its own steps
+  (marked `owner = "photorx"`) are taken out, the rest read by glitchRx's
+  own reader, and the two kinds run in the setlist's order on the same
+  raster: glitchRx's in `glitchrx-core`, photoRx's in `rx-develop` (D-55),
+  each blended at its opacity.
+- Tools that reach across pixels (sharpening, noise) are set in the
+  photo's own pixels. A preview or thumbnail is smaller than the photo,
+  so it renders at the photo's scale (glitchRx's `Units`, the full size
+  beside the canvas): the photo's long edge comes from the index, or for
+  a RAF from its embedded JPEG's header until raw development (0.7.0).
+- The raster is glitchRx's: 8-bit RGB, upright, its color profile kept
+  aside and written into exports. Edited photos are decoded with
+  `glitchrx-core`'s decoder, so a setlist renders the same in both apps
+  (glitchRx's determinism rules, its SPEC 3.3).
+- Previews render at the photo view's size while sliders move; the full
+  size renders for export and for zoom past the preview.
+- 8-bit is enough for JPEGs and moderate edits; strong curves on smooth
+  skies may band where a 16-bit editor would not. Accepted for the first
+  release; a wider raster belongs with raw development (15.9).
+
+### 15.5 The format
+
+- One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
+  photoRx's steps among its steps. glitchRx writes them `[[jam]]` (and
+  reads the older `[[step]]`); photoRx writes through glitchRx's own
+  writer (`Recipe::to_toml`), so its files are exactly glitchRx's.
+- Each photoRx step carries `owner = "photorx"`, so a later glitchRx can
+  show it locked ("only editable in photoRx") without knowing the tool,
+  and photoRx shows glitch steps locked the same way. The crop is glitchRx's
+  recipe-wide `[crop]` with `crop_result = true`; the turn and tilts are
+  photoRx's `[frame]` beside it (D-59).
+- **`.phrx` and `.glrx` are one container** (D-45): the same zip and
+  entries (glitchRx SPEC 8.1), with `mimetype` `application/vnd.photorx.project`
+  and `format = "photorx-project"` in `project.toml`. Each app reads both
+  and writes its own. Location data is removed from the original inside,
+  as glitchRx does. photoRx's may hold a RAF original (D-57).
+- A `.phrx` with photoRx steps opens in glitchRx only once glitchRx learns
+  to keep them, in a glitchRx release timed with photoRx 0.8.0 (the
+  handoff). The glitchRx sessions were told (their memory note
+  `photorx-shares-the-core`, 2026-12-03).
+
+### 15.6 The GUI (an options round first)
+
+- **The mode switch** (D-49): the green tab is Edit, and Export moves to
+  the filter rows; in edit mode the green tab is Export and the back
+  chevron leaves. **Layout** (option A, Phil, 2026-12-04): glitchRx's: the
+  photo, the steps column beside it, the tool groups' rail at the right
+  edge, a strip of the folder's photos below; on a phone the photo above,
+  the steps in a sheet, tools from a tab at the edge.
+- **glitchRx's editor, copied** (D-50): its step cards (numbered, the
+  on/off switch, fold, More info, move, duplicate, remove), its controls
+  (sliders with number boxes, levels with its histogram and handles,
+  curves with channel tabs and histogram, HSL's color dots), list editing
+  (hold a card: select several, drag to reorder, rename, duplicate,
+  remove), the desktop tool rail, and on a phone the add tab at the edge
+  and the steps as a bottom sheet with a grabber. Undo, Redo and
+  hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
+  photoRx does not offer are left out of the list (locking them, as
+  planned, comes with the glitchRx handoff).
+- **Moving between photos** (Phil, 2026-12-04): the arrows sit at the
+  ends of the strip, off the photo; on a phone, a row under the photo with
+  the arrows and the photo's place ("5 of 860").
+- **Geometry tools** (D-56, D-58): Crop in the Canvas card opens the crop
+  screen, whose modes are Crop, Straighten and Perspective, with ruler
+  dials. The turn and tilts are the edit's frame, not steps (D-59).
+- **Phone:** the photo above, the controls in a sheet below.
+
+### 15.7 Export
+
+glitchRx's export, copied (D-53): the green tab in edit mode opens its
+sheet. One name at the top (suggested: the name the photo's edit was
+last exported under, else `NAME-edit`); TIFF, PNG, JPEG, WebP or AVIF
+with glitchRx's settings, remembered per browser; **Download**, or
+**Save** into the export folder in Settings (or one chosen in the folder
+picker), with the setlist beside it if asked; Download setlist and Load
+setlist. The edit renders on the photo decoded at full size (a RAW's
+embedded JPEG until 0.7.0) with a progress pill over the photo ("Step 2
+of 3", then "Encoding") and Cancel. On a phone the finished file waits in
+the pill for a tap: the share sheet, or over plain HTTP the save viewer
+(press and hold to save to Photos). A taken name asks Keep both,
+Replace or Cancel, and files are claimed with
+`create_new`. Replace, and glitchRx's **Save over** card at the top of
+the sheet (the last file saved, same format and settings, current steps),
+write only over files photoRx exported itself and that are unchanged
+since (D-54): a `written` table records each file saved (path, photo,
+format and settings, size, modified time). A replaced file is written
+beside it under a hidden name, then renamed over it in one step. Save
+next to original stays out: your photos' folders are written only when
+you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
+`/save-to`, `/suggest`, `GET /last-save`, `POST /save-over`; `GET /api/exports/{job}` and `POST .../cancel`;
+`/api/downloads` (links need no token: the 128-bit id is the secret);
+`/api/recipe/to-toml` and `/from-toml`.
+
+**Project** (D-57): the sheet's Picture or Project switch, as glitchRx's.
+A project is a `.phrx` (15.5) and saves like a picture, by Download or
+into a folder, as the export format `phrx`; its progress reads "Packing
+the project". JPEG, PNG, TIFF and RAF photos.
+
+### 15.8 Slices
+
+The fun ones first (Phil, 2026-12-03: levels, curves, HSL and every
+invert, to play with early):
+
+1. The engine and the Edit tab: the `edits` table, setlist reading and
+   rendering, the step list, with levels, curves, HSL, color balance and
+   invert, and opacity.
+2. Export of the edited photo.
+3. photoRx's tools: exposure and white balance, then sharpening with
+   noise reduction.
+4. Geometry: crop, straighten, perspective.
+5. `.phrx` save and open (D-57).
+
+Then 0.7.0, RAW and DNG (15.9); then masks and the glitchRx handoff.
+
+### 15.9 RAW and DNG (0.7.0, right after edit mode; D-47)
+
+Today photoRx shows a RAW by the JPEG inside it, and an edit would apply
+to that JPEG. Phil, 2026-12-03: real raw work as soon as the first edit
+release is done; working with DNG, exporting it, and editing raw files
+matter most. The library holds many RAF and CR2 files.
+
+- **Raw decoding as its own shared crate,** depending on neither app,
+  used by photoRx first and by glitchRx when it takes it up in its own
+  release. That keeps D-45's rule while the feature lands in both. The
+  order against glitchRx's 16-bit release is in D-48.
+- **The decoder leans Rust** (Phil, 2026-12-04): `rawler` first, if it
+  handles the X100V's X-Trans RAFs well; LibRaw only if it does not.
+- **No conversion to DNG first:** every raw has to be decoded either way,
+  and a decoder reads RAF, CR2 and DNG alike. DNG is then an export
+  format (a RAF or CR2 written out as DNG, into the export folder, never
+  over the original) as well as one to read.
+- **Research for its brief:** the decoder (`rawler`, the pure-Rust library
+  behind dnglab, which also writes DNG, or LibRaw through C), its license,
+  and Fujifilm's X-Trans sensor; a raster wider than 8 bits before the
+  steps, which glitchRx's tools would need to accept (a later glitchRx
+  change), or a development step that hands them 8 bits.
+
+### 15.10 Out of scope for the first release
+
+Masks (later, from glitchRx), layers, retouching and healing, presets,
+batch edits (copy an edit to many photos: a strong candidate soon), raw
+development (0.7.0), 16-bit output, lens corrections.
+
+### 15.11 Decided (D-47, Phil, 2026-12-03)
+
+1. The mode switch: an Edit tab like the Export tab; the options round
+   settles the layout.
+2. Opacity in the first release; masks later, from glitchRx.
+3. Names: Edit, Steps, and the tools' plain names (Phil may rename them).
+4. `owner = "photorx"` on photoRx's steps; straighten and perspective
+   stored with the crop.
+5. RAW and DNG right after the first edit release, as a shared crate.
+6. Slices: the fun tools first (15.8).

@@ -107,7 +107,101 @@ four slices and merged 2026-12-03; not yet released.
   full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
   full size).
 
-### 0.6.0: organizing
+**To revisit** (Phil, 2026-12-04; after 0.6.0 starts, not blocking it):
+
+- ○ **Compare over a whole burst**: compare walks a burst two frames at a
+  time, but nothing shows the run as a whole. A strip of the burst's
+  thumbnails under the two panes, the kept frame and the current pair
+  marked, tap one to bring it in. Likely the same strip edit mode uses
+  to move between photos.
+
+### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15) ✓ released 2026-12-04
+
+The green tab becomes Edit (D-49); the editor is glitchRx's, copied
+(D-50). Built in its own modules, in slices, the fun tools first.
+
+- ● **The engine and the Edit tab**: edits kept in the data folder,
+  steps with opacity, and glitchRx's tools used as they are (pinned to a
+  glitchRx tag, its code never changed for this): levels, curves, HSL,
+  color balance, and invert in its seven color modes, in glitchRx's own
+  editor (D-50). On the `edit-mode` branch.
+- ● **Selecting in the grid** (D-51): with a mouse, a click selects and
+  Ctrl or Shift click adds; flag, star and color keys decide every
+  selected photo. Edit stays off with nothing selected.
+- ● **Select mode on a phone** (D-51, `docs/briefs/select-mode.md`): a
+  tap opens, a long press starts selecting; a bar along the bottom with
+  View, Edit, Export and the cull bar acting on the selection.
+- ● **The edit filmstrip**: Edit with several selected opens them as a
+  strip, edited **one by one**. Not a batch edit (Phil, 2026-12-04).
+- ● **Export the edited photo**: glitchRx's export, copied (D-53): a
+  download, Save into the export folder, the phone's share sheet and the
+  save viewer, progress and Cancel, setlists out and in. Never written
+  over.
+- ● **photoRx's own tools** (D-55): exposure, white balance, sharpen and
+  noise, in `rx-develop`, a crate shared with glitchRx; the tool groups
+  Light, Color and Pixel (D-52).
+- ● **Straighten** and **Perspective** (D-56, D-59): one turns the photo
+  and one tilts it, each keeping its size; set on the crop screen and
+  kept with the crop as the edit's frame, not as steps.
+- ● **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
+- ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
+- ● **Crop screen modes** (D-58): Crop, Straighten and Perspective, with
+  ruler dials; one undo step, Cancel puts everything back.
+- ○ **Corners** (deferred, Phil, 2026-12-04): four-point perspective, a
+  mode on the crop screen that would set the frame's same three values.
+- ● **`.phrx` files, saving** (D-57): Picture or Project in the Export
+  sheet; the same zip as a `.glrx`, carrying RAF originals too, location
+  removed.
+- ● **`.phrx` files, opening** (D-57): in the library, with a PHRX label;
+  edit mode starts from the project's steps on the original inside, and
+  Save over writes back into a project photoRx wrote.
+- ○ glitchRx: open projects from its library the same way (Phil, later).
+
+**To bring to glitchRx** (Phil, 2026-12-04: the crop tool should move
+there; photoRx says when to switch):
+
+- The crop screen's whole-pixel ratio fit, and its full-screen phone layout
+  (glitchRx's own code; any time).
+- `CropTool`'s optional hooks (D-58), unused by glitchRx until the next item.
+- The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
+  glitchRx runs rx-develop's warp: at the handoff (0.8.0), or sooner from a
+  photoRx tag if Phil wants them earlier.
+- The `[frame]` table (D-59): glitchRx's setlist reader learns it with
+  the warp, so a setlist from photoRx keeps its turn and tilts there.
+
+**To revisit after 0.6.0** (Phil, 2026-12-04: "a little awkward", not
+blocking the release):
+
+- ○ **Opening on a slow network**: the loupe now waits up to 1.2 s for
+  its sharp picture, the photo sinking meanwhile; still a little awkward.
+- ○ **Changing folders on a slow network**: after 0.4 s the old folder
+  clears to "Loading...", then thumbnails fill in. Likely fix: keep the
+  old view with a small loading sign until the first screenful is ready.
+
+### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
+
+Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
+Brief and research first.
+
+- ○ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
+  (which takes it up in its own release).
+- ○ **Edit raw files**, not their embedded JPEGs.
+- ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
+
+### 0.8.0: masks and glitchRx
+
+- ○ **Masks**, brought across from glitchRx so the two apps mask alike.
+- ○ **Open in glitchRx** and back, a photo or a project (SPEC 10). glitchRx
+  learns to open `.phrx` and keep photoRx's steps, locked, in a release of
+  its own timed with this one (its sessions have a note).
+- ○ **The rest of the shared crates and UI package** with glitchRx (D-9),
+  the editor first (D-50): after glitchRx's 0.5.0 is merged.
+- ○ **Edit in photoRx or in glitchRx**: with a photo selected, a choice of
+  which app to edit it in, when glitchRx is set up beside photoRx (Phil,
+  2026-12-04: "a family of my apps"); perhaps a two-way pop-up from the
+  green tab. Needs inspiration first.
+
+### 0.9.0: organizing
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
@@ -119,31 +213,7 @@ four slices and merged 2026-12-03; not yet released.
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
   later if core culling needs the room.
 
-### 0.7.0: edit mode, the start (D-40)
-
-Set photoRx up for edit mode (Phil, 2026-12-01). Brief, options round and
-slice plan first; built in its own modules, hidden behind a setting until
-it is ready.
-
-- ○ **The mode switch**: cull and edit, on a phone and a desktop.
-- ○ **glitchRx's classic adjustments** (its Adjust group: levels, curves,
-  HSL, color balance, invert), non-destructive (D-2, D-27), likely as the
-  first crate shared with glitchRx (D-9), so a recipe renders the same in
-  both.
-- ○ **Export the edited photo** as seamlessly as glitchRx saves one: the
-  share sheet or save viewer on a phone, the export folder, a download.
-  The library is never written (section 2 of the spec).
-
-### 0.8.0: glitchRx and `.phrx`
-
-- ○ **Open in glitchRx**: a photo or a `.glrx`, in one step (SPEC 10; needs
-  a small glitchRx change).
-- ○ **`.phrx` files**: photoRx's saved edit, glitchRx's recipe format
-  inside (D-27, D-40). Brief first: contents, where it is saved, whether
-  glitchRx opens it.
-- ○ **The rest of the shared crates and UI package** with glitchRx (D-9).
-
-### 0.9.0: export lists
+### 0.10.0: export lists
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
@@ -164,6 +234,10 @@ it is ready.
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: an Arch (AUR) package, Debian and Fedora packages, and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
+- ○ **A contact sheet** from the grid's Export: the photos in view as a
+  PDF, with default or custom branding (Phil, 2026-12-04: an idea, noted).
+- ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
+  Settings): an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
 - ○ A view-only mode for guests, before sharing the Cloudflare link widely
   (everyone with the token can change decisions today).

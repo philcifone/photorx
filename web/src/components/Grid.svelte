@@ -16,6 +16,7 @@
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
   import type { GroupView } from '../lib/group';
+  import type { Choose } from '../lib/select';
 
   let {
     photos,
@@ -31,12 +32,17 @@
     columns = $bindable(1),
     firstVisible = $bindable(0),
     onopen,
+    selected = new Set(),
+    selecting = false,
+    opening = null,
+    onchoose = (i) => onopen(i),
+    onhold,
   }: {
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
     scroller: HTMLElement | undefined;
-    /** The current photo: highlighted, open in the loupe, or last open.
-     *  It wears a ring, and the grid keeps it in view. */
+    /** The current photo: the one last chosen, open in the loupe, or last
+     *  open. The grid keeps it in view. */
     current?: number | null;
     /** Which parts of the filter a photo no longer matches (null: it
      *  matches, or there is no filter). Such photos stay, marked. */
@@ -59,7 +65,68 @@
     /** Out: the first photo in view, where the highlight starts. */
     firstVisible?: number;
     onopen: (index: number) => void;
+    /** The selected photos' ids (D-51): each wears the green ring. */
+    selected?: ReadonlySet<number>;
+    /** Select mode (D-51): the ring is light gray instead, or the
+     *  photo's color label, so a color set from the bar shows on it. */
+    selecting?: boolean;
+    /** The cell whose photo is loading to open (it sinks, as when held). */
+    opening?: number | null;
+    /** A cell was tapped or clicked (the caller decides: select or open). */
+    onchoose?: (index: number, how: Choose) => void;
+    /** A cell was held down by a finger: start select mode on it. */
+    onhold?: (index: number) => void;
   } = $props();
+
+  // Whether the last press was a finger (or pen) rather than a mouse: a
+  // tap and a click select differently (lib/select.ts). Read from
+  // pointerdown, since not every browser's click says what made it.
+  let touched = false;
+  function chosen(i: number, e: MouseEvent) {
+    // The click a long press ends with is not a tap.
+    if (held) {
+      held = false;
+      return;
+    }
+    // Enter or Space on a focused cell (a click with no pointer): open it.
+    if (e.detail === 0) return onopen(i);
+    onchoose(i, { touch: touched, toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
+  }
+
+  // A long press (a finger held still on a cell) starts select mode
+  // (D-51). A finger that moves first is scrolling, and the browser then
+  // cancels the pointer, which cancels the press.
+  const HOLD_MS = 450;
+  const SLOP = 10; // px a finger may wander and still be holding
+  let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let held = false;
+  let holding = $state<number | null>(null); // the cell sinking under the finger
+
+  function pressed(i: number, e: PointerEvent) {
+    touched = e.pointerType !== 'mouse';
+    held = false;
+    letGo();
+    if (!touched || !onhold) return;
+    holding = i;
+    const timer = setTimeout(() => {
+      hold = null;
+      holding = null;
+      held = true;
+      navigator.vibrate?.(10);
+      onhold(i);
+    }, HOLD_MS);
+    hold = { x: e.clientX, y: e.clientY, timer };
+  }
+
+  function wandered(e: PointerEvent) {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP) letGo();
+  }
+
+  function letGo() {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    holding = null;
+  }
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
   let failed = $state(new Set<number>());
@@ -257,9 +324,18 @@
         <button
           class="cell"
           class:rejected={photo.flag === -1}
-          class:current={i === current}
+          class:selected={selected.has(photo.id)}
+          class:selecting
+          style:--ring={selecting && photo.color ? `var(--label-${photo.color})` : null}
+          aria-pressed={selected.has(photo.id)}
           title={photo.name}
-          onclick={() => onopen(i)}
+          class:holding={holding === i || opening === i}
+          onpointerdown={(e) => pressed(i, e)}
+          onpointermove={wandered}
+          onpointerup={letGo}
+          onpointercancel={letGo}
+          oncontextmenu={(e) => touched && e.preventDefault()}
+          onclick={(e) => chosen(i, e)}
         >
           <span class="frame">
             {#if failed.has(photo.id)}
@@ -269,7 +345,7 @@
                    look was tried and dropped (Phil, 2026-12-03). -->
               <span class="pile">
                 <img
-                  src={thumbUrl(photo.id, 'g')}
+                  src={thumbUrl(photo, 'g')}
                   alt={photo.name}
                   decoding="async"
                   use:fadeIn
@@ -374,6 +450,22 @@
     padding: 8px 8px 4px;
     border-right: 1px solid var(--stage-line);
     border-bottom: 1px solid var(--stage-line);
+    /* A long press is select mode's, not the browser's image menu. */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Held down by a finger: the photo sinks a little as select mode nears. */
+  .cell .frame {
+    transition: transform 450ms ease-out;
+  }
+  .cell.holding .frame {
+    transform: scale(0.94);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell .frame {
+      transition: none;
+    }
   }
   /* A square for the photo; the marks row follows it. */
   .frame {
@@ -389,13 +481,21 @@
     justify-content: center;
     padding-top: 4px;
   }
-  /* The current photo: a green ring inside the cell, so it never covers
-     the neighbors' dividers, with a white inner edge so it shows on the
-     light gray too (Phil, 2026-12-01). */
-  .cell.current {
+  /* A selected photo (D-51): a green ring inside the cell, so it never
+     covers the neighbors' dividers, with a white inner edge so it shows on
+     the light gray too (Phil, 2026-12-01). */
+  .cell.selected {
     box-shadow:
       inset 0 0 0 3px var(--accent),
       inset 0 0 0 4px rgb(255 255 255 / 0.85);
+  }
+  /* Select mode (Phil, 2026-12-04): light gray, not the accent, which a
+     green label would hide in; a color label set while selecting colors
+     the ring, and leaving select mode leaves only the label's own bar. */
+  .cell.selected.selecting {
+    box-shadow:
+      inset 0 0 0 3px var(--ring, #e4e4e4),
+      inset 0 0 0 4px rgb(0 0 0 / 0.35);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);

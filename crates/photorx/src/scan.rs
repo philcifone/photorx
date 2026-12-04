@@ -98,7 +98,7 @@ impl Hooks for () {}
 /// The kind of photo a file name names, or None for files we do not list.
 /// Every kind `kind_of` gives, as the database and the GUI name them.
 pub const KINDS: &[&str] = &[
-    "jpeg", "raf", "cr2", "png", "webp", "avif", "tiff", "bmp", "psd", "glrx",
+    "jpeg", "raf", "cr2", "png", "webp", "avif", "tiff", "bmp", "psd", "glrx", "phrx",
 ];
 
 pub fn kind_of(name: &str) -> Option<&'static str> {
@@ -116,6 +116,8 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
         "psd" | "psb" => "psd",
         // glitchRx projects, shown by their finished picture (D-26).
         "glrx" => "glrx",
+        // photoRx projects (D-57): shown the same way, and open in edit mode.
+        "phrx" => "phrx",
         _ => return None,
     })
 }
@@ -997,6 +999,7 @@ mod tests {
         assert_eq!(kind_of("a.JPEG"), Some("jpeg"));
         assert_eq!(kind_of("a.tif"), Some("tiff"));
         assert_eq!(kind_of("IMG_1-glitch.GLRX"), Some("glrx"));
+        assert_eq!(kind_of("DSCF0042-edit.phrx"), Some("phrx"));
         for name in [
             "a.jpg", "a.raf", "a.cr2", "a.png", "a.webp", "a.avif", "a.tif", "a.bmp", "a.psd",
             "a.psb", "a.glrx",

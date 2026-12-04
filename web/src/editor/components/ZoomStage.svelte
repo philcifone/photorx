@@ -1,0 +1,295 @@
+<script lang="ts">
+  // The photo on the stage, at the current zoom, with the gestures on it.
+  //
+  // photoRx: copied from glitchRx 0.5.0's Preview.svelte (D-56): its zoom,
+  // pan and gestures, without masks, pulls, the region band and the
+  // messages (the editor shows its own). Gestures, the same with a finger
+  // or the mouse:
+  // - a tap: full view and back (as in Photos), once it is clear the tap
+  //   is not the first of two
+  // - press and hold: the original, until released
+  // - double tap, the zoom button in the Canvas card or Z: fit to 100% and
+  //   back
+  // - two fingers: pinch to zoom, and pan; ctrl + wheel or a trackpad pinch
+  //   zooms too
+  // - zoomed in, one finger (or the middle mouse button) pans, so does the
+  //   wheel
+  //
+  // Zoomed in, the picture underneath is the preview enlarged (soft), with
+  // a sharp patch on top: the visible part cut from the full-resolution
+  // render, asked for once the view holds still.
+  import { onMount } from 'svelte';
+  import { app } from '../lib/app.svelte';
+  import { pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
+
+  /** What to show before the first preview arrives (the saved thumbnail). */
+  let { fallback, alt }: { fallback: string; alt: string } = $props();
+  let box: HTMLDivElement;
+
+  onMount(() => {
+    // Tell the store how big the stage is, so the zoom fits it.
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      app.setViewport(Math.round(width), Math.round(height), window.devicePixelRatio || 1);
+    });
+    ro.observe(box);
+    // Listeners that must be able to cancel: Svelte adds wheel listeners as
+    // passive. Safari's own pinch events would zoom the whole page.
+    const noPageZoom = (e: Event) => e.preventDefault();
+    box.addEventListener('wheel', wheel, { passive: false });
+    box.addEventListener('gesturestart', noPageZoom);
+    box.addEventListener('gesturechange', noPageZoom);
+    return () => {
+      ro.disconnect();
+      box.removeEventListener('wheel', wheel);
+      box.removeEventListener('gesturestart', noPageZoom);
+      box.removeEventListener('gesturechange', noPageZoom);
+    };
+  });
+
+  const g = $derived(app.geometry);
+  /** Where the picture sits on the stage, in CSS pixels. */
+  const rect = $derived(g ? placement(app.view, g) : null);
+  const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? fallback));
+  /** The sharp patch to lay on top, if it is current. */
+  // photoRx: at fit too, when the preview is soft (a tight crop).
+  const patch = $derived(
+    !app.zoomed && !app.softAtFit
+      ? null
+      : app.comparing
+        ? app.zoomed
+          ? app.originalPatch
+          : null
+        : app.patch && app.patch.rev >= app.imageRevision
+          ? app.patch
+          : null,
+  );
+  /** Past 100%, photo pixels show as squares rather than blurred. */
+  const pixelated = $derived(!!g && app.view.z > g.z100 * 1.01);
+
+  // -------------------------------------------------------------------------
+  // Gestures. The stage captures each pointer, so a drag that leaves it
+  // still ends here.
+
+  const HOLD_MS = 250; // press this long for the original
+  const SLOP = 8; // pixels a tap may wander
+  const DOUBLE_TAP_MS = 300;
+
+  type Gesture =
+    | { kind: 'press'; start: Point; timer: number } // a tap, a hold, or the start of a pan
+    | { kind: 'pan'; last: Point }
+    | { kind: 'hold' } // showing the original
+    | { kind: 'pinch'; start: View; from: Spread }
+    | { kind: 'spent' }; // fingers still down after a pinch: ignored until all lift
+  let gesture: Gesture | null = null;
+  /** Fingers (or the mouse) down on the stage, in stage pixels. */
+  const points = new Map<number, Point>();
+  let lastTap: { t: number; p: Point } | null = null;
+  let panning = $state(false);
+
+  function onStage(e: PointerEvent | WheelEvent): Point {
+    const b = box.getBoundingClientRect();
+    return { x: e.clientX - b.left, y: e.clientY - b.top };
+  }
+
+  function twoFingers(): Spread {
+    const [a, b] = [...points.values()];
+    return spread(a, b);
+  }
+
+  /** Whatever one finger was doing stops: the original hides. */
+  function stopOne() {
+    if (gesture?.kind === 'press') clearTimeout(gesture.timer);
+    if (gesture?.kind === 'hold') app.compare(false);
+  }
+
+  function down(e: PointerEvent) {
+    if (!g || (e.target as HTMLElement).closest('button')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    box.setPointerCapture(e.pointerId);
+    const p = onStage(e);
+    points.set(e.pointerId, p);
+    if (points.size === 2) {
+      stopOne();
+      gesture = { kind: 'pinch', start: app.view, from: twoFingers() };
+      return;
+    }
+    if (points.size > 2) return;
+    if (e.button === 1) {
+      e.preventDefault(); // no autoscroll
+      gesture = { kind: 'pan', last: p };
+      panning = true;
+    } else {
+      const timer = window.setTimeout(() => {
+        if (gesture?.kind !== 'press') return;
+        gesture = { kind: 'hold' };
+        app.compare(true);
+      }, HOLD_MS);
+      gesture = { kind: 'press', start: p, timer };
+    }
+  }
+
+  function move(e: PointerEvent) {
+    if (!points.has(e.pointerId)) return;
+    const p = onStage(e);
+    points.set(e.pointerId, p);
+    if (!gesture || !g) return;
+    switch (gesture.kind) {
+      case 'pinch':
+        if (points.size >= 2) app.setView(pinch(gesture.start, gesture.from, twoFingers(), g));
+        break;
+      case 'press':
+        if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) <= SLOP) break;
+        clearTimeout(gesture.timer);
+        // A drag, not a tap or a hold: it pans (by the whole move so far),
+        // unless at fit, where there is nothing to pan.
+        if (app.zoomed) {
+          panning = true;
+          gesture = panBy({ kind: 'pan', last: gesture.start }, p);
+        } else {
+          gesture = { kind: 'spent' };
+        }
+        break;
+      case 'pan':
+        gesture = panBy(gesture, p);
+        break;
+    }
+  }
+
+  function panBy(pan_: { kind: 'pan'; last: Point }, p: Point): Gesture {
+    if (g) app.setView(pan(app.view, p.x - pan_.last.x, p.y - pan_.last.y, g));
+    return { kind: 'pan', last: p };
+  }
+
+  function up(e: PointerEvent) {
+    if (!points.has(e.pointerId)) return;
+    points.delete(e.pointerId);
+    const was = gesture;
+    if (points.size === 0) {
+      gesture = null;
+      panning = false;
+    } else if (was?.kind === 'pinch') {
+      gesture = { kind: 'spent' }; // one finger left: wait for it to lift
+    }
+    const cancelled = e.type === 'pointercancel';
+    if (was?.kind === 'hold') {
+      app.compare(false);
+    } else if (was?.kind === 'press') {
+      clearTimeout(was.timer);
+      if (!cancelled) tap(onStage(e));
+    }
+  }
+
+  /**
+   * Two taps close together toggle the zoom about where they landed. One
+   * tap alone toggles full view, but only once the second has had its
+   * chance not to come, so a double tap never flashes the panels.
+   */
+  let singleTimer = 0;
+  function tap(p: Point) {
+    const now = performance.now();
+    const near = lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - lastTap.p.x, p.y - lastTap.p.y) < 30;
+    lastTap = near ? null : { t: now, p };
+    clearTimeout(singleTimer);
+    if (near) {
+      app.toggleZoom(p);
+    } else {
+      singleTimer = window.setTimeout(() => {
+        lastTap = null;
+        if (!app.cropping) app.fullView = !app.fullView;
+      }, DOUBLE_TAP_MS);
+    }
+  }
+
+  function wheel(e: WheelEvent) {
+    if (!g) return;
+    e.preventDefault();
+    // Lines and pages to pixels, roughly, for mice that report them.
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientHeight : 1;
+    if (e.ctrlKey || e.metaKey) {
+      // A trackpad pinch arrives as ctrl + wheel.
+      app.setView(wheelZoom(app.view, e.deltaY * unit, onStage(e), g));
+    } else if (app.zoomed) {
+      app.setView(pan(app.view, -e.deltaX * unit, -e.deltaY * unit, g));
+    }
+  }
+
+  const cursor = $derived(panning ? 'grabbing' : app.zoomed ? 'grab' : 'default');
+</script>
+
+<div
+  class="box"
+  bind:this={box}
+  style:cursor
+  onpointerdown={down}
+  onpointermove={move}
+  onpointerup={up}
+  onpointercancel={up}
+  oncontextmenu={(e) => e.preventDefault()}
+  role="img"
+  aria-label={alt}
+>
+  {#if rect}
+    <img
+      class="photo"
+      src={shown}
+      alt=""
+      draggable="false"
+      style:left="{rect.x}px"
+      style:top="{rect.y}px"
+      style:width="{rect.w}px"
+      style:height="{rect.h}px"
+    />
+    {#if patch}
+      <!-- Part of the full-resolution render, placed over the same part of
+           the picture; it moves with a pan until the next one arrives. -->
+      <img
+        class="photo patch"
+        class:pixelated
+        src={patch.url}
+        alt=""
+        draggable="false"
+        style:left="{rect.x + patch.rect.x * rect.w}px"
+        style:top="{rect.y + patch.rect.y * rect.h}px"
+        style:width="{patch.rect.w * rect.w}px"
+        style:height="{patch.rect.h * rect.h}px"
+      />
+    {/if}
+  {:else}
+    <!-- photoRx: the picture's size is not known until the first preview:
+         fitted by the browser meanwhile. -->
+    <img class="waiting" src={shown} alt="" draggable="false" />
+  {/if}
+</div>
+
+<style>
+  .box {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    /* The stage handles pinch and pan itself. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Placed by the view; may be far larger than the stage when zoomed. */
+  .photo {
+    position: absolute;
+    max-width: none;
+    display: block;
+    pointer-events: none;
+  }
+
+  .patch.pixelated {
+    image-rendering: pixelated;
+  }
+
+  .waiting {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+</style>

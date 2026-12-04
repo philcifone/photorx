@@ -52,6 +52,8 @@ export interface Photo extends Decision {
   taken_at?: string | null;
   /** ...and its frame number in the camera's burst, when it says. */
   seq?: number | null;
+  /** When its edit last changed (edit mode), if it has one. */
+  edited?: number | null;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -123,6 +125,7 @@ type BelowRow = [
   number,
   string | null,
   number | null,
+  number | null,
 ];
 
 /** Every photo in a folder and the folders below it, in `order` (D-39).
@@ -143,7 +146,7 @@ export async function streamBelow(
     const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
     for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
     onchunk(
-      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq]) => ({
+      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited]) => ({
         id,
         name,
         kind,
@@ -153,6 +156,7 @@ export async function streamBelow(
         folder: names.get(f) ?? '',
         taken_at,
         seq,
+        edited,
       })),
     );
   };
@@ -220,6 +224,7 @@ export const KINDS: { id: string; label: string }[] = [
   { id: 'bmp', label: 'BMP' },
   { id: 'psd', label: 'PSD' },
   { id: 'glrx', label: 'GLRX' },
+  { id: 'phrx', label: 'PHRX' },
 ];
 
 export interface BackupFile {
@@ -306,7 +311,11 @@ export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */
 /** g: grid, p: the photo view, f: full size, for zoom (D-46). */
-export const thumbUrl = (id: number, tier: 'g' | 'p' | 'f') => `/api/thumb/${id}/${tier}`;
+/** A photo's picture at a size. An edited photo's URL carries when its
+ *  edit changed, so the browser's cached copy of the last one is not
+ *  shown. */
+export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 'p' | 'f') =>
+  `/api/thumb/${p.id}/${tier}${p.edited ? `?e=${p.edited}` : ''}`;
 
 // --- choosing a folder on the server (as glitchRx) -------------------------
 

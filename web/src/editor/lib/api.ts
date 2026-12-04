@@ -1,0 +1,326 @@
+// The editor's calls to the photoRx server (crates/photorx/src/api.rs, the
+// edit mode section). The shapes are glitchRx's (types.ts, copied), so the
+// editor components copied from glitchRx work unchanged; the routes are
+// photoRx's, with a photo id where glitchRx has an open document.
+
+import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState } from './types';
+
+/** Counts per level (256 each) of the picture as it reaches a step. */
+export interface Histogram {
+  red: number[];
+  green: number[];
+  blue: number[];
+  luma: number[];
+}
+
+/** A photo's saved edit: the steps that render (a glitchRx recipe) and
+ *  the editor's own list as it left it (steps switched off included). */
+export interface SavedEdit {
+  recipe: RecipeDto | null;
+  state: Partial<RecipeState> | null;
+  updated_at: number | null;
+}
+
+async function check(res: Response): Promise<Response> {
+  if (!res.ok) throw new Error((await res.text()) || `${res.status} ${res.statusText}`);
+  return res;
+}
+
+function post(url: string, body: unknown, method = 'POST'): Promise<Response> {
+  return fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(check);
+}
+
+/** The tools, as glitchRx lists its effects. */
+export const getEffects = (): Promise<EffectInfo[]> =>
+  fetch('/api/effects')
+    .then(check)
+    .then((r) => r.json());
+
+export const getEdit = (id: number): Promise<SavedEdit> =>
+  fetch(`/api/photos/${id}/edit`)
+    .then(check)
+    .then((r) => r.json());
+
+/** Save a photo's edit. An empty recipe with no list takes the photo back
+ *  to its original. */
+export const saveEdit = (id: number, recipe: RecipeDto, state: RecipeState | null): Promise<SavedEdit> =>
+  post(`/api/photos/${id}/edit`, { recipe, state }, 'PUT').then((r) => r.json());
+
+/** A rendered preview and how long the server took. */
+export interface Rendered {
+  blob: Blob;
+  width: number;
+  height: number;
+  /** photoRx: the photo's own size, upright (for the crop screen). */
+  photoWidth: number;
+  photoHeight: number;
+  ms: number;
+}
+
+/** The live preview: the recipe (not saved) on the photo's preview
+ *  picture, or with `original`, the photo as it is. */
+export async function preview(id: number, recipe: RecipeDto, original = false, signal?: AbortSignal): Promise<Rendered> {
+  const res = await fetch(`/api/photos/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipe, original }),
+    signal,
+  }).then(check);
+  return {
+    blob: await res.blob(),
+    width: Number(res.headers.get('x-width')),
+    height: Number(res.headers.get('x-height')),
+    photoWidth: Number(res.headers.get('x-photo-width')),
+    photoHeight: Number(res.headers.get('x-photo-height')),
+    ms: Number(res.headers.get('x-render-ms')),
+  };
+}
+
+/**
+ * photoRx: a zoomed view's sharp patch (glitchRx's preview with `crop`):
+ * part of the full-resolution render (or the original's, framed by the
+ * crop), at most `maxW` x `maxH` pixels. `rect` is where it sits, in
+ * fractions of the picture, from the pixels the server cut.
+ */
+export async function patch(
+  id: number,
+  recipe: RecipeDto,
+  crop: { x: number; y: number; w: number; h: number },
+  maxW: number,
+  maxH: number,
+  original = false,
+): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number }> {
+  const res = await fetch(`/api/photos/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
+  }).then(check);
+  const [x, y, w, h] = (res.headers.get('x-crop') ?? '0,0,1,1').split(',').map(Number);
+  const cw = Number(res.headers.get('x-canvas-width')) || 1;
+  const ch = Number(res.headers.get('x-canvas-height')) || 1;
+  return {
+    blob: await res.blob(),
+    rect: { x: x / cw, y: y / ch, w: w / cw, h: h / ch },
+    ms: Number(res.headers.get('x-render-ms')),
+  };
+}
+
+/** Histograms of the picture as it reaches step `step` (from 0). */
+export const histogram = (id: number, recipe: RecipeDto, step: number): Promise<Histogram> =>
+  post(`/api/photos/${id}/histogram`, { recipe, step }).then((r) => r.json());
+
+// ---------------------------------------------------------------------------
+// Exporting an edit (D-53): glitchRx's calls (its lib/api.ts), with photoRx's
+// routes, a photo id where glitchRx has an open document.
+
+
+/** An error from the server, with its HTTP status. */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A save found its name taken (glitchRx's D-93): Keep both or Cancel, then
+ * save again with the answer. photoRx never writes over a file, so
+ * `replaceable` is always false here.
+ */
+export class TakenError extends ApiError {
+  constructor(
+    message: string,
+    public file: string,
+    public replaceable: boolean,
+  ) {
+    super(409, message);
+  }
+}
+
+/** Throw a TakenError for a save's "already exists" answer. */
+async function failTaken(res: Response): Promise<void> {
+  if (res.status !== 409 || !res.headers.get('x-taken')) return;
+  let body: { error?: string; file?: string; replaceable?: boolean } = {};
+  try {
+    body = await res.json();
+  } catch {
+    // Keep the defaults below.
+  }
+  throw new TakenError(body.error ?? 'already exists', body.file ?? '', !!body.replaceable);
+}
+
+/** photoRx's errors are plain text (glitchRx's are JSON); either works. */
+async function fail(res: Response): Promise<never> {
+  let msg = `${res.status} ${res.statusText}`;
+  const text = await res.text().catch(() => '');
+  try {
+    const body = JSON.parse(text);
+    if (body && typeof body.error === 'string') msg = body.error;
+  } catch {
+    if (text) msg = text;
+  }
+  throw new ApiError(res.status, msg);
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) await fail(res);
+  return (await res.json()) as T;
+}
+
+function postJson(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * A finished file waiting on the server for a few minutes. Downloads go
+ * through these rather than `blob:` URLs: Firefox on iOS names a blob
+ * download after its random id and ignores the name asked for.
+ */
+export interface DownloadLink {
+  url: string;
+  name: string;
+}
+
+/** The edited photo at full size, held behind a download link. */
+export async function exportLink(id: number, recipe: RecipeDto, opts: ExportOptions, job?: string): Promise<DownloadLink> {
+  return json<DownloadLink>(await postJson(`/api/photos/${id}/export`, { recipe, ...opts, job }));
+}
+
+/** How far export `id` has got; null when it is not (or no longer) under way. */
+export async function exportProgress(id: string): Promise<{ stage: 'render' | 'encode'; done: number; total: number } | null> {
+  const res = await fetch(`/api/exports/${encodeURIComponent(id)}`);
+  if (res.status === 404) return null;
+  return json(res);
+}
+
+/** Stop export `id`; nothing it would have written is written. */
+export async function cancelExport(id: string): Promise<void> {
+  const res = await fetch(`/api/exports/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  if (!res.ok) await fail(res);
+}
+
+/** A small file made here (a setlist), held behind a download link. */
+export async function linkFor(blob: Blob, name: string): Promise<DownloadLink> {
+  const res = await fetch(`/api/downloads?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': blob.type || 'application/octet-stream' },
+    body: blob,
+  });
+  return json<DownloadLink>(res);
+}
+
+/** The file behind a link, for the share sheet. */
+export async function fetchLink(link: DownloadLink): Promise<File> {
+  const res = await fetch(link.url);
+  if (!res.ok) await fail(res);
+  const blob = await res.blob();
+  return new File([blob], link.name, { type: blob.type });
+}
+
+/** What an export is, as a MIME type (to ask the share sheet before fetching). */
+export function mimeOf(opts: ExportOptions): string {
+  return `image/${opts.format}`;
+}
+
+/**
+ * Save into a folder (relative to home; null for the export folder in
+ * Settings); returns the files written. A taken name throws TakenError.
+ * With `check`, only the name is checked: nothing is rendered or written.
+ */
+export async function saveTo(
+  id: number,
+  recipe: RecipeDto,
+  opts: ExportOptions,
+  folder: string | null,
+  name: string,
+  withRecipe: boolean,
+  job?: string,
+  check = false,
+): Promise<string[]> {
+  const res = await postJson(`/api/photos/${id}/save-to`, {
+    recipe,
+    ...opts,
+    ...(folder === null ? {} : { folder }),
+    name,
+    with_recipe: withRecipe,
+    job,
+    check,
+  });
+  await failTaken(res);
+  if (check && res.ok) return [];
+  return (await json<{ saved: string[] }>(res)).saved;
+}
+
+/** The name to suggest (no extension), and whether AVIF keeps the photo's profile. */
+export async function suggestName(
+  id: number,
+  folder: string | null,
+  format: ExportFormat,
+): Promise<{ name: string; avif_keeps_profile: boolean }> {
+  return json(await postJson(`/api/photos/${id}/suggest`, { ...(folder === null ? {} : { folder }), format }));
+}
+
+/** Where this photo's edit was last saved (glitchRx's D-96), or null. */
+export const lastSave = async (id: number) => json<LastSave | null>(await fetch(`/api/photos/${id}/last-save`));
+
+/**
+ * Save over the file this photo's edit was last saved to, in the format
+ * and settings it was saved with; returns the files written.
+ */
+export async function saveOver(id: number, recipe: RecipeDto, job?: string): Promise<string[]> {
+  const res = await postJson(`/api/photos/${id}/save-over`, { recipe, job });
+  return (await json<{ saved: string[] }>(res)).saved;
+}
+
+/** photoRx (D-58): where the geometry steps move a `width` x `height`
+ *  photo's pixels, as a 3 x 3 matrix, rows first. */
+export async function warp(recipe: RecipeDto, width: number, height: number): Promise<number[][]> {
+  const res = await postJson('/api/warp', { recipe, width, height });
+  return (await json<{ matrix: number[][] }>(res)).matrix;
+}
+
+export async function recipeToToml(recipe: RecipeDto): Promise<string> {
+  const res = await postJson('/api/recipe/to-toml', recipe);
+  if (!res.ok) await fail(res);
+  return res.text();
+}
+
+export async function recipeFromToml(text: string): Promise<RecipeDto> {
+  return json<RecipeDto>(await fetch('/api/recipe/from-toml', { method: 'POST', body: text }));
+}
+
+/**
+ * Whether to hand files to the share sheet instead of downloading them:
+ * touch devices that can share files (iOS, Android). On iOS this is the
+ * native way to save (Save Image, Save to Files, AirDrop), and in an app
+ * added to the home screen a download could open the file in place, with
+ * no back button to return.
+ */
+export function shareFiles(file: File): boolean {
+  return touch() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+}
+
+/** A phone or tablet: touch is the main way in (`pointer: coarse`). */
+export function touch(): boolean {
+  return matchMedia('(pointer: coarse)').matches;
+}
+
+/** Start downloading a link: a plain GET the browser saves under the server's name. */
+export function follow(link: DownloadLink): void {
+  const a = document.createElement('a');
+  a.href = link.url;
+  a.download = link.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
