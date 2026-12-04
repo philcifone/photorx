@@ -344,7 +344,7 @@ pub fn effects() -> Vec<EffectDto> {
                             max,
                             choices,
                             default: if e.id == "invert" && p.name == "mode" {
-                                "negative"
+                                super::INVERT_DEFAULT
                             } else {
                                 p.default
                             },

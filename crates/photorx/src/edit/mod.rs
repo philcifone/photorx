@@ -33,6 +33,8 @@ pub const TOOLS: &[(&str, &str)] = &[
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
 /// effect): photoRx offers the seven color modes only (D-47).
 pub(crate) const GLITCH_INVERT: &str = "samples";
+/// Invert's mode when the page sends none: photoRx's default.
+pub(crate) const INVERT_DEFAULT: &str = "negative";
 
 /// glitchRx's placement settings (where a step lands, in bands): a glitch
 /// tool, not offered here.
@@ -61,7 +63,15 @@ fn check(recipe: &Recipe) -> Result<()> {
 
 /// The page's recipe as a checked core recipe.
 pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
-    let recipe = dto.to_recipe()?;
+    let mut recipe = dto.to_recipe()?;
+    // The page leaves out a setting at its default, and photoRx's default
+    // for invert (negative, dto.rs) is not glitchRx's (samples, the glitch
+    // mode). Write it out, so the setlist renders the same in glitchRx.
+    for s in recipe.steps.iter_mut().filter(|s| s.effect == "invert") {
+        s.params
+            .entry("mode".to_string())
+            .or_insert_with(|| INVERT_DEFAULT.to_string());
+    }
     check(&recipe)?;
     Ok(recipe)
 }
@@ -209,7 +219,9 @@ mod tests {
     #[test]
     fn only_edit_mode_s_tools_pass() {
         assert!(setlist_of(&dto(r#"{"steps": [{"effect": "echo", "seed": "1"}]}"#)).is_err());
-        assert!(setlist_of(&dto(r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#)).is_err());
+        let glitch =
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "samples"}}]}"#;
+        assert!(setlist_of(&dto(glitch)).is_err());
         assert!(
             setlist_of(&dto(
                 r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"black": "999"}}]}"#
@@ -218,6 +230,14 @@ mod tests {
         );
         let placed = r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"hits": "4"}}]}"#;
         assert!(setlist_of(&dto(placed)).is_err());
+    }
+
+    #[test]
+    fn a_new_invert_step_is_a_negative() {
+        // As the page sends a step left at its default: no mode at all.
+        let fresh = r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#;
+        let setlist = setlist_of(&dto(fresh)).unwrap();
+        assert!(setlist.contains(r#"mode = "negative""#), "{setlist}");
     }
 
     #[test]
