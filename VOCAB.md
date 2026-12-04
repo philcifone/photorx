@@ -94,6 +94,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   `.ods` (OpenDocument). The `mimetype` line inside tells them apart.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
+- **Setlist.** glitchRx's name for the recipe file: TOML, `[[step]]` entries
+  (glitchRx calls them jams on screen), each with its effect, the effect's
+  version and its settings. photoRx keeps the format and says "edit" and
+  "steps" on screen.
+- **Bit depth.** How many levels each color channel has: 8 bits is 256, 16
+  bits is 65,536. More levels mean smoother gradients after strong edits
+  (no banding in skies). A raw file holds 12 to 14 bits from the sensor;
+  "more highlight detail" comes from those extra levels above what a JPEG
+  keeps, recovered while developing the raw.
+- **Developing a raw.** Turning sensor data into a picture: demosaicing
+  (filling in the two colors each sensor pixel did not see), white
+  balance, exposure, highlight recovery, a color profile and a tone curve.
+  **X-Trans** is Fujifilm's sensor color pattern (6x6 instead of the usual
+  2x2 Bayer), which needs its own demosaicing.
 - **Exposure.** Brightening or darkening the whole picture as if more or less
   light had reached the sensor, measured in stops (EV): +1 doubles the light.
 - **White balance.** Correcting the color cast of the light (warm tungsten,
@@ -195,6 +209,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 ## Architecture
 
+- **Shared crate.** A Rust library used by more than one app. photoRx uses
+  glitchRx's engine, `glitchrx-core`, as a **git dependency pinned to a
+  tag**: Cargo fetches that exact release from GitHub at build time, so
+  glitchRx's ongoing work never changes photoRx until its pin is moved
+  (D-45, D-48). **`git subtree split`** later moves a folder of one
+  repository into a repository of its own, keeping its history.
 - **Library.** The photo folder photoraxia reads (`~/Pictures` in development).
 - **Data folder.** Everything photoraxia writes: database, cache, sidecars,
   settings. Back up this one folder.

@@ -532,8 +532,8 @@ feel like glitchRx).
 
 ### 15.5 The format
 
-- One setlist format for both apps (D-27): glitchRx's TOML, version 4, with
-  photoRx's steps among its `[[jam]]` entries.
+- One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
+  photoRx's steps among its `[[step]]` entries.
 - Each photoRx step carries `owner = "photorx"`, so a later glitchRx can
   show it locked ("only editable in photoRx") without knowing the tool,
   and photoRx shows glitch steps locked the same way. Straighten and

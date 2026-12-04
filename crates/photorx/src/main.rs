@@ -21,6 +21,7 @@ mod backup;
 mod browse;
 mod config;
 mod db;
+mod edit;
 mod export;
 mod folders;
 mod glrx;

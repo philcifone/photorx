@@ -12,6 +12,10 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 blake3 = "1"
 clap = { version = "4", features = ["derive", "env"] }
+# glitchRx's engine, for edit mode (D-45): its adjust steps, recipes and
+# rasters, pinned to a released tag and never changed for photoRx's sake.
+# Without "fs": photoRx has its own no-clobber writes.
+glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "v0.4.2", default-features = false }
 flate2 = "1"
 if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp", "avif-native"] }
