@@ -36,7 +36,7 @@ Same practice as glitchRx (Phil, 2026-12-01: the two apps are a family and
 develop in parallel).
 
 - Repository since 2026-11-30, license GPL-3.0-or-later (`LICENSE`). Remote:
-  `git@github.com:philcifone/photorx.git` (private for now). **Never push,
+  `git@github.com:philcifone/photorx.git`, public (as is glitchRx). **Never push,
   tag or deploy** unless Phil asks; he usually does all three himself.
 - Work on short topic branches cut from `main`, named for what they do
   (`root-flag`, `export-skip`, `hosting-docs`).
