@@ -527,7 +527,8 @@ feel like glitchRx).
 - **A `.phrx`** is the portable form: saving or sharing an edit, archiving
   and backing it up, moving work between the server and a desktop app.
 - **Exports** render the edit into a new file in the export folder (or a
-  download, or the phone's share sheet), never over anything.
+  download, or the phone's share sheet), never over anything but
+  photoRx's own unchanged exports (D-54).
 - Thumbnails and the photo view show the edited photo; the cache key adds
   a hash of the setlist, so an edit changes its thumbnail at once.
 
@@ -610,8 +611,8 @@ setlist. The edit renders on the photo decoded at full size (a RAW's
 embedded JPEG until 0.7.0) with a progress pill over the photo ("Step 2
 of 3", then "Encoding") and Cancel. On a phone the finished file waits in
 the pill for a tap: the share sheet, or over plain HTTP the save viewer
-(press and hold to save to Photos). Never written over: a taken name
-asks Keep both, Replace or Cancel, and files are claimed with
+(press and hold to save to Photos). A taken name asks Keep both,
+Replace or Cancel, and files are claimed with
 `create_new`. Replace, and glitchRx's **Save over** card at the top of
 the sheet (the last file saved, same format and settings, current steps),
 write only over files photoRx exported itself and that are unchanged
