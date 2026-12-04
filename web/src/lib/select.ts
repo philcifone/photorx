@@ -2,8 +2,10 @@
 //
 // A finger and a mouse select differently, as on a phone and in Finder:
 //
-// - A tap adds a photo to the selection; a tap on a selected photo opens
-//   it in the photo view. "N selected · Clear" (or Escape) deselects.
+// - A tap opens a photo in the loupe. A long press starts select mode
+//   (Phil, 2026-12-04, as in Google Photos) with that photo selected; in
+//   select mode a tap selects or deselects, and deselecting the last photo
+//   ends it. Done (or Escape) ends it too.
 // - A click selects one photo; Ctrl (Cmd) click adds or removes one;
 //   Shift click adds the run from the last one clicked; a plain click on
 //   the only selected photo opens it, so a double click opens a photo too.
@@ -23,7 +25,7 @@ export interface Choose {
 }
 
 /** What choosing a cell does: open it, or select these. */
-export type Chosen = { open: number } | { selected: Set<number>; anchor: number };
+export type Chosen = { open: number } | { selected: Set<number>; anchor: number | null };
 
 /**
  * Choose cell `i` of `ids` (the grid's photo ids, in order), given the
@@ -36,12 +38,17 @@ export function choose(
   anchor: number | null,
   i: number,
   how: Choose,
+  selecting = false,
 ): Chosen {
   const id = ids[i];
-  if (how.touch) {
-    if (selected.has(id)) return { open: i };
-    return { selected: new Set(selected).add(id), anchor: i };
+  // Select mode: a tap or a plain click selects or deselects (Shift still
+  // adds a run). Empty afterwards means select mode is over.
+  if (selecting && !how.range) {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    return { selected: next, anchor: next.size ? i : null };
   }
+  if (how.touch) return { open: i };
   if (how.toggle) {
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);

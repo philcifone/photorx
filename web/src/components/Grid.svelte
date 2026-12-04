@@ -34,6 +34,7 @@
     onopen,
     selected = new Set(),
     onchoose = (i) => onopen(i),
+    onhold,
   }: {
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
@@ -66,6 +67,8 @@
     selected?: ReadonlySet<number>;
     /** A cell was tapped or clicked (the caller decides: select or open). */
     onchoose?: (index: number, how: Choose) => void;
+    /** A cell was held down by a finger: start select mode on it. */
+    onhold?: (index: number) => void;
   } = $props();
 
   // Whether the last press was a finger (or pen) rather than a mouse: a
@@ -73,9 +76,49 @@
   // pointerdown, since not every browser's click says what made it.
   let touched = false;
   function chosen(i: number, e: MouseEvent) {
+    // The click a long press ends with is not a tap.
+    if (held) {
+      held = false;
+      return;
+    }
     // Enter or Space on a focused cell (a click with no pointer): open it.
     if (e.detail === 0) return onopen(i);
     onchoose(i, { touch: touched, toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
+  }
+
+  // A long press (a finger held still on a cell) starts select mode
+  // (D-51). A finger that moves first is scrolling, and the browser then
+  // cancels the pointer, which cancels the press.
+  const HOLD_MS = 450;
+  const SLOP = 10; // px a finger may wander and still be holding
+  let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let held = false;
+  let holding = $state<number | null>(null); // the cell sinking under the finger
+
+  function pressed(i: number, e: PointerEvent) {
+    touched = e.pointerType !== 'mouse';
+    held = false;
+    letGo();
+    if (!touched || !onhold) return;
+    holding = i;
+    const timer = setTimeout(() => {
+      hold = null;
+      holding = null;
+      held = true;
+      navigator.vibrate?.(10);
+      onhold(i);
+    }, HOLD_MS);
+    hold = { x: e.clientX, y: e.clientY, timer };
+  }
+
+  function wandered(e: PointerEvent) {
+    if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP) letGo();
+  }
+
+  function letGo() {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+    holding = null;
   }
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
@@ -277,7 +320,12 @@
           class:selected={selected.has(photo.id)}
           aria-pressed={selected.has(photo.id)}
           title={photo.name}
-          onpointerdown={(e) => (touched = e.pointerType !== 'mouse')}
+          class:holding={holding === i}
+          onpointerdown={(e) => pressed(i, e)}
+          onpointermove={wandered}
+          onpointerup={letGo}
+          onpointercancel={letGo}
+          oncontextmenu={(e) => touched && e.preventDefault()}
           onclick={(e) => chosen(i, e)}
         >
           <span class="frame">
@@ -393,6 +441,22 @@
     padding: 8px 8px 4px;
     border-right: 1px solid var(--stage-line);
     border-bottom: 1px solid var(--stage-line);
+    /* A long press is select mode's, not the browser's image menu. */
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Held down by a finger: the photo sinks a little as select mode nears. */
+  .cell .frame {
+    transition: transform 450ms ease-out;
+  }
+  .cell.holding .frame {
+    transform: scale(0.94);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cell .frame {
+      transition: none;
+    }
   }
   /* A square for the photo; the marks row follows it. */
   .frame {

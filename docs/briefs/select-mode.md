@@ -40,7 +40,7 @@ header saying how many are selected, a bar of actions along the bottom.
 ## What the actions do
 
 - **Loupe [n]:** the loupe over just the selected photos, in grid order,
-  starting at the one pressed last. Swiping stops at the ends. Back
+  starting at the first. Swiping stops at the ends. Back
   returns to the grid, still in select mode.
 - **Edit [n]:** what Edit does now with a selection (D-51): the selected
   photos as a filmstrip, edited one at a time.

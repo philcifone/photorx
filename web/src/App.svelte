@@ -19,6 +19,7 @@
     updatePhoto,
     updatePhotos,
     updateSettings,
+    type Decision,
     type DecisionPatch,
     type Folder,
     type Level,
@@ -54,6 +55,8 @@
   import { app as editApp } from './editor/lib/app.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
+  import SelectBar from './components/SelectBar.svelte';
+  import { Check } from '@lucide/svelte';
   import PositionLine from './components/PositionLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
@@ -82,6 +85,9 @@
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
+  // The loupe over the selection only (select mode's View), or null for
+  // the whole grid. Kept only while the loupe shows one of its photos.
+  let loupeList = $state<Photo[] | null>(null);
   // Undo (D-32): what each change replaced, newest last. Cleared when the
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
@@ -122,6 +128,9 @@
   );
   const shown = $derived(
     members ? bursted.cells.filter((p) => members!.has(p.id)) : bursted.cells,
+  );
+  const loupeIn = $derived(
+    loupeList && loupe !== null && shown[loupe] && loupeList.includes(shown[loupe]) ? loupeList : null,
   );
 
   /** A photo's files: a closed stack's all, otherwise itself. */
@@ -226,7 +235,7 @@
     if (i !== null) {
       cursor = i;
       // Back in the grid on the photo last edited, unless several were.
-      if (selected.size <= 1) selected = new Set([shown[i].id]);
+      if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
     }
     editing = null;
     editList = null;
@@ -276,20 +285,63 @@
   let selected = $state(new Set<number>());
   const shownIds = () => shown.map((p) => p.id);
 
+  // Select mode (D-51, Phil, 2026-12-04): on a phone a tap opens and a
+  // long press starts selecting; the bar along the bottom then acts on the
+  // selection. `touchUI`: the grid was last used by finger, so returning
+  // from the loupe or the editor leaves nothing selected (a ring there
+  // would look like select mode).
+  let selectMode = $state(false);
+  let touchUI = false;
+
   /** A cell was tapped or clicked: select, or open it. */
   function onchoose(i: number, how: Choose) {
-    const r = choose(shownIds(), selected, cursor, i, how);
+    touchUI = how.touch;
+    const r = choose(shownIds(), selected, cursor, i, how, selectMode);
     if ('open' in r) {
       openPhoto(r.open);
       return;
     }
     selected = r.selected;
-    cursor = r.anchor;
+    cursor = r.anchor ?? cursor;
   }
+
+  /** A cell was held down: select mode, starting with it. */
+  function onhold(i: number) {
+    touchUI = true;
+    selectMode = true;
+    selected = new Set([shown[i].id]);
+    cursor = i;
+  }
+
+  // Deselecting the last photo (or a filter hiding it) ends select mode.
+  $effect(() => {
+    if (selectMode && selected.size === 0) selectMode = false;
+  });
 
   function clearSelection() {
     selected = new Set();
+    selectMode = false;
     cursor = null;
+  }
+
+  /** What every selected photo shares, for the select bar's keys: a flag,
+   *  rating or color shows lit only when all have it. */
+  const sharedDecision = $derived.by((): Decision => {
+    const cells = shown.filter((p) => selected.has(p.id));
+    const [a] = cells;
+    const all = <K extends keyof Decision>(k: K) => (a !== undefined && cells.every((c) => c[k] === a[k]) ? a[k] : null);
+    return { flag: all('flag') ?? 0, rating: all('rating') ?? 0, color: all('color') };
+  });
+
+  /** View the selection in the loupe, one by one, from the first. */
+  function viewSelection() {
+    const list = shown.filter((p) => selected.has(p.id));
+    if (!list.length) return;
+    const from = list[0];
+    loupeList = list;
+    pushedPhoto = true;
+    cursor = shown.indexOf(from);
+    location.hash = hashFor(from.id);
   }
 
   // The grid's scroll position, 0 to 1, for the position line; null when
@@ -358,12 +410,14 @@
   /** Export the photos in view (SPEC D-30), into a subfolder named after
    *  this folder unless changed. Photos that no longer match the filter
    *  are offered separately. */
-  function openExport() {
+  /** Export the photos in view, or (select mode's Export) the selection. */
+  function openExport(onlySelected = false) {
     const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
+    const cells = onlySelected ? shown.filter((p) => selected.has(p.id)) : shown;
     exportDialog?.show({
       // A stack exports all its files (D-25).
-      ids: shown.flatMap(filesOf).map((p) => p.id),
-      stale: members ? shown.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
+      ids: cells.flatMap(filesOf).map((p) => p.id),
+      stale: members ? cells.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -435,6 +489,8 @@
     editList = null;
     cursor = null;
     selected = new Set();
+    selectMode = false;
+    loupeList = null;
     undoStack = [];
     openStacks = new Set();
     openBursts = new Set();
@@ -481,7 +537,10 @@
     } else if (toQuery(fromQuery(q)) !== toQuery(filter)) {
       setFilter(fromQuery(q), false); // Back or Forward across a filter change
     }
-    if (p === null) pushedPhoto = false;
+    if (p === null) {
+      pushedPhoto = false;
+      loupeList = null;
+    }
     const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
@@ -630,17 +689,20 @@
    *  on by its own keys). */
   async function decide(i: number, patch: DecisionPatch, advance: boolean, auto = true) {
     const photo = shown[i];
+    // The next photo: in the grid's order, or the selection's in View.
+    const at = loupe !== null && loupeIn ? loupeIn.indexOf(photo) : -1;
+    const next = at >= 0 ? (loupeIn![at + 1] ? cellOf(loupeIn![at + 1]) : null) : i + 1 < shown.length ? i + 1 : null;
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
-    if ((advance || (auto && settings.auto_advance)) && i + 1 < shown.length) {
+    if ((advance || (auto && settings.auto_advance)) && next !== null) {
       if (loupe !== null) {
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        pendingTo = i + 1;
+        pendingTo = next;
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
       } else {
-        cursor = i + 1;
-        selected = new Set([shown[i + 1].id]);
+        cursor = next;
+        if (!touchUI) selected = new Set([shown[next].id]);
       }
     }
     // A stack is decided as one: every file gets the change (D-22).
@@ -704,7 +766,7 @@
       if (loupe !== null) movePhoto(i);
       else {
         cursor = i;
-        if (selected.size <= 1) selected = new Set([shown[i].id]);
+        if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
       }
     }
     // The photo, and the other files of its stack if it was one; any may
@@ -738,10 +800,11 @@
     pendingTo = null;
     // Back in the grid, the photo last shown is the one selected (so Edit
     // works on it), unless several were selected before.
-    if (loupe !== null && shown[loupe] && selected.size <= 1) {
-      selected = new Set([shown[loupe].id]);
+    if (loupe !== null && shown[loupe]) {
       cursor = loupe;
+      if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[loupe].id]);
     }
+    loupeList = null;
     if (pushedPhoto) history.back();
     else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
@@ -950,6 +1013,15 @@
     onback={editing !== null ? closeEdit : null}
     tools={editing !== null ? editKeys : null}
   />
+  {#if selectMode && editing === null}
+    <!-- Select mode's header, over the top bar (D-51): how many, and Done. -->
+    <div class="selecthead">
+      <button class="done" onclick={clearSelection} title="Done selecting (Escape)">
+        <Check size={20} strokeWidth={1.75} /> Done
+      </button>
+      <span class="count">{selected.size} selected</span>
+    </div>
+  {/if}
 
   {#snippet editKeys()}<EditKeys />{/snippet}
 
@@ -1000,8 +1072,8 @@
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
           canExport={folderId !== null && shown.length > 0}
-          onexport={openExport}
-          selectedCount={selected.size}
+          onexport={() => openExport()}
+          selectedCount={selectMode ? 0 : selected.size}
           onclearselection={clearSelection}
         />
       {/if}
@@ -1022,7 +1094,19 @@
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}
           {onchoose}
+          {onhold}
         />
+        {#if selectMode}
+          <SelectBar
+            decision={sharedDecision}
+            ondecide={decideSelected}
+            canUndo={undoStack.length > 0}
+            onundo={undo}
+            onview={viewSelection}
+            onedit={editSelection}
+            onexport={() => openExport(true)}
+          />
+        {/if}
       {:else if photos.length}
         <p class="note">No photos here match this filter.</p>
       {:else if subfolders.length}
@@ -1062,9 +1146,12 @@
       if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
     }}
     onedit={() => openEdit(loupe)}
-    photos={shown}
-    index={loupe}
-    onmove={movePhoto}
+    photos={loupeIn ?? shown}
+    index={loupeIn ? loupeIn.indexOf(shown[loupe]) : loupe}
+    onmove={(j) => {
+      const i = loupeIn ? cellOf(loupeIn[j]) : j;
+      if (i !== null) movePhoto(i);
+    }}
     onclose={closePhoto}
     ondecide={(patch, advance) => {
       flushMove(); // a press during the wait belongs to the next photo
@@ -1111,6 +1198,32 @@
     overflow-y: auto;
     background: var(--card);
     border-right: var(--hairline);
+  }
+  /* Select mode's header: the top bar's place and look, its own content. */
+  .selecthead {
+    grid-area: bar;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0
+      max(12px, env(safe-area-inset-left));
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    color: var(--fg);
+  }
+  .selecthead .done {
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .selecthead .count {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .stage {
     grid-area: stage;

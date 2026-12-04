@@ -9,12 +9,23 @@ const shift: Choose = { ...click, range: true };
 const set = (r: ReturnType<typeof choose>) => ('selected' in r ? [...r.selected].sort() : r);
 
 describe('choosing in the grid by touch', () => {
-  it('adds a photo with each tap', () => {
-    expect(set(choose(ids, new Set(), null, 1, tap))).toEqual([11]);
-    expect(set(choose(ids, new Set([11]), 1, 3, tap))).toEqual([11, 13]);
+  it('opens a photo with a tap, selected or not', () => {
+    expect(choose(ids, new Set(), null, 1, tap)).toEqual({ open: 1 });
+    expect(choose(ids, new Set([11]), 1, 1, tap)).toEqual({ open: 1 });
   });
-  it('opens a photo already selected', () => {
-    expect(choose(ids, new Set([11, 13]), 3, 1, tap)).toEqual({ open: 1 });
+});
+
+describe('choosing in select mode', () => {
+  it('adds and removes a photo with each tap', () => {
+    expect(set(choose(ids, new Set([11]), 1, 3, tap, true))).toEqual([11, 13]);
+    expect(set(choose(ids, new Set([11, 13]), 3, 1, tap, true))).toEqual([13]);
+  });
+  it('ends empty, with no anchor, when the last one goes', () => {
+    expect(choose(ids, new Set([12]), 2, 2, tap, true)).toEqual({ selected: new Set(), anchor: null });
+  });
+  it('toggles with a plain click too, and still adds a run with Shift', () => {
+    expect(set(choose(ids, new Set([11]), 1, 3, click, true))).toEqual([11, 13]);
+    expect(set(choose(ids, new Set([11]), 1, 3, shift, true))).toEqual([11, 12, 13]);
   });
 });
 

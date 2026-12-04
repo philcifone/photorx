@@ -47,7 +47,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Refresh arrows | Rescan the library (spins while scanning) |
 | Moon / Sun | Switch to the dark / light theme (shows where it goes) |
 | Gear | Settings |
-| Check | Done (closes a sheet or dialog) |
+| Check | Done (closes a sheet or dialog; ends select mode) |
+| Eye | View: the photo view over the selected photos (select mode's bar; provisional) |
 | Chevron left | Up one folder (phones); in edit mode, back to the photos |
 | Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |

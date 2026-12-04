@@ -10,6 +10,12 @@ version always opens in a later one.
 
 ### Added
 
+- Select mode on a phone. A tap opens a photo; a long press starts
+  selecting, and taps then add or remove photos. A bar along the bottom
+  views, edits or exports just the selected photos, and its flag, star and
+  color keys set all of them at once. Deselect the last photo, or tap
+  Done, to leave. Mouse selection on a computer is unchanged.
+
 - **Edit mode** (in progress, 0.6.0): the green tab, now **Edit** (or E,
   in the grid and the photo view), opens the photo in glitchRx's editor:
   the steps beside the photo, the tools on the rail at the right (on a
