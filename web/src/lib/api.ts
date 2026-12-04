@@ -271,7 +271,8 @@ export async function backupNow(): Promise<SettingsView> {
 export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */
-export const thumbUrl = (id: number, tier: 'g' | 'p') => `/api/thumb/${id}/${tier}`;
+/** g: grid, p: the photo view, f: full size, for zoom (D-46). */
+export const thumbUrl = (id: number, tier: 'g' | 'p' | 'f') => `/api/thumb/${id}/${tier}`;
 
 // --- choosing a folder on the server (as glitchRx) -------------------------
 

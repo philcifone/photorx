@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Zoom** in the photo view: Z for 100% where the cursor is, and Z or
+  Escape to go back; pinch on a phone or tablet, or pinch the trackpad.
+  Drag to look around. 100% means every pixel of the photo on the screen,
+  so focus can be checked; a chip at the top says how far in you are, and
+  tapping it goes back. The full-size picture loads on the first zoom (for
+  a RAW, the large JPEG inside it).
+
 ## [0.4.0] - 2026-12-01
 
 Quick culling wins: filter by rejects and stars, sort, resize the grid,

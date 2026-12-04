@@ -1312,6 +1312,14 @@ fn cached_thumb(
     tier: Tier,
 ) -> anyhow::Result<Vec<u8>> {
     let src = st.library.join(rel);
+    // Full size, when the file already holds a JPEG: sent as it is, and not
+    // cached (it costs only a read, and the cache would hold a copy of
+    // every photo ever zoomed).
+    if tier == Tier::Full
+        && let Some(bytes) = media::full_as_is(&src, kind)?
+    {
+        return Ok(bytes);
+    }
     let fp = match fp {
         Some(fp) => fp,
         None => {

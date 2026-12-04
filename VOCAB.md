@@ -70,6 +70,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Hierarchical keyword.** A tag with a path, `places/philly`. Matching
   `places` finds everything under it.
 
+- **Fit, 100% (1:1).** Fitted: the whole photo as large as the screen
+  allows. 100%: one pixel of the photo on one pixel of the screen, the
+  view for judging focus. Zooming past 100% only enlarges pixels.
+- **Burst.** Frames shot in quick succession (continuous drive). photoRx
+  groups them into one cell, like a stack.
+- **Compare, "winner stays".** Two up: the best so far stays on one side
+  while the others take turns on the other (Photo Mechanic and Lightroom
+  call variations of this compare and survey).
+
 ## Files and metadata
 
 - **`.glrx`.** A glitchRx project: a zip holding the original photo, the recipe
