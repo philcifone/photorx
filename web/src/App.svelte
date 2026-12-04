@@ -17,6 +17,7 @@
     getStatus,
     rescan,
     updatePhoto,
+    updatePhotos,
     updateSettings,
     type DecisionPatch,
     type Folder,
@@ -28,6 +29,7 @@
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
+  import { stack } from './lib/stack';
   import { moveCursor } from './lib/gridnav';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
@@ -77,13 +79,58 @@
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
 
+  // Server-side settings (SPEC D-23). Until they load, the defaults.
+  let settings = $state<Settings>({
+    auto_advance: false,
+    backups: true,
+    export_dir: null,
+    double_tap: 'pick',
+    excluded: [],
+    order: 'oldest',
+    labels: ['glrx'],
+    stacks: true,
+  });
+
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it
   // was set, plus new arrivals that match; photos changed so they no longer
   // match stay among them until the filter changes (Phil, 2026-12-01), and
   // are marked. Null: no filter, everything shows.
   let filter = $state<Filter>(NO_FILTER);
   let members = $state<Set<number> | null>(null);
-  const shown = $derived(members ? photos.filter((p) => members!.has(p.id)) : photos);
+  // Stacks (D-22, D-46): one cell per shot, unless switched off in
+  // Settings. Open stacks (expanded in the grid) show each file; which are
+  // open is kept for the folder visit.
+  let openStacks = $state(new Set<string>());
+  const stacked = $derived(
+    settings.stacks ? stack(photos, openStacks) : { cells: photos, stackOf: new Map() },
+  );
+  const shown = $derived(
+    members ? stacked.cells.filter((p) => members!.has(p.id)) : stacked.cells,
+  );
+
+  /** The files a decision on this cell changes: a closed stack's all,
+   *  otherwise the photo alone. */
+  function filesOf(p: Photo): Photo[] {
+    const s = stacked.stackOf.get(p.id);
+    return s && !s.open ? s.files : [p];
+  }
+
+  /** Open or close a stack in the grid, keeping the highlight on the
+   *  same photo (or on the stack's cover when its file goes). */
+  function toggleStack(key: string) {
+    const at = cursor !== null ? shown[cursor] : null;
+    const next = new Set(openStacks);
+    if (!next.delete(key)) next.add(key);
+    openStacks = next;
+    if (at) {
+      let i = shown.findIndex((p) => p.id === at.id);
+      if (i < 0) {
+        const s = stacked.stackOf.get(at.id);
+        i = s ? shown.findIndex((p) => p.id === s.files[0].id) : -1;
+      }
+      cursor = i >= 0 ? i : null;
+    }
+  }
   const stale = $derived.by(() => {
     let count = 0;
     let flag = false;
@@ -151,16 +198,6 @@
   let generation = -1;
   let treeSeen = '';
   let saving = 0;
-  // Server-side settings (SPEC D-23). Until they load, the defaults.
-  let settings = $state<Settings>({
-    auto_advance: false,
-    backups: true,
-    export_dir: null,
-    double_tap: 'pick',
-    excluded: [],
-    order: 'oldest',
-    labels: ['glrx'],
-  });
   // The grid's order (0.4.0): a setting, in Settings > Culling.
   const order: Order = $derived(settings.order);
   let settingsDialog = $state<SettingsDialog>();
@@ -187,8 +224,9 @@
   function openExport() {
     const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
     exportDialog?.show({
-      ids: shown.map((p) => p.id),
-      stale: members ? shown.filter((p) => mismatch(p, filter)).map((p) => p.id) : [],
+      // A stack exports all its files (D-25).
+      ids: shown.flatMap(filesOf).map((p) => p.id),
+      stale: members ? shown.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -257,6 +295,7 @@
     loupe = null;
     cursor = null;
     undoStack = [];
+    openStacks = new Set();
     // A new folder starts unfiltered (Phil, 2026-12-01), unless its
     // address carries a filter (a reload or a bookmark): set by the caller.
     filter = NO_FILTER;
@@ -439,9 +478,12 @@
    *  the old values come back and the error shows. */
   async function decide(i: number, patch: DecisionPatch, advance: boolean) {
     const photo = shown[i];
-    const before = { flag: photo.flag, rating: photo.rating, color: photo.color };
-    Object.assign(photo, patch);
-    const step = { id: photo.id, before };
+    // A stack is decided as one: every file gets the change (D-22).
+    const files = filesOf(photo);
+    const befores = files.map((f) => ({ id: f.id, before: { flag: f.flag, rating: f.rating, color: f.color } }));
+    const before = befores[0].before;
+    for (const f of files) Object.assign(f, patch);
+    const step: UndoStep = { id: photo.id, before, also: befores.length > 1 ? befores.slice(1) : undefined };
     undoStack = remember(undoStack, step, photo);
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
@@ -455,9 +497,13 @@
     }
     saving++;
     try {
-      Object.assign(photo, await updatePhoto(photo.id, patch));
+      if (files.length === 1) Object.assign(photo, await updatePhoto(photo.id, patch));
+      else {
+        const saved = await updatePhotos(files.map((f) => ({ id: f.id, ...patch })));
+        for (const d of saved) Object.assign(files.find((f) => f.id === d.id) ?? {}, d);
+      }
     } catch (e) {
-      Object.assign(photo, before);
+      for (const b of befores) Object.assign(files.find((f) => f.id === b.id)!, b.before);
       undoStack = undoStack.filter((s) => s !== step);
       error = String(e);
     } finally {
@@ -477,15 +523,25 @@
       if (loupe !== null) movePhoto(i);
       else cursor = i;
     }
-    const photo = shown[i] ?? photos.find((p) => p.id === step.id);
-    if (!photo) return true; // gone from the folder; nothing left to restore
-    const now = { flag: photo.flag, rating: photo.rating, color: photo.color };
-    Object.assign(photo, step.before);
+    // The photo, and the other files of its stack if it was one; any may
+    // have gone from the folder since.
+    const all = [{ id: step.id, before: step.before }, ...(step.also ?? [])]
+      .map((c) => ({ ...c, photo: photos.find((p) => p.id === c.id) }))
+      .filter((c): c is typeof c & { photo: Photo } => c.photo !== undefined);
+    if (!all.length) return true; // nothing left to restore
+    const now = all.map((c) => ({ flag: c.photo.flag, rating: c.photo.rating, color: c.photo.color }));
+    for (const c of all) Object.assign(c.photo, c.before);
     saving++;
-    updatePhoto(photo.id, step.before)
-      .then((saved) => Object.assign(photo, saved))
+    const save =
+      all.length === 1
+        ? updatePhoto(all[0].id, all[0].before).then((d) => [{ id: all[0].id, ...d }])
+        : updatePhotos(all.map((c) => ({ id: c.id, ...c.before })));
+    save
+      .then((saved) => {
+        for (const d of saved) Object.assign(all.find((c) => c.id === d.id)?.photo ?? {}, d);
+      })
       .catch((e) => {
-        Object.assign(photo, now);
+        all.forEach((c, k) => Object.assign(c.photo, now[k]));
         undoStack = [...undoStack, step];
         error = String(e);
       })
@@ -662,7 +718,7 @@
   <TopBar
     where={folderLabel}
     count={shown.length}
-    total={members ? photos.length : null}
+    total={members ? stacked.cells.length : null}
     inFolder={folderId !== null}
     {upHref}
     {scanning}
@@ -728,6 +784,8 @@
           scroller={gridEl}
           current={cursor}
           labels={settings.labels}
+          stackOf={stacked.stackOf}
+          ontogglestack={toggleStack}
           cell={gridSize.cell}
           oncell={setCell}
           bind:columns={gridColumns}

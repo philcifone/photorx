@@ -269,6 +269,18 @@
            (Phil, 2026-12-01: it took over the whole screen). -->
       <h3 class="section-label">Grid</h3>
       <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Stacks</span>
+            <span class="dim small">A RAW and its JPEG as one photo, decided together</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={view.settings.stacks}
+            onchange={(e) => change('stacks', e.currentTarget.checked)}
+          />
+        </label>
         <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
           <span class="text">
             <span>File labels</span>

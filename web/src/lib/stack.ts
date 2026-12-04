@@ -1,0 +1,96 @@
+// Stacks (D-22, D-46): the files of one shot shown as one cell.
+//
+// A stack is worked out, never stored: files in the same folder whose
+// names differ only in their extension (any case), DSCF0007.RAF with
+// DSCF0007.JPG, or a JPG, TIF and PSD of one picture. Decisions stay per
+// file; deciding a stack decides every file in it. The cover, the file
+// whose thumbnail the cell shows, is the most widely readable one: a JPEG
+// before a PNG before a RAW.
+
+import type { Decision, Photo } from './api';
+
+/** One stack: its files, cover first. */
+export interface Stack {
+  key: string;
+  files: Photo[];
+  /** Expanded in the grid: its files show as cells of their own. */
+  open: boolean;
+}
+
+/** Which file is the cover, best first. Kinds not listed come after. */
+const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'glrx', 'raf', 'cr2'];
+
+function coverRank(p: Photo): number {
+  const i = COVER_ORDER.indexOf(p.kind);
+  return i < 0 ? COVER_ORDER.length : i;
+}
+
+/** A name without its extension, for matching in any case. */
+export function baseName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+}
+
+/** The extension as written on disk, upper case: "JPG", "RAF", "TIF". */
+export function extension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toUpperCase() : '';
+}
+
+/** What a photo is stacked by: its folder (in "All photos below" the
+ *  list spans folders) and its base name. */
+export function stackKey(p: Photo): string {
+  return `${p.folder ?? ''}\u0000${baseName(p.name)}`;
+}
+
+export interface Stacked {
+  /** What the grid shows: a stack's cover in place of its files, except
+   *  for open stacks, whose files show each in its place. */
+  cells: Photo[];
+  /** Every file that is in a stack of two or more, by photo id. */
+  stackOf: Map<number, Stack>;
+}
+
+/** Group a list into stacks. The list's order is kept: a stack sits
+ *  where its first file was. `open` holds the keys of expanded stacks. */
+export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
+  const groups = new Map<string, Photo[]>();
+  for (const p of photos) {
+    const k = stackKey(p);
+    const g = groups.get(k);
+    if (g) g.push(p);
+    else groups.set(k, [p]);
+  }
+  const stackOf = new Map<number, Stack>();
+  for (const [key, files] of groups) {
+    if (files.length < 2) continue;
+    // Stable: equal ranks keep the list's order.
+    const sorted = [...files].sort((a, b) => coverRank(a) - coverRank(b));
+    const s: Stack = { key, files: sorted, open: open.has(key) };
+    for (const f of files) stackOf.set(f.id, s);
+  }
+  const cells: Photo[] = [];
+  const placed = new Set<string>();
+  for (const p of photos) {
+    const s = stackOf.get(p.id);
+    if (!s || s.open) cells.push(p);
+    else if (!placed.has(s.key)) {
+      placed.add(s.key);
+      cells.push(s.files[0]);
+    }
+  }
+  return { cells, stackOf };
+}
+
+/** The stack's formats for its label, cover first: "JPG+RAF". */
+export function formats(s: Stack): string {
+  return [...new Set(s.files.map((f) => extension(f.name)))].join('+');
+}
+
+/** Whether the files disagree (decided apart before stacking, or by an
+ *  older photoRx). The next decision on the stack sets them all. */
+export function mixed(s: Stack): boolean {
+  const same = (a: Decision, b: Decision) =>
+    a.flag === b.flag && a.rating === b.rating && a.color === b.color;
+  return s.files.some((f) => !same(f, s.files[0]));
+}

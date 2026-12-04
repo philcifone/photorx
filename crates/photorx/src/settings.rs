@@ -49,6 +49,9 @@ pub struct Settings {
     /// 2026-12-01: top right, over the photo, one switch per kind).
     /// GLRX alone by default, since a project and its export look alike.
     pub labels: Vec<String>,
+    /// Show the files of one shot (same folder, same name, any type: a RAF
+    /// and its JPEG) as one cell, decided together (D-22, D-46).
+    pub stacks: bool,
 }
 
 /// The order photos are listed in: by capture date, oldest or newest
@@ -105,6 +108,7 @@ impl Default for Settings {
             excluded: Vec::new(),
             order: Order::Oldest,
             labels: vec!["glrx".into()],
+            stacks: true,
         }
     }
 }

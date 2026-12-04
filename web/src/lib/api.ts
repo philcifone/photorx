@@ -84,6 +84,20 @@ export type Order = 'oldest' | 'newest';
 
 export const getPhotos = (folder: number, order: Order = 'oldest') =>
   getJson<Photo[]>(`/api/folders/${folder}/photos?order=${order}`);
+/** Change several photos at once, all or none (a stack, D-22). Each has
+ *  its own patch. */
+export async function updatePhotos(
+  changes: ({ id: number } & DecisionPatch)[],
+): Promise<({ id: number } & Decision)[]> {
+  const res = await fetch('/api/photos', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  });
+  if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
 export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Decision> {
   const res = await fetch(`/api/photos/${id}`, {
     method: 'PATCH',
@@ -171,6 +185,8 @@ export interface Settings {
   order: Order;
   /** File kinds whose thumbnails wear a label (0.4.0). */
   labels: string[];
+  /** One cell per shot: a RAW and its JPEG together (D-22). */
+  stacks: boolean;
 }
 
 /** Every file kind photoRx reads, in the order Settings lists them, and
