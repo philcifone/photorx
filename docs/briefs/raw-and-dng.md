@@ -1,5 +1,9 @@
 # Brief: RAW and DNG (0.7.0)
 
+Decided (Phil, 2026-12-04): SPEC D-60, the recommendations below with
+two changes: old raw edits switch to the raw too (question 3, option B),
+and the location is kept, in DNG exports and in projects (question 5).
+
 Size: big feature (a new crate, a saved-format change, a new export
 format), in both apps. SPEC 15.9, D-47, D-48. Written 2026-12-04, after
 photoRx moved its glitchRx pin to v0.6.0 (16-bit pictures).

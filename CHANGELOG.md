@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- A `.phrx` project keeps the original photo exactly as it was, its
+  location included. Until now the location was removed, as glitchRx does.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added
