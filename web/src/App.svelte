@@ -235,7 +235,8 @@
     if (i !== null) {
       cursor = i;
       // Back in the grid on the photo last edited, unless several were.
-      if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
+      if (byTouch()) clearSelection();
+      else if (selected.size <= 1) selected = new Set([shown[i].id]);
     }
     editing = null;
     editList = null;
@@ -292,6 +293,11 @@
   // would look like select mode).
   let selectMode = $state(false);
   let touchUI = false;
+  /** A phone or tablet (a finger is the main pointer), or the grid last
+   *  used by finger: coming back to the grid starts fresh (Phil,
+   *  2026-12-04: "like a clear grid"), with nothing selected. Not from the
+   *  last tap alone: a page reloaded in the loupe has had no tap. */
+  const byTouch = () => touchUI || matchMedia('(pointer: coarse)').matches;
 
   /** A cell was tapped or clicked: select, or open it. */
   function onchoose(i: number, how: Choose) {
@@ -540,6 +546,8 @@
     if (p === null) {
       pushedPhoto = false;
       loupeList = null;
+      // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
+      if (loupe !== null && byTouch()) clearSelection();
     }
     const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
     loupe = i >= 0 ? i : null;
@@ -802,7 +810,8 @@
     // works on it), unless several were selected before.
     if (loupe !== null && shown[loupe]) {
       cursor = loupe;
-      if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[loupe].id]);
+      if (byTouch()) clearSelection();
+      else if (selected.size <= 1) selected = new Set([shown[loupe].id]);
     }
     loupeList = null;
     if (pushedPhoto) history.back();
@@ -1074,6 +1083,7 @@
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
           selectedCount={selectMode ? 0 : selected.size}
+          off={selectMode}
           onclearselection={clearSelection}
         />
       {/if}

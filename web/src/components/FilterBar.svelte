@@ -31,6 +31,7 @@
     onexport,
     selectedCount = 0,
     onclearselection = () => {},
+    off = false,
   }: {
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
@@ -55,6 +56,9 @@
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
     onclearselection?: () => void;
+    /** Select mode is on: the filter rows rest, dimmed and out of reach, so
+     *  the only flag and star keys that work are the bar's, which set. */
+    off?: boolean;
   } = $props();
 
   // The sort key's two states: what it says, and what a tap does.
@@ -109,7 +113,7 @@
 
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
      it is shown. Star filters will join the second. -->
-<div class="bars deck" bind:offsetHeight={height}>
+<div class="bars deck" class:off inert={off} bind:offsetHeight={height}>
 <div class="filter" role="toolbar" aria-label="Filter">
   <div class="keyseg" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
@@ -220,6 +224,12 @@
     position: sticky;
     top: 0;
     z-index: 1;
+    transition: opacity 0.2s;
+  }
+  /* Select mode: resting (see `off`). */
+  .bars.off {
+    opacity: 0.4;
+    filter: saturate(0.4);
   }
   .filter,
   .view {
