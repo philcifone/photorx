@@ -480,8 +480,8 @@ retouching, not a second glitchRx. The library is never written (section
 
 | Tool | Source | What it does |
 |---|---|---|
-| Levels | glitchRx `levels` | Black and white points, midtone gamma, output black and white. |
-| Curves | glitchRx `curves` | A tone curve through up to 16 points. |
+| Levels | glitchRx `levels` | Black and white points, midtone gamma, output black and white; all channels or one. |
+| Curves | glitchRx `curves` | A tone curve through up to 16 points; all channels or one. |
 | HSL | glitchRx `hsl` | Hue, saturation, lightness, by color range. |
 | Color balance | glitchRx `balance` | Shadows, midtones, highlights pushed toward a color. |
 | Invert | glitchRx `invert` | Seven ways, as GIMP has them: negative, linear, value, hue, saturation, lightness, solarize. glitchRx's eighth mode (samples) is a glitch and is not offered. |
