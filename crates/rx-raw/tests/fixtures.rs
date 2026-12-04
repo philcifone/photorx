@@ -48,17 +48,17 @@ fn develops_to(name: &str, size: (usize, usize), golden: &str) {
 
 #[test]
 fn an_x_trans_raf_develops_the_same_everywhere() {
-    develops_to(RAF, (6240, 4160), "780x520 8ad39106bc840935");
+    develops_to(RAF, (6240, 4160), "892x595 00d83ba851cc55e9");
 }
 
 #[test]
 fn a_canon_cr2_develops_the_same_everywhere() {
-    develops_to(CR2, (5472, 3648), "782x522 d4d875ae40b9f164");
+    develops_to(CR2, (5472, 3648), "912x608 4e145534eff4f7d9");
 }
 
 #[test]
 fn a_phone_s_dng_develops_the_same_everywhere() {
-    develops_to(DNG, (4016, 3008), "670x502 e89298476132a358");
+    develops_to(DNG, (4016, 3008), "804x602 45202094fd7ed3f0");
 }
 
 #[test]

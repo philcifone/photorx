@@ -21,6 +21,8 @@ let info = rx_raw::probe(&bytes)?;
 let preview = rx_raw::preview(&bytes)?;
 // Decode once (the slow half), then develop as often as settings change.
 let sensor = rx_raw::Sensor::decode(&bytes)?;
+// At least 2048 pixels on the long side, by a whole factor (2080 for a
+// 6240-pixel RAF).
 let picture = sensor.render(&rx_raw::Develop::default(), Some(2048))?;
 // Or both at once, full size.
 let picture = rx_raw::develop(&bytes, &rx_raw::Develop::default())?;

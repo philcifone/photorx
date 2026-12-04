@@ -126,20 +126,22 @@ pub const LOOK_1: Look = Look {
 };
 
 impl Sensor {
-    /// Develop the kept sensor data with `settings`, scaled down to fit
-    /// `max_side` pixels on the longer side if given (by a whole factor,
-    /// averaging blocks of pixels, so the result may be a little smaller).
-    pub fn render(&self, settings: &Develop, max_side: Option<usize>) -> Result<Picture> {
+    /// Develop the kept sensor data with `settings`, at full size or, given
+    /// `min_side`, scaled down by the largest whole factor that keeps the
+    /// longer side at least that long (averaging blocks of pixels, which
+    /// is fast and clean); an app shrinks the rest of the way itself if it
+    /// needs an exact size.
+    pub fn render(&self, settings: &Develop, min_side: Option<usize>) -> Result<Picture> {
         settings.check()?;
-        Ok(self.render_look(settings, max_side, LOOK_1))
+        Ok(self.render_look(settings, min_side, LOOK_1))
     }
 
     /// `render` with a look of one's choosing (look comparisons only).
     #[doc(hidden)]
-    pub fn render_look(&self, settings: &Develop, max_side: Option<usize>, look: Look) -> Picture {
+    pub fn render_look(&self, settings: &Develop, min_side: Option<usize>, look: Look) -> Picture {
         let long = self.width.max(self.height);
-        let f = match max_side {
-            Some(m) if m > 0 && long > m => long.div_ceil(m),
+        let f = match min_side {
+            Some(m) if m > 0 => (long / m).max(1),
             _ => 1,
         };
         let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
@@ -245,7 +247,7 @@ mod tests {
     fn scaled_down_by_whole_blocks() {
         let s = flat(10, 7, [0.2, 0.2, 0.2], [1.0; 3]);
         let p = s.render(&Develop::default(), Some(4)).unwrap();
-        assert_eq!((p.width, p.height), (4, 3), "a factor of 3");
+        assert_eq!((p.width, p.height), (5, 4), "a factor of 2: at least 4");
         let full = s.render(&Develop::default(), None).unwrap();
         assert_eq!(p.samples[0], full.samples[0], "averages of one color");
     }
