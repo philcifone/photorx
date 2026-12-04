@@ -34,6 +34,7 @@
     onopen,
     selected = new Set(),
     selecting = false,
+    opening = null,
     onchoose = (i) => onopen(i),
     onhold,
   }: {
@@ -69,6 +70,8 @@
     /** Select mode (D-51): the ring is light gray instead, or the
      *  photo's color label, so a color set from the bar shows on it. */
     selecting?: boolean;
+    /** The cell whose photo is loading to open (it sinks, as when held). */
+    opening?: number | null;
     /** A cell was tapped or clicked (the caller decides: select or open). */
     onchoose?: (index: number, how: Choose) => void;
     /** A cell was held down by a finger: start select mode on it. */
@@ -326,7 +329,7 @@
           style:--ring={selecting && photo.color ? `var(--label-${photo.color})` : null}
           aria-pressed={selected.has(photo.id)}
           title={photo.name}
-          class:holding={holding === i}
+          class:holding={holding === i || opening === i}
           onpointerdown={(e) => pressed(i, e)}
           onpointermove={wandered}
           onpointerup={letGo}

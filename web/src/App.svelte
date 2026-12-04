@@ -10,6 +10,7 @@
   import {
     getBelow,
     getFolder,
+    thumbUrl,
     getRootFolder,
     streamBelow,
     getSettings,
@@ -343,12 +344,8 @@
   function viewSelection() {
     const list = shown.filter((p) => selected.has(p.id));
     if (!list.length) return;
-    const from = list[0];
     loupeList = list;
-    pushedPhoto = true;
-    cursor = shown.indexOf(from);
-    loupe = cursor; // at once, as openPhoto
-    location.hash = hashFor(from.id);
+    void showLoupe(list[0]);
   }
 
   // The grid's scroll position, 0 to 1, for the position line; null when
@@ -650,13 +647,40 @@
       compare = { list: b.frames, start: 0, fromGrid: true };
       return;
     }
+    void showLoupe(shown[i]);
+  }
+
+  // Opening the loupe waits for its sharp picture (Phil, 2026-12-04: "it
+  // should load first"), so it opens finished instead of showing the
+  // small grid picture and then swapping. The cell sinks meanwhile. A slow
+  // network gets OPEN_WAIT_MS, then the loupe opens anyway and sharpens
+  // as before. A second tap meanwhile wins.
+  const OPEN_WAIT_MS = 1200;
+  let opening = $state<number | null>(null); // the cell waiting to open
+  let openSeq = 0;
+
+  /** Resolve once `url` is decoded and ready to draw, or after `ms`. */
+  function ready(url: string, ms: number): Promise<void> {
+    const img = new Image();
+    img.src = url;
+    const done = img.decode().catch(() => {}); // a broken image opens too
+    return Promise.race([done, new Promise<void>((r) => setTimeout(r, ms))]);
+  }
+
+  async function showLoupe(photo: Photo) {
+    const seq = ++openSeq;
+    opening = shown.indexOf(photo);
+    await ready(thumbUrl(photo, 'p'), OPEN_WAIT_MS);
+    if (seq !== openSeq) return;
+    opening = null;
+    const i = shown.indexOf(photo);
+    if (i < 0) return; // gone from the grid meanwhile
     pushedPhoto = true;
     cursor = i;
     // The loupe shows on this very frame; the address follows (its
-    // hashchange finds the loupe already there). Waiting for the address
-    // left the grid up for a frame or more, a flash on a slower phone.
+    // hashchange finds the loupe already there).
     loupe = i;
-    location.hash = hashFor(shown[i].id);
+    location.hash = hashFor(photo.id);
   }
 
   // A decision in the loupe that moves on waits a beat first (HOLD_MS), so
@@ -1114,6 +1138,7 @@
           {onchoose}
           {onhold}
           selecting={selectMode}
+          {opening}
         />
         {#if selectMode && editing === null && loupe === null && !compare}
           <SelectBar
