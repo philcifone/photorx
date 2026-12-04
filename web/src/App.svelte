@@ -746,10 +746,10 @@
 
   // --- keyboard culling in the grid ----------------------------------------
   //
-  // Arrow keys (and Home / End) move the highlight; the culling keys act
-  // on it; Space or Enter opens it; Escape clears it. The loupe has its own
-  // keys, so this only runs while it is closed. A click still opens a
-  // photo (option A, Phil, 2026-12-01).
+  // Arrow keys (and Home / End) move the selection; the culling keys act
+  // on every selected photo; Space or Enter opens the anchor; Escape
+  // deselects (D-51). The loupe has its own keys, so this only runs while
+  // it is closed.
 
   function onGridKey(e: KeyboardEvent) {
     // A key another view already handled (Escape that closed the editor
