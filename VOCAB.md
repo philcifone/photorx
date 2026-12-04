@@ -21,6 +21,8 @@ other tools.
 | "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
 | "layers" (in an edit) | **steps** | An edit is a list of steps, each working on the result of the one before. Layers (Photoshop's) sit side by side and blend; steps run in order. glitchRx calls them jams in its UI. |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
+| "jams", "steps and jams" | **steps** (photoRx), **jams** (glitchRx's UI) | The same thing: one effect in the list. Inside glitchRx's code they are `steps`; its pages say jams. photoRx's copy of the editor says steps. |
+| "skeleton code" | **vendoring** (copying a dependency's source into your repository) | What photoRx did with glitchRx's editor (D-50): a copy, marked with where it came from, kept close to the original so changes can be carried across. The tidier end state is a **shared package**. |
 
 ## Icons (approved 2026-11-30)
 
@@ -216,6 +218,32 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 ## Architecture
 
+- **Vendored copy.** Source copied from another project into this one
+  (`web/src/editor/`, from glitchRx, D-50), with a note of the commit it
+  came from and every local change marked (`photoRx:`), so a later
+  version can be compared and merged by hand. It is the step before a
+  **shared package** both apps depend on.
+- **Store.** The object that holds a page's state and the methods that
+  change it (glitchRx's `App`, photoRx's `editor/lib/app.svelte.ts`).
+  Components call its methods instead of changing state themselves, so
+  undo, the preview and saving all go through one place.
+- **DTO** (data transfer object). The shape data takes on the wire, as
+  opposed to inside the program: `RecipeDto` is a recipe as JSON for the
+  page; the server turns it into a core `Recipe` and writes it as TOML.
+- **Portal.** Moving a component's markup to the page's `<body>` so it can
+  cover the whole screen, out of a panel that would clip it. The add tab
+  (EdgeTab) does this.
+- **Ghost click.** On touch screens the browser sends a `click` a moment
+  after the finger lifts. If the tap already closed what was under the
+  finger, that click lands on whatever lies beneath (the photo view's Edit
+  key once opened Settings this way). Waiting a moment before closing
+  keeps the click on the old layer.
+- **`:where()`.** A CSS selector that matches like any other but adds
+  nothing to a rule's weight (specificity), used to scope glitchRx's
+  control styles to the editor without overpowering its components.
+- **Bottom sheet.** A panel that slides up from the bottom of a phone
+  screen with a **grabber** (the short bar on top) to drag it between
+  heights, as Maps does. The steps panel is one on phones.
 - **Shared crate.** A Rust library used by more than one app. photoRx uses
   glitchRx's engine, `glitchrx-core`, as a **git dependency pinned to a
   tag**: Cargo fetches that exact release from GitHub at build time, so

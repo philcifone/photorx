@@ -11,14 +11,18 @@ version always opens in a later one.
 ### Added
 
 - **Edit mode** (in progress, 0.6.0): the green tab, now **Edit** (or E,
-  in the grid and the photo view), opens the photo with its steps beside
-  it and the tools at the right: levels, curves, HSL, color balance, and
-  invert in seven ways (negative, linear, value, hue, saturation,
-  lightness, solarize). Every step has an opacity. Sliders show the
-  change at once; hold the photo (or \) to see the original; undo and
-  redo; the arrows or the strip below move to the next photo. Edits are
-  kept in photoRx's data folder, never in your photos, and the grid shows
-  the edited picture. Exporting edited photos comes next.
+  in the grid and the photo view), opens the photo in glitchRx's editor:
+  the steps beside the photo, the tools on the rail at the right (on a
+  phone, the add tab at the edge and the steps in a sheet you drag up or
+  down). Levels with its histogram, curves with channel tabs, HSL by color,
+  color balance, and invert in seven ways (negative, linear, value, hue,
+  saturation, lightness, solarize); every step has an opacity and an
+  on/off switch. Hold a step to rearrange the list: select several, drag
+  to reorder, rename, duplicate or remove. Hold the photo (or \, or the
+  compare key in the top bar) to see the original; undo and redo in the
+  top bar. The arrows at the ends of the strip move to the next photo.
+  Edits are kept in photoRx's data folder, never in your photos, and the
+  grid shows the edited picture. Exporting edited photos comes next.
 
 ### Changed
 

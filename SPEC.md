@@ -64,6 +64,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-47 | Edit mode, Phil's answers | Phil, 2026-12-03. An Edit tab in the top bar like the Export tab (the layout through an options round); opacity on every step from the first release; masks later, brought across from glitchRx so the sister apps mask alike; names Edit and Steps and the tools' plain names; `owner = "photorx"` on photoRx's steps; straighten and perspective stored with the crop; invert offers glitchRx's seven color modes; slices start with levels, curves, HSL, color balance and invert; RAW and DNG right after the first edit release (0.7.0), as a shared crate, DNG read and exported, no conversion step. SPEC section 15. | Phil, 2026-12-03 |
 | D-48 | Shared code, 16-bit and raw: the order | Phil, 2026-12-04, taking the agent's lead. **No waiting for a second copy:** glitchRx's engine already is the shared code, so what photoRx adds that glitchRx will want (exposure, white balance, sharpening and noise reduction, straighten, perspective, raw decoding, DNG) is written as a shared crate from the start: no dependency on photoRx, GPL-3.0-or-later like both apps, living in photoRx's workspace (`crates/`). Both repositories are public, so glitchRx can take it up straight from there, pinned to a photoRx tag as photoRx pins glitchRx's; it moves to a repository of its own (`git subtree split`, keeping its history) only if that gets awkward. **All of photoRx's tools go in it**, not a chosen few: it costs nothing more, and being in the library does not put a tool on glitchRx's screen; glitchRx chooses which to offer, later and in its own release. **Masks** are in glitchRx's engine already (`mask.rs`), so they are shared as they are; what photoRx brings across in 0.8.0 is the mask painting on screen. **Telling Phil when to switch** to a glitchRx session is the agent's job: when photoRx needs a glitchRx change, after each glitchRx release (photoRx moves its pin, so it can render every glitch step), and when glitchRx takes up the shared crate. Until then he stays in photoRx. glitchRx's code stays untouched during photoRx's work (D-45). **16-bit:** glitchRx's planned 0.6 (16-bit pictures, DNG export) is the one place the engine's 8-bit raster widens; photoRx does not fork it. photoRx's own tools work in floating point inside, so they gain from it at once. **Raw needs no 16-bit first:** most of a raw's extra highlight detail is recovered while developing it (exposure, white balance, highlights, in floating point, before anything is cut to 8 bits); the steps after it run at 8 bits until glitchRx's engine widens, then photoRx moves its pin and gains the rest (smoother gradients). So the order is free: photoRx 0.6.0 edit, photoRx 0.7.0 raw, and glitchRx's 16-bit release whenever Phil turns to glitchRx, best between the two or right after. | Phil, 2026-12-04 |
 | D-49 | Edit and Export in the top bar | Phil, 2026-12-04, from a marked-up screenshot. A second tab does not fit a phone's top bar (the folder name is cut short already), so the green tab becomes **Edit** (on the highlighted photo in the grid, the photo shown in the photo view; greyed out with none), and **Export the photos in view** moves to the empty right end of the filter rows (where it also reads as exporting what the filter shows). In edit mode the green tab is **Export** (the edited photo), and the bar's back chevron leaves edit mode. | Phil, 2026-12-04 |
+| D-50 | Edit mode is glitchRx's editor, copied | Phil, 2026-12-04: the first step UI was drawn afresh and did not match glitchRx ("steps and jams function like 1:1"). The page is now glitchRx's editor, copied from glitchRx commit ec60229 into `web/src/editor/` (step cards, levels with its histogram, curves with channel tabs, HSL color dots, sliders with number boxes, the on/off switch, list editing with drag and drop, the desktop tool rail, the phone's add tab and bottom sheet), with each cut marked `photoRx:`. The server speaks glitchRx's JSON for it (`edit/dto.rs`, copied from glitchRx 0.4.2). Cut until they come: masks (0.8.0), glitchRx's sample settings, placement and seeds (glitch tools), presets. Steps, not jams; tools by their plain names. The copies move to a package shared with glitchRx later, in a glitchRx release (D-48). | Phil, 2026-12-04 |
 
 ## 1. Goals and non-goals
 
@@ -502,14 +503,21 @@ feel like glitchRx).
 ### 15.3 Where an edit lives (D-45)
 
 - **In the data folder,** as a Lightroom catalog keeps its edits: a table
-  `edits` (owner, photo id, the setlist as TOML, when changed), keyed by
-  photo id like decisions: a moved file keeps its row (D-11), so it keeps
-  its edit. Schema version 5. API: `GET`, `PUT` (the setlist as the body,
-  checked before it is saved) and `DELETE /api/photos/{id}/edit`; `POST
-  /api/photos/{id}/render` renders an unsaved setlist on the cached
-  preview, for the live view while sliders move. The photo lists carry
-  `edited` (when the edit changed), which the page adds to thumbnail URLs.
-  Undo for edits as for decisions: in memory, per visit.
+  `edits` (owner, photo id, the setlist as TOML, the editor's own list as
+  JSON, when changed), keyed by photo id like decisions: a moved file
+  keeps its row (D-11), so it keeps its edit. The setlist holds the steps
+  that render (switched-on ones); the editor's list also keeps steps
+  switched off, their names and grouping, and comes back as it was left.
+  Schema version 5. API in glitchRx's JSON shapes (D-50): `GET`, `PUT`
+  (`{recipe, state}`; the recipe is checked and written as a setlist
+  before anything is saved; no steps and no list removes the edit) and
+  `DELETE /api/photos/{id}/edit`; `POST /api/photos/{id}/preview` renders
+  an unsaved recipe on the cached preview (or the original), for the live
+  view; `POST /api/photos/{id}/histogram` counts the picture reaching a
+  step, for levels and curves; `GET /api/effects` lists the tools as
+  glitchRx lists its effects. The photo lists carry `edited` (when the
+  edit changed), which the page adds to thumbnail URLs. Undo for edits as
+  for decisions: in memory, per visit.
 - **A `.phrx`** is the portable form: saving or sharing an edit, archiving
   and backing it up, moving work between the server and a desktop app.
 - **Exports** render the edit into a new file in the export folder (or a
@@ -567,13 +575,19 @@ feel like glitchRx).
   photo, the steps column beside it, the tool groups' rail at the right
   edge, a strip of the folder's photos below; on a phone the photo above,
   the steps in a sheet, tools from a tab at the edge.
-- **The step list:** the photo's steps in order, each switchable off,
-  reorderable, removable; glitch steps locked and dimmed with a note.
-- **The tool palette:** the tools of 15.2, grouped (light, color, detail,
-  geometry); glitchRx's palette is the model, in the professional look.
-- **Controls:** sliders with values, double click or tap to reset; a
-  curve editor; before and after (hold to see the original); a histogram,
-  postponed from culling, likely belongs here.
+- **glitchRx's editor, copied** (D-50): its step cards (numbered, the
+  on/off switch, fold, More info, move, duplicate, remove), its controls
+  (sliders with number boxes, levels with its histogram and handles,
+  curves with channel tabs and histogram, HSL's color dots), list editing
+  (hold a card: select several, drag to reorder, rename, duplicate,
+  remove), the desktop tool rail, and on a phone the add tab at the edge
+  and the steps as a bottom sheet with a grabber. Undo, Redo and
+  hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
+  photoRx does not offer are left out of the list (locking them, as
+  planned, comes with the glitchRx handoff).
+- **Moving between photos** (Phil, 2026-12-04): the arrows sit at the
+  ends of the strip, off the photo; on a phone, a row under the photo with
+  the arrows and the photo's place ("5 of 860").
 - **Geometry tools** (crop, straighten, perspective) as a mode of their
   own with handles on the photo.
 - **Phone:** the photo above, the controls in a sheet below.
