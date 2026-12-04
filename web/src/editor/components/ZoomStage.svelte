@@ -52,11 +52,14 @@
   const rect = $derived(g ? placement(app.view, g) : null);
   const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? fallback));
   /** The sharp patch to lay on top, if it is current. */
+  // photoRx: at fit too, when the preview is soft (a tight crop).
   const patch = $derived(
-    !app.zoomed
+    !app.zoomed && !app.softAtFit
       ? null
       : app.comparing
-        ? app.originalPatch
+        ? app.zoomed
+          ? app.originalPatch
+          : null
         : app.patch && app.patch.rev >= app.imageRevision
           ? app.patch
           : null,

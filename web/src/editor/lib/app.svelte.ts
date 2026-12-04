@@ -95,6 +95,8 @@ export interface ExportRun {
 
 /** A zoomed view that holds still this long asks for its sharp patch. */
 const VIEW_SETTLE_MS = 150;
+/** photoRx: a soft picture at fit waits this long after a change for its sharp one. */
+const FIT_SETTLE_MS = 400;
 
 /**
  * The zoomed view's sharp patch: part of a full-resolution render (or of
@@ -710,7 +712,9 @@ export class App {
       this.imageRevision = rev;
       this.renderMs = res.ms;
       if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+      this.previewSize = { w: res.width, h: res.height };
       this.error = null;
+      this.settleSharp();
     } catch (e) {
       this.fail(e);
     }
@@ -771,6 +775,30 @@ export class App {
   setViewport(w: number, h: number, dpr: number): void {
     this.box = { w, h, dpr };
     if (this.zoomed) this.setView(this.view); // keep it valid; a new patch follows
+    else this.settleSharp();
+  }
+
+  /** photoRx: the size of the preview last shown, in its own pixels. */
+  previewSize = $state<{ w: number; h: number } | null>(null);
+
+  /**
+   * photoRx: at fit, the preview has fewer pixels than the screen shows (a
+   * tight crop of the 2048 px preview, or a large high-density screen), so
+   * it looks soft. Then, once changes stop, a patch of the whole picture
+   * from the full-resolution render takes its place, as glitchRx settles
+   * to an exact render.
+   */
+  get softAtFit(): boolean {
+    const g = this.geometry;
+    const p = this.previewSize;
+    if (!g || !p || this.zoomed) return false;
+    return p.w < g.fit.w * Math.min(this.box.dpr, 3) * 0.95;
+  }
+
+  private settleSharp(): void {
+    if (!this.softAtFit) return;
+    clearTimeout(this.viewTimer);
+    this.viewTimer = setTimeout(() => this.requestPatch(), FIT_SETTLE_MS);
   }
 
   /**
@@ -802,10 +830,14 @@ export class App {
   setView(v: View): void {
     const g = this.geometry;
     if (!g) return;
+    const was = this.zoomed;
     this.view = clampView(v, g);
     clearTimeout(this.viewTimer);
     if (this.zoomed) this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
-    else this.dropPatches();
+    else if (was) {
+      this.dropPatches();
+      this.settleSharp();
+    }
   }
 
   /** The magnifier, a double tap or Z: fit to 100% and back, about `p` (default: the middle). */
@@ -817,7 +849,7 @@ export class App {
   /** The part of the picture on screen and the device-pixel box for its patch, when zoomed. */
   private patchTarget(): { crop: Rect; w: number; h: number } | null {
     const g = this.geometry;
-    if (!g || !this.zoomed) return null;
+    if (!g || !(this.zoomed || this.softAtFit)) return null;
     const { crop, screen } = visible(this.view, g);
     const ratio = Math.min(this.box.dpr, 3);
     const side = (css: number) => Math.min(4096, Math.max(16, Math.round(css * ratio)));
@@ -847,7 +879,7 @@ export class App {
       const url = URL.createObjectURL(res.blob);
       await preload(url);
       // Zoomed out meanwhile, or a newer change is already on screen.
-      if (!this.zoomed || rev < this.imageRevision || this.doc?.id !== id) {
+      if (!(this.zoomed || this.softAtFit) || rev < this.imageRevision || this.doc?.id !== id) {
         URL.revokeObjectURL(url);
         return;
       }

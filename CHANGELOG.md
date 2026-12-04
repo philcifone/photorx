@@ -43,6 +43,8 @@ version always opens in a later one.
   800%. Zoomed in, drag or scroll to pan; what is on screen sharpens to
   the full-resolution edit a moment after you stop. A tap on the photo
   hides the panels and brings them back; hold it for the original.
+  A tightly cropped photo sharpens the same way once you stop changing
+  it.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

@@ -57,15 +57,17 @@
   /** The largest frame of `rr` inside the photo, centred where the frame is. */
   function fitRatio(rr: number | null) {
     if (rr === null) return;
-    let w = Math.min(W, H * rr);
-    let h = w / rr;
+    // photoRx: in whole pixels, so 1:1 is square to the pixel (glitchRx's
+    // fractional frame could round to 2942x2943).
+    let w = Math.min(W, Math.floor(H * rr));
+    let h = Math.round(w / rr);
     if (h > H) {
       h = H;
-      w = h * rr;
+      w = Math.min(W, Math.round(h * rr));
     }
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
-    store({ x: clamp(cx - w / 2, 0, W - w), y: clamp(cy - h / 2, 0, H - h), w, h });
+    store({ x: Math.round(clamp(cx - w / 2, 0, W - w)), y: Math.round(clamp(cy - h / 2, 0, H - h)), w, h });
   }
 
   function pick(c: string) {
