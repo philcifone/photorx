@@ -47,7 +47,11 @@ side.
 - **Culling:** pick or reject, one to five stars, and a color label, by
   keyboard, by the keys under the photo, or by touch. Undo steps back one
   decision at a time.
-- **Filter** the grid by flag and color label.
+- **Stacks and bursts:** a RAW and its JPEG show as one photo, decided
+  together; frames shot in a quick run show as one, opened to compare.
+- **Compare** two photos side by side, keeping the better one until one
+  is left, and **zoom** to 100% to check focus, on both at once.
+- **Filter** the grid by flag, stars and color label.
 - **Export** the photos in view, with their sidecars, to a folder you
   choose. Nothing is ever overwritten.
 - **Daily database backups,** and settings kept on the server, so they
@@ -129,10 +133,14 @@ time. Choose a folder, open a photo, and cull.
 | Arrow keys | Move the highlight, or the photo |
 | Space, Enter, Escape | Open the highlighted photo; back to the grid |
 | I | Photo details |
+| Z | Zoom to 100% and back (the photo view and compare) |
+| C | Compare the photo with the next |
+| Left / Right, Tab | In compare: keep that side; choose the side the keys act on |
 
 On a phone, in the photo view: tap the left or right quarter of the photo
 to go back or on, double tap to pick (or the action chosen in Settings),
-flick down to reject, swipe sideways to move.
+flick down to reject, swipe sideways to move. Pinch to zoom, then drag to
+look around.
 
 ## Running it on a server or for a phone
 
