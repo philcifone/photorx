@@ -49,7 +49,7 @@ pub struct ToolInfo {
 }
 
 /// Every tool, in the order the rail lists them.
-pub static TOOLS: &[&ToolInfo] = &[&light::EXPOSURE];
+pub static TOOLS: &[&ToolInfo] = &[&light::EXPOSURE, &light::WHITE_BALANCE];
 
 /// The tool with this id.
 pub fn lookup(id: &str) -> Option<&'static ToolInfo> {
@@ -161,6 +161,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
     let v = settings(tool, given)?;
     Ok(match id {
         "exposure" => light::exposure(v[0]),
+        "whitebalance" => light::white_balance(v[0], v[1]),
         _ => unreachable!("every listed tool is prepared here"),
     })
 }

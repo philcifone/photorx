@@ -61,6 +61,7 @@ import BellRing from '@lucide/svelte/icons/bell-ring';
 // icons (provisional until Phil picks). Palette is imported above, for HSL.
 import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
+import Thermometer from '@lucide/svelte/icons/thermometer';
 
 export type IconComponent = typeof Mountain;
 
@@ -131,6 +132,7 @@ const ICONS: Record<string, IconComponent> = {
   tone: BellRing,
   // photoRx's own tools.
   exposure: Aperture,
+  whitebalance: Thermometer,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

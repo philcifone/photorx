@@ -32,6 +32,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("exposure", "Exposure", "light"),
     ("levels", "Levels", "light"),
     ("curves", "Curves", "light"),
+    ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),

@@ -22,6 +22,40 @@ pub static EXPOSURE: ToolInfo = ToolInfo {
     }],
 };
 
+pub static WHITE_BALANCE: ToolInfo = ToolInfo {
+    id: "whitebalance",
+    version: 1,
+    name: "White balance",
+    group: "color",
+    summary: "Make the light warmer or cooler, greener or more magenta.",
+    details: "Shifts the color of the light, as a camera's white balance does: temperature runs from \
+              blue to amber, tint from green to magenta. The overall brightness stays where it was. \
+              On a JPEG this corrects a cast; a raw file, from 0.7.0, has more to give.",
+    params: &[
+        ParamInfo {
+            name: "temperature",
+            int: true,
+            min: -100.0,
+            max: 100.0,
+            default: 0.0,
+            help: "blue (-) to amber (+)",
+        },
+        ParamInfo {
+            name: "tint",
+            int: true,
+            min: -100.0,
+            max: 100.0,
+            default: 0.0,
+            help: "green (-) to magenta (+)",
+        },
+    ],
+};
+
+/// How far white balance reaches at either end, in stops: at 100, red and
+/// blue are pulled this far apart each way, green this far for tint.
+const TEMPERATURE_REACH: f64 = 0.75;
+const TINT_REACH: f64 = 0.5;
+
 /// An sRGB value (0..1) as linear light.
 pub(crate) fn to_linear(v: f64) -> f64 {
     if v <= 0.04045 {
@@ -59,6 +93,16 @@ pub(crate) fn exposure(stops: f64) -> Prepared {
     tables(|_, light| light * gain)
 }
 
+/// White balance: a gain on each of red, green and blue in linear light,
+/// scaled together so a gray keeps its brightness (Rec. 709 weights).
+pub(crate) fn white_balance(temperature: f64, tint: f64) -> Prepared {
+    let t = temperature / 100.0 * TEMPERATURE_REACH;
+    let m = tint / 100.0 * TINT_REACH;
+    let gains = [t.exp2(), (-m).exp2(), (-t).exp2()];
+    let luma = 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2];
+    tables(|c, light| light * gains[c] / luma)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,6 +119,30 @@ mod tests {
             let back = (to_srgb(to_linear(i as f64 / 255.0)) * 255.0).round() as u8;
             assert_eq!(back, i);
         }
+    }
+
+    fn run_rgb(p: &Prepared, px: [u8; 3]) -> [u8; 3] {
+        let mut px = px;
+        p.apply(&mut px, 1, 1, 1.0);
+        px
+    }
+
+    #[test]
+    fn warmer_is_redder_and_magenta_is_less_green() {
+        let [r, g, b] = run_rgb(&white_balance(60.0, 0.0), [128, 128, 128]);
+        assert!(r > g && g > b, "{r} {g} {b}");
+        let [r, g, b] = run_rgb(&white_balance(-60.0, 0.0), [128, 128, 128]);
+        assert!(r < g && g < b, "{r} {g} {b}");
+        let [r, g, b] = run_rgb(&white_balance(0.0, 60.0), [128, 128, 128]);
+        assert!(g < r && r == b, "{r} {g} {b}");
+    }
+
+    #[test]
+    fn a_gray_keeps_its_brightness() {
+        let [r, g, b] = run_rgb(&white_balance(40.0, -30.0), [100, 100, 100]);
+        let light = |v: u8| to_linear(v as f64 / 255.0);
+        let y = 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b);
+        assert!((y / light(100) - 1.0).abs() < 0.02, "{r} {g} {b}");
     }
 
     #[test]
