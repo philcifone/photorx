@@ -480,8 +480,8 @@ retouching, not a second glitchRx. The library is never written (section
 
 | Tool | Source | What it does |
 |---|---|---|
-| Levels | glitchRx `levels` | Black and white points, midtone gamma, per channel. |
-| Curves | glitchRx `curves` | A tone curve, per channel. |
+| Levels | glitchRx `levels` | Black and white points, midtone gamma, output black and white. |
+| Curves | glitchRx `curves` | A tone curve through up to 16 points. |
 | HSL | glitchRx `hsl` | Hue, saturation, lightness, by color range. |
 | Color balance | glitchRx `balance` | Shadows, midtones, highlights pushed toward a color. |
 | Invert | glitchRx `invert` | Seven ways, as GIMP has them: negative, linear, value, hue, saturation, lightness, solarize. glitchRx's eighth mode (samples) is a glitch and is not offered. |
@@ -539,7 +539,9 @@ feel like glitchRx).
 ### 15.5 The format
 
 - One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
-  photoRx's steps among its `[[step]]` entries.
+  photoRx's steps among its steps. glitchRx writes them `[[jam]]` (and
+  reads the older `[[step]]`); photoRx writes through glitchRx's own
+  writer (`Recipe::to_toml`), so its files are exactly glitchRx's.
 - Each photoRx step carries `owner = "photorx"`, so a later glitchRx can
   show it locked ("only editable in photoRx") without knowing the tool,
   and photoRx shows glitch steps locked the same way. Straighten and

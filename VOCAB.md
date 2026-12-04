@@ -38,8 +38,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Moon / Sun | Switch to the dark / light theme (shows where it goes) |
 | Gear | Settings |
 | Check | Done (closes a sheet or dialog) |
-| Chevron left | Up one folder (phones) |
-| Download (arrow into a tray) | Export (the green tab) |
+| Chevron left | Up one folder (phones); in edit mode, back to the photos |
+| Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
+| Sliders (horizontal) | Edit (the green tab, key E; approved 2026-12-04) |
+| Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -94,6 +96,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   `.ods` (OpenDocument). The `mimetype` line inside tells them apart.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
+- **Edit mode.** photoRx's editor (Lightroom's "Develop"): the photo, its
+  **steps column**, the **tool rail** at the right edge, and the **strip**
+  of the folder's photos. **Live preview:** while a slider moves, the
+  server renders the unsaved steps on the photo's preview picture.
+  **Hold for the original:** press and hold the photo, or hold \.
 - **Setlist.** glitchRx's name for the recipe file: TOML, `[[step]]` entries
   (glitchRx calls them jams on screen), each with its effect, the effect's
   version and its settings. photoRx keeps the format and says "edit" and

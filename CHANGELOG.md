@@ -8,6 +8,25 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Edit mode** (in progress, 0.6.0): the green tab, now **Edit** (or E,
+  in the grid and the photo view), opens the photo with its steps beside
+  it and the tools at the right: levels, curves, HSL, color balance, and
+  invert in seven ways (negative, linear, value, hue, saturation,
+  lightness, solarize). Every step has an opacity. Sliders show the
+  change at once; hold the photo (or \) to see the original; undo and
+  redo; the arrows or the strip below move to the next photo. Edits are
+  kept in photoRx's data folder, never in your photos, and the grid shows
+  the edited picture. Exporting edited photos comes next.
+
+### Changed
+
+- **Export moved** from the green tab to the right end of the filter
+  rows, where it exports what the filter shows, as before.
+- **The database moves to version 5** (edits). photoRx 0.5 cannot open
+  it afterward; the daily backups can.
+
 ## [0.5.0] - 2026-12-03
 
 The culling toolkit: zoom, stacks, compare and bursts, for choosing the
