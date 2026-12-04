@@ -1,7 +1,9 @@
 //! Straighten and perspective: turning the picture, and tilting it as if
-//! the camera had pointed differently (SPEC 15.2, D-45).
+//! the camera had pointed differently (SPEC 15.2, D-56). Two tools (Phil,
+//! 2026-12-04), one warp underneath: each step is a `Warp` with the other
+//! tool's settings at zero.
 //!
-//! **One warp for all three.** Turning the picture (straighten) and
+//! **One warp for all three settings.** Turning the picture (straighten) and
 //! tilting it up, down or sideways (perspective) are each a rotation of
 //! the camera, and a rotation seen through a lens is a *homography*: a
 //! 3 x 3 matrix that maps each point of the photo to a point of the new
@@ -30,22 +32,32 @@ use crate::{ParamInfo, Prepared, ToolInfo};
 pub static STRAIGHTEN: ToolInfo = ToolInfo {
     id: "straighten",
     version: 1,
-    name: "Straighten and perspective",
+    name: "Straighten",
     group: "geometry",
-    summary: "Level a horizon, and stand up walls that lean.",
-    details: "Angle turns the photo, clockwise above zero. Vertical tilts it as if the camera \
-              had pointed up or down: above zero the top widens, which stands up walls that lean \
-              in when shot from below. Horizontal does the same from side to side. The photo is \
-              enlarged just enough to leave no empty corners, so it keeps its shape and size.",
+    summary: "Level a horizon.",
+    details: "Angle turns the photo, clockwise above zero. The photo is enlarged just enough \
+              to leave no empty corners, so it keeps its shape and size.",
+    params: &[ParamInfo {
+        name: "angle",
+        int: false,
+        min: -45.0,
+        max: 45.0,
+        default: 0.0,
+        help: "the turn, in degrees, clockwise above zero",
+    }],
+};
+
+pub static PERSPECTIVE: ToolInfo = ToolInfo {
+    id: "perspective",
+    version: 1,
+    name: "Perspective",
+    group: "geometry",
+    summary: "Stand up walls that lean.",
+    details: "Vertical tilts the photo as if the camera had pointed up or down: above zero \
+              the top widens, which stands up walls that lean in when shot from below. \
+              Horizontal does the same from side to side. The photo is enlarged just enough to \
+              leave no empty corners, so it keeps its shape and size.",
     params: &[
-        ParamInfo {
-            name: "angle",
-            int: false,
-            min: -45.0,
-            max: 45.0,
-            default: 0.0,
-            help: "the turn, in degrees, clockwise above zero",
-        },
         ParamInfo {
             name: "vertical",
             int: true,
@@ -65,11 +77,19 @@ pub static STRAIGHTEN: ToolInfo = ToolInfo {
     ],
 };
 
-/// Straighten and perspective, ready to run: settings as the tool lists
-/// them (tilts in percent).
-pub(crate) fn straighten(angle: f64, vertical: f64, horizontal: f64) -> Prepared {
+/// Straighten, ready to run.
+pub(crate) fn straighten(angle: f64) -> Prepared {
     Prepared::Warp(Warp {
         angle,
+        vertical: 0.0,
+        horizontal: 0.0,
+    })
+}
+
+/// Perspective, ready to run: tilts as the tool lists them, in percent.
+pub(crate) fn perspective(vertical: f64, horizontal: f64) -> Prepared {
+    Prepared::Warp(Warp {
+        angle: 0.0,
         vertical: vertical / 100.0,
         horizontal: horizontal / 100.0,
     })

@@ -47,7 +47,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
   { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
-  { id: 'geometry', label: 'Geometry', about: 'Crop, straighten and perspective' },
+  { id: 'geometry', label: 'Geometry', about: 'Straighten and perspective' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
 
@@ -101,7 +101,7 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
-  'straighten',
+  'straighten', 'perspective',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

@@ -50,7 +50,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid, crop | Edit mode's tool groups: Light, Color, Pixel, Geometry (D-55; Phil, 2026-12-04) |
-| Aperture, thermometer, focus, rotate-3d | Edit mode's own tools: exposure, white balance, sharpen and noise, straighten and perspective (provisional) |
+| Aperture, thermometer, focus, rotate-cw, rotate-3d | Edit mode's own tools: exposure, white balance, sharpen and noise, straighten, perspective (provisional) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -288,7 +288,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   it passes through. Built from box averages, so it is fast.
 - **Homography.** A 3 x 3 matrix that moves every point of a picture
   so straight lines stay straight: what a camera turning on the spot
-  does to what it sees. Straighten and perspective are one homography
+  does to what it sees. Straighten and Perspective are each one
   (D-56). Perspective correction is also called **keystone correction**,
   after the wedge shape a tilted projector throws.
 - **Resampling; bicubic (Catmull-Rom).** After a warp, a result pixel

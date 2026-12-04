@@ -139,8 +139,8 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 - ● **photoRx's own tools** (D-55): exposure, white balance, sharpen and
   noise, in `rx-develop`, a crate shared with glitchRx; the tool groups
   Light, Color, Pixel and Geometry (D-52).
-- ● **Straighten and perspective** (D-56): one step that turns and tilts
-  the photo and keeps its size.
+- ● **Straighten** and **Perspective** (D-56): two steps, one turns the
+  photo and one tilts it; each keeps its size.
 - ● **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
 - ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
 - ○ Perhaps a straighten dial on the crop screen; four-corner perspective

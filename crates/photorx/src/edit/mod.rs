@@ -38,7 +38,8 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
     ("sharpen", "Sharpen and noise", "pixel"),
-    ("straighten", "Straighten and perspective", "geometry"),
+    ("straighten", "Straighten", "geometry"),
+    ("perspective", "Perspective", "geometry"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -345,11 +346,13 @@ mod tests {
 
     #[test]
     fn straightening_keeps_the_size_and_the_middle() {
-        // A picture dark on the left, light on the right, turned 10 degrees:
+        // A picture dark on the left, light on the right, turned 10 degrees
+        // and tilted:
         // the same size, the middle row still dark then light, and nothing
         // outside the photo (no black) in the corners.
         let r = recipe_of(&dto(
-            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "10", "vertical": "20"}}]}"#,
+            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "10"}},
+                         {"effect": "perspective", "seed": "0", "params": {"vertical": "20"}}]}"#,
         ))
         .unwrap();
         let (w, h) = (60u32, 40u32);

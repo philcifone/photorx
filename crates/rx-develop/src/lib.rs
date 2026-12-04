@@ -57,6 +57,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &light::WHITE_BALANCE,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
+    &geometry::PERSPECTIVE,
 ];
 
 /// The tool with this id.
@@ -187,7 +188,8 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
-        "straighten" => geometry::straighten(v[0], v[1], v[2]),
+        "straighten" => geometry::straighten(v[0]),
+        "perspective" => geometry::perspective(v[0], v[1]),
         _ => unreachable!("every listed tool is prepared here"),
     })
 }
