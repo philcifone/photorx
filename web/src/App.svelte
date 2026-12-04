@@ -51,6 +51,7 @@
   import Compare from './components/Compare.svelte';
   import Editor from './components/Editor.svelte';
   import EditKeys from './editor/components/EditKeys.svelte';
+  import { app as editApp } from './editor/lib/app.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -184,6 +185,9 @@
   // frame), from the green tab or E, in the grid or the photo view. It sits
   // under the top bar, whose green tab becomes Export and whose back arrow
   // leaves it.
+
+  /** The editor, for the green tab's Export. */
+  let editor = $state<Editor>();
 
   /** Where in the edit strip the photo being edited is, or null outside
    *  edit mode. */
@@ -926,10 +930,11 @@
     onsettings={() => settingsDialog?.show()}
     action={editing !== null
       ? {
+          // glitchRx's export sheet (D-53), off while one runs.
           kind: 'export',
-          enabled: false,
-          title: 'Exporting the edited photo comes in the next slice',
-          run: () => {},
+          enabled: !editApp.exportRun,
+          title: 'Export the edited photo',
+          run: () => editor?.showExport(),
         }
       : {
           kind: 'edit',
@@ -1035,6 +1040,7 @@
 
 {#if editing !== null && editPhotos[editing]}
   <Editor
+    bind:this={editor}
     photos={editPhotos}
     index={editing}
     onmove={(i) => (editing = i)}

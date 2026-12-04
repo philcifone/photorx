@@ -24,7 +24,7 @@ import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, EffectInfo, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+import type { Channels, EffectInfo, ExportOptions, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -76,6 +76,21 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     .filter(known)
     .map((s) => ({ ...s, uid: newUid(), enabled: true, params: { ...s.params } }));
   return { ...emptyRecipe(), steps };
+}
+
+/** An export under way (glitchRx's D-85), as the server last reported it. */
+export interface ExportRun {
+  id: string;
+  stage: 'render' | 'encode';
+  done: number;
+  total: number;
+  /** What the pill says once the steps are done. */
+  encodeLabel: string;
+}
+
+/** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
+function exportId(): string {
+  return Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 }
 
 export class App {
@@ -698,6 +713,237 @@ export class App {
     if (this.originalUrl) URL.revokeObjectURL(this.originalUrl);
     this.originalUrl = url;
     this.originalKey = key;
+  }
+
+  // -------------------------------------------------------------------------
+  // Export (D-53): glitchRx's, copied (its app.svelte.ts, "Export"), cut to
+  // a download and Save into a folder. No Save over, no Replace: photoRx
+  // never writes over a file.
+
+  /** The export under way: what the pill over the photo shows. */
+  exportRun = $state<ExportRun | null>(null);
+  /** How the last export ended ("Saved ..."), shown in the pill for a moment. */
+  exportNote = $state<string | null>(null);
+  private exportNoteTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * A finished export waiting for a tap to open the share sheet. Sharing
+   * must start from a tap, and the export took too long to count as one.
+   * Over plain HTTP a phone has no share sheet: then it is the export's
+   * download link, and Save opens it in the viewer (glitchRx's D-92).
+   */
+  ready = $state<File | api.DownloadLink | null>(null);
+  /** The export shown in the save viewer (SaveViewer.svelte), if open. */
+  viewing = $state<api.DownloadLink | null>(null);
+  /** A taken name being asked about (TakenDialog.svelte). */
+  askTaken = $state<{
+    file: string;
+    replaceable: boolean;
+    project: boolean;
+    answer: (a: 'replace' | 'keep_both' | null) => void;
+  } | null>(null);
+
+  /** Stem used for setlist file names: `photo.jpg` -> `photo-edit`. */
+  private stem(): string {
+    const name = this.doc?.name ?? 'photo';
+    return `${name.replace(/\.[^.]*$/, '')}-edit`;
+  }
+
+  /** What the export pill says once the steps are done. */
+  private encodeLabel(opts: ExportOptions): string {
+    return opts.format === 'avif' ? 'Encoding AVIF (slow)' : `Encoding ${opts.format.toUpperCase()}`;
+  }
+
+  /** What the export pill says now. */
+  exportLabel(): string {
+    const r = this.exportRun;
+    if (!r) return '';
+    if (r.stage === 'encode') return r.encodeLabel;
+    return r.total ? `Step ${Math.min(r.done + 1, r.total)} of ${r.total}` : 'Rendering';
+  }
+
+  /**
+   * Run one export with progress and cancel. `go` gets the export's id for
+   * the server, and `live`, false once the user cancelled: check it before
+   * doing anything with the result. Errors after a cancel are nobody's
+   * business; others show as usual.
+   */
+  private async exporting(opts: ExportOptions, go: (job: string, live: () => boolean) => Promise<void>): Promise<void> {
+    if (this.exportRun) {
+      this.flash('An export is already running');
+      return;
+    }
+    // The edit as it stands is saved first, so what is exported is kept.
+    void this.flush();
+    const id = exportId();
+    this.exportRun = { id, stage: 'render', done: 0, total: 0, encodeLabel: this.encodeLabel(opts) };
+    this.exportNote = null;
+    const live = () => this.exportRun?.id === id;
+    // Ask how far it has got four times a second; one answer at a time.
+    let asking = false;
+    const timer = setInterval(async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        const p = await api.exportProgress(id);
+        if (p && this.exportRun?.id === id) Object.assign(this.exportRun, p);
+      } catch {
+        // A missed answer only delays the bar.
+      } finally {
+        asking = false;
+      }
+    }, 250);
+    try {
+      await go(id, live);
+    } catch (e) {
+      if (live()) this.fail(e);
+    } finally {
+      clearInterval(timer);
+      if (live()) this.exportRun = null;
+    }
+  }
+
+  /** Stop the export under way: the pill goes at once, and nothing is saved. */
+  cancelExport(): void {
+    const r = this.exportRun;
+    if (!r) return;
+    this.exportRun = null;
+    api.cancelExport(r.id).catch(() => {
+      // The server may have finished already; nothing to undo then.
+    });
+  }
+
+  /** How an export ended, in the pill for a few seconds. */
+  private exported(note: string): void {
+    this.exportNote = note;
+    clearTimeout(this.exportNoteTimer);
+    this.exportNoteTimer = setTimeout(() => (this.exportNote = null), 4000);
+  }
+
+  async download(opts: ExportOptions): Promise<void> {
+    const doc = this.doc;
+    if (!doc) return;
+    await this.exporting(opts, async (job, live) => {
+      const link = await api.exportLink(doc.id, this.dto(true), opts, job);
+      if (!live()) return;
+      // A phone that can share it gets the share sheet; a phone that
+      // cannot (plain HTTP) gets the viewer, as a download would open the
+      // file in place with only a swipe back; anything else downloads the
+      // link, named by the server.
+      if (api.shareFiles(new File([], link.name, { type: api.mimeOf(opts) }))) {
+        const file = await api.fetchLink(link);
+        if (live()) this.ready = file;
+      } else if (api.touch()) {
+        this.ready = link;
+      } else {
+        api.follow(link);
+        this.exported(`Downloaded ${link.name}`);
+      }
+    });
+  }
+
+  /** Ask what to do about a taken name; null is Cancel. */
+  private whenTaken(e: api.TakenError): Promise<'replace' | 'keep_both' | null> {
+    return new Promise((resolve) => {
+      this.askTaken = {
+        file: e.file,
+        replaceable: e.replaceable,
+        project: false,
+        answer: (a) => {
+          this.askTaken = null;
+          resolve(a);
+        },
+      };
+    });
+  }
+
+  /**
+   * Run a save, and while its name is taken, ask and run it again with the
+   * answer. Returns the options it went through with, and what it gave
+   * back; null when cancelled.
+   */
+  private async askingIfTaken<T>(opts: ExportOptions, run: (o: ExportOptions) => Promise<T>): Promise<[ExportOptions, T] | null> {
+    for (;;) {
+      try {
+        return [opts, await run(opts)];
+      } catch (e) {
+        if (!(e instanceof api.TakenError)) throw e;
+        const answer = await this.whenTaken(e);
+        if (!answer) return null;
+        opts = { ...opts, taken: answer };
+      }
+    }
+  }
+
+  /**
+   * Save into a folder (null: the export folder in Settings). The name is
+   * checked first, so a taken one is asked about before the export starts;
+   * asked again only if the file appears while it renders.
+   */
+  async saveTo(opts: ExportOptions, folder: string | null, name: string, withRecipe: boolean): Promise<void> {
+    const doc = this.doc;
+    if (!doc) return;
+    const recipe = this.dto(true);
+    let checked: [ExportOptions, string[]] | null;
+    try {
+      checked = await this.askingIfTaken(opts, (o) => api.saveTo(doc.id, recipe, o, folder, name, withRecipe, undefined, true));
+    } catch (e) {
+      this.fail(e);
+      return;
+    }
+    if (!checked) return;
+    await this.exporting(checked[0], async (job, live) => {
+      const done = await this.askingIfTaken(checked[0], (o) => api.saveTo(doc.id, recipe, o, folder, name, withRecipe, job));
+      if (done && live()) this.exported(`Saved ${done[1].join(', ')}`);
+    });
+  }
+
+  async downloadRecipe(): Promise<void> {
+    try {
+      const text = await api.recipeToToml(this.dto(true));
+      await this.deliver(new Blob([text], { type: 'application/toml' }), `${this.stem()}.setlist.toml`);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /** Load a setlist file: its steps replace these (undo brings them back). */
+  async importRecipe(file: File): Promise<void> {
+    try {
+      const dto = await api.recipeFromToml(await file.text());
+      this.recipe = fromSaved({ recipe: dto, state: null, updated_at: null }, (e) => this.effect(e));
+      this.changed();
+      this.flash(`Loaded ${file.name}`);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /** Download a file, or offer it to the share sheet on a phone. */
+  private async deliver(blob: Blob, name: string): Promise<void> {
+    const file = new File([blob], name, { type: blob.type });
+    if (api.shareFiles(file)) {
+      this.ready = file;
+    } else {
+      api.follow(await api.linkFor(blob, name));
+      this.flash(`Downloaded ${name}`);
+    }
+  }
+
+  /** Open the share sheet, or the viewer, for the waiting export (call from a tap). */
+  async share(): Promise<void> {
+    const file = this.ready;
+    if (!file) return;
+    if (!(file instanceof File)) {
+      this.viewing = file;
+      return;
+    }
+    try {
+      await navigator.share({ files: [file] });
+      this.ready = null;
+    } catch (e) {
+      // Closing the sheet is not an error; keep the file for another try.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) this.fail(e);
+    }
   }
 
   private fail(e: unknown): void {

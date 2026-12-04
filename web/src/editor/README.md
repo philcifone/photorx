@@ -15,6 +15,12 @@ they use.
 - **The store** (`lib/app.svelte.ts`) is glitchRx's `App`, cut to the
   members these components call, with photoRx's photo loading, preview
   and saving in place of glitchRx's documents.
+- **Export** (D-53): `ExportDialog.svelte` (cut to Download and Save in
+  a folder, each cut marked), `SaveViewer.svelte` and `TakenDialog.svelte`
+  as they are, `lib/exportprefs.ts`, and the store's Export section. The
+  export pill over the photo is glitchRx's from its `Preview.svelte`, in
+  photoRx's `components/Editor.svelte`. The server's `edit/jobs.rs` and
+  `edit/downloads.rs` are glitchRx 0.4.2's.
 - **Not copied:** `api.ts` (photoRx's own calls, in glitchRx's shapes) and
   `EditKeys.svelte` (photoRx's top-bar keys).
 - **The server side** is `crates/photorx/src/edit/dto.rs`, copied from

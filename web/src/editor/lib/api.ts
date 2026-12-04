@@ -3,7 +3,7 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
-import type { EffectInfo, RecipeDto, RecipeState } from './types';
+import type { EffectInfo, ExportFormat, ExportOptions, RecipeDto, RecipeState } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
 export interface Histogram {
@@ -78,3 +78,196 @@ export async function preview(id: number, recipe: RecipeDto, original = false, s
 /** Histograms of the picture as it reaches step `step` (from 0). */
 export const histogram = (id: number, recipe: RecipeDto, step: number): Promise<Histogram> =>
   post(`/api/photos/${id}/histogram`, { recipe, step }).then((r) => r.json());
+
+// ---------------------------------------------------------------------------
+// Exporting an edit (D-53): glitchRx's calls (its lib/api.ts), with photoRx's
+// routes, a photo id where glitchRx has an open document.
+
+
+/** An error from the server, with its HTTP status. */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A save found its name taken (glitchRx's D-93): Keep both or Cancel, then
+ * save again with the answer. photoRx never writes over a file, so
+ * `replaceable` is always false here.
+ */
+export class TakenError extends ApiError {
+  constructor(
+    message: string,
+    public file: string,
+    public replaceable: boolean,
+  ) {
+    super(409, message);
+  }
+}
+
+/** Throw a TakenError for a save's "already exists" answer. */
+async function failTaken(res: Response): Promise<void> {
+  if (res.status !== 409 || !res.headers.get('x-taken')) return;
+  let body: { error?: string; file?: string; replaceable?: boolean } = {};
+  try {
+    body = await res.json();
+  } catch {
+    // Keep the defaults below.
+  }
+  throw new TakenError(body.error ?? 'already exists', body.file ?? '', !!body.replaceable);
+}
+
+/** photoRx's errors are plain text (glitchRx's are JSON); either works. */
+async function fail(res: Response): Promise<never> {
+  let msg = `${res.status} ${res.statusText}`;
+  const text = await res.text().catch(() => '');
+  try {
+    const body = JSON.parse(text);
+    if (body && typeof body.error === 'string') msg = body.error;
+  } catch {
+    if (text) msg = text;
+  }
+  throw new ApiError(res.status, msg);
+}
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) await fail(res);
+  return (await res.json()) as T;
+}
+
+function postJson(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * A finished file waiting on the server for a few minutes. Downloads go
+ * through these rather than `blob:` URLs: Firefox on iOS names a blob
+ * download after its random id and ignores the name asked for.
+ */
+export interface DownloadLink {
+  url: string;
+  name: string;
+}
+
+/** The edited photo at full size, held behind a download link. */
+export async function exportLink(id: number, recipe: RecipeDto, opts: ExportOptions, job?: string): Promise<DownloadLink> {
+  return json<DownloadLink>(await postJson(`/api/photos/${id}/export`, { recipe, ...opts, job }));
+}
+
+/** How far export `id` has got; null when it is not (or no longer) under way. */
+export async function exportProgress(id: string): Promise<{ stage: 'render' | 'encode'; done: number; total: number } | null> {
+  const res = await fetch(`/api/exports/${encodeURIComponent(id)}`);
+  if (res.status === 404) return null;
+  return json(res);
+}
+
+/** Stop export `id`; nothing it would have written is written. */
+export async function cancelExport(id: string): Promise<void> {
+  const res = await fetch(`/api/exports/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  if (!res.ok) await fail(res);
+}
+
+/** A small file made here (a setlist), held behind a download link. */
+export async function linkFor(blob: Blob, name: string): Promise<DownloadLink> {
+  const res = await fetch(`/api/downloads?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': blob.type || 'application/octet-stream' },
+    body: blob,
+  });
+  return json<DownloadLink>(res);
+}
+
+/** The file behind a link, for the share sheet. */
+export async function fetchLink(link: DownloadLink): Promise<File> {
+  const res = await fetch(link.url);
+  if (!res.ok) await fail(res);
+  const blob = await res.blob();
+  return new File([blob], link.name, { type: blob.type });
+}
+
+/** What an export is, as a MIME type (to ask the share sheet before fetching). */
+export function mimeOf(opts: ExportOptions): string {
+  return `image/${opts.format}`;
+}
+
+/**
+ * Save into a folder (relative to home; null for the export folder in
+ * Settings); returns the files written. A taken name throws TakenError.
+ * With `check`, only the name is checked: nothing is rendered or written.
+ */
+export async function saveTo(
+  id: number,
+  recipe: RecipeDto,
+  opts: ExportOptions,
+  folder: string | null,
+  name: string,
+  withRecipe: boolean,
+  job?: string,
+  check = false,
+): Promise<string[]> {
+  const res = await postJson(`/api/photos/${id}/save-to`, {
+    recipe,
+    ...opts,
+    ...(folder === null ? {} : { folder }),
+    name,
+    with_recipe: withRecipe,
+    job,
+    check,
+  });
+  await failTaken(res);
+  if (check && res.ok) return [];
+  return (await json<{ saved: string[] }>(res)).saved;
+}
+
+/** The name to suggest (no extension), and whether AVIF keeps the photo's profile. */
+export async function suggestName(
+  id: number,
+  folder: string | null,
+  format: ExportFormat,
+): Promise<{ name: string; avif_keeps_profile: boolean }> {
+  return json(await postJson(`/api/photos/${id}/suggest`, { ...(folder === null ? {} : { folder }), format }));
+}
+
+export async function recipeToToml(recipe: RecipeDto): Promise<string> {
+  const res = await postJson('/api/recipe/to-toml', recipe);
+  if (!res.ok) await fail(res);
+  return res.text();
+}
+
+export async function recipeFromToml(text: string): Promise<RecipeDto> {
+  return json<RecipeDto>(await fetch('/api/recipe/from-toml', { method: 'POST', body: text }));
+}
+
+/**
+ * Whether to hand files to the share sheet instead of downloading them:
+ * touch devices that can share files (iOS, Android). On iOS this is the
+ * native way to save (Save Image, Save to Files, AirDrop), and in an app
+ * added to the home screen a download could open the file in place, with
+ * no back button to return.
+ */
+export function shareFiles(file: File): boolean {
+  return touch() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+}
+
+/** A phone or tablet: touch is the main way in (`pointer: coarse`). */
+export function touch(): boolean {
+  return matchMedia('(pointer: coarse)').matches;
+}
+
+/** Start downloading a link: a plain GET the browser saves under the server's name. */
+export function follow(link: DownloadLink): void {
+  const a = document.createElement('a');
+  a.href = link.url;
+  a.download = link.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}

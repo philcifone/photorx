@@ -21,12 +21,15 @@
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
      and redo; hold \ (or press and hold the photo) to see the original. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
   import StepStack from '../editor/components/StepStack.svelte';
   import EffectRail from '../editor/components/EffectRail.svelte';
+  import ExportDialog from '../editor/components/ExportDialog.svelte';
+  import SaveViewer from '../editor/components/SaveViewer.svelte';
+  import TakenDialog from '../editor/components/TakenDialog.svelte';
   import '../editor/editor.css';
 
   let {
@@ -46,6 +49,12 @@
   } = $props();
 
   const photo = $derived(photos[index]);
+
+  // Export (D-53): the green tab in the top bar opens glitchRx's sheet.
+  let exportDialog = $state<ExportDialog>();
+  export function showExport() {
+    void exportDialog?.show();
+  }
 
   // The store edits one photo at a time: this one. Leaving saves what is
   // waiting and lets the pictures go.
@@ -241,6 +250,39 @@
       {#if app.comparing}<span class="chip">Original</span>{/if}
     </div>
 
+    <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
+         the step, a progress line along the bottom and an X to cancel;
+         then, on a phone, the file ready to save; then how it ended, for a
+         moment. Over the photo, outside it, so a tap is not a compare. -->
+    {#if app.exportRun}
+      {@const r = app.exportRun}
+      {@const known = r.stage === 'render' && r.total > 0}
+      <div class="working export" role="status">
+        <span class="what">{app.exportLabel()}</span>
+        <button class="icon" onclick={() => app.cancelExport()} title="Cancel" aria-label="Cancel the export">
+          <X size={18} strokeWidth={1.75} />
+        </button>
+        <span class="track" aria-hidden="true">
+          <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
+        </span>
+      </div>
+    {:else if app.ready}
+      <div class="working export" role="status">
+        <span class="what">{app.ready.name} is ready</span>
+        <button class="primary save" onclick={() => app.share()} title="Save" aria-label="Save">
+          <Save size={18} strokeWidth={2} />
+        </button>
+        <button class="icon danger" onclick={() => (app.ready = null)} title="Discard" aria-label="Discard">
+          <Trash2 size={18} strokeWidth={1.75} />
+        </button>
+      </div>
+    {:else if app.exportNote}
+      <div class="working export" role="status">
+        <Check size={16} strokeWidth={2} />
+        <span class="what">{app.exportNote}</span>
+      </div>
+    {/if}
+
     <!-- Previous and next at the strip's ends, off the photo. -->
     <nav class="strip-row" aria-label="Photos">
       <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
@@ -312,6 +354,11 @@
       {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
     {/if}
   </footer>
+  <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
+       them; shown modally, they cover the page all the same. -->
+  <ExportDialog bind:this={exportDialog} />
+  <SaveViewer />
+  <TakenDialog />
 </section>
 
 <style>
@@ -605,6 +652,116 @@
       height: 5px;
       border-radius: 3px;
       background: var(--fill-strong);
+    }
+  }
+
+  /* ---- The export bar: glitchRx's (Preview.svelte), copied ---------- */
+
+  /* A floating "glass" pill over the photo. photoRx: its glass is dark in
+     both themes (the photo sits on neutral gray), so the words are white,
+     as on the Original chip. */
+  .working {
+    background: var(--glass);
+    backdrop-filter: saturate(180%) blur(16px);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.3),
+      0 4px 16px rgb(0 0 0 / 0.25);
+    border-radius: 999px;
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    color: #fff;
+    z-index: 2;
+  }
+
+  /* Room for its buttons, the text giving way first, and a thin progress
+     line inside the bottom edge. */
+  .working.export {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 24px);
+    padding: 3px 4px 5px 14px;
+    overflow: hidden;
+  }
+
+  .export .what {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .export :global(svg) {
+    flex: none;
+  }
+
+  .export > :global(svg) {
+    color: var(--accent);
+  }
+
+  .export button {
+    flex: none;
+    min-height: 32px;
+    min-width: 32px;
+    padding: 0 6px;
+  }
+
+  .export .save {
+    border-radius: 999px;
+    padding: 0 10px;
+  }
+
+  .track {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 3px;
+    height: 2px;
+    border-radius: 1px;
+    overflow: hidden;
+    background: var(--fill);
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--accent);
+    transition: width 0.25s linear;
+  }
+
+  /* Encoding (or before the first answer): no telling how long. A soft
+     band sweeps across, easing in and out, and leaves the track entirely
+     before the next pass starts. */
+  .fill.sliding {
+    width: 45%;
+    transition: none;
+    border-radius: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
+    animation: sweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+
+  /* From just off the left to just off the right: the band is 45% of the
+     track, so 100 / 45 of its own width carries it clear. */
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(223%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fill.sliding {
+      animation: none;
+      width: 100%;
+      opacity: 0.6;
     }
   }
 </style>
