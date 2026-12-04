@@ -150,6 +150,24 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   balance, exposure, highlight recovery, a color profile and a tone curve.
   **X-Trans** is Fujifilm's sensor color pattern (6x6 instead of the usual
   2x2 Bayer), which needs its own demosaicing.
+- **Mosaic** (CFA, color filter array). The sensor's raw pattern: each
+  pixel saw one color through a filter. **Demosaicing** methods differ in
+  sharpness and artifacts: **bilinear** (fast, soft), **PPG** (Bayer, fast
+  and good), **Markesteijn** (X-Trans, 1 or 3 passes; 3 is cleaner and
+  slower). A **maze pattern** is the faint artifact a weaker X-Trans
+  method leaves in flat areas.
+- **Linear** (scene-referred) color. Values proportional to the light that
+  hit the sensor, before any tone curve. White balance and exposure are
+  plain multiplications there, which is why they belong to developing.
+- **Tone curve** (base curve). The curve that turns linear sensor data
+  into a picture that looks natural; without one a raw looks flat.
+  **Highlight roll-off** (shoulder): bending the top of that curve so
+  bright areas fade into white instead of clipping.
+- **Raw DNG and linear DNG.** A raw DNG keeps the mosaic (a RAF or CR2
+  rewritten in Adobe's open format, still to be developed). A linear DNG
+  holds a finished RGB picture without its tone curve, so another editor
+  can keep adjusting it at full precision.
+- **rawler.** The Rust raw decoder behind dnglab (LGPL-2.1).
 - **Exposure.** Brightening or darkening the whole picture as if more or less
   light had reached the sensor, measured in stops (EV): +1 doubles the light.
 - **White balance.** Correcting the color cast of the light (warm tungsten,

@@ -181,7 +181,8 @@ blocking the release):
 ### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 
 Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
-Brief and research first.
+Brief and research first: `docs/briefs/raw-and-dng.md` (2026-12-04,
+six questions for Phil).
 
 - ○ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
   (which takes it up in its own release).
