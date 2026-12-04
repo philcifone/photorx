@@ -28,7 +28,8 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, SlidersHorizontal, Undo2, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
+  import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
@@ -68,6 +69,16 @@
 
   // The header's keys (X and Info), pressed like the cull bar's.
   const header = new Presser();
+
+  // The Edit tab: the top bar's green tab, hanging at the header's right
+  // end (Phil, 2026-12-04). Measured, so its curve fits its depth, which
+  // grows with the safe area in a home-screen app.
+  let editH = $state(56);
+  let editW = $state(124);
+  const editCurve = $derived.by(() => {
+    const { s, k } = hangingCurve(editH, Math.min(52, editW - 24));
+    return { s, path: hangingPath(editH, s, k), box: `0 0 ${(s + 1).toFixed(2)} ${editH}` };
+  });
   const CLOSE_MS = 160;
   let closing = false;
 
@@ -577,15 +588,6 @@
     </button>
     <button
       class="key"
-      class:pressing={header.pressing === 'edit'}
-      aria-label="Edit (E)"
-      title="Edit (E)"
-      {...header.key('edit', edit)}
-    >
-      <SlidersHorizontal size={21} strokeWidth={1.75} />
-    </button>
-    <button
-      class="key"
       class:on={info}
       class:pressing={header.pressing === 'info'}
       aria-pressed={info}
@@ -594,6 +596,20 @@
       {...header.key('info', toggleInfo)}
     >
       <Info size={21} strokeWidth={1.75} />
+    </button>
+    <!-- Edit, as the top bar's green tab: hanging from the top right. -->
+    <button
+      class="edit-tab"
+      class:pressing={header.pressing === 'edit'}
+      style:--flare="{editCurve.s.toFixed(2)}px"
+      bind:clientHeight={editH}
+      bind:clientWidth={editW}
+      aria-label="Edit (E)"
+      title="Edit (E)"
+      {...header.key('edit', edit)}
+    >
+      <svg viewBox={editCurve.box} preserveAspectRatio="none" aria-hidden="true"><path d={editCurve.path} /></svg>
+      <span class="in"><PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span></span>
     </button>
     <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} under />
   </header>
@@ -776,6 +792,87 @@
   header .key {
     width: 38px;
     height: 38px;
+  }
+  /* Room at the right end for the Edit tab, so no key sits under it. */
+  header {
+    --edit-w: 124px;
+    padding-right: calc(var(--edit-w) + env(safe-area-inset-right) + 4px);
+  }
+
+  /* ---- Edit: the top bar's green tab (TopBar.svelte's .end) ------- */
+  .edit-tab {
+    --fill: var(--accent);
+    position: absolute;
+    top: 0;
+    right: 0;
+    /* The header's depth and 4 px more: it hangs a little below the bar,
+       as the top bar's tabs do. */
+    height: calc(100% + 4px);
+    width: calc(var(--edit-w) + env(safe-area-inset-right));
+    padding: max(6px, env(safe-area-inset-top)) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    border: none;
+    background: none;
+    color: var(--accent-fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
+    /* Only the painted tab takes taps, not the corner above its curve. */
+    pointer-events: none;
+  }
+  /* The flat part, after the curve... */
+  .edit-tab::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 var(--flare);
+    background: var(--fill);
+  }
+  /* ...and the curve, mirrored: it opens toward the keys. */
+  .edit-tab svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--flare) + 1px);
+    height: 100%;
+    fill: var(--fill);
+    transform: scaleX(-1);
+  }
+  .edit-tab::before,
+  .edit-tab svg path,
+  .edit-tab .in {
+    pointer-events: auto;
+  }
+  .edit-tab .in {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform 0.08s;
+  }
+  /* Pressed: the words go down a step, as a key does. */
+  .edit-tab.pressing .in {
+    transform: translateY(1px);
+    opacity: 0.8;
+  }
+  .edit-tab:focus-visible {
+    outline: none;
+  }
+  .edit-tab:focus-visible .in {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: 4px;
+    border-radius: 6px;
+  }
+  /* Phones: the icon alone, as the top bar's tab. */
+  @media (max-width: 599px) {
+    header {
+      --edit-w: 68px;
+    }
+    .edit-tab .label {
+      display: none;
+    }
   }
   .title {
     flex: 1;

@@ -45,7 +45,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Check | Done (closes a sheet or dialog) |
 | Chevron left | Up one folder (phones); in edit mode, back to the photos |
 | Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
-| Sliders (horizontal) | Edit (the green tab, key E; approved 2026-12-04) |
+| Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Folder plus | New folder (folder browser) |
 

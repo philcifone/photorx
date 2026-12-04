@@ -13,7 +13,7 @@
 
      The tab's shape and measuring are as in glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { ChevronLeft, Download, Moon, RefreshCw, Settings, SlidersHorizontal, Sun } from '@lucide/svelte';
+  import { ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
@@ -151,7 +151,7 @@
     >
     <span class="in">
       {#if action.kind === 'edit'}
-        <SlidersHorizontal size={18} strokeWidth={2} /><span class="label">Edit</span>
+        <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
       {:else}
         <Download size={18} strokeWidth={2} /><span class="label">Export</span>
       {/if}

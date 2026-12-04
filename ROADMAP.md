@@ -160,7 +160,8 @@ Brief and research first.
   the editor first (D-50): after glitchRx's 0.5.0 is merged.
 - ○ **Edit in photoRx or in glitchRx**: with a photo selected, a choice of
   which app to edit it in, when glitchRx is set up beside photoRx (Phil,
-  2026-12-04: "a family of my apps").
+  2026-12-04: "a family of my apps"); perhaps a two-way pop-up from the
+  green tab. Needs inspiration first.
 
 ### 0.9.0: organizing
 
