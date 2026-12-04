@@ -82,3 +82,34 @@ export function zoomAt(view: View, scale: number, at: { x: number; y: number }, 
 export function pan(view: View, dx: number, dy: number, box: Size, photo: Size): View {
   return clamp({ scale: view.scale, x: view.x + dx, y: view.y + dy }, box, photo);
 }
+
+// --- shared zoom, for compare (D-46) ----------------------------------------
+//
+// Two photos side by side zoom and pan together: what they share is not a
+// position in pixels (they may differ in shape) but a scale and the spot of
+// the photo at the middle of the box, as fractions of its width and height.
+
+export interface Focus {
+  scale: number;
+  /** The spot at the box's middle, 0 to 1 across and down the photo. */
+  fx: number;
+  fy: number;
+}
+
+export const FITTED: Focus = { scale: 1, fx: 0.5, fy: 0.5 };
+
+/** The view a shared focus gives one photo in its box. */
+export function viewFor(f: Focus, box: Size, photo: Size): View {
+  if (f.scale <= 1) return fitted(box, photo);
+  const r = fit(box, photo);
+  const w = r.w * f.scale;
+  const h = r.h * f.scale;
+  return clamp({ scale: f.scale, x: box.w / 2 - f.fx * w, y: box.h / 2 - f.fy * h }, box, photo);
+}
+
+/** The shared focus a view of one photo stands for. */
+export function focusOf(v: View, box: Size, photo: Size): Focus {
+  if (v.scale <= 1) return FITTED;
+  const r = rect(v, box, photo);
+  return { scale: v.scale, fx: (box.w / 2 - r.x) / r.w, fy: (box.h / 2 - r.y) / r.h };
+}

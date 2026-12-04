@@ -28,7 +28,7 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
@@ -47,6 +47,7 @@
     canUndo,
     onundo,
     doubleTap,
+    oncompare,
   }: {
     photos: Photo[];
     index: number;
@@ -58,6 +59,8 @@
     /** Undo the last change; returns whether there was one. */
     onundo: () => boolean;
     doubleTap: DoubleTap;
+    /** Compare this photo with the next (D-46). */
+    oncompare: () => void;
   } = $props();
 
   // The header's keys (X and Info), pressed like the cull bar's.
@@ -301,7 +304,12 @@
       }
       return;
     }
-    if (e.code === 'KeyZ') {
+    if (e.code === 'KeyC') {
+      if (!e.repeat && index + 1 < photos.length) {
+        header.press('compare');
+        oncompare();
+      }
+    } else if (e.code === 'KeyZ') {
       if (!e.repeat) toggleZoom(zoomPoint());
     } else if (e.key === 'Escape' && (zoomed || pendingZ)) {
       unzoom();
@@ -540,6 +548,16 @@
         <span class="from">{photo.folder}</span>
       {/if}
     </div>
+    <button
+      class="key"
+      class:pressing={header.pressing === 'compare'}
+      disabled={index + 1 >= photos.length}
+      aria-label="Compare with the next (C)"
+      title="Compare with the next (C)"
+      {...header.key('compare', oncompare)}
+    >
+      <Columns2 size={21} strokeWidth={1.75} />
+    </button>
     <button
       class="key"
       class:on={info}
