@@ -26,7 +26,7 @@ import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, Crop, EffectInfo, ExportOptions, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -70,7 +70,12 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
   const state = saved.state;
   // The crop (D-56) as the server saved it: photoRx always frames the result.
   const c = saved.recipe?.crop;
-  const crop = validCrop(c) ? { crop: { ...c }, crop_result: true } : {};
+  const crop = {
+    ...(validCrop(c) ? { crop: { ...c }, crop_result: true } : {}),
+    // The frame (D-58) is the server's to keep: an older edit's geometry
+    // steps come back from it as a frame.
+    ...(saved.recipe?.frame ? { frame: { ...saved.recipe.frame } } : {}),
+  };
   if (state && Array.isArray(state.steps)) {
     const steps = state.steps
       .filter(known)
@@ -105,9 +110,6 @@ const FIT_SETTLE_MS = 400;
  */
 /** The crop screen's modes (D-58): the frame, the turn, the tilts. */
 export type GeometryMode = 'crop' | 'straighten' | 'perspective';
-
-/** The steps the crop screen's Straighten and Perspective modes draw live. */
-const GEOMETRY = new Set(['straighten', 'perspective']);
 
 export interface Patch {
   url: string;
@@ -337,7 +339,7 @@ export class App {
     if (!doc || this.unreadable === doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
-    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop ? r : null };
+    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop || r.frame ? r : null };
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -369,6 +371,7 @@ export class App {
       encoding: r.encoding,
       channels: r.channels,
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
+      ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
       steps: r.steps
         .filter((s) => s.enabled)
         .map(({ effect, effect_version, seed, name, params }) => ({
@@ -963,11 +966,10 @@ export class App {
 
   /**
    * The crop screen while it is open: the frame as shares of the photo, and
-   * photoRx's geometry modes (D-58): which one shows, the recipe as it was
-   * (Cancel puts it back), and the steps the dials added (dropped again if
-   * left at zero). Two pictures: Crop frames `url`, every step over the
-   * whole photo; Straighten and Perspective draw `flatUrl`, the same
-   * without the geometry steps, through `matrix` (photo pixel to result
+   * photoRx's geometry modes (D-58): which one shows, and the recipe as it
+   * was (Cancel puts it back). Two pictures: Crop frames `url`, the whole
+   * finished picture; Straighten and Perspective draw `flatUrl`, the same
+   * without the frame (turn and tilts), through `matrix` (photo pixel to result
    * pixel, from the server), so what a turn cuts away shows around the
    * frame and a dial only waits for arithmetic. `stale`: the dials moved
    * since `url` was made.
@@ -980,7 +982,6 @@ export class App {
     stale: boolean;
     mode: GeometryMode;
     before: string;
-    added: string[];
   } | null>(null);
 
   async startCrop(): Promise<void> {
@@ -997,7 +998,6 @@ export class App {
       stale: false,
       mode: 'crop',
       before: this.snapshot(),
-      added: [],
     };
     try {
       await this.renderCropping('url');
@@ -1014,7 +1014,8 @@ export class App {
     const c = this.cropping;
     if (!doc || !c) return;
     const { crop: _c, crop_result: _r, ...whole } = this.dto();
-    const recipe = which === 'url' ? whole : { ...whole, steps: whole.steps.filter((s) => !GEOMETRY.has(s.effect)) };
+    const { frame: _f, ...flat } = whole;
+    const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
     const res = await api.preview(doc.id, recipe);
     const url = URL.createObjectURL(res.blob);
@@ -1030,7 +1031,7 @@ export class App {
   private matrixBusy = false;
   private matrixAgain = false;
 
-  /** Ask where the geometry steps move the photo (D-58). */
+  /** Ask where the frame moves the photo (D-58). */
   private async askMatrix(): Promise<void> {
     const c = this.cropping;
     const size = this.photoSize;
@@ -1067,38 +1068,26 @@ export class App {
     }
   }
 
-  /** The step the crop screen's dials work on: that tool's first switched-on one. */
-  private geometryStep(effect: string): StepState | undefined {
-    return this.recipe.steps.find((x) => x.effect === effect && x.enabled);
-  }
-
-  /** A geometry setting as that step has it (0 without one). */
-  geometryValue(effect: string, param: string): number {
-    const s = this.geometryStep(effect);
-    const v = Number(s?.params[param] ?? 0);
+  /** A frame setting (D-58), 0 when level. */
+  frameValue(k: FrameSetting): number {
+    const v = Number(this.recipe.frame?.[k] ?? 0);
     return Number.isFinite(v) ? v : 0;
   }
 
   /**
-   * Set a geometry setting from the crop screen's dials: on the first step
-   * of that tool, or on a new one at the top of the list, since geometry
-   * is best done before anything else looks at the picture. Not recorded
-   * in history until Crop; Cancel puts it back.
+   * Set a frame setting from the crop screen's dials. Not recorded in
+   * history until Crop; Cancel puts it back. A setting at zero is left
+   * out, and a level frame is no frame.
    */
-  setGeometry(effect: string, param: string, value: number): void {
+  setFrame(k: FrameSetting, value: number): void {
     const c = this.cropping;
     if (!c) return;
-    let s = this.geometryStep(effect);
-    if (!s) {
-      if (value === 0) return;
-      s = { uid: newUid(), effect, seed: randomSeed(), params: {}, enabled: true };
-      this.recipe.steps.unshift(s);
-      c.added.push(s.uid);
-      s = this.recipe.steps[0];
-    }
-    const v = String(Math.round(value * 100) / 100);
-    if (v === '0') delete s.params[param];
-    else s.params[param] = v;
+    const v = Math.round(value * 100) / 100;
+    const f = { ...(this.recipe.frame ?? {}) };
+    if (v === 0) delete f[k];
+    else f[k] = v;
+    if (Object.keys(f).length) this.recipe.frame = f;
+    else delete this.recipe.frame;
     c.stale = true;
     void this.askMatrix().catch((e) => this.fail(e));
   }
@@ -1136,9 +1125,6 @@ export class App {
     const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
     const next = whole ? null : { x: r6(c.rect.x), y: r6(c.rect.y), w: r6(c.rect.w), h: r6(c.rect.h) };
     this.endCrop();
-    // Steps the dials added and left at zero go again.
-    const empty = new Set(c.added.filter((uid) => Object.keys(this.step(uid)?.params ?? {}).length === 0));
-    if (empty.size) this.recipe.steps = this.recipe.steps.filter((s) => !empty.has(s.uid));
     if (next) {
       this.recipe.crop = next;
       this.recipe.crop_result = true;

@@ -30,7 +30,7 @@ other tools.
 | "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
 | "picker" | **loupe** | The one-photo view. (A **picker** elsewhere is a small chooser, like a color picker or a file picker.) |
 | "batch mode" | **select mode** (Google Photos, iOS Photos) | The grid's state where taps select instead of open; entered with a **long press**, left with Done or by deselecting the last photo. The row of buttons that appears is an **action bar**. |
-| "straighten as part of the crop" | **frame** / **geometry** (Lightroom: Crop & Straighten; Photos: Crop) | Turn, tilts and crop treated as one setting of the photo rather than steps in the list. See `docs/briefs/geometry.md`. |
+| "straighten as part of the crop" | **frame** (Lightroom: Crop & Straighten; Photos: Crop) | The edit's turn and tilts, kept with the crop as `[frame]` in the setlist rather than as steps in the list (D-59). |
 
 ## Icons (approved 2026-11-30)
 
@@ -53,8 +53,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Download (arrow into a tray) | Export: the photos in view (filter rows), or in edit mode the edited photo (the green tab) |
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
-| Sun, palette, grid, crop | Edit mode's tool groups: Light, Color, Pixel, Geometry (D-55; Phil, 2026-12-04) |
-| Aperture, thermometer, focus, rotate-cw, rotate-3d | Edit mode's own tools: exposure, white balance, sharpen and noise, straighten, perspective (provisional) |
+| Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
+| Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling

@@ -178,6 +178,11 @@ pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
 /// and upgrades), then photoRx's are put back in their places.
 pub fn read(text: &str) -> Result<Recipe> {
     let mut table: toml::Table = toml::from_str(text).context("not a setlist")?;
+    // photoRx's frame, kept beside the crop (edit::frame).
+    let frame = table
+        .remove(super::frame::TABLE)
+        .map(super::frame::from_value)
+        .transpose()?;
     let mut own: Vec<(usize, Step)> = Vec::new();
     for key in ["jam", "step"] {
         let Some(toml::Value::Array(steps)) = table.get_mut(key) else {
@@ -202,7 +207,21 @@ pub fn read(text: &str) -> Result<Recipe> {
         prepare_own(&step).with_context(|| format!("step {}", i + 1))?;
         recipe.steps.insert(i.min(recipe.steps.len()), step);
     }
+    // The frame goes last, as steps; an older edit's own frame steps
+    // (wherever they were) are taken up into it.
+    let older = super::frame::take(&mut recipe);
+    super::frame::put(&mut recipe, &frame.unwrap_or(older));
     Ok(recipe)
+}
+
+/// A recipe as setlist text: glitchRx's writer for the steps, then the
+/// frame as its own table (edit::frame). Every setlist photoRx writes
+/// (saved edits, projects, exports, cache names) goes through here.
+pub fn write(recipe: &Recipe) -> String {
+    let mut r = recipe.clone();
+    let f = super::frame::take(&mut r);
+    // A frame is three plain numbers; writing them cannot fail.
+    r.to_toml() + &super::frame::to_text(&f).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 # Brief: where Straighten and Perspective live (0.6.0)
 
 Size: big feature (a saved-format question). Replaces part of D-58.
+Decided (Phil, 2026-12-04): option A for both questions, named
+`[frame]`; built as D-59.
 Corners are out: they come later, if at all, as a way of setting these
 same values (no new saved fields).
 

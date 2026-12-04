@@ -47,7 +47,6 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
   { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
-  { id: 'geometry', label: 'Geometry', about: 'Straighten and perspective' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
 
@@ -101,11 +100,10 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
-  'straighten', 'perspective',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */
-const PHOTO = new Set(['pixel', 'adjust', 'light', 'color', 'geometry']);
+const PHOTO = new Set(['pixel', 'adjust', 'light', 'color']);
 
 /** The effects in picker order, by group; empty groups are left out. */
 export function groupEffects(effects: EffectInfo[]): Group[] {

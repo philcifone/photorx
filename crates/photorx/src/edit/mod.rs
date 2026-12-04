@@ -13,6 +13,7 @@
 
 pub mod downloads;
 pub mod dto;
+pub mod frame;
 pub mod jobs;
 pub mod phrx;
 pub mod save;
@@ -38,8 +39,6 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
     ("sharpen", "Sharpen and noise", "pixel"),
-    ("straighten", "Straighten", "geometry"),
-    ("perspective", "Perspective", "geometry"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -57,6 +56,10 @@ const PLACEMENT: &[&str] = &["region", "hits", "len"];
 fn check(recipe: &Recipe) -> Result<()> {
     for (i, s) in recipe.steps.iter().enumerate() {
         let n = i + 1;
+        // The frame's steps are put there by photoRx itself (edit::frame).
+        if frame::is_frame(&s.effect) {
+            continue;
+        }
         if !TOOLS.iter().any(|t| t.0 == s.effect) {
             bail!("step {n}: `{}` is not one of edit mode's tools", s.effect);
         }
@@ -76,6 +79,10 @@ fn check(recipe: &Recipe) -> Result<()> {
 /// The page's recipe as a checked core recipe.
 pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     let mut recipe = dto.to_recipe()?;
+    // The frame goes last (edit::frame); frame steps from an older page
+    // count when it sends no frame.
+    let older = frame::take(&mut recipe);
+    frame::put(&mut recipe, &dto.frame.unwrap_or(older));
     steps::mark_own(&mut recipe);
     // The page leaves out a setting at its default, and photoRx's default
     // for invert (negative, dto.rs) is not glitchRx's (samples, the glitch
@@ -93,12 +100,16 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
 /// The page's recipe as a setlist, written by glitchRx's own writer, so the
 /// file is exactly what glitchRx writes.
 pub fn setlist_of(dto: &RecipeDto) -> Result<String> {
-    Ok(recipe_of(dto)?.to_toml())
+    Ok(steps::write(&recipe_of(dto)?))
 }
 
 /// A saved setlist back as the page's recipe.
 pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
-    Ok(RecipeDto::from_recipe(&steps::read(setlist)?))
+    let mut recipe = steps::read(setlist)?;
+    let f = frame::take(&mut recipe);
+    let mut dto = RecipeDto::from_recipe(&recipe);
+    dto.frame = (!f.is_level()).then_some(f);
+    Ok(dto)
 }
 
 /// A short name for a setlist, for cache file names: an edited photo's

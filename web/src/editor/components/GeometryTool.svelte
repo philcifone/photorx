@@ -2,16 +2,16 @@
   // The crop screen with photoRx's geometry modes (D-58, option 1, Phil,
   // 2026-12-04): Crop | Straighten | Perspective, as Photos does it. The
   // crop screen itself is glitchRx's (CropTool, copied, with optional
-  // hooks); this adds the mode switch and the rulers, which set the first
-  // Straighten or Perspective step (or a new one at the top of the list).
-  // Crop applies the frame and the dials as one undo step; Cancel puts
-  // both back.
+  // hooks); this adds the mode switch and the rulers, which set the
+  // edit's frame: its turn and tilts, kept with the crop rather than as
+  // steps (docs/briefs/geometry.md, Phil, 2026-12-04). Crop applies the
+  // crop and the dials as one undo step; Cancel puts both back.
   //
   // In Straighten and Perspective the whole moved photo shows, the parts
-  // the turn cuts away dimmed around the frame, as Crop shows the photo
-  // around its frame (Phil, 2026-12-04). The picture is the edit without
-  // its geometry steps, drawn through the matrix the server works out for
-  // them (photo pixel to result pixel) as a CSS transform: a 3 x 3
+  // the turn cuts away dimmed around the crop, as Crop shows the photo
+  // around it (Phil, 2026-12-04). The picture is the edit without its
+  // frame, drawn through the matrix the server works out for the frame
+  // (photo pixel to result pixel) as a CSS transform: a 3 x 3
   // projective matrix is a 4 x 4 matrix3d with the z row and column left
   // alone. A dial waits only for that arithmetic, never for a render.
   import CropTool from './CropTool.svelte';
@@ -28,9 +28,9 @@
   const MARGIN = 0.14;
 
   const mode = $derived(app.cropping?.mode ?? 'crop');
-  const angle = $derived(app.geometryValue('straighten', 'angle'));
-  const vertical = $derived(app.geometryValue('perspective', 'vertical'));
-  const horizontal = $derived(app.geometryValue('perspective', 'horizontal'));
+  const angle = $derived(app.frameValue('angle'));
+  const vertical = $derived(app.frameValue('vertical'));
+  const horizontal = $derived(app.frameValue('horizontal'));
 
   /** The moved photo, when this mode draws it: its picture and matrix. */
   const moved = $derived.by(() => {
@@ -53,9 +53,9 @@
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
 
   function reset() {
-    app.setGeometry('straighten', 'angle', 0);
-    app.setGeometry('perspective', 'vertical', 0);
-    app.setGeometry('perspective', 'horizontal', 0);
+    app.setFrame('angle', 0);
+    app.setFrame('vertical', 0);
+    app.setFrame('horizontal', 0);
   }
 </script>
 
@@ -71,7 +71,7 @@
         tick={1}
         major={5}
         format={degrees}
-        onchange={(v) => app.setGeometry('straighten', 'angle', v)}
+        onchange={(v) => app.setFrame('angle', v)}
       />
     </div>
   {:else}
@@ -85,7 +85,7 @@
         tick={5}
         major={4}
         format={signed}
-        onchange={(v) => app.setGeometry('perspective', 'vertical', v)}
+        onchange={(v) => app.setFrame('vertical', v)}
       />
       <Ruler
         label="Horizontal"
@@ -96,7 +96,7 @@
         tick={5}
         major={4}
         format={signed}
-        onchange={(v) => app.setGeometry('perspective', 'horizontal', v)}
+        onchange={(v) => app.setFrame('horizontal', v)}
       />
     </div>
   {/if}

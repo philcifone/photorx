@@ -226,12 +226,25 @@ export interface RecipeDto {
   crop?: Crop;
   /** The crop frames the finished picture instead (D-69). */
   crop_result?: boolean;
+  /** photoRx: the turn and tilts the crop screen sets (D-58), applied to
+   *  the finished picture before the crop. Left out when level. */
+  frame?: Frame;
   /** The photo's file name, recorded in saved recipes. */
   source?: string;
   steps: StepDto[];
 }
 
 /** A crop: shares (0 to 1) of the photo's width and height. */
+/** photoRx: the frame (D-58): degrees clockwise, and tilts of -100 to 100.
+ *  A setting at zero is left out. */
+export interface Frame {
+  angle?: number;
+  vertical?: number;
+  horizontal?: number;
+}
+
+export type FrameSetting = keyof Frame;
+
 export interface Crop {
   x: number;
   y: number;
@@ -271,6 +284,7 @@ export interface RecipeState {
   scale_back?: boolean;
   crop?: Crop;
   crop_result?: boolean;
+  frame?: Frame;
   steps: StepState[];
   /** Preset groups; UI only, never sent to the server or saved in recipes. */
   groups?: PresetGroup[];

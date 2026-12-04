@@ -138,15 +138,16 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   over.
 - ● **photoRx's own tools** (D-55): exposure, white balance, sharpen and
   noise, in `rx-develop`, a crate shared with glitchRx; the tool groups
-  Light, Color, Pixel and Geometry (D-52).
-- ● **Straighten** and **Perspective** (D-56): two steps, one turns the
-  photo and one tilts it; each keeps its size.
+  Light, Color and Pixel (D-52).
+- ● **Straighten** and **Perspective** (D-56, D-59): one turns the photo
+  and one tilts it, each keeping its size; set on the crop screen and
+  kept with the crop as the edit's frame, not as steps.
 - ● **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
 - ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
 - ● **Crop screen modes** (D-58): Crop, Straighten and Perspective, with
   ruler dials; one undo step, Cancel puts everything back.
-- ○ **Corners**: four-point perspective, a mode on the crop screen (how
-  it is stored: Phil's call).
+- ○ **Corners** (deferred, Phil, 2026-12-04): four-point perspective, a
+  mode on the crop screen that would set the frame's same three values.
 - ● **`.phrx` files, saving** (D-57): Picture or Project in the Export
   sheet; the same zip as a `.glrx`, carrying RAF originals too, location
   removed.

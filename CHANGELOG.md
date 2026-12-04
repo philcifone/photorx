@@ -36,10 +36,11 @@ version always opens in a later one.
   The tools are grouped on the rail as Light, Color and Pixel. Sharpening
   is set in the photo's own pixels, so the preview shows what the export
   will look like at that size; zoom in to judge it.
-- **Straighten** and **Perspective** in edit mode's new Geometry group:
-  turn the photo to level a horizon, and tilt it up, down or sideways to
-  stand up walls that lean. The photo is enlarged just enough to leave
-  no empty corners, so it keeps its shape and size.
+- **Straighten** and **Perspective** on the crop screen: turn the photo
+  to level a horizon, and tilt it up, down or sideways to stand up walls
+  that lean. The photo is enlarged just enough to leave no empty corners,
+  so it keeps its shape and size. They belong to the crop, not the step
+  list, and apply to the finished picture.
 - **Crop**, the button in the Canvas card above the steps, as in
   glitchRx (lit while the photo is cropped): glitchRx's crop screen, which
   takes the whole screen, a frame over the whole edited photo with thirds lines, Free, Original, 1:1, 5:4 and 16:9
@@ -49,9 +50,8 @@ version always opens in a later one.
   Perspective. Straighten turns the photo with a ruler dial (a gentle stop
   at zero, a finer grid while you turn) and answers at once; Perspective
   has two dials, vertical and horizontal. Both show the whole turned
-  photo, with what the turn cuts away dimmed around the frame. They set the Straighten and
-  Perspective steps, or add them at the top of the list; Crop applies it
-  all as one undo step, and Cancel puts it all back.
+  photo, with what the turn cuts away dimmed around the frame. Crop applies it all as
+  one undo step, and Cancel puts it all back.
 - **Zoom** in edit mode, as in glitchRx: the zoom button beside crop, Z,
   a double tap, or pinch (ctrl + wheel and a trackpad pinch too), up to
   800%. Zoomed in, drag or scroll to pan; what is on screen sharpens to

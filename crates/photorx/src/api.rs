@@ -1734,7 +1734,7 @@ fn full_render(
     id: i64,
     recipe: Option<&glitchrx_core::Recipe>,
 ) -> anyhow::Result<FullRender> {
-    let key = recipe.map(|r| r.to_toml()).unwrap_or_default();
+    let key = recipe.map(crate::edit::steps::write).unwrap_or_default();
     if let Some(r) = st
         .full_renders
         .lock()
@@ -2059,8 +2059,14 @@ fn export_bytes(
             } else {
                 (file_name.into_owned(), kind, std::fs::read(path)?)
             };
-            crate::edit::phrx::Phrx::new(recipe.to_toml(), &name, kind, &original, Some(preview))?
-                .to_bytes()?
+            crate::edit::phrx::Phrx::new(
+                crate::edit::steps::write(recipe),
+                &name,
+                kind,
+                &original,
+                Some(preview),
+            )?
+            .to_bytes()?
         }
     };
     if job.is_some_and(|j| j.cancelled()) {
@@ -2481,7 +2487,7 @@ async fn save_edit_to(
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
         let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
-        let setlist = with_setlist.then(|| recipe.to_toml());
+        let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
         match write_save(
             &st2,
             id,
@@ -2607,7 +2613,9 @@ async fn save_over(
     tokio::task::spawn_blocking(move || -> Result<Json<Saved>, ApiError> {
         let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
-        let setlist = last.with_setlist.then(|| recipe.to_toml());
+        let setlist = last
+            .with_setlist
+            .then(|| crate::edit::steps::write(&recipe));
         match write_save(
             &st2,
             id,
