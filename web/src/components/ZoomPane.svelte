@@ -202,7 +202,7 @@
       class="photo"
       class:placed
       style={place(placed)}
-      src={thumbUrl(photo.id, 'g')}
+      src={thumbUrl(photo, 'g')}
       alt=""
       draggable="false"
       onload={(e) => {
@@ -215,7 +215,7 @@
       class:placed
       class:shown={sharp}
       style={place(placed)}
-      src={thumbUrl(photo.id, 'p')}
+      src={thumbUrl(photo, 'p')}
       alt=""
       draggable="false"
       onload={() => (sharp = true)}
@@ -226,7 +226,7 @@
         class:placed
         class:shown={fullShown}
         style={place(placed)}
-        src={thumbUrl(photo.id, 'f')}
+        src={thumbUrl(photo, 'f')}
         alt=""
         draggable="false"
         onload={(e) => {

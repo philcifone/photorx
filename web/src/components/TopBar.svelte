@@ -2,7 +2,9 @@
      2026-11-30): "photoRx" in a dark tab hanging from the top-left corner,
      then a frosted bar in the cards' color with the folder, its count,
      rescan, the theme toggle and Settings, and at the right the name tab's
-     mirror image in green: Export, the main action (Phil, 2026-12-01).
+     mirror image in green: the main action. Edit, on the current photo;
+     in edit mode, Export the edited photo (D-49, Phil, 2026-12-04; it was
+     Export from 2026-12-01, which moved to the filter rows).
 
      On phones, inside a folder, the back arrow takes the name tab's place,
      so the folder's name gets the room; the tab shows on the folder list.
@@ -11,7 +13,7 @@
 
      The tab's shape and measuring are as in glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { ChevronLeft, Download, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { ChevronLeft, Download, Moon, RefreshCw, Settings, SlidersHorizontal, Sun } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
 
@@ -24,8 +26,8 @@
     scanning,
     onrescan,
     onsettings,
-    canExport,
-    onexport,
+    action,
+    onback = null,
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
@@ -39,19 +41,20 @@
     scanning: boolean;
     onrescan: () => void;
     onsettings: () => void;
-    /** There are photos in view to export. */
-    canExport: boolean;
-    onexport: () => void;
+    /** The green tab: Edit, or in edit mode Export (D-49). */
+    action: { kind: 'edit' | 'export'; enabled: boolean; title: string; run: () => void };
+    /** In edit mode: the back arrow leaves it, on every screen size. */
+    onback?: (() => void) | null;
   } = $props();
 
   // The tabs are measured, because their depth changes in a home-screen app
   // (they reach up behind the status bar), and the curve is drawn to fit.
-  // Measured on Export, which always shows: on phones inside a folder the
+  // Measured on the green tab, which always shows: on phones inside a folder the
   // name tab is hidden and would measure 0.
   const DEPTH = 48; // px below the safe area: the bar's 44, and 4 more (the family's 44/48, as glitchRx, 2026-12-01; was 52/58)
   let tabH = $state(DEPTH);
   let endW = $state(140);
-  // The curve leaves the Export tab room for its icon on phones.
+  // The curve leaves the green tab room for its icon on phones.
   const curve = $derived.by(() => {
     const { s, k } = hangingCurve(tabH, Math.min(52, endW - 24));
     return { s, path: hangingPath(tabH, s, k), box: `0 0 ${(s + 1).toFixed(2)} ${tabH}` };
@@ -81,7 +84,11 @@
   </a>
 
   <div class="middle">
-    {#if inFolder}
+    {#if onback}
+      <button class="icon-btn back always" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
+        <ChevronLeft size={22} strokeWidth={1.75} />
+      </button>
+    {:else if inFolder}
       <a class="icon-btn back" href={upHref} aria-label="Up one folder">
         <ChevronLeft size={22} strokeWidth={1.75} />
       </a>
@@ -121,20 +128,26 @@
     </button>
   </div>
 
-  <!-- Export, in the name tab's mirror image, green. -->
+  <!-- The main action, in the name tab's mirror image, green. -->
   <button
     class="tab end"
     bind:clientWidth={endW}
     bind:clientHeight={tabH}
-    disabled={!canExport}
-    onclick={onexport}
-    title={canExport ? 'Export the photos in view' : 'Open a folder to export its photos'}
-    aria-label="Export"
+    disabled={!action.enabled}
+    onclick={action.run}
+    title={action.title}
+    aria-label={action.kind === 'edit' ? 'Edit' : 'Export'}
   >
     <svg viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"
       ><path d={curve.path} /></svg
     >
-    <span class="in"><Download size={18} strokeWidth={2} /><span class="label">Export</span></span>
+    <span class="in">
+      {#if action.kind === 'edit'}
+        <SlidersHorizontal size={18} strokeWidth={2} /><span class="label">Edit</span>
+      {:else}
+        <Download size={18} strokeWidth={2} /><span class="label">Export</span>
+      {/if}
+    </span>
   </button>
 </header>
 
@@ -314,6 +327,10 @@
   .back,
   .leaf {
     display: none;
+  }
+  /* Edit mode's way back shows on every screen. */
+  .back.always {
+    display: inline-grid;
   }
   .spinning :global(svg) {
     animation: spin 1s linear infinite;

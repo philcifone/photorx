@@ -269,7 +269,7 @@
                    look was tried and dropped (Phil, 2026-12-03). -->
               <span class="pile">
                 <img
-                  src={thumbUrl(photo.id, 'g')}
+                  src={thumbUrl(photo, 'g')}
                   alt={photo.name}
                   decoding="async"
                   use:fadeIn

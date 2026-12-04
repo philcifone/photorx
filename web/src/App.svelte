@@ -10,6 +10,7 @@
   import {
     getBelow,
     getFolder,
+    getTools,
     getRootFolder,
     streamBelow,
     getSettings,
@@ -25,6 +26,7 @@
     type Order,
     type Photo,
     type Settings,
+    type ToolInfo,
   } from './lib/api';
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
@@ -48,6 +50,7 @@
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
   import Compare from './components/Compare.svelte';
+  import Editor from './components/Editor.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -173,6 +176,45 @@
   // Compare (D-46): over the photo view (C), or a closed burst's frames
   // (tapping its cell). `fromGrid`: closing goes back to the grid.
   let compare = $state<{ list: Photo[]; start: number; fromGrid: boolean } | null>(null);
+
+  // --- edit mode (SPEC section 15, D-49) ------------------------------------
+  //
+  // Edit mode works on the grid's cells (a stack's cover, a burst's shown
+  // frame), from the green tab or E, in the grid or the photo view. It sits
+  // under the top bar, whose green tab becomes Export and whose back arrow
+  // leaves it.
+
+  /** The cell being edited, or null outside edit mode. */
+  let editing = $state<number | null>(null);
+  /** The tools, read from the engine the first time edit mode opens. */
+  let tools = $state<ToolInfo[] | null>(null);
+
+  async function openEdit(i: number | null) {
+    if (i === null || !shown[i]) return;
+    if (!tools) {
+      try {
+        tools = await getTools();
+      } catch (e) {
+        error = String(e);
+        return;
+      }
+    }
+    if (loupe !== null) closePhoto();
+    compare = null;
+    cursor = i;
+    editing = i;
+  }
+
+  function closeEdit() {
+    if (editing !== null) cursor = editing;
+    editing = null;
+  }
+
+  /** A saved edit: the photo's thumbnails change, here and in the grid. */
+  function editSaved(id: number, edited: number | null) {
+    const p = photos.find((q) => q.id === id);
+    if (p) p.edited = edited;
+  }
 
   function closeCompare(kept: Photo) {
     const c = compare;
@@ -345,6 +387,7 @@
     photosLoading = loading;
     loupe = null;
     compare = null;
+    editing = null;
     cursor = null;
     undoStack = [];
     openStacks = new Set();
@@ -642,7 +685,7 @@
   // photo (option A, Phil, 2026-12-01).
 
   function onGridKey(e: KeyboardEvent) {
-    if (loupe !== null || folderId === null || !shown.length) return;
+    if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
       const target = e.target as HTMLElement | null;
@@ -668,6 +711,9 @@
     if (cull) {
       e.preventDefault();
       if (!e.repeat) decide(cursor, cull.patch, cull.advance);
+    } else if (e.code === 'KeyE' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) openEdit(cursor);
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button (Tab) handles its own Enter / Space.
       if (t?.closest('button, a')) return;
@@ -800,8 +846,20 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
-    canExport={folderId !== null && shown.length > 0}
-    onexport={openExport}
+    action={editing !== null
+      ? {
+          kind: 'export',
+          enabled: false,
+          title: 'Exporting the edited photo comes in the next slice',
+          run: () => {},
+        }
+      : {
+          kind: 'edit',
+          enabled: folderId !== null && cursor !== null && !!shown[cursor],
+          title: cursor !== null && shown[cursor] ? `Edit ${shown[cursor].name} (E)` : 'Choose a photo to edit',
+          run: () => openEdit(cursor),
+        }}
+    onback={editing !== null ? closeEdit : null}
   />
 
   <aside class="folders">
@@ -850,6 +908,8 @@
           onorder={setOrder}
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
+          canExport={folderId !== null && shown.length > 0}
+          onexport={openExport}
         />
       {/if}
       {#if shown.length}
@@ -883,7 +943,16 @@
   </main>
 </div>
 
-{#if compare}
+{#if editing !== null && shown[editing] && tools}
+  <Editor
+    photos={shown}
+    index={editing}
+    {tools}
+    onmove={(i) => (editing = cursor = i)}
+    onclose={closeEdit}
+    onsaved={editSaved}
+  />
+{:else if compare}
   <Compare
     photos={compare.list}
     start={compare.start}
@@ -897,6 +966,7 @@
     oncompare={() => {
       if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
     }}
+    onedit={() => openEdit(loupe)}
     photos={shown}
     index={loupe}
     onmove={movePhoto}

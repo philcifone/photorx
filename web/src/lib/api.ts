@@ -52,6 +52,8 @@ export interface Photo extends Decision {
   taken_at?: string | null;
   /** ...and its frame number in the camera's burst, when it says. */
   seq?: number | null;
+  /** When its edit last changed (edit mode), if it has one. */
+  edited?: number | null;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -123,6 +125,7 @@ type BelowRow = [
   number,
   string | null,
   number | null,
+  number | null,
 ];
 
 /** Every photo in a folder and the folders below it, in `order` (D-39).
@@ -143,7 +146,7 @@ export async function streamBelow(
     const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
     for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
     onchunk(
-      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq]) => ({
+      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited]) => ({
         id,
         name,
         kind,
@@ -153,6 +156,7 @@ export async function streamBelow(
         folder: names.get(f) ?? '',
         taken_at,
         seq,
+        edited,
       })),
     );
   };
@@ -306,7 +310,72 @@ export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */
 /** g: grid, p: the photo view, f: full size, for zoom (D-46). */
-export const thumbUrl = (id: number, tier: 'g' | 'p' | 'f') => `/api/thumb/${id}/${tier}`;
+/** A photo's picture at a size. An edited photo's URL carries when its
+ *  edit changed, so the browser's cached copy of the last one is not
+ *  shown. */
+export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 'p' | 'f') =>
+  `/api/thumb/${p.id}/${tier}${p.edited ? `?e=${p.edited}` : ''}`;
+
+// --- edit mode (SPEC section 15) --------------------------------------------
+
+/** One step of an edit: a tool and its settings, as text. Settings left
+ *  out take the tool's defaults. */
+export interface StepData {
+  effect: string;
+  params: Record<string, string>;
+  /** Kept but not editable here (a glitchRx step). */
+  locked?: boolean;
+}
+
+/** A setting of a tool, for its control. */
+export interface ParamInfo {
+  name: string;
+  kind: 'int' | 'float' | 'choice' | 'set' | 'curve' | 'text';
+  min: number | null;
+  max: number | null;
+  choices: string[] | null;
+  default: string;
+  help: string;
+}
+
+/** A tool of edit mode, from the engine. */
+export interface ToolInfo {
+  id: string;
+  name: string;
+  summary: string;
+  params: ParamInfo[];
+}
+
+export interface EditView {
+  steps: StepData[];
+  updated_at: number | null;
+}
+
+export const getTools = () => getJson<ToolInfo[]>('/api/tools');
+export const getEdit = (id: number) => getJson<EditView>(`/api/photos/${id}/edit`);
+
+/** Save a photo's edit; no steps takes it back to the original. */
+export async function saveEdit(id: number, steps: StepData[]): Promise<EditView> {
+  const res = await fetch(`/api/photos/${id}/edit`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ steps }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+/** The live preview of unsaved steps, as a JPEG. */
+export async function renderEdit(id: number, steps: StepData[], signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(`/api/photos/${id}/render`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ steps }),
+    signal,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.blob();
+}
 
 // --- choosing a folder on the server (as glitchRx) -------------------------
 

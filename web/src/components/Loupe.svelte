@@ -28,7 +28,7 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, SlidersHorizontal, Undo2, X } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
@@ -48,6 +48,7 @@
     onundo,
     doubleTap,
     oncompare,
+    onedit,
   }: {
     photos: Photo[];
     index: number;
@@ -61,6 +62,8 @@
     doubleTap: DoubleTap;
     /** Compare this photo with the next (D-46). */
     oncompare: () => void;
+    /** Open this photo in edit mode (D-49). */
+    onedit: () => void;
   } = $props();
 
   // The header's keys (X and Info), pressed like the cull bar's.
@@ -279,7 +282,7 @@
     zoom = null;
     pendingZ = null;
     for (const n of [index + 1, index - 1]) {
-      if (photos[n]) new Image().src = thumbUrl(photos[n].id, 'p');
+      if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
     }
   });
 
@@ -304,7 +307,12 @@
       }
       return;
     }
-    if (e.code === 'KeyC') {
+    if (e.code === 'KeyE') {
+      if (!e.repeat) {
+        header.press('edit');
+        onedit();
+      }
+    } else if (e.code === 'KeyC') {
       if (!e.repeat && index + 1 < photos.length) {
         header.press('compare');
         oncompare();
@@ -473,7 +481,7 @@
           class="photo"
           class:placed
           style={place(placed)}
-          src={thumbUrl(photo.id, 'g')}
+          src={thumbUrl(photo, 'g')}
           alt=""
           aria-hidden="true"
           draggable="false"
@@ -487,7 +495,7 @@
           class:placed
           class:shown={sharp}
           style={place(placed)}
-          src={thumbUrl(photo.id, 'p')}
+          src={thumbUrl(photo, 'p')}
           alt={photo.name}
           draggable="false"
           onload={() => (sharp = true)}
@@ -498,7 +506,7 @@
             class:placed
             class:shown={fullShown}
             style={place(placed)}
-            src={thumbUrl(photo.id, 'f')}
+            src={thumbUrl(photo, 'f')}
             alt=""
             aria-hidden="true"
             draggable="false"
@@ -557,6 +565,15 @@
       {...header.key('compare', oncompare)}
     >
       <Columns2 size={21} strokeWidth={1.75} />
+    </button>
+    <button
+      class="key"
+      class:pressing={header.pressing === 'edit'}
+      aria-label="Edit (E)"
+      title="Edit (E)"
+      {...header.key('edit', onedit)}
+    >
+      <SlidersHorizontal size={21} strokeWidth={1.75} />
     </button>
     <button
       class="key"

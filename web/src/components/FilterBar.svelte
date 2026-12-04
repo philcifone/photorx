@@ -11,7 +11,7 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
-  import { CircleSlash, Flag, FlagOff, Star } from '@lucide/svelte';
+  import { CircleSlash, Download, Flag, FlagOff, Star } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -27,6 +27,8 @@
     order,
     onorder,
     height = $bindable(0),
+    canExport,
+    onexport,
   }: {
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
@@ -43,6 +45,11 @@
     onorder: (o: Order) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
+    /** Export the photos in view: here since the green tab became Edit
+     *  (D-49), at the end of the view row, where it also reads as "export
+     *  what the filter shows", which is what it does. */
+    canExport: boolean;
+    onexport: () => void;
   } = $props();
 
   // The sort key's two states: what it says, and what a tap does.
@@ -184,6 +191,15 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
+    <button
+      class="key exportkey"
+      disabled={!canExport}
+      onclick={onexport}
+      title="Export the photos in view"
+      aria-label="Export the photos in view"
+    >
+      <Download size={17} strokeWidth={1.75} /><span>Export</span>
+    </button>
   </span>
 </div>
 </div>
@@ -286,6 +302,30 @@
   }
   .size {
     width: 120px;
+  }
+  .exportkey {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    height: 34px;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 0.9rem;
+  }
+  .exportkey:disabled {
+    opacity: 0.45;
+  }
+  /* Narrow phones: the icon alone, so it stays on the stars' row. */
+  @media (max-width: 420px) {
+    .exportkey {
+      width: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .exportkey span {
+      display: none;
+    }
   }
   @media not ((hover: hover) and (pointer: fine)) {
     .size {
