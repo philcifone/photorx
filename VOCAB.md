@@ -28,6 +28,9 @@ other tools.
 | "tar wrapper" | **Tauri** | A toolkit that wraps a web app in a desktop window with a native app icon, using the system's web view. glitchRx has one (`glitchrx-desktop`); photoRx's is planned for later (D-7). |
 | "copy effects" | **copy and paste settings** (Lightroom: Copy Settings, Sync) | Putting one photo's steps on others. Different from **batch editing**, which changes many photos at once from one set of controls. |
 | "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
+| "picker" | **loupe** | The one-photo view. (A **picker** elsewhere is a small chooser, like a color picker or a file picker.) |
+| "batch mode" | **select mode** (Google Photos, iOS Photos) | The grid's state where taps select instead of open; entered with a **long press**, left with Done or by deselecting the last photo. The row of buttons that appears is an **action bar**. |
+| "straighten as part of the crop" | **frame** / **geometry** (Lightroom: Crop & Straighten; Photos: Crop) | Turn, tilts and crop treated as one setting of the photo rather than steps in the list. See `docs/briefs/geometry.md`. |
 
 ## Icons (approved 2026-11-30)
 
