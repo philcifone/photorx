@@ -177,6 +177,29 @@ pub fn render(
     Ok(recipe.finish(canvas, size))
 }
 
+/// Where the recipe's geometry steps (Straighten, Perspective) move each
+/// pixel of a `w` x `h` photo, as one matrix from photo pixels to result
+/// pixels (D-58): the crop screen draws the photo, without those steps,
+/// through it, so the parts a turn cuts away show around the frame. The
+/// steps' own matrices go from result to photo, the first step's
+/// outermost (each reads the picture the one before it made); the
+/// product, inverted, goes the other way.
+pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::geometry::Mat> {
+    use rx_develop::geometry::{IDENTITY, invert, mul};
+    let mut m = IDENTITY;
+    for step in steps::prepare_for(recipe, (w, h))? {
+        if let steps::Run::Own {
+            tool: rx_develop::Prepared::Warp(warp),
+            ..
+        } = step
+            && !warp.is_identity()
+        {
+            m = mul(&m, &warp.sampling(w, h));
+        }
+    }
+    invert(&m).context("the geometry flattens the photo")
+}
+
 /// Render a saved setlist on a decoded photo.
 pub fn render_image(setlist: &str, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
     let recipe = steps::read(setlist).context("reading the edit")?;
@@ -364,6 +387,44 @@ mod tests {
         for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
             assert!(at(x, y) >= 55, "({x}, {y}): {}", at(x, y));
         }
+    }
+
+    #[test]
+    fn the_warp_matrix_says_where_the_render_puts_a_pixel() {
+        // One bright pixel near a corner, turned and tilted: the matrix
+        // puts it where the rendered picture has it.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "8"}},
+                         {"effect": "perspective", "seed": "0", "params": {"vertical": "30"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (120u32, 80u32);
+        let (px, py) = (40u32, 30u32);
+        let mut img = RgbImage::new(w, h);
+        img.put_pixel(px, py, image::Rgb([255, 255, 255]));
+        let out = run_image(&r, img, None).unwrap();
+        let brightest = out
+            .enumerate_pixels()
+            .max_by_key(|(_, _, p)| p.0[0])
+            .map(|(x, y, _)| (x as f64 + 0.5, y as f64 + 0.5))
+            .unwrap();
+        let m = warp_matrix(&r, w as usize, h as usize).unwrap();
+        let (x, y) = (px as f64 + 0.5, py as f64 + 0.5);
+        let d = m[2][0] * x + m[2][1] * y + m[2][2];
+        let at = (
+            (m[0][0] * x + m[0][1] * y + m[0][2]) / d,
+            (m[1][0] * x + m[1][1] * y + m[1][2]) / d,
+        );
+        assert!(
+            (at.0 - brightest.0).abs() < 1.5 && (at.1 - brightest.1).abs() < 1.5,
+            "matrix {at:?}, render {brightest:?}"
+        );
+        // Without geometry, nothing moves.
+        let none = recipe_of(&dto(r#"{"steps": []}"#)).unwrap();
+        assert_eq!(
+            warp_matrix(&none, 10, 10).unwrap(),
+            rx_develop::geometry::IDENTITY
+        );
     }
 
     #[test]

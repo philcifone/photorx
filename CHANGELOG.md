@@ -41,7 +41,8 @@ version always opens in a later one.
 - **The crop screen has three modes**, as in Photos: Crop, Straighten and
   Perspective. Straighten turns the photo with a ruler dial (a gentle stop
   at zero, a finer grid while you turn) and answers at once; Perspective
-  has two dials, vertical and horizontal. They set the Straighten and
+  has two dials, vertical and horizontal. Both show the whole turned
+  photo, with what the turn cuts away dimmed around the frame. They set the Straighten and
   Perspective steps, or add them at the top of the list; Crop applies it
   all as one undo step, and Cancel puts it all back.
 - **Zoom** in edit mode, as in glitchRx: the zoom button beside crop, Z,

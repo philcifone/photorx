@@ -282,6 +282,13 @@ export async function saveOver(id: number, recipe: RecipeDto, job?: string): Pro
   return (await json<{ saved: string[] }>(res)).saved;
 }
 
+/** photoRx (D-58): where the geometry steps move a `width` x `height`
+ *  photo's pixels, as a 3 x 3 matrix, rows first. */
+export async function warp(recipe: RecipeDto, width: number, height: number): Promise<number[][]> {
+  const res = await postJson('/api/warp', { recipe, width, height });
+  return (await json<{ matrix: number[][] }>(res)).matrix;
+}
+
 export async function recipeToToml(recipe: RecipeDto): Promise<string> {
   const res = await postJson('/api/recipe/to-toml', recipe);
   if (!res.ok) await fail(res);

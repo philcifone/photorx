@@ -16,9 +16,11 @@
   // photoRx: optional hooks for the geometry modes (D-58), all off by
   // default, so without them this is glitchRx's crop screen as it was:
   // `row` replaces the ratio row, `tools` adds a row above the buttons,
-  // `fine` draws a finer grid (while straightening), `transform` moves
-  // the picture live (a turn until its render arrives), and `onreset`
-  // runs with Reset.
+  // `fine` draws a finer grid (while straightening), `fit` is the area to
+  // fit on screen in the picture's pixels (larger than the picture, to show
+  // what lies around it), `picture` draws the picture instead of the plain
+  // image (given where the picture's top left is and the screen scale),
+  // and `onreset` runs with Reset.
   import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
@@ -30,10 +32,11 @@
     row?: Snippet;
     tools?: Snippet;
     fine?: boolean;
-    transform?: string;
+    fit?: { x: number; y: number; w: number; h: number } | null;
+    picture?: Snippet<[{ x: number; y: number; scale: number }]>;
     onreset?: () => void;
   }
-  let { row, tools, fine = false, transform = '', onreset }: Props = $props();
+  let { row, tools, fine = false, fit = null, picture, onreset }: Props = $props();
 
   const W = $derived(app.photoSize?.w ?? 1);
   const H = $derived(app.photoSize?.h ?? 1);
@@ -42,8 +45,15 @@
   let aw = $state(0);
   let ah = $state(0);
   const PAD = 22;
-  const scale = $derived(Math.max(1e-6, Math.min((aw - 2 * PAD) / W, (ah - 2 * PAD) / H)));
-  const img = $derived({ x: (aw - W * scale) / 2, y: (ah - H * scale) / 2, w: W * scale, h: H * scale });
+  // photoRx: fitted to `fit` when given, else the picture.
+  const box = $derived(fit ?? { x: 0, y: 0, w: W, h: H });
+  const scale = $derived(Math.max(1e-6, Math.min((aw - 2 * PAD) / box.w, (ah - 2 * PAD) / box.h)));
+  const img = $derived({
+    x: (aw - box.w * scale) / 2 - box.x * scale,
+    y: (ah - box.h * scale) / 2 - box.y * scale,
+    w: W * scale,
+    h: H * scale,
+  });
 
   /** The frame in photo pixels. */
   const r = $derived.by(() => {
@@ -203,7 +213,9 @@
     onpointercancel={up}
     role="presentation"
   >
-    {#if app.cropping?.url}
+    {#if picture}
+      {@render picture({ x: img.x, y: img.y, scale })}
+    {:else if app.cropping?.url}
       <img
         src={app.cropping.url}
         alt="The whole edit, uncropped"
@@ -212,7 +224,6 @@
         style:top="{img.y}px"
         style:width="{img.w}px"
         style:height="{img.h}px"
-        style:transform={transform || null}
       />
     {/if}
     <div

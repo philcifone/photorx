@@ -125,6 +125,7 @@ pub fn router(state: Shared) -> Router {
             get(get_edit).put(put_edit).delete(delete_edit),
         )
         .route("/api/photos/{id}/preview", post(preview))
+        .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
@@ -1516,6 +1517,33 @@ fn cached_thumb(
 use crate::edit::dto::{self as edto, RecipeDto};
 
 /// The tools, as glitchRx lists its effects (`GET /api/effects`).
+/// The crop screen's question (D-58): where do the geometry steps move the
+/// photo's pixels? Arithmetic only, no picture, so a dial can ask on every
+/// move.
+#[derive(Deserialize)]
+struct WarpRequest {
+    recipe: RecipeDto,
+    /// The photo's size, in pixels.
+    width: usize,
+    height: usize,
+}
+
+#[derive(Serialize)]
+struct WarpBody {
+    /// Photo pixel to result pixel, rows first.
+    matrix: [[f64; 3]; 3],
+}
+
+async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
+    if req.width == 0 || req.height == 0 || req.width > 100_000 || req.height > 100_000 {
+        return Err(bad("the photo's size is out of range"));
+    }
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let matrix = crate::edit::warp_matrix(&recipe, req.width, req.height)
+        .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(WarpBody { matrix }))
+}
+
 async fn effects() -> Json<Vec<edto::EffectDto>> {
     Json(edto::effects())
 }

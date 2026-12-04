@@ -112,9 +112,14 @@ pub struct Warp {
 }
 
 /// A 3 x 3 matrix, row by row.
-type Mat = [[f64; 3]; 3];
+/// A 3 x 3 matrix, rows first.
+pub type Mat = [[f64; 3]; 3];
 
-fn mul(a: &Mat, b: &Mat) -> Mat {
+/// The matrix that changes nothing.
+pub const IDENTITY: Mat = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+/// The product `a * b`: applied to a point, `b` acts first.
+pub fn mul(a: &Mat, b: &Mat) -> Mat {
     let mut m = [[0.0; 3]; 3];
     for (i, row) in m.iter_mut().enumerate() {
         for (j, v) in row.iter_mut().enumerate() {
@@ -122,6 +127,23 @@ fn mul(a: &Mat, b: &Mat) -> Mat {
         }
     }
     m
+}
+
+/// The inverse, by the adjugate over the determinant; None when there is
+/// none (a matrix that flattens the picture).
+pub fn invert(m: &Mat) -> Option<Mat> {
+    let c =
+        |r0: usize, r1: usize, c0: usize, c1: usize| m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
+    let adj = [
+        [c(1, 2, 1, 2), -c(0, 2, 1, 2), c(0, 1, 1, 2)],
+        [-c(1, 2, 0, 2), c(0, 2, 0, 2), -c(0, 1, 0, 2)],
+        [c(1, 2, 0, 1), -c(0, 2, 0, 1), c(0, 1, 0, 1)],
+    ];
+    let det = m[0][0] * adj[0][0] + m[0][1] * adj[1][0] + m[0][2] * adj[2][0];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    Some(adj.map(|row| row.map(|v| v / det)))
 }
 
 fn transpose(a: &Mat) -> Mat {
@@ -311,6 +333,23 @@ mod tests {
     /// The row of the darkest pixel in a column.
     fn darkest_row(rgb: &[u8], w: usize, h: usize, x: usize) -> usize {
         (0..h).min_by_key(|&y| rgb[(y * w + x) * 3]).unwrap()
+    }
+
+    #[test]
+    fn a_matrix_times_its_inverse_is_the_identity() {
+        let m = Warp {
+            angle: 7.0,
+            vertical: 0.4,
+            horizontal: -0.2,
+        }
+        .sampling(600, 400);
+        let p = mul(&m, &invert(&m).unwrap());
+        for (i, row) in p.iter().enumerate() {
+            for (j, v) in row.iter().enumerate() {
+                let want = if i == j { 1.0 } else { 0.0 };
+                assert!((v / p[2][2] - want).abs() < 1e-9, "{i},{j}: {v}");
+            }
+        }
     }
 
     #[test]

@@ -106,6 +106,9 @@ const FIT_SETTLE_MS = 400;
 /** The crop screen's modes (D-58): the frame, the turn, the tilts. */
 export type GeometryMode = 'crop' | 'straighten' | 'perspective';
 
+/** The steps the crop screen's Straighten and Perspective modes draw live. */
+const GEOMETRY = new Set(['straighten', 'perspective']);
+
 export interface Patch {
   url: string;
   rect: Rect;
@@ -959,19 +962,25 @@ export class App {
   photoSize = $state<{ w: number; h: number } | null>(null);
 
   /**
-   * The crop screen while it is open: the frame as shares of the photo, the
-   * picture to frame, and photoRx's geometry modes (D-58): which one shows,
-   * the recipe as it was (Cancel puts it back), the steps the dials added
-   * (dropped again if left at zero), and the turn the picture was rendered
-   * at (the picture turns live by the rest until the next render).
+   * The crop screen while it is open: the frame as shares of the photo, and
+   * photoRx's geometry modes (D-58): which one shows, the recipe as it was
+   * (Cancel puts it back), and the steps the dials added (dropped again if
+   * left at zero). Two pictures: Crop frames `url`, every step over the
+   * whole photo; Straighten and Perspective draw `flatUrl`, the same
+   * without the geometry steps, through `matrix` (photo pixel to result
+   * pixel, from the server), so what a turn cuts away shows around the
+   * frame and a dial only waits for arithmetic. `stale`: the dials moved
+   * since `url` was made.
    */
   cropping = $state<{
     rect: Crop;
     url: string | null;
+    flatUrl: string | null;
+    matrix: number[][] | null;
+    stale: boolean;
     mode: GeometryMode;
     before: string;
     added: string[];
-    shownAngle: number;
   } | null>(null);
 
   async startCrop(): Promise<void> {
@@ -983,59 +992,79 @@ export class App {
     this.cropping = {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
       url: null,
+      flatUrl: null,
+      matrix: null,
+      stale: false,
       mode: 'crop',
       before: this.snapshot(),
       added: [],
-      shownAngle: this.geometryValue('straighten', 'angle'),
     };
     try {
-      await this.renderCropping();
+      await this.renderCropping('url');
     } catch (e) {
       this.cancelCrop();
       this.fail(e);
     }
   }
 
-  /** One crop-screen render at a time; a change meanwhile asks for one more. */
-  private croppingBusy = false;
-  private croppingAgain = false;
-
-  /** Render every step over the whole photo, uncropped, for the crop screen. */
-  private async renderCropping(): Promise<void> {
+  /** Render one of the crop screen's pictures (see `cropping`). */
+  private async renderCropping(which: 'url' | 'flatUrl'): Promise<void> {
     const doc = this.doc;
     // The state's own (reactive) object, so setting its picture shows it.
     const c = this.cropping;
     if (!doc || !c) return;
-    if (this.croppingBusy) {
-      this.croppingAgain = true;
+    const { crop: _c, crop_result: _r, ...whole } = this.dto();
+    const recipe = which === 'url' ? whole : { ...whole, steps: whole.steps.filter((s) => !GEOMETRY.has(s.effect)) };
+    if (which === 'url') c.stale = false;
+    const res = await api.preview(doc.id, recipe);
+    const url = URL.createObjectURL(res.blob);
+    await preload(url);
+    if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+    if (this.cropping !== c) return URL.revokeObjectURL(url);
+    const old = c[which];
+    c[which] = url;
+    if (old) URL.revokeObjectURL(old);
+  }
+
+  /** One matrix question at a time; a dial move meanwhile asks once more. */
+  private matrixBusy = false;
+  private matrixAgain = false;
+
+  /** Ask where the geometry steps move the photo (D-58). */
+  private async askMatrix(): Promise<void> {
+    const c = this.cropping;
+    const size = this.photoSize;
+    if (!c || !size) return;
+    if (this.matrixBusy) {
+      this.matrixAgain = true;
       return;
     }
-    this.croppingBusy = true;
+    this.matrixBusy = true;
     try {
       do {
-        this.croppingAgain = false;
-        const angle = this.geometryValue('straighten', 'angle');
+        this.matrixAgain = false;
         const { crop: _c, crop_result: _r, ...whole } = this.dto();
-        const res = await api.preview(doc.id, whole);
-        const url = URL.createObjectURL(res.blob);
-        await preload(url);
-        if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
-        if (this.cropping !== c) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        if (c.url) URL.revokeObjectURL(c.url);
-        c.url = url;
-        c.shownAngle = angle;
-      } while (this.croppingAgain && this.cropping === c);
+        const m = await api.warp(whole, size.w, size.h);
+        if (this.cropping !== c) return;
+        c.matrix = m;
+      } while (this.matrixAgain);
     } finally {
-      this.croppingBusy = false;
+      this.matrixBusy = false;
     }
   }
 
-  /** The crop screen's mode (D-58). */
+  /** The crop screen's mode (D-58): each draws the picture it needs. */
   setGeometryMode(mode: GeometryMode): void {
-    if (this.cropping) this.cropping.mode = mode;
+    const c = this.cropping;
+    if (!c || c.mode === mode) return;
+    c.mode = mode;
+    const fail = (e: unknown) => this.fail(e);
+    if (mode === 'crop') {
+      if (c.stale) void this.renderCropping('url').catch(fail);
+    } else {
+      if (!c.flatUrl) void this.renderCropping('flatUrl').catch(fail);
+      if (!c.matrix) void this.askMatrix().catch(fail);
+    }
   }
 
   /** The step the crop screen's dials work on: that tool's first switched-on one. */
@@ -1070,7 +1099,8 @@ export class App {
     const v = String(Math.round(value * 100) / 100);
     if (v === '0') delete s.params[param];
     else s.params[param] = v;
-    void this.renderCropping().catch((e) => this.fail(e));
+    c.stale = true;
+    void this.askMatrix().catch((e) => this.fail(e));
   }
 
   setCropRect(r: Crop): void {
@@ -1078,7 +1108,9 @@ export class App {
   }
 
   private endCrop(): void {
-    if (this.cropping?.url) URL.revokeObjectURL(this.cropping.url);
+    const c = this.cropping;
+    if (c?.url) URL.revokeObjectURL(c.url);
+    if (c?.flatUrl) URL.revokeObjectURL(c.flatUrl);
     this.cropping = null;
   }
 

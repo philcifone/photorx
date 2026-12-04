@@ -109,6 +109,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Source (of an edit).** What the steps run on: the photo itself, or
   for a `.phrx` the original inside it (`media::decode_source`), not its
   preview, which already has the steps in it.
+- **Projective transform (`matrix3d`).** A homography drawn by the
+  browser: CSS's 4 x 4 `matrix3d` holds a 3 x 3 one with the depth row and
+  column left alone. The crop screen draws the moved photo this way (D-58).
 - **Ruler dial.** A strip of tick marks that slides under a fixed needle,
   as Photos' straighten control; photoRx's `Ruler` (D-58).
 - **Detent.** A felt stop in a dial or knob (a notch); the ruler's catch

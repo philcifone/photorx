@@ -7,9 +7,13 @@
   // Crop applies the frame and the dials as one undo step; Cancel puts
   // both back.
   //
-  // While a turn renders, the picture already on screen is turned by the
-  // difference, enlarged just enough to fill the frame (the same rule the
-  // server's warp follows), so the dial answers at once.
+  // In Straighten and Perspective the whole moved photo shows, the parts
+  // the turn cuts away dimmed around the frame, as Crop shows the photo
+  // around its frame (Phil, 2026-12-04). The picture is the edit without
+  // its geometry steps, drawn through the matrix the server works out for
+  // them (photo pixel to result pixel) as a CSS transform: a 3 x 3
+  // projective matrix is a 4 x 4 matrix3d with the z row and column left
+  // alone. A dial waits only for that arithmetic, never for a render.
   import CropTool from './CropTool.svelte';
   import Ruler from './Ruler.svelte';
   import { app, type GeometryMode } from '../lib/app.svelte';
@@ -20,25 +24,29 @@
     { id: 'perspective', label: 'Perspective' },
   ];
 
+  /** Room around the frame in Straighten and Perspective, a share of each side. */
+  const MARGIN = 0.14;
+
   const mode = $derived(app.cropping?.mode ?? 'crop');
   const angle = $derived(app.geometryValue('straighten', 'angle'));
   const vertical = $derived(app.geometryValue('perspective', 'vertical'));
   const horizontal = $derived(app.geometryValue('perspective', 'horizontal'));
 
-  /** The live turn: the rest of the angle the picture was not rendered at. */
-  const transform = $derived.by(() => {
+  /** The moved photo, when this mode draws it: its picture and matrix. */
+  const moved = $derived.by(() => {
     const c = app.cropping;
     const size = app.photoSize;
-    if (!c || !size) return '';
-    const d = angle - c.shownAngle;
-    if (Math.abs(d) < 1e-6) return '';
-    // The smallest enlargement that keeps a w x h frame inside the turned
-    // picture: the frame turned back must fit, so its bounding box sets it.
-    const t = (Math.abs(d) * Math.PI) / 180;
-    const [cos, sin] = [Math.cos(t), Math.sin(t)];
+    if (!c || !size || mode === 'crop' || !c.flatUrl || !c.matrix) return null;
+    const m = c.matrix.map((row) => row.map((v) => v / c.matrix![2][2]));
+    // The frame stays put while a dial moves, with room around it for what
+    // the turn cuts away (as Photos does): fitting the moved photo's
+    // outline instead would zoom in and out under the finger. A hard tilt's
+    // far corners may run off the screen.
     const { w, h } = size;
-    const fill = Math.max((w * cos + h * sin) / w, (w * sin + h * cos) / h);
-    return `rotate(${d}deg) scale(${fill})`;
+    const fit = { x: -MARGIN * w, y: -MARGIN * h, w: w * (1 + 2 * MARGIN), h: h * (1 + 2 * MARGIN) };
+    // matrix3d lists columns: x, y, z (untouched), then the constants.
+    const css = [m[0][0], m[1][0], 0, m[2][0], m[0][1], m[1][1], 0, m[2][1], 0, 0, 1, 0, m[0][2], m[1][2], 0, m[2][2]];
+    return { url: c.flatUrl, w, h, fit, matrix: `matrix3d(${css.join(',')})` };
   });
 
   const degrees = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}°`;
@@ -94,6 +102,20 @@
   {/if}
 {/snippet}
 
+{#snippet drawn(at: { x: number; y: number; scale: number })}
+  {#if moved}
+    <img
+      class="moved"
+      src={moved.url}
+      alt="The whole edit, turned and tilted"
+      draggable="false"
+      style:width="{moved.w}px"
+      style:height="{moved.h}px"
+      style:transform="translate({at.x}px, {at.y}px) scale({at.scale}) {moved.matrix}"
+    />
+  {/if}
+{/snippet}
+
 {#snippet modes()}
   <div class="segmented modes" role="radiogroup" aria-label="Crop screen">
     {#each MODES as m (m.id)}
@@ -108,11 +130,22 @@
   row={mode === 'crop' ? undefined : dials}
   tools={modes}
   fine={mode === 'straighten'}
-  {transform}
+  fit={moved?.fit ?? null}
+  picture={moved ? drawn : undefined}
   onreset={reset}
 />
 
 <style>
+  /* Placed by its transform alone: from the area's top left. */
+  .moved {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: none;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
   .dials {
     display: grid;
     gap: 4px 16px;
