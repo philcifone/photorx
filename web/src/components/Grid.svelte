@@ -16,6 +16,7 @@
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
   import type { GroupView } from '../lib/group';
+  import type { Choose } from '../lib/select';
 
   let {
     photos,
@@ -31,12 +32,14 @@
     columns = $bindable(1),
     firstVisible = $bindable(0),
     onopen,
+    selected = new Set(),
+    onchoose = (i) => onopen(i),
   }: {
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
     scroller: HTMLElement | undefined;
-    /** The current photo: highlighted, open in the loupe, or last open.
-     *  It wears a ring, and the grid keeps it in view. */
+    /** The current photo: the one last chosen, open in the loupe, or last
+     *  open. The grid keeps it in view. */
     current?: number | null;
     /** Which parts of the filter a photo no longer matches (null: it
      *  matches, or there is no filter). Such photos stay, marked. */
@@ -59,7 +62,21 @@
     /** Out: the first photo in view, where the highlight starts. */
     firstVisible?: number;
     onopen: (index: number) => void;
+    /** The selected photos' ids (D-51): each wears the green ring. */
+    selected?: ReadonlySet<number>;
+    /** A cell was tapped or clicked (the caller decides: select or open). */
+    onchoose?: (index: number, how: Choose) => void;
   } = $props();
+
+  // Whether the last press was a finger (or pen) rather than a mouse: a
+  // tap and a click select differently (lib/select.ts). Read from
+  // pointerdown, since not every browser's click says what made it.
+  let touched = false;
+  function chosen(i: number, e: MouseEvent) {
+    // Enter or Space on a focused cell (a click with no pointer): open it.
+    if (e.detail === 0) return onopen(i);
+    onchoose(i, { touch: touched, toggle: e.ctrlKey || e.metaKey, range: e.shiftKey });
+  }
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
   let failed = $state(new Set<number>());
@@ -257,9 +274,11 @@
         <button
           class="cell"
           class:rejected={photo.flag === -1}
-          class:current={i === current}
+          class:selected={selected.has(photo.id)}
+          aria-pressed={selected.has(photo.id)}
           title={photo.name}
-          onclick={() => onopen(i)}
+          onpointerdown={(e) => (touched = e.pointerType !== 'mouse')}
+          onclick={(e) => chosen(i, e)}
         >
           <span class="frame">
             {#if failed.has(photo.id)}
@@ -389,10 +408,10 @@
     justify-content: center;
     padding-top: 4px;
   }
-  /* The current photo: a green ring inside the cell, so it never covers
-     the neighbors' dividers, with a white inner edge so it shows on the
-     light gray too (Phil, 2026-12-01). */
-  .cell.current {
+  /* A selected photo (D-51): a green ring inside the cell, so it never
+     covers the neighbors' dividers, with a white inner edge so it shows on
+     the light gray too (Phil, 2026-12-01). */
+  .cell.selected {
     box-shadow:
       inset 0 0 0 3px var(--accent),
       inset 0 0 0 4px rgb(255 255 255 / 0.85);

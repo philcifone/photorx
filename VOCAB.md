@@ -233,6 +233,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **DTO** (data transfer object). The shape data takes on the wire, as
   opposed to inside the program: `RecipeDto` is a recipe as JSON for the
   page; the server turns it into a core `Recipe` and writes it as TOML.
+- **Selection, anchor.** The photos chosen in the grid (D-51), kept as
+  ids so a filter or an opened stack does not lose them. The **anchor**
+  is the one last chosen: where a Shift click's run starts, and which
+  photo a toggling key (a color pressed again) is judged by. A Shift
+  click is a **range selection**; Ctrl click is **toggling** one.
+- **`defaultPrevented`.** A flag on a browser event saying some handler
+  already dealt with it. Escape that closes the editor is marked so, and
+  the grid, which hears the same key a moment later, leaves it alone
+  (without this it also cleared the selection).
 - **Portal.** Moving a component's markup to the page's `<body>` so it can
   cover the whole screen, out of a panel that would clip it. The add tab
   (EdgeTab) does this.

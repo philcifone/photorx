@@ -29,6 +29,8 @@
     height = $bindable(0),
     canExport,
     onexport,
+    selectedCount = 0,
+    onclearselection = () => {},
   }: {
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
@@ -50,6 +52,9 @@
      *  what the filter shows", which is what it does. */
     canExport: boolean;
     onexport: () => void;
+    /** How many photos are selected in the grid (D-51), and deselecting. */
+    selectedCount?: number;
+    onclearselection?: () => void;
   } = $props();
 
   // The sort key's two states: what it says, and what a tap does.
@@ -79,9 +84,15 @@
   }
 </script>
 
-<!-- Refresh and Clear: after the filter on a desktop, at the end of the
-     view toolbar on a phone. -->
+<!-- The selection, Refresh and Clear: after the filter on a desktop, at
+     the end of the view toolbar on a phone. -->
 {#snippet filterEnd()}
+  {#if selectedCount > 0}
+    <!-- Deselect (D-51), as Escape does. -->
+    <button class="link" onclick={onclearselection} title="Deselect (Escape)">
+      {selectedCount} selected · Clear
+    </button>
+  {/if}
   {#if stale.count > 0}
     <button
       class="link stale"

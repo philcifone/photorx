@@ -1,0 +1,65 @@
+// Selecting photos in the grid (D-51).
+//
+// A finger and a mouse select differently, as on a phone and in Finder:
+//
+// - A tap adds a photo to the selection; a tap on a selected photo opens
+//   it in the photo view. "N selected · Clear" (or Escape) deselects.
+// - A click selects one photo; Ctrl (Cmd) click adds or removes one;
+//   Shift click adds the run from the last one clicked; a plain click on
+//   the only selected photo opens it, so a double click opens a photo too.
+//
+// The selection holds photo ids, not grid positions, so it survives the
+// grid changing around it (a filter, a stack opening). Pure functions here;
+// App.svelte holds the state.
+
+/** How a cell was chosen. */
+export interface Choose {
+  /** A touch (or pen) tap, rather than a mouse click. */
+  touch: boolean;
+  /** Ctrl or Cmd held: add or remove one photo. */
+  toggle: boolean;
+  /** Shift held: add the run from the anchor. */
+  range: boolean;
+}
+
+/** What choosing a cell does: open it, or select these. */
+export type Chosen = { open: number } | { selected: Set<number>; anchor: number };
+
+/**
+ * Choose cell `i` of `ids` (the grid's photo ids, in order), given the
+ * current selection and the anchor (the last cell chosen, where a Shift
+ * run starts).
+ */
+export function choose(
+  ids: readonly number[],
+  selected: ReadonlySet<number>,
+  anchor: number | null,
+  i: number,
+  how: Choose,
+): Chosen {
+  const id = ids[i];
+  if (how.touch) {
+    if (selected.has(id)) return { open: i };
+    return { selected: new Set(selected).add(id), anchor: i };
+  }
+  if (how.toggle) {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    return { selected: next, anchor: i };
+  }
+  if (how.range && anchor !== null && anchor < ids.length) {
+    const next = new Set(selected);
+    const [a, b] = anchor < i ? [anchor, i] : [i, anchor];
+    for (let k = a; k <= b; k++) next.add(ids[k]);
+    // The anchor stays, so a second Shift click redraws from it.
+    return { selected: next, anchor };
+  }
+  if (selected.size === 1 && selected.has(id)) return { open: i };
+  return { selected: new Set([id]), anchor: i };
+}
+
+/** The selection, kept to the ids still in the grid. */
+export function keepShown(selected: ReadonlySet<number>, ids: readonly number[]): Set<number> {
+  const shown = new Set(ids);
+  return new Set([...selected].filter((id) => shown.has(id)));
+}

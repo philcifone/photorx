@@ -23,6 +23,17 @@ version always opens in a later one.
   top bar. The arrows at the ends of the strip move to the next photo.
   Edits are kept in photoRx's data folder, never in your photos, and the
   grid shows the edited picture. Exporting edited photos comes next.
+- **Selecting photos in the grid**: a tap selects a photo (a green ring)
+  and more taps select more; a tap on a selected photo opens it. With a
+  mouse, a click selects, Ctrl click adds or removes one, Shift click adds
+  a run, and a double click opens. The arrow keys move the selection.
+  "N selected · Clear" in the filter row, or Escape, deselects. Flag,
+  star and color keys decide every selected photo at once, and one undo
+  takes it back. Edit works on the selection, and stays off with nothing
+  selected; with several selected it opens them as a strip, to edit one
+  by one.
+- **The photo view's Edit key** is now the green tab at the top right, as
+  in the top bar. Edit's icon is a pencil with sparkles.
 
 ### Changed
 

@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { choose, keepShown, type Choose } from './select';
+
+const ids = [10, 11, 12, 13, 14];
+const tap: Choose = { touch: true, toggle: false, range: false };
+const click: Choose = { touch: false, toggle: false, range: false };
+const ctrl: Choose = { ...click, toggle: true };
+const shift: Choose = { ...click, range: true };
+const set = (r: ReturnType<typeof choose>) => ('selected' in r ? [...r.selected].sort() : r);
+
+describe('choosing in the grid by touch', () => {
+  it('adds a photo with each tap', () => {
+    expect(set(choose(ids, new Set(), null, 1, tap))).toEqual([11]);
+    expect(set(choose(ids, new Set([11]), 1, 3, tap))).toEqual([11, 13]);
+  });
+  it('opens a photo already selected', () => {
+    expect(choose(ids, new Set([11, 13]), 3, 1, tap)).toEqual({ open: 1 });
+  });
+});
+
+describe('choosing in the grid by mouse', () => {
+  it('selects one photo with a click', () => {
+    expect(set(choose(ids, new Set([11, 13]), 3, 4, click))).toEqual([14]);
+  });
+  it('opens the only selected photo on a second click (a double click)', () => {
+    expect(choose(ids, new Set([12]), 2, 2, click)).toEqual({ open: 2 });
+  });
+  it('narrows to one, not opens, a click on one of several', () => {
+    expect(set(choose(ids, new Set([11, 12]), 2, 2, click))).toEqual([12]);
+  });
+  it('adds and removes one with Ctrl', () => {
+    expect(set(choose(ids, new Set([11]), 1, 3, ctrl))).toEqual([11, 13]);
+    expect(set(choose(ids, new Set([11, 13]), 3, 1, ctrl))).toEqual([13]);
+  });
+  it('adds a run with Shift, either way, keeping the anchor', () => {
+    expect(choose(ids, new Set([11]), 1, 3, shift)).toEqual({ selected: new Set([11, 12, 13]), anchor: 1 });
+    expect(set(choose(ids, new Set([13]), 3, 0, shift))).toEqual([10, 11, 12, 13]);
+  });
+  it('treats Shift with no anchor as a click', () => {
+    expect(set(choose(ids, new Set(), null, 2, shift))).toEqual([12]);
+  });
+});
+
+describe('keeping the selection to the grid', () => {
+  it('drops photos no longer shown', () => {
+    expect([...keepShown(new Set([10, 99, 12]), ids)]).toEqual([10, 12]);
+  });
+});

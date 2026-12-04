@@ -125,12 +125,12 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   glitchRx tag, its code never changed for this): levels, curves, HSL,
   color balance, and invert in its seven color modes, in glitchRx's own
   editor (D-50). On the `edit-mode` branch.
-- ○ **Selecting in the grid** (D-51): a tap selects a photo (green
+- ● **Selecting in the grid** (D-51): a tap selects a photo (green
   outline) and turns on Edit; more taps select more; a tap on a selected
   photo opens it in the photo view; "N selected · Clear" and Escape
   deselect; flag, star and color keys decide every selected photo. Edit
   stays off with nothing selected.
-- ○ **The edit filmstrip**: Edit with several selected opens them as a
+- ● **The edit filmstrip**: Edit with several selected opens them as a
   strip, edited **one by one**. Not a batch edit (Phil, 2026-12-04).
 - ○ **Export the edited photo**: the export folder, a download, the
   phone's share sheet. The library is never written.

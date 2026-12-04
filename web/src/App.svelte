@@ -33,6 +33,7 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
+  import { choose, keepShown, type Choose } from './lib/select';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -157,6 +158,7 @@
       openStacks = next;
     }
     if (at) cursor = cellOf(at);
+    selected = keepShown(selected, shownIds());
   }
 
   /** The grid index of the cell showing `p`: itself, or the closed stack
@@ -183,19 +185,47 @@
   // under the top bar, whose green tab becomes Export and whose back arrow
   // leaves it.
 
-  /** The cell being edited, or null outside edit mode. */
+  /** Where in the edit strip the photo being edited is, or null outside
+   *  edit mode. */
   let editing = $state<number | null>(null);
+  /** The edit strip: the selection when several are selected (edited one
+   *  by one, never as a batch: D-51), or null for the whole grid. */
+  let editList = $state<Photo[] | null>(null);
+  const editPhotos = $derived(editList ?? shown);
+
+  /** Edit cell `i` of the grid, with the whole grid in the strip. */
   function openEdit(i: number | null) {
     if (i === null || !shown[i]) return;
     if (loupe !== null) closePhoto();
     compare = null;
     cursor = i;
+    editList = null;
     editing = i;
   }
 
+  /** Edit the selection: one photo with the grid in the strip, or several
+   *  as a strip of their own, starting from the one last chosen. */
+  function editSelection() {
+    const list = shown.filter((p) => selected.has(p.id));
+    if (list.length === 0) return;
+    if (list.length === 1) return openEdit(shown.indexOf(list[0]));
+    const from = cursor !== null ? list.indexOf(shown[cursor]) : -1;
+    if (loupe !== null) closePhoto();
+    compare = null;
+    editList = list;
+    editing = Math.max(0, from);
+  }
+
   function closeEdit() {
-    if (editing !== null) cursor = editing;
+    const p = editing !== null ? editPhotos[editing] : undefined;
+    const i = p ? cellOf(p) : null;
+    if (i !== null) {
+      cursor = i;
+      // Back in the grid on the photo last edited, unless several were.
+      if (selected.size <= 1) selected = new Set([shown[i].id]);
+    }
     editing = null;
+    editList = null;
   }
 
   /** A saved edit: the photo's thumbnails change, here and in the grid. */
@@ -235,6 +265,28 @@
   // the one last open. The loupe and the grid share it, so closing the
   // loupe leaves the highlight where you were.
   let cursor = $state<number | null>(null);
+
+  // The selection (D-51): photo ids of the grid's cells. A tap or click
+  // chooses (lib/select.ts); Edit and the culling keys act on it. The
+  // cursor above is its anchor: the one last chosen.
+  let selected = $state(new Set<number>());
+  const shownIds = () => shown.map((p) => p.id);
+
+  /** A cell was tapped or clicked: select, or open it. */
+  function onchoose(i: number, how: Choose) {
+    const r = choose(shownIds(), selected, cursor, i, how);
+    if ('open' in r) {
+      openPhoto(r.open);
+      return;
+    }
+    selected = r.selected;
+    cursor = r.anchor;
+  }
+
+  function clearSelection() {
+    selected = new Set();
+    cursor = null;
+  }
 
   // The grid's scroll position, 0 to 1, for the position line; null when
   // everything fits and there is nowhere to go.
@@ -376,7 +428,9 @@
     loupe = null;
     compare = null;
     editing = null;
+    editList = null;
     cursor = null;
+    selected = new Set();
     undoStack = [];
     openStacks = new Set();
     openBursts = new Set();
@@ -559,6 +613,7 @@
     members = isActive(f) ? new Set(photos.filter((p) => matches(p, f)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
     cursor = i >= 0 ? i : null;
+    selected = keepShown(selected, shownIds());
     if (cursor === null) gridEl?.scrollTo(0, 0);
     if (updateAddress) history.replaceState(null, '', hashFor(null));
   }
@@ -579,10 +634,25 @@
         pendingTo = i + 1;
         clearTimeout(pendingTimer);
         pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
-      } else cursor = i + 1;
+      } else {
+        cursor = i + 1;
+        selected = new Set([shown[i + 1].id]);
+      }
     }
     // A stack is decided as one: every file gets the change (D-22).
     await change(photo, filesOf(photo), patch);
+  }
+
+  /** Decide every selected photo at once (D-51): one change, so one undo
+   *  takes it back. No confirmation: the photos stay selected and their
+   *  marks change at once, so a mistake shows. The anchor photo is the
+   *  one a toggle (a color pressed again) is judged by. */
+  function decideSelected(patch: DecisionPatch) {
+    const cells = shown.filter((p) => selected.has(p.id));
+    if (!cells.length) return;
+    const lead = cursor !== null && selected.has(shown[cursor]?.id) ? shown[cursor] : cells[0];
+    const files = [...new Map(cells.flatMap(filesOf).map((f) => [f.id, f])).values()];
+    return change(lead, files, patch);
   }
 
   /** Decide a frame in compare: it may be folded into a closed burst, so
@@ -628,7 +698,10 @@
     const i = target ? cellOf(target) : null;
     if (i !== null && compare === null) {
       if (loupe !== null) movePhoto(i);
-      else cursor = i;
+      else {
+        cursor = i;
+        if (selected.size <= 1) selected = new Set([shown[i].id]);
+      }
     }
     // The photo, and the other files of its stack if it was one; any may
     // have gone from the folder since.
@@ -659,6 +732,12 @@
   function closePhoto() {
     clearTimeout(pendingTimer);
     pendingTo = null;
+    // Back in the grid, the photo last shown is the one selected (so Edit
+    // works on it), unless several were selected before.
+    if (loupe !== null && shown[loupe] && selected.size <= 1) {
+      selected = new Set([shown[loupe].id]);
+      cursor = loupe;
+    }
     if (pushedPhoto) history.back();
     else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
@@ -673,6 +752,9 @@
   // photo (option A, Phil, 2026-12-01).
 
   function onGridKey(e: KeyboardEvent) {
+    // A key another view already handled (Escape that closed the editor
+    // reaches here once it has gone): not the grid's.
+    if (e.defaultPrevented) return;
     if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
@@ -688,27 +770,34 @@
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
 
+    // The arrow keys move the selection, as in Finder (D-51).
     const moved = moveCursor(e.key, cursor, shown.length, gridColumns, gridFirstVisible);
     if (moved !== null) {
       e.preventDefault();
       cursor = moved;
+      selected = new Set([shown[moved].id]);
       return;
     }
-    if (cursor === null) return;
+    if (e.key === 'Escape') {
+      clearSelection();
+      return;
+    }
+    if (!selected.size || cursor === null) return;
     const cull = keyAction(e.code, e.shiftKey, shown[cursor]);
     if (cull) {
       e.preventDefault();
-      if (!e.repeat) decide(cursor, cull.patch, cull.advance);
+      if (e.repeat) return;
+      // One photo moves on (auto-advance, Shift); several stay selected.
+      if (selected.size === 1 && selected.has(shown[cursor].id)) decide(cursor, cull.patch, cull.advance);
+      else decideSelected(cull.patch);
     } else if (e.code === 'KeyE' && !e.shiftKey) {
       e.preventDefault();
-      if (!e.repeat) openEdit(cursor);
+      if (!e.repeat) editSelection();
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button (Tab) handles its own Enter / Space.
       if (t?.closest('button, a')) return;
       e.preventDefault();
       openPhoto(cursor);
-    } else if (e.key === 'Escape') {
-      cursor = null;
     }
   }
 
@@ -773,6 +862,7 @@
       members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter)).map((p) => p.id));
     }
     photos = fresh;
+    selected = keepShown(selected, shownIds());
     if (cursor !== null) {
       const i = shown.findIndex((p) => p.id === openId);
       cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
@@ -843,9 +933,14 @@
         }
       : {
           kind: 'edit',
-          enabled: folderId !== null && cursor !== null && !!shown[cursor],
-          title: cursor !== null && shown[cursor] ? `Edit ${shown[cursor].name} (E)` : 'Choose a photo to edit',
-          run: () => openEdit(cursor),
+          // Off with nothing selected: you edit what you chose (D-51).
+          enabled: folderId !== null && selected.size > 0,
+          title: !selected.size
+            ? 'Select a photo to edit'
+            : selected.size === 1
+              ? `Edit ${shown.find((p) => selected.has(p.id))?.name ?? 'the photo'} (E)`
+              : `Edit the ${selected.size} selected photos, one by one (E)`,
+          run: editSelection,
         }}
     onback={editing !== null ? closeEdit : null}
     tools={editing !== null ? editKeys : null}
@@ -901,6 +996,8 @@
           onrefresh={() => setFilter(filter)}
           canExport={folderId !== null && shown.length > 0}
           onexport={openExport}
+          selectedCount={selected.size}
+          onclearselection={clearSelection}
         />
       {/if}
       {#if shown.length}
@@ -910,6 +1007,7 @@
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
+          {selected}
           labels={settings.labels}
           {groupOf}
           ontoggle={toggleGroup}
@@ -918,6 +1016,7 @@
           bind:columns={gridColumns}
           bind:firstVisible={gridFirstVisible}
           onopen={openPhoto}
+          {onchoose}
         />
       {:else if photos.length}
         <p class="note">No photos here match this filter.</p>
@@ -934,11 +1033,11 @@
   </main>
 </div>
 
-{#if editing !== null && shown[editing]}
+{#if editing !== null && editPhotos[editing]}
   <Editor
-    photos={shown}
+    photos={editPhotos}
     index={editing}
-    onmove={(i) => (editing = cursor = i)}
+    onmove={(i) => (editing = i)}
     onclose={closeEdit}
     onsaved={editSaved}
   />
