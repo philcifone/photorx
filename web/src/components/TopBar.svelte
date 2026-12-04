@@ -16,6 +16,7 @@
   import { ChevronLeft, Download, Moon, RefreshCw, Settings, SlidersHorizontal, Sun } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
+  import type { Snippet } from 'svelte';
 
   let {
     where,
@@ -28,6 +29,7 @@
     onsettings,
     action,
     onback = null,
+    tools = null,
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
@@ -45,6 +47,8 @@
     action: { kind: 'edit' | 'export'; enabled: boolean; title: string; run: () => void };
     /** In edit mode: the back arrow leaves it, on every screen size. */
     onback?: (() => void) | null;
+    /** In edit mode: its keys (compare, undo, redo), where Rescan is. */
+    tools?: Snippet | null;
   } = $props();
 
   // The tabs are measured, because their depth changes in a home-screen app
@@ -101,6 +105,9 @@
     {:else if count > 0}
       <span class="count">{count.toLocaleString()}<span class="unit">{' '}photos</span></span>
     {/if}
+    {#if tools}
+      {@render tools()}
+    {:else}
     <button
       class="icon-btn"
       class:spinning={scanning}
@@ -111,6 +118,7 @@
     >
       <RefreshCw size={20} strokeWidth={1.75} />
     </button>
+    {/if}
     <button
       class="icon-btn theme"
       aria-label={dark ? 'Light theme' : 'Dark theme'}

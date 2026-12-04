@@ -1,0 +1,258 @@
+/* glitchRx's control styles, for the editor copied from it (D-9).
+ *
+ * Copied from glitchRx's web/src/app.css (commit ec60229): its buttons are
+ * soft filled ones by default, with `.icon` and `.plain` bare, and the
+ * editor's components are drawn on that. photoRx's own buttons are bare
+ * by default, so these apply inside edit mode only.
+ *
+ * Every rule is scoped with :where(.editor, body > .edge), which matches
+ * inside the editor and in the add tab's overlay (EdgeTab moves it to the
+ * page's body), but adds nothing to a selector's weight: each rule weighs what
+ * it weighs in glitchRx, so the components' own styles override it there
+ * exactly as they do in glitchRx. This file loads after app.css, so for
+ * equal weights it wins over photoRx's defaults. */
+
+:where(.editor, body > .edge) {
+  /* Courier Prime runs small beside Outfit (a lower x-height), so code is
+     set a little larger to match. */
+  --mono-scale: 1.12;
+}
+
+:where(.editor, body > .edge) h1,
+:where(.editor, body > .edge) h2,
+:where(.editor, body > .edge) h3 {
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* Headings in Young Serif, which has a single weight: no bold. Small
+   section labels stay in Outfit. */
+:where(.editor, body > .edge) h2:not(.section-label),
+:where(.editor, body > .edge) .serif {
+  font-family: var(--font-head);
+  font-weight: 400;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+
+/* photoRx sets every h2 in Young Serif (app.css); a label stays in Outfit. */
+:where(.editor, body > .edge) .section-label {
+  font-family: var(--font);
+}
+
+:where(.editor, body > .edge) input,
+:where(.editor, body > .edge) textarea {
+  font: inherit;
+  color: inherit;
+  word-spacing: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons. The default is a soft filled button; `.primary` is the one solid
+   call to action; `.icon` and `.plain` are bare, tinted with the accent, like
+   iOS toolbar buttons. */
+
+:where(.editor, body > .edge) button {
+  min-height: 34px;
+  padding: 6px 14px;
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius);
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.15s,
+    opacity 0.15s;
+}
+
+/* Hover effects only where a pointer really hovers (Safari keeps a tapped
+   element in :hover). */
+@media (hover: hover) {
+  :where(.editor, body > .edge) button:hover:not(:disabled) {
+    background: var(--fill-strong);
+  }
+
+  :where(.editor, body > .edge) button.primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.08);
+  }
+
+  :where(.editor, body > .edge) button.icon:hover:not(:disabled),
+  :where(.editor, body > .edge) button.plain:hover:not(:disabled) {
+    background: var(--fill);
+  }
+}
+
+:where(.editor, body > .edge) button:active:not(:disabled) {
+  opacity: 0.6;
+}
+
+:where(.editor, body > .edge) button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+:where(.editor, body > .edge) button.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+:where(.editor, body > .edge) button.icon,
+:where(.editor, body > .edge) button.plain {
+  background: none;
+  color: var(--accent);
+}
+
+:where(.editor, body > .edge) button.icon {
+  padding: 4px;
+  min-width: 34px;
+  border-radius: 50%;
+  /* Icon-only buttons are held to read their names: no system callout. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:where(.editor, body > .edge) button.plain {
+  padding: 4px 8px;
+}
+
+:where(.editor, body > .edge) button.danger {
+  color: var(--danger);
+}
+
+/* ---------------------------------------------------------------------------
+   Fields */
+
+:where(.editor, body > .edge) input[type='text'],
+:where(.editor, body > .edge) input[type='number'],
+:where(.editor, body > .edge) select {
+  min-height: 34px;
+  padding: 6px 10px;
+  background: var(--fill);
+  border: none;
+  border-radius: 8px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.editor, body > .edge) input[type='text']:focus,
+:where(.editor, body > .edge) input[type='number']:focus,
+:where(.editor, body > .edge) select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* No spinner arrows: sliders and handles do that job, and the arrows cut
+   values off in a narrow box. */
+:where(.editor, body > .edge) input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+:where(.editor, body > .edge) input[type='number']::-webkit-inner-spin-button,
+:where(.editor, body > .edge) input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* A flat select with a chevron; the grey works on both themes. */
+:where(.editor, body > .edge) select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23928374' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 9 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+/* Sliders fill their row (photoRx's slider look is glitchRx's already). */
+:where(.editor, body > .edge) input[type='range'] {
+  width: 100%;
+}
+
+:where(.editor, body > .edge) input[type='checkbox']:not(.switch),
+:where(.editor, body > .edge) input[type='radio'] {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+/* Segmented control: no hover tint on its segments; the selection wins. */
+:where(.editor, body > .edge) .segmented button {
+  background: none;
+}
+
+:where(.editor, body > .edge) .segmented button:hover:not(:disabled) {
+  background: none;
+}
+
+:where(.editor, body > .edge) .segmented button.on,
+:where(.editor, body > .edge) .segmented button.on:hover:not(:disabled) {
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------------
+   Misc */
+
+:where(.editor, body > .edge) code {
+  font-family: var(--font-mono);
+  font-size: calc(0.9em * var(--mono-scale));
+  word-spacing: normal;
+}
+
+:where(.editor, body > .edge) .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  :where(.editor, body > .edge) button,
+  :where(.editor, body > .edge) input[type='text'],
+  :where(.editor, body > .edge) input[type='number'],
+  :where(.editor, body > .edge) select {
+    min-height: var(--touch);
+  }
+
+  :where(.editor, body > .edge) button.icon {
+    min-width: var(--touch);
+  }
+
+  /* iOS zooms into inputs with text under 16px; prevent that. */
+  :where(.editor, body > .edge) input,
+  :where(.editor, body > .edge) select {
+    font-size: 16px;
+  }
+}
+
+/* An icon button's name, shown while it is held (lib/hold.ts). Made by
+   script on the page's body, outside the editor, so it is not scoped. */
+.tip-bubble {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 0.8rem;
+  line-height: 1.3;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}

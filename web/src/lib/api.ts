@@ -316,67 +316,6 @@ export const rescan = () => fetch('/api/rescan', { method: 'POST' });
 export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 'p' | 'f') =>
   `/api/thumb/${p.id}/${tier}${p.edited ? `?e=${p.edited}` : ''}`;
 
-// --- edit mode (SPEC section 15) --------------------------------------------
-
-/** One step of an edit: a tool and its settings, as text. Settings left
- *  out take the tool's defaults. */
-export interface StepData {
-  effect: string;
-  params: Record<string, string>;
-  /** Kept but not editable here (a glitchRx step). */
-  locked?: boolean;
-}
-
-/** A setting of a tool, for its control. */
-export interface ParamInfo {
-  name: string;
-  kind: 'int' | 'float' | 'choice' | 'set' | 'curve' | 'text';
-  min: number | null;
-  max: number | null;
-  choices: string[] | null;
-  default: string;
-  help: string;
-}
-
-/** A tool of edit mode, from the engine. */
-export interface ToolInfo {
-  id: string;
-  name: string;
-  summary: string;
-  params: ParamInfo[];
-}
-
-export interface EditView {
-  steps: StepData[];
-  updated_at: number | null;
-}
-
-export const getTools = () => getJson<ToolInfo[]>('/api/tools');
-export const getEdit = (id: number) => getJson<EditView>(`/api/photos/${id}/edit`);
-
-/** Save a photo's edit; no steps takes it back to the original. */
-export async function saveEdit(id: number, steps: StepData[]): Promise<EditView> {
-  const res = await fetch(`/api/photos/${id}/edit`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ steps }),
-  });
-  if (!res.ok) throw new Error(await res.text());
-  return res.json();
-}
-
-/** The live preview of unsaved steps, as a JPEG. */
-export async function renderEdit(id: number, steps: StepData[], signal?: AbortSignal): Promise<Blob> {
-  const res = await fetch(`/api/photos/${id}/render`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ steps }),
-    signal,
-  });
-  if (!res.ok) throw new Error(await res.text());
-  return res.blob();
-}
-
 // --- choosing a folder on the server (as glitchRx) -------------------------
 
 /** The folders inside a folder under the server user's home. */

@@ -1,0 +1,27 @@
+# The editor, from glitchRx
+
+Edit mode's page is glitchRx's editor, copied (SPEC D-50): its step cards,
+fields, list editing, tool rail and add tab, and the parts of its store
+they use.
+
+- **Source:** glitchRx (`~/coding/glitcharaxia`), branch `original-effects`,
+  commit `ec60229`: `web/src/components/` and `web/src/lib/`, and the
+  control styles of `web/src/app.css` (here `editor.css`, scoped to the
+  editor).
+- **What changed:** every change is marked `photoRx:` in the file. In
+  short: masks, pulls, crop and presets are cut (masks come in 0.8.0);
+  glitchRx's sample settings, placement and seeds are cut (glitch tools);
+  "jams" are "steps" and tools show their plain names.
+- **The store** (`lib/app.svelte.ts`) is glitchRx's `App`, cut to the
+  members these components call, with photoRx's photo loading, preview
+  and saving in place of glitchRx's documents.
+- **Not copied:** `api.ts` (photoRx's own calls, in glitchRx's shapes) and
+  `EditKeys.svelte` (photoRx's top-bar keys).
+- **The server side** is `crates/photorx/src/edit/dto.rs`, copied from
+  glitchRx 0.4.2's `crates/glitchrx-serve/src/dto.rs`.
+
+To bring in a later glitchRx change, diff the glitchRx file against its
+version at `ec60229` and apply the difference here, keeping the
+`photoRx:` cuts. These files move to a package shared with glitchRx in a
+later glitchRx release (D-48); until then, glitchRx is not changed for
+photoRx's sake (D-45).

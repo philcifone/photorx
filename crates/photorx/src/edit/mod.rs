@@ -1,0 +1,249 @@
+//! Edit mode's engine (SPEC section 15, D-45, D-47).
+//!
+//! An edit is a setlist: glitchRx's TOML list of steps, replayed on the
+//! original photo every time, so the library's file is never touched.
+//! glitchRx's own steps (levels, curves, HSL, color balance, invert) run in
+//! `glitchrx-core`, pinned to a released glitchRx tag; photoRx's steps will
+//! run in a shared crate of their own (D-48) once they exist.
+//!
+//! The page is glitchRx's editor, copied (`web/src/editor/`), and speaks
+//! glitchRx's JSON (`dto`): a recipe of steps, each with its effect, seed
+//! and settings as text.
+
+pub mod dto;
+
+use anyhow::{Context, Result, bail};
+use glitchrx_core::raster::Raster;
+use glitchrx_core::recipe::Recipe;
+use image::RgbImage;
+
+use dto::RecipeDto;
+
+/// The tools edit mode offers, glitchRx's id and photoRx's name for each
+/// (slice 1: glitchRx's Adjust group, D-45). photoRx's own tools join with
+/// the shared crate (D-48).
+pub const TOOLS: &[(&str, &str)] = &[
+    ("levels", "Levels"),
+    ("curves", "Curves"),
+    ("hsl", "HSL"),
+    ("balance", "Color balance"),
+    ("invert", "Invert"),
+];
+
+/// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
+/// effect): photoRx offers the seven color modes only (D-47).
+pub(crate) const GLITCH_INVERT: &str = "samples";
+
+/// glitchRx's placement settings (where a step lands, in bands): a glitch
+/// tool, not offered here.
+const PLACEMENT: &[&str] = &["region", "hits", "len"];
+
+/// Refuse what edit mode does not offer: another effect, invert's glitch
+/// mode, and (until they come, 0.8.0) masks and painted pulls.
+fn check(recipe: &Recipe) -> Result<()> {
+    for (i, s) in recipe.steps.iter().enumerate() {
+        let n = i + 1;
+        if !TOOLS.iter().any(|(id, _)| *id == s.effect) {
+            bail!("step {n}: `{}` is not one of edit mode's tools", s.effect);
+        }
+        if s.effect == "invert" && s.params.get("mode").is_none_or(|m| m == GLITCH_INVERT) {
+            bail!("step {n}: invert needs one of its color modes");
+        }
+        if let Some(k) = PLACEMENT.iter().find(|k| s.params.contains_key(**k)) {
+            bail!("step {n}: `{k}` is a glitchRx setting");
+        }
+        if s.mask.is_some() || !s.pull.is_empty() {
+            bail!("step {n}: masks come in a later release");
+        }
+    }
+    Ok(())
+}
+
+/// The page's recipe as a checked core recipe.
+pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
+    let recipe = dto.to_recipe()?;
+    check(&recipe)?;
+    Ok(recipe)
+}
+
+/// The page's recipe as a setlist, written by glitchRx's own writer, so the
+/// file is exactly what glitchRx writes.
+pub fn setlist_of(dto: &RecipeDto) -> Result<String> {
+    Ok(recipe_of(dto)?.to_toml())
+}
+
+/// A saved setlist back as the page's recipe.
+pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
+    Ok(RecipeDto::from_recipe(&Recipe::from_toml(setlist)?))
+}
+
+/// A short name for a setlist, for cache file names: an edited photo's
+/// thumbnails are kept apart from its original ones and from older edits.
+pub fn hash(setlist: &str) -> String {
+    blake3::hash(setlist.as_bytes()).to_hex()[..12].to_string()
+}
+
+fn raster_of(img: RgbImage) -> Raster {
+    let (w, h) = img.dimensions();
+    Raster::new(w as usize, h as usize, img.into_raw())
+}
+
+/// Run a recipe on a decoded photo (media::decode), for thumbnails,
+/// previews and exports.
+pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
+    let out = recipe
+        .render(&raster_of(img))
+        .context("rendering the edit")?;
+    RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
+        .context("edited picture size")
+}
+
+/// Render a saved setlist on a decoded photo.
+pub fn render_image(setlist: &str, img: RgbImage) -> Result<RgbImage> {
+    let recipe = Recipe::from_toml(setlist).context("reading the edit")?;
+    run_image(&recipe, img)
+}
+
+/// Counts per level (256 each) for red, green, blue and brightness of the
+/// picture as it reaches step `index` (0 is the photo itself), for the
+/// levels and curves editors. As glitchRx measures it (its docs.rs):
+/// brightness is Rec. 709 in integer weights.
+pub fn histogram(recipe: &Recipe, index: usize, img: RgbImage) -> Result<[Vec<u32>; 4]> {
+    if index > recipe.steps.len() {
+        bail!("there is no step {}", index + 1);
+    }
+    let before = Recipe {
+        steps: recipe.steps[..index].to_vec(),
+        ..recipe.clone()
+    };
+    let input = run_image(&before, img)?;
+    let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
+    for p in input.as_raw().chunks_exact(3) {
+        h[0][p[0] as usize] += 1;
+        h[1][p[1] as usize] += 1;
+        h[2][p[2] as usize] += 1;
+        let l = (2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32 + 5000) / 10000;
+        h[3][l as usize] += 1;
+    }
+    Ok(h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A setlist header, as glitchRx 0.4.2 writes it.
+    const HEAD: &str =
+        "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
+
+    /// Render a setlist on a raster: crop, then every step in order.
+    fn render(setlist: &str, original: &Raster) -> Result<Raster> {
+        let recipe = Recipe::from_toml(setlist).context("reading the edit")?;
+        recipe.render(original).context("rendering the edit")
+    }
+
+    fn gray(levels: &[u8]) -> Raster {
+        let bytes = levels.iter().flat_map(|&v| [v, v, v]).collect();
+        Raster::new(levels.len(), 1, bytes)
+    }
+
+    #[test]
+    fn a_negative_flips_every_value() {
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n"
+        );
+        let out = render(&setlist, &gray(&[0, 64, 200, 255])).unwrap();
+        assert_eq!(
+            out.bytes,
+            [255, 255, 255, 191, 191, 191, 55, 55, 55, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn levels_stretch_and_steps_run_in_order() {
+        // Levels pull 50..200 out to 0..255; the invert after it flips that.
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"levels\"\neffect_version = 2\nseed = 1\nblack = 50\nwhite = 200\n\
+             \n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 2\nmode = \"negative\"\n"
+        );
+        let out = render(&setlist, &gray(&[50, 200])).unwrap();
+        assert_eq!(out.bytes, [255, 255, 255, 0, 0, 0]);
+    }
+
+    #[test]
+    fn the_original_is_not_changed() {
+        let photo = gray(&[10, 20]);
+        let setlist = format!(
+            "{HEAD}\n[[step]]\neffect = \"invert\"\neffect_version = 2\nseed = 1\nmode = \"negative\"\n"
+        );
+        render(&setlist, &photo).unwrap();
+        assert_eq!(photo.bytes, [10, 10, 10, 20, 20, 20]);
+    }
+
+    #[test]
+    fn a_broken_setlist_is_an_error_not_a_panic() {
+        assert!(render("not a setlist", &gray(&[0])).is_err());
+    }
+
+    fn dto(json: &str) -> RecipeDto {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_page_s_recipe_becomes_glitchrx_s_setlist() {
+        let r = dto(r#"{"steps": [
+            {"effect": "levels", "seed": "1", "params": {"black": "20", "opacity": "0.5"}},
+            {"effect": "invert", "seed": "2", "params": {"mode": "hue"}}
+        ]}"#);
+        let text = setlist_of(&r).unwrap();
+        assert!(text.contains("format = \"glitchrx-setlist\""));
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.steps.len(), 2);
+        assert_eq!(
+            back.steps[0].params.get("black").map(String::as_str),
+            Some("20")
+        );
+        render(&text, &gray(&[100])).unwrap();
+    }
+
+    #[test]
+    fn only_edit_mode_s_tools_pass() {
+        assert!(setlist_of(&dto(r#"{"steps": [{"effect": "echo", "seed": "1"}]}"#)).is_err());
+        assert!(setlist_of(&dto(r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#)).is_err());
+        assert!(
+            setlist_of(&dto(
+                r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"black": "999"}}]}"#
+            ))
+            .is_err()
+        );
+        let placed = r#"{"steps": [{"effect": "levels", "seed": "1", "params": {"hits": "4"}}]}"#;
+        assert!(setlist_of(&dto(placed)).is_err());
+    }
+
+    #[test]
+    fn the_effect_list_is_edit_mode_s() {
+        let list = dto::effects();
+        let ids: Vec<_> = list.iter().map(|e| e.id).collect();
+        assert_eq!(ids, TOOLS.iter().map(|t| t.0).collect::<Vec<_>>());
+        let invert = list.iter().find(|e| e.id == "invert").unwrap();
+        let mode = invert.params.iter().find(|p| p.name == "mode").unwrap();
+        assert_eq!(mode.choices.unwrap().len(), 7);
+        assert_eq!(mode.default, "negative");
+        assert_eq!(invert.name, "Invert");
+        // No placement: every setting is the tool's own.
+        assert!(list.iter().all(|e| e.params.iter().all(|p| !p.placement)));
+    }
+
+    #[test]
+    fn a_histogram_measures_what_reaches_the_step() {
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
+        // Before the invert: two black pixels; after it: two white ones.
+        assert_eq!(histogram(&r, 0, img.clone()).unwrap()[3][0], 2);
+        assert_eq!(histogram(&r, 1, img.clone()).unwrap()[3][255], 2);
+        assert!(histogram(&r, 2, img).is_err());
+    }
+}

@@ -95,8 +95,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE photos ADD COLUMN seq INTEGER;
     UPDATE photos SET header_at = NULL WHERE make = 'FUJIFILM' AND missing_since IS NULL;
     "#,
-    // 4 -> 5: edit mode (SPEC 15.3, D-45). One edit per photo: its steps as
-    // a glitchRx setlist (TOML), replayed on the original every time. Keyed
+    // 4 -> 5: edit mode (SPEC 15.3, D-45). One edit per photo: the steps
+    // that render, as a glitchRx setlist (TOML), replayed on the original
+    // every time; and the editor's own list (JSON), which also keeps steps
+    // switched off. Keyed
     // by photo id like decisions, so a moved file keeps its edit (moves keep
     // the row, D-11).
     r#"
@@ -104,6 +106,7 @@ const MIGRATIONS: &[&str] = &[
         owner_id   INTEGER NOT NULL DEFAULT 1,
         photo_id   INTEGER NOT NULL REFERENCES photos(id),
         setlist    TEXT    NOT NULL,
+        state      TEXT,                        -- the editor's own list (JSON)
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (owner_id, photo_id)
     );
@@ -248,24 +251,40 @@ pub fn update_decision(
     Ok(d)
 }
 
-/// A photo's edit: its setlist and when it last changed, or None.
-pub fn edit(conn: &Connection, photo_id: i64) -> Result<Option<(String, i64)>> {
+/// A photo's edit, as saved.
+#[derive(Debug, PartialEq)]
+pub struct Edit {
+    /// The steps that render, as a glitchRx setlist.
+    pub setlist: String,
+    /// The editor's own list, as it sent it (JSON), if it sent one.
+    pub state: Option<String>,
+    pub updated_at: i64,
+}
+
+/// A photo's edit, or None.
+pub fn edit(conn: &Connection, photo_id: i64) -> Result<Option<Edit>> {
     Ok(conn
         .query_row(
-            "SELECT setlist, updated_at FROM edits WHERE owner_id = 1 AND photo_id = ?1",
+            "SELECT setlist, state, updated_at FROM edits WHERE owner_id = 1 AND photo_id = ?1",
             [photo_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| {
+                Ok(Edit {
+                    setlist: r.get(0)?,
+                    state: r.get(1)?,
+                    updated_at: r.get(2)?,
+                })
+            },
         )
         .optional()?)
 }
 
-/// Save a photo's edit, replacing the one before; `None` removes it (the
-/// photo is back to its original). False if there is no such photo. The
-/// setlist is checked by the caller (`edit::check`).
+/// Save a photo's edit (the setlist and the editor's list), replacing the
+/// one before; `None` removes it (the photo is back to its original). False
+/// if there is no such photo. The setlist is checked by the caller.
 pub fn set_edit(
     conn: &Connection,
     photo_id: i64,
-    setlist: Option<&str>,
+    edit: Option<(&str, Option<&str>)>,
     now_ms: i64,
 ) -> Result<bool> {
     let known: bool = conn.query_row(
@@ -276,11 +295,13 @@ pub fn set_edit(
     if !known {
         return Ok(false);
     }
-    match setlist {
-        Some(text) => conn.execute(
-            "INSERT INTO edits (owner_id, photo_id, setlist, updated_at) VALUES (1, ?1, ?2, ?3)
-             ON CONFLICT (owner_id, photo_id) DO UPDATE SET setlist = ?2, updated_at = ?3",
-            params![photo_id, text, now_ms],
+    match edit {
+        Some((setlist, state)) => conn.execute(
+            "INSERT INTO edits (owner_id, photo_id, setlist, state, updated_at)
+             VALUES (1, ?1, ?2, ?3, ?4)
+             ON CONFLICT (owner_id, photo_id)
+             DO UPDATE SET setlist = ?2, state = ?3, updated_at = ?4",
+            params![photo_id, setlist, state, now_ms],
         )?,
         None => conn.execute(
             "DELETE FROM edits WHERE owner_id = 1 AND photo_id = ?1",
@@ -388,13 +409,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edit(&conn, 7).unwrap(), None);
-        assert!(set_edit(&conn, 7, Some("one"), 10).unwrap());
-        assert!(set_edit(&conn, 7, Some("two"), 20).unwrap());
-        assert_eq!(edit(&conn, 7).unwrap(), Some(("two".into(), 20)));
+        assert!(set_edit(&conn, 7, Some(("one", None)), 10).unwrap());
+        assert!(set_edit(&conn, 7, Some(("two", Some("{}"))), 20).unwrap());
+        let e = edit(&conn, 7).unwrap().unwrap();
+        assert_eq!(
+            (e.setlist.as_str(), e.state.as_deref(), e.updated_at),
+            ("two", Some("{}"), 20)
+        );
         assert!(set_edit(&conn, 7, None, 30).unwrap());
         assert_eq!(edit(&conn, 7).unwrap(), None);
         // No such photo: nothing is written.
-        assert!(!set_edit(&conn, 8, Some("x"), 40).unwrap());
+        assert!(!set_edit(&conn, 8, Some(("x", None)), 40).unwrap());
     }
 
     #[test]

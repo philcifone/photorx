@@ -1,0 +1,729 @@
+// Edit mode's state: the photo being edited, its steps, their undo history,
+// the live preview, and saving.
+//
+// This is glitchRx's App (web/src/lib/app.svelte.ts, glitchRx commit
+// ec60229 on its original-effects branch), cut to the step editor, so the
+// components copied from glitchRx (../components) call the same members
+// and behave the same. What glitchRx does with an open document (masks,
+// pulls, crop, zoom, presets, exports) is left out; the methods kept are
+// glitchRx's own, word for word where they could be. photoRx's parts are
+// marked "photoRx:": a photo from the library in place of glitchRx's
+// document, the preview from the server's preview picture, and saving the
+// edit a moment after each change, since photoRx keeps edits on the server.
+//
+// Everything the UI shows is reactive ($state). Components call the methods
+// here instead of mutating state themselves, so every edit goes through one
+// place that schedules a re-render and records history.
+
+import * as api from './api';
+import { History } from './history';
+import { LatestOnly } from './latest';
+import { usesSamples } from './palette';
+import { usesSeed } from './seed';
+import { shakeParams } from './shake';
+import * as groups from './groups';
+import { numberSteps, stepNumber } from './stepnames';
+import { CHANNELS_KEY, ENCODING_KEY } from './groups';
+import type { Channels, EffectInfo, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+
+/** Recipe-wide encoding for new recipes, matching the CLI default. */
+export const DEFAULT_ENCODING = 'u8';
+/** Step parameter keys that override the recipe's encoding and channels. */
+export { ENCODING_KEY, CHANNELS_KEY };
+/** Step key for how strongly the result is blended over the step's input. */
+export const OPACITY_KEY = 'opacity';
+/** The longest name a step may have (D-82 in glitchRx). */
+export const MAX_JAM_NAME = 60;
+/** How long the region band stays on the preview after a drag ends. */
+const REGION_LINGER_MS = 900;
+/** photoRx: how long after the last settled change the edit is saved. */
+const SAVE_MS = 600;
+
+let uidCounter = 0;
+const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
+
+/** A short, typeable seed, like the CLI's. */
+export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
+
+const emptyRecipe = (): RecipeState => ({ encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
+
+/**
+ * photoRx: the photo being edited, where glitchRx has its open document.
+ * `edited` is when its saved edit last changed (for the grid's thumbnail).
+ */
+export interface EditPhoto {
+  id: number;
+  name: string;
+}
+
+/**
+ * photoRx: a saved edit in the current shape. The editor's own list
+ * (`state`) comes back as it was left, steps switched off included; an
+ * edit with only a recipe (written elsewhere) becomes steps, all on.
+ * Steps of effects edit mode does not offer are dropped from the list,
+ * as glitchRx's `normalize` drops unknown effects.
+ */
+function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | undefined): RecipeState {
+  const known = (s: { effect: string }) => !!effect(s.effect);
+  const state = saved.state;
+  if (state && Array.isArray(state.steps)) {
+    const steps = state.steps
+      .filter(known)
+      .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false, params: { ...(s.params ?? {}) } }));
+    return { ...emptyRecipe(), ...groups.tidy(steps, groups.cleanGroups(state.groups)) };
+  }
+  const steps = (saved.recipe?.steps ?? [])
+    .filter(known)
+    .map((s) => ({ ...s, uid: newUid(), enabled: true, params: { ...s.params } }));
+  return { ...emptyRecipe(), steps };
+}
+
+export class App {
+  /** photoRx: what glitchRx's server config says that the editor reads. */
+  config = $state<{ presets: boolean } | null>(null);
+  effects = $state<EffectInfo[]>([]);
+  doc = $state<EditPhoto | null>(null);
+  recipe = $state<RecipeState>(emptyRecipe());
+
+  /** Blob URLs of the latest edited preview and of the original. */
+  imageUrl = $state<string | null>(null);
+  originalUrl = $state<string | null>(null);
+  /** Showing the original (before/after). */
+  comparing = $state(false);
+  /**
+   * The photo on the whole screen: the bars and the step panel hidden.
+   */
+  fullView = $state(false);
+
+  busy = $state(false);
+  renderMs = $state<number | null>(null);
+  /** A region being dragged, in percent, for the preview to draw. */
+  regionHint = $state<{ s: number; e: number } | null>(null);
+  error = $state<string | null>(null);
+  notice = $state<string | null>(null);
+
+  canUndo = $state(false);
+  canRedo = $state(false);
+
+  /** photoRx: saving the edit: waiting to, under way, or done. */
+  saving = $state<'' | 'waiting' | 'saving' | 'saved'>('');
+  /** photoRx: told when an edit is saved, for the grid's thumbnails. */
+  onsaved: ((id: number, edited: number | null) => void) | null = null;
+
+  /**
+   * Histograms of the picture as it reaches a step, for the levels and
+   * curves editors. Measured on the preview, so it is quick; null if it
+   * cannot be had.
+   */
+  async histogram(uid: string): Promise<api.Histogram | null> {
+    const doc = this.doc;
+    const at = this.recipe.steps.findIndex((s) => s.uid === uid);
+    if (!doc || at < 0) return null;
+    // The request holds the enabled steps only; count those before it.
+    const index = this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+    try {
+      return await api.histogram(doc.id, this.dto(), index);
+    } catch {
+      return null; // the photo went away: no histogram
+    }
+  }
+
+  /** Step cards folded shut, by step uid (view state: not in history). */
+  collapsed = $state<Record<string, boolean>>({});
+
+  toggleCollapsed(uid: string): void {
+    if (this.collapsed[uid]) delete this.collapsed[uid];
+    else this.collapsed[uid] = true;
+  }
+
+  /** Every step's card is folded shut. */
+  get allCollapsed(): boolean {
+    const steps = this.recipe.steps;
+    return steps.length > 0 && steps.every((s) => this.collapsed[s.uid]);
+  }
+
+  /** Fold every card shut, or open them all. */
+  setAllCollapsed(shut: boolean): void {
+    this.collapsed = shut ? Object.fromEntries(this.recipe.steps.map((s) => [s.uid, true])) : {};
+  }
+
+  /**
+   * Revisions: `revision` counts recipe changes; `imageRevision` says
+   * which revision the shown preview was rendered from (the levels and
+   * curves histograms follow it).
+   */
+  revision = $state(0);
+  imageRevision = $state(0);
+
+  private history = new History(JSON.stringify(emptyRecipe()));
+  private queue = new LatestOnly(() => (this.busy = false));
+  private originalKey = '';
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  private regionTimer: ReturnType<typeof setTimeout> | undefined;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** photoRx: the edit waiting to be saved, and for which photo. */
+  private pending: { id: number; recipe: RecipeDto; state: RecipeState | null } | null = null;
+
+  /** Load the effect registry (once). */
+  async init(): Promise<void> {
+    if (this.config) return;
+    try {
+      this.effects = await api.getEffects();
+      this.config = { presets: false };
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  effect(id: string): EffectInfo | undefined {
+    return this.effects.find((e) => e.id === id);
+  }
+
+  /** photoRx: an effect's plain name (Color balance), where glitchRx shows its id. */
+  effectName(id: string): string {
+    return this.effect(id)?.name ?? id;
+  }
+
+  /** Whether a step lands in bands (hits above 0) rather than on the whole picture. */
+  banded(step: StepState): boolean {
+    const spec = this.effect(step.effect)?.params.find((p) => p.name === 'hits');
+    return Number(step.params.hits ?? spec?.default ?? '0') > 0;
+  }
+
+  /** Hits a step had before its bands were switched off, to restore them. */
+  private lastHits: Record<string, string> = {};
+
+  /**
+   * Bands on or off (D-56). Every effect starts on the whole picture;
+   * switching bands on scatters it in 4 seeded bands (or the number it had
+   * before they were switched off).
+   */
+  setBands(uid: string, on: boolean): void {
+    const s = this.step(uid);
+    if (!s) return;
+    if (on) {
+      this.setParam(uid, 'hits', this.lastHits[uid] ?? '4');
+    } else {
+      if (s.params.hits) this.lastHits[uid] = s.params.hits;
+      this.setParam(uid, 'hits', '0');
+    }
+  }
+
+  /** Whether a new seed would change this step's result. */
+  seeded(step: StepState): boolean {
+    return usesSeed(step.params, this.effect(step.effect));
+  }
+
+  /** The editor draws on the photo (glitchRx's masks and pulls): not yet. */
+  get drawing(): boolean {
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // photoRx: opening a photo, and saving its edit
+
+  /**
+   * Edit a photo: save what the last one has waiting, then load this
+   * one's edit, as its own history.
+   */
+  async open(photo: EditPhoto): Promise<void> {
+    if (this.doc?.id === photo.id) return;
+    void this.flush();
+    this.doc = photo;
+    this.recipe = emptyRecipe();
+    this.collapsed = {};
+    this.editingSteps = false;
+    this.error = null;
+    this.saving = '';
+    this.setImage(null);
+    this.setOriginal(null, '');
+    this.history = new History(this.snapshot());
+    this.canUndo = this.canRedo = false;
+    try {
+      await this.init();
+      const saved = await api.getEdit(photo.id);
+      if (this.doc?.id !== photo.id) return; // moved on meanwhile
+      this.recipe = fromSaved(saved, (e) => this.effect(e));
+      const numbered = numberSteps(this.recipe.steps);
+      if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
+      this.history = new History(this.snapshot());
+      this.revision++;
+      this.render();
+    } catch (e) {
+      if (this.doc?.id === photo.id) this.fail(e);
+    }
+  }
+
+  /** Leave edit mode: save what is waiting, and let the pictures go. */
+  close(): void {
+    void this.flush();
+    this.doc = null;
+    this.editingSteps = false;
+    this.comparing = false;
+    this.setImage(null);
+    this.setOriginal(null, '');
+  }
+
+  /** Save the edit a moment from now (another change restarts the wait). */
+  private scheduleSave(): void {
+    const doc = this.doc;
+    if (!doc) return;
+    const r = $state.snapshot(this.recipe) as RecipeState;
+    // No steps at all: the photo goes back to its original.
+    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length ? r : null };
+    this.saving = 'waiting';
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
+  }
+
+  /** Save what is waiting, now. */
+  async flush(): Promise<void> {
+    clearTimeout(this.saveTimer);
+    const p = this.pending;
+    this.pending = null;
+    if (!p) return;
+    if (this.doc?.id === p.id) this.saving = 'saving';
+    try {
+      const saved = await api.saveEdit(p.id, p.recipe, p.state);
+      this.onsaved?.(p.id, saved.updated_at);
+      if (this.doc?.id === p.id && !this.pending) this.saving = 'saved';
+    } catch (e) {
+      this.fail(new Error(`Not saved: ${e instanceof Error ? e.message : e}`));
+      if (this.doc?.id === p.id) this.saving = '';
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // The recipe
+
+  dto(names = false): RecipeDto {
+    const r = $state.snapshot(this.recipe);
+    return {
+      encoding: r.encoding,
+      channels: r.channels,
+      steps: r.steps
+        .filter((s) => s.enabled)
+        .map(({ effect, effect_version, seed, name, params }) => ({
+          effect,
+          ...(effect_version === undefined ? {} : { effect_version }),
+          seed,
+          ...(names && name ? { name } : {}),
+          params,
+        })),
+    };
+  }
+
+  private snapshot(): string {
+    return JSON.stringify($state.snapshot(this.recipe));
+  }
+
+  /**
+   * Call after every recipe mutation. `commit: false` while a slider or a
+   * handle moves: the preview follows, and history (and saving) waits for
+   * the commit when it settles.
+   */
+  changed(commit = true): void {
+    this.tidyGroups();
+    const numbered = numberSteps(this.recipe.steps);
+    if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
+    this.revision++;
+    this.render();
+    if (commit) this.commit();
+  }
+
+  /** Record the current recipe in history (no-op if unchanged), and save it. */
+  commit(): void {
+    const snap = this.snapshot();
+    if (!this.history.commit(snap)) return;
+    this.canUndo = this.history.canUndo;
+    this.canRedo = this.history.canRedo;
+    this.scheduleSave();
+  }
+
+  undo(): void {
+    this.restore(this.history.undo());
+  }
+
+  redo(): void {
+    this.restore(this.history.redo());
+  }
+
+  private restore(snap: string | null): void {
+    if (snap === null) return;
+    this.recipe = JSON.parse(snap) as RecipeState;
+    this.canUndo = this.history.canUndo;
+    this.canRedo = this.history.canRedo;
+    this.revision++;
+    this.render();
+    this.scheduleSave();
+  }
+
+  /** The step's label: its own name, or its effect numbered when there are several (Curves-0, Curves-1). */
+  stepName(step: StepState): string {
+    return step.name ?? this.effectLabel(step);
+  }
+
+  /** The effect's label (Curves, Curves-1), shown in grey beside a step's own name. */
+  effectLabel(step: StepState): string {
+    // photoRx: the plain name, where glitchRx (stepnames.ts) uses the id.
+    const n = this.stepNumber(step);
+    const name = this.effectName(step.effect);
+    return n ? `${name}-${n}` : name;
+  }
+
+  /** Give a step its own name (D-82); blank goes back to the effect's. */
+  renameStep(uid: string, name: string): void {
+    const s = this.step(uid);
+    if (!s) return;
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, MAX_JAM_NAME);
+    if ((s.name ?? '') === clean) return;
+    if (clean) s.name = clean;
+    else delete s.name;
+    this.changed();
+  }
+
+  /** Just the number part of the label ('' when the effect is there once). */
+  stepNumber(step: StepState): string {
+    return stepNumber(step, this.recipe.steps);
+  }
+
+  step(uid: string): StepState | undefined {
+    return this.recipe.steps.find((s) => s.uid === uid);
+  }
+
+  addStep(effect: string): void {
+    const uid = newUid();
+    this.recipe.steps.push({ uid, effect, seed: randomSeed(), params: {}, enabled: true });
+    this.changed();
+  }
+
+  removeStep(uid: string): void {
+    this.recipe.steps = this.recipe.steps.filter((s) => s.uid !== uid);
+    this.changed();
+  }
+
+  /**
+   * Move a step: inside its preset group, or past a neighbouring step or
+   * whole group. `commit: false` while dragging; history records the drop.
+   * Returns whether it moved.
+   */
+  moveStep(uid: string, by: -1 | 1, commit = true): boolean {
+    const moved = groups.moveStep(this.recipe.steps, uid, by);
+    if (!moved) return false;
+    this.recipe.steps = moved;
+    this.changed(commit);
+    return true;
+  }
+
+  /** Remove several steps at once (Edit mode). One undo brings them all back. */
+  removeSteps(uids: string[]): void {
+    const gone = new Set(uids);
+    this.recipe.steps = this.recipe.steps.filter((s) => !gone.has(s.uid));
+    this.changed();
+  }
+
+  /** Duplicate several steps, each copy right after its original (Edit mode). */
+  duplicateSteps(uids: string[]): void {
+    const pick = new Set(uids);
+    const out: StepState[] = [];
+    for (const s of this.recipe.steps) {
+      out.push(s);
+      if (!pick.has(s.uid)) continue;
+      const { n: _n, ...orig } = $state.snapshot(s);
+      out.push({ ...orig, uid: newUid(), seed: randomSeed() });
+    }
+    this.recipe.steps = out;
+    this.changed();
+  }
+
+  canMoveStep(uid: string, by: -1 | 1): boolean {
+    return groups.moveStep(this.recipe.steps, uid, by) !== null;
+  }
+
+  duplicateStep(uid: string): void {
+    const i = this.recipe.steps.findIndex((s) => s.uid === uid);
+    if (i < 0) return;
+    const { n: _n, ...orig } = $state.snapshot(this.recipe.steps[i]);
+    const copy = { ...orig, uid: newUid(), seed: randomSeed() };
+    this.recipe.steps.splice(i + 1, 0, copy);
+    this.changed();
+  }
+
+  toggleStep(uid: string): void {
+    const s = this.step(uid);
+    if (!s) return;
+    s.enabled = !s.enabled;
+    this.changed();
+  }
+
+  reroll(uid: string): void {
+    const s = this.step(uid);
+    if (!s) return;
+    s.seed = randomSeed();
+    this.changed();
+  }
+
+  /**
+   * New seeds for these steps (all of them by default), and say how many
+   * changed. Only steps where the seed matters, so the others keep their
+   * seeds (and the recipe does not change for nothing).
+   */
+  rerollSteps(uids?: string[]): void {
+    const steps = this.recipe.steps.filter((s) => (!uids || uids.includes(s.uid)) && this.seeded(s));
+    if (!steps.length) {
+      this.flash('Nothing random to re-roll in these steps');
+      return;
+    }
+    for (const s of steps) s.seed = randomSeed();
+    this.changed();
+    this.flash(`New seeds for ${steps.length === 1 ? '1 step' : `${steps.length} steps`}`);
+  }
+
+  /** Whether any of these steps (all by default) has something random. */
+  anySeededIn(uids?: string[]): boolean {
+    return this.recipe.steps.some((s) => (!uids || uids.includes(s.uid)) && this.seeded(s));
+  }
+
+  setSeed(uid: string, seed: string): void {
+    const s = this.step(uid);
+    if (!s || !/^\d+$/.test(seed.trim())) return;
+    s.seed = seed.trim();
+    this.changed();
+  }
+
+  /** Set a parameter; `null` (or the default value) removes the override. */
+  setParam(uid: string, name: string, value: string | null, commit = true): void {
+    const s = this.step(uid);
+    if (!s) return;
+    const spec = this.effect(s.effect)?.params.find((p) => p.name === name);
+    if (value === null || value.trim() === '' || value.trim() === spec?.default) {
+      delete s.params[name];
+    } else {
+      s.params[name] = value.trim();
+    }
+    this.changed(commit);
+  }
+
+  /** New settings for a step's own parameters; see shake.ts. */
+  shake(uid: string): void {
+    const s = this.step(uid);
+    const info = s && this.effect(s.effect);
+    if (!s || !info) return;
+    s.params = { ...s.params, ...shakeParams(info, Math.random) };
+    this.changed();
+  }
+
+  setEncoding(encoding: string): void {
+    this.recipe.encoding = encoding;
+    this.changed();
+  }
+
+  setChannels(channels: Channels): void {
+    this.recipe.channels = channels;
+    this.changed();
+  }
+
+  /** Override a step's encoding (null follows the recipe). */
+  setStepEncoding(uid: string, encoding: string | null): void {
+    this.setParam(uid, ENCODING_KEY, encoding);
+  }
+
+  /** Override a step's channels (null follows the recipe). */
+  setStepChannels(uid: string, channels: Channels | null): void {
+    this.setParam(uid, CHANNELS_KEY, channels === null ? null : String(channels));
+  }
+
+  /** A step's opacity, 0..1 (1 unless set). */
+  opacity(step: StepState): number {
+    const v = Number(step.params[OPACITY_KEY]);
+    return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 1;
+  }
+
+  /** Set a step's opacity; 1 removes the key. */
+  setOpacity(uid: string, value: number, commit = true): void {
+    const v = Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;
+    this.setParam(uid, OPACITY_KEY, v >= 1 ? null : String(v), commit);
+  }
+
+  // -------------------------------------------------------------------------
+  // Edit mode for the list of steps (StepEditList)
+
+  editingSteps = $state(false);
+  /** The step held to start Edit mode, to come in selected. */
+  editFirst: string | null = null;
+
+  startEditingSteps(uid?: string): void {
+    if (!this.recipe.steps.length) return;
+    this.editFirst = uid ?? null;
+    this.editingSteps = true;
+  }
+
+  stopEditingSteps(): void {
+    this.editingSteps = false;
+  }
+
+  /** Draw a region band on the preview while it is being dragged. */
+  showRegion(s: number, e: number): void {
+    clearTimeout(this.regionTimer);
+    this.regionHint = { s, e };
+  }
+
+  /** Fade the band out a moment after the drag ends. */
+  hideRegion(): void {
+    clearTimeout(this.regionTimer);
+    this.regionTimer = setTimeout(() => (this.regionHint = null), REGION_LINGER_MS);
+  }
+
+  // -------------------------------------------------------------------------
+  // Preset groups. photoRx has no presets yet, so there are none; the
+  // methods stay so the copied list keeps working when they come.
+
+  private samples = (effect: string) => usesSamples(this.effect(effect));
+
+  /** Drop group marks that no longer hold (a step removed, the stack cleared). */
+  private tidyGroups(): void {
+    const t = groups.tidy(this.recipe.steps, this.recipe.groups);
+    if (t.steps.some((s, i) => s !== this.recipe.steps[i])) this.recipe.steps = t.steps;
+    if (t.groups.length !== (this.recipe.groups?.length ?? 0)) this.recipe.groups = t.groups;
+  }
+
+  groupOf(id: string): PresetGroup | undefined {
+    return this.recipe.groups?.find((g) => g.id === id);
+  }
+
+  /** The group's steps differ from the preset's settings. */
+  groupModified(id: string): boolean {
+    const g = this.groupOf(id);
+    return !!g && groups.isModified(g, this.recipe.steps, this.recipe, this.samples);
+  }
+
+  moveGroup(id: string, by: -1 | 1, commit = true): boolean {
+    const moved = groups.moveGroup(this.recipe.steps, id, by);
+    if (!moved) return false;
+    this.recipe.steps = moved;
+    this.changed(commit);
+    return true;
+  }
+
+  canMoveGroup(id: string, by: -1 | 1): boolean {
+    return groups.moveGroup(this.recipe.steps, id, by) !== null;
+  }
+
+  /** Put the preset's steps back as they were added, in place. Undoable. */
+  revertGroup(id: string): void {
+    const g = this.groupOf(id);
+    const steps = this.recipe.steps;
+    const i = steps.findIndex((s) => s.group === id);
+    if (!g || i < 0) return;
+    const [a, b] = groups.blockAt(steps, i);
+    const fresh = g.base.map((s) => ({
+      ...groups.stackForm($state.snapshot(s), g, this.recipe, this.samples),
+      uid: newUid(),
+      enabled: true,
+      group: id,
+    }));
+    this.recipe.steps = [...steps.slice(0, a), ...fresh, ...steps.slice(b)];
+    this.changed();
+  }
+
+  /** Keep the steps but drop the label. Undoable. */
+  ungroup(id: string): void {
+    this.recipe.groups = (this.recipe.groups ?? []).filter((g) => g.id !== id);
+    this.changed();
+  }
+
+  /** photoRx: no presets to update yet (the button is disabled). */
+  async updatePreset(_id: string): Promise<void> {}
+
+  // -------------------------------------------------------------------------
+  // The preview. photoRx: the server renders the steps on the photo's
+  // preview picture (2048 px, cached), in a few tens of milliseconds, so
+  // there is one quality, not glitchRx's fast, full and exact.
+
+  render(): void {
+    const doc = this.doc;
+    if (!doc) return;
+    const recipe = this.dto();
+    const rev = this.revision;
+    this.busy = true;
+    this.queue.request(() => this.runPreview(doc.id, recipe, rev));
+    if (this.comparing) void this.loadOriginal();
+  }
+
+  private async runPreview(id: number, recipe: RecipeDto, rev: number): Promise<void> {
+    try {
+      const res = await api.preview(id, recipe);
+      if (this.doc?.id !== id) return; // switched photo
+      if (rev < this.imageRevision) return; // a newer picture is showing
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      this.setImage(url);
+      this.imageRevision = rev;
+      this.renderMs = res.ms;
+      this.error = null;
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  compare(on: boolean): void {
+    this.comparing = on;
+    if (on) void this.loadOriginal();
+  }
+
+  private async loadOriginal(): Promise<void> {
+    const doc = this.doc;
+    if (!doc) return;
+    const key = String(doc.id);
+    if (key === this.originalKey) return;
+    this.originalKey = key;
+    try {
+      const res = await api.preview(doc.id, this.dto(), true);
+      if (this.originalKey !== key) return;
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      this.setOriginal(url, key);
+    } catch (e) {
+      this.originalKey = '';
+      this.fail(e);
+    }
+  }
+
+  private setImage(url: string | null): void {
+    if (this.imageUrl) URL.revokeObjectURL(this.imageUrl);
+    this.imageUrl = url;
+  }
+
+  private setOriginal(url: string | null, key: string): void {
+    if (this.originalUrl) URL.revokeObjectURL(this.originalUrl);
+    this.originalUrl = url;
+    this.originalKey = key;
+  }
+
+  private fail(e: unknown): void {
+    this.error = e instanceof Error ? e.message : String(e);
+  }
+
+  flash(msg: string): void {
+    this.notice = msg;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => (this.notice = null), 5000);
+  }
+
+  dismissError(): void {
+    this.error = null;
+  }
+}
+
+/** Resolve once the image is decoded, so swapping `src` never flashes blank. */
+async function preload(url: string): Promise<void> {
+  const img = new Image();
+  img.src = url;
+  try {
+    await img.decode();
+  } catch {
+    // Show it anyway; the <img> will report its own failure.
+  }
+}
+
+export const app = new App();

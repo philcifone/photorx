@@ -10,7 +10,6 @@
   import {
     getBelow,
     getFolder,
-    getTools,
     getRootFolder,
     streamBelow,
     getSettings,
@@ -26,7 +25,6 @@
     type Order,
     type Photo,
     type Settings,
-    type ToolInfo,
   } from './lib/api';
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
@@ -51,6 +49,7 @@
   import Loupe from './components/Loupe.svelte';
   import Compare from './components/Compare.svelte';
   import Editor from './components/Editor.svelte';
+  import EditKeys from './editor/components/EditKeys.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -186,19 +185,8 @@
 
   /** The cell being edited, or null outside edit mode. */
   let editing = $state<number | null>(null);
-  /** The tools, read from the engine the first time edit mode opens. */
-  let tools = $state<ToolInfo[] | null>(null);
-
-  async function openEdit(i: number | null) {
+  function openEdit(i: number | null) {
     if (i === null || !shown[i]) return;
-    if (!tools) {
-      try {
-        tools = await getTools();
-      } catch (e) {
-        error = String(e);
-        return;
-      }
-    }
     if (loupe !== null) closePhoto();
     compare = null;
     cursor = i;
@@ -860,7 +848,10 @@
           run: () => openEdit(cursor),
         }}
     onback={editing !== null ? closeEdit : null}
+    tools={editing !== null ? editKeys : null}
   />
+
+  {#snippet editKeys()}<EditKeys />{/snippet}
 
   <aside class="folders">
     {#if root && root.total > 0}
@@ -943,11 +934,10 @@
   </main>
 </div>
 
-{#if editing !== null && shown[editing] && tools}
+{#if editing !== null && shown[editing]}
   <Editor
     photos={shown}
     index={editing}
-    {tools}
     onmove={(i) => (editing = cursor = i)}
     onclose={closeEdit}
     onsaved={editSaved}

@@ -1,36 +1,43 @@
-<!-- Edit mode (SPEC section 15; layout option A, Phil, 2026-12-04):
-     glitchRx's editor in photoRx's clothes. The photo on the neutral gray
-     stage, its steps in a column beside it, the tools in a rail at the
-     right edge, and a strip of the folder's photos under the photo. On a
-     phone: the photo above, the tools in a row, the steps below.
+<!-- Edit mode (SPEC section 15, D-47): glitchRx's editor, laid out as
+     glitchRx lays it out (its App.svelte, commit ec60229). On a desktop:
+     the photo, the steps panel beside it, and the tool rail at the right
+     edge. On a phone: the photo above, the steps as a bottom sheet with a
+     grabber (drag it up to expand, down to see only the photo), and the
+     add tab on the right edge. A status line runs along the foot.
 
-     An edit is a list of steps, replayed on the original every time: the
-     library's file is never written (SPEC section 2). While a setting
-     moves, the server renders the unsaved steps on the photo's preview
-     (`POST .../render`, a few tens of milliseconds); when it settles, the
-     change is recorded for undo and saved a moment later.
+     photoRx's parts: the photo comes from the open folder, the stage
+     around it is neutral gray in both themes (D-20), and under the photo
+     is a strip of the folder's photos, with the previous and next arrows
+     at its ends, off the photo (Phil, 2026-12-04). On a phone the strip
+     is a row with the arrows and the photo's place in the list.
 
-     Keys: Escape back to the photos; Left and Right, the previous and next
-     photo; Ctrl+Z and Ctrl+Shift+Z, undo and redo; hold \ (or press and
-     hold the photo) to see the original. -->
+     The steps, their history, the preview and saving live in the editor's
+     store (editor/lib/app.svelte.ts), as glitchRx's do in its App; the
+     components are glitchRx's, copied (editor/components). The library's
+     file is never written (SPEC section 2): an edit is saved as a list of
+     steps, replayed on the original.
+
+     Keys: Escape back to the photos (or out of full view); Left and Right,
+     the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
+     and redo; hold \ (or press and hold the photo) to see the original. -->
 <script lang="ts">
   import { ChevronLeft, ChevronRight } from '@lucide/svelte';
-  import { getEdit, renderEdit, saveEdit, thumbUrl, type Photo, type StepData, type ToolInfo } from '../lib/api';
-  import { History, moved, newStep, withParam, without } from '../lib/steps';
-  import { GROUPS, toolIcon } from '../lib/toolicons';
-  import StepCard from './StepCard.svelte';
+  import { thumbUrl, type Photo } from '../lib/api';
+  import { app } from '../editor/lib/app.svelte';
+  import { edgeTab } from '../editor/lib/edgetab.svelte';
+  import StepStack from '../editor/components/StepStack.svelte';
+  import EffectRail from '../editor/components/EffectRail.svelte';
+  import '../editor/editor.css';
 
   let {
     photos,
     index,
-    tools,
     onmove,
     onclose,
     onsaved,
   }: {
     photos: Photo[];
     index: number;
-    tools: ToolInfo[];
     /** Go to another photo of the list, staying in edit mode. */
     onmove: (i: number) => void;
     onclose: () => void;
@@ -39,237 +46,157 @@
   } = $props();
 
   const photo = $derived(photos[index]);
-  const toolOf = (id: string) => tools.find((t) => t.id === id) ?? null;
 
-  /** The steps being edited, and which photo they belong to (null while
-   *  loading: nothing is saved or rendered then). */
-  let steps = $state<StepData[]>([]);
-  let loadedFor = $state<number | null>(null);
-  let history = new History();
-  let canUndo = $state(false);
-  let canRedo = $state(false);
-  let error = $state<string | null>(null);
-
-  // --- loading ---------------------------------------------------------------
-
+  // The store edits one photo at a time: this one. Leaving saves what is
+  // waiting and lets the pictures go.
   $effect(() => {
-    const id = photo.id;
-    load(id);
+    app.onsaved = onsaved;
     return () => {
-      // Leaving this photo (or edit mode): save what is waiting, now.
-      flushSave();
-      dropPreview();
-      dropOriginal();
+      app.close();
+      app.onsaved = null;
     };
   });
+  $effect(() => {
+    void app.open({ id: photo.id, name: photo.name });
+  });
 
-  async function load(id: number) {
-    loadedFor = null;
-    steps = [];
-    history = new History();
-    syncHistory();
-    error = null;
-    try {
-      const e = await getEdit(id);
-      if (photo.id !== id) return; // moved on meanwhile
-      steps = e.steps;
-      loadedFor = id;
-    } catch (e) {
-      error = String(e);
-    }
-  }
+  /** The steps panel: the rail adds steps through it, so the new card comes into view. */
+  let stepStack = $state<StepStack>();
+  let editorEl = $state<HTMLElement>();
 
-  // --- the live preview ----------------------------------------------------
-  //
-  // Until something changes, the stage shows the saved edit's preview (the
-  // server's thumbnail). Each change asks for a render; while one is on its
-  // way, further changes only mark it stale, and one more render follows
-  // with the latest steps. So a slider dragged fast never queues up dozens.
-
-  let preview = $state<string | null>(null);
-  let rendering = false;
-  let stale = false;
-
-  function dropPreview() {
-    if (preview) URL.revokeObjectURL(preview);
-    preview = null;
-  }
-
-  async function requestRender() {
-    if (loadedFor === null) return;
-    if (rendering) {
-      stale = true;
-      return;
-    }
-    rendering = true;
-    const id = loadedFor;
-    try {
-      const blob = await renderEdit(id, $state.snapshot(steps));
-      if (loadedFor === id) {
-        dropPreview();
-        preview = URL.createObjectURL(blob);
-        error = null;
-      }
-    } catch (e) {
-      if (loadedFor === id) error = String(e);
-    } finally {
-      rendering = false;
-      if (stale) {
-        stale = false;
-        requestRender();
-      }
-    }
-  }
-
-  // --- the original, held ---------------------------------------------------
-
-  let original = $state<string | null>(null);
-  let holding = $state(false);
-
-  function dropOriginal() {
-    if (original) URL.revokeObjectURL(original);
-    original = null;
-    holding = false;
-  }
-
-  async function hold(on: boolean) {
-    holding = on;
-    if (on && !original && loadedFor !== null) {
-      const id = loadedFor;
-      // No steps: the photo as it is.
-      const blob = await renderEdit(id, []);
-      if (loadedFor === id) original = URL.createObjectURL(blob);
-    }
-  }
-
+  // What the stage shows: the original while held, else the latest
+  // preview, else (until the first one arrives) the saved edit's picture.
   const shownSrc = $derived(
-    holding && original ? original : (preview ?? thumbUrl(photo, 'p')),
+    app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? thumbUrl(photo, 'p')),
   );
 
-  // --- saving ----------------------------------------------------------------
+  // --- the bottom sheet (phones), as glitchRx's ----------------------------
+  //
+  // The panel follows the finger, and the photo grows or shrinks with it;
+  // on release it eases to the nearest of three places: expanded, normal,
+  // or down to just its grabber (full view), as an iOS sheet does. A tap
+  // expands or shrinks it, or, in full view, brings it back. Places are the
+  // stage's share of the stage and panel together, in fr out of 100.
 
-  const SAVE_MS = 600;
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  let pending: { id: number; steps: StepData[] } | null = null;
-  let status = $state<'saved' | 'saving' | ''>('');
+  let sheetExpanded = $state(false);
+  const full = $derived(app.fullView);
+  type Place = 'expanded' | 'normal' | 'full';
+  const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
+  const ORDER: Place[] = ['expanded', 'normal', 'full'];
+  const SWIPE = 36;
+  const TAP = 6;
+  let grab: { y: number; from: Place; share: number; span: number } | null = null;
+  /** The stage's share while a finger drags the panel. */
+  let dragShare = $state<number | null>(null);
 
-  function scheduleSave() {
-    if (loadedFor === null) return;
-    pending = { id: loadedFor, steps: $state.snapshot(steps) };
-    status = 'saving';
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(flushSave, SAVE_MS);
+  const place = $derived<Place>(full ? 'full' : sheetExpanded ? 'expanded' : 'normal');
+
+  function grabDown(e: PointerEvent) {
+    const handle = e.currentTarget as HTMLElement;
+    const stage = editorEl?.querySelector('.photo')?.getBoundingClientRect();
+    const sheet = handle.closest('.sheet')?.getBoundingClientRect();
+    if (!stage || !sheet) return;
+    const span = stage.height + sheet.height;
+    grab = { y: e.clientY, from: place, share: (stage.height / span) * 100, span };
+    handle.setPointerCapture(e.pointerId);
   }
 
-  async function flushSave() {
-    clearTimeout(saveTimer);
-    const p = pending;
-    pending = null;
-    if (!p) return;
-    try {
-      const saved = await saveEdit(p.id, p.steps);
-      onsaved(p.id, saved.updated_at);
-      if (loadedFor === p.id && !pending) status = 'saved';
-    } catch (e) {
-      error = `Not saved: ${e}`;
-      status = '';
+  function grabMove(e: PointerEvent) {
+    if (!grab) return;
+    const dy = e.clientY - grab.y;
+    if (dragShare === null && Math.abs(dy) < TAP) return;
+    dragShare = Math.min(100, Math.max(12, grab.share + (dy / grab.span) * 100));
+  }
+
+  function grabUp(e: PointerEvent) {
+    if (!grab) return;
+    const dy = e.clientY - grab.y;
+    const from = grab.from;
+    const at = dragShare;
+    grab = null;
+    dragShare = null;
+    if (at === null) {
+      tapHandle(from);
+      return;
     }
-  }
-
-  // --- changes ---------------------------------------------------------------
-
-  function syncHistory() {
-    canUndo = history.canUndo;
-    canRedo = history.canRedo;
-  }
-
-  /** The steps before a drag started, recorded when it ends. */
-  let dragFrom: StepData[] | null = null;
-
-  /** Replace the steps: preview always; record and save when settled. */
-  function apply(next: StepData[], settled: boolean) {
-    if (loadedFor === null) return;
-    if (settled) {
-      const before = dragFrom ?? $state.snapshot(steps);
-      dragFrom = null;
-      // A change that changes nothing (a reset of a setting already at
-      // its default, a second "change" for one drag) is not an undo step.
-      if (JSON.stringify(before) === JSON.stringify(next)) {
-        steps = next;
-        return;
-      }
-      history.record(before);
-      syncHistory();
-    } else if (!dragFrom) {
-      dragFrom = $state.snapshot(steps);
+    // The nearest place; a real swipe that would land back where it
+    // started goes one place on, in its direction.
+    let to = ORDER.reduce((a, b) => (Math.abs(SHARE[b] - at) < Math.abs(SHARE[a] - at) ? b : a));
+    if (to === from && Math.abs(dy) > SWIPE) {
+      const i = ORDER.indexOf(from) + Math.sign(dy);
+      to = ORDER[Math.min(ORDER.length - 1, Math.max(0, i))];
     }
-    steps = next;
-    requestRender();
-    if (settled) scheduleSave();
+    goTo(to);
   }
 
-  function add(tool: ToolInfo) {
-    apply([...steps, newStep(tool)], true);
-    // Bring the new card into view.
-    queueMicrotask(() => list?.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  /** A tap on the grabber: back from full view, else expand or shrink. */
+  function tapHandle(from: Place) {
+    if (from === 'full') goTo('normal');
+    else sheetExpanded = !sheetExpanded;
   }
 
-  function undo() {
-    const s = history.undo($state.snapshot(steps));
-    if (!s) return;
-    steps = s;
-    syncHistory();
-    requestRender();
-    scheduleSave();
+  function goTo(p: Place) {
+    if (p === 'full') {
+      app.fullView = true;
+      return;
+    }
+    app.fullView = false;
+    sheetExpanded = p === 'expanded';
   }
 
-  function redo() {
-    const s = history.redo($state.snapshot(steps));
-    if (!s) return;
-    steps = s;
-    syncHistory();
-    requestRender();
-    scheduleSave();
-  }
+  /** Rows while dragging; otherwise the classes below decide. */
+  const dragRows = $derived(
+    dragShare === null ? undefined : `minmax(0, ${dragShare}fr) minmax(var(--peek), ${100 - dragShare}fr) auto`,
+  );
 
-  // --- keys ------------------------------------------------------------------
+  // --- keys -------------------------------------------------------------------
+  //
+  // Read in the capture phase, before the components' own handlers: the
+  // rail's menu and the add tab close on Escape themselves, so Escape
+  // leaves edit mode only when neither was open as the key went down.
 
   function onkey(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
-    const inField = !!t?.closest('input, textarea, select');
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+    // Typing in a field (a step's name, a number): its keys are its own.
+    if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      if (e.shiftKey) redo();
-      else undo();
+      if (e.shiftKey) app.redo();
+      else app.undo();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') {
+    if (mod && e.key.toLowerCase() === 'y') {
       e.preventDefault();
-      redo();
+      app.redo();
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (mod || e.altKey) return;
     if (e.key === 'Escape') {
+      if (edgeTab.open || editorEl?.querySelector('.rail.picked')) return;
       e.preventDefault();
-      onclose();
+      if (app.editingSteps) app.stopEditingSteps();
+      else if (app.fullView) app.fullView = false;
+      else onclose();
     } else if (e.key === '\\' && !e.repeat) {
       e.preventDefault();
-      hold(true);
-    } else if (!inField && e.key === 'ArrowLeft' && index > 0) {
+      app.compare(true);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Not while a control has the keys (a slider, a levels handle).
+      if (t && t !== document.body && !t.closest('.photo, .strip')) return;
+      const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
+      if (to < 0 || to >= photos.length) return;
       e.preventDefault();
-      onmove(index - 1);
-    } else if (!inField && e.key === 'ArrowRight' && index < photos.length - 1) {
-      e.preventDefault();
-      onmove(index + 1);
+      onmove(to);
     }
   }
 
   function onkeyup(e: KeyboardEvent) {
-    if (e.key === '\\') hold(false);
+    if (e.key === '\\') app.compare(false);
   }
 
-  // --- the strip ---------------------------------------------------------------
+  // --- the strip -------------------------------------------------------------
 
   /** The photos around this one: enough to scroll through, not a folder of
    *  thousands at once. */
@@ -277,7 +204,6 @@
   const stripFrom = $derived(Math.max(0, index - STRIP));
   const strip = $derived(photos.slice(stripFrom, index + STRIP + 1));
   let stripEl = $state<HTMLElement>();
-  let list = $state<HTMLElement>();
 
   $effect(() => {
     void index;
@@ -285,148 +211,171 @@
   });
 </script>
 
-<svelte:window onkeydown={onkey} {onkeyup} />
+<svelte:window onkeydowncapture={onkey} {onkeyup} />
 
-<section class="editor" aria-label="Edit {photo.name}">
-  <div
-    class="stage"
-    role="img"
-    aria-label={holding ? 'The original' : 'The edited photo'}
-    onpointerdown={(e) => {
-      if (e.button === 0) hold(true);
-    }}
-    onpointerup={() => hold(false)}
-    onpointerleave={() => hold(false)}
-    onpointercancel={() => hold(false)}
-    oncontextmenu={(e) => e.preventDefault()}
-  >
-    {#key photo.id}
-      <img src={shownSrc} alt={photo.name} draggable="false" />
-    {/key}
-    {#if holding}<span class="chip">Original</span>{/if}
-    <button
-      class="icon-btn glass side left"
-      aria-label="Previous photo"
-      disabled={index === 0}
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => onmove(index - 1)}
+<section
+  class="editor"
+  class:expanded={sheetExpanded}
+  class:full
+  class:grabbing={dragShare !== null}
+  style:grid-template-rows={dragRows}
+  aria-label="Edit {photo.name}"
+  bind:this={editorEl}
+>
+  <div class="stage">
+    <div
+      class="photo"
+      role="img"
+      aria-label={app.comparing ? 'The original' : 'The edited photo'}
+      onpointerdown={(e) => {
+        if (e.button === 0) app.compare(true);
+      }}
+      onpointerup={() => app.compare(false)}
+      onpointerleave={() => app.compare(false)}
+      onpointercancel={() => app.compare(false)}
+      oncontextmenu={(e) => e.preventDefault()}
     >
-      <ChevronLeft size={24} strokeWidth={1.75} />
-    </button>
-    <button
-      class="icon-btn glass side right"
-      aria-label="Next photo"
-      disabled={index === photos.length - 1}
-      onpointerdown={(e) => e.stopPropagation()}
-      onclick={() => onmove(index + 1)}
-    >
-      <ChevronRight size={24} strokeWidth={1.75} />
-    </button>
-  </div>
-
-  <div class="strip" bind:this={stripEl} aria-label="Photos">
-    {#each strip as p, k (p.id)}
-      {@const i = stripFrom + k}
-      <button
-        class="thumb"
-        class:current={i === index}
-        aria-label={p.name}
-        aria-current={i === index}
-        onclick={() => onmove(i)}
-      >
-        <img src={thumbUrl(p, 'g')} alt="" loading="lazy" draggable="false" />
-      </button>
-    {/each}
-  </div>
-
-  <aside class="steps" aria-label="Steps">
-    <header>
-      <h2>Steps</h2>
-      <span class="status" class:error={!!error} title={error ?? ''}>
-        {error ? 'Something went wrong' : status === 'saving' ? 'Saving' : status === 'saved' ? 'Saved' : ''}
-      </span>
-    </header>
-    <p class="name" title={photo.name}>{photo.name}</p>
-    {#if loadedFor !== null && steps.length === 0}
-      <p class="empty">No steps yet. Add one from the tools.</p>
-    {/if}
-    <div class="list" bind:this={list}>
-      {#each steps as step, i (i)}
-        <StepCard
-          {step}
-          tool={step.locked ? null : toolOf(step.effect)}
-          first={i === 0}
-          last={i === steps.length - 1}
-          oninput={(name, v) => apply(withParam(steps, i, name, v), false)}
-          onchange={(name, v) => apply(withParam(steps, i, name, v), true)}
-          onmove={(by) => apply(moved(steps, i, by), true)}
-          onremove={() => apply(without(steps, i), true)}
-        />
-      {/each}
+      {#key photo.id}
+        <img src={shownSrc} alt={photo.name} draggable="false" />
+      {/key}
+      {#if app.comparing}<span class="chip">Original</span>{/if}
     </div>
-    {#if error}<p class="error-text">{error}</p>{/if}
-    <footer>
-      <button class="key wide" disabled={!canUndo} onclick={undo} title="Undo (Ctrl+Z)">Undo</button>
-      <button class="key wide" disabled={!canRedo} onclick={redo} title="Redo (Ctrl+Shift+Z)">Redo</button>
-    </footer>
-  </aside>
 
-  <nav class="rail" aria-label="Tools">
-    {#each GROUPS as g (g.name)}
-      <div class="group" role="group" aria-label={g.name}>
-        <span class="gname">{g.name}</span>
-        {#each g.tools.map(toolOf).filter((t) => t !== null) as tool (tool.id)}
-          {@const Icon = toolIcon(tool.id)}
-          <button
-            class="tool"
-            disabled={loadedFor === null}
-            onclick={() => add(tool)}
-            title="{tool.name}: {tool.summary}"
-            aria-label="Add {tool.name}"
-          >
-            <Icon size={22} strokeWidth={1.75} />
-            <span class="tname">{tool.name}</span>
+    <!-- Previous and next at the strip's ends, off the photo. -->
+    <nav class="strip-row" aria-label="Photos">
+      <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
+        <ChevronLeft size={22} strokeWidth={1.75} />
+      </button>
+      <div class="strip" bind:this={stripEl}>
+        {#each strip as p, k (p.id)}
+          {@const i = stripFrom + k}
+          <button class="thumb" class:current={i === index} aria-label={p.name} aria-current={i === index} onclick={() => onmove(i)}>
+            <img src={thumbUrl(p, 'g')} alt="" loading="lazy" draggable="false" />
           </button>
         {/each}
       </div>
-    {/each}
-  </nav>
+      <!-- Phones: the photo's place in the list, in the strip's room. -->
+      <span class="place">{index + 1} of {photos.length}</span>
+      <button
+        class="icon-btn"
+        aria-label="Next photo"
+        title="Next photo (Right)"
+        disabled={index === photos.length - 1}
+        onclick={() => onmove(index + 1)}
+      >
+        <ChevronRight size={22} strokeWidth={1.75} />
+      </button>
+    </nav>
+  </div>
+
+  <aside class="sheet" aria-label="Steps">
+    <button
+      class="handle"
+      aria-label={full ? 'Show the steps' : sheetExpanded ? 'Shrink the steps panel' : 'Expand the steps panel'}
+      aria-expanded={full ? false : sheetExpanded}
+      onpointerdown={grabDown}
+      onpointermove={grabMove}
+      onpointerup={grabUp}
+      onpointercancel={() => {
+        grab = null;
+        dragShare = null;
+      }}
+      onclick={(e) => {
+        // Pointer taps are handled on pointerup; this is the keyboard.
+        if (e.detail === 0) tapHandle(place);
+      }}
+    >
+      <span></span>
+    </button>
+    <!-- Fades while the panel is down to its grabber. -->
+    <div class="sheet-body">
+      <StepStack bind:this={stepStack} />
+    </div>
+  </aside>
+
+  <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
+  <EffectRail away={app.editingSteps} onpick={(e) => stepStack?.add(e)} />
+
+  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
+       kept, and how long the last preview took; messages take its place. -->
+  <footer class="status">
+    {#if app.error}
+      <span class="err" role="alert">
+        {app.error}
+        <button class="dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
+      </span>
+    {:else if app.notice}
+      <span class="ok" role="status">{app.notice}</span>
+    {:else}
+      <span class="name" title={photo.name}>{photo.name}</span>
+      <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
+    {/if}
+  </footer>
 </section>
 
 <style>
-  /* Under the top bar, whose green tab and back arrow serve edit mode. */
+  /* Under photoRx's top bar, whose green tab and back arrow serve edit
+     mode. The rest is glitchRx's grid: the photo, the steps panel and the
+     tool rail, over the status line. */
   .editor {
+    --ease: cubic-bezier(0.32, 0.72, 0, 1); /* an iOS sheet's settle */
     position: fixed;
     inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px 76px;
-    grid-template-rows: minmax(0, 1fr) 84px;
+    grid-template-columns: minmax(0, 1fr) 380px 72px;
+    grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
-      'stage steps rail'
-      'strip steps rail';
+      'stage sheet rail'
+      'status status status';
     background: var(--bg);
+    transition:
+      grid-template-rows 0.38s var(--ease),
+      grid-template-columns 0.38s var(--ease);
+  }
+
+  /* The finger leads while dragging. */
+  .editor.grabbing {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .editor {
+      transition: none;
+    }
   }
 
   /* The neutral gray behind the photo, as in the grid and photo view. */
   .stage {
     grid-area: stage;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--stage);
+    position: relative;
+  }
+
+  .photo {
+    flex: 1;
+    min-height: 0;
     position: relative;
     display: grid;
     place-items: center;
-    background: var(--stage);
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     touch-action: manipulation;
   }
-  .stage img {
+
+  .photo img {
     max-width: calc(100% - 32px);
     max-height: calc(100% - 32px);
     object-fit: contain;
     pointer-events: none;
   }
+
   .chip {
     position: absolute;
     top: 12px;
@@ -438,210 +387,224 @@
     color: #fff;
     font-size: 0.85rem;
   }
-  .side {
-    position: absolute;
-    top: 50%;
-    translate: 0 -50%;
+
+  /* The strip, with the arrows at its ends. Photo-view colors: it sits on
+     the neutral stage. */
+  .strip-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 84px;
+    padding: 0 4px;
+    border-top: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
+    color: var(--stage-fg);
   }
-  .side.left {
-    left: 8px;
-  }
-  .side.right {
-    right: 8px;
+
+  .strip-row .icon-btn {
+    flex: none;
+    color: var(--stage-fg);
+    background: none;
+    padding: 0;
   }
 
   .strip {
-    grid-area: strip;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
     display: flex;
     gap: 6px;
-    padding: 8px 10px;
+    padding: 8px 2px;
     overflow-x: auto;
-    background: var(--stage);
-    border-top: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
     scrollbar-width: thin;
   }
+
   .thumb {
     flex: none;
     height: 100%;
     aspect-ratio: 1;
+    min-height: 0;
     padding: 0;
     border-radius: 6px;
     overflow: hidden;
+    background: none;
     opacity: 0.7;
   }
+
   .thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
   }
+
   .thumb.current {
     opacity: 1;
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  .steps {
-    grid-area: steps;
-    display: flex;
-    flex-direction: column;
+  .place {
+    display: none;
+  }
+
+  .sheet {
+    grid-area: sheet;
     min-height: 0;
+    min-width: 0;
+    overflow: hidden;
     border-left: var(--hairline);
     background: var(--bg);
-  }
-  .steps header {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 14px 14px 0;
+    flex-direction: column;
   }
-  h2 {
-    margin: 0;
-    font-family: var(--font-head);
-    font-weight: 400;
-    font-size: 1.25rem;
+
+  .handle {
+    display: none;
   }
-  .status {
-    font-size: 0.8rem;
-    color: var(--fg-dim);
-  }
-  .status.error,
-  .error-text {
-    color: var(--label-red);
-  }
-  .name {
-    margin: 2px 14px 8px;
-    font-size: 0.85rem;
-    color: var(--fg-dim);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .empty {
-    margin: 8px 14px;
-    color: var(--fg-dim);
-  }
-  .list {
+
+  .sheet-body {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 0 12px 12px;
-  }
-  .error-text {
-    margin: 0 14px 8px;
-    font-size: 0.85rem;
-  }
-  footer {
-    display: flex;
-    gap: 8px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    border-top: var(--hairline);
-  }
-  .key.wide {
-    flex: 1;
-    width: auto;
-    height: 36px;
-    font-size: 0.9rem;
+    transition: opacity 0.25s var(--ease);
   }
 
-  /* The tool rail, at the window's right edge, as glitchRx's. */
-  .rail {
-    grid-area: rail;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 12px 6px;
-    overflow-y: auto;
-    border-left: var(--hairline);
-    background: var(--card);
+  .editor.full .sheet-body {
+    opacity: 0;
+    pointer-events: none;
   }
-  .group {
+
+  .status {
+    grid-area: status;
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .gname {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fg-dim);
-    text-align: center;
-  }
-  .tool {
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 8px 2px;
-    border-radius: var(--radius);
-    color: var(--accent);
-  }
-  .tool:hover:not(:disabled) {
-    background: var(--fill);
-  }
-  .tool:disabled {
-    opacity: 0.4;
-  }
-  .tname {
-    font-size: 0.68rem;
-    line-height: 1.15;
-    color: var(--fg);
-    text-align: center;
+    gap: 14px;
+    padding: 6px var(--pad);
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    border-top: var(--hairline);
+    background: var(--bar);
+    color: var(--fg-dim);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    min-height: 30px;
+    position: relative;
+    z-index: 2;
+    white-space: nowrap;
+    overflow: hidden;
   }
 
-  /* Phones: the photo above, the tools in a row, the steps below. The
-     strip gives way to the arrows on the photo. */
+  .status .name {
+    font-weight: 600;
+    color: var(--fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+
+  .err {
+    color: var(--danger);
+    white-space: normal;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ok {
+    color: var(--accent);
+    white-space: normal;
+  }
+
+  .dismiss {
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+  }
+
+  /* Phone: the steps become a bottom sheet under the photo. Its row never
+     goes below the peek, the grabber's height: in full view the panel
+     stays as just its grabber, to pull it back up by. The strip gives way
+     to a row with the arrows and the photo's place. */
   @media (max-width: 760px) {
     .editor {
+      --peek: calc(22px + env(safe-area-inset-bottom));
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 46fr) auto minmax(0, 54fr);
-      grid-template-areas:
-        'stage'
-        'rail'
-        'steps';
+      grid-template-rows: minmax(0, 52fr) minmax(var(--peek), 48fr) auto;
+      grid-template-areas: 'stage' 'sheet' 'status';
     }
-    .strip {
-      display: none;
+
+    .editor.expanded {
+      grid-template-rows: minmax(0, 22fr) minmax(var(--peek), 78fr) auto;
     }
-    .rail {
-      flex-direction: row;
-      gap: 12px;
-      padding: 6px 8px;
-      border-left: none;
-      border-bottom: var(--hairline);
-      overflow-x: auto;
-      overflow-y: hidden;
+
+    .editor.full {
+      grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr) auto;
     }
-    .group {
-      flex-direction: row;
-      align-items: center;
+
+    /* The sheet's rounded top overlaps the stage by its radius: the
+       stage keeps that much room free at its foot. */
+    .stage {
+      padding-bottom: var(--radius-lg);
     }
-    .gname {
-      writing-mode: vertical-rl;
-      rotate: 180deg;
-    }
-    .tool {
-      min-width: 64px;
-    }
-    .steps {
-      border-left: none;
-    }
-    .stage img {
+
+    .photo img {
       max-width: calc(100% - 8px);
       max-height: calc(100% - 8px);
     }
-  }
-  @media (hover: hover) and (pointer: fine) and (min-width: 761px) {
-    .side {
-      opacity: 0;
-      transition: opacity 0.15s;
+
+    .strip-row {
+      height: 40px;
+      border-top: none;
+      justify-content: space-between;
     }
-    .stage:hover .side {
-      opacity: 1;
+
+    .strip {
+      display: none;
+    }
+
+    .place {
+      display: inline;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wide {
+      display: none;
+    }
+
+    /* A bottom sheet: rounded top corners over the stage, with a grabber. */
+    .sheet {
+      border-left: none;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      margin-top: calc(-1 * var(--radius-lg));
+      box-shadow: 0 -4px 20px rgb(0 0 0 / 0.12);
+      position: relative;
+      z-index: 1;
+    }
+
+    .handle {
+      display: flex;
+      min-height: 22px;
+      padding: 0;
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+      background: none;
+      width: 100%;
+      flex: none;
+      /* The drag is ours, not a scroll. */
+      touch-action: none;
+      cursor: grab;
+    }
+
+    .handle:hover:not(:disabled) {
+      background: none;
+    }
+
+    .handle span {
+      width: 36px;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--fill-strong);
     }
   }
 </style>

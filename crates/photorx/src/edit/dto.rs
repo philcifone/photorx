@@ -1,0 +1,371 @@
+//! JSON shapes exchanged with the edit-mode page: glitchRx's own, copied
+//! from glitchRx v0.4.2 (`crates/glitchrx-serve/src/dto.rs`, D-9), the
+//! release photoRx pins, so the editor copied from glitchRx's page talks to
+//! photoRx unchanged. photoRx's changes are marked "photoRx:". When the
+//! two apps share an editor package (D-48), this moves there.
+//!
+//! glitchRx's note: the GUI speaks JSON, not TOML. These types translate
+//! between the two and keep one quirk out of the frontend: **seeds travel
+//! as strings**. A step seed is a full `u64`, and JavaScript numbers lose
+//! precision above 2^53, so a seed sent as a JSON number could silently
+//! change on the way back.
+
+use std::collections::BTreeMap;
+
+use glitchrx_core::effects::{self, REGISTRY};
+use glitchrx_core::mask::Mask;
+use glitchrx_core::params::Kind;
+use glitchrx_core::recipe::Crop;
+use glitchrx_core::{Encoding, Recipe, Result, Step};
+use serde::{Deserialize, Serialize};
+
+/// A recipe as the GUI holds it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecipeDto {
+    /// Recipe-wide sample encoding; a step may override it in its params.
+    #[serde(default)]
+    pub encoding: Encoding,
+    #[serde(default = "one")]
+    pub channels: usize,
+    /// The canvas the steps run on (see `Recipe::work_size`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_size: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scale_back: bool,
+    /// The photo's file name, recorded in saved recipes (`Recipe::source`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// The part of the photo kept, as shares of it (see `Recipe::crop`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<Crop>,
+    /// The crop frames the finished picture (`Recipe::crop_result`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub crop_result: bool,
+    #[serde(default)]
+    pub steps: Vec<StepDto>,
+}
+
+fn one() -> usize {
+    1
+}
+
+/// The last part of a path-like name (either slash), at most 255 bytes.
+fn source_name(s: &str) -> String {
+    let name = s.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    let mut end = name.len().min(255);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    name[..end].to_string()
+}
+
+impl Default for RecipeDto {
+    fn default() -> Self {
+        RecipeDto {
+            encoding: Encoding::default(),
+            channels: 1,
+            work_size: None,
+            scale_back: false,
+            source: None,
+            crop: None,
+            crop_result: false,
+            steps: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StepDto {
+    pub effect: String,
+    /// Absent means "this build's version" (a step made in the GUI).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_version: Option<u32>,
+    pub seed: SeedText,
+    /// The jam's own name (D-82); absent shows the effect's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Parameter overrides as text; defaults are omitted. Also carries the
+    /// step keys `encoding`, `channels` and `opacity`.
+    #[serde(default)]
+    pub params: BTreeMap<String, String>,
+    /// Where the result shows; absent means everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<Mask>,
+    /// A pull step's strokes and pins, in the order made (SPEC 8.2, D-68);
+    /// absent for every other step.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pull: Vec<glitchrx_core::pull::Mark>,
+    /// Pins sent apart, as pages before D-68 did (a tab left open across
+    /// an update): read only, and run after the strokes, as they were then.
+    #[serde(default, skip_serializing)]
+    pub pin: Vec<glitchrx_core::pull::Pin>,
+}
+
+/// A seed that is written as a JSON string but also accepted as a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeedText(pub u64);
+
+impl Serialize for SeedText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for SeedText {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Num(u64),
+            Text(String),
+        }
+        match Raw::deserialize(d)? {
+            Raw::Num(n) => Ok(SeedText(n)),
+            Raw::Text(t) => {
+                t.trim().parse().map(SeedText).map_err(|_| {
+                    serde::de::Error::custom(format!("seed `{t}` is not a whole number"))
+                })
+            }
+        }
+    }
+}
+
+impl RecipeDto {
+    /// Build and validate a core recipe.
+    pub fn to_recipe(&self) -> Result<Recipe> {
+        let steps = self
+            .steps
+            .iter()
+            .map(|s| {
+                let info = effects::lookup(&s.effect)?;
+                let mut step = Step {
+                    effect: s.effect.clone(),
+                    effect_version: s.effect_version.unwrap_or(info.version),
+                    seed: s.seed.0,
+                    // Blank means no name of its own.
+                    name: s
+                        .name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_string),
+                    params: s.params.clone(),
+                    mask: s.mask.clone(),
+                    pull: s
+                        .pull
+                        .iter()
+                        .cloned()
+                        .chain(s.pin.iter().cloned().map(Into::into))
+                        .collect(),
+                };
+                step.upgrade(); // an older step keeps its picture (D-56)
+                Ok(step)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let r = Recipe {
+            encoding: self.encoding,
+            channels: self.channels,
+            work_size: self.work_size,
+            scale_back: self.scale_back,
+            // A name only: anything with a folder in it is cut to its last part.
+            source: self
+                .source
+                .as_deref()
+                .map(source_name)
+                .filter(|s| !s.is_empty()),
+            crop: self.crop,
+            crop_result: self.crop_result,
+            steps,
+            ..Recipe::default()
+        };
+        r.validate()?; // fail fast with a message naming the step
+        Ok(r)
+    }
+
+    pub fn from_recipe(r: &Recipe) -> RecipeDto {
+        RecipeDto {
+            encoding: r.encoding,
+            channels: r.channels,
+            work_size: r.work_size,
+            scale_back: r.scale_back,
+            source: r.source.clone(),
+            crop: r.crop,
+            crop_result: r.crop_result,
+            steps: r
+                .steps
+                .iter()
+                .map(|s| StepDto {
+                    effect: s.effect.clone(),
+                    effect_version: Some(s.effect_version),
+                    seed: SeedText(s.seed),
+                    name: s.name.clone(),
+                    params: s.params.clone(),
+                    mask: s.mask.clone(),
+                    pull: s.pull.clone(),
+                    pin: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The effect registry, for building the step editor.
+#[derive(Debug, Serialize)]
+pub struct EffectDto {
+    pub id: &'static str,
+    /// photoRx: the tool's plain name (Levels, Color balance), shown where
+    /// glitchRx shows the id.
+    pub name: &'static str,
+    pub version: u32,
+    /// Picker section: "audio", "data", "filter", "pixel" or "adjust". Pixel and adjust effects ignore
+    /// the encoding and channels.
+    pub group: &'static str,
+    /// The Audacity effect this one follows.
+    pub audacity: &'static str,
+    pub summary: &'static str,
+    pub details: &'static str,
+    /// Draws random numbers inside each window (see `EffectInfo`).
+    pub random_within: bool,
+    /// A scaled preview cannot match; render exactly when idle.
+    pub exact_preview: bool,
+    /// Drawn by hand (`pull`): the step holds strokes, has no placement and
+    /// no seed, and the GUI edits it in its own mode (SPEC 8.2).
+    pub strokes: bool,
+    /// What single values of a choice setting do (invert's modes), for
+    /// More info: `param`, `value`, `text`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<NoteDto>,
+    pub params: Vec<ParamDto>,
+    /// How steps from older versions become current (D-56), for recipes
+    /// the GUI kept in the browser.
+    pub upgrades: Vec<UpgradeDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct NoteDto {
+    pub param: &'static str,
+    pub value: &'static str,
+    pub text: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpgradeDto {
+    pub to: u32,
+    pub fill: BTreeMap<&'static str, &'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ParamDto {
+    pub name: &'static str,
+    /// `int`, `float`, `size`, `region` or `choice`.
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<&'static [&'static str]>,
+    pub default: &'static str,
+    pub help: &'static str,
+    /// True for the shared placement parameters (`region`, `hits`, `len`),
+    /// which the UI tucks away under "placement".
+    pub placement: bool,
+}
+
+/// photoRx: the effects as glitchRx lists them, for the tools edit mode
+/// offers only (`super::TOOLS`), in that order, and invert without its
+/// glitch mode (`samples`), a negative first.
+pub fn effects() -> Vec<EffectDto> {
+    super::TOOLS
+        .iter()
+        .filter_map(|(id, _)| REGISTRY.iter().find(|e| e.id == *id))
+        .map(|e| {
+            let own = e.params.len();
+            EffectDto {
+                id: e.id,
+                name: super::TOOLS
+                    .iter()
+                    .find(|t| t.0 == e.id)
+                    .map_or(e.id, |t| t.1),
+                version: e.version,
+                group: e.group.name(),
+                audacity: e.audacity,
+                summary: e.summary,
+                details: e.details,
+                random_within: e.random_within,
+                exact_preview: e.exact_preview,
+                strokes: e.strokes,
+                notes: e
+                    .notes
+                    .iter()
+                    .filter(|n| !(e.id == "invert" && n.value == super::GLITCH_INVERT))
+                    .map(|n| NoteDto {
+                        param: n.param,
+                        value: n.value,
+                        text: n.text,
+                    })
+                    .collect(),
+                upgrades: e
+                    .upgrades
+                    .iter()
+                    .map(|u| UpgradeDto {
+                        to: u.to,
+                        fill: u.fill.iter().copied().collect(),
+                    })
+                    .collect(),
+                // photoRx: the effect's own settings only. glitchRx's
+                // placement (region, bands of hits) is a glitch tool;
+                // where an edit shows is a mask's job (0.8.0).
+                params: e
+                    .all_params()
+                    .into_iter()
+                    .take(own)
+                    .enumerate()
+                    .map(|(i, p)| {
+                        let (kind, min, max, choices) = match p.kind {
+                            Kind::Int { min, max } => {
+                                ("int", Some(min as f64), Some(max as f64), None)
+                            }
+                            Kind::Float { min, max } => ("float", Some(min), Some(max), None),
+                            Kind::Size => ("size", None, None, None),
+                            Kind::Region => ("region", None, None, None),
+                            // photoRx: invert's color modes only.
+                            Kind::Choice(_) if e.id == "invert" && p.name == "mode" => {
+                                ("choice", None, None, Some(INVERT_MODES))
+                            }
+                            Kind::Choice(c) => ("choice", None, None, Some(c)),
+                            Kind::Set(c) => ("set", None, None, Some(c)),
+                            Kind::Curve => ("curve", None, None, None),
+                        };
+                        ParamDto {
+                            name: p.name,
+                            kind,
+                            min,
+                            max,
+                            choices,
+                            default: if e.id == "invert" && p.name == "mode" {
+                                "negative"
+                            } else {
+                                p.default
+                            },
+                            help: p.help,
+                            placement: i >= own,
+                        }
+                    })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+/// photoRx: invert's seven color modes (D-47); glitchRx's eighth,
+/// `samples`, is the glitch.
+const INVERT_MODES: &[&str] = &[
+    "negative",
+    "linear",
+    "value",
+    "hue",
+    "saturation",
+    "lightness",
+    "solarize",
+];

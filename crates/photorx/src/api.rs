@@ -109,8 +109,9 @@ pub fn router(state: Shared) -> Router {
             "/api/photos/{id}/edit",
             get(get_edit).put(put_edit).delete(delete_edit),
         )
-        .route("/api/photos/{id}/render", post(render_edit))
-        .route("/api/tools", get(tools))
+        .route("/api/photos/{id}/preview", post(preview))
+        .route("/api/photos/{id}/histogram", post(histogram))
+        .route("/api/effects", get(effects))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
@@ -1465,75 +1466,90 @@ fn cached_thumb(
 
 // ---------------------------------------------------------------------------
 // Edit mode (SPEC section 15, D-45)
+//
+// The page is glitchRx's editor, copied (web/src/editor), so these speak
+// glitchRx's shapes (crate::edit::dto): its effect list, its recipe JSON,
+// its preview and histogram requests, with a photo in place of glitchRx's
+// open document.
 
-/// A photo's edit as its steps, and when it last changed: `{"steps": [],
-/// "updated_at": null}` when it has none.
+use crate::edit::dto::{self as edto, RecipeDto};
+
+/// The tools, as glitchRx lists its effects (`GET /api/effects`).
+async fn effects() -> Json<Vec<edto::EffectDto>> {
+    Json(edto::effects())
+}
+
+/// A photo's edit: the recipe that renders, and the editor's own list as
+/// it last sent it (nulls when the photo has none).
 #[derive(Serialize)]
 struct EditBody {
-    steps: Vec<crate::edit::StepData>,
+    recipe: Option<RecipeDto>,
+    state: Option<serde_json::Value>,
     updated_at: Option<i64>,
-}
-
-/// What the page sends: the steps, in order.
-#[derive(Deserialize)]
-struct StepsBody {
-    steps: Vec<crate::edit::StepData>,
-}
-
-/// The most steps one edit may have: far more than any real edit.
-const MAX_STEPS: usize = 200;
-
-/// The page's steps as a checked setlist, or a 400 saying what is wrong.
-fn setlist_of(body: &StepsBody) -> ApiResult<String> {
-    if body.steps.len() > MAX_STEPS {
-        return Err(ApiError(StatusCode::BAD_REQUEST, "too many steps".into()));
-    }
-    crate::edit::to_setlist(&body.steps)
-        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))
-}
-
-/// Edit mode's tools and their settings (`GET /api/tools`).
-async fn tools() -> ApiResult<Json<Vec<crate::edit::ToolInfo>>> {
-    Ok(Json(crate::edit::tools()?))
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
     let e = db::edit(&st.db.lock().unwrap(), id)?;
     Ok(Json(match e {
-        Some((setlist, at)) => EditBody {
-            steps: crate::edit::from_setlist(&setlist)?,
-            updated_at: Some(at),
+        Some(e) => EditBody {
+            recipe: Some(crate::edit::dto_of(&e.setlist)?),
+            // A list that no longer reads is dropped: the recipe stands.
+            state: e.state.and_then(|t| serde_json::from_str(&t).ok()),
+            updated_at: Some(e.updated_at),
         },
         None => EditBody {
-            steps: Vec::new(),
+            recipe: None,
+            state: None,
             updated_at: None,
         },
     }))
 }
 
-/// Save a photo's edit. No steps removes it: the photo is back to its
-/// original. The setlist is written and checked first, so a saved edit
-/// always renders.
+/// What the editor saves: the steps that render (switched-on ones), and
+/// its own list, which it reads back as it left it. No list removes the
+/// edit: the photo is back to its original.
+#[derive(Deserialize)]
+struct SaveEdit {
+    recipe: RecipeDto,
+    #[serde(default)]
+    state: Option<serde_json::Value>,
+}
+
+/// The longest editor list kept: far more than any real edit.
+const MAX_STATE: usize = 512 * 1024;
+
 async fn put_edit(
     State(st): State<Shared>,
     Path(id): Path<i64>,
-    Json(body): Json<StepsBody>,
+    Json(body): Json<SaveEdit>,
 ) -> ApiResult<Json<EditBody>> {
-    let setlist = if body.steps.is_empty() {
-        None
-    } else {
-        Some(setlist_of(&body)?)
+    // Written and checked first, so a saved edit always renders.
+    let setlist = crate::edit::setlist_of(&body.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let state = match &body.state {
+        Some(v) if !v.is_null() => {
+            let t = v.to_string();
+            if t.len() > MAX_STATE {
+                return Err(bad("the edit is too long"));
+            }
+            Some(t)
+        }
+        _ => None,
     };
     let now = scan::now_ms();
-    if !db::set_edit(&st.db.lock().unwrap(), id, setlist.as_deref(), now)? {
+    let keep = state.is_some() || !body.recipe.steps.is_empty();
+    let saved = db::set_edit(
+        &st.db.lock().unwrap(),
+        id,
+        keep.then_some((setlist.as_str(), state.as_deref())),
+        now,
+    )?;
+    if !saved {
         return Err(not_found());
     }
     Ok(Json(EditBody {
-        updated_at: setlist.as_ref().map(|_| now),
-        steps: match &setlist {
-            Some(text) => crate::edit::from_setlist(text)?,
-            None => Vec::new(),
-        },
+        recipe: keep.then_some(body.recipe),
+        state: if keep { body.state } else { None },
+        updated_at: keep.then_some(now),
     }))
 }
 
@@ -1545,15 +1561,10 @@ async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The live preview while sliders move: a setlist (the body, not saved)
-/// rendered on the photo's preview-size picture, as a JPEG. It starts from
-/// the cached preview, so only the steps run each time.
-async fn render_edit(
-    State(st): State<Shared>,
-    Path(id): Path<i64>,
-    Json(body): Json<StepsBody>,
-) -> ApiResult<Response> {
-    let setlist = setlist_of(&body)?;
+/// The photo's preview-size picture, decoded: what the live preview and
+/// the histograms start from (the cached preview, so only the steps run).
+fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Option<Vec<u8>>)> {
+    #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>)> = st
         .db
         .lock()
@@ -1564,27 +1575,102 @@ async fn render_edit(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    let (rel, kind, fp) = row.ok_or_else(not_found)?;
+    let (rel, kind, fp) = row.ok_or_else(|| anyhow::anyhow!("no such photo"))?;
+    let base = cached_thumb(st, id, &rel, &kind, fp, Tier::Preview, None)?;
+    let icc = media::jpeg_icc(&base);
+    Ok((turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?, icc))
+}
+
+/// glitchRx's preview request: the recipe, the room it has, and whether
+/// the original is wanted instead.
+#[derive(Deserialize)]
+struct PreviewRequest {
+    recipe: RecipeDto,
+    #[serde(default)]
+    original: bool,
+}
+
+/// The live preview while settings move: the recipe (not saved) on the
+/// photo's preview picture, as a JPEG, with glitchRx's headers for its size
+/// and how long it took.
+async fn preview(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<PreviewRequest>,
+) -> ApiResult<Response> {
+    let recipe = if req.original {
+        None
+    } else {
+        Some(crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?)
+    };
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
-        let base = cached_thumb(&st2, id, &rel, &kind, fp, Tier::Preview, None)?;
-        let icc = media::jpeg_icc(&base);
-        let img = turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?;
-        let img = crate::edit::render_image(&setlist, img)?;
-        media::encode(&img, icc.as_deref(), Tier::Preview)
+    let (bytes, w, h, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let t0 = Instant::now();
+        let (img, icc) = preview_base(&st2, id)?;
+        let img = match &recipe {
+            Some(r) => crate::edit::run_image(r, img)?,
+            None => img,
+        };
+        let (w, h) = img.dimensions();
+        let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
+        Ok((jpeg, w, h, t0.elapsed().as_millis()))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| ApiError(StatusCode::BAD_REQUEST, format!("{e:#}")))?;
+    .map_err(|e| bad(format!("{e:#}")))?;
     Ok((
         [
-            (header::CONTENT_TYPE, "image/jpeg"),
-            (header::CACHE_CONTROL, "no-store"),
+            (header::CONTENT_TYPE, "image/jpeg".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            (header::HeaderName::from_static("x-width"), w.to_string()),
+            (header::HeaderName::from_static("x-height"), h.to_string()),
+            (
+                header::HeaderName::from_static("x-render-ms"),
+                ms.to_string(),
+            ),
         ],
         bytes,
     )
         .into_response())
+}
+
+#[derive(Deserialize)]
+struct HistogramRequest {
+    recipe: RecipeDto,
+    /// The step whose input is measured, from 0.
+    step: usize,
+}
+
+#[derive(Serialize)]
+struct Histogram {
+    red: Vec<u32>,
+    green: Vec<u32>,
+    blue: Vec<u32>,
+    luma: Vec<u32>,
+}
+
+/// The picture as it reaches a step, as histograms (levels and curves).
+async fn histogram(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<HistogramRequest>,
+) -> ApiResult<Json<Histogram>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (img, _) = preview_base(&st2, id)?;
+        crate::edit::histogram(&recipe, req.step, img)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(Histogram {
+        red,
+        green,
+        blue,
+        luma,
+    }))
 }
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,4 @@
 <script lang="ts">
-  // Copied from glitchRx 0.4.2 (D-9), without its histogram, which comes
-  // with a histogram for edit mode.
-  //
   // The curve editor for the `curves` adjustment, as in Photoshop or
   // Lightroom: input runs left to right, output bottom to top. Every change
   // takes a deliberate gesture (Phil, 2026-11-28):
@@ -19,27 +16,65 @@
   // their handles). A swipe that starts anywhere else in the box scrolls
   // the card as usual, and the browser's pointercancel says it was not a
   // tap; so scrolling past the editor no longer adds points.
+  //
+  // With `eq` it edits the `eq` effect's gain curve (0.5.0) the same way,
+  // with other axes: across, the size of detail (broad at the left, fine at
+  // the right); up, gain, with no change along the middle. Its ends stay at
+  // the edges and move only up and down, and there is no histogram.
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import { curveFn, formatCurve, parseCurve, withPoint, withoutPoints, type CurvePoint } from '../lib/curve';
+  import {
+    curveFn,
+    eqDb,
+    eqSize,
+    formatCurve,
+    formatDb,
+    formatSize,
+    parseCurve,
+    withPoint,
+    withoutPoints,
+    type CurvePoint,
+  } from '../lib/curve';
+  import { app } from '../lib/app.svelte';
+  import type { Histogram } from '../lib/api';
+  import { countsFor, histogramPath } from '../lib/histogram';
 
   let {
+    uid,
     text,
+    eq = false,
     oninput,
     onchange,
   }: {
+    /** The step, for its histogram and channel. */
+    uid: string;
     text: string;
+    /** The `eq` effect's gain curve rather than a tone curve. */
+    eq?: boolean;
     /** Live change while dragging. */
     oninput: (v: string) => void;
     /** A finished change, recorded in history. */
     onchange: (v: string) => void;
   } = $props();
 
-  const IDENTITY: CurvePoint[] = [
-    [0, 0],
-    [255, 255],
-  ];
+  /** The curve that changes nothing: a diagonal, or for eq a flat middle. */
+  const IDENTITY: CurvePoint[] = $derived(
+    eq
+      ? [
+          [0, 128],
+          [255, 128],
+        ]
+      : [
+          [0, 0],
+          [255, 255],
+        ],
+  );
   const points = $derived(parseCurve(text) ?? IDENTITY);
-  const GRID = [1, 2, 3, 4, 5, 6, 7].map((k) => ({ at: (k * 255) / 8, major: k % 2 === 0 }));
+  /** Vertical lines in eighths; horizontal ones too, or for eq every 6 dB
+   * (32 steps), stronger every 12. */
+  const VGRID = [1, 2, 3, 4, 5, 6, 7].map((k) => ({ at: (k * 255) / 8, major: k % 2 === 0 }));
+  const HGRID = $derived(
+    eq ? [1, 2, 3, 5, 6, 7].map((k) => ({ at: k * 32, major: k % 2 === 0 })) : VGRID,
+  );
 
   /** The current point: filled, its numbers shown. */
   let selected = $state(-1);
@@ -61,6 +96,27 @@
     }
     return d;
   });
+
+  // The histogram of the picture reaching this step, behind the curve, as
+  // in Photoshop: refreshed a moment after each new preview, since the
+  // steps before this one may have changed it.
+  let hist = $state<Histogram | null>(null);
+  let histTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    void app.imageRevision;
+    void app.doc?.id;
+    clearTimeout(histTimer);
+    // A gain against size has nothing for a histogram to show.
+    if (eq) return;
+    histTimer = setTimeout(async () => {
+      hist = await app.histogram(uid);
+    }, 250);
+    return () => clearTimeout(histTimer);
+  });
+
+  const channel = $derived(app.step(uid)?.params.channel ?? 'rgb');
+  /** The histogram as a filled shape under a 255 x 255 box. */
+  const histPath = $derived(hist ? histogramPath(countsFor(hist, channel), 255) : '');
 
   let box: HTMLDivElement;
   let svg: SVGSVGElement;
@@ -127,8 +183,10 @@
     const i = press.i;
     const pts = points.map((q) => [...q] as CurvePoint);
     // Inputs keep rising: a point stays strictly between its neighbors.
-    const lo = i > 0 ? pts[i - 1][0] + 1 : 0;
-    const hi = i < pts.length - 1 ? pts[i + 1][0] - 1 : 255;
+    // An eq curve's ends stay at the edges.
+    const end = eq && (i === 0 || i === pts.length - 1);
+    const lo = end ? pts[i][0] : i > 0 ? pts[i - 1][0] + 1 : 0;
+    const hi = end ? pts[i][0] : i < pts.length - 1 ? pts[i + 1][0] - 1 : 255;
     pts[i] = [Math.min(hi, Math.max(lo, Math.round(x))), Math.round(y)];
     const v = formatCurve(pts);
     if (v !== text) {
@@ -183,8 +241,13 @@
     marked = marks.includes(i) ? marks.filter((m) => m !== i) : [...marks, i];
   }
 
+  /** Points that may go: any, but for eq not the ends. */
+  const removable = (idxs: number[]) => (eq ? idxs.filter((i) => i > 0 && i < points.length - 1) : idxs);
+
   /** Remove points, keeping two at least. */
   function remove(idxs: number[]) {
+    idxs = removable(idxs);
+    if (!idxs.length) return;
     const left = withoutPoints(points, idxs);
     if (!left) return;
     onchange(formatCurve(left));
@@ -193,7 +256,7 @@
   }
 
   /** What the trash takes: the marked points, else the current one. */
-  const doomed = $derived(marks.length ? marks : sel ? [selected] : []);
+  const doomed = $derived(removable(marks.length ? marks : sel ? [selected] : []));
 </script>
 
 <div class="curve">
@@ -203,7 +266,9 @@
     class:grabbing={pressed >= 0}
     bind:this={box}
     role="application"
-    aria-label="Tone curve: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
+    aria-label="{eq
+      ? 'Gain by size of detail'
+      : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
     onpointerdown={down}
     onpointermove={move}
     onpointerup={end}
@@ -212,13 +277,20 @@
   >
     <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {SPAN}" aria-hidden="true">
       <rect class="bg" x="0" y="0" width="255" height="255" rx="6" />
+      {#if histPath}<path class="hist {channel}" d={histPath} />{/if}
       <!-- A grid to read the curve by, in eighths with stronger quarters.
            Only to look at: points do not snap to it. -->
-      {#each GRID as g (g.at)}
+      {#each VGRID as g (g.at)}
         <line class="grid" class:major={g.major} x1={g.at} y1="0" x2={g.at} y2="255" />
-        <line class="grid" class:major={g.major} x1="0" y1={g.at} x2="255" y2={g.at} />
       {/each}
-      <line class="diag" x1="0" y1="255" x2="255" y2="0" />
+      {#each HGRID as g (g.at)}
+        <line class="grid" class:major={g.major} x1="0" y1={255 - g.at} x2="255" y2={255 - g.at} />
+      {/each}
+      {#if eq}
+        <line class="diag" x1="0" y1="127" x2="255" y2="127" />
+      {:else}
+        <line class="diag" x1="0" y1="255" x2="255" y2="0" />
+      {/if}
       <path class="line" d={path} />
       {#each points as [x, y], i (i)}
         {#if marks.includes(i)}<circle class="ring" cx={x} cy={255 - y} r="11" />{/if}
@@ -241,9 +313,14 @@
     {#if marks.length}
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
+    {:else if sel && eq}
+      <span class="dim">Size</span> <span class="v">{formatSize(eqSize(sel[0]))} px</span>
+      <span class="dim">Gain</span> <span class="v">{formatDb(eqDb(sel[1]))} dB</span>
     {:else if sel}
       <span class="dim">In</span> <span class="v">{sel[0]}</span>
       <span class="dim">Out</span> <span class="v">{sel[1]}</span>
+    {:else if eq}
+      <span class="dim">Broad at the left, fine at the right. Up boosts, down cuts.</span>
     {:else}
       <span class="dim">Tap to add a point. Double-tap one to remove it; hold to mark several.</span>
     {/if}
@@ -320,6 +397,24 @@
   .grid.major {
     stroke-width: 0.9;
     opacity: 0.5;
+  }
+
+  .hist {
+    fill: var(--fg-dim);
+    opacity: 0.22;
+  }
+
+  /* Muted Gruvbox for one channel. */
+  .hist.red {
+    fill: #cc241d;
+  }
+
+  .hist.green {
+    fill: #98971a;
+  }
+
+  .hist.blue {
+    fill: #458588;
   }
 
   .diag {
