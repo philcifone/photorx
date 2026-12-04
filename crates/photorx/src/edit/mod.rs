@@ -3,8 +3,9 @@
 //! An edit is a setlist: glitchRx's TOML list of steps, replayed on the
 //! original photo every time, so the library's file is never touched.
 //! glitchRx's own steps (levels, curves, HSL, color balance, invert) run in
-//! `glitchrx-core`, pinned to a released glitchRx tag; photoRx's steps will
-//! run in a shared crate of their own (D-48) once they exist.
+//! `glitchrx-core`, pinned to a released glitchRx tag; photoRx's own steps
+//! (exposure, ...) run in `rx-develop`, a crate shared with glitchRx
+//! (D-48), and the two kinds are taken apart and run in order by `steps`.
 //!
 //! The page is glitchRx's editor, copied (`web/src/editor/`), and speaks
 //! glitchRx's JSON (`dto`): a recipe of steps, each with its effect, seed
@@ -14,6 +15,7 @@ pub mod downloads;
 pub mod dto;
 pub mod jobs;
 pub mod save;
+pub mod steps;
 
 use anyhow::{Context, Result, bail};
 use glitchrx_core::raster::Raster;
@@ -22,15 +24,17 @@ use image::RgbImage;
 
 use dto::RecipeDto;
 
-/// The tools edit mode offers, glitchRx's id and photoRx's name for each
-/// (slice 1: glitchRx's Adjust group, D-45). photoRx's own tools join with
-/// the shared crate (D-48).
-pub const TOOLS: &[(&str, &str)] = &[
-    ("levels", "Levels"),
-    ("curves", "Curves"),
-    ("hsl", "HSL"),
-    ("balance", "Color balance"),
-    ("invert", "Invert"),
+/// The tools edit mode offers, in the rail's order: the id, photoRx's name
+/// and the group it shows in (D-52: light, color, pixel, geometry).
+/// glitchRx's Adjust effects run in `glitchrx-core`, the rest are photoRx's
+/// own, in `rx-develop` (D-48).
+pub const TOOLS: &[(&str, &str, &str)] = &[
+    ("exposure", "Exposure", "light"),
+    ("levels", "Levels", "light"),
+    ("curves", "Curves", "light"),
+    ("hsl", "HSL", "color"),
+    ("balance", "Color balance", "color"),
+    ("invert", "Invert", "color"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -48,7 +52,7 @@ const PLACEMENT: &[&str] = &["region", "hits", "len"];
 fn check(recipe: &Recipe) -> Result<()> {
     for (i, s) in recipe.steps.iter().enumerate() {
         let n = i + 1;
-        if !TOOLS.iter().any(|(id, _)| *id == s.effect) {
+        if !TOOLS.iter().any(|t| t.0 == s.effect) {
             bail!("step {n}: `{}` is not one of edit mode's tools", s.effect);
         }
         if s.effect == "invert" && s.params.get("mode").is_none_or(|m| m == GLITCH_INVERT) {
@@ -67,6 +71,7 @@ fn check(recipe: &Recipe) -> Result<()> {
 /// The page's recipe as a checked core recipe.
 pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     let mut recipe = dto.to_recipe()?;
+    steps::mark_own(&mut recipe);
     // The page leaves out a setting at its default, and photoRx's default
     // for invert (negative, dto.rs) is not glitchRx's (samples, the glitch
     // mode). Write it out, so the setlist renders the same in glitchRx.
@@ -76,6 +81,7 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
             .or_insert_with(|| INVERT_DEFAULT.to_string());
     }
     check(&recipe)?;
+    steps::validate(&recipe)?; // fail fast with a message naming the step
     Ok(recipe)
 }
 
@@ -87,7 +93,7 @@ pub fn setlist_of(dto: &RecipeDto) -> Result<String> {
 
 /// A saved setlist back as the page's recipe.
 pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
-    Ok(RecipeDto::from_recipe(&Recipe::from_toml(setlist)?))
+    Ok(RecipeDto::from_recipe(&steps::read(setlist)?))
 }
 
 /// A short name for a setlist, for cache file names: an edited photo's
@@ -104,9 +110,7 @@ fn raster_of(img: RgbImage) -> Raster {
 /// Run a recipe on a decoded photo (media::decode), for thumbnails,
 /// previews and exports.
 pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
-    let out = recipe
-        .render(&raster_of(img))
-        .context("rendering the edit")?;
+    let out = render(recipe, &raster_of(img), None).context("rendering the edit")?;
     RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
         .context("edited picture size")
 }
@@ -116,11 +120,16 @@ pub fn run_image(recipe: &Recipe, img: RgbImage) -> Result<RgbImage> {
 /// stopping between pieces of work once `job` is cancelled (D-85 there).
 /// Gives the finished picture, ready to encode.
 pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> Result<Raster> {
-    let original = raster_of(img);
+    render(recipe, &raster_of(img), job)
+}
+
+/// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
+/// finish), with photoRx's steps among glitchRx's.
+pub fn render(recipe: &Recipe, original: &Raster, job: Option<&jobs::Job>) -> Result<Raster> {
     let size = (original.width, original.height);
-    let mut canvas = recipe.canvas(&original);
+    let mut canvas = recipe.canvas(original);
     let units = glitchrx_core::Units::full(canvas.width, canvas.height);
-    let steps = recipe.prepare_for(size)?;
+    let steps = steps::prepare_for(recipe, size)?;
     let total = steps.len();
     let cancel = || job.is_some_and(|j| j.cancelled());
     for (i, step) in steps.iter().enumerate() {
@@ -140,7 +149,7 @@ pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> R
 
 /// Render a saved setlist on a decoded photo.
 pub fn render_image(setlist: &str, img: RgbImage) -> Result<RgbImage> {
-    let recipe = Recipe::from_toml(setlist).context("reading the edit")?;
+    let recipe = steps::read(setlist).context("reading the edit")?;
     run_image(&recipe, img)
 }
 
@@ -178,8 +187,8 @@ mod tests {
 
     /// Render a setlist on a raster: crop, then every step in order.
     fn render(setlist: &str, original: &Raster) -> Result<Raster> {
-        let recipe = Recipe::from_toml(setlist).context("reading the edit")?;
-        recipe.render(original).context("rendering the edit")
+        let recipe = steps::read(setlist).context("reading the edit")?;
+        super::render(&recipe, original, None).context("rendering the edit")
     }
 
     fn gray(levels: &[u8]) -> Raster {
@@ -263,6 +272,25 @@ mod tests {
     }
 
     #[test]
+    fn exposure_from_the_page_runs_in_order_with_its_opacity() {
+        // A stop up, at half opacity, then a negative: photoRx's step
+        // among glitchRx's.
+        let r = dto(r#"{"steps": [
+            {"effect": "exposure", "seed": "0", "params": {"exposure": "1", "opacity": "0.5"}},
+            {"effect": "invert", "seed": "1", "params": {"mode": "negative"}}
+        ]}"#);
+        let text = setlist_of(&r).unwrap();
+        assert!(text.contains("owner = \"photorx\""), "{text}");
+        let out = render(&text, &gray(&[118])).unwrap();
+        // 118 up a stop is 162; half of that over 118 is 140; inverted, 115.
+        assert_eq!(out.bytes, [115, 115, 115]);
+        // Back for the page, with its settings.
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.steps[0].effect, "exposure");
+        assert_eq!(back.steps[0].params["exposure"], "1");
+    }
+
+    #[test]
     fn a_new_invert_step_is_a_negative() {
         // As the page sends a step left at its default: no mode at all.
         let fresh = r#"{"steps": [{"effect": "invert", "seed": "1"}]}"#;
@@ -275,6 +303,13 @@ mod tests {
         let list = dto::effects();
         let ids: Vec<_> = list.iter().map(|e| e.id).collect();
         assert_eq!(ids, TOOLS.iter().map(|t| t.0).collect::<Vec<_>>());
+        // photoRx's own tools under the names rx-develop gives them.
+        for t in TOOLS.iter().filter(|t| steps::is_own(t.0)) {
+            assert_eq!(rx_develop::lookup(t.0).unwrap().name, t.1);
+        }
+        let exposure = list.iter().find(|e| e.id == "exposure").unwrap();
+        assert_eq!(exposure.group, "light");
+        assert_eq!(exposure.params[0].kind, "float");
         let invert = list.iter().find(|e| e.id == "invert").unwrap();
         let mode = invert.params.iter().find(|p| p.name == "mode").unwrap();
         assert_eq!(mode.choices.unwrap().len(), 7);

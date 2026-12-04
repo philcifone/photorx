@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use glitchrx_core::effects::{self, REGISTRY};
+use glitchrx_core::effects::{self, EffectInfo, REGISTRY};
 use glitchrx_core::mask::Mask;
 use glitchrx_core::params::Kind;
 use glitchrx_core::recipe::Crop;
@@ -137,10 +137,15 @@ impl RecipeDto {
             .steps
             .iter()
             .map(|s| {
-                let info = effects::lookup(&s.effect)?;
+                // photoRx: its own tools (rx-develop) are not glitchRx's
+                // effects; edit::steps checks them.
+                let version = match effects::lookup(&s.effect) {
+                    Ok(info) => info.version,
+                    Err(e) => super::steps::own_version(&s.effect).ok_or(e)?,
+                };
                 let mut step = Step {
                     effect: s.effect.clone(),
-                    effect_version: s.effect_version.unwrap_or(info.version),
+                    effect_version: s.effect_version.unwrap_or(version),
                     seed: s.seed.0,
                     // Blank means no name of its own.
                     name: s
@@ -178,7 +183,8 @@ impl RecipeDto {
             steps,
             ..Recipe::default()
         };
-        r.validate()?; // fail fast with a message naming the step
+        // photoRx: checked by edit::recipe_of (edit::steps::validate), which
+        // knows photoRx's own tools as well as glitchRx's.
         Ok(r)
     }
 
@@ -265,7 +271,8 @@ pub struct ParamDto {
     pub max: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<&'static [&'static str]>,
-    pub default: &'static str,
+    /// photoRx: text of its own for rx-develop's numbers.
+    pub default: std::borrow::Cow<'static, str>,
     pub help: &'static str,
     /// True for the shared placement parameters (`region`, `hits`, `len`),
     /// which the UI tucks away under "placement".
@@ -278,93 +285,131 @@ pub struct ParamDto {
 pub fn effects() -> Vec<EffectDto> {
     super::TOOLS
         .iter()
-        .filter_map(|(id, _)| REGISTRY.iter().find(|e| e.id == *id))
-        .map(|e| {
-            let own = e.params.len();
-            EffectDto {
-                id: e.id,
-                name: super::TOOLS
-                    .iter()
-                    .find(|t| t.0 == e.id)
-                    .map_or(e.id, |t| t.1),
-                version: e.version,
-                group: e.group.name(),
-                audacity: e.audacity,
-                // photoRx: invert's words without its audio mode.
-                summary: if e.id == "invert" {
-                    INVERT_SUMMARY
-                } else {
-                    e.summary
-                },
-                details: e.details,
-                random_within: e.random_within,
-                exact_preview: e.exact_preview,
-                strokes: e.strokes,
-                notes: e
-                    .notes
-                    .iter()
-                    .filter(|n| !(e.id == "invert" && n.value == super::GLITCH_INVERT))
-                    .map(|n| NoteDto {
-                        param: n.param,
-                        value: n.value,
-                        text: n.text,
-                    })
-                    .collect(),
-                upgrades: e
-                    .upgrades
-                    .iter()
-                    .map(|u| UpgradeDto {
-                        to: u.to,
-                        fill: u.fill.iter().copied().collect(),
-                    })
-                    .collect(),
-                // photoRx: the effect's own settings only. glitchRx's
-                // placement (region, bands of hits) is a glitch tool;
-                // where an edit shows is a mask's job (0.8.0).
-                params: e
-                    .all_params()
-                    .into_iter()
-                    .take(own)
-                    .enumerate()
-                    .map(|(i, p)| {
-                        let (kind, min, max, choices) = match p.kind {
-                            Kind::Int { min, max } => {
-                                ("int", Some(min as f64), Some(max as f64), None)
-                            }
-                            Kind::Float { min, max } => ("float", Some(min), Some(max), None),
-                            Kind::Size => ("size", None, None, None),
-                            Kind::Region => ("region", None, None, None),
-                            // photoRx: invert's color modes only.
-                            Kind::Choice(_) if e.id == "invert" && p.name == "mode" => {
-                                ("choice", None, None, Some(INVERT_MODES))
-                            }
-                            Kind::Choice(c) => ("choice", None, None, Some(c)),
-                            Kind::Set(c) => ("set", None, None, Some(c)),
-                            Kind::Curve => ("curve", None, None, None),
-                        };
-                        ParamDto {
-                            name: p.name,
-                            kind,
-                            min,
-                            max,
-                            choices,
-                            default: if e.id == "invert" && p.name == "mode" {
-                                super::INVERT_DEFAULT
-                            } else {
-                                p.default
-                            },
-                            help: if e.id == "invert" && p.name == "mode" {
-                                INVERT_MODE_HELP
-                            } else {
-                                p.help
-                            },
-                            placement: i >= own,
-                        }
-                    })
-                    .collect(),
-            }
-        })
+        .map(
+            |&(id, name, group)| match REGISTRY.iter().find(|e| e.id == id) {
+                Some(e) => core_dto(e, name, group),
+                None => own_dto(
+                    rx_develop::lookup(id).expect("every tool is glitchRx's or photoRx's"),
+                    group,
+                ),
+            },
+        )
         .collect()
+}
+
+/// photoRx: one of its own tools (rx-develop) as glitchRx lists an effect.
+fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
+    EffectDto {
+        id: t.id,
+        name: t.name,
+        version: t.version,
+        group,
+        audacity: "",
+        summary: t.summary,
+        details: t.details,
+        random_within: false,
+        exact_preview: false,
+        strokes: false,
+        notes: Vec::new(),
+        params: t
+            .params
+            .iter()
+            .map(|p| ParamDto {
+                name: p.name,
+                kind: if p.int { "int" } else { "float" },
+                min: Some(p.min),
+                max: Some(p.max),
+                choices: None,
+                default: p.default.to_string().into(),
+                help: p.help,
+                placement: false,
+            })
+            .collect(),
+        upgrades: Vec::new(),
+    }
+}
+
+/// glitchRx's effect, for the tools it lends edit mode, with photoRx's name
+/// and group (D-52) for it.
+fn core_dto(e: &EffectInfo, name: &'static str, group: &'static str) -> EffectDto {
+    let own = e.params.len();
+    EffectDto {
+        id: e.id,
+        name,
+        version: e.version,
+        group,
+        audacity: e.audacity,
+        // photoRx: invert's words without its audio mode.
+        summary: if e.id == "invert" {
+            INVERT_SUMMARY
+        } else {
+            e.summary
+        },
+        details: e.details,
+        random_within: e.random_within,
+        exact_preview: e.exact_preview,
+        strokes: e.strokes,
+        notes: e
+            .notes
+            .iter()
+            .filter(|n| !(e.id == "invert" && n.value == super::GLITCH_INVERT))
+            .map(|n| NoteDto {
+                param: n.param,
+                value: n.value,
+                text: n.text,
+            })
+            .collect(),
+        upgrades: e
+            .upgrades
+            .iter()
+            .map(|u| UpgradeDto {
+                to: u.to,
+                fill: u.fill.iter().copied().collect(),
+            })
+            .collect(),
+        // photoRx: the effect's own settings only. glitchRx's
+        // placement (region, bands of hits) is a glitch tool;
+        // where an edit shows is a mask's job (0.8.0).
+        params: e
+            .all_params()
+            .into_iter()
+            .take(own)
+            .enumerate()
+            .map(|(i, p)| {
+                let (kind, min, max, choices) = match p.kind {
+                    Kind::Int { min, max } => ("int", Some(min as f64), Some(max as f64), None),
+                    Kind::Float { min, max } => ("float", Some(min), Some(max), None),
+                    Kind::Size => ("size", None, None, None),
+                    Kind::Region => ("region", None, None, None),
+                    // photoRx: invert's color modes only.
+                    Kind::Choice(_) if e.id == "invert" && p.name == "mode" => {
+                        ("choice", None, None, Some(INVERT_MODES))
+                    }
+                    Kind::Choice(c) => ("choice", None, None, Some(c)),
+                    Kind::Set(c) => ("set", None, None, Some(c)),
+                    Kind::Curve => ("curve", None, None, None),
+                };
+                ParamDto {
+                    name: p.name,
+                    kind,
+                    min,
+                    max,
+                    choices,
+                    default: if e.id == "invert" && p.name == "mode" {
+                        super::INVERT_DEFAULT.into()
+                    } else {
+                        p.default.into()
+                    },
+                    help: if e.id == "invert" && p.name == "mode" {
+                        INVERT_MODE_HELP
+                    } else {
+                        p.help
+                    },
+                    placement: i >= own,
+                }
+            })
+            .collect(),
+    }
 }
 
 /// photoRx: invert's summary and mode help, which in glitchRx also speak

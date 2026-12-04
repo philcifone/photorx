@@ -1,0 +1,12 @@
+[package]
+name = "rx-develop"
+description = "Photo development tools shared by photoRx and glitchRx: exposure, white balance, sharpening and noise reduction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No dependencies on purpose (D-48): glitchRx takes this crate up as it is,
+# so it must not pull in either app, and it works on plain RGB bytes.
+[dependencies]

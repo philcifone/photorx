@@ -17,6 +17,9 @@ clap = { version = "4", features = ["derive", "env"] }
 # Without "fs": photoRx has its own no-clobber writes.
 glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "v0.4.2", default-features = false }
 flate2 = "1"
+# photoRx's own tools (exposure, white balance, ...), written to be shared
+# with glitchRx (D-48).
+rx-develop = { path = "../rx-develop" }
 if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp", "avif-native"] }
 kamadak-exif = "0.6"
