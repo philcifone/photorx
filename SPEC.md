@@ -663,6 +663,10 @@ Then 0.7.0, RAW and DNG (15.9); then masks and the glitchRx handoff.
 
 ### 15.9 RAW and DNG (0.7.0, right after edit mode; D-47)
 
+Decided in D-60 (brief `docs/briefs/raw-and-dng.md`); the shared crate is
+`crates/rx-raw` (its README). The research notes below are as written
+before the brief.
+
 Today photoRx shows a RAW by the JPEG inside it, and an edit would apply
 to that JPEG. Phil, 2026-12-03: real raw work as soon as the first edit
 release is done; working with DNG, exporting it, and editing raw files

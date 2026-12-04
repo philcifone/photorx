@@ -8,6 +8,13 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### For code using rx-raw
+
+- New crate, `crates/rx-raw`, shared with glitchRx (D-48, D-60): RAF,
+  CR2 and DNG decoded and developed into 16-bit sRGB (`probe`, `preview`,
+  `Sensor::decode`, `Sensor::render`, `develop`, `Develop`). See its
+  README.
+
 ### Changed
 
 - A `.phrx` project keeps the original photo exactly as it was, its

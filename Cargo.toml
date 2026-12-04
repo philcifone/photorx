@@ -2,7 +2,7 @@
 resolver = "3"
 # Phase 0 is one crate; it splits into photorx-core / -serve / -cli when the
 # CLI's batch commands arrive (SPEC 3.2).
-members = ["crates/photorx", "crates/rx-develop"]
+members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw"]
 
 [workspace.package]
 version = "0.6.0"
@@ -15,3 +15,15 @@ publish = false
 # Dependencies optimized even in debug builds: image decoding and resizing
 # are unusably slow unoptimized.
 opt-level = 2
+
+[profile.dev.package.rx-raw]
+# Developing a 26 MP raw is unusably slow unoptimized, tests included.
+# Optimizing never changes its bytes: no fast-math, so the same IEEE
+# operations either way.
+opt-level = 2
+
+[profile.dev.package.rawler]
+# rawler's X-Trans demosaic looks up its color pattern with indexes that
+# wrap below zero on purpose ((row - 1) + 48, modulo 48): fine in release
+# builds, a panic in debug ones. Debug builds wrap here as release does.
+overflow-checks = false

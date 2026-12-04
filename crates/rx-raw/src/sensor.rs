@@ -1,0 +1,315 @@
+//! The slow half of developing: the sensor's data decoded, demosaiced,
+//! cropped to the picture and turned upright, kept so the fast half
+//! (`develop.rs`) can run again and again as settings change.
+//!
+//! What it keeps is camera color (the sensor's own red, green and blue,
+//! not yet sRGB), linear, with the white balance the camera chose already
+//! applied: demosaicing white-balanced data gives visibly cleaner edges
+//! and less of X-Trans's "maze" pattern (compared on an X100V photo,
+//! 2026-12-04), as darktable also does. Choosing another white balance
+//! later is a multiplication by the ratio, so the slow half never repeats.
+
+use rawler::RawImage;
+use rawler::cfa::{CFA_COLOR_B, CFA_COLOR_G, CFA_COLOR_R};
+use rawler::decoders::{RawDecodeParams, RawPhotometricInterpretation};
+use rawler::imgop::chromatic_adaption::adapt_bradford;
+use rawler::imgop::matrix::{multiply, normalize, pseudo_inverse};
+use rawler::imgop::sensor::Demosaic;
+use rawler::imgop::sensor::bayer::ppg::PPGDemosaic;
+use rawler::imgop::sensor::xtrans::markesteijn::XTransMarkesteijnDemosaic;
+use rawler::imgop::xyz::{Illuminant, SRGB_TO_XYZ_D65};
+use rawler::imgop::{Dim2, Point, Rect};
+use rawler::pixarray::{Color2D, PixF32};
+use rawler::rawsource::RawSource;
+
+use crate::{Error, Result, orient};
+
+/// Stored samples are linear with 1.0 (the sensor's white, for the least
+/// amplified channel) at this value, leaving room up to 4.0 for the
+/// channels the white balance amplifies. 16384 steps to white is as fine
+/// as the sensor's own 14 bits.
+pub const SCALE: f32 = 16384.0;
+
+/// A raw photo, decoded and demosaiced (see the module comment).
+pub struct Sensor {
+    pub(crate) width: usize,
+    pub(crate) height: usize,
+    /// Camera RGB, interleaved, rows top to bottom, upright; `SCALE` is 1.
+    pub(crate) data: Vec<u16>,
+    /// The camera's white balance as shot, as multipliers on its red, green
+    /// and blue, the smallest 1. Each channel's data clips at its own
+    /// multiplier (1.0 of sensor white times the gain it was given).
+    pub(crate) as_shot: [f32; 3],
+    /// White-balanced camera RGB to linear sRGB (D65).
+    pub(crate) to_srgb: [[f32; 3]; 3],
+    pub(crate) make: String,
+    pub(crate) model: String,
+}
+
+/// Size, camera and orientation, read without decoding the picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Info {
+    /// The developed picture's size, upright.
+    pub width: usize,
+    pub height: usize,
+    /// The camera, as its maker names it (`Fujifilm`, `X100V`).
+    pub make: String,
+    pub model: String,
+    /// The EXIF orientation the camera recorded (1 to 8), already applied
+    /// to `width`, `height` and every picture this crate returns.
+    pub orientation: u16,
+}
+
+fn rawler_error(e: impl std::fmt::Display) -> Error {
+    Error(e.to_string())
+}
+
+/// The decoder for a file's bytes.
+fn open(bytes: &[u8]) -> Result<(RawSource, Box<dyn rawler::decoders::Decoder + 'static>)> {
+    let src = RawSource::new_from_slice(bytes);
+    let decoder = rawler::get_decoder(&src)
+        .map_err(|_| Error("not a raw photo this version reads".into()))?;
+    // The decoder borrows nothing from `src` past this call (it keeps its
+    // own copies of the parsed headers).
+    Ok((src, decoder))
+}
+
+/// Which way up the camera was held. rawler leaves the image's own field
+/// at "normal" for RAF and CR2 and keeps the EXIF value in the metadata,
+/// so that comes first.
+pub(crate) fn orientation(
+    decoder: &dyn rawler::decoders::Decoder,
+    src: &RawSource,
+    raw: &RawImage,
+) -> rawler::Orientation {
+    decoder
+        .raw_metadata(src, &RawDecodeParams::default())
+        .ok()
+        .and_then(|m| m.exif.orientation)
+        .map(rawler::Orientation::from_u16)
+        .filter(|o| *o != rawler::Orientation::Unknown)
+        .unwrap_or(raw.orientation)
+}
+
+/// Where the picture lies inside the sensor's full data, and its size:
+/// the camera's default crop if it gives one, else the active area.
+fn picture_area(raw: &RawImage) -> Rect {
+    let whole = Rect::new(Point::new(0, 0), Dim2::new(raw.width, raw.height));
+    raw.crop_area.or(raw.active_area).unwrap_or(whole)
+}
+
+/// Read a raw's size, camera and orientation (tens of milliseconds).
+pub fn probe(bytes: &[u8]) -> Result<Info> {
+    let (src, decoder) = open(bytes)?;
+    let raw = decoder
+        .raw_image(&src, &RawDecodeParams::default(), true)
+        .map_err(rawler_error)?;
+    let area = picture_area(&raw);
+    let turn = orientation(decoder.as_ref(), &src, &raw);
+    let (w, h) = if orient::swaps(turn) {
+        (area.d.h, area.d.w)
+    } else {
+        (area.d.w, area.d.h)
+    };
+    Ok(Info {
+        width: w,
+        height: h,
+        make: raw.clean_make.clone(),
+        model: raw.clean_model.clone(),
+        orientation: turn.to_u16(),
+    })
+}
+
+/// The white balance the camera chose, smallest multiplier 1.
+fn as_shot(raw: &RawImage) -> [f32; 3] {
+    let wb = [raw.wb_coeffs[0], raw.wb_coeffs[1], raw.wb_coeffs[2]];
+    if wb.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return [1.0; 3];
+    }
+    let least = wb[0].min(wb[1]).min(wb[2]);
+    [wb[0] / least, wb[1] / least, wb[2] / least]
+}
+
+/// White-balanced camera RGB to linear sRGB, from the camera's color
+/// matrix (XYZ to camera) for daylight, D65; a matrix for another light is
+/// adapted to D65 first. Rows are normalized so that camera white is sRGB
+/// white, the method dcraw made standard.
+fn to_srgb(raw: &RawImage) -> Result<[[f32; 3]; 3]> {
+    let (light, m) = raw
+        .color_matrix_find_first([
+            Illuminant::D65,
+            Illuminant::D50,
+            Illuminant::D55,
+            Illuminant::D75,
+            Illuminant::Daylight,
+            Illuminant::Flash,
+            Illuminant::A,
+            Illuminant::B,
+            Illuminant::C,
+        ])
+        .ok_or_else(|| Error("the camera's color matrix is unknown".into()))?;
+    if m.len() != 9 {
+        return Err(Error("a four-color sensor is not supported".into()));
+    }
+    let mut xyz_to_cam = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+    if light != Illuminant::D65 {
+        xyz_to_cam = adapt_bradford(&light, &Illuminant::D65, &xyz_to_cam);
+    }
+    let srgb_to_cam = normalize(multiply(&xyz_to_cam, &SRGB_TO_XYZ_D65));
+    Ok(pseudo_inverse(srgb_to_cam))
+}
+
+/// Linear floats (0 to 1 of sensor white, white-balanced) to stored
+/// samples.
+fn store(v: f32) -> u16 {
+    ((v * SCALE).clamp(0.0, 65535.0) + 0.5) as u16
+}
+
+impl Sensor {
+    /// Decode and demosaic a raw file (a second or more for a large photo;
+    /// see the crate's documentation for figures).
+    pub fn decode(bytes: &[u8]) -> Result<Sensor> {
+        let (src, decoder) = open(bytes)?;
+        let mut raw = decoder
+            .raw_image(&src, &RawDecodeParams::default(), false)
+            .map_err(rawler_error)?;
+        if raw.fuji_rotation_width.is_some() {
+            return Err(Error(
+                "Fujifilm's rotated sensors (the S-series) are not supported".into(),
+            ));
+        }
+        // Black level off, then 0 to 1 of the sensor's white.
+        raw.apply_scaling().map_err(rawler_error)?;
+        let as_shot = as_shot(&raw);
+        let turn = orientation(decoder.as_ref(), &src, &raw);
+        let to_srgb = to_srgb(&raw)?;
+        let area = picture_area(&raw);
+        let rgb: Color2D<f32, 3> = match raw.photometric.clone() {
+            RawPhotometricInterpretation::Cfa(config) if raw.cpp == 1 && config.cfa.is_rgb() => {
+                let mut flat = raw.data.as_f32().into_owned();
+                raw.data = rawler::RawImageData::Integer(Vec::new()); // free it
+                // White balance first: each photosite by its own color.
+                let gain = |c: usize| match c {
+                    CFA_COLOR_R => as_shot[0],
+                    CFA_COLOR_G => as_shot[1],
+                    CFA_COLOR_B => as_shot[2],
+                    _ => 1.0,
+                };
+                for (r, row) in flat.chunks_exact_mut(raw.width).enumerate() {
+                    for (c, v) in row.iter_mut().enumerate() {
+                        *v *= gain(config.cfa.color_at(r, c));
+                    }
+                }
+                let pixels = PixF32::new_with(flat, raw.width, raw.height);
+                let whole = pixels.rect();
+                let active = raw.active_area.unwrap_or(whole);
+                let rgb = match config.sensor {
+                    rawler::imgop::sensor::SensorType::Xtrans => {
+                        XTransMarkesteijnDemosaic::new_pass_3().demosaic(
+                            &pixels,
+                            &config.cfa,
+                            &config.colors,
+                            active,
+                        )
+                    }
+                    rawler::imgop::sensor::SensorType::Bayer => {
+                        PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, active)
+                    }
+                    #[allow(unreachable_patterns)]
+                    _ => return Err(Error("this sensor layout is not supported".into())),
+                };
+                // The demosaiced picture covers the active area; the crop is
+                // inside it.
+                cut(rgb, area, active)?
+            }
+            RawPhotometricInterpretation::LinearRaw if raw.cpp == 3 => {
+                // Already RGB (a linear DNG): only the white balance.
+                let flat = raw.data.as_f32();
+                let px: Vec<[f32; 3]> = flat
+                    .chunks_exact(3)
+                    .map(|p| [p[0] * as_shot[0], p[1] * as_shot[1], p[2] * as_shot[2]])
+                    .collect();
+                let whole = Rect::new(Point::new(0, 0), Dim2::new(raw.width, raw.height));
+                cut(Color2D::new_with(px, raw.width, raw.height), area, whole)?
+            }
+            _ => return Err(Error("this raw's sensor layout is not supported".into())),
+        };
+        let (w, h) = (rgb.dim().w, rgb.dim().h);
+        let mut data = Vec::with_capacity(w * h * 3);
+        for p in rgb.into_inner() {
+            data.extend([store(p[0]), store(p[1]), store(p[2])]);
+        }
+        let (data, width, height) = orient::upright::<u16, 3>(data, w, h, turn);
+        Ok(Sensor {
+            width,
+            height,
+            data,
+            as_shot,
+            to_srgb,
+            make: raw.clean_make,
+            model: raw.clean_model,
+        })
+    }
+
+    /// The developed picture's size, upright.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// The camera, as its maker names it.
+    pub fn make(&self) -> &str {
+        &self.make
+    }
+
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// Bytes held, for a cache that counts what it keeps.
+    pub fn memory(&self) -> usize {
+        self.data.len() * 2
+    }
+
+    /// A sensor from samples already in memory, for tests of the fast half.
+    #[cfg(test)]
+    pub(crate) fn from_parts(
+        width: usize,
+        height: usize,
+        data: Vec<u16>,
+        as_shot: [f32; 3],
+    ) -> Sensor {
+        Sensor {
+            width,
+            height,
+            data,
+            as_shot,
+            to_srgb: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            make: String::new(),
+            model: String::new(),
+        }
+    }
+}
+
+/// `rgb` (covering `within`, in sensor coordinates) cut down to `area`.
+fn cut(rgb: Color2D<f32, 3>, area: Rect, within: Rect) -> Result<Color2D<f32, 3>> {
+    let inside = area.p.x >= within.p.x
+        && area.p.y >= within.p.y
+        && area.p.x + area.d.w <= within.p.x + within.d.w
+        && area.p.y + area.d.h <= within.p.y + within.d.h;
+    if !inside {
+        // A crop the camera says lies outside its own data: keep it all.
+        return Ok(rgb);
+    }
+    let local = area.adapt(&within);
+    if local.d == rgb.dim() {
+        return Ok(rgb);
+    }
+    if local.d.w == 0 || local.d.h == 0 {
+        return Err(Error("the raw's picture area is empty".into()));
+    }
+    Ok(rgb.crop(local))
+}

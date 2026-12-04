@@ -37,3 +37,20 @@ big-library scale="1.0":
 # Time scans and responsiveness against the big library (its own port and data).
 bench: build-all
     scripts/bench-scan.py
+
+# Download the raw fixtures rx-raw's tests use (CC0, raw.pixls.us; about
+# 68 MB, gitignored; see crates/rx-raw/fixtures/README.md).
+fixtures:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd crates/rx-raw/fixtures
+    get() {
+        [ -f "$2" ] && echo "$3  $2" | sha256sum --check --status && return
+        curl -fsSL -o "$2.part" "$1"
+        echo "$3  $2.part" | sha256sum --check --quiet
+        mv "$2.part" "$2"
+    }
+    get "https://raw.pixls.us/data/Fujifilm/X100V/DSCF0734.RAF" DSCF0734.RAF 48f2055ab497c687347eee84103d4f48deb016fff711d2810eaf1317e506f621
+    get "https://raw.pixls.us/data/Canon/EOS%206D/EOS_6D_RAW.CR2" EOS_6D_RAW.CR2 360842779d08fe4805b4a2fe4979f06fdc6da982c85c3acb181f25bcf4c9f536
+    get "https://raw.pixls.us/data/Google/Pixel%203a/IMG_20190918_164153.dng" IMG_20190918_164153.dng 78c7bec867f3f739d43df6f027fad36ead73502d062570ce6ca14f59cdc4a0dd
+    echo "fixtures ready"

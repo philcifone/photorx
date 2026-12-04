@@ -184,8 +184,10 @@ Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
 Brief and research first: `docs/briefs/raw-and-dng.md` (2026-12-04,
 six questions for Phil).
 
-- ○ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
-  (which takes it up in its own release).
+- ◐ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
+  (which takes it up in its own release): `crates/rx-raw`, slice 1 built
+  2026-12-04 (decoding, developing, golden hashes); the default look waits
+  on Phil's pick.
 - ○ **Edit raw files**, not their embedded JPEGs.
 - ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
 
