@@ -219,6 +219,16 @@ or the build stops at a missing `dav1d.pc`:
 sudo pacman -S --needed dav1d
 ```
 
+0.5.0 moves the database to version 4, which 0.4 cannot open. Make a
+backup with the running version first, so going back stays possible:
+
+```sh
+cd ~/photorx && target/release/photorx backup
+```
+
+On its first start, 0.5.0 reads Fujifilm photos' headers again in the
+background (for bursts); everything works meanwhile.
+
 ### 2.5 Backups
 
 - The export folder is on the photography dataset, snapshotted with it.

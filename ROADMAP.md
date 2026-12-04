@@ -28,6 +28,8 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 - ✓ **Quick culling wins** (2026-12-01): Rejects and star filters, sort
   order, grid size, the position line, file labels, `.glrx`, AVIF and
   Photoshop files. Released as **0.4.0**.
+- ✓ **The culling toolkit** (2026-12-03): zoom, stacks, compare, bursts.
+  Released as **0.5.0**.
 
 ## Phase 2: usable for real
 
@@ -87,7 +89,7 @@ each get a short options round first, being new things on screen.
   GLRX alone on by default (Phil, 2026-12-01). PSD and AVIF read too
   (D-44).
 
-### 0.5.0: the culling toolkit
+### 0.5.0: the culling toolkit ✓ released 2026-12-03
 
 One design round up front: stacks, bursts and compare share a
 side-by-side view. Options chosen by Phil, 2026-12-02 (D-46); built in
