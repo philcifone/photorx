@@ -995,6 +995,17 @@
   });
 </script>
 
+<!-- Select mode's header (D-51): how many, and Done; the first row of
+     the filter deck, under the top bar. -->
+{#snippet selectHead()}
+  <div class="selecthead">
+    <button class="done" onclick={clearSelection} title="Done selecting (Escape)">
+      <Check size={20} strokeWidth={1.75} /> Done
+    </button>
+    <span class="count">{selected.size} selected</span>
+  </div>
+{/snippet}
+
 <div class="app" class:has-folder={folderId !== null}>
   <TopBar
     where={folderLabel}
@@ -1027,15 +1038,6 @@
     onback={editing !== null ? closeEdit : null}
     tools={editing !== null ? editKeys : null}
   />
-  {#if selectMode && editing === null}
-    <!-- Select mode's header, over the top bar (D-51): how many, and Done. -->
-    <div class="selecthead">
-      <button class="done" onclick={clearSelection} title="Done selecting (Escape)">
-        <Check size={20} strokeWidth={1.75} /> Done
-      </button>
-      <span class="count">{selected.size} selected</span>
-    </div>
-  {/if}
 
   {#snippet editKeys()}<EditKeys />{/snippet}
 
@@ -1089,6 +1091,7 @@
           onexport={() => openExport()}
           selectedCount={selectMode ? 0 : selected.size}
           off={selectMode}
+          head={selectMode ? selectHead : undefined}
           onclearselection={clearSelection}
         />
       {/if}
@@ -1215,16 +1218,12 @@
     background: var(--card);
     border-right: var(--hairline);
   }
-  /* Select mode's header: the top bar's place and look, its own content. */
+  /* Select mode's header: a row of the filter deck, the count centered. */
   .selecthead {
-    grid-area: bar;
-    z-index: 4;
     display: grid;
     grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0
-      max(12px, env(safe-area-inset-left));
-    background: var(--card);
+    padding: 4px 12px;
     border-bottom: 1px solid var(--line);
     color: var(--fg);
   }

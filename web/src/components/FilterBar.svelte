@@ -11,6 +11,7 @@
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { CircleSlash, Download, Flag, FlagOff, Star } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
@@ -32,6 +33,7 @@
     selectedCount = 0,
     onclearselection = () => {},
     off = false,
+    head,
   }: {
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
@@ -59,6 +61,9 @@
     /** Select mode is on: the filter rows rest, dimmed and out of reach, so
      *  the only flag and star keys that work are the bar's, which set. */
     off?: boolean;
+    /** A row above the filter, on the same deck: select mode's header,
+     *  under the top bar rather than over it (Phil, 2026-12-04). */
+    head?: Snippet;
   } = $props();
 
   // The sort key's two states: what it says, and what a tap does.
@@ -113,7 +118,9 @@
 
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
      it is shown. Star filters will join the second. -->
-<div class="bars deck" class:off inert={off} bind:offsetHeight={height}>
+<div class="bars deck" bind:offsetHeight={height}>
+{@render head?.()}
+<div class="rest" class:off inert={off}>
 <div class="filter" role="toolbar" aria-label="Filter">
   <div class="keyseg" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
@@ -218,16 +225,19 @@
   </span>
 </div>
 </div>
+</div>
 
 <style>
   .bars {
     position: sticky;
     top: 0;
     z-index: 1;
+  }
+  .rest {
     transition: opacity 0.2s;
   }
   /* Select mode: resting (see `off`). */
-  .bars.off {
+  .rest.off {
     opacity: 0.4;
     filter: saturate(0.4);
   }
