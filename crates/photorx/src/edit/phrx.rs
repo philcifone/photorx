@@ -20,40 +20,27 @@
 //! 0.5.0 reads neither photoRx's steps nor raw originals; glitchRx learns
 //! `.phrx` in the handoff release (0.8.0).
 //!
-//! The rules are glitchRx's: reading takes only these entries, by exact
-//! name, into memory, each with a size cap checked against what is read;
-//! writing is deterministic (fixed timestamps, a fixed order); and the
+//! This is the writer. Projects in the library are read by `glrx.rs`,
+//! which reads glitchRx's and photoRx's alike. The rules are glitchRx's:
+//! writing is deterministic (fixed timestamps, a fixed order), and the
 //! location is removed from the original as it goes in, as a phone does
 //! when sharing a photo, without touching the image data.
 
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 
-use anyhow::{Context, Result, anyhow, bail};
-use serde::{Deserialize, Serialize};
+use anyhow::{Result, anyhow, bail};
+use serde::Serialize;
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
+use zip::{CompressionMethod, DateTime, ZipWriter};
 
 /// The file extension, without the dot.
 pub const EXTENSION: &str = "phrx";
 /// The `mimetype` entry's content (the `vnd.` tree, unregistered).
 pub const MIMETYPE: &str = "application/vnd.photorx.project";
 /// The manifest's `format`.
-const FORMAT: &str = "photorx-project";
+pub const FORMAT: &str = "photorx-project";
 /// The format version this build writes, and the newest it reads.
 pub const VERSION: u32 = 1;
-
-// Reading is used by the tests until a .phrx can be opened (the next
-// slice); the caps and the reader stay with the writer they check.
-
-/// Size caps for reading, as glitchRx's, with room for a raw original.
-#[allow(dead_code)]
-const MAX_ORIGINAL: u64 = 512 << 20;
-#[allow(dead_code)]
-const MAX_TEXT: u64 = 1 << 20;
-#[allow(dead_code)]
-const MAX_PREVIEW: u64 = 8 << 20;
-#[allow(dead_code)]
-const MAX_ENTRIES: usize = 64;
 
 /// The original entries a project may have, and the photo kinds they hold.
 const ORIGINALS: [(&str, &str); 4] = [
@@ -64,7 +51,7 @@ const ORIGINALS: [(&str, &str); 4] = [
 ];
 
 /// `project.toml`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 struct Manifest {
     format: String,
     version: u32,
@@ -76,7 +63,7 @@ struct Manifest {
     writer: Option<String>,
 }
 
-/// A project, read or about to be written.
+/// A project about to be written.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Phrx {
     /// The edit, as setlist text.
@@ -89,8 +76,6 @@ pub struct Phrx {
     pub original: Vec<u8>,
     /// The finished picture as a JPEG, if there is one.
     pub preview: Option<Vec<u8>>,
-    /// What wrote it (`photorx 0.6.0`), when read from a file.
-    pub writer: Option<String>,
 }
 
 /// Whether a photo of this kind can go into a project.
@@ -148,7 +133,6 @@ impl Phrx {
             kind: kind.to_string(),
             original: without_location(original, kind)?,
             preview,
-            writer: None,
         })
     }
 
@@ -186,96 +170,15 @@ impl Phrx {
         }
         Ok(z.finish()?.into_inner())
     }
-
-    /// Read a `.phrx` file. The setlist is checked as any edit is.
-    #[allow(dead_code)]
-    pub fn from_bytes(bytes: &[u8]) -> Result<Phrx> {
-        if !is_phrx(bytes) {
-            bail!("not a photoRx project");
-        }
-        let mut z = ZipArchive::new(Cursor::new(bytes)).context("damaged")?;
-        if z.len() > MAX_ENTRIES {
-            bail!("damaged: too many entries");
-        }
-        let text = |z: &mut ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<String> {
-            String::from_utf8(entry(z, name, MAX_TEXT)?).map_err(|_| anyhow!("{name} is not text"))
-        };
-        let m: Manifest = toml::from_str(&text(&mut z, "project.toml")?).context("project.toml")?;
-        if m.format != FORMAT {
-            bail!("not a photoRx project");
-        }
-        if m.version > VERSION {
-            bail!(
-                "made by a newer photoRx (project version {}; this one reads up to {VERSION})",
-                m.version
-            );
-        }
-        let kind = ORIGINALS
-            .iter()
-            .find(|(e, _)| *e == m.original)
-            .map(|(_, k)| k.to_string())
-            .ok_or_else(|| anyhow!("unexpected original entry `{}`", m.original))?;
-        let setlist = text(&mut z, "setlist.toml")?;
-        super::steps::read(&setlist).context("the project's setlist")?;
-        let original = entry(&mut z, &m.original, MAX_ORIGINAL)?;
-        let preview = if z.index_for_name("preview.jpg").is_some() {
-            Some(entry(&mut z, "preview.jpg", MAX_PREVIEW)?)
-        } else {
-            None
-        };
-        Ok(Phrx {
-            setlist,
-            name: m.name,
-            kind,
-            original,
-            preview,
-            writer: m.writer,
-        })
-    }
-}
-
-/// One entry, at most `cap` bytes, however large the zip says it is.
-#[allow(dead_code)]
-fn entry(z: &mut ZipArchive<Cursor<&[u8]>>, name: &str, cap: u64) -> Result<Vec<u8>> {
-    let f = z.by_name(name).map_err(|_| anyhow!("{name} is missing"))?;
-    if f.size() > cap {
-        bail!("{name} is too large");
-    }
-    let mut out = Vec::with_capacity(f.size() as usize);
-    f.take(cap + 1).read_to_end(&mut out)?;
-    if out.len() as u64 > cap {
-        bail!("{name} is too large");
-    }
-    Ok(out)
-}
-
-/// Whether `bytes` start like a photoRx project: a zip whose first entry
-/// is the uncompressed `mimetype` (glitchRx's `is_project`, with photoRx's
-/// type).
-#[allow(dead_code)]
-pub fn is_phrx(bytes: &[u8]) -> bool {
-    let u16_at = |i: usize| {
-        bytes
-            .get(i..i + 2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
-    };
-    let (Some(method), Some(name), Some(extra)) = (u16_at(8), u16_at(26), u16_at(28)) else {
-        return false;
-    };
-    let data = 30 + name + extra;
-    bytes.starts_with(b"PK\x03\x04")
-        && method == 0
-        && bytes.get(30..30 + name) == Some(b"mimetype")
-        && bytes.get(data..data + MIMETYPE.len()) == Some(MIMETYPE.as_bytes())
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     /// A tiny JPEG with a GPS block in its EXIF (from glitchRx's tests: an
     /// APP1 Exif segment whose IFD0 points to a GPS IFD with a latitude).
-    fn jpeg_with_gps() -> Vec<u8> {
+    pub fn jpeg_with_gps() -> Vec<u8> {
         let mut img = image::RgbImage::new(4, 4);
         img.pixels_mut().for_each(|p| p.0 = [200, 100, 50]);
         let jpeg = crate::media::encode(&img, None, crate::media::Tier::Preview).unwrap();
@@ -302,6 +205,26 @@ mod tests {
             .into()
     }
 
+    /// A RAF as far as photoRx reads one: the magic, the embedded JPEG's
+    /// offset and length at 84 and 88, the JPEG, then raw data.
+    pub fn raf_around(jpeg: &[u8]) -> Vec<u8> {
+        let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
+        raf.resize(100, 0);
+        raf[84..88].copy_from_slice(&100u32.to_be_bytes());
+        raf[88..92].copy_from_slice(&(jpeg.len() as u32).to_be_bytes());
+        raf.extend(jpeg);
+        raf.extend([7u8; 32]);
+        raf
+    }
+
+    /// Written to a file and read back the way the library reads it.
+    fn through_a_file(p: &Phrx) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.phrx");
+        std::fs::write(&path, p.to_bytes().unwrap()).unwrap();
+        (dir, path)
+    }
+
     #[test]
     fn a_project_reads_back_as_written_and_the_same_bytes_every_time() {
         let original = jpeg_with_gps();
@@ -314,36 +237,28 @@ mod tests {
         )
         .unwrap();
         let bytes = p.to_bytes().unwrap();
-        assert!(is_phrx(&bytes));
+        assert!(crate::glrx::is_project(&bytes));
         assert_eq!(bytes, p.to_bytes().unwrap(), "deterministic");
-        let back = Phrx::from_bytes(&bytes).unwrap();
+        let (_dir, path) = through_a_file(&p);
+        let back = crate::glrx::original(&path).unwrap();
         assert_eq!(
-            (back.name.as_str(), back.kind.as_str()),
-            ("IMG_1.jpg", "jpeg")
+            (back.name.as_deref(), back.kind),
+            (Some("IMG_1.jpg"), "jpeg")
         );
-        assert_eq!(back.setlist, p.setlist);
-        assert_eq!(back.preview.as_deref(), Some(&[1u8, 2, 3][..]));
-        assert!(back.writer.unwrap().starts_with("photorx "));
+        assert_eq!(crate::glrx::setlist(&path).unwrap(), p.setlist);
+        assert_eq!(crate::glrx::preview(&path).unwrap(), [1u8, 2, 3]);
         // The location is gone, and nothing else moved: same length, and
         // the picture decodes the same.
-        assert_eq!(back.original.len(), original.len());
-        assert_ne!(back.original, original, "the GPS block is blanked");
+        assert_eq!(back.bytes.len(), original.len());
+        assert_ne!(back.bytes, original, "the GPS block is blanked");
         let decode = |b: &[u8]| turbojpeg::decompress_image::<image::Rgb<u8>>(b).unwrap();
-        let (a, b) = (decode(&original), decode(&back.original));
-        assert_eq!(a, b);
+        assert_eq!(decode(&original), decode(&back.bytes));
     }
 
     #[test]
     fn a_raw_original_is_cleaned_where_its_jpeg_lies() {
-        // A RAF: the magic, the preview's offset and length at 84 and 88,
-        // the JPEG, then raw data that must not move.
         let jpeg = jpeg_with_gps();
-        let mut raf = b"FUJIFILMCCD-RAW 0201FF383501".to_vec();
-        raf.resize(100, 0);
-        raf[84..88].copy_from_slice(&100u32.to_be_bytes());
-        raf[88..92].copy_from_slice(&(jpeg.len() as u32).to_be_bytes());
-        raf.extend(&jpeg);
-        raf.extend([7u8; 32]);
+        let raf = raf_around(&jpeg);
         let p = Phrx::new(setlist(), "DSCF1.RAF", "raf", &raf, None).unwrap();
         assert_eq!(p.original.len(), raf.len());
         assert_eq!(p.original[..100], raf[..100]);
@@ -353,13 +268,12 @@ mod tests {
             cleaned,
             glitchrx_core::meta::remove_location(&jpeg).unwrap()
         );
-        let back = Phrx::from_bytes(&p.to_bytes().unwrap()).unwrap();
-        assert_eq!(back.kind, "raf");
+        let (_dir, path) = through_a_file(&p);
+        assert_eq!(crate::glrx::original(&path).unwrap().kind, "raf");
     }
 
     #[test]
-    fn other_projects_and_photos_are_refused() {
-        assert!(Phrx::from_bytes(b"PK\x03\x04 not really").is_err());
+    fn other_photos_are_refused() {
         assert!(Phrx::new(setlist(), "a.webp", "webp", b"RIFF", None).is_err());
         assert!(!can_hold("cr2") && can_hold("raf"));
     }

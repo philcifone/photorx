@@ -6,8 +6,9 @@
   // - Save next to original: photoRx writes only into the export folder
   //   (or one you choose), never beside a photo in the library.
   // - Picture or Project: a project is photoRx's .phrx (D-57), saved like a
-  //   picture (download, or into a folder); the photo is the library's, so
-  //   no Save over the project it came from.
+  //   picture (download, or into a folder). A .phrx in the library that
+  //   photoRx wrote is offered by the Save over card, as glitchRx offers
+  //   "Save over NAME.glrx".
   // - The desktop app's Save as..., the work size's scale-back, and
   //   setlists saved on the server (presets): glitchRx's own.
   //

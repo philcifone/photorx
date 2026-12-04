@@ -100,12 +100,21 @@ pub fn base_stem(stem: &str) -> &str {
     s.strip_suffix(SUFFIX).unwrap_or(stem)
 }
 
-/// The name an export of `photo` gets with nothing typed: `NAME-edit.ext`.
+/// The name an export of `photo` gets with nothing typed: `NAME-edit.ext`,
+/// or for a project the project's own name (as glitchRx names a picture of
+/// a project).
 pub fn export_name(photo: &str, ext: &str) -> String {
-    let stem = Path::new(photo)
+    let path = Path::new(photo);
+    let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let project = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(super::phrx::EXTENSION));
+    if project {
+        return format!("{stem}.{ext}");
+    }
     format!("{}{SUFFIX}.{ext}", base_stem(&stem))
 }
 
@@ -195,6 +204,16 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_of_a_project_takes_its_name() {
+        assert_eq!(
+            export_name("DSCF0008-edit.phrx", "tif"),
+            "DSCF0008-edit.tif"
+        );
+        assert_eq!(export_name("trip.PHRX", "jpg"), "trip.jpg");
+        assert_eq!(export_name("DSCF0008.RAF", "tif"), "DSCF0008-edit.tif");
+    }
 
     #[test]
     fn a_project_is_a_format_of_its_own() {

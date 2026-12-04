@@ -148,8 +148,10 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 - ● **`.phrx` files, saving** (D-57): Picture or Project in the Export
   sheet; the same zip as a `.glrx`, carrying RAF originals too, location
   removed.
-- ○ **`.phrx` files, opening**: options round first (in the library, as
-  `.glrx` files already show, or opened from Export's sheet).
+- ● **`.phrx` files, opening** (D-57): in the library, with a PHRX label;
+  edit mode starts from the project's steps on the original inside, and
+  Save over writes back into a project photoRx wrote.
+- ○ glitchRx: open projects from its library the same way (Phil, later).
 
 ### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 

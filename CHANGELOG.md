@@ -49,7 +49,11 @@ version always opens in a later one.
   the edit as one file holding the original photo (JPEG, PNG, TIFF or
   RAF), every step and a preview, to download or save in a folder. Where
   the photo was taken is left out; nothing else in it changes. The same
-  container as glitchRx's `.glrx`.
+  container as glitchRx's `.glrx`. A `.phrx` in the library shows with a
+  PHRX label; Edit opens it with its steps, on the original inside, and
+  Save over writes your changes back into it (only into a project
+  photoRx saved, unchanged since). Pictures exported from a project take
+  its name.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

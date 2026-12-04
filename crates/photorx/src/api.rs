@@ -1471,9 +1471,15 @@ fn cached_thumb(
     }
     let bytes = match edit {
         None => media::render(&src, kind, tier)?,
+        // An edit renders on the photo's source (a project's original), and
+        // an empty one is that source alone (preview_base, for a project).
         Some(setlist) => {
-            let (img, icc) = media::decode(&src, kind, tier.long_edge())?;
-            let img = crate::edit::render_image(setlist, img, photo_long_edge(st, id))?;
+            let (img, icc) = media::decode_source(&src, kind, tier.long_edge())?;
+            let img = if setlist.is_empty() {
+                img
+            } else {
+                crate::edit::render_image(setlist, img, photo_long_edge(st, id))?
+            };
             media::encode(&img, icc.as_deref(), tier)?
         }
     };
@@ -1523,12 +1529,28 @@ async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
             state: e.state.and_then(|t| serde_json::from_str(&t).ok()),
             updated_at: Some(e.updated_at),
         },
+        // Not edited here: a photoRx project starts from its own steps
+        // (D-57); anything else from the original.
         None => EditBody {
-            recipe: None,
+            recipe: project_steps(&st, id)?,
             state: None,
             updated_at: None,
         },
     }))
+}
+
+/// A photoRx project's own steps, or None for any other photo.
+fn project_steps(st: &AppState, id: i64) -> Result<Option<RecipeDto>, ApiError> {
+    let Ok((path, kind, _)) = photo_file(st, id) else {
+        return Ok(None); // a missing photo: as before, no edit
+    };
+    if kind != "phrx" {
+        return Ok(None);
+    }
+    let setlist = crate::glrx::setlist(&path).map_err(|e| bad(format!("{e:#}")))?;
+    let dto =
+        crate::edit::dto_of(&setlist).map_err(|e| bad(format!("the project's steps: {e:#}")))?;
+    Ok(Some(dto))
 }
 
 /// What the editor saves: the steps that render (switched-on ones), and
@@ -1563,7 +1585,11 @@ async fn put_edit(
     };
     let now = scan::now_ms();
     // Nothing to keep: no steps and no crop, so back to the original.
-    let keep = state.is_some() || !body.recipe.steps.is_empty() || body.recipe.crop.is_some();
+    // Except in a photoRx project, where no edit means the project's own
+    // steps: emptied, it is kept, empty.
+    let project = photo_file(&st, id).is_ok_and(|(_, kind, _)| kind == "phrx");
+    let keep =
+        project || state.is_some() || !body.recipe.steps.is_empty() || body.recipe.crop.is_some();
     let saved = db::set_edit(
         &st.db.lock().unwrap(),
         id,
@@ -1628,7 +1654,10 @@ fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Opti
         )
         .optional()?;
     let (rel, kind, fp) = row.ok_or_else(|| anyhow::anyhow!("no such photo"))?;
-    let base = cached_thumb(st, id, &rel, &kind, fp, Tier::Preview, None)?;
+    // A photoRx project's thumbnail is its finished picture; its edit
+    // starts from the original inside, cached apart as the empty edit.
+    let source = (kind == "phrx").then_some("");
+    let base = cached_thumb(st, id, &rel, &kind, fp, Tier::Preview, source)?;
     let icc = media::jpeg_icc(&base);
     Ok((turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?, icc))
 }
@@ -1679,7 +1708,7 @@ fn full_render(
         return Ok(r.clone());
     }
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let (img, icc) = media::decode(&path, &kind, u32::MAX)?;
+    let (img, icc) = media::decode_source(&path, &kind, u32::MAX)?;
     let img = match recipe {
         Some(r) => crate::edit::run_image(r, img, None)?,
         None => img,
@@ -1966,10 +1995,10 @@ fn export_bytes(
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
 ) -> anyhow::Result<Vec<u8>> {
-    if format.core().is_none() && !crate::edit::phrx::can_hold(kind) {
+    if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(kind) {
         anyhow::bail!("a project holds JPEG, PNG, TIFF and RAF photos; save this one as a picture");
     }
-    let (img, icc) = media::decode(path, kind, u32::MAX)?;
+    let (img, icc) = media::decode_source(path, kind, u32::MAX)?;
     let raster = crate::edit::render_full(recipe, img, job)?;
     if let Some(j) = job {
         j.encoding();
@@ -1978,10 +2007,21 @@ fn export_bytes(
         Some(f) => glitchrx_core::codec::encode_with(&raster, f, icc.as_deref(), settings)?,
         // A project (D-57): the original file (read only, as every library
         // file), the setlist, and the finished picture as its preview.
+        // A project's own project (Save over, or a copy) carries the
+        // original it holds, under the original's name.
         None => {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
             let preview = glitchrx_core::project::preview(&raster, icc.as_deref())?;
-            let original = std::fs::read(path)?;
+            let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+            let (name, kind, original) = if kind == "phrx" {
+                let o = crate::glrx::original(path)?;
+                (
+                    o.name.unwrap_or_else(|| file_name.into_owned()),
+                    o.kind,
+                    o.bytes,
+                )
+            } else {
+                (file_name.into_owned(), kind, std::fs::read(path)?)
+            };
             crate::edit::phrx::Phrx::new(recipe.to_toml(), &name, kind, &original, Some(preview))?
                 .to_bytes()?
         }
@@ -2449,8 +2489,15 @@ struct LastSave {
 /// unchanged: what Save over writes over.
 fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
     let list = db::written_for(&st.db.lock().unwrap(), id).ok()?;
-    list.into_iter()
-        .find(|w| ours(st, std::path::Path::new(&w.path)).is_some())
+    let last = list
+        .into_iter()
+        .find(|w| ours(st, std::path::Path::new(&w.path)).is_some());
+    // A photoRx project photoRx wrote, unchanged since, can be saved over
+    // itself (glitchRx's "Save over NAME.glrx"; D-54 still holds).
+    last.or_else(|| {
+        let (path, kind, _) = photo_file(st, id).ok()?;
+        (kind == "phrx").then(|| ours(st, &path))?
+    })
 }
 
 async fn last_save(

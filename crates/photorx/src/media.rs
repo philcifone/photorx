@@ -71,7 +71,7 @@ pub fn full_as_is(path: &Path, kind: &str) -> Result<Option<Vec<u8>>> {
     Ok(match kind {
         "jpeg" => Some(std::fs::read(path)?),
         "raf" => Some(raf_preview(path)?),
-        "glrx" => Some(crate::glrx::preview(path)?),
+        "glrx" | "phrx" => Some(crate::glrx::preview(path)?),
         _ => None,
     })
 }
@@ -127,12 +127,12 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
 /// is only read.
 pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
     Ok(match kind {
-        "jpeg" | "raf" | "cr2" | "glrx" => {
+        "jpeg" | "raf" | "cr2" | "glrx" | "phrx" => {
             let (data, orientation) = match kind {
                 "jpeg" => (std::fs::read(path)?, None),
                 "raf" => (raf_preview(path)?, None),
-                // A glitchRx project: the finished picture inside (D-26).
-                "glrx" => (crate::glrx::preview(path)?, None),
+                // A project: the finished picture inside (D-26, D-57).
+                "glrx" | "phrx" => (crate::glrx::preview(path)?, None),
                 // The rotation lives in the CR2's own tags, not in its preview.
                 _ => cr2_preview(path).map(|(j, o)| (j, Some(o)))?,
             };
@@ -145,6 +145,56 @@ pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<
         }
         _ => decode_other(path, target)?,
     })
+}
+
+/// What an edit starts from: the photo itself, as `decode` gives it, except
+/// for a photoRx project, whose original inside is decoded rather than
+/// its finished preview (the steps would otherwise run twice). Read into
+/// memory, never unpacked onto a disk.
+pub fn decode_source(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
+    if kind != "phrx" {
+        return decode(path, kind, target);
+    }
+    let o = crate::glrx::original(path)?;
+    match o.kind {
+        "jpeg" => Ok((decode_jpeg(&o.bytes, target, None)?, jpeg_icc(&o.bytes))),
+        "raf" => {
+            let jpeg = raf_jpeg_in(&o.bytes)?;
+            Ok((decode_jpeg(jpeg, target, None)?, jpeg_icc(jpeg)))
+        }
+        _ => decode_reader(
+            ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?,
+            target,
+        ),
+    }
+}
+
+/// A RAF's embedded JPEG, from the file's bytes (as `raf_preview_prefix`
+/// finds it in the file).
+pub fn raf_jpeg_in(raf: &[u8]) -> Result<&[u8]> {
+    ensure!(
+        raf.starts_with(b"FUJIFILMCCD-RAW") && raf.len() >= 92,
+        "not a RAF file"
+    );
+    let at = |i: usize| u32::from_be_bytes(raf[i..i + 4].try_into().unwrap()) as usize;
+    let (off, size) = (at(84), at(88));
+    let jpeg = raf
+        .get(off..off.saturating_add(size))
+        .filter(|j| size > 0 && j.starts_with(&[0xFF, 0xD8]))
+        .context("RAF preview offset/length out of range")?;
+    Ok(jpeg)
+}
+
+/// The start of a RAF's embedded JPEG from the start of the file (`head`),
+/// as far as `head` reaches: enough for its EXIF and frame header.
+pub fn raf_jpeg_start(head: &[u8]) -> Option<&[u8]> {
+    if !head.starts_with(b"FUJIFILMCCD-RAW") || head.len() < 92 {
+        return None;
+    }
+    let at = |i: usize| u32::from_be_bytes(head[i..i + 4].try_into().unwrap()) as usize;
+    let (off, size) = (at(84), at(88));
+    let end = off.saturating_add(size).min(head.len());
+    head.get(off..end).filter(|j| j.starts_with(&[0xFF, 0xD8]))
 }
 
 /// A picture as the tier's JPEG, carrying `icc` so colors show as meant.
@@ -238,6 +288,17 @@ pub fn long_edge(path: &Path, kind: &str, stored: Option<(u32, u32)>) -> Option<
         // a thumbnail: a generous start of the file reaches it.
         let start = raf_preview_prefix(path, 1 << 20).ok()?;
         let header = Decompressor::new().ok()?.read_header(&start).ok()?;
+        return Some(header.width.max(header.height) as u32);
+    }
+    if kind == "phrx" {
+        // The original inside, as the edit decodes it.
+        let (inner, head) = crate::glrx::original_head(path, 2 << 20).ok()?;
+        let jpeg = match inner {
+            "raf" => raf_jpeg_start(&head)?,
+            "jpeg" => &head[..],
+            _ => return stored.map(|(w, h)| w.max(h)).filter(|&l| l > 0),
+        };
+        let header = Decompressor::new().ok()?.read_header(jpeg).ok()?;
         return Some(header.width.max(header.height) as u32);
     }
     stored.map(|(w, h)| w.max(h)).filter(|&l| l > 0)
@@ -407,7 +468,15 @@ fn decode_other(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)>
     } else {
         None
     };
-    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
+    decode_reader(ImageReader::open(path)?.with_guessed_format()?, target)
+}
+
+/// Decode with the limits above: PNG, TIFF and the rest, from a file or
+/// from memory.
+fn decode_reader<R: std::io::BufRead + std::io::Seek>(
+    mut reader: ImageReader<R>,
+    target: u32,
+) -> Result<(RgbImage, Option<Vec<u8>>)> {
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(MAX_ALLOC);
     reader.limits(limits);
@@ -467,6 +536,40 @@ mod tests {
         let thumb = render(&p, "glrx", Tier::Grid).unwrap();
         let back = turbojpeg::decompress_image::<image::Rgb<u8>>(&thumb).unwrap();
         assert_eq!((back.width(), back.height()), (300, 200)); // never enlarged
+    }
+
+    #[test]
+    fn a_photorx_project_shows_its_preview_and_edits_its_original() {
+        // The original a 40x30 RAF (its JPEG red), the preview 20x10 green:
+        // thumbnails show the preview, an edit starts from the original.
+        use crate::edit::phrx::{Phrx, tests::raf_around};
+        let red = RgbImage::from_fn(40, 30, |_, _| image::Rgb([200, 20, 20]));
+        let jpeg = turbojpeg::compress_image(&red, 95, Subsamp::None)
+            .unwrap()
+            .to_vec();
+        let green = RgbImage::from_fn(20, 10, |_, _| image::Rgb([20, 200, 20]));
+        let preview = turbojpeg::compress_image(&green, 95, Subsamp::None)
+            .unwrap()
+            .to_vec();
+        let p = Phrx::new(
+            String::new(),
+            "DSCF1.RAF",
+            "raf",
+            &raf_around(&jpeg),
+            Some(preview),
+        )
+        .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("DSCF1-edit.phrx");
+        std::fs::write(&path, p.to_bytes().unwrap()).unwrap();
+
+        let (shown, _) = decode(&path, "phrx", 1000).unwrap();
+        assert_eq!(shown.dimensions(), (20, 10));
+        assert!(shown.get_pixel(5, 5).0[1] > 150);
+        let (source, _) = decode_source(&path, "phrx", 1000).unwrap();
+        assert_eq!(source.dimensions(), (40, 30));
+        assert!(source.get_pixel(5, 5).0[0] > 150);
+        assert_eq!(long_edge(&path, "phrx", None), Some(40));
     }
 
     #[test]

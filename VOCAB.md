@@ -106,6 +106,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   is the zip's first entry, stored uncompressed, so a reader can identify
   the file from its first hundred bytes without unzipping anything. The
   sheet calls it a **Project** (Picture or Project).
+- **Source (of an edit).** What the steps run on: the photo itself, or
+  for a `.phrx` the original inside it (`media::decode_source`), not its
+  preview, which already has the steps in it.
 - **Manifest.** The small file inside a container that describes the rest:
   `project.toml` in a `.phrx` (format, version, which entry is the
   original, what wrote it).

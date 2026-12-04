@@ -110,7 +110,7 @@ impl Default for Settings {
             double_tap: DoubleTap::Pick,
             excluded: Vec::new(),
             order: Order::Oldest,
-            labels: vec!["glrx".into()],
+            labels: vec!["glrx".into(), "phrx".into()],
             stacks: true,
             bursts: true,
         }

@@ -224,6 +224,7 @@ export const KINDS: { id: string; label: string }[] = [
   { id: 'bmp', label: 'BMP' },
   { id: 'psd', label: 'PSD' },
   { id: 'glrx', label: 'GLRX' },
+  { id: 'phrx', label: 'PHRX' },
 ];
 
 export interface BackupFile {

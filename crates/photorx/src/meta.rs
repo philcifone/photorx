@@ -68,7 +68,9 @@ pub fn read(path: &Path, kind: &str) -> Meta {
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
         // AVIF is HEIF-based: its EXIF item is found the HEIF way.
         "avif" => head(path).ok().and_then(from_container),
-        "glrx" => match crate::glrx::original_head(path, HEAD) {
+        // A project, glitchRx's or photoRx's: the original inside, which
+        // for photoRx may be a RAF.
+        "glrx" | "phrx" => match crate::glrx::original_head(path, HEAD) {
             Ok(("jpeg", b)) => {
                 let exif = from_container(b.clone());
                 let mut m = exif.as_ref().map(from_exif).unwrap_or_default();
@@ -79,6 +81,16 @@ pub fn read(path: &Path, kind: &str) -> Meta {
                 return m;
             }
             Ok(("tiff", b)) => exif::Reader::new().read_raw(b).ok(),
+            // Its EXIF is in its JPEG; the JPEG's size is not the photo's,
+            // so the dimensions stay blank, as for a RAF.
+            Ok(("raf", b)) => {
+                let exif =
+                    crate::media::raf_jpeg_start(&b).and_then(|j| from_container(j.to_vec()));
+                let mut m = exif.as_ref().map(from_exif).unwrap_or_default();
+                m.width = None;
+                m.height = None;
+                return m;
+            }
             _ => None,
         },
         _ => None,
@@ -211,8 +223,8 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
             let h = turbojpeg::read_header(&bytes).ok()?;
             Some((h.width as u32, h.height as u32))
         }
-        "raf" | "cr2" => None, // the preview's size is not the photo's
-        "glrx" => None,        // a zip: read above, from the original inside
+        "raf" | "cr2" => None,   // the preview's size is not the photo's
+        "glrx" | "phrx" => None, // a zip: read above, from the original inside
         "psd" => crate::psd::info(path).ok().map(|i| (i.width, i.height)),
         _ => image::ImageReader::open(path)
             .ok()?

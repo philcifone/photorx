@@ -18,7 +18,7 @@ export interface Stack {
 }
 
 /** Which file is the cover, best first. Kinds not listed come after. */
-const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'glrx', 'raf', 'cr2'];
+const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'glrx', 'phrx', 'raf', 'cr2'];
 
 function coverRank(p: Photo): number {
   const i = COVER_ORDER.indexOf(p.kind);
