@@ -92,7 +92,9 @@
   // stage's share of the stage and panel together, in fr out of 100.
 
   let sheetExpanded = $state(false);
-  const full = $derived(app.fullView);
+  // The photo fills the screen in full view, and always while cropping,
+  // as in glitchRx (its App.svelte), so the frame has room on a phone.
+  const full = $derived(!!app.cropping || app.fullView);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];

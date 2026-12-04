@@ -5,8 +5,8 @@
   // `add` below) and from the add tab on a phone (EdgeTab, D-86).
   //
   // photoRx: copied from glitchRx (ec60229), without the sample settings
-  // and photo tools above the list (glitch settings; crop comes with
-  // photoRx's own geometry tools). Steps, not jams; tools, not effects.
+  // above the list (glitch settings). The Canvas card holds crop alone
+  // (D-56). Steps, not jams; tools, not effects.
   import Check from '@lucide/svelte/icons/check';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -17,7 +17,7 @@
   import { blocksOf } from '../lib/groups';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
-  import { CROP_ID } from '../lib/palette';
+  import PhotoTools from './PhotoTools.svelte';
   import { revealIn } from '../lib/scroll';
   import EdgeTab from './EdgeTab.svelte';
   import { edgeTab } from '../lib/edgetab.svelte';
@@ -37,8 +37,6 @@
 
   /** Add a step and bring its card into view. Also the rail's way in. */
   export async function add(effect: string) {
-    // photoRx: Crop is not a step; it opens the crop screen (D-56).
-    if (effect === CROP_ID) return void app.startCrop();
     app.addStep(effect);
     await tick();
     revealIn(list?.lastElementChild);
@@ -58,7 +56,13 @@
   class:tab-gentle={edgeTab.gentle}
   style:--room={edgeTab.room}
 >
-  <!-- photoRx: glitchRx's Encoding and photo-tools cards, cut. -->
+  <!-- photoRx: glitchRx's Encoding card is cut; its Canvas card keeps
+       the crop button (D-56). -->
+  {#if !editing && app.doc}
+    <div class="top">
+      <PhotoTools />
+    </div>
+  {/if}
   <!-- Editing the list is a focus mode (Phil, 2026-11-27, D-81): the
        cards step aside, and the Steps bar stays pinned. -->
 
@@ -220,6 +224,25 @@
   }
 
   /* As tall with the buttons as with Done, so nothing jumps between modes. */
+  /* photoRx: glitchRx's top cards, here the Canvas card alone. */
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  /* A heading over each card. */
+  .top :global(.col) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .top :global(.col > .section-label) {
+    margin: 0 4px;
+  }
+
   .head {
     display: flex;
     align-items: center;

@@ -101,34 +101,14 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
-  'crop', 'straighten',
+  'straighten',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */
 const PHOTO = new Set(['pixel', 'adjust', 'light', 'color', 'geometry']);
 
-/**
- * photoRx: Crop, listed first in the Geometry group (D-56). Not a step:
- * picking it opens the crop screen, and the crop is the setlist's own
- * `[crop]`, glitchRx's. Listed only when the server offers geometry.
- */
-export const CROP_ID = 'crop';
-const CROP: EffectInfo = {
-  id: CROP_ID,
-  name: 'Crop',
-  group: 'geometry',
-  version: 0,
-  summary: 'Keep part of the photo: drag the frame, or pick a shape.',
-  details: '',
-  audacity: '',
-  random_within: false,
-  exact_preview: false,
-  params: [],
-};
-
 /** The effects in picker order, by group; empty groups are left out. */
 export function groupEffects(effects: EffectInfo[]): Group[] {
-  if (effects.some((e) => e.group === 'geometry')) effects = [CROP, ...effects];
   const rank = (id: string) => {
     const i = ORDER.indexOf(id);
     return i < 0 ? ORDER.length : i;
