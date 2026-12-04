@@ -14,7 +14,8 @@ version always opens in a later one.
   selecting, and taps then add or remove photos. A bar along the bottom
   views, edits or exports just the selected photos, and its flag, star and
   color keys set all of them at once. Deselect the last photo, or tap
-  Done, to leave; the filter rows dim meanwhile. Back from a photo, the
+  Done, to leave; the filter rows dim meanwhile. Selected photos wear a
+  light gray outline, or their color label once they have one. Back from a photo, the
   grid starts fresh. Mouse selection on a computer is unchanged.
 
 - **Edit mode** (in progress, 0.6.0): the green tab, now **Edit** (or E,

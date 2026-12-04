@@ -33,6 +33,7 @@
     firstVisible = $bindable(0),
     onopen,
     selected = new Set(),
+    selecting = false,
     onchoose = (i) => onopen(i),
     onhold,
   }: {
@@ -65,6 +66,9 @@
     onopen: (index: number) => void;
     /** The selected photos' ids (D-51): each wears the green ring. */
     selected?: ReadonlySet<number>;
+    /** Select mode (D-51): the ring is light gray instead, or the
+     *  photo's color label, so a color set from the bar shows on it. */
+    selecting?: boolean;
     /** A cell was tapped or clicked (the caller decides: select or open). */
     onchoose?: (index: number, how: Choose) => void;
     /** A cell was held down by a finger: start select mode on it. */
@@ -318,6 +322,8 @@
           class="cell"
           class:rejected={photo.flag === -1}
           class:selected={selected.has(photo.id)}
+          class:selecting
+          style:--ring={selecting && photo.color ? `var(--label-${photo.color})` : null}
           aria-pressed={selected.has(photo.id)}
           title={photo.name}
           class:holding={holding === i}
@@ -479,6 +485,14 @@
     box-shadow:
       inset 0 0 0 3px var(--accent),
       inset 0 0 0 4px rgb(255 255 255 / 0.85);
+  }
+  /* Select mode (Phil, 2026-12-04): light gray, not the accent, which a
+     green label would hide in; a color label set while selecting colors
+     the ring, and leaving select mode leaves only the label's own bar. */
+  .cell.selected.selecting {
+    box-shadow:
+      inset 0 0 0 3px var(--ring, #e4e4e4),
+      inset 0 0 0 4px rgb(0 0 0 / 0.35);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);

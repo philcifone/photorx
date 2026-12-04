@@ -347,6 +347,7 @@
     loupeList = list;
     pushedPhoto = true;
     cursor = shown.indexOf(from);
+    loupe = cursor; // at once, as openPhoto
     location.hash = hashFor(from.id);
   }
 
@@ -651,6 +652,10 @@
     }
     pushedPhoto = true;
     cursor = i;
+    // The loupe shows on this very frame; the address follows (its
+    // hashchange finds the loupe already there). Waiting for the address
+    // left the grid up for a frame or more, a flash on a slower phone.
+    loupe = i;
     location.hash = hashFor(shown[i].id);
   }
 
@@ -1105,8 +1110,9 @@
           onopen={openPhoto}
           {onchoose}
           {onhold}
+          selecting={selectMode}
         />
-        {#if selectMode}
+        {#if selectMode && editing === null && loupe === null && !compare}
           <SelectBar
             decision={sharedDecision}
             ondecide={decideSelected}
