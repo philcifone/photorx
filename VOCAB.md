@@ -244,6 +244,19 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   already dealt with it. Escape that closes the editor is marked so, and
   the grid, which hears the same key a moment later, leaves it alone
   (without this it also cleared the selection).
+- **Download link.** A finished export held on the server for ten
+  minutes under a random 128-bit address; the browser fetches it as an
+  ordinary file with a proper name (a `blob:` address would be named
+  after its random id on Firefox for iOS). The address is the secret, so
+  it needs no token.
+- **Share sheet** (Web Share API). The phone's own Save Image / Save to
+  Files / AirDrop panel, opened from a page with `navigator.share`.
+  Browsers allow it only on a **secure context** (HTTPS or localhost),
+  so on the LAN over plain HTTP photoRx opens the **save viewer**
+  instead: the picture full screen, press and hold to save it.
+- **Polling.** Asking the server again and again how something is going
+  (the export pill asks four times a second), rather than holding a
+  stream open; it works through every proxy and tunnel.
 - **Portal.** Moving a component's markup to the page's `<body>` so it can
   cover the whole screen, out of a panel that would clip it. The add tab
   (EdgeTab) does this.

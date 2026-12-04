@@ -132,8 +132,10 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   stays off with nothing selected.
 - ● **The edit filmstrip**: Edit with several selected opens them as a
   strip, edited **one by one**. Not a batch edit (Phil, 2026-12-04).
-- ○ **Export the edited photo**: the export folder, a download, the
-  phone's share sheet. The library is never written.
+- ● **Export the edited photo**: glitchRx's export, copied (D-53): a
+  download, Save into the export folder, the phone's share sheet and the
+  save viewer, progress and Cancel, setlists out and in. Never written
+  over.
 - ○ **photoRx's own tools**: exposure, white balance, sharpening with noise
   reduction.
 - ○ **Geometry**: crop, straighten, perspective crop.

@@ -597,10 +597,23 @@ feel like glitchRx).
 
 ### 15.7 Export
 
-As seamless as glitchRx's: the export folder, a download, the phone's
-share sheet. JPEG first (quality chosen in the dialog), TIFF and PNG
-after. Named after the photo, `-edit` added, never overwriting (D-30's
-rules).
+glitchRx's export, copied (D-53): the green tab in edit mode opens its
+sheet. One name at the top (suggested: the name the photo's edit was
+last exported under, else `NAME-edit`); TIFF, PNG, JPEG, WebP or AVIF
+with glitchRx's settings, remembered per browser; **Download**, or
+**Save** into the export folder in Settings (or one chosen in the folder
+picker), with the setlist beside it if asked; Download setlist and Load
+setlist. The edit renders on the photo decoded at full size (a RAW's
+embedded JPEG until 0.7.0) with a progress pill over the photo ("Step 2
+of 3", then "Encoding") and Cancel. On a phone the finished file waits in
+the pill for a tap: the share sheet, or over plain HTTP the save viewer
+(press and hold to save to Photos). Never written over: a taken name
+asks Keep both or Cancel, and files are claimed with `create_new`.
+glitchRx's Save over, Replace and Save next to original are left out
+(SPEC 2.1). Routes: `POST /api/photos/{id}/export` (a download link),
+`/save-to`, `/suggest`; `GET /api/exports/{job}` and `POST .../cancel`;
+`/api/downloads` (links need no token: the 128-bit id is the secret);
+`/api/recipe/to-toml` and `/from-toml`.
 
 ### 15.8 Slices
 

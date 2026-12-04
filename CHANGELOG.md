@@ -22,7 +22,7 @@ version always opens in a later one.
   compare key in the top bar) to see the original; undo and redo in the
   top bar. The arrows at the ends of the strip move to the next photo.
   Edits are kept in photoRx's data folder, never in your photos, and the
-  grid shows the edited picture. Exporting edited photos comes next.
+  grid shows the edited picture.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds
@@ -32,6 +32,14 @@ version always opens in a later one.
   takes it back. Edit works on the selection, and stays off with nothing
   selected; with several selected it opens them as a strip, to edit one
   by one.
+- **Export an edit**: in edit mode the green tab opens glitchRx's Export
+  sheet. Download the edited photo at full size as TIFF, PNG, JPEG, WebP
+  or AVIF, or save it into the export folder (or another you choose),
+  with its setlist beside it if you like. A pill over the photo shows
+  how far it has got, with Cancel. On a phone, tap Save when it is ready
+  for the share sheet, or the viewer where you press and hold to save to
+  Photos. Nothing is ever written over: a taken name offers Keep both.
+  Setlists can be downloaded, and loaded onto another photo.
 - **The photo view's Edit key** is now the green tab at the top right, as
   in the top bar. Edit's icon is a pencil with sparkles.
 
