@@ -48,6 +48,10 @@ export interface Photo extends Decision {
   kind: string;
   /** In "All photos below" (D-39): the photo's folder, relative to the one shown. */
   folder?: string;
+  /** For bursts (D-46): when it was taken, "YYYY-MM-DD HH:MM:SS"... */
+  taken_at?: string | null;
+  /** ...and its frame number in the camera's burst, when it says. */
+  seq?: number | null;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -109,7 +113,17 @@ export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Dec
 }
 
 /** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
-type BelowRow = [number, string, string, Decision['flag'], number, Color | null, number];
+type BelowRow = [
+  number,
+  string,
+  string,
+  Decision['flag'],
+  number,
+  Color | null,
+  number,
+  string | null,
+  number | null,
+];
 
 /** Every photo in a folder and the folders below it, in `order` (D-39).
  *  The server sends a chunk per line; each is handed to `onchunk` as it
@@ -129,7 +143,7 @@ export async function streamBelow(
     const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
     for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
     onchunk(
-      chunk.photos.map(([id, name, kind, flag, rating, color, f]) => ({
+      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq]) => ({
         id,
         name,
         kind,
@@ -137,6 +151,8 @@ export async function streamBelow(
         rating,
         color,
         folder: names.get(f) ?? '',
+        taken_at,
+        seq,
       })),
     );
   };
@@ -187,6 +203,8 @@ export interface Settings {
   labels: string[];
   /** One cell per shot: a RAW and its JPEG together (D-22). */
   stacks: boolean;
+  /** One cell per burst, opened into compare (D-46). */
+  bursts: boolean;
 }
 
 /** Every file kind photoRx reads, in the order Settings lists them, and

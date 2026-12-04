@@ -15,7 +15,7 @@
   import type { Mismatch } from '../lib/filter';
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
-  import { formats, mixed, type Stack } from '../lib/stack';
+  import type { GroupView } from '../lib/group';
 
   let {
     photos,
@@ -23,8 +23,8 @@
     current = null,
     mismatchOf = () => null,
     labels = [],
-    stackOf = new Map(),
-    ontogglestack = () => {},
+    groupOf = () => null,
+    ontoggle = () => {},
     cell = null,
     oncell = () => {},
     topInset = 0,
@@ -43,11 +43,11 @@
     mismatchOf?: (p: Photo) => Mismatch | null;
     /** File kinds whose thumbnails wear a label (a setting). */
     labels?: string[];
-    /** The stack each stacked photo is in (D-22): a closed stack shows as
-     *  its cover, drawn as a pile, with its formats in the corner. */
-    stackOf?: Map<number, Stack>;
-    /** The stack's label was tapped: open or close it. */
-    ontogglestack?: (key: string) => void;
+    /** The stack or burst a photo stands for or belongs to (D-22, D-46):
+     *  a closed one is drawn as a pile, with its label in the corner. */
+    groupOf?: (p: Photo) => GroupView | null;
+    /** A group's label was tapped: open or close it. */
+    ontoggle?: (key: string) => void;
     /** The chosen cell width in px, or null for the usual rule. */
     cell?: number | null;
     /** A pinch chose a new cell width. */
@@ -74,14 +74,6 @@
   // the thumbnail is fit inside the square, so its corner is known only
   // from its shape. Each labeled thumbnail's width / height, once loaded.
   const shapes = new SvelteMap<number, number>();
-
-  /** How many card edges show behind a closed stack's cover: one per
-   *  further file, up to three, so a burst of eight still leaves room for
-   *  the photo. */
-  const MAX_EDGES = 3;
-  function edgesOf(s: Stack | undefined): number {
-    return s && !s.open ? Math.min(s.files.length - 1, MAX_EDGES) : 0;
-  }
 
   /** The photo's own rectangle in its square, from its shape, as CSS
    *  percentages: where a stack's card edges are drawn. */
@@ -267,10 +259,10 @@
     {#each slice as photo, j (photo.id)}
       {@const i = first + j}
       {@const off = mismatchOf(photo)}
-      {@const st = stackOf.get(photo.id)}
-      {@const edges = edgesOf(st)}
-      {@const label = st ? null : labelOf(photo)}
-      {@const at = st || label ? corner(photo.id) : null}
+      {@const g = groupOf(photo)}
+      {@const edges = g && !g.open ? g.edges : 0}
+      {@const label = g ? null : labelOf(photo)}
+      {@const at = g || label ? corner(photo.id) : null}
       <div class="slot">
         <button
           class="cell"
@@ -301,7 +293,7 @@
                   use:fadeIn
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
-                    if ((st || labelOf(photo)) && img.naturalHeight)
+                    if ((g || labelOf(photo)) && img.naturalHeight)
                       shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
                   }}
                   onerror={() => (failed = new Set(failed).add(photo.id))}
@@ -342,24 +334,22 @@
             <span class="bar" style:background={`var(--label-${photo.color})`}></span>
           {/if}
         </button>
-        {#if st && at && !failed.has(photo.id)}
-          <!-- The stack's formats, a key of its own beside the cell (a
-               button cannot hold another): tap to show its files, tap
+        {#if g && at && !failed.has(photo.id)}
+          <!-- The group's label, a key of its own beside the cell (a
+               button cannot hold another): tap to show what is in it, tap
                again (on any of them) to fold them back. -->
-          {@const odd = mixed(st)}
           <span class="over">
             <span class="pile" style:--edges={edges}>
               <button
                 class="kind stack"
-                class:open={st.open}
-                class:mixed={odd}
+                class:open={g.open}
+                class:mixed={g.mixed}
                 style:top={at.top}
                 style:right={at.right}
-                title={(st.open ? 'Fold these files into one' : 'Show the files of this shot') +
-                  (odd ? '. They differ: the next decision sets them all' : '')}
-                aria-label={`${formats(st)}: ${st.open ? 'fold into one' : 'show each file'}`}
-                aria-expanded={st.open}
-                onclick={() => ontogglestack(st.key)}>{formats(st)}</button
+                title={g.title}
+                aria-label={g.title}
+                aria-expanded={g.open}
+                onclick={() => ontoggle(g.key)}>{g.label}</button
               >
             </span>
           </span>

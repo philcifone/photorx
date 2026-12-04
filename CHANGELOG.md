@@ -29,6 +29,19 @@ version always opens in a later one.
   move together, so focus can be judged on the same spot. Flags, stars
   and colors go to the side with the ring; tap the other side, or press
   Tab, to switch. On a phone held upright the two are one above the other.
+- **Bursts:** frames shot in a quick run show as one photo, a pile
+  labeled with how many (`×4`); tap it to compare its frames and keep the
+  best, which then shows on top. Fujifilm cameras mark their bursts, and
+  photoRx follows them exactly; for other cameras, shots a second or less
+  apart count. The label opens a burst into its frames. Settings > Grid >
+  Bursts turns it off.
+
+### Changed
+
+- **The database moves to version 4** (a burst number for each photo). On
+  the first start, photoRx reads Fujifilm photos' headers again in the
+  background, as on a first scan. photoRx 0.4 cannot open the database
+  afterward; the daily backups can.
 
 ## [0.4.0] - 2026-12-01
 

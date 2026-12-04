@@ -29,7 +29,9 @@
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
-  import { stack } from './lib/stack';
+  import { stack, type Stack } from './lib/stack';
+  import { burst, type Burst } from './lib/burst';
+  import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
@@ -76,8 +78,6 @@
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
-  // Compare (D-46): open over the loupe, from this index; null when shut.
-  let compareAt = $state<number | null>(null);
   // Undo (D-32): what each change replaced, newest last. Cleared when the
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
@@ -92,6 +92,7 @@
     order: 'oldest',
     labels: ['glrx'],
     stacks: true,
+    bursts: true,
   });
 
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it
@@ -105,34 +106,81 @@
   // open is kept for the folder visit.
   let openStacks = $state(new Set<string>());
   const stacked = $derived(
-    settings.stacks ? stack(photos, openStacks) : { cells: photos, stackOf: new Map() },
+    settings.stacks ? stack(photos, openStacks) : { cells: photos, stackOf: new Map<number, Stack>() },
+  );
+  // Bursts (D-46): runs of frames, grouped over the stacks' cells, so a
+  // burst of RAW+JPEG shots is a burst of stacks.
+  let openBursts = $state(new Set<string>());
+  const bursted = $derived(
+    settings.bursts
+      ? burst(stacked.cells, openBursts)
+      : { cells: stacked.cells, burstOf: new Map<number, Burst>() },
   );
   const shown = $derived(
-    members ? stacked.cells.filter((p) => members!.has(p.id)) : stacked.cells,
+    members ? bursted.cells.filter((p) => members!.has(p.id)) : bursted.cells,
   );
 
-  /** The files a decision on this cell changes: a closed stack's all,
-   *  otherwise the photo alone. */
-  function filesOf(p: Photo): Photo[] {
+  /** A photo's files: a closed stack's all, otherwise itself. */
+  function stackFiles(p: Photo): Photo[] {
     const s = stacked.stackOf.get(p.id);
     return s && !s.open ? s.files : [p];
   }
 
-  /** Open or close a stack in the grid, keeping the highlight on the
-   *  same photo (or on the stack's cover when its file goes). */
-  function toggleStack(key: string) {
+  /** The files a decision on this cell changes: a closed burst's every
+   *  frame (with their stacks), a closed stack's files, or the photo. */
+  function filesOf(p: Photo): Photo[] {
+    const b = bursted.burstOf.get(p.id);
+    return b && !b.open ? b.frames.flatMap(stackFiles) : stackFiles(p);
+  }
+
+  /** How the grid draws a cell's group, if it is in one. */
+  function groupOf(p: Photo) {
+    const b = bursted.burstOf.get(p.id);
+    if (b) return burstView(b);
+    const s = stacked.stackOf.get(p.id);
+    return s ? stackView(s) : null;
+  }
+
+  /** Open or close a stack or burst in the grid, keeping the highlight on
+   *  the same photo, or on the cell that now holds it. */
+  function toggleGroup(key: string) {
     const at = cursor !== null ? shown[cursor] : null;
-    const next = new Set(openStacks);
-    if (!next.delete(key)) next.add(key);
-    openStacks = next;
-    if (at) {
-      let i = shown.findIndex((p) => p.id === at.id);
-      if (i < 0) {
-        const s = stacked.stackOf.get(at.id);
-        i = s ? shown.findIndex((p) => p.id === s.files[0].id) : -1;
-      }
-      cursor = i >= 0 ? i : null;
+    if (key.startsWith('burst:')) {
+      const next = new Set(openBursts);
+      if (!next.delete(key)) next.add(key);
+      openBursts = next;
+    } else {
+      const next = new Set(openStacks);
+      if (!next.delete(key)) next.add(key);
+      openStacks = next;
     }
+    if (at) cursor = cellOf(at);
+  }
+
+  /** The grid index of the cell showing `p`: itself, or the closed stack
+   *  or burst it is folded into. */
+  function cellOf(p: Photo): number | null {
+    const inStack = stacked.stackOf.get(p.id);
+    const ids = new Set([p.id, ...(inStack ? inStack.files.map((f) => f.id) : [])]);
+    for (const id of [...ids]) {
+      const b = bursted.burstOf.get(id);
+      if (b) for (const f of b.frames) ids.add(f.id);
+    }
+    const i = shown.findIndex((c) => ids.has(c.id));
+    return i >= 0 ? i : null;
+  }
+
+  // Compare (D-46): over the photo view (C), or a closed burst's frames
+  // (tapping its cell). `fromGrid`: closing goes back to the grid.
+  let compare = $state<{ list: Photo[]; start: number; fromGrid: boolean } | null>(null);
+
+  function closeCompare(kept: Photo) {
+    const c = compare;
+    compare = null;
+    if (!c) return;
+    const i = cellOf(kept);
+    if (c.fromGrid) cursor = i;
+    else if (loupe !== null) movePhoto(i ?? loupe);
   }
   const stale = $derived.by(() => {
     let count = 0;
@@ -296,10 +344,11 @@
     current = level;
     photosLoading = loading;
     loupe = null;
-    compareAt = null;
+    compare = null;
     cursor = null;
     undoStack = [];
     openStacks = new Set();
+    openBursts = new Set();
     // A new folder starts unfiltered (Phil, 2026-12-01), unless its
     // address carries a filter (a reload or a bookmark): set by the caller.
     filter = NO_FILTER;
@@ -437,6 +486,13 @@
   }
 
   function openPhoto(i: number) {
+    // A closed burst opens into compare, to choose among its frames.
+    const b = bursted.burstOf.get(shown[i].id);
+    if (b && !b.open) {
+      cursor = i;
+      compare = { list: b.frames, start: 0, fromGrid: true };
+      return;
+    }
     pushedPhoto = true;
     cursor = i;
     location.hash = hashFor(shown[i].id);
@@ -484,13 +540,6 @@
    *  on by its own keys). */
   async function decide(i: number, patch: DecisionPatch, advance: boolean, auto = true) {
     const photo = shown[i];
-    // A stack is decided as one: every file gets the change (D-22).
-    const files = filesOf(photo);
-    const befores = files.map((f) => ({ id: f.id, before: { flag: f.flag, rating: f.rating, color: f.color } }));
-    const before = befores[0].before;
-    for (const f of files) Object.assign(f, patch);
-    const step: UndoStep = { id: photo.id, before, also: befores.length > 1 ? befores.slice(1) : undefined };
-    undoStack = remember(undoStack, step, photo);
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
     if ((advance || (auto && settings.auto_advance)) && i + 1 < shown.length) {
@@ -501,9 +550,29 @@
         pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
       } else cursor = i + 1;
     }
+    // A stack is decided as one: every file gets the change (D-22).
+    await change(photo, filesOf(photo), patch);
+  }
+
+  /** Decide a frame in compare: it may be folded into a closed burst, so
+   *  not in the grid; its stack's files change with it. */
+  function decideFrame(photo: Photo, patch: DecisionPatch) {
+    return change(photo, stackFiles(photo), patch);
+  }
+
+  /** Apply `patch` to `files` (the photo and the rest of its stack or
+   *  burst) at once on screen, then save. On failure the old values come
+   *  back and the error shows. */
+  async function change(photo: Photo, files: Photo[], patch: DecisionPatch) {
+    const befores = files.map((f) => ({ id: f.id, before: { flag: f.flag, rating: f.rating, color: f.color } }));
+    const before = befores.find((b) => b.id === photo.id)?.before ?? befores[0].before;
+    for (const f of files) Object.assign(f, patch);
+    const others = befores.filter((b) => b.id !== photo.id);
+    const step: UndoStep = { id: photo.id, before, also: others.length ? others : undefined };
+    undoStack = remember(undoStack, step, photo);
     saving++;
     try {
-      if (files.length === 1) Object.assign(photo, await updatePhoto(photo.id, patch));
+      if (files.length === 1) Object.assign(files[0], await updatePhoto(files[0].id, patch));
       else {
         const saved = await updatePhotos(files.map((f) => ({ id: f.id, ...patch })));
         for (const d of saved) Object.assign(files.find((f) => f.id === d.id) ?? {}, d);
@@ -524,8 +593,9 @@
     const step = undoStack.at(-1);
     if (!step) return false;
     undoStack = undoStack.slice(0, -1);
-    const i = shown.findIndex((p) => p.id === step.id);
-    if (i >= 0) {
+    const target = photos.find((p) => p.id === step.id);
+    const i = target ? cellOf(target) : null;
+    if (i !== null && compare === null) {
       if (loupe !== null) movePhoto(i);
       else cursor = i;
     }
@@ -724,7 +794,7 @@
   <TopBar
     where={folderLabel}
     count={shown.length}
-    total={members ? stacked.cells.length : null}
+    total={members ? bursted.cells.length : null}
     inFolder={folderId !== null}
     {upHref}
     {scanning}
@@ -790,8 +860,8 @@
           scroller={gridEl}
           current={cursor}
           labels={settings.labels}
-          stackOf={stacked.stackOf}
-          ontogglestack={toggleStack}
+          {groupOf}
+          ontoggle={toggleGroup}
           cell={gridSize.cell}
           oncell={setCell}
           bind:columns={gridColumns}
@@ -813,21 +883,20 @@
   </main>
 </div>
 
-{#if compareAt !== null && shown[compareAt]}
+{#if compare}
   <Compare
-    photos={shown}
-    start={compareAt}
-    onclose={(i) => {
-      compareAt = null;
-      if (loupe !== null) movePhoto(i);
-    }}
-    ondecide={(i, patch) => decide(i, patch, false, false)}
+    photos={compare.list}
+    start={compare.start}
+    onclose={closeCompare}
+    ondecide={decideFrame}
     canUndo={undoStack.length > 0}
     onundo={undo}
   />
 {:else if loupe !== null && shown[loupe]}
   <Loupe
-    oncompare={() => (compareAt = loupe)}
+    oncompare={() => {
+      if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
+    }}
     photos={shown}
     index={loupe}
     onmove={movePhoto}
