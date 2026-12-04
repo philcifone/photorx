@@ -101,6 +101,7 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
+  'straighten',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

@@ -1,9 +1,6 @@
 //! Straighten and perspective: turning the picture, and tilting it as if
 //! the camera had pointed differently (SPEC 15.2, D-45).
 //!
-//! Not yet a tool: its name, id and settings are Phil's call (the options
-//! round for geometry). What is settled is the engine under any of them.
-//!
 //! **One warp for all three.** Turning the picture (straighten) and
 //! tilting it up, down or sideways (perspective) are each a rotation of
 //! the camera, and a rotation seen through a lens is a *homography*: a
@@ -27,6 +24,56 @@
 //! Settings are angles, not pixels, so a preview and the export agree.
 
 use std::f64::consts::PI;
+
+use crate::{ParamInfo, Prepared, ToolInfo};
+
+pub static STRAIGHTEN: ToolInfo = ToolInfo {
+    id: "straighten",
+    version: 1,
+    name: "Straighten and perspective",
+    group: "geometry",
+    summary: "Level a horizon, and stand up walls that lean.",
+    details: "Angle turns the photo, clockwise above zero. Vertical tilts it as if the camera \
+              had pointed up or down: above zero the top widens, which stands up walls that lean \
+              in when shot from below. Horizontal does the same from side to side. The photo is \
+              enlarged just enough to leave no empty corners, so it keeps its shape and size.",
+    params: &[
+        ParamInfo {
+            name: "angle",
+            int: false,
+            min: -45.0,
+            max: 45.0,
+            default: 0.0,
+            help: "the turn, in degrees, clockwise above zero",
+        },
+        ParamInfo {
+            name: "vertical",
+            int: true,
+            min: -100.0,
+            max: 100.0,
+            default: 0.0,
+            help: "tilt up or down; above zero the top widens",
+        },
+        ParamInfo {
+            name: "horizontal",
+            int: true,
+            min: -100.0,
+            max: 100.0,
+            default: 0.0,
+            help: "tilt sideways; above zero the right side widens",
+        },
+    ],
+};
+
+/// Straighten and perspective, ready to run: settings as the tool lists
+/// them (tilts in percent).
+pub(crate) fn straighten(angle: f64, vertical: f64, horizontal: f64) -> Prepared {
+    Prepared::Warp(Warp {
+        angle,
+        vertical: vertical / 100.0,
+        horizontal: horizontal / 100.0,
+    })
+}
 
 /// The strongest tilt, at a setting of 1 (or -1): the camera pointed 30
 /// degrees up, down or sideways.

@@ -43,7 +43,8 @@ pub struct ToolInfo {
     pub version: u32,
     /// The tool's plain name.
     pub name: &'static str,
-    /// Where photoRx's tool rail shows it: `light`, `color` or `pixel`.
+    /// Where photoRx's tool rail shows it: `light`, `color`, `pixel` or
+    /// `geometry`.
     pub group: &'static str,
     pub summary: &'static str,
     pub details: &'static str,
@@ -51,7 +52,12 @@ pub struct ToolInfo {
 }
 
 /// Every tool, in the order the rail lists them.
-pub static TOOLS: &[&ToolInfo] = &[&light::EXPOSURE, &light::WHITE_BALANCE, &detail::SHARPEN];
+pub static TOOLS: &[&ToolInfo] = &[
+    &light::EXPOSURE,
+    &light::WHITE_BALANCE,
+    &detail::SHARPEN,
+    &geometry::STRAIGHTEN,
+];
 
 /// The tool with this id.
 pub fn lookup(id: &str) -> Option<&'static ToolInfo> {
@@ -84,6 +90,8 @@ pub enum Prepared {
         radius: f64,
         noise: f64,
     },
+    /// Straighten and perspective: a turn and tilts, which keep the size.
+    Warp(geometry::Warp),
 }
 
 impl Prepared {
@@ -110,6 +118,7 @@ impl Prepared {
                 radius,
                 noise,
             } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
+            Prepared::Warp(w) => w.apply(rgb, width, height),
         }
     }
 
@@ -121,6 +130,7 @@ impl Prepared {
                 .iter()
                 .all(|c| c.iter().enumerate().all(|(i, &v)| i == v as usize)),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
+            Prepared::Warp(w) => w.is_identity(),
         }
     }
 }
@@ -177,6 +187,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
+        "straighten" => geometry::straighten(v[0], v[1], v[2]),
         _ => unreachable!("every listed tool is prepared here"),
     })
 }

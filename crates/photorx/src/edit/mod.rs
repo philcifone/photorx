@@ -37,6 +37,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
     ("sharpen", "Sharpen and noise", "pixel"),
+    ("straighten", "Straighten and perspective", "geometry"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -339,6 +340,26 @@ mod tests {
         let full = overshoot(run_image(&r, edge(), None).unwrap());
         let small = overshoot(run_image(&r, edge(), Some(320)).unwrap());
         assert!(full > 20 && small < full / 4, "{full} {small}");
+    }
+
+    #[test]
+    fn straightening_keeps_the_size_and_the_middle() {
+        // A picture dark on the left, light on the right, turned 10 degrees:
+        // the same size, the middle row still dark then light, and nothing
+        // outside the photo (no black) in the corners.
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "straighten", "seed": "0", "params": {"angle": "10", "vertical": "20"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h) = (60u32, 40u32);
+        let px = (0..w * h).flat_map(|i| if i % w < w / 2 { [60u8; 3] } else { [200; 3] });
+        let out = run_image(&r, RgbImage::from_raw(w, h, px.collect()).unwrap(), None).unwrap();
+        assert_eq!(out.dimensions(), (w, h));
+        let at = |x: u32, y: u32| out.get_pixel(x, y).0[0];
+        assert!(at(5, h / 2) < 80 && at(w - 6, h / 2) > 180);
+        for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+            assert!(at(x, y) >= 55, "({x}, {y}): {}", at(x, y));
+        }
     }
 
     #[test]

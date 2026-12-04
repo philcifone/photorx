@@ -63,6 +63,7 @@ import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
+import Rotate3d from '@lucide/svelte/icons/rotate-3d';
 
 export type IconComponent = typeof Mountain;
 
@@ -135,6 +136,7 @@ const ICONS: Record<string, IconComponent> = {
   exposure: Aperture,
   whitebalance: Thermometer,
   sharpen: Focus,
+  straighten: Rotate3d,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */
