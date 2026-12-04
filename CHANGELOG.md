@@ -29,6 +29,10 @@ version always opens in a later one.
   The tools are grouped on the rail as Light, Color and Pixel. Sharpening
   is set in the photo's own pixels, so the preview shows what the export
   will look like at that size; zoom in to judge it.
+- **Straighten and perspective** in edit mode's new Geometry group: turn
+  the photo to level a horizon, and tilt it up, down or sideways to
+  stand up walls that lean. The photo is enlarged just enough to leave
+  no empty corners, so it keeps its shape and size.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

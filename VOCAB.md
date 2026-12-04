@@ -50,7 +50,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid, crop | Edit mode's tool groups: Light, Color, Pixel, Geometry (D-55; Phil, 2026-12-04) |
-| Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
+| Aperture, thermometer, focus, rotate-3d | Edit mode's own tools: exposure, white balance, sharpen and noise, straighten and perspective (provisional) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -277,6 +277,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   the picture is fitted as a straight line of itself. Flat grain fits a
   constant and is averaged away; an edge varies far more than grain, so
   it passes through. Built from box averages, so it is fast.
+- **Homography.** A 3 x 3 matrix that moves every point of a picture
+  so straight lines stay straight: what a camera turning on the spot
+  does to what it sees. Straighten and perspective are one homography
+  (D-56). Perspective correction is also called **keystone correction**,
+  after the wedge shape a tilted projector throws.
+- **Resampling; bicubic (Catmull-Rom).** After a warp, a result pixel
+  falls between the photo's pixels, so its color is worked out from the
+  ones around it. Bilinear blends the nearest four (soft); bicubic
+  weighs the nearest sixteen along a smooth curve, keeping detail
+  sharper. Catmull-Rom is the common bicubic curve that passes exactly
+  through the pixels it reads.
+- **Fill (after straightening).** Enlarging a turned picture just enough
+  that its frame holds no empty corners. Lightroom calls keeping the
+  frame inside the photo **constrain crop**.
 - **Owner (of a step).** `owner = "photorx"` in a setlist marks a step as
   photoRx's tool, so photoRx runs it itself and glitchRx can show it
   locked rather than refuse the file.

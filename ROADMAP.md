@@ -139,7 +139,10 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 - ● **photoRx's own tools** (D-55): exposure, white balance, sharpen and
   noise, in `rx-develop`, a crate shared with glitchRx; the tool groups
   Light, Color, Pixel and Geometry (D-52).
-- ○ **Geometry**: crop, straighten, perspective crop.
+- ● **Straighten and perspective** (D-56): one step that turns and tilts
+  the photo and keeps its size.
+- ○ **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
+  Then perhaps a straighten dial on it; four-corner perspective later.
 - ○ **`.phrx` files**: save and open photoRx's project (the same zip as a
   `.glrx`), for sharing, archiving, and moving between workspaces.
 
