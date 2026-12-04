@@ -115,7 +115,7 @@ four slices and merged 2026-12-03; not yet released.
   marked, tap one to bring it in. Likely the same strip edit mode uses
   to move between photos.
 
-### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15)
+### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15) ✓ released 2026-12-04
 
 The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 (D-50). Built in its own modules, in slices, the fun tools first.
@@ -125,11 +125,12 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   glitchRx tag, its code never changed for this): levels, curves, HSL,
   color balance, and invert in its seven color modes, in glitchRx's own
   editor (D-50). On the `edit-mode` branch.
-- ● **Selecting in the grid** (D-51): a tap selects a photo (green
-  outline) and turns on Edit; more taps select more; a tap on a selected
-  photo opens it in the photo view; "N selected · Clear" and Escape
-  deselect; flag, star and color keys decide every selected photo. Edit
-  stays off with nothing selected.
+- ● **Selecting in the grid** (D-51): with a mouse, a click selects and
+  Ctrl or Shift click adds; flag, star and color keys decide every
+  selected photo. Edit stays off with nothing selected.
+- ● **Select mode on a phone** (D-51, `docs/briefs/select-mode.md`): a
+  tap opens, a long press starts selecting; a bar along the bottom with
+  View, Edit, Export and the cull bar acting on the selection.
 - ● **The edit filmstrip**: Edit with several selected opens them as a
   strip, edited **one by one**. Not a batch edit (Phil, 2026-12-04).
 - ● **Export the edited photo**: glitchRx's export, copied (D-53): a
@@ -165,6 +166,17 @@ there; photoRx says when to switch):
 - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
   glitchRx runs rx-develop's warp: at the handoff (0.8.0), or sooner from a
   photoRx tag if Phil wants them earlier.
+- The `[frame]` table (D-59): glitchRx's setlist reader learns it with
+  the warp, so a setlist from photoRx keeps its turn and tilts there.
+
+**To revisit after 0.6.0** (Phil, 2026-12-04: "a little awkward", not
+blocking the release):
+
+- ○ **Opening on a slow network**: the loupe now waits up to 1.2 s for
+  its sharp picture, the photo sinking meanwhile; still a little awkward.
+- ○ **Changing folders on a slow network**: after 0.4 s the old folder
+  clears to "Loading...", then thumbnails fill in. Likely fix: keep the
+  old view with a small loading sign until the first screenful is ready.
 
 ### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 

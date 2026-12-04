@@ -229,6 +229,12 @@ cd ~/photorx && target/release/photorx backup
 On its first start, 0.5.0 reads Fujifilm photos' headers again in the
 background (for bursts); everything works meanwhile.
 
+0.6.0 moves the database to version 5 (edits), which 0.5 cannot open:
+back up first, as above. Its first build also fetches glitchRx's engine
+(`glitchrx-core`, at its `v0.5.0` tag) from GitHub over HTTPS, so the
+container needs to reach github.com while building; nothing is fetched
+at runtime.
+
 ### 2.5 Backups
 
 - The export folder is on the photography dataset, snapshotted with it.
