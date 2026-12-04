@@ -2232,13 +2232,14 @@ const SIGN_IN: &str = r#"<!doctype html>
 <meta name="color-scheme" content="dark light">
 <title>photoRx: sign in</title>
 <style>
+@font-face{font-family:'Young Serif';font-weight:400;font-display:swap;src:url(/fonts/young-serif.woff2) format('woff2')}
 :root{--bg:#f4efe0;--card:#fbf7ec;--fg:#3c3836;--dim:#928374;--fill:rgb(60 56 54/.07);--accent:#79740e;--on:#fbf7ec}
 @media (prefers-color-scheme:dark){:root{--bg:#1d2021;--card:#282828;--fg:#ebdbb2;--fill:rgb(235 219 178/.08);--accent:#b8bb26;--on:#1d2021}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);
 font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:min(360px,100%);background:var(--card);border-radius:14px;padding:24px 20px;text-align:center}
-h1{font:400 1.4rem Georgia,serif;margin:0 0 4px}
+h1{font:400 1.4rem 'Young Serif',Georgia,serif;margin:0 0 4px}
 p{color:var(--dim);margin:0 0 18px;font-size:.9rem}
 code{white-space:nowrap}
 img{width:64px;height:64px;border-radius:14px}
@@ -2301,6 +2302,9 @@ const PUBLIC: &[&str] = &[
     "/icon-512.png",
     "/icon-maskable-512.png",
     "/apple-touch-icon.png",
+    // The sign-in page's heading font (Phil, 2026-12-04): a fixed copy in
+    // web/public, since the app's own copy has a hashed name.
+    "/fonts/young-serif.woff2",
 ];
 
 async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
