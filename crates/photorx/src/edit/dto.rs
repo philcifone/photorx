@@ -290,7 +290,12 @@ pub fn effects() -> Vec<EffectDto> {
                 version: e.version,
                 group: e.group.name(),
                 audacity: e.audacity,
-                summary: e.summary,
+                // photoRx: invert's words without its audio mode.
+                summary: if e.id == "invert" {
+                    INVERT_SUMMARY
+                } else {
+                    e.summary
+                },
                 details: e.details,
                 random_within: e.random_within,
                 exact_preview: e.exact_preview,
@@ -348,7 +353,11 @@ pub fn effects() -> Vec<EffectDto> {
                             } else {
                                 p.default
                             },
-                            help: p.help,
+                            help: if e.id == "invert" && p.name == "mode" {
+                                INVERT_MODE_HELP
+                            } else {
+                                p.help
+                            },
                             placement: i >= own,
                         }
                     })
@@ -357,6 +366,11 @@ pub fn effects() -> Vec<EffectDto> {
         })
         .collect()
 }
+
+/// photoRx: invert's summary and mode help, which in glitchRx also speak
+/// of the audio (samples) mode it leaves out.
+const INVERT_SUMMARY: &str = "Invert the colors, in one of seven ways.";
+const INVERT_MODE_HELP: &str = "how the colors are inverted";
 
 /// photoRx: invert's seven color modes (D-47); glitchRx's eighth,
 /// `samples`, is the glitch.

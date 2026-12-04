@@ -280,6 +280,9 @@ mod tests {
         assert_eq!(mode.choices.unwrap().len(), 7);
         assert_eq!(mode.default, "negative");
         assert_eq!(invert.name, "Invert");
+        // No word of glitchRx's audio mode.
+        assert!(!invert.summary.contains("sample"));
+        assert!(!mode.help.contains("sample"));
         // No placement: every setting is the tool's own.
         assert!(list.iter().all(|e| e.params.iter().all(|p| !p.placement)));
     }
