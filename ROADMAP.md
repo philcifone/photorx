@@ -91,18 +91,17 @@ each get a short options round first, being new things on screen.
 
 One design round up front: stacks, bursts and compare share a
 side-by-side view. Options chosen by Phil, 2026-12-02 (D-46); built in
-four slices on stacked branches (`zoom`, `stacks`, `compare`, `bursts`),
-waiting for his review.
+four slices and merged 2026-12-03; not yet released.
 
-- ▶ **Stacks**: one cell per shot (a RAF and its JPEG), a setting,
+- ✓ **Stacks**: one cell per shot (a RAF and its JPEG), a setting,
   expandable; the format badge in the loupe opens the stack's files side
   by side (D-22).
-- ▶ **Burst grouping**: shots taken moments apart grouped into one cell,
+- ✓ **Burst grouping**: shots taken moments apart grouped into one cell,
   like a stack, opened to cull them (Phil, 2026-12-01: "sounds awesome").
   The gap that makes a burst needs an options round.
-- ▶ **Compare**: two to four photos side by side, culled in place; the way
+- ✓ **Compare**: two to four photos side by side, culled in place; the way
   to choose within a burst. Un-parked by Phil, 2026-12-01.
-- ▶ **Zoom on demand**: Z and pinch (double tap is pick, D-33). The
+- ✓ **Zoom on demand**: Z and pinch (double tap is pick, D-33). The
   full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
   full size).
 
