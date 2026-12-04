@@ -37,6 +37,12 @@ describe('linked', () => {
     expect(linked(a, ph('x.cr2', '2024-01-01 10:00:00', null, { kind: 'cr2' }))).toBe(false);
     expect(linked(a, ph('y.jpg', '2024-01-01 10:00:00', null, { folder: 'other' }))).toBe(false);
   });
+
+  it('never links a project, which carries its photo time', () => {
+    const a = ph('x.jpg', '2024-01-01 10:00:00');
+    expect(linked(a, ph('x-edit.phrx', '2024-01-01 10:00:00', null, { kind: 'phrx' }))).toBe(false);
+    expect(linked(ph('y.glrx', '2024-01-01 10:00:01', null, { kind: 'glrx' }), a)).toBe(false);
+  });
 });
 
 describe('two bursts in one second', () => {

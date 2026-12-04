@@ -53,7 +53,8 @@ version always opens in a later one.
   PHRX label; Edit opens it with its steps, on the original inside, and
   Save over writes your changes back into it (only into a project
   photoRx saved, unchanged since). Pictures exported from a project take
-  its name.
+  its name; projects never fold into a stack or burst with them, so the
+  project and its picture sit side by side.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

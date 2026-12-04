@@ -6,6 +6,11 @@
 // file; deciding a stack decides every file in it. The cover, the file
 // whose thumbnail the cell shows, is the most widely readable one: a JPEG
 // before a PNG before a RAW.
+//
+// Projects (.glrx, .phrx) never stack (Phil, 2026-12-04): a project is the
+// editable document, not another format of the shot, and a picture
+// exported from one takes its name, so they would otherwise always fold
+// together and Edit would open the picture.
 
 import type { Decision, Photo } from './api';
 
@@ -18,7 +23,10 @@ export interface Stack {
 }
 
 /** Which file is the cover, best first. Kinds not listed come after. */
-const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'glrx', 'phrx', 'raf', 'cr2'];
+const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'raf', 'cr2'];
+
+/** Kinds that always stand alone, in stacks and bursts. */
+export const ALONE: ReadonlySet<string> = new Set(['glrx', 'phrx']);
 
 function coverRank(p: Photo): number {
   const i = COVER_ORDER.indexOf(p.kind);
@@ -56,6 +64,7 @@ export interface Stacked {
 export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
   const groups = new Map<string, Photo[]>();
   for (const p of photos) {
+    if (ALONE.has(p.kind)) continue;
     const k = stackKey(p);
     const g = groups.get(k);
     if (g) g.push(p);

@@ -26,6 +26,15 @@ describe('stack', () => {
     expect(formats(stackOf.get(raf.id)!)).toBe('JPG+RAF');
   });
 
+  it('leaves projects out of stacks', () => {
+    const tif = ph('DSCF0008-edit.tif', 'tiff');
+    const phrx = ph('DSCF0008-edit.phrx', 'phrx');
+    const glrx = ph('DSCF0008-edit.glrx', 'glrx');
+    const { cells, stackOf } = stack([tif, phrx, glrx], new Set());
+    expect(cells.map((c) => c.kind)).toEqual(['tiff', 'phrx', 'glrx']);
+    expect(stackOf.size).toBe(0);
+  });
+
   it('keeps folders apart in "All photos below"', () => {
     const a = ph('x.jpg', 'jpeg', { folder: 'a' });
     const b = ph('x.raf', 'raf', { folder: 'b' });
