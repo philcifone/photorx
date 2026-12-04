@@ -22,7 +22,9 @@
 
      Keys: Escape back to the photos (or out of full view); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
-     and redo; hold \ (or press and hold the photo) to see the original. -->
+     and redo; hold \ (or press and hold the photo) to see the original;
+     Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
+     trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
   import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
@@ -32,6 +34,7 @@
   import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import CropTool from '../editor/components/CropTool.svelte';
+  import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
   import '../editor/editor.css';
@@ -77,11 +80,7 @@
   let stepStack = $state<StepStack>();
   let editorEl = $state<HTMLElement>();
 
-  // What the stage shows: the original while held, else the latest
-  // preview, else (until the first one arrives) the saved edit's picture.
-  const shownSrc = $derived(
-    app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? thumbUrl(photo, 'p')),
-  );
+
 
   // --- the bottom sheet (phones), as glitchRx's ----------------------------
   //
@@ -196,6 +195,10 @@
       if (app.editingSteps) app.stopEditingSteps();
       else if (app.fullView) app.fullView = false;
       else onclose();
+    } else if ((e.key === 'z' || e.key === 'Z') && !e.repeat) {
+      // Fit to 100% and back, as in glitchRx.
+      e.preventDefault();
+      app.toggleZoom();
     } else if (e.key === '\\' && !e.repeat) {
       e.preventDefault();
       app.compare(true);
@@ -240,21 +243,13 @@
   bind:this={editorEl}
 >
   <div class="stage">
-    <div
-      class="photo"
-      role="img"
-      aria-label={app.comparing ? 'The original' : 'The edited photo'}
-      onpointerdown={(e) => {
-        if (e.button === 0) app.compare(true);
-      }}
-      onpointerup={() => app.compare(false)}
-      onpointerleave={() => app.compare(false)}
-      onpointercancel={() => app.compare(false)}
-      oncontextmenu={(e) => e.preventDefault()}
-    >
-      {#key photo.id}
-        <img src={shownSrc} alt={photo.name} draggable="false" />
-      {/key}
+    <div class="photo">
+      <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
+      <div class="zoom-area">
+        {#key photo.id}
+          <ZoomStage fallback={thumbUrl(photo, 'p')} alt={app.comparing ? 'The original' : `${photo.name}, edited`} />
+        {/key}
+      </div>
       {#if app.comparing}<span class="chip">Original</span>{/if}
     </div>
 
@@ -418,12 +413,6 @@
     flex: 1;
     min-height: 0;
     position: relative;
-    display: grid;
-    /* One cell exactly the photo's room, so the picture's max-height has
-       a height to measure against: an auto row grows with a portrait or
-       square picture and lets it spill under the strip. */
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    place-items: center;
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
@@ -431,11 +420,9 @@
     touch-action: manipulation;
   }
 
-  .photo img {
-    max-width: calc(100% - 32px);
-    max-height: calc(100% - 32px);
-    object-fit: contain;
-    pointer-events: none;
+  .zoom-area {
+    position: absolute;
+    inset: 16px;
   }
 
   .chip {
@@ -610,9 +597,8 @@
       padding-bottom: var(--radius-lg);
     }
 
-    .photo img {
-      max-width: calc(100% - 8px);
-      max-height: calc(100% - 8px);
+    .zoom-area {
+      inset: 4px;
     }
 
     .strip-row {

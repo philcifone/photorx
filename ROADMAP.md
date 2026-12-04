@@ -142,6 +142,7 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 - ● **Straighten and perspective** (D-56): one step that turns and tilts
   the photo and keeps its size.
 - ● **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
+- ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
 - ○ Perhaps a straighten dial on the crop screen; four-corner perspective
   later.
 - ○ **`.phrx` files**: save and open photoRx's project (the same zip as a

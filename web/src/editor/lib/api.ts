@@ -80,6 +80,35 @@ export async function preview(id: number, recipe: RecipeDto, original = false, s
   };
 }
 
+/**
+ * photoRx: a zoomed view's sharp patch (glitchRx's preview with `crop`):
+ * part of the full-resolution render (or the original's, framed by the
+ * crop), at most `maxW` x `maxH` pixels. `rect` is where it sits, in
+ * fractions of the picture, from the pixels the server cut.
+ */
+export async function patch(
+  id: number,
+  recipe: RecipeDto,
+  crop: { x: number; y: number; w: number; h: number },
+  maxW: number,
+  maxH: number,
+  original = false,
+): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number }> {
+  const res = await fetch(`/api/photos/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
+  }).then(check);
+  const [x, y, w, h] = (res.headers.get('x-crop') ?? '0,0,1,1').split(',').map(Number);
+  const cw = Number(res.headers.get('x-canvas-width')) || 1;
+  const ch = Number(res.headers.get('x-canvas-height')) || 1;
+  return {
+    blob: await res.blob(),
+    rect: { x: x / cw, y: y / ch, w: w / cw, h: h / ch },
+    ms: Number(res.headers.get('x-render-ms')),
+  };
+}
+
 /** Histograms of the picture as it reaches step `step` (from 0). */
 export const histogram = (id: number, recipe: RecipeDto, step: number): Promise<Histogram> =>
   post(`/api/photos/${id}/histogram`, { recipe, step }).then((r) => r.json());

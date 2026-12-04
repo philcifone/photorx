@@ -19,6 +19,7 @@ import * as api from './api';
 import { History } from './history';
 import { LatestOnly } from './latest';
 import { cropRect, validCrop } from './canvas';
+import { FIT, clampView, geometry, isZoomed, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
 import { shakeParams } from './shake';
@@ -90,6 +91,20 @@ export interface ExportRun {
   total: number;
   /** What the pill says once the steps are done. */
   encodeLabel: string;
+}
+
+/** A zoomed view that holds still this long asks for its sharp patch. */
+const VIEW_SETTLE_MS = 150;
+
+/**
+ * The zoomed view's sharp patch: part of a full-resolution render (or of
+ * the original) covering what was on screen. `rect` places it, in
+ * fractions of the picture; `rev` is the recipe revision it shows.
+ */
+export interface Patch {
+  url: string;
+  rect: Rect;
+  rev: number;
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
@@ -175,8 +190,13 @@ export class App {
   imageRevision = $state(0);
 
   private history = new History(JSON.stringify(emptyRecipe()));
-  private queue = new LatestOnly(() => (this.busy = false));
+  private queue = new LatestOnly(() => this.idle());
+  /** photoRx: patches have their own lane, so a pan never waits behind a preview. */
+  private patchQueue = new LatestOnly(() => this.idle());
   private originalKey = '';
+  private patchKey = '';
+  private originalPatchKey = '';
+  private viewTimer: ReturnType<typeof setTimeout> | undefined;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private regionTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -249,6 +269,8 @@ export class App {
     if (this.doc?.id === photo.id) return;
     void this.flush();
     this.endCrop();
+    this.dropPatches();
+    this.view = FIT;
     this.doc = photo;
     this.recipe = emptyRecipe();
     this.collapsed = {};
@@ -670,6 +692,11 @@ export class App {
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
     if (this.comparing) void this.loadOriginal();
+    // Zoomed in, the sharp patch follows the change once it settles.
+    if (this.zoomed) {
+      clearTimeout(this.viewTimer);
+      this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
+    }
   }
 
   private async runPreview(id: number, recipe: RecipeDto, rev: number): Promise<void> {
@@ -691,13 +718,17 @@ export class App {
 
   compare(on: boolean): void {
     this.comparing = on;
-    if (on) void this.loadOriginal();
+    if (on) {
+      void this.loadOriginal();
+      if (this.zoomed) void this.loadOriginalPatch();
+    }
   }
 
   private async loadOriginal(): Promise<void> {
     const doc = this.doc;
     if (!doc) return;
-    const key = String(doc.id);
+    // photoRx: the original comes framed by the crop, so it lines up.
+    const key = JSON.stringify([doc.id, this.recipe.crop ?? null]);
     if (key === this.originalKey) return;
     this.originalKey = key;
     try {
@@ -724,6 +755,149 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
+  // Zoom (glitchRx SPEC 9.6, its D-42; photoRx D-56): glitchRx's, copied.
+  // Zoomed in, the picture underneath is the preview enlarged (soft), with
+  // a sharp patch on top: the part on screen cut from a full-resolution
+  // render, asked for once the view holds still.
+
+  /** The stage's size in CSS pixels, and the device pixel ratio. */
+  box = $state({ w: 0, h: 0, dpr: 1 });
+  /** Zoom and pan. Zoom 1 fits the picture in the stage. */
+  view = $state<View>(FIT);
+  /** Sharp patches for the zoomed view: the edit, and the original. */
+  patch = $state<Patch | null>(null);
+  originalPatch = $state<Patch | null>(null);
+
+  setViewport(w: number, h: number, dpr: number): void {
+    this.box = { w, h, dpr };
+    if (this.zoomed) this.setView(this.view); // keep it valid; a new patch follows
+  }
+
+  /**
+   * The picture shown, at full resolution: the photo, framed by the crop.
+   * 100% zoom is this.
+   */
+  get canvasSize(): { w: number; h: number } | null {
+    const p = this.photoSize;
+    if (!p) return null;
+    const c = cropRect(this.recipe.crop, p.w, p.h);
+    return { w: c.w, h: c.h };
+  }
+
+  /** The stage and picture sizes the zoom works with, once both are known. */
+  get geometry(): Geometry | null {
+    const c = this.canvasSize;
+    if (!c || this.box.w <= 0 || this.box.h <= 0) return null;
+    return geometry(this.box, c, this.box.dpr);
+  }
+
+  get zoomed(): boolean {
+    return isZoomed(this.view);
+  }
+
+  /**
+   * Move or zoom the picture. Zoomed in, a sharp patch of what is on
+   * screen is asked for once the view holds still.
+   */
+  setView(v: View): void {
+    const g = this.geometry;
+    if (!g) return;
+    this.view = clampView(v, g);
+    clearTimeout(this.viewTimer);
+    if (this.zoomed) this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
+    else this.dropPatches();
+  }
+
+  /** The magnifier, a double tap or Z: fit to 100% and back, about `p` (default: the middle). */
+  toggleZoom(p?: Point): void {
+    const g = this.geometry;
+    if (g) this.setView(toggle(this.view, p ?? { x: g.box.w / 2, y: g.box.h / 2 }, g));
+  }
+
+  /** The part of the picture on screen and the device-pixel box for its patch, when zoomed. */
+  private patchTarget(): { crop: Rect; w: number; h: number } | null {
+    const g = this.geometry;
+    if (!g || !this.zoomed) return null;
+    const { crop, screen } = visible(this.view, g);
+    const ratio = Math.min(this.box.dpr, 3);
+    const side = (css: number) => Math.min(4096, Math.max(16, Math.round(css * ratio)));
+    return { crop, w: side(screen.w), h: side(screen.h) };
+  }
+
+  /** Ask for the sharp patch covering the zoomed view. */
+  private requestPatch(): void {
+    clearTimeout(this.viewTimer);
+    const doc = this.doc;
+    const t = this.patchTarget();
+    if (!doc || !t) return;
+    if (this.comparing) void this.loadOriginalPatch();
+    const recipe = this.dto();
+    const key = JSON.stringify([doc.id, t, recipe]);
+    if (key === this.patchKey) return;
+    this.patchKey = key;
+    const rev = this.revision;
+    this.busy = true;
+    this.patchQueue.request(() => this.runPatch(doc.id, recipe, t, rev));
+  }
+
+  private async runPatch(id: number, recipe: RecipeDto, t: { crop: Rect; w: number; h: number }, rev: number): Promise<void> {
+    try {
+      const res = await api.patch(id, recipe, t.crop, t.w, t.h);
+      if (this.doc?.id !== id) return;
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      // Zoomed out meanwhile, or a newer change is already on screen.
+      if (!this.zoomed || rev < this.imageRevision || this.doc?.id !== id) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      this.setPatch('patch', { url, rect: res.rect, rev });
+      this.renderMs = res.ms;
+    } catch (e) {
+      this.patchKey = '';
+      this.fail(e);
+    }
+  }
+
+  /** The original's patch, for comparing while zoomed. */
+  private async loadOriginalPatch(): Promise<void> {
+    const doc = this.doc;
+    const t = this.patchTarget();
+    if (!doc || !t) return;
+    const key = JSON.stringify([doc.id, t, this.recipe.crop ?? null]);
+    if (key === this.originalPatchKey) return;
+    this.originalPatchKey = key;
+    try {
+      const res = await api.patch(doc.id, this.dto(), t.crop, t.w, t.h, true);
+      if (this.originalPatchKey !== key) return;
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      this.setPatch('originalPatch', { url, rect: res.rect, rev: 0 });
+    } catch (e) {
+      this.originalPatchKey = '';
+      this.fail(e);
+    }
+  }
+
+  private setPatch(which: 'patch' | 'originalPatch', patch: Patch | null): void {
+    const old = this[which];
+    if (old) URL.revokeObjectURL(old.url);
+    this[which] = patch;
+  }
+
+  private dropPatches(): void {
+    clearTimeout(this.viewTimer);
+    this.setPatch('patch', null);
+    this.setPatch('originalPatch', null);
+    this.patchKey = '';
+    this.originalPatchKey = '';
+  }
+
+  private idle(): void {
+    this.busy = this.queue.busy || this.patchQueue.busy;
+  }
+
+  // -------------------------------------------------------------------------
   // Crop (D-56): glitchRx's (its app.svelte.ts, "Crop"), copied. A frame
   // over the whole finished picture; Crop (or Enter) applies it as one
   // undoable change. photoRx always frames the result (glitchRx's D-69),
@@ -740,6 +914,7 @@ export class App {
     const doc = this.doc;
     if (!doc || this.cropping) return;
     this.comparing = false;
+    if (this.zoomed) this.setView(FIT);
     this.fullView = false;
     this.cropping = { rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) }, url: null };
     // The state's own (reactive) object, so setting its picture shows it.

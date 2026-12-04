@@ -288,6 +288,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   weighs the nearest sixteen along a smooth curve, keeping detail
   sharper. Catmull-Rom is the common bicubic curve that passes exactly
   through the pixels it reads.
+- **Patch (zoomed view).** The part of the picture on screen, cut from
+  a full-resolution render and laid over the enlarged preview once the
+  view holds still, so a zoomed view is sharp without rendering the
+  whole photo at full size for every pan (glitchRx D-42).
 - **Fill (after straightening).** Enlarging a turned picture just enough
   that its frame holds no empty corners. Lightroom calls keeping the
   frame inside the photo **constrain crop**.

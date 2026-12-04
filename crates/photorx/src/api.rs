@@ -94,6 +94,10 @@ pub struct AppState {
     pub edit_names: Mutex<std::collections::HashMap<i64, String>>,
     /// Each photo's long edge at full size, as found (`photo_long_edge`).
     pub long_edges: Mutex<std::collections::HashMap<i64, u32>>,
+    /// Full-resolution renders kept for the zoomed view's patches (glitchRx
+    /// D-42): the photo, the setlist they show, the picture. The newest
+    /// last; two at most (the edit and the original, for comparing).
+    pub full_renders: Mutex<Vec<FullRender>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -1630,12 +1634,102 @@ fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Opti
 }
 
 /// glitchRx's preview request: the recipe, the room it has, and whether
-/// the original is wanted instead.
+/// the original is wanted instead. With `crop`, a zoomed view's patch: that
+/// part of the picture (fractions of it) at full resolution, at most
+/// `max_w` x `max_h` pixels.
 #[derive(Deserialize)]
 struct PreviewRequest {
     recipe: RecipeDto,
     #[serde(default)]
     original: bool,
+    #[serde(default)]
+    crop: Option<glitchrx_core::recipe::Crop>,
+    #[serde(default)]
+    max_w: Option<u32>,
+    #[serde(default)]
+    max_h: Option<u32>,
+}
+
+/// A full-resolution render kept for patches: the photo, the setlist it
+/// shows (empty for the original), the picture and its color profile.
+#[derive(Clone)]
+pub struct FullRender {
+    id: i64,
+    key: String,
+    img: Arc<image::RgbImage>,
+    icc: Option<Arc<Vec<u8>>>,
+}
+
+/// The edit (or with no recipe, the original) at full resolution, kept for
+/// the next patch: rendered once, so panning a zoomed view only cuts and
+/// encodes (glitchRx D-42 keeps its full-resolution rasters the same way).
+fn full_render(
+    st: &AppState,
+    id: i64,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<FullRender> {
+    let key = recipe.map(|r| r.to_toml()).unwrap_or_default();
+    if let Some(r) = st
+        .full_renders
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.id == id && r.key == key)
+    {
+        return Ok(r.clone());
+    }
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    let (img, icc) = media::decode(&path, &kind, u32::MAX)?;
+    let img = match recipe {
+        Some(r) => crate::edit::run_image(r, img, None)?,
+        None => img,
+    };
+    let made = FullRender {
+        id,
+        key,
+        img: Arc::new(img),
+        icc: icc.map(Arc::new),
+    };
+    // Another photo's go; of this one's, the newest two stay.
+    let mut kept = st.full_renders.lock().unwrap();
+    kept.retain(|r| r.id == id);
+    if kept.len() >= 2 {
+        kept.remove(0);
+    }
+    kept.push(made.clone());
+    Ok(made)
+}
+
+/// Part of a picture, as fractions of it, cut in whole pixels (at least
+/// one) and shrunk to fit `max_w` x `max_h` if larger. Returns the pixel
+/// rectangle cut, which the page places the patch by.
+fn cut_patch(
+    img: &image::RgbImage,
+    c: &glitchrx_core::recipe::Crop,
+    max_w: u32,
+    max_h: u32,
+) -> (image::RgbImage, (u32, u32, u32, u32)) {
+    let (w, h) = img.dimensions();
+    let span = |a: f64, len: f64, n: u32| {
+        let lo = ((a.clamp(0.0, 1.0) * n as f64).floor() as u32).min(n - 1);
+        let hi = (((a + len).clamp(0.0, 1.0) * n as f64).ceil() as u32).clamp(lo + 1, n);
+        (lo, hi - lo)
+    };
+    let (x, cw) = span(c.x, c.w, w);
+    let (y, ch) = span(c.y, c.h, h);
+    let part = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
+    let (mw, mh) = (max_w.max(16), max_h.max(16));
+    let part = if cw > mw || ch > mh {
+        let s = (mw as f64 / cw as f64).min(mh as f64 / ch as f64);
+        let (tw, th) = (
+            ((cw as f64 * s).round() as u32).max(1),
+            ((ch as f64 * s).round() as u32).max(1),
+        );
+        image::imageops::resize(&part, tw, th, image::imageops::FilterType::Triangle)
+    } else {
+        part
+    };
+    (part, (x, y, cw, ch))
 }
 
 /// The live preview while settings move: the recipe (not saved) on the
@@ -1646,11 +1740,20 @@ async fn preview(
     Path(id): Path<i64>,
     Json(req): Json<PreviewRequest>,
 ) -> ApiResult<Response> {
-    let recipe = if req.original {
+    // The original keeps the crop, so it lines up with the edit when
+    // comparing (and a zoomed view's patches match).
+    let mut dto = req.recipe;
+    if req.original {
+        dto.steps.clear();
+    }
+    let recipe = if req.original && dto.crop.is_none() {
         None
     } else {
-        Some(crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?)
+        Some(crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?)
     };
+    if let Some(c) = req.crop {
+        return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;
+    }
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
     let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -1692,6 +1795,51 @@ async fn preview(
                 header::HeaderName::from_static("x-render-ms"),
                 ms.to_string(),
             ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// A zoomed view's patch (see `PreviewRequest`): cut from the full
+/// resolution render, with `X-Crop` (the pixels cut: x,y,w,h) and the full
+/// picture's size, so the page can place it.
+async fn zoom_patch(
+    st: Shared,
+    id: i64,
+    recipe: Option<glitchrx_core::Recipe>,
+    c: glitchrx_core::recipe::Crop,
+    max_w: Option<u32>,
+    max_h: Option<u32>,
+) -> ApiResult<Response> {
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let (bytes, rect, size, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let t0 = Instant::now();
+        let full = full_render(&st2, id, recipe.as_ref())?;
+        let (part, rect) = cut_patch(&full.img, &c, max_w.unwrap_or(4096), max_h.unwrap_or(4096));
+        let jpeg = media::encode(
+            &part,
+            full.icc.as_deref().map(|v| v.as_slice()),
+            Tier::Preview,
+        )?;
+        Ok((jpeg, rect, full.img.dimensions(), t0.elapsed().as_millis()))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let header = |name: &'static str, v: String| (header::HeaderName::from_static(name), v);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            header(
+                "x-crop",
+                format!("{},{},{},{}", rect.0, rect.1, rect.2, rect.3),
+            ),
+            header("x-canvas-width", size.0.to_string()),
+            header("x-canvas-height", size.1.to_string()),
+            header("x-render-ms", ms.to_string()),
         ],
         bytes,
     )
@@ -2651,6 +2799,23 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_patch_is_cut_in_whole_pixels_and_shrunk_to_fit() {
+        let img = image::RgbImage::from_fn(100, 50, |x, _| image::Rgb([x as u8, 0, 0]));
+        let c = |x, y, w, h| glitchrx_core::recipe::Crop { x, y, w, h };
+        // The right quarter, roomy: cut as it is, edges rounded outward.
+        let (part, rect) = cut_patch(&img, &c(0.751, 0.0, 0.25, 1.0), 1000, 1000);
+        assert_eq!(rect, (75, 0, 25, 50));
+        assert_eq!(part.dimensions(), (25, 50));
+        assert_eq!(part.get_pixel(0, 0).0[0], 75);
+        // The whole picture into 20 x 20: shrunk, its shape kept.
+        let (part, rect) = cut_patch(&img, &c(0.0, 0.0, 1.0, 1.0), 20, 20);
+        assert_eq!((rect, part.dimensions()), ((0, 0, 100, 50), (20, 10)));
+        // Nothing at all still cuts one pixel.
+        let (_, rect) = cut_patch(&img, &c(1.0, 1.0, 0.0, 0.0), 20, 20);
+        assert_eq!(rect, (99, 49, 1, 1));
+    }
 
     /// "All photos below" takes the folder and everything under it, and
     /// nothing from folders whose names merely start the same (D-39).
