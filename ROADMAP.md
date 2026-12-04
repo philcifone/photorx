@@ -107,6 +107,14 @@ four slices and merged 2026-12-03; not yet released.
   full-size JPEG inside the file, read only when zooming (RAF 4416 px, CR2
   full size).
 
+**To revisit** (Phil, 2026-12-04; after 0.6.0 starts, not blocking it):
+
+- ○ **Compare over a whole burst**: compare walks a burst two frames at a
+  time, but nothing shows the run as a whole. A strip of the burst's
+  thumbnails under the two panes, the kept frame and the current pair
+  marked, tap one to bring it in. Likely the same strip edit mode uses
+  to move between photos.
+
 ### 0.6.0: edit mode (D-40, D-45, D-47; SPEC 15)
 
 An Edit tab beside Export (Phil, 2026-12-03); the layout through an
