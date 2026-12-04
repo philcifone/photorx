@@ -12,11 +12,28 @@
   // is cut; the picture under the frame is every step over the whole
   // photo, and the frame never changes what they do. The photo's size
   // comes from the server with the preview, not an open document.
+  //
+  // photoRx: optional hooks for the geometry modes (D-58), all off by
+  // default, so without them this is glitchRx's crop screen as it was:
+  // `row` replaces the ratio row, `tools` adds a row above the buttons,
+  // `fine` draws a finer grid (while straightening), `transform` moves
+  // the picture live (a turn until its render arrives), and `onreset`
+  // runs with Reset.
+  import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
   import FlipVertical from '@lucide/svelte/icons/rectangle-vertical';
   import { app } from '../lib/app.svelte';
   import { CROP_RATIOS, cropRect, ratioLabel, ratioValue } from '../lib/canvas';
+
+  interface Props {
+    row?: Snippet;
+    tools?: Snippet;
+    fine?: boolean;
+    transform?: string;
+    onreset?: () => void;
+  }
+  let { row, tools, fine = false, transform = '', onreset }: Props = $props();
 
   const W = $derived(app.photoSize?.w ?? 1);
   const H = $derived(app.photoSize?.h ?? 1);
@@ -83,6 +100,7 @@
   function reset() {
     choice = 'free';
     store({ x: 0, y: 0, w: W, h: H });
+    onreset?.();
   }
 
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -194,10 +212,12 @@
         style:top="{img.y}px"
         style:width="{img.w}px"
         style:height="{img.h}px"
+        style:transform={transform || null}
       />
     {/if}
     <div
       class="frame"
+      class:fine
       style:left="{frame.x}px"
       style:top="{frame.y}px"
       style:width="{frame.w}px"
@@ -221,6 +241,9 @@
   </div>
 
   <div class="bar">
+    {#if row}
+      {@render row()}
+    {:else}
     <div class="row">
       <div class="segmented" role="radiogroup" aria-label="Crop ratio">
         {#each CROP_RATIOS as c (c.id)}
@@ -239,6 +262,10 @@
         {#if portrait}<FlipVertical size={20} strokeWidth={1.75} />{:else}<FlipHorizontal size={20} strokeWidth={1.75} />{/if}
       </button>
     </div>
+    {/if}
+    {#if tools}
+      {@render tools()}
+    {/if}
     <div class="row">
       <button class="icon" onclick={() => app.cancelCrop()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
       <button class="plain" onclick={reset}>Reset</button>
@@ -279,6 +306,13 @@
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.55);
     outline: 1px solid rgb(255 255 255 / 0.9);
     cursor: move;
+  }
+
+  /* photoRx: a finer grid while straightening, for lining up an edge. */
+  .frame.fine {
+    background:
+      repeating-linear-gradient(90deg, transparent 0 calc(100% / 8 - 1px), rgb(255 255 255 / 0.22) calc(100% / 8 - 1px) calc(100% / 8)),
+      repeating-linear-gradient(180deg, transparent 0 calc(100% / 8 - 1px), rgb(255 255 255 / 0.22) calc(100% / 8 - 1px) calc(100% / 8));
   }
 
   .third {

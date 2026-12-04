@@ -33,7 +33,7 @@
   import StepStack from '../editor/components/StepStack.svelte';
   import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
-  import CropTool from '../editor/components/CropTool.svelte';
+  import GeometryTool from '../editor/components/GeometryTool.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
@@ -254,7 +254,7 @@
     </div>
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
-    {#if app.cropping}<CropTool />{/if}
+    {#if app.cropping}<GeometryTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
@@ -356,7 +356,13 @@
       <span class="ok" role="status">{app.notice}</span>
     {:else}
       <span class="name" title={photo.name}>{photo.name}</span>
-      <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {#if app.notSaving}
+        <!-- Lasting, unlike the error it came with: a preview that works
+             clears that, but changes here are still not saved. -->
+        <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
+      {:else}
+        <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {/if}
       {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
     {/if}
   </footer>

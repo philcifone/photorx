@@ -1478,7 +1478,16 @@ fn cached_thumb(
             let img = if setlist.is_empty() {
                 img
             } else {
-                crate::edit::render_image(setlist, img, photo_long_edge(st, id))?
+                match crate::edit::render_image(setlist, img, photo_long_edge(st, id)) {
+                    Ok(img) => img,
+                    // An edit this build cannot read (a newer photoRx's):
+                    // the photo as it is rather than a broken thumbnail,
+                    // and not cached, so it renders once the edit reads.
+                    Err(e) => {
+                        eprintln!("photorx: photo {id}: its edit does not render: {e:#}");
+                        return media::render(&src, kind, tier);
+                    }
+                }
             };
             media::encode(&img, icc.as_deref(), tier)?
         }

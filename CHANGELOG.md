@@ -38,6 +38,12 @@ version always opens in a later one.
   takes the whole screen, a frame over the whole edited photo with thirds lines, Free, Original, 1:1, 5:4 and 16:9
   (turned with the portrait switch), Reset, and Crop or Enter to apply,
   undoable. Moving the frame never changes the steps.
+- **The crop screen has three modes**, as in Photos: Crop, Straighten and
+  Perspective. Straighten turns the photo with a ruler dial (a gentle stop
+  at zero, a finer grid while you turn) and answers at once; Perspective
+  has two dials, vertical and horizontal. They set the Straighten and
+  Perspective steps, or add them at the top of the list; Crop applies it
+  all as one undo step, and Cancel puts it all back.
 - **Zoom** in edit mode, as in glitchRx: the zoom button beside crop, Z,
   a double tap, or pinch (ctrl + wheel and a trackpad pinch too), up to
   800%. Zoomed in, drag or scroll to pan; what is on screen sharpens to
@@ -85,6 +91,13 @@ version always opens in a later one.
   rows, where it exports what the filter shows, as before.
 - **The database moves to version 5** (edits). photoRx 0.5 cannot open
   it afterward; the daily backups can.
+
+### Fixed
+
+- An edit photoRx cannot read (a setting it does not know) is no longer
+  replaced by the first change made to it: edit mode says so, shows Not
+  saved, and leaves the stored edit alone. Its thumbnail shows the photo
+  instead of a broken image.
 
 ## [0.5.0] - 2026-12-03
 

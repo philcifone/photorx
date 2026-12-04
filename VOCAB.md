@@ -109,6 +109,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Source (of an edit).** What the steps run on: the photo itself, or
   for a `.phrx` the original inside it (`media::decode_source`), not its
   preview, which already has the steps in it.
+- **Ruler dial.** A strip of tick marks that slides under a fixed needle,
+  as Photos' straighten control; photoRx's `Ruler` (D-58).
+- **Detent.** A felt stop in a dial or knob (a notch); the ruler's catch
+  at zero is a soft detent.
+- **Mode (of a screen).** One of several views of the same screen, chosen
+  with a segmented control: the crop screen's Crop, Straighten and
+  Perspective. Not the same as photoRx's cull and edit modes.
 - **Manifest.** The small file inside a container that describes the rest:
   `project.toml` in a `.phrx` (format, version, which entry is the
   original, what wrote it).

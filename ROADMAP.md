@@ -143,8 +143,10 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   photo and one tilts it; each keeps its size.
 - ● **Crop** (D-56): glitchRx's crop screen, copied, framing the result.
 - ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
-- ○ Perhaps a straighten dial on the crop screen; four-corner perspective
-  later.
+- ● **Crop screen modes** (D-58): Crop, Straighten and Perspective, with
+  ruler dials; one undo step, Cancel puts everything back.
+- ○ **Corners**: four-point perspective, a mode on the crop screen (how
+  it is stored: Phil's call).
 - ● **`.phrx` files, saving** (D-57): Picture or Project in the Export
   sheet; the same zip as a `.glrx`, carrying RAF originals too, location
   removed.
@@ -152,6 +154,16 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
   edit mode starts from the project's steps on the original inside, and
   Save over writes back into a project photoRx wrote.
 - ○ glitchRx: open projects from its library the same way (Phil, later).
+
+**To bring to glitchRx** (Phil, 2026-12-04: the crop tool should move
+there; photoRx says when to switch):
+
+- The crop screen's whole-pixel ratio fit, and its full-screen phone layout
+  (glitchRx's own code; any time).
+- `CropTool`'s optional hooks (D-58), unused by glitchRx until the next item.
+- The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
+  glitchRx runs rx-develop's warp: at the handoff (0.8.0), or sooner from a
+  photoRx tag if Phil wants them earlier.
 
 ### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 

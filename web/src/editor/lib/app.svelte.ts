@@ -103,6 +103,9 @@ const FIT_SETTLE_MS = 400;
  * the original) covering what was on screen. `rect` places it, in
  * fractions of the picture; `rev` is the recipe revision it shows.
  */
+/** The crop screen's modes (D-58): the frame, the turn, the tilts. */
+export type GeometryMode = 'crop' | 'straighten' | 'perspective';
+
 export interface Patch {
   url: string;
   rect: Rect;
@@ -283,6 +286,7 @@ export class App {
     this.setOriginal(null, '');
     this.history = new History(this.snapshot());
     this.canUndo = this.canRedo = false;
+    this.unreadable = null;
     try {
       await this.init();
       const saved = await api.getEdit(photo.id);
@@ -294,8 +298,23 @@ export class App {
       this.revision++;
       this.render();
     } catch (e) {
-      if (this.doc?.id === photo.id) this.fail(e);
+      if (this.doc?.id !== photo.id) return;
+      // The saved edit could not be read (a setting this build does not
+      // know, a damaged project): the editor starts empty, and saving that
+      // would replace the edit for good. So nothing is saved for this photo
+      // until it is opened again; the edit stays as it was.
+      this.unreadable = photo.id;
+      const why = e instanceof Error ? e.message : String(e);
+      this.fail(new Error(`This photo's edit could not be read (${why}). Changes here are not saved, so it is kept as it was.`));
     }
+  }
+
+  /** A photo whose saved edit could not be read: never saved over. */
+  private unreadable = $state<number | null>(null);
+
+  /** Whether this photo's changes are not being saved (its edit was unreadable). */
+  get notSaving(): boolean {
+    return this.doc !== null && this.unreadable === this.doc.id;
   }
 
   /** Leave edit mode: save what is waiting, and let the pictures go. */
@@ -312,7 +331,7 @@ export class App {
   /** Save the edit a moment from now (another change restarts the wait). */
   private scheduleSave(): void {
     const doc = this.doc;
-    if (!doc) return;
+    if (!doc || this.unreadable === doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
     this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop ? r : null };
@@ -939,8 +958,21 @@ export class App {
   /** The photo's own size, upright, from the last preview. */
   photoSize = $state<{ w: number; h: number } | null>(null);
 
-  /** The crop being edited, as shares of the photo, and the picture to frame. */
-  cropping = $state<{ rect: Crop; url: string | null } | null>(null);
+  /**
+   * The crop screen while it is open: the frame as shares of the photo, the
+   * picture to frame, and photoRx's geometry modes (D-58): which one shows,
+   * the recipe as it was (Cancel puts it back), the steps the dials added
+   * (dropped again if left at zero), and the turn the picture was rendered
+   * at (the picture turns live by the rest until the next render).
+   */
+  cropping = $state<{
+    rect: Crop;
+    url: string | null;
+    mode: GeometryMode;
+    before: string;
+    added: string[];
+    shownAngle: number;
+  } | null>(null);
 
   async startCrop(): Promise<void> {
     const doc = this.doc;
@@ -948,22 +980,97 @@ export class App {
     this.comparing = false;
     if (this.zoomed) this.setView(FIT);
     this.fullView = false;
-    this.cropping = { rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) }, url: null };
-    // The state's own (reactive) object, so setting its picture shows it.
-    const c = this.cropping;
-    // Every step over the whole photo, uncropped.
-    const { crop: _c, crop_result: _r, ...whole } = this.dto();
+    this.cropping = {
+      rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
+      url: null,
+      mode: 'crop',
+      before: this.snapshot(),
+      added: [],
+      shownAngle: this.geometryValue('straighten', 'angle'),
+    };
     try {
-      const res = await api.preview(doc.id, whole);
-      const url = URL.createObjectURL(res.blob);
-      await preload(url);
-      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
-      if (this.cropping === c) c.url = url;
-      else URL.revokeObjectURL(url);
+      await this.renderCropping();
     } catch (e) {
       this.cancelCrop();
       this.fail(e);
     }
+  }
+
+  /** One crop-screen render at a time; a change meanwhile asks for one more. */
+  private croppingBusy = false;
+  private croppingAgain = false;
+
+  /** Render every step over the whole photo, uncropped, for the crop screen. */
+  private async renderCropping(): Promise<void> {
+    const doc = this.doc;
+    // The state's own (reactive) object, so setting its picture shows it.
+    const c = this.cropping;
+    if (!doc || !c) return;
+    if (this.croppingBusy) {
+      this.croppingAgain = true;
+      return;
+    }
+    this.croppingBusy = true;
+    try {
+      do {
+        this.croppingAgain = false;
+        const angle = this.geometryValue('straighten', 'angle');
+        const { crop: _c, crop_result: _r, ...whole } = this.dto();
+        const res = await api.preview(doc.id, whole);
+        const url = URL.createObjectURL(res.blob);
+        await preload(url);
+        if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+        if (this.cropping !== c) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        if (c.url) URL.revokeObjectURL(c.url);
+        c.url = url;
+        c.shownAngle = angle;
+      } while (this.croppingAgain && this.cropping === c);
+    } finally {
+      this.croppingBusy = false;
+    }
+  }
+
+  /** The crop screen's mode (D-58). */
+  setGeometryMode(mode: GeometryMode): void {
+    if (this.cropping) this.cropping.mode = mode;
+  }
+
+  /** The step the crop screen's dials work on: that tool's first switched-on one. */
+  private geometryStep(effect: string): StepState | undefined {
+    return this.recipe.steps.find((x) => x.effect === effect && x.enabled);
+  }
+
+  /** A geometry setting as that step has it (0 without one). */
+  geometryValue(effect: string, param: string): number {
+    const s = this.geometryStep(effect);
+    const v = Number(s?.params[param] ?? 0);
+    return Number.isFinite(v) ? v : 0;
+  }
+
+  /**
+   * Set a geometry setting from the crop screen's dials: on the first step
+   * of that tool, or on a new one at the top of the list, since geometry
+   * is best done before anything else looks at the picture. Not recorded
+   * in history until Crop; Cancel puts it back.
+   */
+  setGeometry(effect: string, param: string, value: number): void {
+    const c = this.cropping;
+    if (!c) return;
+    let s = this.geometryStep(effect);
+    if (!s) {
+      if (value === 0) return;
+      s = { uid: newUid(), effect, seed: randomSeed(), params: {}, enabled: true };
+      this.recipe.steps.unshift(s);
+      c.added.push(s.uid);
+      s = this.recipe.steps[0];
+    }
+    const v = String(Math.round(value * 100) / 100);
+    if (v === '0') delete s.params[param];
+    else s.params[param] = v;
+    void this.renderCropping().catch((e) => this.fail(e));
   }
 
   setCropRect(r: Crop): void {
@@ -976,7 +1083,14 @@ export class App {
   }
 
   cancelCrop(): void {
+    const c = this.cropping;
     this.endCrop();
+    // Put back what the dials changed.
+    if (c && this.snapshot() !== c.before) {
+      this.recipe = JSON.parse(c.before) as RecipeState;
+      this.revision++;
+      this.render();
+    }
   }
 
   /** Apply the frame (the whole photo removes the crop). One undo step. */
@@ -990,7 +1104,9 @@ export class App {
     const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
     const next = whole ? null : { x: r6(c.rect.x), y: r6(c.rect.y), w: r6(c.rect.w), h: r6(c.rect.h) };
     this.endCrop();
-    if (JSON.stringify(next) === JSON.stringify(this.recipe.crop ?? null)) return;
+    // Steps the dials added and left at zero go again.
+    const empty = new Set(c.added.filter((uid) => Object.keys(this.step(uid)?.params ?? {}).length === 0));
+    if (empty.size) this.recipe.steps = this.recipe.steps.filter((s) => !empty.has(s.uid));
     if (next) {
       this.recipe.crop = next;
       this.recipe.crop_result = true;
@@ -998,7 +1114,8 @@ export class App {
       delete this.recipe.crop;
       delete this.recipe.crop_result;
     }
-    this.changed();
+    // The frame and the dials, one undo step; nothing if nothing changed.
+    if (this.snapshot() !== c.before) this.changed();
   }
 
   // -------------------------------------------------------------------------
