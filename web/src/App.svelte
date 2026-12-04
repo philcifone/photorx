@@ -45,6 +45,7 @@
   import FolderTree from './components/FolderTree.svelte';
   import Grid from './components/Grid.svelte';
   import Loupe from './components/Loupe.svelte';
+  import Compare from './components/Compare.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -75,6 +76,8 @@
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
+  // Compare (D-46): open over the loupe, from this index; null when shut.
+  let compareAt = $state<number | null>(null);
   // Undo (D-32): what each change replaced, newest last. Cleared when the
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
@@ -293,6 +296,7 @@
     current = level;
     photosLoading = loading;
     loupe = null;
+    compareAt = null;
     cursor = null;
     undoStack = [];
     openStacks = new Set();
@@ -476,7 +480,9 @@
 
   /** Change a photo's decision at once on screen, then save it. On failure
    *  the old values come back and the error shows. */
-  async function decide(i: number, patch: DecisionPatch, advance: boolean) {
+  /** `auto`: whether auto-advance applies (not in compare, which moves
+   *  on by its own keys). */
+  async function decide(i: number, patch: DecisionPatch, advance: boolean, auto = true) {
     const photo = shown[i];
     // A stack is decided as one: every file gets the change (D-22).
     const files = filesOf(photo);
@@ -487,7 +493,7 @@
     undoStack = remember(undoStack, step, photo);
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
-    if ((advance || settings.auto_advance) && i + 1 < shown.length) {
+    if ((advance || (auto && settings.auto_advance)) && i + 1 < shown.length) {
       if (loupe !== null) {
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         pendingTo = i + 1;
@@ -807,8 +813,21 @@
   </main>
 </div>
 
-{#if loupe !== null && shown[loupe]}
+{#if compareAt !== null && shown[compareAt]}
+  <Compare
+    photos={shown}
+    start={compareAt}
+    onclose={(i) => {
+      compareAt = null;
+      if (loupe !== null) movePhoto(i);
+    }}
+    ondecide={(i, patch) => decide(i, patch, false, false)}
+    canUndo={undoStack.length > 0}
+    onundo={undo}
+  />
+{:else if loupe !== null && shown[loupe]}
   <Loupe
+    oncompare={() => (compareAt = loupe)}
     photos={shown}
     index={loupe}
     onmove={movePhoto}

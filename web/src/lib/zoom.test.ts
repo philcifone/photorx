@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualScale, clamp, fit, fitted, pan, rect, zoomAt } from './zoom';
+import { actualScale, clamp, fit, fitted, focusOf, pan, rect, viewFor, zoomAt } from './zoom';
 
 const box = { w: 1000, h: 500 };
 const wide = { w: 4000, h: 1000 }; // 4:1, fills the width
@@ -56,5 +56,22 @@ describe('clamp and pan', () => {
     const v = clamp({ scale: 1.5, x: -50, y: -100 }, box, tall);
     expect(v.x).toBe((1000 - 375) / 2);
     expect(v.y).toBe(-100);
+  });
+});
+
+describe('shared focus', () => {
+  it('round-trips a view through its focus', () => {
+    const v = zoomAt(fitted(box, wide), 3, { x: 700, y: 200 }, box, wide);
+    const back = viewFor(focusOf(v, box, wide), box, wide);
+    expect(back.scale).toBe(3);
+    expect(back.x).toBeCloseTo(v.x);
+    expect(back.y).toBeCloseTo(v.y);
+  });
+
+  it('puts the same spot at the middle, as far as the edges allow', () => {
+    // 2000 x 500 at 2x: a quarter across is 500 px in, the box's middle.
+    expect(rect(viewFor({ scale: 2, fx: 0.25, fy: 0.5 }, box, wide), box, wide).x).toBe(0);
+    // A spot near the edge stops at the edge.
+    expect(rect(viewFor({ scale: 2, fx: 0.01, fy: 0.5 }, box, wide), box, wide).x).toBe(0);
   });
 });

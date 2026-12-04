@@ -22,6 +22,13 @@ version always opens in a later one.
   and undo puts each back. Tap the formats to see the files one by one,
   and again to fold them back. Export takes all of them. Settings > Grid >
   Stacks turns it off.
+- **Compare,** to choose the best of near-identical frames: C in the photo
+  view (or the two-column key at its top) shows that photo and the next
+  side by side. Keep one with the arrow keys or the Keep keys, and the
+  next frame takes the other side, until one is left. Both sides zoom and
+  move together, so focus can be judged on the same spot. Flags, stars
+  and colors go to the side with the ring; tap the other side, or press
+  Tab, to switch. On a phone held upright the two are one above the other.
 
 ## [0.4.0] - 2026-12-01
 
