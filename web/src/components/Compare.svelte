@@ -29,9 +29,9 @@
     photos: Photo[];
     /** The photo that starts on the left; the next starts on the right. */
     start: number;
-    /** Back to the photo view, on the photo kept last. */
-    onclose: (index: number) => void;
-    ondecide: (index: number, patch: DecisionPatch) => void;
+    /** Back where compare was opened from, with the photo kept last. */
+    onclose: (kept: Photo) => void;
+    ondecide: (photo: Photo, patch: DecisionPatch) => void;
     canUndo: boolean;
     onundo: () => boolean;
   } = $props();
@@ -99,7 +99,7 @@
   });
 
   function decide(patch: DecisionPatch) {
-    ondecide(chosenIndex, patch);
+    ondecide(chosen, patch);
   }
 
   function undo() {
@@ -131,7 +131,7 @@
     } else if (e.key === 'Escape' && (zoomed || pendingZ)) {
       focus = FITTED;
       pendingZ = false;
-    } else if (e.key === 'Escape' || e.code === 'KeyC') onclose(left);
+    } else if (e.key === 'Escape' || e.code === 'KeyC') onclose(photos[left]);
     else return;
     e.preventDefault();
   }
@@ -156,7 +156,7 @@
 
 <div class="compare" role="dialog" aria-modal="true" aria-label="Compare" tabindex="-1">
   <header>
-    <button class="key" aria-label="Back to the photo (Escape)" title="Back to the photo (Escape)" onclick={() => onclose(left)}>
+    <button class="key" aria-label="Back to the photo (Escape)" title="Back to the photo (Escape)" onclick={() => onclose(photos[left])}>
       <X size={21} strokeWidth={1.75} />
     </button>
     <div class="title">
@@ -192,7 +192,7 @@
         <div class="end">
           <p>That was the last one.</p>
           <p class="dim">{photos[left].name} is the keeper.</p>
-          <button class="button primary" onclick={() => onclose(left)}>Back to it</button>
+          <button class="button primary" onclick={() => onclose(photos[left])}>Back to it</button>
         </div>
       {/if}
     </div>

@@ -52,6 +52,9 @@ pub struct Settings {
     /// Show the files of one shot (same folder, same name, any type: a RAF
     /// and its JPEG) as one cell, decided together (D-22, D-46).
     pub stacks: bool,
+    /// Show frames shot in a quick run as one cell, opened into compare
+    /// (D-46).
+    pub bursts: bool,
 }
 
 /// The order photos are listed in: by capture date, oldest or newest
@@ -109,6 +112,7 @@ impl Default for Settings {
             order: Order::Oldest,
             labels: vec!["glrx".into()],
             stacks: true,
+            bursts: true,
         }
     }
 }

@@ -44,6 +44,9 @@ pub struct Meta {
     pub height: Option<u32>,
     /// EXIF orientation, 1 to 8 (1 = as stored).
     pub orientation: Option<u32>,
+    /// The frame's number in a continuous burst (1 for the first), as the
+    /// camera counted (D-46). Only Fujifilm's maker note for now.
+    pub seq: Option<u32>,
 }
 
 /// Read what we can about the photo at `path`.
@@ -152,7 +155,39 @@ fn from_exif(e: &Exif) -> Meta {
         width: uint(Tag::PixelXDimension).or_else(|| uint(Tag::ImageWidth)),
         height: uint(Tag::PixelYDimension).or_else(|| uint(Tag::ImageLength)),
         orientation: uint(Tag::Orientation),
+        seq: match field(Tag::MakerNote).map(|f| &f.value) {
+            Some(Value::Undefined(b, _)) => fuji_sequence(b),
+            _ => None,
+        },
     }
+}
+
+/// SequenceNumber (tag 0x1101) from a Fujifilm maker note: the frame's
+/// number in a continuous burst, 1 for the first and for every single
+/// press. The note is its own little IFD: "FUJIFILM", then the IFD's
+/// offset (always little-endian, counted from the note's start), then
+/// 12-byte entries of tag, type, count and value. A 16-bit value sits in
+/// the entry itself. Anything malformed is simply no answer.
+fn fuji_sequence(note: &[u8]) -> Option<u32> {
+    if !note.starts_with(b"FUJIFILM") {
+        return None;
+    }
+    let u16_at = |i: usize| note.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let u32_at = |i: usize| {
+        note.get(i..i + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let ifd = u32_at(8)? as usize;
+    let count = u16_at(ifd)? as usize;
+    (0..count.min(512)).find_map(|n| {
+        let e = ifd + 2 + n * 12;
+        // Type 3 is SHORT: one value, in the entry's first two value bytes.
+        (u16_at(e)? == 0x1101 && u16_at(e + 2)? == 3)
+            .then(|| u16_at(e + 8))
+            .flatten()
+            .map(u32::from)
+            .filter(|&s| s > 0)
+    })
 }
 
 /// 0.004 -> "1/250", 0.5 -> "1/2", 2.0 -> "2s", 1.3 -> "1.3s".
@@ -190,6 +225,23 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fujifilm_burst_frame() {
+        // "FUJIFILM", IFD at 12, two entries: a version, then 0x1101 = 3.
+        let mut note = b"FUJIFILM".to_vec();
+        note.extend_from_slice(&12u32.to_le_bytes());
+        note.extend_from_slice(&2u16.to_le_bytes());
+        for (tag, kind, value) in [(0x0000u16, 7u16, 0x3031_3330u32), (0x1101, 3, 3)] {
+            note.extend_from_slice(&tag.to_le_bytes());
+            note.extend_from_slice(&kind.to_le_bytes());
+            note.extend_from_slice(&1u32.to_le_bytes());
+            note.extend_from_slice(&value.to_le_bytes());
+        }
+        assert_eq!(fuji_sequence(&note), Some(3));
+        assert_eq!(fuji_sequence(b"Canon"), None);
+        assert_eq!(fuji_sequence(&note[..20]), None); // cut short
+    }
+
     use super::*;
 
     #[test]

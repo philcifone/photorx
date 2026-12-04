@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -86,6 +86,14 @@ const MIGRATIONS: &[&str] = &[
         value    TEXT    NOT NULL,             -- JSON
         PRIMARY KEY (owner_id, key)
     );
+    "#,
+    // 3 -> 4: the camera's burst marker (D-46): a frame's number within a
+    // continuous burst, from Fujifilm's maker note. Fujifilm photos are
+    // read again to fill it in; the header pass does that in the
+    // background, as on the first scan.
+    r#"
+    ALTER TABLE photos ADD COLUMN seq INTEGER;
+    UPDATE photos SET header_at = NULL WHERE make = 'FUJIFILM' AND missing_since IS NULL;
     "#,
 ];
 

@@ -281,6 +281,18 @@
             onchange={(e) => change('stacks', e.currentTarget.checked)}
           />
         </label>
+        <label class="row">
+          <span class="text">
+            <span>Bursts</span>
+            <span class="dim small">Frames shot in a quick run as one photo, opened to compare</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={view.settings.bursts}
+            onchange={(e) => change('bursts', e.currentTarget.checked)}
+          />
+        </label>
         <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
           <span class="text">
             <span>File labels</span>

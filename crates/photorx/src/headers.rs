@@ -80,7 +80,7 @@ pub fn run(st: &AppState) -> Result<u64> {
                 "UPDATE photos SET header_at = ?2, fingerprint = coalesce(?3, fingerprint),
                         taken_at = ?4, make = ?5, model = ?6, lens = ?7, iso = ?8,
                         aperture = ?9, shutter = ?10, focal_mm = ?11,
-                        width = ?12, height = ?13, orientation = ?14
+                        width = ?12, height = ?13, orientation = ?14, seq = ?15
                  WHERE id = ?1",
             )?;
             for (id, fp, m) in &results {
@@ -98,7 +98,8 @@ pub fn run(st: &AppState) -> Result<u64> {
                     m.focal_mm,
                     m.width,
                     m.height,
-                    m.orientation
+                    m.orientation,
+                    m.seq
                 ])?;
             }
         }

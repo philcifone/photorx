@@ -481,6 +481,12 @@ struct Photo {
     kind: String,
     #[serde(flatten)]
     decision: db::Decision,
+    /// For grouping bursts in the grid (D-46): the capture time, and the
+    /// camera's frame number in a burst when it gives one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taken_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seq: Option<i64>,
 }
 
 use crate::settings::Order;
@@ -503,7 +509,7 @@ async fn folder_photos(
     let db = st.db.lock().unwrap();
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
-                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color
+                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          WHERE p.folder_id = ?1 AND p.missing_since IS NULL
@@ -521,6 +527,8 @@ async fn folder_photos(
                     rating: r.get(4)?,
                     color: r.get(5)?,
                 },
+                taken_at: r.get(6)?,
+                seq: r.get(7)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -588,7 +596,7 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id
+        d.color, p.folder_id, p.taken_at, p.seq
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
@@ -601,8 +609,19 @@ fn below_sql(order: Order) -> String {
     format!("{BELOW_FROM} ORDER BY {}", order.sql())
 }
 
-/// One photo of `photos_below`: id, name, kind, flag, rating, color, folder.
-type Row = (i64, String, String, i64, i64, Option<String>, i64);
+/// One photo of `photos_below`: id, name, kind, flag, rating, color,
+/// folder, capture time, burst frame number.
+type Row = (
+    i64,
+    String,
+    String,
+    i64,
+    i64,
+    Option<String>,
+    i64,
+    Option<String>,
+    Option<i64>,
+);
 
 fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
     let ix = folder_index(st)?;
@@ -640,6 +659,8 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
             r.get(4)?,
             r.get(5)?,
             r.get(6)?,
+            r.get(7)?,
+            r.get(8)?,
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -1209,7 +1230,7 @@ async fn photo_detail(
             "SELECT p.id, p.path, p.name, p.kind, p.size,
                     p.taken_at, p.make, p.model, p.lens, p.iso, p.aperture, p.shutter,
                     p.focal_mm, p.width, p.height, p.orientation,
-                    coalesce(d.flag, 0), coalesce(d.rating, 0), d.color
+                    coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.seq
              FROM photos p
              LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
              WHERE p.id = ?1",
@@ -1233,6 +1254,7 @@ async fn photo_detail(
                         width: r.get(13)?,
                         height: r.get(14)?,
                         orientation: r.get(15)?,
+                        seq: r.get(19)?,
                     },
                     decision: db::Decision {
                         flag: r.get(16)?,

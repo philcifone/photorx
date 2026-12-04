@@ -15,7 +15,7 @@
   import type { Mismatch } from '../lib/filter';
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
-  import { formats, mixed, type Stack } from '../lib/stack';
+  import type { GroupView } from '../lib/group';
 
   let {
     photos,
@@ -23,8 +23,8 @@
     current = null,
     mismatchOf = () => null,
     labels = [],
-    stackOf = new Map(),
-    ontogglestack = () => {},
+    groupOf = () => null,
+    ontoggle = () => {},
     cell = null,
     oncell = () => {},
     topInset = 0,
@@ -43,11 +43,11 @@
     mismatchOf?: (p: Photo) => Mismatch | null;
     /** File kinds whose thumbnails wear a label (a setting). */
     labels?: string[];
-    /** The stack each stacked photo is in (D-22): a closed stack shows as
-     *  its cover, drawn as a pile, with its formats in the corner. */
-    stackOf?: Map<number, Stack>;
-    /** The stack's label was tapped: open or close it. */
-    ontogglestack?: (key: string) => void;
+    /** The stack or burst a photo stands for or belongs to (D-22, D-46):
+     *  a closed one is drawn as a pile, with its label in the corner. */
+    groupOf?: (p: Photo) => GroupView | null;
+    /** A group's label was tapped: open or close it. */
+    ontoggle?: (key: string) => void;
     /** The chosen cell width in px, or null for the usual rule. */
     cell?: number | null;
     /** A pinch chose a new cell width. */
@@ -74,23 +74,6 @@
   // the thumbnail is fit inside the square, so its corner is known only
   // from its shape. Each labeled thumbnail's width / height, once loaded.
   const shapes = new SvelteMap<number, number>();
-
-  /** How many card edges show behind a closed stack's cover: one per
-   *  further file, up to three, so a burst of eight still leaves room for
-   *  the photo. */
-  const MAX_EDGES = 3;
-  function edgesOf(s: Stack | undefined): number {
-    return s && !s.open ? Math.min(s.files.length - 1, MAX_EDGES) : 0;
-  }
-
-  /** The photo's own rectangle in its square, from its shape, as CSS
-   *  percentages: where a stack's card edges are drawn. */
-  function photoRect(id: number): string | null {
-    const r = shapes.get(id);
-    if (r === undefined) return null;
-    const [w, h] = r > 1 ? [100, 100 / r] : [r * 100, 100];
-    return `left:${(100 - w) / 2}%;top:${(100 - h) / 2}%;width:${w}%;height:${h}%`;
-  }
 
   /** Where a label goes in the square, as CSS percentages of its side. */
   function corner(id: number): { top: string; right: string } | null {
@@ -267,10 +250,9 @@
     {#each slice as photo, j (photo.id)}
       {@const i = first + j}
       {@const off = mismatchOf(photo)}
-      {@const st = stackOf.get(photo.id)}
-      {@const edges = edgesOf(st)}
-      {@const label = st ? null : labelOf(photo)}
-      {@const at = st || label ? corner(photo.id) : null}
+      {@const g = groupOf(photo)}
+      {@const label = g ? null : labelOf(photo)}
+      {@const at = g || label ? corner(photo.id) : null}
       <div class="slot">
         <button
           class="cell"
@@ -283,17 +265,9 @@
             {#if failed.has(photo.id)}
               <span class="placeholder">{photo.name}</span>
             {:else}
-              <!-- A closed stack is a pile: the cover in front, a card edge
-                   behind it for each further file (Phil, 2026-12-02). -->
-              <span class="pile" style:--edges={edges}>
-                {#if edges}
-                  {@const r = photoRect(photo.id)}
-                  {#if r}
-                    {#each { length: edges } as _, k (k)}
-                      <span class="edge" style={r} style:--k={edges - k}></span>
-                    {/each}
-                  {/if}
-                {/if}
+              <!-- A stack or burst is its cover with a label; the card-pile
+                   look was tried and dropped (Phil, 2026-12-03). -->
+              <span class="pile">
                 <img
                   src={thumbUrl(photo.id, 'g')}
                   alt={photo.name}
@@ -301,7 +275,7 @@
                   use:fadeIn
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
-                    if ((st || labelOf(photo)) && img.naturalHeight)
+                    if ((g || labelOf(photo)) && img.naturalHeight)
                       shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
                   }}
                   onerror={() => (failed = new Set(failed).add(photo.id))}
@@ -342,24 +316,22 @@
             <span class="bar" style:background={`var(--label-${photo.color})`}></span>
           {/if}
         </button>
-        {#if st && at && !failed.has(photo.id)}
-          <!-- The stack's formats, a key of its own beside the cell (a
-               button cannot hold another): tap to show its files, tap
+        {#if g && at && !failed.has(photo.id)}
+          <!-- The group's label, a key of its own beside the cell (a
+               button cannot hold another): tap to show what is in it, tap
                again (on any of them) to fold them back. -->
-          {@const odd = mixed(st)}
           <span class="over">
-            <span class="pile" style:--edges={edges}>
+            <span class="pile">
               <button
                 class="kind stack"
-                class:open={st.open}
-                class:mixed={odd}
+                class:open={g.open}
+                class:mixed={g.mixed}
                 style:top={at.top}
                 style:right={at.right}
-                title={(st.open ? 'Fold these files into one' : 'Show the files of this shot') +
-                  (odd ? '. They differ: the next decision sets them all' : '')}
-                aria-label={`${formats(st)}: ${st.open ? 'fold into one' : 'show each file'}`}
-                aria-expanded={st.open}
-                onclick={() => ontogglestack(st.key)}>{formats(st)}</button
+                title={g.title}
+                aria-label={g.title}
+                aria-expanded={g.open}
+                onclick={() => ontoggle(g.key)}>{g.label}</button
               >
             </span>
           </span>
@@ -446,21 +418,10 @@
     object-fit: contain;
     display: block;
   }
-  /* The photo's area in its square; a closed stack's is moved down and
-     left by its edges, which stand out above and to the right. */
+  /* The photo's area in its square, where a label is placed. */
   .pile {
     position: absolute;
-    inset: calc(var(--edges, 0) * 4px) calc(var(--edges, 0) * 4px) 0 0;
-  }
-  /* Each card a step further back and fainter: the stage's own text color
-     mixed into the stage, so it reads in both themes. A hairline of the
-     stage between cards keeps them apart. */
-  .edge {
-    position: absolute;
-    transform: translate(calc(var(--k) * 4px), calc(var(--k) * -4px));
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--stage-fg) calc(50% - var(--k) * 12%), var(--stage));
-    box-shadow: 0 0 0 1px var(--stage);
+    inset: 0;
   }
   /* Over the cell where its square is, for the stack's label key. */
   .over {
