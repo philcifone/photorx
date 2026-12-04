@@ -13,6 +13,10 @@ describe('undo steps', () => {
   it('skips a change that changed nothing', () => {
     expect(remember([], { id: 1, before: d(1) }, d(1))).toEqual([]);
   });
+  it('remembers a stack whose other file did change', () => {
+    const step = { id: 1, before: d(1), also: [{ id: 2, before: d(0) }] };
+    expect(remember([], step, d(1))).toEqual([step]);
+  });
   it('keeps only the newest steps', () => {
     let s: UndoStep[] = [];
     for (let i = 0; i < UNDO_LIMIT + 5; i++) s = remember(s, { id: i, before: d(0) }, d(1));

@@ -222,6 +222,39 @@ pub fn update_decision(
     // to upgrade its read to a write, which fails outright (no waiting)
     // if the scanner committed in between.
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let d = apply_decision(&tx, photo_id, patch, now_ms)?;
+    tx.commit()?;
+    Ok(d)
+}
+
+/// Several changes at once, all or none: a stack's files are decided
+/// together (D-22), so a failure never leaves half a stack changed. Each
+/// photo has its own patch, since undoing a stack puts back what each file
+/// was, which may differ. None if any photo is unknown (nothing changes).
+pub fn update_decisions(
+    conn: &mut Connection,
+    changes: &[(i64, DecisionPatch)],
+    now_ms: i64,
+) -> Result<Option<Vec<(i64, Decision)>>> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let mut out = Vec::with_capacity(changes.len());
+    for (id, patch) in changes {
+        match apply_decision(&tx, *id, patch, now_ms)? {
+            Some(d) => out.push((*id, d)),
+            None => return Ok(None), // dropped: rolls back
+        }
+    }
+    tx.commit()?;
+    Ok(Some(out))
+}
+
+/// One photo's change inside a transaction; None if there is no such photo.
+fn apply_decision(
+    tx: &rusqlite::Transaction<'_>,
+    photo_id: i64,
+    patch: &DecisionPatch,
+    now_ms: i64,
+) -> Result<Option<Decision>> {
     let exists: Option<i64> = tx
         .query_row("SELECT id FROM photos WHERE id = ?1", [photo_id], |r| {
             r.get(0)
@@ -261,7 +294,6 @@ pub fn update_decision(
              color = excluded.color, updated_at = excluded.updated_at",
         params![OWNER, photo_id, d.flag, d.rating, d.color, now_ms],
     )?;
-    tx.commit()?;
     Ok(Some(d))
 }
 
@@ -281,6 +313,42 @@ mod tests {
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn several_changes_are_all_or_none() {
+        let mut conn = with_photo();
+        conn.execute(
+            "INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+             VALUES (2, 1, 'a.raf', 'a.raf', 'raf', 1, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        let pick = || DecisionPatch {
+            flag: Some(1),
+            ..Default::default()
+        };
+        let done = update_decisions(&mut conn, &[(1, pick()), (2, pick())], 5)
+            .unwrap()
+            .unwrap();
+        assert!(done.iter().all(|(_, d)| d.flag == 1));
+
+        // One unknown photo: nothing changes, not even the known one.
+        let reject = DecisionPatch {
+            flag: Some(-1),
+            ..Default::default()
+        };
+        assert!(
+            update_decisions(&mut conn, &[(1, reject), (99, pick())], 6)
+                .unwrap()
+                .is_none()
+        );
+        let flag: i64 = conn
+            .query_row("SELECT flag FROM decisions WHERE photo_id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(flag, 1);
     }
 
     /// An in-memory database with one folder and one photo (id 1).

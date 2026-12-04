@@ -6,10 +6,13 @@
 import type { Decision } from './api';
 
 export interface UndoStep {
-  /** The photo that was changed. */
+  /** The photo that was changed: undo goes back to it. */
   id: number;
   /** Its decision before the change. */
   before: Decision;
+  /** The other files of its stack (D-22), changed with it, and what each
+   *  was: they may have differed. */
+  also?: { id: number; before: Decision }[];
 }
 
 export const UNDO_LIMIT = 500;
@@ -17,8 +20,8 @@ export const UNDO_LIMIT = 500;
 /** Push a step, dropping the oldest beyond the limit. A change that did
  *  not change anything is not remembered. */
 export function remember(steps: UndoStep[], step: UndoStep, after: Decision): UndoStep[] {
-  const b = step.before;
-  if (b.flag === after.flag && b.rating === after.rating && b.color === after.color) return steps;
+  const same = (b: Decision) => b.flag === after.flag && b.rating === after.rating && b.color === after.color;
+  if (same(step.before) && (step.also ?? []).every((o) => same(o.before))) return steps;
   const next = [...steps, step];
   return next.length > UNDO_LIMIT ? next.slice(next.length - UNDO_LIMIT) : next;
 }

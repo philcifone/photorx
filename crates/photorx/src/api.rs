@@ -14,7 +14,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -103,6 +103,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/folders/{id}/below", get(photos_below))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
+        .route("/api/photos", patch(update_photos))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
@@ -1260,6 +1261,55 @@ async fn update_photo(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
         .ok_or_else(not_found)?;
     Ok(Json(d))
+}
+
+/// One photo's part of a change to several (`PATCH /api/photos`).
+#[derive(Deserialize)]
+struct Change {
+    id: i64,
+    #[serde(flatten)]
+    patch: DecisionPatch,
+}
+
+/// What one photo became.
+#[derive(Serialize)]
+struct Changed {
+    id: i64,
+    #[serde(flatten)]
+    decision: db::Decision,
+}
+
+/// The most photos one request may change: a stack or a burst is a
+/// handful; this only stops a runaway request.
+const MAX_CHANGES: usize = 1000;
+
+/// Change several photos' decisions at once, all or none (a stack, D-22):
+/// `[{"id": 1, "flag": 1}, {"id": 2, "flag": 1}]`.
+async fn update_photos(
+    State(st): State<Shared>,
+    Json(changes): Json<Vec<Change>>,
+) -> ApiResult<Json<Vec<Changed>>> {
+    if changes.is_empty() || changes.len() > MAX_CHANGES {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("1 to {MAX_CHANGES} changes at a time"),
+        ));
+    }
+    for c in &changes {
+        c.patch
+            .validate()
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+    }
+    let list: Vec<(i64, DecisionPatch)> = changes.into_iter().map(|c| (c.id, c.patch)).collect();
+    let mut conn = st.db.lock().unwrap();
+    let done = db::update_decisions(&mut conn, &list, scan::now_ms())
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
+        .ok_or_else(not_found)?;
+    Ok(Json(
+        done.into_iter()
+            .map(|(id, decision)| Changed { id, decision })
+            .collect(),
+    ))
 }
 
 /// A thumbnail or preview, from the cache or rendered now.

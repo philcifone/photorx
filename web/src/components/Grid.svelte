@@ -15,6 +15,7 @@
   import type { Mismatch } from '../lib/filter';
   import { columnsFor, pinchRange, visibleRows } from '../lib/virtual';
   import { MIN_CELL } from '../lib/gridsize.svelte';
+  import { formats, mixed, type Stack } from '../lib/stack';
 
   let {
     photos,
@@ -22,6 +23,8 @@
     current = null,
     mismatchOf = () => null,
     labels = [],
+    stackOf = new Map(),
+    ontogglestack = () => {},
     cell = null,
     oncell = () => {},
     topInset = 0,
@@ -40,6 +43,11 @@
     mismatchOf?: (p: Photo) => Mismatch | null;
     /** File kinds whose thumbnails wear a label (a setting). */
     labels?: string[];
+    /** The stack each stacked photo is in (D-22): a closed stack shows as
+     *  its cover, drawn as a pile, with its formats in the corner. */
+    stackOf?: Map<number, Stack>;
+    /** The stack's label was tapped: open or close it. */
+    ontogglestack?: (key: string) => void;
     /** The chosen cell width in px, or null for the usual rule. */
     cell?: number | null;
     /** A pinch chose a new cell width. */
@@ -66,6 +74,23 @@
   // the thumbnail is fit inside the square, so its corner is known only
   // from its shape. Each labeled thumbnail's width / height, once loaded.
   const shapes = new SvelteMap<number, number>();
+
+  /** How many card edges show behind a closed stack's cover: one per
+   *  further file, up to three, so a burst of eight still leaves room for
+   *  the photo. */
+  const MAX_EDGES = 3;
+  function edgesOf(s: Stack | undefined): number {
+    return s && !s.open ? Math.min(s.files.length - 1, MAX_EDGES) : 0;
+  }
+
+  /** The photo's own rectangle in its square, from its shape, as CSS
+   *  percentages: where a stack's card edges are drawn. */
+  function photoRect(id: number): string | null {
+    const r = shapes.get(id);
+    if (r === undefined) return null;
+    const [w, h] = r > 1 ? [100, 100 / r] : [r * 100, 100];
+    return `left:${(100 - w) / 2}%;top:${(100 - h) / 2}%;width:${w}%;height:${h}%`;
+  }
 
   /** Where a label goes in the square, as CSS percentages of its side. */
   function corner(id: number): { top: string; right: string } | null {
@@ -242,66 +267,104 @@
     {#each slice as photo, j (photo.id)}
       {@const i = first + j}
       {@const off = mismatchOf(photo)}
-      <button
-        class="cell"
-        class:rejected={photo.flag === -1}
-        class:current={i === current}
-        title={photo.name}
-        onclick={() => onopen(i)}
-      >
-        <span class="frame">
-          {#if failed.has(photo.id)}
-            <span class="placeholder">{photo.name}</span>
-          {:else}
-            <img
-              src={thumbUrl(photo.id, 'g')}
-              alt={photo.name}
-              decoding="async"
-              use:fadeIn
-              onload={(e) => {
-                const img = e.currentTarget as HTMLImageElement;
-                if (labelOf(photo) && img.naturalHeight)
-                  shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
-              }}
-              onerror={() => (failed = new Set(failed).add(photo.id))}
-            />
-            {@const label = labelOf(photo)}
-            {@const at = label ? corner(photo.id) : null}
-            {#if label && at}
-              <!-- Over the photo, away from the marks below it (Phil,
-                   2026-12-01). -->
-              <span class="kind" style:top={at.top} style:right={at.right}>{label}</span>
+      {@const st = stackOf.get(photo.id)}
+      {@const edges = edgesOf(st)}
+      {@const label = st ? null : labelOf(photo)}
+      {@const at = st || label ? corner(photo.id) : null}
+      <div class="slot">
+        <button
+          class="cell"
+          class:rejected={photo.flag === -1}
+          class:current={i === current}
+          title={photo.name}
+          onclick={() => onopen(i)}
+        >
+          <span class="frame">
+            {#if failed.has(photo.id)}
+              <span class="placeholder">{photo.name}</span>
+            {:else}
+              <!-- A closed stack is a pile: the cover in front, a card edge
+                   behind it for each further file (Phil, 2026-12-02). -->
+              <span class="pile" style:--edges={edges}>
+                {#if edges}
+                  {@const r = photoRect(photo.id)}
+                  {#if r}
+                    {#each { length: edges } as _, k (k)}
+                      <span class="edge" style={r} style:--k={edges - k}></span>
+                    {/each}
+                  {/if}
+                {/if}
+                <img
+                  src={thumbUrl(photo.id, 'g')}
+                  alt={photo.name}
+                  decoding="async"
+                  use:fadeIn
+                  onload={(e) => {
+                    const img = e.currentTarget as HTMLImageElement;
+                    if ((st || labelOf(photo)) && img.naturalHeight)
+                      shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
+                  }}
+                  onerror={() => (failed = new Set(failed).add(photo.id))}
+                />
+                {#if label && at}
+                  <!-- Over the photo, away from the marks below it (Phil,
+                       2026-12-01). -->
+                  <span class="kind" style:top={at.top} style:right={at.right}>{label}</span>
+                {/if}
+              </span>
             {/if}
+          </span>
+          <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
+               row is there even when empty, so every grid row lines up. The
+               pill holds the flag and stars; the color label is a bar along
+               the cell's bottom edge (option B, Phil, 2026-12-01). -->
+          <span class="marks">
+            {#if photo.flag !== 0 || photo.rating > 0}
+              <span class="badges" class:contradicts={off?.flag || off?.stars}>
+                {#if photo.flag === 1}
+                  <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
+                {:else if photo.flag === -1}
+                  <span class="reject"><FlagOff size={13} strokeWidth={2} /></span>
+                {/if}
+                {#if photo.rating > 0}
+                  <span class="stars"
+                    ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
+                  >
+                {/if}
+              </span>
+            {/if}
+          </span>
+          {#if off}
+            <!-- No longer matches the filter; leaves when it changes. -->
+            <span class="off" title="No longer matches the filter">*</span>
           {/if}
-        </span>
-        <!-- The marks sit below the photo, never on it (Phil, 2026-11-30). The
-             row is there even when empty, so every grid row lines up. The
-             pill holds the flag and stars; the color label is a bar along
-             the cell's bottom edge (option B, Phil, 2026-12-01). -->
-        <span class="marks">
-          {#if photo.flag !== 0 || photo.rating > 0}
-            <span class="badges" class:contradicts={off?.flag || off?.stars}>
-              {#if photo.flag === 1}
-                <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
-              {:else if photo.flag === -1}
-                <span class="reject"><FlagOff size={13} strokeWidth={2} /></span>
-              {/if}
-              {#if photo.rating > 0}
-                <span class="stars"
-                  ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
-                >
-              {/if}
+          {#if photo.color}
+            <span class="bar" style:background={`var(--label-${photo.color})`}></span>
+          {/if}
+        </button>
+        {#if st && at && !failed.has(photo.id)}
+          <!-- The stack's formats, a key of its own beside the cell (a
+               button cannot hold another): tap to show its files, tap
+               again (on any of them) to fold them back. -->
+          {@const odd = mixed(st)}
+          <span class="over">
+            <span class="pile" style:--edges={edges}>
+              <button
+                class="kind stack"
+                class:open={st.open}
+                class:mixed={odd}
+                style:top={at.top}
+                style:right={at.right}
+                title={(st.open ? 'Fold these files into one' : 'Show the files of this shot') +
+                  (odd ? '. They differ: the next decision sets them all' : '')}
+                aria-label={`${formats(st)}: ${st.open ? 'fold into one' : 'show each file'}`}
+                aria-expanded={st.open}
+                onclick={() => ontogglestack(st.key)}>{formats(st)}</button
+              >
             </span>
-          {/if}
-        </span>
-        {#if off}
-          <!-- No longer matches the filter; leaves when it changes. -->
-          <span class="off" title="No longer matches the filter">*</span>
+          </span>
         {/if}
-        {#if photo.color}
-          <span class="bar" style:background={`var(--label-${photo.color})`}></span>
-        {/if}
-      </button>
+      </div>
     {/each}
   </div>
 </div>
@@ -322,6 +385,14 @@
     inset: 0 0 auto 0;
     display: grid;
     will-change: transform;
+  }
+  .slot {
+    position: relative; /* for a stack's label key */
+    min-width: 0;
+    display: flex;
+  }
+  .slot > .cell {
+    flex: 1;
   }
   .cell {
     position: relative; /* for the color bar */
@@ -374,6 +445,46 @@
     height: 100%;
     object-fit: contain;
     display: block;
+  }
+  /* The photo's area in its square; a closed stack's is moved down and
+     left by its edges, which stand out above and to the right. */
+  .pile {
+    position: absolute;
+    inset: calc(var(--edges, 0) * 4px) calc(var(--edges, 0) * 4px) 0 0;
+  }
+  /* Each card a step further back and fainter: the stage's own text color
+     mixed into the stage, so it reads in both themes. A hairline of the
+     stage between cards keeps them apart. */
+  .edge {
+    position: absolute;
+    transform: translate(calc(var(--k) * 4px), calc(var(--k) * -4px));
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--stage-fg) calc(50% - var(--k) * 12%), var(--stage));
+    box-shadow: 0 0 0 1px var(--stage);
+  }
+  /* Over the cell where its square is, for the stack's label key. */
+  .over {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    aspect-ratio: 1;
+    pointer-events: none;
+  }
+  .kind.stack {
+    pointer-events: auto;
+    border: 0;
+    cursor: pointer;
+    /* A bigger target than it looks. */
+    outline: 6px solid transparent;
+  }
+  .kind.stack.open {
+    background: var(--accent);
+    color: #111;
+  }
+  .kind.stack.mixed {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.85);
+    border-radius: 4px;
   }
   /* A file label: small, translucent, in the photo's top-right corner. */
   .kind {
