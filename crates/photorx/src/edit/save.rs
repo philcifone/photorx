@@ -44,6 +44,10 @@ impl Format {
     pub fn extension(self) -> &'static str {
         glitchrx_core::Format::from(self).extension()
     }
+    /// The format's name, as glitchRx's JSON and the records say it.
+    pub fn name(self) -> &'static str {
+        glitchrx_core::Format::from(self).name()
+    }
     pub fn mime(self) -> &'static str {
         glitchrx_core::Format::from(self).mime()
     }
@@ -158,6 +162,34 @@ pub fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// A file's size and modified time (nanoseconds), to tell later whether
+/// it is still the file photoRx wrote.
+pub fn stamp(path: &Path) -> io::Result<(i64, i64)> {
+    let m = std::fs::symlink_metadata(path)?;
+    let mtime = m
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as i64)
+        .unwrap_or(0);
+    Ok((m.len() as i64, mtime))
+}
+
+/// Write `bytes` over the file at `path` (D-54): into a hidden file beside
+/// it first, then renamed over it in one step, so the old file is whole
+/// until the new one is. The caller has checked that the file is one
+/// photoRx wrote and is unchanged since.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // A dot name with an extension no photo has: never indexed as a photo.
+    let part = dir.join(format!(".{name}.{}.photorx-part", std::process::id()));
+    let _ = std::fs::remove_file(&part);
+    write_new(&part, bytes)?;
+    std::fs::rename(&part, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +236,20 @@ mod tests {
             free_name(&dir, "b-edit.tif", true),
             dir.join("b-edit-1.tif")
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn replace_swaps_the_whole_file_and_leaves_nothing_beside_it() {
+        let dir = std::env::temp_dir().join(format!("photorx-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a-edit.tif");
+        write_new(&a, b"first").unwrap();
+        let before = stamp(&a).unwrap();
+        replace(&a, b"second, longer").unwrap();
+        assert_eq!(std::fs::read(&a).unwrap(), b"second, longer");
+        assert_ne!(stamp(&a).unwrap(), before);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

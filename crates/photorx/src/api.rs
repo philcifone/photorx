@@ -124,6 +124,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
         .route("/api/photos/{id}/suggest", post(suggest_name))
+        .route("/api/photos/{id}/last-save", get(last_save))
+        .route("/api/photos/{id}/save-over", post(save_over))
         .route("/api/exports/{job}", get(edit_export_progress))
         .route("/api/exports/{job}/cancel", post(cancel_edit_export))
         .route("/api/downloads", post(stash_download))
@@ -1670,9 +1672,9 @@ struct Histogram {
 
 // ---------------------------------------------------------------------------
 // Exporting an edit (D-53): glitchRx's export, copied. A download, or Save
-// into a folder, at full size, with progress and Cancel. Never written over:
-// a taken name offers Keep both only (glitchRx's Replace and Save over are
-// left out, SPEC 2.1).
+// into a folder, at full size, with progress and Cancel. Written over only
+// where the file is photoRx's own export, unchanged since (Replace and Save
+// over, D-54); never the photo, never any other file.
 
 /// Where download links live (`GET`, no token needed).
 const DOWNLOAD_PREFIX: &str = "/api/downloads/";
@@ -1715,7 +1717,7 @@ struct EditExport {
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Taken {
-    /// Offered by glitchRx, never by photoRx: asked again if it comes.
+    /// Write over it: only a file photoRx wrote, unchanged (D-54).
     Replace,
     KeepBoth,
 }
@@ -1985,21 +1987,52 @@ fn shown_path(st: &AppState, p: &std::path::Path) -> String {
 }
 
 /// The 409 that asks what to do about a taken name (glitchRx's D-93):
-/// `X-Taken` marks it as a question; Replace is never offered here.
-fn taken_answer(st: &AppState, file: &std::path::Path) -> Response {
-    let name = file
+/// `X-Taken` marks it as a question, and the body names the file in the way
+/// and whether Replace may be offered: only over a file photoRx wrote and
+/// that is unchanged since (D-54).
+fn taken_answer(st: &AppState, clash: &Clash) -> Response {
+    let name = clash
+        .file
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let body = serde_json::json!({
-        "error": format!("{} already exists", shown_path(st, file)),
+        "error": format!("{} already exists", shown_path(st, &clash.file)),
         "file": name,
-        "replaceable": false,
+        "replaceable": clash.replaceable,
     });
     let mut res = (StatusCode::CONFLICT, Json(body)).into_response();
     res.headers_mut()
         .insert("x-taken", HeaderValue::from_static("1"));
     res
+}
+
+/// A save's name, taken: the file in the way, and whether Replace may be
+/// offered for it.
+struct Clash {
+    file: PathBuf,
+    replaceable: bool,
+}
+
+/// What photoRx wrote at `path`, if it did and the file is unchanged
+/// since (the same size and modified time): the only files it may ever
+/// write over (D-54).
+fn ours(st: &AppState, path: &std::path::Path) -> Option<db::Written> {
+    let w = db::written(&st.db.lock().unwrap(), &path.to_string_lossy()).ok()??;
+    let (size, mtime) = crate::edit::save::stamp(path).ok()?;
+    (w.size == size && w.mtime_ns == mtime).then_some(w)
+}
+
+/// Whether saving to `out` (with its setlist beside it) meets a file, and
+/// whether every file in the way is photoRx's own, unchanged.
+fn clash_at(st: &AppState, out: &std::path::Path, with_setlist: bool) -> Option<Clash> {
+    use crate::edit::save;
+    let file = save::clash(out, with_setlist)?;
+    let free_or_ours =
+        |p: &std::path::Path| std::fs::symlink_metadata(p).is_err() || ours(st, p).is_some();
+    let replaceable =
+        free_or_ours(out) && (!with_setlist || free_or_ours(&save::setlist_beside(out)));
+    Some(Clash { file, replaceable })
 }
 
 #[derive(Deserialize)]
@@ -2019,10 +2052,112 @@ struct Saved {
     saved: Vec<String>,
 }
 
+/// How a picture was encoded, kept with its record for Save over.
+#[derive(Serialize, Deserialize, Default)]
+struct EncodeRecord {
+    #[serde(default)]
+    quality: Option<u8>,
+    #[serde(default)]
+    lossless: bool,
+    #[serde(default)]
+    speed: Option<u8>,
+}
+
+/// Why a save was not written: a name taken since it was checked (asked
+/// about again), or a failure.
+enum Refused {
+    Taken(Clash),
+    Failed(ApiError),
+}
+
+/// Write a save: the picture, and the setlist beside it when one is given;
+/// over the files there only when `replace` (and then only over files
+/// photoRx wrote, unchanged, checked again here). Records what it wrote.
+#[allow(clippy::too_many_arguments)]
+fn write_save(
+    st: &AppState,
+    id: i64,
+    out: &std::path::Path,
+    bytes: &[u8],
+    setlist: Option<&str>,
+    replace: bool,
+    format: crate::edit::save::Format,
+    encode: &EncodeRecord,
+) -> Result<Vec<PathBuf>, Refused> {
+    use crate::edit::save;
+    let beside = save::setlist_beside(out);
+    let mut files: Vec<(PathBuf, &[u8], &str)> = vec![(out.to_path_buf(), bytes, format.name())];
+    if let Some(t) = setlist {
+        files.push((beside, t.as_bytes(), "setlist"));
+    }
+    let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
+    let mut written = Vec::new();
+    for (path, data, kind) in files {
+        let exists = std::fs::symlink_metadata(&path).is_ok();
+        let result = if exists && replace {
+            if ours(st, &path).is_none() {
+                // Changed (or not ours) since the name was checked: ask again.
+                return Err(Refused::Taken(Clash {
+                    file: path,
+                    replaceable: false,
+                }));
+            }
+            save::replace(&path, data)
+        } else {
+            save::write_new(&path, data)
+        };
+        match result {
+            Ok(()) => {}
+            Err(e) if taken(&e) => {
+                let clash = clash_at(st, out, setlist.is_some()).unwrap_or(Clash {
+                    file: path,
+                    replaceable: false,
+                });
+                return Err(Refused::Taken(clash));
+            }
+            Err(e) => {
+                return Err(Refused::Failed(bad(format!(
+                    "cannot write {}: {e}",
+                    shown_path(st, &path)
+                ))));
+            }
+        }
+        let (size, mtime_ns) = save::stamp(&path).unwrap_or((-1, -1));
+        let record = db::Written {
+            path: path.to_string_lossy().into_owned(),
+            photo_id: id,
+            kind: kind.to_string(),
+            settings: (kind != "setlist")
+                .then(|| serde_json::to_string(encode).unwrap_or_default()),
+            with_setlist: kind != "setlist" && setlist.is_some(),
+            size,
+            mtime_ns,
+            saved_at: now_secs(),
+        };
+        if let Err(e) = db::record_written(&st.db.lock().unwrap(), &record) {
+            return Err(Refused::Failed(ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("saved, but not recorded: {e}"),
+            )));
+        }
+        written.push(path);
+    }
+    Ok(written)
+}
+
+/// Seconds since 1970, for records.
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
 /// Save the edited photo into a folder, with the name chosen in the sheet,
-/// and the setlist beside it if asked. Nothing is ever written over: a
-/// taken name is asked about (Keep both or Cancel), and a file that
-/// appears while the export renders is asked about again.
+/// and the setlist beside it if asked. A taken name is asked about (Keep
+/// both, Cancel, and Replace where the file is photoRx's own export,
+/// unchanged, D-54); a file that appears while the export renders is asked
+/// about again.
 async fn save_edit_to(
     State(st): State<Shared>,
     Path(id): Path<i64>,
@@ -2036,58 +2171,174 @@ async fn save_edit_to(
     let name =
         save::file_name(&req.name, export.format.extension()).map_err(|e| bad(e.to_string()))?;
     let with_setlist = export.with_recipe;
-    let keep_both = export.taken == Some(Taken::KeepBoth);
     // Checked before the long render.
-    if !keep_both && let Some(file) = save::clash(&dir.join(&name), with_setlist) {
-        return Ok(taken_answer(&st, &file));
+    let (path, kind, _) = photo_file(&st, id)?;
+    let mut out = dir.join(&name);
+    let mut replace = false;
+    if let Some(c) = clash_at(&st, &out, with_setlist) {
+        match export.taken {
+            Some(Taken::KeepBoth) => out = save::free_name(&dir, &name, with_setlist),
+            Some(Taken::Replace) if c.replaceable => replace = true,
+            _ => return Ok(taken_answer(&st, &c)),
+        }
+    }
+    // Never the photo itself, whatever the records say.
+    if out.canonicalize().ok() == path.canonicalize().ok() {
+        return Err(bad("that is the photo itself; choose another name"));
     }
     if export.check {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    let (path, kind, _) = photo_file(&st, id)?;
     let job = export.track(&st)?;
     let st2 = st.clone();
     let format = export.format;
+    let encode = EncodeRecord {
+        quality: export.quality,
+        lossless: export.lossless,
+        speed: export.speed,
+    };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
         let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
-        let out = if keep_both {
-            save::free_name(&dir, &name, with_setlist)
-        } else {
-            dir.join(&name)
-        };
-        let taken = |e: &std::io::Error| e.kind() == std::io::ErrorKind::AlreadyExists;
-        match save::write_new(&out, &bytes) {
-            Ok(()) => {}
-            Err(e) if taken(&e) => return Ok(taken_answer(&st2, &out)),
-            Err(e) => return Err(bad(format!("cannot write {}: {e}", shown_path(&st2, &out)))),
-        }
-        let mut saved = vec![out.clone()];
-        if with_setlist {
-            let beside = save::setlist_beside(&out);
-            match save::write_new(&beside, recipe.to_toml().as_bytes()) {
-                Ok(()) => saved.push(beside),
-                // The picture is saved; say what was not.
-                Err(e) if taken(&e) => {
-                    return Err(bad(format!(
-                        "saved {}, but {} already exists, so the setlist was not saved",
-                        shown_path(&st2, &out),
-                        shown_path(&st2, &beside)
-                    )));
-                }
-                Err(e) => {
-                    return Err(bad(format!(
-                        "cannot write {}: {e}",
-                        shown_path(&st2, &beside)
-                    )));
-                }
+        let setlist = with_setlist.then(|| recipe.to_toml());
+        match write_save(
+            &st2,
+            id,
+            &out,
+            &bytes,
+            setlist.as_deref(),
+            replace,
+            format,
+            &encode,
+        ) {
+            Ok(paths) => {
+                remember_name(
+                    &st2,
+                    id,
+                    &out.file_name().unwrap_or_default().to_string_lossy(),
+                );
+                Ok(Json(Saved {
+                    saved: paths.iter().map(|p| shown_path(&st2, p)).collect(),
+                })
+                .into_response())
             }
+            Err(Refused::Taken(c)) => Ok(taken_answer(&st2, &c)),
+            Err(Refused::Failed(e)) => Err(e),
         }
-        remember_name(&st2, id, &name);
-        Ok(Json(Saved {
-            saved: saved.iter().map(|p| shown_path(&st2, p)).collect(),
-        })
-        .into_response())
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+/// Where a photo's edit was last saved, for Save over (glitchRx's D-96).
+#[derive(Serialize)]
+struct LastSave {
+    /// The file's name, as on disk.
+    file: String,
+    /// Its folder, as shown.
+    folder: String,
+    format: String,
+    project: bool,
+}
+
+/// The newest file saved from this photo's edit that is still there,
+/// unchanged: what Save over writes over.
+fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
+    let list = db::written_for(&st.db.lock().unwrap(), id).ok()?;
+    list.into_iter()
+        .find(|w| ours(st, std::path::Path::new(&w.path)).is_some())
+}
+
+async fn last_save(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Option<LastSave>>> {
+    let st2 = st.clone();
+    let last = tokio::task::spawn_blocking(move || last_save_of(&st2, id))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(last.map(|w| {
+        let p = std::path::Path::new(&w.path);
+        LastSave {
+            file: p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            folder: p.parent().map(|d| shown_path(&st, d)).unwrap_or_default(),
+            format: w.kind,
+            project: false,
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+struct SaveOverRequest {
+    recipe: RecipeDto,
+    #[serde(default)]
+    job: Option<String>,
+}
+
+/// Save over the file this photo's edit was last saved to (glitchRx's
+/// D-96): the same file, format and settings, with the current steps, and
+/// its setlist beside it again if it was saved with one. Only while that
+/// file is unchanged since photoRx wrote it (D-54).
+async fn save_over(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SaveOverRequest>,
+) -> ApiResult<Json<Saved>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let last = last_save_of(&st, id)
+        .ok_or_else(|| bad("nothing to save over: the last export is gone or was changed"))?;
+    let format: crate::edit::save::Format =
+        serde_json::from_value(serde_json::Value::String(last.kind.clone()))
+            .map_err(|_| bad("the last export's format is unknown"))?;
+    let encode: EncodeRecord = last
+        .settings
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+    let export = EditExport {
+        recipe: req.recipe,
+        format,
+        quality: encode.quality,
+        lossless: encode.lossless,
+        speed: encode.speed,
+        with_recipe: last.with_setlist,
+        taken: None,
+        check: false,
+        file_name: None,
+        job: req.job,
+    };
+    let settings = export.settings()?;
+    let job = export.track(&st)?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let out = PathBuf::from(&last.path);
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || -> Result<Json<Saved>, ApiError> {
+        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+            .map_err(|e| bad(format!("{e:#}")))?;
+        let setlist = last.with_setlist.then(|| recipe.to_toml());
+        match write_save(
+            &st2,
+            id,
+            &out,
+            &bytes,
+            setlist.as_deref(),
+            true,
+            format,
+            &encode,
+        ) {
+            Ok(paths) => Ok(Json(Saved {
+                saved: paths.iter().map(|p| shown_path(&st2, p)).collect(),
+            })),
+            Err(Refused::Taken(c)) => Err(bad(format!(
+                "{} was changed since it was saved; export it again instead",
+                shown_path(&st2, &c.file)
+            ))),
+            Err(Refused::Failed(e)) => Err(e),
+        }
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?

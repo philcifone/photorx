@@ -110,6 +110,20 @@ const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (owner_id, photo_id)
     );
+    -- Files photoRx wrote for an edit (D-54): the only files it may ever
+    -- write over (Replace, Save over), and only while unchanged since
+    -- (the size and modified time recorded here). Downloads leave no row.
+    CREATE TABLE written (
+        path       TEXT    PRIMARY KEY,         -- absolute, canonical folder
+        photo_id   INTEGER NOT NULL,
+        kind       TEXT    NOT NULL,            -- tiff, png, jpeg, webp, avif, setlist
+        settings   TEXT,                        -- the encoder settings (JSON)
+        with_setlist INTEGER NOT NULL DEFAULT 0,
+        size       INTEGER NOT NULL,
+        mtime_ns   INTEGER NOT NULL,
+        saved_at   INTEGER NOT NULL
+    );
+    CREATE INDEX written_photo ON written (photo_id, saved_at);
     "#,
 ];
 
@@ -278,6 +292,67 @@ pub fn edit(conn: &Connection, photo_id: i64) -> Result<Option<Edit>> {
         .optional()?)
 }
 
+/// A file photoRx wrote for an edit (D-54).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    pub path: String,
+    pub photo_id: i64,
+    /// The format's name (`tiff`, ...), or `setlist` for one beside it.
+    pub kind: String,
+    /// The encoder settings it was written with (JSON), for Save over.
+    pub settings: Option<String>,
+    /// A picture saved with its setlist beside it.
+    pub with_setlist: bool,
+    pub size: i64,
+    pub mtime_ns: i64,
+    pub saved_at: i64,
+}
+
+fn written_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Written> {
+    Ok(Written {
+        path: r.get(0)?,
+        photo_id: r.get(1)?,
+        kind: r.get(2)?,
+        settings: r.get(3)?,
+        with_setlist: r.get(4)?,
+        size: r.get(5)?,
+        mtime_ns: r.get(6)?,
+        saved_at: r.get(7)?,
+    })
+}
+
+const WRITTEN_COLS: &str = "path, photo_id, kind, settings, with_setlist, size, mtime_ns, saved_at";
+
+/// Record a file photoRx wrote (or wrote again).
+pub fn record_written(conn: &Connection, w: &Written) -> Result<()> {
+    conn.execute(
+        &format!("INSERT OR REPLACE INTO written ({WRITTEN_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+        params![w.path, w.photo_id, w.kind, w.settings, w.with_setlist, w.size, w.mtime_ns, w.saved_at],
+    )?;
+    Ok(())
+}
+
+/// What photoRx wrote at `path`, if it wrote anything there.
+pub fn written(conn: &Connection, path: &str) -> Result<Option<Written>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {WRITTEN_COLS} FROM written WHERE path = ?1"),
+            [path],
+            written_row,
+        )
+        .optional()?)
+}
+
+/// The pictures written for a photo's edit, newest first (setlists left out).
+pub fn written_for(conn: &Connection, photo_id: i64) -> Result<Vec<Written>> {
+    let mut q = conn.prepare_cached(&format!(
+        "SELECT {WRITTEN_COLS} FROM written WHERE photo_id = ?1 AND kind != 'setlist' \
+         ORDER BY saved_at DESC, rowid DESC LIMIT 20"
+    ))?;
+    let rows = q.query_map([photo_id], written_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Save a photo's edit (the setlist and the editor's list), replacing the
 /// one before; `None` removes it (the photo is back to its original). False
 /// if there is no such photo. The setlist is checked by the caller.
@@ -397,6 +472,34 @@ mod tests {
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn written_files_are_remembered_newest_first() {
+        let conn = open_in_memory().unwrap();
+        let w = |path: &str, kind: &str, at: i64| Written {
+            path: path.into(),
+            photo_id: 7,
+            kind: kind.into(),
+            settings: None,
+            with_setlist: false,
+            size: 1,
+            mtime_ns: 2,
+            saved_at: at,
+        };
+        record_written(&conn, &w("/x/a-edit.tif", "tiff", 1)).unwrap();
+        record_written(&conn, &w("/x/a-edit.setlist.toml", "setlist", 1)).unwrap();
+        record_written(&conn, &w("/x/a-edit.jpg", "jpeg", 2)).unwrap();
+        let list = written_for(&conn, 7).unwrap();
+        assert_eq!(
+            list.iter().map(|w| w.path.as_str()).collect::<Vec<_>>(),
+            ["/x/a-edit.jpg", "/x/a-edit.tif"]
+        );
+        // Written again: one row, newer.
+        record_written(&conn, &w("/x/a-edit.tif", "tiff", 3)).unwrap();
+        assert_eq!(written_for(&conn, 7).unwrap()[0].path, "/x/a-edit.tif");
+        assert!(written(&conn, "/x/a-edit.setlist.toml").unwrap().is_some());
+        assert!(written(&conn, "/x/other.tif").unwrap().is_none());
     }
 
     #[test]
