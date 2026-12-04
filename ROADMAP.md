@@ -145,8 +145,11 @@ The green tab becomes Edit (D-49); the editor is glitchRx's, copied
 - ● **Zoom** (D-56): glitchRx's, with full-resolution patches.
 - ○ Perhaps a straighten dial on the crop screen; four-corner perspective
   later.
-- ○ **`.phrx` files**: save and open photoRx's project (the same zip as a
-  `.glrx`), for sharing, archiving, and moving between workspaces.
+- ● **`.phrx` files, saving** (D-57): Picture or Project in the Export
+  sheet; the same zip as a `.glrx`, carrying RAF originals too, location
+  removed.
+- ○ **`.phrx` files, opening**: options round first (in the library, as
+  `.glrx` files already show, or opened from Export's sheet).
 
 ### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
 

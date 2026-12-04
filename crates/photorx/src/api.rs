@@ -1966,13 +1966,26 @@ fn export_bytes(
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
 ) -> anyhow::Result<Vec<u8>> {
+    if format.core().is_none() && !crate::edit::phrx::can_hold(kind) {
+        anyhow::bail!("a project holds JPEG, PNG, TIFF and RAF photos; save this one as a picture");
+    }
     let (img, icc) = media::decode(path, kind, u32::MAX)?;
     let raster = crate::edit::render_full(recipe, img, job)?;
     if let Some(j) = job {
         j.encoding();
     }
-    let bytes =
-        glitchrx_core::codec::encode_with(&raster, format.into(), icc.as_deref(), settings)?;
+    let bytes = match format.core() {
+        Some(f) => glitchrx_core::codec::encode_with(&raster, f, icc.as_deref(), settings)?,
+        // A project (D-57): the original file (read only, as every library
+        // file), the setlist, and the finished picture as its preview.
+        None => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let preview = glitchrx_core::project::preview(&raster, icc.as_deref())?;
+            let original = std::fs::read(path)?;
+            crate::edit::phrx::Phrx::new(recipe.to_toml(), &name, kind, &original, Some(preview))?
+                .to_bytes()?
+        }
+    };
     if job.is_some_and(|j| j.cancelled()) {
         anyhow::bail!("the export was cancelled");
     }
@@ -2457,8 +2470,8 @@ async fn last_save(
                 .to_string_lossy()
                 .into_owned(),
             folder: p.parent().map(|d| shown_path(&st, d)).unwrap_or_default(),
+            project: w.kind == "phrx",
             format: w.kind,
-            project: false,
         }
     })))
 }

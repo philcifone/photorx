@@ -1,6 +1,6 @@
 // photoRx: copied from glitchRx ec60229 (web/src/lib/exportprefs.ts), D-53.
-// Unchanged: photoRx's sheet never offers a project yet (.phrx comes in a
-// later slice), so `kind` stays 'picture' there.
+// A project (.phrx, D-57) is sent as the format 'phrx'; the picture format
+// stays what it was, for when Picture is chosen again.
 //
 // The Export sheet's format and encoder settings, remembered per browser
 // (a convenience, like the brush size), and turned into what the server
@@ -8,7 +8,7 @@
 
 import type { ExportFormat, ExportOptions } from './types';
 
-/** What Export saves: the finished picture, or a project (.glrx, D-63). */
+/** What Export saves: the finished picture, or a project (.phrx, D-57). */
 export type ExportKind = 'picture' | 'project';
 
 export interface ExportPrefs {
@@ -54,8 +54,8 @@ export function cleanPrefs(saved: unknown): ExportPrefs {
 
 /** What to send for an export. */
 export function optionsOf(p: ExportPrefs): ExportOptions {
-  // A project has no encoder settings; the format only keeps the request whole.
-  if (p.kind === 'project') return { format: p.format, project: true };
+  // A project has no encoder settings.
+  if (p.kind === 'project') return { format: 'phrx' };
   switch (p.format) {
     case 'jpeg':
       return { format: 'jpeg', quality: p.jpegQuality };

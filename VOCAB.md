@@ -102,7 +102,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **`.phrx`.** A photoRx project: the same zip as a `.glrx` (the original, the
   steps, a preview), named for the app that made it. Formats that share one
   container this way: `.docx` and `.xlsx` (Office Open XML), `.odt` and
-  `.ods` (OpenDocument). The `mimetype` line inside tells them apart.
+  `.ods` (OpenDocument). The `mimetype` line inside tells them apart: it
+  is the zip's first entry, stored uncompressed, so a reader can identify
+  the file from its first hundred bytes without unzipping anything. The
+  sheet calls it a **Project** (Picture or Project).
+- **Manifest.** The small file inside a container that describes the rest:
+  `project.toml` in a `.phrx` (format, version, which entry is the
+  original, what wrote it).
+- **Deterministic output.** The same input gives the same bytes every time;
+  a `.phrx` fixes its zip timestamps for this, so saving twice changes
+  nothing and backups deduplicate.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
 - **Edit mode.** photoRx's editor (Lightroom's "Develop"): the photo, its
@@ -407,7 +416,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Mode.** One of photoRx's two halves (D-40): **cull mode** (today's app)
   and **edit mode** (planned). Phil: "cull > photo editor".
 - **Project file.** A single file holding an edit: `.glrx` for glitchRx,
-  `.phrx` planned for photoRx. Both keep the **recipe** (the steps), not
+  `.phrx` for photoRx. Both keep the **recipe** (the steps), not
   edited pixels.
 - **Feature flag.** A setting that hides unfinished work, so it can be
   merged into `main` and released, piece by piece, without anyone seeing

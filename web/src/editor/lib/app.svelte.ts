@@ -1036,6 +1036,8 @@ export class App {
 
   /** What the export pill says once the steps are done. */
   private encodeLabel(opts: ExportOptions): string {
+    // photoRx: glitchRx's words for a project (its D-85).
+    if (opts.format === 'phrx') return 'Packing the project';
     return opts.format === 'avif' ? 'Encoding AVIF (slow)' : `Encoding ${opts.format.toUpperCase()}`;
   }
 

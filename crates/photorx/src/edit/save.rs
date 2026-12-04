@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, bail};
 use serde::Deserialize;
 
-/// What an edit is exported as: glitchRx's formats.
+/// What an edit is exported as: glitchRx's picture formats, or a photoRx
+/// project (`.phrx`, D-57), which glitchRx's sheet offers as Project.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
@@ -26,30 +27,31 @@ pub enum Format {
     Jpeg,
     Webp,
     Avif,
+    Phrx,
 }
 
-impl From<Format> for glitchrx_core::Format {
-    fn from(f: Format) -> Self {
-        match f {
+impl Format {
+    /// The picture format glitchRx encodes; none for a project.
+    pub fn core(self) -> Option<glitchrx_core::Format> {
+        Some(match self {
             Format::Tiff => glitchrx_core::Format::Tiff,
             Format::Png => glitchrx_core::Format::Png,
             Format::Jpeg => glitchrx_core::Format::Jpeg,
             Format::Webp => glitchrx_core::Format::Webp,
             Format::Avif => glitchrx_core::Format::Avif,
-        }
+            Format::Phrx => return None,
+        })
     }
-}
-
-impl Format {
     pub fn extension(self) -> &'static str {
-        glitchrx_core::Format::from(self).extension()
+        self.core()
+            .map_or(super::phrx::EXTENSION, |f| f.extension())
     }
     /// The format's name, as glitchRx's JSON and the records say it.
     pub fn name(self) -> &'static str {
-        glitchrx_core::Format::from(self).name()
+        self.core().map_or("phrx", |f| f.name())
     }
     pub fn mime(self) -> &'static str {
-        glitchrx_core::Format::from(self).mime()
+        self.core().map_or(super::phrx::MIMETYPE, |f| f.mime())
     }
 }
 
@@ -193,6 +195,16 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_is_a_format_of_its_own() {
+        let f: Format = serde_json::from_str("\"phrx\"").unwrap();
+        assert_eq!(f, Format::Phrx);
+        assert!(f.core().is_none());
+        assert_eq!((f.extension(), f.name()), ("phrx", "phrx"));
+        assert_eq!(f.mime(), "application/vnd.photorx.project");
+        assert_eq!(Format::Jpeg.extension(), "jpg");
+    }
 
     #[test]
     fn names_are_one_plain_component_with_the_extension() {

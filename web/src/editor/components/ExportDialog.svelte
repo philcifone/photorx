@@ -5,7 +5,9 @@
   //   over files photoRx exported itself, unchanged since (D-54).
   // - Save next to original: photoRx writes only into the export folder
   //   (or one you choose), never beside a photo in the library.
-  // - Picture or Project: .phrx projects come in a later slice.
+  // - Picture or Project: a project is photoRx's .phrx (D-57), saved like a
+  //   picture (download, or into a folder); the photo is the library's, so
+  //   no Save over the project it came from.
   // - The desktop app's Save as..., the work size's scale-back, and
   //   setlists saved on the server (presets): glitchRx's own.
   //
@@ -64,7 +66,7 @@
     } catch {
       // Private browsing: remembered for this visit only.
     }
-    if (patch.format) void suggest();
+    if (patch.format || patch.kind) void suggest();
   }
 
   export async function show(): Promise<void> {
@@ -95,7 +97,7 @@
   }
 
   /** The format's name as the format buttons say it. */
-  const formatLabel = (f: ExportFormat) => FORMATS.find((x) => x.id === f)?.label ?? f;
+  const formatLabel = (f: ExportFormat) => (f === 'phrx' ? 'project' : (FORMATS.find((x) => x.id === f)?.label ?? f));
 
   /**
    * The server's suggestion: the name last exported under, else NAME-edit,
@@ -106,7 +108,7 @@
     if (!doc || typed) return;
     let next: string;
     try {
-      const s = await api.suggestName(doc.id, folder, prefs.format);
+      const s = await api.suggestName(doc.id, folder, fmt);
       next = s.name;
       avifKeeps = s.avif_keeps_profile;
     } catch {
@@ -140,8 +142,12 @@
   const doc = $derived(app.doc);
   /** The settings, and the name if there is one (else the server's automatic name). */
   const opts = $derived({ ...optionsOf(prefs), ...(name.trim() ? { file_name: name.trim() } : {}) });
+  /** photoRx: a project (D-57), or the picture. */
+  const project = $derived(prefs.kind === 'project');
+  /** The format sent: the picture's, or 'phrx'. */
+  const fmt = $derived<ExportFormat>(project ? 'phrx' : prefs.format);
   /** The extension a save adds. */
-  const ext = $derived(prefs.format === 'jpeg' ? 'jpg' : prefs.format === 'tiff' ? 'tif' : prefs.format);
+  const ext = $derived(fmt === 'jpeg' ? 'jpg' : fmt === 'tiff' ? 'tif' : fmt);
   const shownFolder = $derived(folder === null ? exportFolder : `~/${folder}`);
 
   async function run(action: () => Promise<void>) {
@@ -207,6 +213,24 @@
       <span class="dim ext">.{ext}</span>
     </label>
 
+    <div class="segmented kind" role="radiogroup" aria-label="What to save">
+      <button role="radio" aria-checked={!project} class:on={!project} onclick={() => set({ kind: 'picture' })}>Picture</button>
+      <button role="radio" aria-checked={project} class:on={project} onclick={() => set({ kind: 'project' })}>Project</button>
+    </div>
+
+    {#if project}
+    <section class="group">
+      <p class="small">
+        The original photo, every step and a preview, in one .phrx file: open it again on any device and carry on, as with a .psd.
+      </p>
+      <p class="dim small">The photo goes in as it is, except for where it was taken, which is left out. JPEG, PNG, TIFF and RAF photos.</p>
+      <div class="buttons">
+        <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
+          <Download size={18} strokeWidth={2} /> Download
+        </button>
+      </div>
+    </section>
+    {:else}
     <section class="group">
       <div class="segmented" role="radiogroup" aria-label="Format">
         {#each FORMATS as f (f.id)}
@@ -249,6 +273,7 @@
         </button>
       </div>
     </section>
+    {/if}
 
     <h3 class="section-label">Save in a folder</h3>
     <section class="group">
@@ -266,7 +291,7 @@
       <div class="buttons">
         <button
           class="primary"
-          onclick={() => run(() => app.saveTo(opts, folder, name.trim(), withRecipe))}
+          onclick={() => run(() => app.saveTo(opts, folder, name.trim(), withRecipe && !project))}
           disabled={!doc || !name.trim()}
         >
           <Save size={18} strokeWidth={2} /> Save
@@ -275,10 +300,13 @@
       <p class="dim small">With the name above, on the server. If the name is taken, you choose: replace it (only a file photoRx exported itself) or keep both. Your photos are never written. The default folder is the export folder in Settings.</p>
     </section>
 
-    <label class="opt">
-      <span>Also save the setlist beside it</span>
-      <input class="switch" type="checkbox" bind:checked={withRecipe} />
-    </label>
+    {#if !project}
+      <!-- A project holds its own setlist. -->
+      <label class="opt">
+        <span>Also save the setlist beside it</span>
+        <input class="switch" type="checkbox" bind:checked={withRecipe} />
+      </label>
+    {/if}
 
     <h3 class="section-label">Setlist</h3>
     <section class="group">

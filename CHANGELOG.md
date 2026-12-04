@@ -45,6 +45,11 @@ version always opens in a later one.
   hides the panels and brings them back; hold it for the original.
   A tightly cropped photo sharpens the same way once you stop changing
   it.
+- **Projects** (`.phrx`): Export's new Picture or Project switch saves
+  the edit as one file holding the original photo (JPEG, PNG, TIFF or
+  RAF), every step and a preview, to download or save in a folder. Where
+  the photo was taken is left out; nothing else in it changes. The same
+  container as glitchRx's `.glrx`.
 - **Selecting photos in the grid**: a tap selects a photo (a green ring)
   and more taps select more; a tap on a selected photo opens it. With a
   mouse, a click selects, Ctrl click adds or removes one, Shift click adds

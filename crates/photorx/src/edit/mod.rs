@@ -14,6 +14,7 @@
 pub mod downloads;
 pub mod dto;
 pub mod jobs;
+pub mod phrx;
 pub mod save;
 pub mod steps;
 

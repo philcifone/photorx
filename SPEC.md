@@ -71,6 +71,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-54 | Writing over photoRx's own exports | Phil, 2026-12-04 ("the extra copies got very annoying"): glitchRx's Save over and Replace come back, limited to files photoRx exported itself and that are unchanged since (the size and modified time recorded in the `written` table, schema version 5). Never the photo, never any other file. Invariant 1 (SPEC 2.1) gains this one exception. Downloads leave no record. | Phil, 2026-12-04 |
 | D-55 | photoRx's own tools: rx-develop | Phil, 2026-12-04, taking the agent's recommendations. **The shared crate is `rx-develop`** (`crates/rx-develop`): a family name, since glitchRx will depend on it too; no dependencies, plain RGB bytes in. **Tools and settings:** Exposure (`exposure`, -5 to +5 stops), White balance (`whitebalance`: `temperature` and `tint`, -100 to +100 each), Sharpen and noise (`sharpen`: `sharpen` 0 to 200 %, `radius` 0.5 to 3 px, `noise` 0 to 100). **Groups (D-52) and their icons:** Light (sun): exposure, levels, curves; Color (palette): white balance, HSL, color balance, invert; Pixel (grid): sharpen and noise; Geometry (crop): to come. **In the setlist** a photoRx step is an ordinary jam with `owner = "photorx"`; photoRx takes the setlist apart and runs each kind in its own engine, in order (15.4). Tools that reach across pixels are set in the photo's own pixels, and previews work at the photo's scale. The tools' own icons are provisional (aperture, thermometer, focus). | Phil, 2026-12-04 |
 | D-56 | Geometry: straighten, perspective and crop | Phil, 2026-12-04, taking the agent's recommendations. **Straighten and perspective are one step** (`straighten`, "Straighten and perspective", in `rx-develop`, group Geometry): `angle` -45 to +45 degrees (clockwise above zero, as Lightroom), `vertical` and `horizontal` -100 to +100 (a tilt of up to 30 degrees; above zero the top, or the right side, widens). One homography (a camera rotation seen through a lens of focal length the photo's long side), read back with a Catmull-Rom filter. **The size stays:** the result is enlarged just enough to leave no empty corners (about 5 % for 2 degrees on 3:2), so the shape and pixel count are the photo's, and glitchRx's rule that steps keep the size (its D-2) holds: masks, placement and the crop still fit, and glitchRx can take the step up as it is. Rejected: geometry beside `[crop]` in the canvas, which needs a glitchRx engine release first, and which glitchRx 0.5.0 would silently ignore (its reader refuses unknown steps, not unknown tables). **Crop is glitchRx's**, already in the shared engine (`[crop]`, its D-50 and D-69), and its crop screen is copied as the editor was (D-50); photoRx always crops the result (`crop_result = true`, the Photo / Result choice hidden), so moving the frame never changes the adjustments. **Layout, first:** the step is a card with three sliders like Exposure's. Crop is glitchRx's crop button in its Canvas card at the top of the steps panel (zoom and work size cut), lit while the photo is cropped, and the crop screen takes the whole screen while open, as glitchRx's does (Phil, 2026-12-04, after first trying Crop in the Geometry menu: it sat among things that add steps, and he wanted glitchRx's consistency). The photo's full size, for its readout, comes with each preview (`X-Photo-Width`, `X-Photo-Height`). An edit holding only a crop is kept. A straighten dial on the crop screen (as in iOS Photos) may follow as a second slice. **Zoom is glitchRx's** (its SPEC 9.6, D-42; Phil, 2026-12-04): the zoom button beside crop in the Canvas card (showing the percentage while zoomed), Z, a double tap, pinch, ctrl + wheel or a trackpad pinch; 100% is one photo pixel per device pixel, up to 800%; zoomed in, a drag or the wheel pans. The preview is enlarged underneath, with a sharp patch on top: the part on screen cut from a full-resolution render, asked for 150 ms after the view holds still (`/preview` with `crop`, `max_w`, `max_h`; `X-Crop` and `X-Canvas-Width`/`-Height` place it). The server keeps the last two full-resolution renders of the photo being edited (the edit and the original), so a pan only cuts and encodes. **At fit too:** when the preview has fewer pixels than the screen shows (a tight crop of the 2048 px preview, or a large high-density screen), a patch of the whole picture from the full-resolution render takes its place 400 ms after changes stop, as glitchRx settles to an exact render. The crop screen's shapes are sized in whole pixels, so 1:1 is square to the pixel. A tap on the photo toggles full view and a hold shows the original (after 250 ms, as glitchRx; the original now comes framed by the crop, so it lines up). Later: four-corner perspective and guide lines. The step's icon is provisional (rotate-3d). | Phil, 2026-12-04 |
+| D-57 | `.phrx` projects: saving | Phil, 2026-12-04 ("go ahead with the .phrx file"), following glitchRx's D-63. **The container is `.glrx`'s** (D-45), written by photoRx (`edit/phrx.rs`) rather than glitchrx-core's `Project`, whose names are glitchRx's and which carries no raw original: `mimetype` `application/vnd.photorx.project`, `project.toml` with `format = "photorx-project"`, `version = 1`, the original's entry and file name, and `writer`; `setlist.toml`; the original stored as it is (`original.jpg`, `.png`, `.tif`, or `original.raf`: photoRx carries raw files, glitchRx does not); `preview.jpg`, the finished picture at 1024 px. Deterministic bytes (fixed timestamps and order). **Location is removed** with glitchRx's `meta::remove_location`; in a RAF, the embedded JPEG (where Fujifilm writes EXIF and GPS) is cleaned in place, its length unchanged, so the raw data does not move. Other photo kinds are refused with a message (save a picture). **Saving**: glitchRx's Picture or Project switch at the top of the Export sheet; a project is the export format `phrx`, so Download, Save in a folder, Keep both, Replace and Save over work for it as for a picture (D-54). No "Save over the project it came from": a library photo is not opened from a project. **Opening a `.phrx`** is not decided yet (an options round). |
 
 ## 1. Goals and non-goals
 
@@ -568,15 +569,14 @@ feel like glitchRx).
 - Each photoRx step carries `owner = "photorx"`, so a later glitchRx can
   show it locked ("only editable in photoRx") without knowing the tool,
   and photoRx shows glitch steps locked the same way. Straighten and
-  perspective change the frame, so they are stored with the crop, as
-  extra fields of `[crop]` (D-47), which glitchRx 0.4 ignores rather than
-  refuses (but drops if it saves the setlist again; a glitchRx fix for
-  the handoff release).
+  perspective are a step of their own (`straighten`, D-56; this replaced
+  the earlier plan of extra `[crop]` fields); the crop is glitchRx's
+  recipe-wide `[crop]` with `crop_result = true`.
 - **`.phrx` and `.glrx` are one container** (D-45): the same zip and
   entries (glitchRx SPEC 8.1), with `mimetype` `application/vnd.photorx.project`
   and `format = "photorx-project"` in `project.toml`. Each app reads both
   and writes its own. Location data is removed from the original inside,
-  as glitchRx does.
+  as glitchRx does. photoRx's may hold a RAF original (D-57).
 - A `.phrx` with photoRx steps opens in glitchRx only once glitchRx learns
   to keep them, in a glitchRx release timed with photoRx 0.8.0 (the
   handoff). The glitchRx sessions were told (their memory note
@@ -633,6 +633,11 @@ you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
 `/api/downloads` (links need no token: the 128-bit id is the secret);
 `/api/recipe/to-toml` and `/from-toml`.
 
+**Project** (D-57): the sheet's Picture or Project switch, as glitchRx's.
+A project is a `.phrx` (15.5) and saves like a picture, by Download or
+into a folder, as the export format `phrx`; its progress reads "Packing
+the project". JPEG, PNG, TIFF and RAF photos.
+
 ### 15.8 Slices
 
 The fun ones first (Phil, 2026-12-03: levels, curves, HSL and every
@@ -645,7 +650,7 @@ invert, to play with early):
 3. photoRx's tools: exposure and white balance, then sharpening with
    noise reduction.
 4. Geometry: crop, straighten, perspective.
-5. `.phrx` save and open.
+5. `.phrx` save (D-57), then open.
 
 Then 0.7.0, RAW and DNG (15.9); then masks and the glitchRx handoff.
 
