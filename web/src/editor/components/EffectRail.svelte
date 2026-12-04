@@ -143,7 +143,7 @@
               role="menuitem"
               onclick={(ev) => choose(ev, e.id)}
               disabled={!app.config}
-              title={e.group === 'pixel' || e.group === 'adjust' ? plain(e.summary) : `${plain(e.summary)} (Audacity: ${e.audacity})`}
+              title={!e.audacity ? plain(e.summary) : `${plain(e.summary)} (Audacity: ${e.audacity})`}
             >
               <Icon size={20} strokeWidth={1.75} />
               <span class="nm">{e.name ?? e.id}</span>

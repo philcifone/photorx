@@ -57,6 +57,11 @@ import Users from '@lucide/svelte/icons/users';
 import TvMinimal from '@lucide/svelte/icons/tv-minimal';
 import BellRing from '@lucide/svelte/icons/bell-ring';
 
+// photoRx: its group icons (D-52, Phil, 2026-12-04) and its own tools'
+// icons (provisional until Phil picks). Palette is imported above, for HSL.
+import Sun from '@lucide/svelte/icons/sun';
+import Crop from '@lucide/svelte/icons/crop';
+
 export type IconComponent = typeof Mountain;
 
 const ICONS: Record<string, IconComponent> = {
@@ -124,6 +129,8 @@ const ICONS: Record<string, IconComponent> = {
   chorus: Users,
   noise: TvMinimal,
   tone: BellRing,
+  // photoRx's own tools.
+  exposure: Aperture,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */
@@ -148,6 +155,9 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   spectral: Ghost,
   pixel: Grid3x3,
   adjust: Aperture,
+  light: Sun,
+  color: Palette,
+  geometry: Crop,
 };
 
 /** The effect group's icon; groups added later fall back to sparkles. */

@@ -15,7 +15,8 @@ export interface ParamInfo {
 }
 
 /** Picker section. Pixel effects work on whole pixels: no encoding or channels. */
-export type EffectGroup = 'audio' | 'data' | 'filter' | 'pixel' | 'adjust';
+// photoRx: its tool groups (D-52): light, color, pixel, geometry.
+export type EffectGroup = 'audio' | 'data' | 'filter' | 'pixel' | 'adjust' | 'light' | 'color' | 'geometry';
 
 /** What one value of a choice setting does; More info shows the one picked. */
 export interface ChoiceNote {

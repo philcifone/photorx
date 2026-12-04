@@ -43,7 +43,11 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'filter', label: 'Filters', about: 'Keep or remove detail by its size: low, high, band and notch' },
   { id: 'spectral', label: 'Spectral', about: 'Taken apart into frequencies and rebuilt: gated, shifted, frozen, crossed' },
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
-  { id: 'pixel', label: 'Pixel', about: 'Whole pixels and whole rows, in two dimensions' },
+  // photoRx: its tool groups (D-52), set by the server's tool list.
+  { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
+  { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
+  { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
+  { id: 'geometry', label: 'Geometry', about: 'Crop, straighten and perspective' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
 
@@ -60,7 +64,7 @@ const SHELF: Record<string, Shelf> = {
   flanger: 'modulation',
   chorus: 'modulation',
   stutter: 'pixel',
-  invert: 'adjust',
+  // photoRx: invert stays in the group the server gives it (Color, D-52).
   // Audacity's menu (Phil, 2026-12-03).
   amplify: 'distortion',
   distort: 'distortion',
@@ -96,8 +100,11 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'levels', 'curves', 'hsl', 'balance', 'invert',
+  'exposure', 'levels', 'curves', 'hsl', 'balance', 'invert',
 ];
+
+/** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */
+const PHOTO = new Set(['pixel', 'adjust', 'light', 'color', 'geometry']);
 
 /** The effects in picker order, by group; empty groups are left out. */
 export function groupEffects(effects: EffectInfo[]): Group[] {
@@ -115,7 +122,7 @@ export function groupEffects(effects: EffectInfo[]): Group[] {
 
 /** Whether the step's encoding and channels can apply to this effect (in some mode). */
 export function usesSamples(e: EffectInfo | undefined): boolean {
-  return e?.group !== 'pixel' && e?.group !== 'adjust';
+  return !PHOTO.has(e?.group ?? '');
 }
 
 /**
@@ -158,5 +165,6 @@ export function paramShown(e: EffectInfo, name: string, params: Record<string, s
  * independently can cross.
  */
 export function shakes(e: EffectInfo | undefined): boolean {
-  return e?.group !== 'adjust';
+  // photoRx: none of its tools shake.
+  return !!e && !PHOTO.has(e.group);
 }

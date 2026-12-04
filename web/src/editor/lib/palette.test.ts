@@ -37,24 +37,25 @@ describe('groupEffects', () => {
     ]);
   });
 
-  it('shows stutter with the pixel effects and invert with the adjustments, for display only', () => {
-    const groups = groupEffects([fx('invert'), fx('stutter')]);
-    expect(groups.map((g) => g.id)).toEqual(['pixel', 'adjust']);
+  // photoRx: invert stays in the group the server gives it (D-52).
+  it('shows stutter with the pixel effects, for display only, and invert where the server puts it', () => {
+    const groups = groupEffects([{ ...fx('invert'), group: 'color' }, fx('stutter')]);
+    expect(groups.map((g) => g.id)).toEqual(['color', 'pixel']);
     // They still read samples.
     expect(usesSamples(fx('stutter'))).toBe(true);
     expect(stepUsesSamples(fx('invert'), {})).toBe(true);
   });
 
-  it('splits the filters along the Audacity menu, the Photo group last', () => {
+  it('splits the filters along the Audacity menu, the photo groups last', () => {
     const ids = ['invert', 'eq', 'lowpass', 'pitch', 'freeze', 'basstreble', 'denoise', 'pluck'];
-    const groups = groupEffects(ids.map((id) => ({ ...fx(id), group: id === 'invert' ? 'data' : 'filter' })));
+    const groups = groupEffects(ids.map((id) => ({ ...fx(id), group: id === 'invert' ? 'color' : 'filter' })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
       ['Delay', ['pluck']],
       ['Tempo', ['pitch']],
       ['EQ', ['basstreble', 'eq']],
       ['Filters', ['lowpass']],
       ['Spectral', ['denoise', 'freeze']],
-      ['Photo', ['invert']],
+      ['Color', ['invert']],
     ]);
   });
 
@@ -66,6 +67,8 @@ describe('groupEffects', () => {
 
   it('knows pixel effects ignore the sample settings', () => {
     expect(usesSamples(fx('pixelsort'))).toBe(false);
+    // photoRx: and so do its tool groups (D-52).
+    expect(usesSamples({ ...fx('exposure'), group: 'light' })).toBe(false);
     expect(usesSamples(fx('echo'))).toBe(true);
   });
 });
