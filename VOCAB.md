@@ -21,6 +21,8 @@ other tools.
 | "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
 | "layers" (in an edit) | **steps** | An edit is a list of steps, each working on the result of the one before. Layers (Photoshop's) sit side by side and blend; steps run in order. glitchRx calls them jams in its UI. |
 | "batch culling" | **batch culling**, **multi-select** | Selecting several photos and deciding on all at once. Moving one highlight with the arrow keys is **keyboard culling**. |
+| "pixel" (a tool group) | **detail** (Lightroom, darktable) | photoRx's name for the group holding sharpening and noise reduction (D-52). Other apps call it Detail. |
+| "contact sheet" | **contact sheet**, **proof sheet** | A page of small prints of many photos with their names, as darkrooms made from a roll of negatives; today, usually a PDF. |
 | "jams", "steps and jams" | **steps** (photoRx), **jams** (glitchRx's UI) | The same thing: one effect in the list. Inside glitchRx's code they are `steps`; its pages say jams. photoRx's copy of the editor says steps. |
 | "skeleton code" | **vendoring** (copying a dependency's source into your repository) | What photoRx did with glitchRx's editor (D-50): a copy, marked with where it came from, kept close to the original so changes can be carried across. The tidier end state is a **shared package**. |
 | "tar wrapper" | **Tauri** | A toolkit that wraps a web app in a desktop window with a native app icon, using the system's web view. glitchRx has one (`glitchrx-desktop`); photoRx's is planned for later (D-7). |
