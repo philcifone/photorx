@@ -20,6 +20,9 @@ pub enum Tier {
     Grid,
     /// The loupe.
     Preview,
+    /// Zoom (D-46): the photo at its full size, or the largest picture the
+    /// file holds (a RAF's or CR2's embedded JPEG, a project's preview).
+    Full,
 }
 
 impl Tier {
@@ -27,6 +30,7 @@ impl Tier {
         match s {
             "g" => Some(Tier::Grid),
             "p" => Some(Tier::Preview),
+            "f" => Some(Tier::Full),
             _ => None,
         }
     }
@@ -34,14 +38,42 @@ impl Tier {
         match self {
             Tier::Grid => "g",
             Tier::Preview => "p",
+            Tier::Full => "f",
         }
     }
     fn long_edge(self) -> u32 {
         match self {
             Tier::Grid => 512,
             Tier::Preview => 2048,
+            // Past any camera's long edge: nothing is shrunk. The pixel
+            // limit above still guards against absurd files.
+            Tier::Full => u32::MAX,
         }
     }
+    /// JPEG quality and chroma subsampling. Thumbnails favor small files;
+    /// a full-size render is for judging focus and detail, so it keeps
+    /// full color resolution (4:4:4) and more of the detail.
+    fn encoding(self) -> (i32, Subsamp) {
+        match self {
+            Tier::Grid | Tier::Preview => (82, Subsamp::Sub2x2),
+            Tier::Full => (90, Subsamp::None),
+        }
+    }
+}
+
+/// The full-size picture to send as it is, when the file holds a JPEG that
+/// needs no work: a JPEG itself, a RAF's embedded JPEG, a project's
+/// preview. The browser applies the JPEG's own orientation tag and color
+/// profile, so passing it through loses nothing and costs no decode. None
+/// when the picture has to be rendered (a CR2's preview needs the
+/// container's rotation; other formats need decoding).
+pub fn full_as_is(path: &Path, kind: &str) -> Result<Option<Vec<u8>>> {
+    Ok(match kind {
+        "jpeg" => Some(std::fs::read(path)?),
+        "raf" => Some(raf_preview(path)?),
+        "glrx" => Some(crate::glrx::preview(path)?),
+        _ => None,
+    })
 }
 
 /// Refuse to decode anything claiming more pixels than this (a
@@ -107,8 +139,10 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
         }
         _ => decode_other(path, target)?,
     };
-    // 4:2:0 at quality 82: small files, no visible loss at screen size.
-    let jpeg = turbojpeg::compress_image(&img, 82, Subsamp::Sub2x2)?.to_vec();
+    // Thumbnails: 4:2:0 at quality 82, small files with no visible loss at
+    // screen size. Full size: see Tier::encoding.
+    let (quality, subsamp) = tier.encoding();
+    let jpeg = turbojpeg::compress_image(&img, quality, subsamp)?.to_vec();
     Ok(match icc {
         Some(profile) => with_icc(&jpeg, &profile),
         None => jpeg,
@@ -382,7 +416,7 @@ mod tests {
 
     #[test]
     fn tiers_round_trip() {
-        for t in [Tier::Grid, Tier::Preview] {
+        for t in [Tier::Grid, Tier::Preview, Tier::Full] {
             assert_eq!(Tier::parse(t.suffix()), Some(t));
         }
         assert_eq!(Tier::parse("x"), None);
@@ -409,6 +443,26 @@ mod tests {
         let thumb = render(&p, "glrx", Tier::Grid).unwrap();
         let back = turbojpeg::decompress_image::<image::Rgb<u8>>(&thumb).unwrap();
         assert_eq!((back.width(), back.height()), (300, 200)); // never enlarged
+    }
+
+    #[test]
+    fn full_size_is_never_shrunk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = RgbImage::from_fn(3000, 2000, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, 7])
+        });
+        let png = tmp.path().join("big.png");
+        src.save(&png).unwrap();
+        let full = render(&png, "png", Tier::Full).unwrap();
+        let back = turbojpeg::decompress_image::<image::Rgb<u8>>(&full).unwrap();
+        assert_eq!((back.width(), back.height()), (3000, 2000));
+        assert!(full_as_is(&png, "png").unwrap().is_none());
+
+        // A JPEG goes out byte for byte.
+        let jpeg = turbojpeg::compress_image(&src, 90, Subsamp::Sub2x2).unwrap();
+        let p = tmp.path().join("big.jpg");
+        std::fs::write(&p, &jpeg).unwrap();
+        assert_eq!(full_as_is(&p, "jpeg").unwrap().unwrap(), jpeg.to_vec());
     }
 
     #[test]

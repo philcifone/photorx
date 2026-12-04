@@ -18,11 +18,20 @@
      the mark is stamped softly on the photo, and moving on drifts the
      photo out and the next one in, so a near-identical frame still reads
      as a new photo. Gentle on purpose: seen a thousand times a session.
-     Sizes and timings are the --st-* and --sl-* tokens in app.css. -->
+     Sizes and timings are the --st-* and --sl-* tokens in app.css.
+
+     Zoom (D-46): Z toggles between fitted and 100% (one photo pixel per
+     screen pixel) at the cursor; a pinch zooms between the fingers, Ctrl
+     and the wheel (a trackpad pinch) at the cursor. Zoomed, a drag moves
+     the photo, the side taps and swipes stand down, and the chip at the
+     top says how far in it is and goes back to fitted. The full-size
+     picture loads on the first zoom; until then the preview stands in.
+     The math is in lib/zoom.ts. -->
 <script lang="ts">
   import { ChevronLeft, ChevronRight, Flag, FlagOff, Info, Undo2, X } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
+  import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
   import { doubleTapPatch, keyAction, keyFor, stampFor, type DoubleTap, type Stamp } from '../lib/cull';
   import { Presser } from '../lib/press.svelte';
   import CullBar from './CullBar.svelte';
@@ -152,11 +161,120 @@
   }
   let sharp = $state(false); // the preview tier has loaded
 
+  // --- zoom (D-46) -----------------------------------------------------------
+
+  let viewEl = $state<HTMLDivElement>();
+  let boxW = $state(0);
+  let boxH = $state(0);
+  const box = $derived<Size>({ w: boxW, h: boxH });
+  /** The photo's shape, from the grid thumbnail (already cached, so known
+   *  at once). Until then, and if it fails, the photo fills the box. */
+  let pic = $state<Size | null>(null);
+  /** The full-size picture's pixel size, once it has loaded. */
+  let full = $state<Size | null>(null);
+  let wantFull = $state(false); // asked for, on the first zoom
+  let fullShown = $state(false);
+  /** The zoomed view; null when fitted (which follows the box's size). */
+  let zoom = $state<View | null>(null);
+  /** A Z press waiting for the full size, to know where 100% is. */
+  let pendingZ = $state<{ x: number; y: number } | null>(null);
+
+  const view = $derived<View | null>(zoom ?? (pic ? fitted(box, pic) : null));
+  const placed = $derived<Rect | null>(view && pic ? rect(view, box, pic) : null);
+  const zoomed = $derived(zoom !== null);
+  const dpr = () => window.devicePixelRatio || 1;
+  /** 100%, as a scale; the preview's shape stands in for its size. */
+  const actual = $derived(pic && full ? actualScale(box, pic, full, dpr()) : null);
+  /** How far in it may go: twice 100%, and at least 2x the fitted size. */
+  const maxScale = $derived(actual ? Math.max(2, actual * 2) : 8);
+  const percent = $derived(zoom && actual ? Math.round((zoom.scale / actual) * 100) : null);
+
+  function place(r: Rect | null): string {
+    return r ? `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px` : '';
+  }
+
+  /** A point on the screen, in the box's coordinates. */
+  function local(x: number, y: number): { x: number; y: number } {
+    const b = viewEl?.getBoundingClientRect();
+    return b ? { x: x - b.left, y: y - b.top } : { x, y };
+  }
+
+  function setZoom(scale: number, at: { x: number; y: number }) {
+    if (!pic || !view) return;
+    if (scale > 1) wantFull = true;
+    const next = zoomAt(view, Math.min(scale, maxScale), at, box, pic);
+    zoom = next.scale > 1 ? next : null;
+  }
+
+  function unzoom() {
+    zoom = null;
+    pendingZ = null;
+  }
+
+  /** Z: fitted to 100% at `at`, or back to fitted. */
+  function toggleZoom(at: { x: number; y: number }) {
+    if (zoomed || pendingZ) return unzoom();
+    if (!pic) return;
+    if (actual) setZoom(Math.max(actual, 2), at);
+    else {
+      // 100% needs the full size; zoom once it is here.
+      wantFull = true;
+      pendingZ = at;
+    }
+  }
+
+  function fullLoaded(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    full = { w: img.naturalWidth, h: img.naturalHeight };
+    fullShown = true;
+    if (pendingZ && actual) {
+      const at = pendingZ;
+      pendingZ = null;
+      setZoom(Math.max(actual, 2), at);
+    }
+  }
+
+  /** The last mouse position over the photo, where Z zooms in. */
+  let mouse: { x: number; y: number } | null = null;
+  function zoomPoint(): { x: number; y: number } {
+    return mouse ?? { x: box.w / 2, y: box.h / 2 };
+  }
+
+  // Ctrl and the wheel, which is also how a trackpad pinch arrives. Not
+  // passive, so the page itself does not zoom.
+  $effect(() => {
+    const el = viewEl?.parentElement;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const s = (zoom?.scale ?? 1) * Math.exp(-e.deltaY * 0.01);
+      setZoom(s < SNAP && e.deltaY > 0 ? 1 : s, local(e.clientX, e.clientY));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+
+  // A zoomed photo stays inside its bounds when the window changes.
+  $effect(() => {
+    const z = zoom;
+    if (z && pic && box.w > 0) {
+      const c = clamp(z, box, pic);
+      if (c.x !== z.x || c.y !== z.y) zoom = c;
+    }
+  });
+
   // Reset on every photo change, and warm the neighbors' previews so
   // moving through a folder feels instant.
   $effect(() => {
     void photo.id;
     sharp = false;
+    pic = null;
+    full = null;
+    wantFull = false;
+    fullShown = false;
+    zoom = null;
+    pendingZ = null;
     for (const n of [index + 1, index - 1]) {
       if (photos[n]) new Image().src = thumbUrl(photos[n].id, 'p');
     }
@@ -183,7 +301,11 @@
       }
       return;
     }
-    if (e.code === 'KeyI') {
+    if (e.code === 'KeyZ') {
+      if (!e.repeat) toggleZoom(zoomPoint());
+    } else if (e.key === 'Escape' && (zoomed || pendingZ)) {
+      unzoom();
+    } else if (e.code === 'KeyI') {
       header.press('info');
       toggleInfo();
     }
@@ -194,58 +316,114 @@
     e.preventDefault();
   }
 
-  // --- touch gestures (D-33) --------------------------------------------
+  // --- touch gestures (D-33), drags and pinches ---------------------------
   //
   // One finger on the photo, read when it lifts. Touches that start on a
   // control (the bars, the info panel) are the control's own. A second
-  // finger (a pinch) cancels the gesture.
+  // finger makes it a pinch. Zoomed, one finger (or the mouse) drags the
+  // photo instead, and only the double tap still acts.
   const SWIPE = 50; // px sideways to move
   const FLICK = 60; // px down to reject
   const FLICK_MS = 500; // a flick is quick; a slow drag down is not one
   const TAP = 10; // px a tap may wander
   const DOUBLE_MS = 300; // the second tap of a double tap, within this
-  let touch: { x: number; y: number; t: number } | null = null;
-  let fingers = 0;
+  let touch: { x: number; y: number; t: number; zoomed: boolean } | null = null;
   let lastTap: { x: number; y: number; t: number } | null = null;
+  /** Pointers down on the photo, where each was last. */
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinch: { dist: number; mid: { x: number; y: number } } | null = null;
+  let dragged = false;
+
+  function two(): [{ x: number; y: number }, { x: number; y: number }] {
+    const [a, b] = [...pointers.values()];
+    return [a, b];
+  }
 
   function down(e: PointerEvent) {
-    if (e.pointerType === 'mouse') return;
-    fingers++;
     const onControl = (e.target as Element).closest('button, a, header, .cull, .info');
-    touch = fingers === 1 && !onControl ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+    if (onControl) return;
+    if (e.pointerType === 'mouse') {
+      if (e.button !== 0 || !zoomed) return;
+      // Keep the drag when the mouse leaves the window.
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    dragged = false;
+    if (pointers.size === 1) {
+      touch =
+        e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, t: performance.now(), zoomed };
+    } else {
+      // A second finger: a pinch, never a tap or swipe.
+      touch = null;
+      lastTap = null;
+      const [a, b] = two();
+      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+    }
+  }
+
+  function move(e: PointerEvent) {
+    if (e.pointerType === 'mouse') mouse = local(e.clientX, e.clientY);
+    const was = pointers.get(e.pointerId);
+    if (!was) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size >= 2) {
+      const [a, b] = two();
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (pinch.dist > 0 && view && pic) {
+        // Scale about the midpoint, then follow the midpoint as it moves.
+        setZoom(view.scale * (dist / pinch.dist), local(mid.x, mid.y));
+        if (zoom) zoom = pan(zoom, mid.x - pinch.mid.x, mid.y - pinch.mid.y, box, pic);
+      }
+      pinch = { dist, mid };
+    } else if (zoom && pic && pointers.size === 1) {
+      zoom = pan(zoom, e.clientX - was.x, e.clientY - was.y, box, pic);
+      if (Math.hypot(e.clientX - (touch?.x ?? was.x), e.clientY - (touch?.y ?? was.y)) > TAP) dragged = true;
+    }
   }
 
   function up(e: PointerEvent) {
-    if (e.pointerType === 'mouse') return;
-    fingers = Math.max(0, fingers - 1);
+    if (!pointers.delete(e.pointerId)) return;
+    if (pinch) {
+      if (pointers.size < 2) pinch = null;
+      // A pinch that ends just past fitted settles there.
+      if (zoom && zoom.scale < SNAP) unzoom();
+      return;
+    }
     if (!touch) return;
     const dx = e.clientX - touch.x;
     const dy = e.clientY - touch.y;
     const dt = performance.now() - touch.t;
+    const wasZoomed = touch.zoomed;
     touch = null;
-    if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (wasZoomed) {
+      // Zoomed: a drag only moved the photo; a tap may still be a double tap.
+      if (!dragged && Math.abs(dx) < TAP && Math.abs(dy) < TAP) tap(e.clientX, e.clientY, true);
+    } else if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
       go(dx < 0 ? 1 : -1);
     } else if (dy > FLICK && dy > Math.abs(dx) * 1.5 && dt < FLICK_MS) {
       decide({ flag: photo.flag === -1 ? 0 : -1 }, false);
     } else if (Math.abs(dx) < TAP && Math.abs(dy) < TAP) {
-      tap(e.clientX, e.clientY);
+      tap(e.clientX, e.clientY, false);
     }
   }
 
-  function cancel() {
-    fingers = Math.max(0, fingers - 1);
+  function cancel(e: PointerEvent) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
     touch = null;
   }
 
   /** The side quarters move at once; only the middle waits for a second
    *  tap, so moving through photos never lags. */
-  function tap(x: number, y: number) {
+  function tap(x: number, y: number, zoomedIn: boolean) {
     const w = innerWidth;
     const now = performance.now();
-    if (x < w / 4) {
+    // Zoomed, there are no side taps: the whole photo is the middle.
+    if (!zoomedIn && x < w / 4) {
       lastTap = null;
       go(-1);
-    } else if (x > (w * 3) / 4) {
+    } else if (!zoomedIn && x > (w * 3) / 4) {
       lastTap = null;
       go(1);
     } else if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
@@ -263,47 +441,84 @@
 
 <div
   class="loupe"
+  class:zoomed
   role="dialog"
   aria-modal="true"
   aria-label={photo.name}
   tabindex="-1"
   onpointerdown={down}
+  onpointermove={move}
   onpointerup={up}
   onpointercancel={cancel}
+  onpointerleave={(e) => {
+    if (e.pointerType === 'mouse') mouse = null;
+  }}
 >
-  {#key photo.id}
-    <!-- While it drifts out, this block keeps showing its own photo (and
-         stamp): Svelte stops updating a block on its way out. -->
-    <div class="slide" in:drift={{ dx: dir }} out:drift={{ dx: -dir }}>
-      <img class="photo" src={thumbUrl(photo.id, 'g')} alt="" aria-hidden="true" />
-      <img
-        class="photo sharp"
-        class:shown={sharp}
-        src={thumbUrl(photo.id, 'p')}
-        alt={photo.name}
-        onload={() => (sharp = true)}
-      />
-      {#if stamp && stamp.id === photo.id}
-        {#key stamp.n}
-          <div class="stamp-area" aria-hidden="true">
-            <div class="stamp">
-              {#if stamp.mark.kind === 'pick'}
-                <Flag size={48} strokeWidth={1.75} fill="currentColor" />
-              {:else if stamp.mark.kind === 'reject'}
-                <FlagOff size={48} strokeWidth={1.75} />
-              {:else if stamp.mark.kind === 'undo'}
-                <Undo2 size={48} strokeWidth={1.75} />
-              {:else if stamp.mark.kind === 'stars'}
-                <span class="stars">{'★'.repeat(stamp.mark.n)}</span>
-              {:else}
-                <span class="disc" style:--c={`var(--label-${stamp.mark.color})`}></span>
-              {/if}
+  <!-- The box the photo is fitted into, between the header and the cull
+       bar. Zoomed, the photo runs on under both (they are translucent). -->
+  <div class="box" bind:this={viewEl} bind:clientWidth={boxW} bind:clientHeight={boxH}>
+    {#key photo.id}
+      <!-- While it drifts out, this block keeps showing its own photo (and
+           stamp): Svelte stops updating a block on its way out. -->
+      <div class="slide" in:drift={{ dx: dir }} out:drift={{ dx: -dir }}>
+        <img
+          class="photo"
+          class:placed
+          style={place(placed)}
+          src={thumbUrl(photo.id, 'g')}
+          alt=""
+          aria-hidden="true"
+          draggable="false"
+          onload={(e) => {
+            const img = e.currentTarget as HTMLImageElement;
+            if (!pic && img.naturalWidth > 0) pic = { w: img.naturalWidth, h: img.naturalHeight };
+          }}
+        />
+        <img
+          class="photo sharp"
+          class:placed
+          class:shown={sharp}
+          style={place(placed)}
+          src={thumbUrl(photo.id, 'p')}
+          alt={photo.name}
+          draggable="false"
+          onload={() => (sharp = true)}
+        />
+        {#if wantFull}
+          <img
+            class="photo sharp"
+            class:placed
+            class:shown={fullShown}
+            style={place(placed)}
+            src={thumbUrl(photo.id, 'f')}
+            alt=""
+            aria-hidden="true"
+            draggable="false"
+            onload={fullLoaded}
+          />
+        {/if}
+        {#if stamp && stamp.id === photo.id}
+          {#key stamp.n}
+            <div class="stamp-area" aria-hidden="true">
+              <div class="stamp">
+                {#if stamp.mark.kind === 'pick'}
+                  <Flag size={48} strokeWidth={1.75} fill="currentColor" />
+                {:else if stamp.mark.kind === 'reject'}
+                  <FlagOff size={48} strokeWidth={1.75} />
+                {:else if stamp.mark.kind === 'undo'}
+                  <Undo2 size={48} strokeWidth={1.75} />
+                {:else if stamp.mark.kind === 'stars'}
+                  <span class="stars">{'★'.repeat(stamp.mark.n)}</span>
+                {:else}
+                  <span class="disc" style:--c={`var(--label-${stamp.mark.color})`}></span>
+                {/if}
+              </div>
             </div>
-          </div>
-        {/key}
-      {/if}
-    </div>
-  {/key}
+          {/key}
+        {/if}
+      </div>
+    {/key}
+  </div>
 
   <header>
     <button
@@ -339,6 +554,17 @@
     <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} under />
   </header>
 
+  {#if zoomed || pendingZ}
+    <button
+      class="zoom-chip glass"
+      aria-label={`Zoomed${percent ? ` to ${percent}%` : ''}. Back to fitted (Z)`}
+      title="Back to fitted (Z)"
+      onclick={unzoom}
+    >
+      {#if percent}{percent}%{:else}Loading{/if}
+    </button>
+  {/if}
+
   {#if info}
     <div class="info">
       <ExifPanel id={photo.id} />
@@ -368,32 +594,65 @@
     inset: 0;
     z-index: 10;
     background: var(--stage);
-    touch-action: pinch-zoom;
+    /* Pinches are photoRx's own (zoom), not the page's. */
+    touch-action: none;
     user-select: none;
     outline: none;
+    overflow: hidden;
+  }
+  .loupe.zoomed {
+    cursor: grab;
+  }
+  .loupe.zoomed:active {
+    cursor: grabbing;
+  }
+  /* The box the photo fits in: room for the header above and the cull bar
+     below. */
+  .box {
+    position: absolute;
+    top: calc(max(6px, env(safe-area-inset-top)) + 52px);
+    left: 8px;
+    right: 8px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
   }
   .slide {
     position: absolute;
     inset: 0;
   }
-  /* The photo, and the box the stamp centers in: the same padding, so the
-     stamp lands on the middle of the photo itself. */
+  /* The photo fills the box until its shape is known, then is placed
+     exactly (lib/zoom.ts), drawn at its size so zoom stays sharp. */
   .photo,
   .stamp-area {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    /* Room for the header above and the cull bar below. */
-    padding: calc(max(6px, env(safe-area-inset-top)) + 52px) 8px calc(84px + env(safe-area-inset-bottom));
   }
   .photo {
     object-fit: contain;
+    max-width: none;
+    -webkit-user-drag: none;
+  }
+  .photo.placed {
+    inset: auto;
   }
   .stamp-area {
     display: grid;
     place-items: center;
     pointer-events: none;
+  }
+  .zoom-chip {
+    position: absolute;
+    top: calc(max(6px, env(safe-area-inset-top)) + 60px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
   }
   /* The stamp (Phil's spec, 2026-12-01): a shadow with a feathered edge
      rather than a hard circle; the mark fainter and slightly softened;
@@ -543,9 +802,8 @@
   }
   /* Narrow screens: the bar wraps to two rows, so leave it more room. */
   @media (max-width: 560px) {
-    .photo,
-    .stamp-area {
-      padding-bottom: calc(124px + env(safe-area-inset-bottom));
+    .box {
+      bottom: calc(124px + env(safe-area-inset-bottom));
     }
   }
   .side {
