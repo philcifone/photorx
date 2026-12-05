@@ -198,12 +198,12 @@ six questions for Phil).
   at hand; D-12).
 - ○ **More raw settings** (Phil, 2026-12-04: after the DNG export), only
   the ones that belong before the steps:
-  - ○ **Noise reduction**, on the sensor data before the tone curve;
+  - → **Noise reduction** (moved to 0.10.0), on the sensor data before the tone curve;
     matters most at high ISO.
-  - ○ **Lens corrections**: vignetting, distortion and color fringing,
+  - ⏸ **Lens corrections**: vignetting, distortion and color fringing,
     from lens profiles or a DNG's own corrections (phone DNGs' dark
-    corners).
-  - ○ **Highlight reconstruction**: clip blown areas to white, or rebuild
+    corners). Waits on beta feedback (below).
+  - → **Highlight reconstruction** (moved to 0.10.0): clip blown areas to white, or rebuild
     their color from the channels that did not clip.
 
 ### 0.8.0: masks (D-64) ✓ released 2026-12-05
@@ -246,6 +246,11 @@ up or not.
 
 - ● **Raw sensor: Blacks and Whites** (slice 1).
 - ● **Raw sensor: a tone curve** (slice 5): the Curve key in the Raw bar.
+- ○ **Rebuilt highlights**, and the raw's clipped areas shown (Phil,
+  2026-12-05; `docs/briefs/tone-eq-noise-highlights.md`).
+- ○ **Raw noise reduction**: luminance and color (same brief).
+- ○ **A tone equalizer** as a step: brightness by range, edge-aware
+  (Phil, 2026-12-05, option A; name and layout in the same brief).
 - ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
   edge-aware, no halos (slice 2).
 - ● **Hue curves**, the engine and the card: hue, saturation and
@@ -315,6 +320,27 @@ other's files (D-65).
 - ⏸ **Local Highlights and Shadows** (local tone mapping: regions moved
   by an edge-aware brightness map, so the sliders can go further than one
   curve allows). On hold, Phil, 2026-12-05: "I like how it is currently."
+
+## Pending beta feedback
+
+Phil, 2026-12-05: the photo-nerd gaps, held until testers say which
+matter.
+
+- ○ **A histogram with clipping warnings** in edit mode (the raw's
+  clipped areas come with rebuilt highlights, 0.10.0).
+- ○ **Copy edits to many photos** (see "Copy and paste steps" below).
+- ○ **Wider color**: export in Display P3 or a wider space, profile
+  embedded.
+- ○ **Soft proofing** with a paper's profile (with 0.12.0's print work).
+- ○ **A black and white mixer**: how bright each color becomes in gray.
+- ○ **LUTs** (`.cube` files) as a step.
+- ○ **Vignette and grain.**
+- ○ **Spot healing** for dust and blemishes.
+- ○ **Lens corrections** (moved from 0.7.0's raw settings): need lens
+  data (the camera's own corrections in a RAF, a DNG's, or the lensfun
+  database), and distortion moves pixels under crops and masks.
+- ○ **A detail equalizer**: contrast by size, darktable's contrast
+  equalizer (Local contrast as a curve).
 
 ## Later, in no set order
 
