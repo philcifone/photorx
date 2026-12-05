@@ -20,6 +20,7 @@
   --accent-fg: #fbf7ec;
   --accent-soft: rgb(121 116 14 / 0.16);
   --danger: #9d0006;
+  --rubylith: #cc241d; /* the mask overlay's red, both themes (glitchRx's; the server draws it in this color) */
   /* Lighter than the first #a6a6a6 (Phil, 2026-12-01). */
   --stage: #c8c8c8; /* neutral gray behind photos (light theme) */
   --stage-fg: #1a1a1a; /* text on the stage */

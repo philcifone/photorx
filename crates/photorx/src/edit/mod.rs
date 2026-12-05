@@ -59,7 +59,7 @@ pub(crate) const INVERT_DEFAULT: &str = "negative";
 const PLACEMENT: &[&str] = &["region", "hits", "len"];
 
 /// Refuse what edit mode does not offer: another effect, invert's glitch
-/// mode, and (until they come, 0.8.0) masks and painted pulls.
+/// mode, and painted pulls.
 fn check(recipe: &Recipe) -> Result<()> {
     for (i, s) in recipe.steps.iter().enumerate() {
         let n = i + 1;
@@ -77,8 +77,9 @@ fn check(recipe: &Recipe) -> Result<()> {
         if let Some(k) = PLACEMENT.iter().find(|k| s.params.contains_key(**k)) {
             bail!("step {n}: `{k}` is a glitchRx setting");
         }
-        if s.mask.is_some() || !s.pull.is_empty() {
-            bail!("step {n}: masks come in a later release");
+        // Masks are any tool's (D-64); painted pulls are a glitch.
+        if !s.pull.is_empty() {
+            bail!("step {n}: pulls are glitchRx's");
         }
     }
     Ok(())
@@ -268,6 +269,66 @@ pub fn histogram(
     Ok(h)
 }
 
+/// A step's mask as it shows while it is painted (glitchRx's mask view,
+/// D-64): how much it covers each pixel, 0 to 1, over the picture as it
+/// reaches the step, cut by the crop as the finished picture is, so it
+/// lies exactly on the stage's picture. Parts switched off are left out,
+/// the whole mask is shown even while switched off; a step without a mask
+/// covers everything. The frame (turn and tilts) is not applied: while a
+/// mask is painted on a turned photo the page shows it without its frame
+/// and crop and sends neither (D-64).
+pub fn mask_view(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<(usize, usize, Vec<f32>)> {
+    let step = recipe
+        .steps
+        .get(index)
+        .ok_or_else(|| anyhow::anyhow!("there is no step {}", index + 1))?;
+    // The steps before it, on the whole photo: photoRx crops last (D-56).
+    let before = Recipe {
+        steps: recipe.steps[..index].to_vec(),
+        crop: None,
+        crop_result: false,
+        ..recipe.clone()
+    };
+    let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let coverage = match &step.mask {
+        Some(m) => m
+            .as_drawn()
+            .render(w, h, input.as_raw(), glitchrx_core::recipe::NEVER)?,
+        None => vec![1.0; w * h],
+    };
+    Ok(match recipe.result_rect(w, h) {
+        Some((x, y, rw, rh)) => {
+            let rows = coverage.chunks_exact(w).skip(y).take(rh);
+            (
+                rw,
+                rh,
+                rows.flat_map(|row| &row[x..x + rw]).copied().collect(),
+            )
+        }
+        None => (w, h, coverage),
+    })
+}
+
+/// A mask view as a PNG to lay over the picture: `tint` everywhere, the
+/// coverage as its alpha (glitchRx's `mask_png`).
+pub fn mask_png(w: usize, h: usize, coverage: &[f32], tint: [u8; 3]) -> Result<Vec<u8>> {
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for &c in coverage {
+        let a = (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        rgba.extend_from_slice(&[tint[0], tint[1], tint[2], a]);
+    }
+    let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba).context("mask size")?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +474,121 @@ mod tests {
         let back = dto_of(&text).unwrap();
         assert_eq!(back.steps[0].effect, "exposure");
         assert_eq!(back.steps[0].params["exposure"], "1");
+    }
+
+    /// Exposure a stop up, masked to the left half by a rectangle (D-64).
+    fn left_half_brighter(off: bool) -> Recipe {
+        let off = if off { r#", "off": true"# } else { "" };
+        recipe_of(&dto(&format!(
+            r#"{{"steps": [{{"effect": "exposure", "seed": "0", "params": {{"exposure": "1"}},
+                "mask": {{"op": [{{"shape": "rect", "mode": "add",
+                    "center": [0.25, 0.5], "size": [0.5, 1.0]}}]{off}}}}}]}}"#
+        )))
+        .unwrap()
+    }
+
+    /// Which columns of a picture's first row the step changed from `was`.
+    fn changed_columns(row: &[u8], was: u8) -> Vec<bool> {
+        row.chunks_exact(3).map(|p| p[0] != was).collect()
+    }
+
+    #[test]
+    fn a_masked_step_changes_only_inside_its_mask() {
+        for (w, h) in [(40u32, 10u32), (80, 20)] {
+            let img = RgbImage::from_pixel(w, h, image::Rgb([118, 118, 118]));
+            let out = run_image(&left_half_brighter(false), img.clone(), None).unwrap();
+            let row = &out.as_raw()[..w as usize * 3];
+            // A stop up inside (118 to 162), untouched outside; the edge
+            // between is anti-aliased, so a column either side is left out.
+            let half = w as usize / 2;
+            assert!(
+                row[..(half - 1) * 3].chunks_exact(3).all(|p| p == [162; 3]),
+                "{w}: {row:?}"
+            );
+            assert!(
+                row[(half + 1) * 3..].chunks_exact(3).all(|p| p == [118; 3]),
+                "{w}: {row:?}"
+            );
+            // Switched off, the mask is kept but the step shows everywhere.
+            let all = run_image(&left_half_brighter(true), img, None).unwrap();
+            assert!(
+                changed_columns(&all.as_raw()[..w as usize * 3], 118)
+                    .iter()
+                    .all(|c| *c)
+            );
+        }
+    }
+
+    #[test]
+    fn a_mask_lands_in_the_same_place_at_16_bits() {
+        let (w, h) = (40usize, 10usize);
+        let pic = Picture::Sixteen(Raster::new16(w, h, vec![118 * 257; w * h * 3]));
+        let out = to_rgb8(run_picture(&left_half_brighter(false), &pic, None).unwrap()).unwrap();
+        let cols = changed_columns(&out.as_raw()[..w * 3], 118);
+        assert!(
+            cols[..19].iter().all(|c| *c) && cols[21..].iter().all(|c| !*c),
+            "{cols:?}"
+        );
+    }
+
+    #[test]
+    fn the_mask_view_lies_on_the_cropped_picture() {
+        // The left half masked; the right three quarters kept by the crop.
+        let mut r = left_half_brighter(false);
+        r.crop = Some(glitchrx_core::recipe::Crop {
+            x: 0.25,
+            y: 0.0,
+            w: 0.75,
+            h: 1.0,
+        });
+        r.crop_result = true;
+        let pic = Picture::Eight(Raster::new(40, 10, vec![118; 40 * 10 * 3]));
+        let (w, h, c) = mask_view(&r, 0, &pic, None).unwrap();
+        assert_eq!((w, h), (30, 10));
+        // Covered over the first ten columns (photo columns 10 to 19), then not.
+        assert!(
+            c[..9].iter().all(|v| *v > 0.99) && c[11..30].iter().all(|v| *v < 0.01),
+            "{c:?}"
+        );
+        // The picture itself, cut the same way, is as wide.
+        let out = run_picture(&r, &pic, None).unwrap();
+        assert_eq!(out.size(), (30, 10));
+        // A step without a mask shows everywhere; a missing step is an error.
+        let plain = recipe_of(&dto(
+            r#"{"steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"}}]}"#,
+        ))
+        .unwrap();
+        assert!(
+            mask_view(&plain, 0, &pic, None)
+                .unwrap()
+                .2
+                .iter()
+                .all(|v| *v == 1.0)
+        );
+        assert!(mask_view(&plain, 3, &pic, None).is_err());
+        let png = mask_png(2, 1, &[0.0, 1.0], [204, 36, 29]).unwrap();
+        assert_eq!(&png[1..4], b"PNG");
+    }
+
+    #[test]
+    fn a_mask_is_saved_with_its_step_and_read_back() {
+        let r = dto(
+            r#"{"steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"},
+            "mask": {"invert": true, "op": [{"shape": "radial", "from": [0.5, 0.5], "to": [0.7, 0.5], "feather": 0.02}]}}]}"#,
+        );
+        let text = setlist_of(&r).unwrap();
+        assert!(
+            text.contains("owner = \"photorx\"") && text.contains("radial"),
+            "{text}"
+        );
+        let back = dto_of(&text).unwrap();
+        let m = back.steps[0].mask.as_ref().expect("the mask");
+        assert!(m.invert);
+        assert_eq!(m.ops.len(), 1);
+        // And a pull, glitchRx's painted glitch, is still not a photo tool.
+        let pulled = r#"{"steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"},
+            "pull": [{"size": 0.1, "points": [0.1, 0.1, 0.2, 0.2]}]}]}"#;
+        assert!(setlist_of(&dto(pulled)).is_err());
     }
 
     #[test]

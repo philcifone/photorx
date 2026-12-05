@@ -192,6 +192,10 @@
       return;
     }
     if (mod || e.altKey) return;
+    if (app.masking && maskKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') {
       if (edgeTab.open || editorEl?.querySelector('.rail.picked')) return;
       e.preventDefault();
@@ -213,6 +217,37 @@
       e.preventDefault();
       onmove(to);
     }
+  }
+
+  /**
+   * Mask editing keys (glitchRx's, Photoshop style): B and E paint and
+   * erase with a brush (the active one, else the last, else a new one),
+   * [ and ] size it, Enter or Escape finish (a pen path being drawn first,
+   * then editing), Delete removes the picked pen point. True when the key
+   * was one of them.
+   */
+  function maskKey(e: KeyboardEvent): boolean {
+    const uid = app.masking!;
+    const k = e.key.toLowerCase();
+    // Enter on a focused button is that button's.
+    const onButton = !!(e.target as HTMLElement | null)?.closest('button');
+    if (k === 'b' || k === 'e') {
+      const ops = app.maskTarget?.step.mask?.op ?? [];
+      if (app.activeOp === null || ops[app.activeOp]?.shape !== 'brush') {
+        let last = ops.length - 1;
+        while (last >= 0 && ops[last].shape !== 'brush') last--;
+        if (last >= 0) app.selectComponent(uid, last);
+        else app.addComponent(uid, 'brush');
+      }
+      app.setTool({ tool: k === 'e' ? 'erase' : 'paint' });
+    } else if (e.key === '[') app.setTool({ size: Math.max(0.005, Math.round(app.tool.size * 0.85 * 10000) / 10000) });
+    else if (e.key === ']') app.setTool({ size: Math.min(0.3, Math.round(app.tool.size * 1.18 * 10000) / 10000) });
+    else if (e.key === 'Enter' && onButton) return false;
+    else if ((e.key === 'Escape' || e.key === 'Enter') && app.penPlacing) app.finishPen();
+    else if (e.key === 'Escape' || e.key === 'Enter') app.stopMasking();
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && app.penPoint !== null) app.removePenPoint();
+    else return false;
+    return true;
   }
 
   function onkeyup(e: KeyboardEvent) {

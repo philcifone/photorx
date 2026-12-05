@@ -26,7 +26,25 @@ import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState } from './types';
+import {
+  DEFAULT_TOOL,
+  MASK_TINT,
+  afterRemoval,
+  cleanTool,
+  emptyMask,
+  insertOp,
+  migrateMask,
+  newComponent,
+  pasteOps,
+  photoFrame,
+  toPhoto,
+  withMode,
+  type PhotoFrame,
+  type ToolState,
+} from './mask';
+import { toggleSmooth } from './shapes';
+import { storageGet, storageSet } from './storage';
+import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -58,6 +76,22 @@ export interface EditPhoto {
   name: string;
 }
 
+/** The mask brush's settings (size, hardness, paint or erase, overlay shown). */
+const TOOL_KEY = 'photorx.maskTool';
+
+function loadTool(): ToolState {
+  try {
+    return cleanTool(JSON.parse(storageGet(TOOL_KEY) ?? 'null'));
+  } catch {
+    return { ...DEFAULT_TOOL };
+  }
+}
+
+/** Masks from older glitchRx builds (a mask-wide feather, loose strokes) in today's shape. */
+function migrated<T extends { mask?: Mask }>(s: T): T {
+  return s.mask ? { ...s, mask: migrateMask(s.mask) } : s;
+}
+
 /**
  * photoRx: a saved edit in the current shape. The editor's own list
  * (`state`) comes back as it was left, steps switched off included; an
@@ -81,11 +115,13 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
   if (state && Array.isArray(state.steps)) {
     const steps = state.steps
       .filter(known)
+      .map(migrated)
       .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false, params: { ...(s.params ?? {}) } }));
     return { ...emptyRecipe(), ...crop, ...groups.tidy(steps, groups.cleanGroups(state.groups)) };
   }
   const steps = (saved.recipe?.steps ?? [])
     .filter(known)
+    .map(migrated)
     .map((s) => ({ ...s, uid: newUid(), enabled: true, params: { ...s.params } }));
   return { ...emptyRecipe(), ...crop, steps };
 }
@@ -273,9 +309,388 @@ export class App {
     return usesSeed(step.params, this.effect(step.effect));
   }
 
-  /** The editor draws on the photo (glitchRx's masks and pulls): not yet. */
+  // -------------------------------------------------------------------------
+  // Masks (D-64): glitchRx's mask editing, copied from its app.svelte.ts so
+  // the two apps mask the same way. A mask belongs to a step and limits
+  // where the step shows. Its parts are drawn on the stage; each stroke,
+  // handle drag and added part is one history entry. photoRx: no pulls, so
+  // `drawing` is masking alone.
+
+  /** The step whose mask is being edited on the stage, by uid. */
+  masking = $state<string | null>(null);
+  /**
+   * The mask component being edited (its index in the mask), or null.
+   * Its handles show on the photo, and the photo's gestures act on it.
+   */
+  activeOp = $state<number | null>(null);
+  /**
+   * Every selected component (the active one included). Opacity and
+   * feather changes, copy and cut apply to all of them; a long press adds
+   * to the selection.
+   */
+  selected = $state<number[]>([]);
+  /** Components copied or cut, ready to paste into any step's mask. */
+  maskClipboard = $state<MaskOp[]>([]);
+  /**
+   * The active pen path is still being drawn: taps on the photo add points
+   * until the first one is tapped again (or Finish). A path with fewer
+   * than three points starts out this way.
+   */
+  penPlacing = $state(false);
+  /** The pen point last touched on the active path, for Remove and Corner / Smooth. */
+  penPoint = $state<number | null>(null);
+  /** Brush settings for painting masks, kept per browser. */
+  tool = $state<ToolState>(loadTool());
+  /** Blob URL of the mask overlay for the step being painted. */
+  maskUrl = $state<string | null>(null);
+  /** The revision the overlay was made from (the painter keeps fresh strokes until it is newer). */
+  maskRevision = $state(0);
+  private maskQueue = new LatestOnly();
+  private maskKey = '';
+
+  /** Something is being drawn on the photo: a mask. */
   get drawing(): boolean {
-    return false;
+    return !!this.maskTarget;
+  }
+
+  /**
+   * Add a component to a step's mask (creating the mask if needed), make
+   * it the active one and start editing.
+   */
+  addComponent(uid: string, shape: MaskShape): void {
+    const s = this.step(uid);
+    if (!s) return;
+    s.mask ??= emptyMask();
+    const ops = s.mask.op ?? [];
+    // Laid out on the canvas you see, then kept as shares of the photo.
+    const c = this.canvasSize;
+    const aspect = c ? c.w / c.h : 1;
+    const made = newComponent(shape, aspect, ops.length);
+    const f = this.maskFrame;
+    const { ops: next, index } = insertOp(ops, f ? toPhoto(made, f) : made);
+    s.mask.op = next;
+    if (shape === 'brush') this.setTool({ tool: 'paint' });
+    this.changed();
+    this.startMasking(uid, index);
+  }
+
+  /** Make a component the active one, and the only one selected. */
+  selectComponent(uid: string, index: number): void {
+    if (this.masking !== uid) this.startMasking(uid, index);
+    else {
+      this.activeOp = index;
+      this.selected = [index];
+      this.resetPen();
+    }
+  }
+
+  /** The component being edited, if any. */
+  get activeMaskOp(): MaskOp | null {
+    if (this.activeOp === null) return null;
+    return this.maskTarget?.step.mask?.op?.[this.activeOp] ?? null;
+  }
+
+  /** A newly active path with too few points to enclose anything carries on being drawn. */
+  private resetPen(): void {
+    const op = this.activeMaskOp;
+    this.penPoint = null;
+    this.penPlacing = op?.shape === 'path' && op.points.length < 3;
+  }
+
+  /** Stop adding points to the path being drawn. */
+  finishPen(): void {
+    this.penPlacing = false;
+  }
+
+  /** Change the active path's points (a drag, or a point added). */
+  setPenPoints(points: number[][], commit = true): void {
+    if (!this.masking || this.activeOp === null || this.activeMaskOp?.shape !== 'path') return;
+    this.updateMaskOp(this.masking, this.activeOp, { points }, commit);
+  }
+
+  /** Remove the picked point from the active path. */
+  removePenPoint(): void {
+    const op = this.activeMaskOp;
+    const i = this.penPoint;
+    if (op?.shape !== 'path' || i === null || !op.points[i]) return;
+    this.setPenPoints(op.points.filter((_, k) => k !== i));
+    this.penPoint = null;
+  }
+
+  /** Switch the picked point between a corner and a smooth point. */
+  togglePenSmooth(): void {
+    const op = this.activeMaskOp;
+    const i = this.penPoint;
+    const p = this.photoSize;
+    if (op?.shape !== 'path' || i === null || !op.points[i] || !p) return;
+    // Handles are laid out in the photo's own proportions (masks are
+    // shares of the whole photo).
+    this.setPenPoints(toggleSmooth($state.snapshot(op.points) as number[][], i, p.w, p.h));
+  }
+
+  /**
+   * Add a component to the selection, or take it out (long press, or
+   * shift / cmd / ctrl click). The active one stays put unless it is the
+   * one taken out.
+   */
+  toggleSelected(uid: string, index: number): void {
+    if (this.masking !== uid) return this.startMasking(uid, index);
+    if (!this.selected.includes(index)) {
+      this.selected = [...this.selected, index].sort((a, b) => a - b);
+      this.activeOp ??= index;
+      return;
+    }
+    this.selected = this.selected.filter((i) => i !== index);
+    if (this.activeOp === index) {
+      this.activeOp = this.selected.at(-1) ?? null;
+      this.resetPen();
+    }
+  }
+
+  /** The components that copy, cut and the sliders act on. */
+  private targets(uid: string): number[] {
+    const n = this.step(uid)?.mask?.op?.length ?? 0;
+    if (this.masking !== uid) return [];
+    return this.selected.filter((i) => i < n);
+  }
+
+  /** Set opacity or feather on every selected component. */
+  setOpsBlend(uid: string, patch: { opacity?: number; feather?: number }, commit = true): void {
+    const ops = this.step(uid)?.mask?.op;
+    if (!ops) return;
+    for (const i of this.targets(uid)) {
+      const op = ops[i];
+      // Defaults are left out, so recipes stay short.
+      if (patch.opacity !== undefined) {
+        if (patch.opacity >= 1) delete op.opacity;
+        else op.opacity = patch.opacity;
+      }
+      if (patch.feather !== undefined) {
+        if (patch.feather <= 0) delete op.feather;
+        else op.feather = patch.feather;
+      }
+    }
+    this.changed(commit);
+  }
+
+  /** Copy the selected components (or, when not editing, the whole mask). */
+  copyMaskOps(uid: string): void {
+    const ops = this.step(uid)?.mask?.op ?? [];
+    const pick = this.masking === uid ? this.targets(uid) : ops.map((_, i) => i);
+    this.maskClipboard = $state.snapshot(pick.map((i) => ops[i])) as MaskOp[];
+  }
+
+  /** Copy the selected components, then remove them: with paste, a move. */
+  cutMaskOps(uid: string): void {
+    const pick = this.targets(uid);
+    if (!pick.length) return;
+    this.copyMaskOps(uid);
+    this.removeMaskOps(uid, pick);
+  }
+
+  /** Paste copied components into a step's mask and select them. */
+  pasteMaskOps(uid: string): void {
+    const s = this.step(uid);
+    if (!s || !this.maskClipboard.length) return;
+    s.mask ??= emptyMask();
+    // A plain copy: structuredClone cannot copy the reactive proxies.
+    const { ops, indices } = pasteOps(s.mask.op ?? [], $state.snapshot(this.maskClipboard) as MaskOp[]);
+    s.mask.op = ops;
+    this.changed();
+    this.startMasking(uid, indices[0]);
+    this.selected = indices;
+  }
+
+  /**
+   * Switch a step's whole mask on or off, or with `index`, one of its
+   * components. Off is kept in the recipe; on is left out, so recipes stay
+   * short. While the whole mask is off, every component shows off, and the
+   * components keep their own settings underneath, so switching the mask
+   * back on restores them. Switching one component on while the mask is
+   * off brings the mask back with only that component on, as the list
+   * showed (glitchRx D-73, D-75).
+   */
+  toggleMaskOff(uid: string, index?: number): void {
+    const m = this.step(uid)?.mask;
+    if (!m) return;
+    if (index !== undefined && m.off) {
+      if (!m.op?.[index]) return;
+      delete m.off;
+      m.op.forEach((op, i) => {
+        if (i === index) delete op.off;
+        else op.off = true;
+      });
+      return this.changed();
+    }
+    const target = index === undefined ? m : m.op?.[index];
+    if (!target) return;
+    if (target.off) delete target.off;
+    else target.off = true;
+    this.changed();
+  }
+
+  /** Change mask-wide settings (invert). */
+  updateMask(uid: string, patch: Partial<Mask>, commit = true): void {
+    const s = this.step(uid);
+    if (!s?.mask) return;
+    Object.assign(s.mask, patch);
+    this.changed(commit);
+  }
+
+  /** Add a stroke to a brush component. */
+  addStroke(uid: string, index: number, stroke: Stroke): void {
+    const op = this.step(uid)?.mask?.op?.[index];
+    if (op?.shape !== 'brush') return;
+    op.stroke.push(stroke);
+    this.changed();
+  }
+
+  /** Change one component's values (a path's points, a brightness range). */
+  updateMaskOp(uid: string, index: number, patch: Partial<MaskOp>, commit = true): void {
+    const ops = this.step(uid)?.mask?.op;
+    if (!ops?.[index]) return;
+    Object.assign(ops[index], patch);
+    this.changed(commit);
+  }
+
+  setMaskOpMode(uid: string, index: number, mode: MaskMode): void {
+    const m = this.step(uid)?.mask;
+    if (!m?.op?.[index]) return;
+    const { ops, order } = withMode(m.op, index, mode);
+    m.op = ops;
+    if (this.masking === uid) {
+      if (this.activeOp !== null) this.activeOp = order.indexOf(this.activeOp);
+      this.selected = this.selected.map((i) => order.indexOf(i)).sort((a, b) => a - b);
+    }
+    this.changed();
+  }
+
+  /**
+   * Remove components. Removing the last one removes the mask itself (an
+   * empty mask would hide the step everywhere), which ends editing.
+   */
+  removeMaskOps(uid: string, indices: number[]): void {
+    const s = this.step(uid);
+    const m = s?.mask;
+    if (!s || !m?.op) return;
+    m.op = m.op.filter((_, i) => !indices.includes(i));
+    if (m.op.length === 0) {
+      if (this.masking === uid) this.stopMasking();
+      delete s.mask;
+    } else if (this.masking === uid) {
+      const before = this.activeOp;
+      this.activeOp = afterRemoval(this.activeOp, indices);
+      if (this.activeOp === null || before === null || indices.includes(before)) this.resetPen();
+      this.selected = this.selected.flatMap((i) => {
+        const j = afterRemoval(i, indices);
+        return j === null ? [] : [j];
+      });
+    }
+    this.changed();
+  }
+
+  /** The step being edited and its number in the stack (from 1). */
+  get maskTarget(): { n: number; step: StepState } | null {
+    const i = this.recipe.steps.findIndex((s) => s.uid === this.masking);
+    return i < 0 ? null : { n: i + 1, step: this.recipe.steps[i] };
+  }
+
+  /**
+   * Edit this step's mask on the stage, with component `index` active
+   * (by default the last one, usually the newest).
+   */
+  startMasking(uid: string, index?: number): void {
+    if (this.cropping || this.rawing) return;
+    const n = this.step(uid)?.mask?.op?.length ?? 0;
+    const was = this.unframed;
+    this.masking = uid;
+    this.activeOp = index ?? (n ? n - 1 : null);
+    this.selected = this.activeOp === null ? [] : [this.activeOp];
+    this.resetPen();
+    this.fullView = false;
+    this.maskKey = '';
+    if (this.unframed !== was) this.restage();
+    else this.refreshMask();
+  }
+
+  stopMasking(): void {
+    if (!this.masking) return;
+    const was = this.unframed;
+    this.masking = null;
+    this.activeOp = null;
+    this.selected = [];
+    this.penPlacing = false;
+    this.penPoint = null;
+    this.maskKey = '';
+    this.setMaskUrl(null);
+    if (was) this.restage();
+  }
+
+  /**
+   * photoRx (D-64): the stage's picture changed shape (the frame and crop
+   * left off for masking, or put back): start again at fit with a fresh
+   * preview, and no patches from the other picture.
+   */
+  private restage(): void {
+    this.view = FIT;
+    this.dropPatches();
+    this.originalKey = '';
+    this.render();
+  }
+
+  setTool(patch: Partial<ToolState>): void {
+    Object.assign(this.tool, patch);
+    storageSet(TOOL_KEY, JSON.stringify($state.snapshot(this.tool)));
+    if (patch.show !== undefined) {
+      this.maskKey = '';
+      if (patch.show) this.refreshMask();
+      else this.setMaskUrl(null);
+    }
+  }
+
+  /** The revision the painter should compare its fresh strokes with. */
+  get paintedRevision(): number {
+    return this.tool.show && this.maskUrl ? this.maskRevision : this.imageRevision;
+  }
+
+  /**
+   * Fetch the overlay for the step being painted. The mask comes from the
+   * server, so what is shown is exactly what renders.
+   */
+  private refreshMask(): void {
+    const doc = this.doc;
+    const uid = this.masking;
+    if (!doc || !uid || !this.tool.show) return;
+    const recipe = this.stageDto();
+    // The step's position among the steps sent (enabled ones only).
+    const index = this.recipe.steps.filter((s) => s.enabled).findIndex((s) => s.uid === uid);
+    if (index < 0) {
+      this.setMaskUrl(null);
+      return;
+    }
+    const key = JSON.stringify([doc.id, index, recipe]);
+    if (key === this.maskKey) return;
+    this.maskKey = key;
+    const rev = this.revision;
+    this.maskQueue.request(async () => {
+      try {
+        const blob = await api.maskView(doc.id, recipe, index, MASK_TINT);
+        if (this.doc?.id !== doc.id || this.masking !== uid) return;
+        const url = URL.createObjectURL(blob);
+        await preload(url);
+        this.setMaskUrl(url);
+        this.maskRevision = rev;
+      } catch (e) {
+        // A mask too heavy to show live is not worth an error banner.
+        if (!(e instanceof api.ApiError && e.status === 503)) this.fail(e);
+        this.maskKey = '';
+      }
+    });
+  }
+
+  private setMaskUrl(url: string | null): void {
+    if (this.maskUrl) URL.revokeObjectURL(this.maskUrl);
+    this.maskUrl = url;
   }
 
   // -------------------------------------------------------------------------
@@ -291,6 +706,7 @@ export class App {
     this.endCrop();
     this.dropPatches();
     this.view = FIT;
+    this.stopMasking();
     this.doc = photo;
     this.working = `Opening ${photo.name}`;
     this.endRaw();
@@ -390,14 +806,35 @@ export class App {
       ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
       steps: r.steps
         .filter((s) => s.enabled)
-        .map(({ effect, effect_version, seed, name, params }) => ({
+        .map(({ effect, effect_version, seed, name, params, mask }) => ({
           effect,
           ...(effect_version === undefined ? {} : { effect_version }),
           seed,
           ...(names && name ? { name } : {}),
           params,
+          ...(mask ? { mask } : {}),
         })),
     };
+  }
+
+  /**
+   * The recipe for the pictures on the stage (preview, patches, the
+   * original). photoRx (D-64): while a mask is edited on a turned or
+   * tilted photo, without the frame and the crop, so the stage shows the
+   * whole photo upright and level, which is where masks lie. Painting
+   * through the frame is for later.
+   */
+  private stageDto(): RecipeDto {
+    const r = this.dto();
+    if (!this.unframed) return r;
+    const { crop: _c, crop_result: _r, frame: _f, ...whole } = r;
+    return whole;
+  }
+
+  /** A mask is being edited on a turned or tilted photo: the stage leaves the frame and crop off. */
+  get unframed(): boolean {
+    const f = this.recipe.frame;
+    return !!this.masking && !!f && Object.values(f).some((v) => !!v);
   }
 
   private snapshot(): string {
@@ -440,6 +877,19 @@ export class App {
     this.recipe = JSON.parse(snap) as RecipeState;
     this.canUndo = this.history.canUndo;
     this.canRedo = this.history.canRedo;
+    // Undoing past "Add mask" ends editing; undoing an added component
+    // moves the selection to the one before it.
+    if (this.masking) {
+      const n = this.step(this.masking)?.mask?.op?.length;
+      if (n === undefined) this.stopMasking();
+      else {
+        if (this.activeOp !== null && this.activeOp >= n) this.activeOp = n ? n - 1 : null;
+        this.selected = this.selected.filter((i) => i < n);
+        if (this.activeOp !== null && !this.selected.includes(this.activeOp)) this.selected.push(this.activeOp);
+        const op = this.activeMaskOp;
+        if (this.penPoint !== null && (op?.shape !== 'path' || this.penPoint >= op.points.length)) this.penPoint = null;
+      }
+    }
     this.revision++;
     this.render();
     this.scheduleSave();
@@ -485,6 +935,7 @@ export class App {
   }
 
   removeStep(uid: string): void {
+    if (this.masking === uid) this.stopMasking();
     this.recipe.steps = this.recipe.steps.filter((s) => s.uid !== uid);
     this.changed();
   }
@@ -505,6 +956,7 @@ export class App {
   /** Remove several steps at once (Edit mode). One undo brings them all back. */
   removeSteps(uids: string[]): void {
     const gone = new Set(uids);
+    if (this.masking && gone.has(this.masking)) this.stopMasking();
     this.recipe.steps = this.recipe.steps.filter((s) => !gone.has(s.uid));
     this.changed();
   }
@@ -730,10 +1182,11 @@ export class App {
   render(): void {
     const doc = this.doc;
     if (!doc) return;
-    const recipe = this.dto();
+    const recipe = this.stageDto();
     const rev = this.revision;
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
+    if (this.masking) this.refreshMask();
     if (this.comparing) void this.loadOriginal();
     // Zoomed in, the sharp patch follows the change once it settles.
     if (this.zoomed) {
@@ -778,11 +1231,11 @@ export class App {
     const doc = this.doc;
     if (!doc) return;
     // photoRx: the original comes framed by the crop, so it lines up.
-    const key = JSON.stringify([doc.id, this.recipe.crop ?? null]);
+    const key = JSON.stringify([doc.id, this.unframed ? null : (this.recipe.crop ?? null)]);
     if (key === this.originalKey) return;
     this.originalKey = key;
     try {
-      const res = await api.preview(doc.id, this.dto(), true);
+      const res = await api.preview(doc.id, this.stageDto(), true);
       if (this.originalKey !== key) return;
       const url = URL.createObjectURL(res.blob);
       await preload(url);
@@ -854,8 +1307,15 @@ export class App {
   get canvasSize(): { w: number; h: number } | null {
     const p = this.photoSize;
     if (!p) return null;
-    const c = cropRect(this.recipe.crop, p.w, p.h);
+    const c = cropRect(this.unframed ? undefined : this.recipe.crop, p.w, p.h);
     return { w: c.w, h: c.h };
+  }
+
+  /** How masks (shares of the whole photo) sit on the cropped canvas; null without a crop. */
+  get maskFrame(): PhotoFrame | null {
+    const p = this.photoSize;
+    if (!p || !this.recipe.crop || this.unframed) return null;
+    return photoFrame(cropRect(this.recipe.crop, p.w, p.h), p.w, p.h);
   }
 
   /** The stage and picture sizes the zoom works with, once both are known. */
@@ -909,7 +1369,7 @@ export class App {
     const t = this.patchTarget();
     if (!doc || !t) return;
     if (this.comparing) void this.loadOriginalPatch();
-    const recipe = this.dto();
+    const recipe = this.stageDto();
     const key = JSON.stringify([doc.id, t, recipe]);
     if (key === this.patchKey) return;
     this.patchKey = key;
@@ -942,11 +1402,11 @@ export class App {
     const doc = this.doc;
     const t = this.patchTarget();
     if (!doc || !t) return;
-    const key = JSON.stringify([doc.id, t, this.recipe.crop ?? null]);
+    const key = JSON.stringify([doc.id, t, this.unframed ? null : (this.recipe.crop ?? null)]);
     if (key === this.originalPatchKey) return;
     this.originalPatchKey = key;
     try {
-      const res = await api.patch(doc.id, this.dto(), t.crop, t.w, t.h, true);
+      const res = await api.patch(doc.id, this.stageDto(), t.crop, t.w, t.h, true);
       if (this.originalPatchKey !== key) return;
       const url = URL.createObjectURL(res.blob);
       await preload(url);
@@ -1007,6 +1467,7 @@ export class App {
 
   async startCrop(): Promise<void> {
     if (this.rawing) return;
+    this.stopMasking();
     const doc = this.doc;
     if (!doc || this.cropping) return;
     this.comparing = false;
@@ -1188,6 +1649,7 @@ export class App {
 
   startRaw(): void {
     if (!this.rawWhite || this.cropping || this.rawing) return;
+    this.stopMasking();
     this.rawing = { before: this.snapshot(), picking: false, note: null };
   }
 

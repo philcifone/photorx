@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow, bail};
 use glitchrx_core::Units;
+use glitchrx_core::mask::Mask;
 use glitchrx_core::recipe::{Cancel, Prepared, Recipe, Step};
 
 /// The key that marks a step as photoRx's, and its value.
@@ -61,12 +62,14 @@ fn core_part(recipe: &Recipe) -> Recipe {
 }
 
 /// A step ready to run: glitchRx's, or one of photoRx's tools with its
-/// opacity.
+/// opacity and mask (D-64).
 pub enum Run {
     Core(Box<Prepared>),
     Own {
         tool: rx_develop::Prepared,
         opacity: f64,
+        /// Where the tool's result shows; none (or switched off): all over.
+        mask: Option<Mask>,
     },
     /// A raw's settings (edit::develop): they shape the picture the steps
     /// start from, so there is nothing to run here.
@@ -75,7 +78,8 @@ pub enum Run {
 
 impl Run {
     /// Run the step on raster bytes measured by `units`, blending it over
-    /// its input at its opacity.
+    /// its input through its mask at its opacity, as glitchRx's steps
+    /// blend (its `Prepared::apply`).
     pub fn apply<S: super::Bits>(
         &self,
         bytes: &mut [S],
@@ -85,20 +89,40 @@ impl Run {
         match self {
             Run::Nothing => {}
             Run::Core(p) => p.apply(bytes, units, cancel)?,
-            Run::Own { tool, opacity } => {
+            Run::Own {
+                tool,
+                opacity,
+                mask,
+            } => {
                 if tool.is_identity() {
                     return Ok(());
                 }
                 // How big this raster is beside the photo, for tools that
                 // reach across pixels (a preview is smaller).
                 let scale = units.width as f64 / units.full_width.max(1) as f64;
-                if *opacity < 1.0 {
-                    let before = bytes.to_vec();
+                if mask.is_none() && *opacity >= 1.0 {
                     tool.apply(bytes, units.width, units.height, scale);
-                    glitchrx_core::mask::composite_at(&before, bytes, None, *opacity);
-                } else {
-                    tool.apply(bytes, units.width, units.height, scale);
+                    return Ok(());
                 }
+                let before = bytes.to_vec();
+                tool.apply(bytes, units.width, units.height, scale);
+                // Masks read the picture at 8 bits (a brightness range), so
+                // a mask is the same at both depths, as in glitchRx.
+                let coverage = match mask {
+                    Some(m) => Some(m.render_kept(
+                        units.width,
+                        units.height,
+                        &glitchrx_core::raster::to_8(&before),
+                        cancel,
+                    )?),
+                    None => None,
+                };
+                glitchrx_core::mask::composite_at(
+                    &before,
+                    bytes,
+                    coverage.as_deref().map(|m| m.as_slice()),
+                    *opacity,
+                );
             }
         }
         Ok(())
@@ -115,8 +139,10 @@ fn tool_settings(step: &Step) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Check one of photoRx's steps and make it ready to run.
-fn prepare_own(step: &Step) -> Result<Run> {
+/// Check one of photoRx's steps and make it ready to run. `frame` moves
+/// its mask onto a canvas cropped before the steps (a glitchRx project's
+/// crop); photoRx's own crop comes after them, so it has none.
+fn prepare_own(step: &Step, frame: Option<&glitchrx_core::mask::Frame>) -> Result<Run> {
     if super::develop::is_develop(&step.effect) {
         super::develop::check_step(step)?;
         return Ok(Run::Nothing);
@@ -147,14 +173,23 @@ fn prepare_own(step: &Step) -> Result<Run> {
     {
         bail!("a step's name is one line of at most {MAX_NAME} characters");
     }
-    if step.mask.is_some() || !step.pull.is_empty() {
-        bail!("{}: masks come in a later release", tool.name);
+    // Painted pulls are a glitch (glitchRx's D-64), not a photo tool.
+    if !step.pull.is_empty() {
+        bail!("{}: pulls are glitchRx's", tool.name);
     }
+    if let Some(m) = &step.mask {
+        m.validate().map_err(|e| anyhow!("{}: {e}", tool.name))?;
+    }
+    let mask = step.mask.clone().filter(|m| !m.off).map(|m| match frame {
+        Some(f) => m.reframed(f),
+        None => m,
+    });
     let opacity = step.opacity()?;
     let ready = rx_develop::prepare(&step.effect, &tool_settings(step))?;
     Ok(Run::Own {
         tool: ready,
         opacity,
+        mask,
     })
 }
 
@@ -164,7 +199,7 @@ pub fn validate(recipe: &Recipe) -> Result<()> {
     core_part(recipe).validate()?;
     for (i, s) in recipe.steps.iter().enumerate() {
         if is_own(&s.effect) {
-            prepare_own(s).with_context(|| format!("step {}", i + 1))?;
+            prepare_own(s, None).with_context(|| format!("step {}", i + 1))?;
         }
     }
     Ok(())
@@ -173,12 +208,13 @@ pub fn validate(recipe: &Recipe) -> Result<()> {
 /// Every step built for a photo of `photo` pixels, in the setlist's order.
 pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
     let mut core = core_part(recipe).prepare_for(photo)?.into_iter();
+    let frame = recipe.mask_frame(photo);
     recipe
         .steps
         .iter()
         .map(|s| {
             if is_own(&s.effect) {
-                prepare_own(s)
+                prepare_own(s, frame.as_ref())
             } else {
                 Ok(Run::Core(Box::new(
                     core.next()
@@ -225,7 +261,7 @@ pub fn read(text: &str) -> Result<Recipe> {
     let rest = toml::to_string(&table).context("re-writing the setlist")?;
     let mut recipe = Recipe::from_toml(&rest)?;
     for (i, step) in own {
-        prepare_own(&step).with_context(|| format!("step {}", i + 1))?;
+        prepare_own(&step, None).with_context(|| format!("step {}", i + 1))?;
         recipe.steps.insert(i.min(recipe.steps.len()), step);
     }
     // The frame goes last, as steps; an older edit's own frame steps

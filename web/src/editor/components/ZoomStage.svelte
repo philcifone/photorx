@@ -2,9 +2,9 @@
   // The photo on the stage, at the current zoom, with the gestures on it.
   //
   // photoRx: copied from glitchRx 0.5.0's Preview.svelte (D-56): its zoom,
-  // pan and gestures, without masks, pulls, the region band and the
-  // messages (the editor shows its own). Gestures, the same with a finger
-  // or the mouse:
+  // pan and gestures, without pulls, the region band and the messages
+  // (the editor shows its own); the mask painter came back in 0.8.0
+  // (D-64). Gestures, the same with a finger or the mouse:
   // - a tap: full view and back (as in Photos), once it is clear the tap
   //   is not the first of two
   // - press and hold: the original, until released
@@ -20,11 +20,20 @@
   // render, asked for once the view holds still.
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
+  import { photoRect } from '../lib/mask';
   import { pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
+  import MaskPainter from './MaskPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
   let { fallback, alt }: { fallback: string; alt: string } = $props();
   let box: HTMLDivElement;
+  // While a mask is edited (D-64, glitchRx's Preview), one finger works
+  // the mask tool instead, and the zoom stays put between strokes; two
+  // fingers still pinch and pan.
+  let painter = $state<ReturnType<typeof MaskPainter>>();
+  const drawing = $derived(app.drawing);
+  /** The cursor the painter asks for while masking. */
+  let paintCursor = $state('default');
 
   onMount(() => {
     // Tell the store how big the stage is, so the zoom fits it.
@@ -50,6 +59,8 @@
   const g = $derived(app.geometry);
   /** Where the picture sits on the stage, in CSS pixels. */
   const rect = $derived(g ? placement(app.view, g) : null);
+  /** The whole photo's place on the stage, reaching past a crop: masks are shares of the photo. */
+  const maskRect = $derived(rect && app.maskFrame ? photoRect(rect, app.maskFrame) : rect);
   const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? fallback));
   /** The sharp patch to lay on top, if it is current. */
   // photoRx: at fit too, when the preview is soft (a tight crop).
@@ -79,6 +90,7 @@
     | { kind: 'press'; start: Point; timer: number } // a tap, a hold, or the start of a pan
     | { kind: 'pan'; last: Point }
     | { kind: 'hold' } // showing the original
+    | { kind: 'paint' } // the mask painter has it
     | { kind: 'pinch'; start: View; from: Spread }
     | { kind: 'spent' }; // fingers still down after a pinch: ignored until all lift
   let gesture: Gesture | null = null;
@@ -97,10 +109,11 @@
     return spread(a, b);
   }
 
-  /** Whatever one finger was doing stops: the original hides. */
+  /** Whatever one finger was doing stops: a stroke is dropped, the original hides. */
   function stopOne() {
     if (gesture?.kind === 'press') clearTimeout(gesture.timer);
     if (gesture?.kind === 'hold') app.compare(false);
+    if (gesture?.kind === 'paint') painter?.cancel();
   }
 
   function down(e: PointerEvent) {
@@ -119,6 +132,9 @@
       e.preventDefault(); // no autoscroll
       gesture = { kind: 'pan', last: p };
       panning = true;
+    } else if (drawing) {
+      gesture = painter ? { kind: 'paint' } : { kind: 'spent' };
+      painter?.down(e);
     } else {
       const timer = window.setTimeout(() => {
         if (gesture?.kind !== 'press') return;
@@ -130,13 +146,20 @@
   }
 
   function move(e: PointerEvent) {
-    if (!points.has(e.pointerId)) return;
+    if (!points.has(e.pointerId)) {
+      // The mouse moving with no button down: the brush outline, the cursor.
+      if (drawing) painter?.move(e);
+      return;
+    }
     const p = onStage(e);
     points.set(e.pointerId, p);
     if (!gesture || !g) return;
     switch (gesture.kind) {
       case 'pinch':
         if (points.size >= 2) app.setView(pinch(gesture.start, gesture.from, twoFingers(), g));
+        break;
+      case 'paint':
+        painter?.move(e);
         break;
       case 'press':
         if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) <= SLOP) break;
@@ -172,7 +195,10 @@
       gesture = { kind: 'spent' }; // one finger left: wait for it to lift
     }
     const cancelled = e.type === 'pointercancel';
-    if (was?.kind === 'hold') {
+    if (was?.kind === 'paint') {
+      if (cancelled) painter?.cancel();
+      else painter?.up(e);
+    } else if (was?.kind === 'hold') {
       app.compare(false);
     } else if (was?.kind === 'press') {
       clearTimeout(was.timer);
@@ -196,7 +222,7 @@
     } else {
       singleTimer = window.setTimeout(() => {
         lastTap = null;
-        if (!app.cropping && !app.rawing) app.fullView = !app.fullView;
+        if (!drawing && !app.cropping && !app.rawing) app.fullView = !app.fullView;
       }, DOUBLE_TAP_MS);
     }
   }
@@ -214,7 +240,7 @@
     }
   }
 
-  const cursor = $derived(panning ? 'grabbing' : app.zoomed ? 'grab' : 'default');
+  const cursor = $derived(drawing ? paintCursor : panning ? 'grabbing' : app.zoomed ? 'grab' : 'default');
 </script>
 
 <div
@@ -225,6 +251,7 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
+  onpointerleave={() => painter?.leave()}
   oncontextmenu={(e) => e.preventDefault()}
   role="img"
   aria-label={alt}
@@ -254,6 +281,11 @@
         style:width="{patch.rect.w * rect.w}px"
         style:height="{patch.rect.h * rect.h}px"
       />
+    {/if}
+    {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
+      <!-- The painter measures against the whole photo, which reaches past
+           a crop: masks are shares of the photo. -->
+      <MaskPainter bind:this={painter} bind:cursor={paintCursor} rect={maskRect} canvas={rect} stage={g.box} />
     {/if}
   {:else}
     <!-- photoRx: the picture's size is not known until the first preview:
