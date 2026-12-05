@@ -77,7 +77,8 @@ const REACH_MAX: f64 = 0.05;
 /// to 1) pass through the base; smaller variation is smoothed into it.
 const EDGE: f32 = 0.05;
 /// The detail's gain at amount 100 (1 + this); at -100 it is gone.
-const BOOST: f32 = 1.5;
+/// Raised from 1.5 for Phil (2026-12-05: "a bit more extreme").
+const BOOST: f32 = 3.0;
 /// The reach on the reduced copy, in its pixels: enough for a smooth base.
 const SMALL_REACH: f64 = 4.0;
 

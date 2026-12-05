@@ -63,7 +63,7 @@ import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
-import MountainSnow from '@lucide/svelte/icons/mountain-snow';
+import SquareSquare from '@lucide/svelte/icons/square-square';
 import Rainbow from '@lucide/svelte/icons/rainbow';
 
 export type IconComponent = typeof Mountain;
@@ -137,9 +137,9 @@ const ICONS: Record<string, IconComponent> = {
   exposure: Aperture,
   whitebalance: Thermometer,
   sharpen: Focus,
-  // Local contrast (D-67), provisional until Phil picks: a mountain's
-  // ridges, the shapes it brings out.
-  localcontrast: MountainSnow,
+  // Local contrast (D-67), Phil's pick (2026-12-05): a square in a square,
+  // an area set against its surround.
+  localcontrast: SquareSquare,
   // Hue curves (D-67), provisional too: a rainbow, every hue across.
   huecurves: Rainbow,
 };
