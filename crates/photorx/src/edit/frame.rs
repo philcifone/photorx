@@ -21,8 +21,8 @@
 //! edit that kept them as steps (before 0.6.0 shipped) is converted on read.
 //!
 //! glitchRx's core does not know `[frame]`; `edit::steps` takes it out
-//! before the core reads the rest, as it takes out photoRx's steps. The
-//! handoff release (0.9.0) teaches glitchRx the same table.
+//! before the core reads the rest, as it takes out photoRx's steps.
+//! glitchRx does not read photoRx's setlists (D-65).
 
 use std::collections::BTreeMap;
 

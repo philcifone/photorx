@@ -15,7 +15,7 @@ other tools.
 | "broadcast on my network" | **listening on 0.0.0.0** / **serving on the LAN** | The server accepts connections on every network interface. "Broadcast" in networking means one packet sent to every machine at once; being *discoverable* by name (like a printer) is **mDNS** (Bonjour, Avahi). |
 | "token off" / "token auth based access" | **token auth** (a shared secret) | One password for everyone, kept in a **cookie** after the first visit. Not per-user accounts. |
 | "pick ins" | **picks**, **selects** | "Picks" for the flag, "selects" for the set of picked photos. |
-| "pull an image" | **open** / **hand off** | Sending a photo from photoraxia to glitchRx is a **handoff**. |
+| "pull an image" | **export**, then **open** in glitchRx | A photo reaches glitchRx as an export. The **handoff** (opening one app's file in the other) was dropped (D-65): each app opens only its own files. |
 | "copy picks" | **copy photos** / **export the selects** | Copying the image files of a filter to another folder. "Picks" is one flag; a filter can hold more than picks, so the button names what it does. |
 | "set up the server" | **deploy**, **production install** | The **server** is the `photorx` program itself, not a machine: it runs wherever it is started (today, the dev instance on this machine). Deploying puts it on the LXC to run for good. |
 | "David" | **dav1d** (said "dav-one-d") | VideoLAN's AV1 decoder, which photoRx uses to read AVIF photos. Voice dictation hears "David". |
@@ -286,8 +286,30 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   Display P3 (iPhones) and Adobe RGB (some cameras and scanners).
 - **XMP.** Adobe's open metadata format, XML. Stored either inside the file
   (JPEG, TIFF, DNG) or next to it in a **sidecar** file.
+- **IPTC.** The older metadata block inside a JPEG or TIFF (from the
+  press agencies' standard, 1990s): keywords, caption, byline. XMP carries
+  the same fields today; programs often write both. Most of `~/Pictures`
+  has IPTC keywords another program wrote.
+- **Title, caption, notes.** Title: a short name for the photo
+  (`dc:title`). Caption: a sentence or two about it (`dc:description`).
+  Notes: photoRx's own private remarks, never exported.
+- **Chip (token).** A keyword shown as a small rounded label with an x to
+  remove it, typed into a field that suggests existing keywords.
 - **Sidecar.** A small `.xmp` file next to a photo carrying its metadata.
   photoRx names them after the whole file name: `DSCF5390.RAF.xmp`.
+- **Contact sheet.** A page of small prints of many photos in a grid, from
+  film days (the negatives laid on paper and contact-printed); now a PDF.
+- **Paper profile (printer ICC profile).** An ICC profile measured for one
+  printer, one paper and one ink set. Converting a photo to it before
+  printing makes the print match the screen as closely as that paper can.
+  **Soft proofing** shows on screen what that conversion will look like.
+- **IPP (Internet Printing Protocol).** How computers and phones send jobs
+  to network printers; **AirPrint** and **IPP Everywhere** are driverless
+  forms of it. **CUPS** is the Linux print system that speaks it and holds
+  printer drivers (Gutenprint for many Epson and Canon photo printers).
+- **PPI / DPI.** Pixels per inch in the file (PPI) and ink dots per inch
+  the printer lays down (DPI). A 4x6 print at 300 PPI needs a 1800 x 1200
+  pixel picture.
 - **Mirror tree.** A folder that copies the library's folder structure, holding
   only sidecars. Photoraxia writes sidecars there, never into the library.
 - **Manifest.** A CSV or JSON list of photos and their decisions.

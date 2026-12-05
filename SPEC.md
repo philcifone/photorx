@@ -79,6 +79,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-62 | The Raw card and screen | Phil, 2026-12-04, option A of three. **The Raw card** sits left of Canvas, where glitchRx has its Encoding card, on raws only: one button (Lucide `aperture`) that names the settings ("4800 K · +0.7 EV", or "As shot") and lights when they differ from the camera's. **The Raw screen** is a bar headed "Raw sensor" under the stage, which stays the editor's own: the whole edit, steps included (Phil: a later step may lose highlights only the raw can bring back; switching steps off shows the raw alone), sharp, zoomable and held for the original as ever (Phil, 2026-12-04, after a first version showed only the preview). Five ruler dials: Temperature (2000 to 15000 K) and Tint (green -100 to magenta 100), both resting at the camera's own, Exposure (-5 to 5 EV), Highlights and Shadows (0 to 100; Shadows lifts the dark tones, highlights' mirror, Phil, 2026-12-04). Done keeps them as one undo step, Cancel puts them back, Reset is the raw as shot. **White balance** is temperature and tint (presets such as Daylight and Cloudy later); the camera's own is read back as the same through its color matrix, so the sliders start where the camera was. **The gray-point picker** (Lucide `pipette`; the loupe, Phil, 2026-12-04): armed, a round loupe appears in the middle of the picture, magnifying it with crosshairs meeting on the pixel read, a drag handle (Lucide `move`) at its foot and a check (Lucide `check`) at its top right; drag it onto something neutral grey and press the check (or Enter; arrows nudge it), and the white balance that makes that spot grey is set; the server follows the tap back through the crop and the frame to the sensor's data, averaging a small square and leaving out clipped pixels. A white balance set back to the camera's own is left out of `[develop]`, as zeros are. | Phil, 2026-12-04 |
 | D-63 | DNG export: how D-60 is built | The agent, 2026-12-04, following D-60. **DNG is a picture format of its own** in the Export sheet (`dng`), written by rx-raw's `dng` module, never by glitchrx-core. **Which kind:** a photo whose edit leaves it as it is (no steps, no crop, raw settings as shot), and whose photo is a RAF or CR2 (or a project holding one), goes out as a raw DNG: rawler's converter, mosaic kept, lossless, the camera's metadata and location kept, a preview and thumbnail, the original not embedded. An untouched DNG goes out as its own bytes. Everything else is a **linear DNG**: the finished picture at 16 bits (an 8-bit photo widened), its sRGB curve undone to linear samples, the XYZ-to-sRGB matrix (D65), white balance neutral, `UniqueCameraModel` "photoRx linear sRGB" (so no reader applies a camera's profile to it), an identity `ProfileToneCurve` and `DefaultBlackRender` none (so Lightroom shows it as exported), a 1024 px preview, and the source raw's camera metadata and location when there is one. A photo with a color profile other than sRGB is converted to sRGB first (moxcms; colors outside sRGB are clipped). **photoRx reads its own linear DNGs** with no look (rx-raw's `PLAIN`), so one exported into the library looks in photoRx as it did when exported. **rawler 0.8.0's DNG reader** shifts the color pattern the wrong way from the active area, which breaks X-Trans DNGs (every DNG made from a RAF); rx-raw shifts it back, guarded by a fixture test. A linear DNG is large (about 125 MB for 26 MP: 16-bit noise does not compress). **Its name:** a DNG of a photo left as it is is a conversion, not an edit, and is offered as the photo's own name, `NAME.dng`, without `-edit` (Phil, 2026-12-04); it is not remembered as the edit's export name. **iPhone ProRAW** (checked on two iPhone 17 Pro Max files, 2026-12-04): saved as "JPEG Lossless" it opens and develops (about 1 s to decode a 48 MP file); its white balance lives in `AnalogBalance`, which rawler 0.8.0 leaves out, so rx-raw applies it to the color matrix (DNG specification). Saved as "JPEG-XL Lossless" (10 bits), rawler misreads it and panics; rx-raw refuses it with a message instead, and any panic inside rawler becomes an error. Apple's local tone map (`ProfileGainTableMap`) is not applied, so ProRAW looks a little flatter than in Photos. | The agent, 2026-12-04 |
 | D-64 | Masks: how glitchRx's come across | Phil, 2026-12-05, on `docs/briefs/masks.md`. **A mask belongs to a step**, as in glitchRx: a local adjustment is a step and its mask, and a second adjustment on the same area copies the mask across (glitchRx's copy and paste of mask parts). Every one of photoRx's tools takes a mask; the raw settings and the frame and crop stay whole-picture. **Copied now** from glitchRx, marked `photoRx:` as the rest of the editor (D-50); the shared UI package comes in 0.9.0, masks included. **Order:** brush, pen and brightness range first, then gradient, radial and rectangle, all in 0.8.0. **0.8.0 is masks alone;** Open in glitchRx, the shared package and the choice of app move to 0.9.0. **On a turned or tilted photo** (Phil: "can we be lazy with any fancy perspective warps of the mask for now and fix later after usage?"): masks are kept on the photo as it is before the frame and crop, which apply last whatever was made first, so nothing depends on the order things were done in. Painting maps the screen back to the photo through the crop alone (a shift and a scale, glitchRx's code, D-52 there). While a mask is open on a photo with a turn or tilt, the stage shows the photo without them and uncropped, as the crop screen does, so every point still lands exactly; mapping through the turn and tilts comes later, only if using it asks for it. | Phil, 2026-12-05 |
+| D-65 | **Each app opens its own files: no handoff** | Phil, 2026-12-05: "each file should only open in its own app"; opening one file in either app raised a question with no good answer (save a `.phrx` as a `.glrx` afterwards?). **The workflow instead:** edit in photoRx, export (a DNG, say), glitch the export in glitchRx; to update, export again from photoRx, open the new file in glitchRx and keep the jams (glitchRx's own prompt), or apply a saved setlist. **Dropped:** Open in glitchRx and back, the edit-in-which-app chooser, glitchRx reading `.phrx` and showing photoRx's steps locked (D-45), glitchRx learning `[frame]` at a handoff (D-59), opening `.glrx` for editing in photoRx (D-26's "later"), and SPEC 10's handoff. Nothing built was only for it. **Kept, each doing work of its own:** `.phrx` keeps `.glrx`'s container (D-57); `.glrx` files are culled in the grid as pictures (D-26); photoRx's steps stay marked `owner = "photorx"` in its setlists (how it tells its tools from glitchRx's on reading); the shared engine and crates (glitchrx-core, rx-raw, rx-develop). **Instead:** the two apps grow in step (D-9): shared crates and one UI package, and UI improvements carried both ways. Supersedes those parts of D-2, D-26, D-45 and D-59. | Phil, 2026-12-05 |
 
 ## 1. Goals and non-goals
 
@@ -413,11 +414,10 @@ breaking old exports.
 
 **Manifests:** CSV and JSON of the current filter: path, decisions, keywords, EXIF.
 
-## 10. glitchRx handoff (MVP step 6)
+## 10. glitchRx: two apps in step
 
-"Open in glitchRx" on a photo or a `.glrx`, in one step (D-40). Either opens glitchRx with the photo's path (when
-both see the same library) or posts the file to glitchRx's upload. Chosen when
-step 6 is planned; it needs a small glitchRx change either way.
+There is no handoff (D-65): each app opens only its own files. A photo
+reaches glitchRx as an export from photoRx.
 
 Keeping the apps in step (D-9): shared crates for the server shell, codecs and
 recipes, and a shared Svelte package for the UI kit and tokens. Until then, a
@@ -436,7 +436,7 @@ The order of the work from phase 2 on is in `ROADMAP.md` (reorganized
 | 3 | Filters and smart collections | |
 | 4 | Keywords, title, caption, notes | |
 | 5 | Export: selects, XMP, manifests | |
-| 6 | glitchRx handoff; extract shared crates (D-9) | |
+| 6 | Extract shared crates with glitchRx (D-9); the handoff was dropped (D-65) | |
 | Later | Other RAW previews, full RAW decode, recipe edits, duplicates, multi-user, Tauri app, CLI batch commands, reading existing XMP sidecars into the index | |
 
 ### Phase 0: deviations from this spec
@@ -587,10 +587,8 @@ feel like glitchRx).
   and `format = "photorx-project"` in `project.toml`. Each app reads both
   and writes its own. glitchRx removes the location from the original
   inside; photoRx keeps it (D-60). photoRx's may hold a RAF original (D-57).
-- A `.phrx` with photoRx steps opens in glitchRx only once glitchRx learns
-  to keep them, in a glitchRx release timed with photoRx 0.9.0 (the
-  handoff). The glitchRx sessions were told (their memory note
-  `photorx-shares-the-core`, 2026-12-03).
+- A `.phrx` opens only in photoRx, and a `.glrx` is edited only in
+  glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures.
 
 ### 15.6 The GUI (an options round first)
 
@@ -608,8 +606,8 @@ feel like glitchRx).
   remove), the desktop tool rail, and on a phone the add tab at the edge
   and the steps as a bottom sheet with a grabber. Undo, Redo and
   hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
-  photoRx does not offer are left out of the list (locking them, as
-  planned, comes with the glitchRx handoff).
+  photoRx does not offer are left out of the list (each app edits only
+  its own files, D-65).
 - **Moving between photos** (Phil, 2026-12-04): the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").
@@ -663,7 +661,8 @@ invert, to play with early):
 4. Geometry: crop, straighten, perspective.
 5. `.phrx` save and open (D-57).
 
-Then 0.7.0, RAW and DNG (15.9); then masks and the glitchRx handoff.
+Then 0.7.0, RAW and DNG (15.9); then masks (0.8.0). The glitchRx
+handoff was dropped (D-65).
 
 ### 15.9 RAW and DNG (0.7.0, right after edit mode; D-47)
 
