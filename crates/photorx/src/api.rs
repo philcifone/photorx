@@ -128,6 +128,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos", patch(update_photos))
         .route("/api/keywords", get(list_keywords))
         .route("/api/keywords/rename", post(rename_keyword))
+        .route("/api/keywords/of", post(keywords_of))
         .route("/api/keywords/delete", post(delete_keyword))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route(
@@ -1382,8 +1383,9 @@ struct Changed {
 }
 
 /// The most photos one request may change: a stack or a burst is a
-/// handful; this only stops a runaway request.
-const MAX_CHANGES: usize = 1000;
+/// handful, a selection may be a whole library view (2,444 photos in
+/// Phil's); this only stops a runaway request.
+const MAX_CHANGES: usize = 10_000;
 
 /// Change several photos' decisions at once, all or none (a stack, D-22):
 /// `[{"id": 1, "flag": 1}, {"id": 2, "flag": 1}]`.
@@ -1435,6 +1437,23 @@ async fn update_photos(
 async fn list_keywords(State(st): State<Shared>) -> ApiResult<Json<Vec<db::KeywordCount>>> {
     let conn = st.db.lock().unwrap();
     Ok(Json(db::keyword_counts(&conn)?))
+}
+
+#[derive(Deserialize)]
+struct KeywordsOf {
+    ids: Vec<i64>,
+}
+
+/// The keywords on some photos (a selection), each with which have it.
+async fn keywords_of(
+    State(st): State<Shared>,
+    Json(req): Json<KeywordsOf>,
+) -> ApiResult<Json<Vec<db::KeywordHolders>>> {
+    if req.ids.len() > MAX_CHANGES {
+        return Err(bad(format!("at most {MAX_CHANGES} photos at once")));
+    }
+    let conn = st.db.lock().unwrap();
+    Ok(Json(db::keywords_of(&conn, &req.ids)?))
 }
 
 #[derive(Deserialize)]

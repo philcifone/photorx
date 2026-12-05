@@ -683,6 +683,40 @@ pub fn keyword_counts(conn: &Connection) -> Result<Vec<KeywordCount>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// A keyword and which of some photos have it (a selection's keywords).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeywordHolders {
+    pub path: String,
+    pub ids: Vec<i64>,
+}
+
+/// The keywords on any of `ids`, sorted without regard to case, each with
+/// the photos among `ids` that have it: what the selection sheet shows as
+/// "on all" and "on 3 of 7".
+pub fn keywords_of(conn: &Connection, ids: &[i64]) -> Result<Vec<KeywordHolders>> {
+    let mut q = conn.prepare_cached(
+        "SELECT k.path FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
+         WHERE pk.owner_id = ?1 AND pk.photo_id = ?2",
+    )?;
+    // Keyed by the folded path, as the keywords table matches them.
+    let mut by: std::collections::BTreeMap<String, KeywordHolders> = Default::default();
+    let mut seen = std::collections::HashSet::new();
+    for &id in ids {
+        if !seen.insert(id) {
+            continue;
+        }
+        let paths = q.query_map(params![OWNER, id], |r| r.get::<_, String>(0))?;
+        for path in paths {
+            let path = path?;
+            by.entry(path.to_ascii_lowercase())
+                .or_insert_with(|| KeywordHolders { path, ids: vec![] })
+                .ids
+                .push(id);
+        }
+    }
+    Ok(by.into_values().collect())
+}
+
 /// The keywords at `path` and under it (`travel`, `travel/dc`, ...), with
 /// their ids.
 fn keyword_tree(conn: &Connection, path: &str) -> Result<Vec<(i64, String)>> {
@@ -863,6 +897,28 @@ mod tests {
             ..Default::default()
         };
         assert!(ok.validate().is_ok() && ok.describes());
+    }
+
+    #[test]
+    fn keywords_of_says_which_photos_have_each() {
+        let conn = with_photos(3);
+        add_keywords(&conn, 1, &["DC".into(), "museum".into()]).unwrap();
+        add_keywords(&conn, 2, &["dc".into()]).unwrap();
+        add_keywords(&conn, 3, &["art".into()]).unwrap();
+        let got = super::keywords_of(&conn, &[1, 2, 2]).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                KeywordHolders {
+                    path: "DC".into(),
+                    ids: vec![1, 2]
+                },
+                KeywordHolders {
+                    path: "museum".into(),
+                    ids: vec![1]
+                },
+            ]
+        );
     }
 
     #[test]

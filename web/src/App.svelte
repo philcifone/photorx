@@ -62,6 +62,9 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
+  import { forgetDetails } from './components/ExifPanel.svelte';
+  import KeywordsSheet from './components/KeywordsSheet.svelte';
+  import { keywords as keywordLibrary } from './lib/keywords.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -396,6 +399,24 @@
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
   let excludeDialog = $state<ExcludeDialog>();
+  let keywordsSheet = $state<KeywordsSheet>();
+
+  /** Select mode's Keywords: the sheet, for the selected photos. */
+  function keywordSelection() {
+    void keywordsSheet?.show(shown.filter((p) => selected.has(p.id)).map((p) => p.id));
+  }
+
+  /** The sheet put a keyword on or took it off some photos: one undo step,
+   *  led by the photo at the cursor (or the first changed). */
+  function keywordChanged(change: { path: string; added: boolean; ids: number[] }) {
+    forgetDetails(change.ids);
+    const lead =
+      (cursor !== null && change.ids.includes(shown[cursor]?.id) ? shown[cursor] : null) ??
+      photos.find((p) => p.id === change.ids[0]);
+    if (!lead) return;
+    const now = { flag: lead.flag, rating: lead.rating, color: lead.color };
+    undoStack = remember(undoStack, { id: lead.id, before: now, keyword: change }, now);
+  }
 
   /** Exclude a folder (D-38), after the dialog confirms. The server
    *  rescans it; the next poll, soon after, drops it from the tree. If the
@@ -806,6 +827,23 @@
         if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
       }
     }
+    // A keyword put on or taken off a selection: the opposite, to just
+    // the photos it changed.
+    if (step.keyword) {
+      const k = step.keyword;
+      saving++;
+      updatePhotos(k.ids.map((id) => ({ id, ...(k.added ? { keywords_remove: [k.path] } : { keywords_add: [k.path] }) })))
+        .then(() => {
+          forgetDetails(k.ids);
+          void keywordLibrary.refresh();
+        })
+        .catch((e) => {
+          undoStack = [...undoStack, step];
+          error = String(e);
+        })
+        .finally(() => saving--);
+      return true;
+    }
     // The photo, and the other files of its stack if it was one; any may
     // have gone from the folder since.
     const all = [{ id: step.id, before: step.before }, ...(step.also ?? [])]
@@ -1149,6 +1187,7 @@
             onview={viewSelection}
             onedit={editSelection}
             onexport={() => openExport(true)}
+            onkeywords={keywordSelection}
           />
         {/if}
       {:else if photos.length}
@@ -1222,6 +1261,7 @@
 />
 <ExportDialog bind:this={exportDialog} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
+<KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
 
 <style>
   .app {

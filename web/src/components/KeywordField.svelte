@@ -49,7 +49,10 @@
     typed = '';
     pick = -1;
     if (!k || keywords.some((have) => sameKeyword(have, k))) return;
-    onadd(k);
+    // Typing one that some of a selection have: on all, as a tap would.
+    const partial = some.find((s) => sameKeyword(s.path, k));
+    if (partial && onall) onall(partial.path);
+    else onadd(k);
   }
 
   /** Nothing typed or picked: Enter and the side arrows move between photos. */
@@ -76,8 +79,9 @@
     } else if (e.key === 'Backspace' && !typed && keywords.length && !readonly) {
       onremove(keywords[keywords.length - 1]);
     } else if (e.key === 'Escape') {
-      // First the suggestions, then the field.
+      // First the suggestions, then the field (and not the sheet it is in).
       if (pick >= 0 || typed) {
+        e.preventDefault();
         pick = -1;
         typed = '';
       } else input?.blur();

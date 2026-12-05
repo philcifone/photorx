@@ -158,6 +158,23 @@ export const renameKeyword = (from: string, to: string) => postKeywords('/api/ke
 /** Take a keyword, and those under it, off every photo. */
 export const deleteKeyword = (path: string) => postKeywords('/api/keywords/delete', { path });
 
+/** A keyword on some of a selection, and which photos have it. */
+export interface KeywordHolders {
+  path: string;
+  ids: number[];
+}
+
+/** The keywords on any of these photos, each with the ones that have it. */
+export async function keywordsOf(ids: number[]): Promise<KeywordHolders[]> {
+  const res = await fetch('/api/keywords/of', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
+
 /** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
 type BelowRow = [
   number,

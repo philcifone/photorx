@@ -10,6 +10,12 @@
   // Module level, so it outlives the panel: closing and reopening it, or
   // moving back to a photo, shows the details at once.
   const cache = new Map<number, PhotoDetail>();
+
+  /** Drop these photos' details (changed elsewhere: the selection sheet,
+   *  an undo), so the panel fetches them again. */
+  export function forgetDetails(ids: number[]): void {
+    for (const id of ids) cache.delete(id);
+  }
 </script>
 
 <script lang="ts">

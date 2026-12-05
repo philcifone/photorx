@@ -17,6 +17,12 @@ describe('undo steps', () => {
     const step = { id: 1, before: d(1), also: [{ id: 2, before: d(0) }] };
     expect(remember([], step, d(1))).toEqual([step]);
   });
+  it('remembers a keyword change on some photos, not one on none', () => {
+    const on = { id: 1, before: d(0), keyword: { path: 'museum', added: true, ids: [1, 2] } };
+    expect(remember([], on, d(0))).toEqual([on]);
+    const none = { id: 1, before: d(0), keyword: { path: 'museum', added: true, ids: [] } };
+    expect(remember([], none, d(0))).toEqual([]);
+  });
   it('keeps only the newest steps', () => {
     let s: UndoStep[] = [];
     for (let i = 0; i < UNDO_LIMIT + 5; i++) s = remember(s, { id: i, before: d(0) }, d(1));
