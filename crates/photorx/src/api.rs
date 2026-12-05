@@ -140,6 +140,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw", get(raw_info))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
+        .route("/api/photos/{id}/zones", post(zone_view))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
@@ -1756,6 +1757,40 @@ struct NeutralRequest {
 /// The white balance that makes the clicked spot neutral grey. The spot is
 /// followed back through the crop and the frame to the photo's own pixels,
 /// where the raw's sensor data is read.
+/// What `zone_view` is asked: the edit and its Zone EQ step, from 0.
+#[derive(Deserialize)]
+struct ZoneRequest {
+    recipe: RecipeDto,
+    step: usize,
+}
+
+/// Zone EQ's map (D-67, layout C's map key): a gray PNG at the preview's
+/// size, black for the deepest zone and white for white, lying on the
+/// stage's picture (its frame and crop applied).
+async fn zone_view(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ZoneRequest>,
+) -> ApiResult<Response> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        crate::edit::zone_png(&recipe, req.step, &pic, photo_long_edge(&st2, id))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
+}
+
 /// What `raw_clipped` is asked: the edit, for its frame and crop.
 #[derive(Deserialize)]
 struct ClippedRequest {
@@ -2402,6 +2437,9 @@ struct HistogramRequest {
     /// Also the photo's colors as Hue curves sees them (D-67).
     #[serde(default)]
     colors: bool,
+    /// Also the photo's zones as the Zone EQ step at `step` sees them.
+    #[serde(default)]
+    zones: bool,
 }
 
 /// Hue curves' picker (D-67): a spot on the picture as shown (shares of
@@ -2427,6 +2465,10 @@ struct ColorAt {
     color: f64,
     /// How much the Neutrals curves tint it, 0 to 1.
     gray: f64,
+    /// For a Zone EQ step: where the spot sits across its zones, 0 to
+    /// 255 (the map's value there, not the pixel's own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zone: Option<f64>,
 }
 
 /// glitchRx's mask view request (its `MaskRequest`): photoRx's preview is
@@ -2459,6 +2501,10 @@ struct Histogram {
     hues: Option<Vec<u32>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     grays: Option<Vec<u32>>,
+    /// With `zones`: how many pixels sit at each of 128 places across
+    /// Zone EQ's zones, deep shadow to white.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zones: Option<Vec<u32>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3392,7 +3438,7 @@ async fn histogram(
 ) -> ApiResult<Json<Histogram>> {
     let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
     let st2 = st.clone();
-    let ([red, green, blue, luma], colors) =
+    let ([red, green, blue, luma], colors, zones) =
         tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
             let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
             let input =
@@ -3402,7 +3448,14 @@ async fn histogram(
                 let whole = |v: Vec<f64>| v.into_iter().map(|c| (c * 100.0) as u32).collect();
                 (whole(hues), whole(grays))
             });
-            Ok((crate::edit::histogram_of(&input), colors))
+            let zones = if req.zones {
+                let (_, _, map) =
+                    crate::edit::zone_map(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+                Some(crate::edit::zone_spread(&map, 128))
+            } else {
+                None
+            };
+            Ok((crate::edit::histogram_of(&input), colors, zones))
         })
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -3415,6 +3468,7 @@ async fn histogram(
         luma,
         hues,
         grays,
+        zones,
     }))
 }
 
@@ -3428,10 +3482,18 @@ async fn color_at(
 ) -> ApiResult<Json<ColorAt>> {
     let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
     let st2 = st.clone();
-    let rgb = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+    let (rgb, zone) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
         let long = photo_long_edge(&st2, id);
-        crate::edit::color_at(&recipe, req.step, &pic, long, (req.x, req.y))
+        let spot = (req.x, req.y);
+        let rgb = crate::edit::color_at(&recipe, req.step, &pic, long, spot)?;
+        let zone = match recipe.steps.get(req.step) {
+            Some(s) if s.effect == "zoneeq" => {
+                Some(crate::edit::zone_at(&recipe, req.step, &pic, long, spot)?)
+            }
+            _ => None,
+        };
+        Ok((rgb, zone))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -3443,6 +3505,7 @@ async fn color_at(
         brightness: p.brightness,
         color: p.color,
         gray: p.gray,
+        zone,
     }))
 }
 

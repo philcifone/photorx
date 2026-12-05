@@ -257,7 +257,7 @@ fn lookup(t: &[f32], at: f32) -> f32 {
 }
 
 /// A table along the brightness at a fractional place, held at the ends.
-fn lookup_along(t: &[f32], at: f32) -> f32 {
+pub(crate) fn lookup_along(t: &[f32], at: f32) -> f32 {
     let i = (at.floor() as usize).min(t.len() - 1);
     let j = (i + 1).min(t.len() - 1);
     t[i] + (t[j] - t[i]) * (at - i as f32)
@@ -270,7 +270,7 @@ fn smoothstep(t: f32) -> f32 {
 }
 
 /// Linear light to sRGB's curve, both 0 to 1.
-fn to_srgb(v: f32) -> f32 {
+pub(crate) fn to_srgb(v: f32) -> f32 {
     if v <= 0.003_130_8 {
         v * 12.92
     } else {

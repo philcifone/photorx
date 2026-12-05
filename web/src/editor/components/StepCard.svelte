@@ -21,6 +21,7 @@
   import ParamField from './ParamField.svelte';
   import LevelsField from './LevelsField.svelte';
   import HueCurvesField from './HueCurvesField.svelte';
+  import ZoneEqField from './ZoneEqField.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from './MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
@@ -37,11 +38,13 @@
   // photoRx: Hue curves' three curves share one editor, with tabs (D-67).
   const isCurveOfHue = (p: { kind: string }) => p.kind === 'hue-curve' || p.kind === 'brightness-curve';
   const hueCurves = $derived(own.filter(isCurveOfHue));
+  // photoRx: Zone EQ's curve has its own editor, with the map key (D-67).
+  const zoneCurve = $derived(own.find((p) => p.kind === 'zone-curve'));
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
     (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter(
-      (p) => !isCurveOfHue(p) && paramShown(info!, p.name, step.params),
+      (p) => !isCurveOfHue(p) && p.kind !== 'zone-curve' && paramShown(info!, p.name, step.params),
     ),
   );
   /** The notes for the values picked (invert: its mode's), for More info. */
@@ -102,6 +105,10 @@
               </button>
             {/if}
           </div>{/if}
+          {#if zoneCurve}
+            <!-- Zone EQ: the curve first, Size under it (layout C). -->
+            <ZoneEqField uid={step.uid} spec={zoneCurve} params={step.params} />
+          {/if}
           {#each fields as spec (spec.name)}
             <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
           {/each}

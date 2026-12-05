@@ -3,6 +3,9 @@ import {
   MAX_POINTS,
   curveFn,
   curveWithPick,
+  zoneGray,
+  zoneStops,
+  zoneUnder,
   hueChange,
   periodicFn,
   eqDb,
@@ -157,5 +160,27 @@ describe('picking a color for a hue curve', () => {
     // Along the brightness, no wrapping: 253 is a new place.
     expect(curveWithPick('0:128/255:128', 3, false)).toBe('0:128/255:128');
     expect(curveWithPick('0:128/255:128', 200, false)).toBe('0:128/200:128/255:128');
+  });
+});
+
+describe('Zone EQ', () => {
+  it('reads across as stops under white and up as stops of change', () => {
+    expect(zoneUnder(255)).toBe(0);
+    expect(zoneUnder(0)).toBe(8);
+    expect(zoneStops(128)).toBe(0);
+    expect(zoneStops(255)).toBe(2);
+    expect(zoneStops(0)).toBe(-2);
+    expect(hueChange('zones', 128)).toBe('No change');
+    expect(hueChange('zones', 255)).toBe('+2.0 stops');
+    expect(hueChange('zones', 64)).toBe('−1.0 stops');
+  });
+
+  it('shows white at white and a stop up as twice the light', () => {
+    expect(zoneGray(255)).toBe('rgb(255 255 255)');
+    // A stop under white, brightened a stop: white.
+    expect(zoneGray(255 - 255 / 8, 1)).toBe('rgb(255 255 255)');
+    // Middle gray (about 2.5 stops under) is near sRGB 118.
+    const v = Number(zoneGray(255 * (1 - 2.47 / 8)).match(/\d+/)![0]);
+    expect(Math.abs(v - 118)).toBeLessThanOrEqual(2);
   });
 });

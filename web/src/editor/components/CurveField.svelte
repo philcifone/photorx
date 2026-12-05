@@ -41,6 +41,9 @@
     hueChange,
     hueSwatch,
     neutralSwatch,
+    zoneGray,
+    zoneStops,
+    zoneUnder,
     parseCurve,
     periodicFn,
     withPoint,
@@ -143,7 +146,7 @@
     // curve shows the photo's colors instead (D-67).
     if (eq) return;
     histTimer = setTimeout(async () => {
-      hist = await (histogram ? histogram() : app.histogram(uid, !!hue));
+      hist = await (histogram ? histogram() : app.histogram(uid, !!hue && hue !== 'zones', hue === 'zones'));
     }, 250);
     return () => clearTimeout(histTimer);
   });
@@ -158,7 +161,7 @@
   // greens actually sit. Square roots, so a little of a color still shows
   // beside a lot of another.
   const spreadPath = $derived.by(() => {
-    const v = hue ? (round ? hist?.hues : hist?.grays) : undefined;
+    const v = hue ? (round ? hist?.hues : hue === 'zones' ? hist?.zones : hist?.grays) : undefined;
     if (!v?.length) return '';
     const n = v.length;
     const at = (i: number) => (round ? v[(i + n) % n] : v[Math.min(n - 1, Math.max(0, i))]);
@@ -176,10 +179,14 @@
   /** An id for this editor's gradients (several may be on the page). */
   const gid = $derived(`cf-${uid}-${hue ?? 'tone'}`);
   /** Up the left side of a Neutrals curve, what up and down mean. */
-  const GUIDE: Record<'temperature' | 'tint', [string, string]> = {
+  const GUIDE: Record<'temperature' | 'tint' | 'zones', [string, string]> = {
     temperature: ['oklch(0.68 0.13 250)', 'oklch(0.78 0.13 70)'],
     tint: ['oklch(0.7 0.14 150)', 'oklch(0.68 0.15 330)'],
+    // Zone EQ: darker below, brighter above.
+    zones: ['oklch(0.3 0 0)', 'oklch(0.97 0 0)'],
   };
+  /** The curve has a guide up its side (Neutrals, Zone EQ). */
+  const guide = $derived(hue === 'temperature' || hue === 'tint' || hue === 'zones' ? GUIDE[hue] : null);
 
   // Where the color last picked on the photo sits, marked, with its point
   // chosen so its numbers show.
@@ -324,6 +331,9 @@
 
   /** The same ramp as SVG gradient stops, for the photo's colors. */
   const RAMP_STOPS = Array.from({ length: 13 }, (_, k) => ({ at: k / 12, color: hueSwatch((k * 255) / 12) }));
+  /** Zone EQ's ramp: the gray of each zone, a stop every stop. */
+  const ZONE_RAMP = Array.from({ length: 9 }, (_, k) => ({ at: k / 8, color: zoneGray((k * 255) / 8) }));
+  const ZONE_CSS = ZONE_RAMP.map((s) => `${s.color} ${(s.at * 100).toFixed(1)}%`).join(', ');
   /** The hue ramp under a hue curve: a stop every 30 degrees. */
   const RAMP = Array.from({ length: 13 }, (_, k) => `${hueSwatch((k * 255) / 12)} ${((k / 12) * 100).toFixed(2)}%`).join(', ');
   /** What up and down do, for the line under a hue curve. */
@@ -333,6 +343,7 @@
     brightness: 'Up is lighter, down darker.',
     temperature: 'Up warms the grays there, down cools them.',
     tint: 'Up turns the grays there magenta, down green.',
+    zones: 'Up brightens that zone, down darkens it.',
   };
 
   /** Points that may go: any, but for eq and hue not the ends. */
@@ -364,9 +375,11 @@
     role="application"
     aria-label="{eq
       ? 'Gain by size of detail'
-      : hue
-        ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
-        : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
+      : hue === 'zones'
+        ? 'Brightness by zone'
+        : hue
+          ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
+          : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
     onpointerdown={down}
     onpointermove={move}
     onpointerup={end}
@@ -381,21 +394,23 @@
           <linearGradient id="{gid}-across" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="255" y2="0">
             {#if round}
               {#each RAMP_STOPS as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
+            {:else if hue === 'zones'}
+              {#each ZONE_RAMP as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
             {:else}
               <stop offset="0" style:stop-color="oklab(0.08 0 0)" />
               <stop offset="1" style:stop-color="oklab(1 0 0)" />
             {/if}
           </linearGradient>
-          {#if hue === 'temperature' || hue === 'tint'}
+          {#if guide}
             <linearGradient id="{gid}-up" x1="0" y1="1" x2="0" y2="0">
-              <stop offset="0" style:stop-color={GUIDE[hue][0]} />
+              <stop offset="0" style:stop-color={guide[0]} />
               <stop offset="0.5" style:stop-color="oklch(0.72 0 0)" />
-              <stop offset="1" style:stop-color={GUIDE[hue][1]} />
+              <stop offset="1" style:stop-color={guide[1]} />
             </linearGradient>
           {/if}
         </defs>
         {#if spreadPath}<path class="spread" d={spreadPath} fill="url(#{gid}-across)" />{/if}
-        {#if hue === 'temperature' || hue === 'tint'}
+        {#if guide}
           <!-- In the left margin: cooler or greener below, warmer or more
                magenta above (Phil, 2026-12-05: "a color guide"). -->
           <rect class="guide" x={-PAD + 0.5} y="0" width="4" height={VH} rx="2" fill="url(#{gid}-up)" />
@@ -445,13 +460,19 @@
   {#if hue}
     <!-- Which color is where: the hues across, as the curve reads them. -->
     <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
-      <div style:background="linear-gradient(to right, {round ? RAMP : 'oklab(0 0 0), oklab(1 0 0)'})"></div>
+      <div
+        style:background="linear-gradient(to right, {round ? RAMP : hue === 'zones' ? ZONE_CSS : 'oklab(0 0 0), oklab(1 0 0)'})"
+      ></div>
     </div>
   {/if}
   <div class="info">
     {#if marks.length}
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
+    {:else if sel && hue === 'zones'}
+      <span class="swatch" style:background={zoneGray(sel[0], zoneStops(sel[1]))}></span>
+      <span class="dim">{zoneUnder(sel[0]).toFixed(1)} stops under white</span>
+      <span class="v">{hueChange(hue, sel[1])}</span>
     {:else if sel && hue}
       <span
         class="swatch"
@@ -467,7 +488,14 @@
     {:else if eq}
       <span class="dim">Broad at the left, fine at the right. Up boosts, down cuts.</span>
     {:else if hue}
-      <span class="dim">{round ? 'Tap the line where a color sits, then drag.' : 'Tap the line at a brightness, then drag.'} {HINT[hue]}</span>
+      <span class="dim"
+        >{round
+          ? 'Tap the line where a color sits, then drag.'
+          : hue === 'zones'
+            ? 'Tap the line at a zone, then drag.'
+            : 'Tap the line at a brightness, then drag.'}
+        {HINT[hue]}</span
+      >
     {:else}
       <span class="dim">Tap to add a point. Double-tap one to remove it; hold to mark several.</span>
     {/if}

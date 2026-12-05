@@ -142,6 +142,8 @@ const ICONS: Record<string, IconComponent> = {
   localcontrast: SquareSquare,
   // Hue curves (D-67), provisional too: a rainbow, every hue across.
   huecurves: Rainbow,
+  // Zone EQ (D-67), provisional: a graphic equalizer's sliders.
+  zoneeq: SlidersVertical,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

@@ -16,6 +16,9 @@ export interface Histogram {
    *  of 128 brightnesses, weighted as the step weights them. */
   hues?: number[];
   grays?: number[];
+  /** photoRx, asked for with `zones` (Zone EQ, D-67): how many pixels sit
+   *  at each of 128 places across the step's zones, as its map has them. */
+  zones?: number[];
 }
 
 /** photoRx: the color reaching a step at a spot (Hue curves' picker), and
@@ -27,6 +30,8 @@ export interface ColorAt {
   brightness: number;
   color: number;
   gray: number;
+  /** For a Zone EQ step: where the spot sits across its zones, 0 to 255. */
+  zone?: number;
 }
 
 /** A photo's saved edit: the steps that render (a glitchRx recipe) and
@@ -159,8 +164,18 @@ export const maskView = (id: number, recipe: RecipeDto, step: number, tint: [num
 export const rawClipped = (id: number, recipe: RecipeDto): Promise<Blob> =>
   post(`/api/photos/${id}/raw/clipped`, { recipe }).then((r) => r.blob());
 
-export const histogram = (id: number, recipe: RecipeDto, step: number, colors = false): Promise<Histogram> =>
-  post(`/api/photos/${id}/histogram`, { recipe, step, colors }).then((r) => r.json());
+export const histogram = (
+  id: number,
+  recipe: RecipeDto,
+  step: number,
+  colors = false,
+  zones = false,
+): Promise<Histogram> => post(`/api/photos/${id}/histogram`, { recipe, step, colors, zones }).then((r) => r.json());
+
+/** photoRx (D-67): Zone EQ's map for step `step`, a gray PNG lying on the
+ *  stage's picture (black the deepest zone, white white). */
+export const zoneView = (id: number, recipe: RecipeDto, step: number): Promise<Blob> =>
+  post(`/api/photos/${id}/zones`, { recipe, step }).then((r) => r.blob());
 
 /** photoRx: the color reaching step `step` at (x, y), shares of the picture as shown. */
 export const colorAt = (id: number, recipe: RecipeDto, step: number, x: number, y: number): Promise<ColorAt> =>

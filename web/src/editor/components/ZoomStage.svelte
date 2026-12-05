@@ -296,6 +296,20 @@
         style:--map="url({app.clipped.url})"
       ></div>
     {/if}
+    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking}
+      <!-- photoRx (D-67): Zone EQ's map in place of the picture, so Size
+           can be judged: regions should be even, borders sharp. -->
+      <img
+        class="zone-map"
+        src={app.zoneMap.url}
+        alt=""
+        draggable="false"
+        style:left="{rect.x}px"
+        style:top="{rect.y}px"
+        style:width="{rect.w}px"
+        style:height="{rect.h}px"
+      />
+    {/if}
     {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
            a crop: masks are shares of the photo. -->
@@ -312,6 +326,11 @@
   /* Show clipped (D-67): diagonal stripes, video's "zebras", black and
      white so they read on any photo and are not mistaken for a red in it
      or the masks' red overlay. */
+  .zone-map {
+    position: absolute;
+    pointer-events: none;
+  }
+
   .clipped {
     position: absolute;
     pointer-events: none;

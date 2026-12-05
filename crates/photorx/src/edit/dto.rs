@@ -367,6 +367,7 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
                 kind: match c.across {
                     rx_develop::Across::Hue => "hue-curve",
                     rx_develop::Across::Brightness => "brightness-curve",
+                    rx_develop::Across::Zones => "zone-curve",
                 },
                 min: None,
                 max: None,

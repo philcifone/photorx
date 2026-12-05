@@ -115,7 +115,7 @@ pub(crate) fn apply<S: Sample>(
         .map(|p| (0.2126 * p[0].get() + 0.7152 * p[1].get() + 0.0722 * p[2].get()) / max)
         .collect();
     let radius = (reach * w.max(h) as f64).max(1.0);
-    let base = base_layer(&luma, w, h, radius);
+    let base = base_layer(&luma, w, h, radius, EDGE);
     let gain = amount as f32 * if amount > 0.0 { BOOST } else { 1.0 };
     let m = midtones as f32;
     for ((p, &y), &b) in rgb.chunks_exact_mut(3).zip(&luma).zip(&base) {
@@ -132,7 +132,10 @@ pub(crate) fn apply<S: Sample>(
 /// The smooth base of `luma` (0 to 1), reaching `radius` pixels: a
 /// self-guided filter worked out on a copy reduced so its reach is a few
 /// pixels, its coefficients enlarged back and applied at full size.
-fn base_layer(luma: &[f32], w: usize, h: usize, radius: f64) -> Vec<f32> {
+///
+/// `edge`: what counts as an edge to keep, on the values' own scale
+/// (Local contrast's `EDGE`; Zone EQ's map has its own).
+pub(crate) fn base_layer(luma: &[f32], w: usize, h: usize, radius: f64, edge: f32) -> Vec<f32> {
     let s = ((radius / SMALL_REACH).floor() as usize).max(1);
     let (sw, sh) = (w.div_ceil(s), h.div_ceil(s));
     let reach = ((radius / s as f64).round() as usize).max(1);
@@ -156,7 +159,7 @@ fn base_layer(luma: &[f32], w: usize, h: usize, radius: f64) -> Vec<f32> {
     let mut sq: Vec<f32> = small.iter().map(|v| v * v).collect();
     box_mean(&mut mean, sw, sh, reach);
     box_mean(&mut sq, sw, sh, reach);
-    let eps = EDGE * EDGE;
+    let eps = edge * edge;
     let (mut a, mut b): (Vec<f32>, Vec<f32>) = mean
         .iter()
         .zip(&sq)

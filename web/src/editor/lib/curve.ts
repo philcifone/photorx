@@ -139,7 +139,27 @@ export function withoutPoints(pts: CurvePoint[], idxs: number[]): CurvePoint[] |
 
 /** Which of the Hue curves step's curves: three round the hue circle, and
  *  the Neutrals tab's two along the brightness, which tint only grays. */
-export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint';
+export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint' | 'zones';
+
+/** Zone EQ (D-67): the stops across its curve, from its left end to white,
+ *  and the most a zone moves (as rx-develop's `zones.rs`). */
+export const ZONE_STOPS = 8;
+export const ZONE_SPAN = 2;
+
+/** How far under white a place across Zone EQ's curve is, in stops. */
+export const zoneUnder = (x: number) => (1 - x / 255) * ZONE_STOPS;
+
+/** The gray of a place across Zone EQ's curve, moved by `stops`, as CSS:
+ *  the light 2^-under, through sRGB's curve. */
+export function zoneGray(x: number, stops = 0): string {
+  const lin = Math.min(1, 2 ** (stops - zoneUnder(x)));
+  const v = lin <= 0.0031308 ? lin * 12.92 : 1.055 * lin ** (1 / 2.4) - 0.055;
+  const c = Math.round(v * 255);
+  return `rgb(${c} ${c} ${c})`;
+}
+
+/** A Zone EQ curve's height as stops, as the server reads it. */
+export const zoneStops = (y: number) => Math.max(-ZONE_SPAN, Math.min(ZONE_SPAN, ((y - 128) / 127) * ZONE_SPAN));
 
 /** The Neutrals curves' directions in OKLab's a and b, and how far the top
  *  of the box goes (as hue.rs): warm is amber (65 degrees round OKLCh),
@@ -162,6 +182,10 @@ export function hueChange(curve: HueCurve, y: number): string {
     if (v === 0) return 'No change';
     const [up, down] = curve === 'temperature' ? ['Warmer', 'Cooler'] : ['Magenta', 'Green'];
     return `${d > 0 ? up : down} ${v}%`;
+  }
+  if (curve === 'zones') {
+    const s = Math.round(zoneStops(y) * 10) / 10;
+    return s === 0 ? 'No change' : `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} stops`;
   }
   if (curve === 'hue') return signed(Math.round(d * 60), '°');
   return signed(Math.round(d * (curve === 'saturation' ? 100 : 50)), '%');

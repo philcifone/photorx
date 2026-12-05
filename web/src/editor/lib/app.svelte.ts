@@ -206,12 +206,12 @@ export class App {
    * curves editors. Measured on the preview, so it is quick; null if it
    * cannot be had.
    */
-  async histogram(uid: string, colors = false): Promise<api.Histogram | null> {
+  async histogram(uid: string, colors = false, zones = false): Promise<api.Histogram | null> {
     const doc = this.doc;
     const index = this.stepIndex(uid);
     if (!doc || index === null) return null;
     try {
-      return await api.histogram(doc.id, this.dto(), index, colors);
+      return await api.histogram(doc.id, this.dto(), index, colors, zones);
     } catch {
       return null; // the photo went away: no histogram
     }
@@ -281,6 +281,18 @@ export class App {
       return;
     }
     if (this.doc?.id !== doc.id || this.colorPick !== pick) return;
+    // Zone EQ: the spot's zone, as the step's map has it (its region's,
+    // not the pixel's own); any spot has one.
+    if (pick.curve === 'zones') {
+      if (c.zone === undefined) return;
+      const at = Math.round(c.zone);
+      const text = step.params.zones ?? spec.default;
+      const next = curveWithPick(text, at, false);
+      if (next && next !== text) this.setParam(pick.uid, 'zones', next, true);
+      this.colorPick = null;
+      this.colorPicked = { uid: pick.uid, curve: 'zones', x: at, rgb: c.rgb };
+      return;
+    }
     // The Neutrals curves run along the brightness and tint grays; the
     // others run round the hues and move colors.
     const neutral = pick.curve === 'temperature' || pick.curve === 'tint';
@@ -1268,6 +1280,7 @@ export class App {
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
     if (this.masking) this.refreshMask();
     if (this.rawing) this.refreshClipped();
+    if (this.zoneMap.uid) this.refreshZoneMap();
     if (this.comparing) void this.loadOriginal();
     // Zoomed in, the sharp patch follows the change once it settles.
     if (this.zoomed) {
@@ -1798,6 +1811,70 @@ export class App {
         this.fail(e);
       }
     });
+  }
+
+  /** photoRx (D-67): Zone EQ's map on the stage, for the step whose
+   *  "show map" key is on (one at a time), with the PNG once it came. */
+  zoneMap = $state<{ uid: string | null; url: string | null }>({ uid: null, url: null });
+  private zoneKey = '';
+  private zoneQueue = new LatestOnly();
+
+  /** The map key of a Zone EQ step: on, or off if it was on. */
+  toggleZoneMap(uid: string): void {
+    if (this.zoneMap.uid === uid) {
+      this.hideZoneMap(uid);
+      return;
+    }
+    this.zoneMap.uid = uid;
+    this.zoneKey = '';
+    this.setZoneUrl(null);
+    this.refreshZoneMap();
+  }
+
+  /** The map off, if it is this step's (its card closed or went). */
+  hideZoneMap(uid: string): void {
+    if (this.zoneMap.uid !== uid) return;
+    this.zoneMap.uid = null;
+    this.zoneKey = '';
+    this.setZoneUrl(null);
+  }
+
+  private refreshZoneMap(): void {
+    const doc = this.doc;
+    const uid = this.zoneMap.uid;
+    const index = uid ? this.stepIndex(uid) : null;
+    if (!doc || !uid || index === null || !this.step(uid)?.enabled) {
+      if (uid) this.hideZoneMap(uid);
+      return;
+    }
+    const recipe = this.stageDto();
+    // The map depends on the steps before and Size, not the curve: a
+    // curve dragged does not fetch it again.
+    const upTo = recipe.steps.slice(0, index + 1).map((s, i) => {
+      if (i < index) return s;
+      const { zones: _, ...rest } = s.params;
+      return { ...s, params: rest };
+    });
+    const key = JSON.stringify([doc.id, index, { ...recipe, steps: upTo }]);
+    if (key === this.zoneKey && this.zoneMap.url) return;
+    this.zoneKey = key;
+    this.zoneQueue.request(async () => {
+      try {
+        const blob = await api.zoneView(doc.id, recipe, index);
+        if (this.doc?.id !== doc.id || this.zoneMap.uid !== uid) return;
+        const url = URL.createObjectURL(blob);
+        await preload(url);
+        this.setZoneUrl(url);
+      } catch (e) {
+        this.zoneKey = '';
+        this.fail(e);
+      }
+    });
+  }
+
+  private setZoneUrl(url: string | null): void {
+    if (this.zoneMap.url) URL.revokeObjectURL(this.zoneMap.url);
+    this.zoneMap.url = url;
   }
 
   private setClippedUrl(url: string | null): void {

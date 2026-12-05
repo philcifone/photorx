@@ -42,6 +42,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("levels", "Levels", "light"),
     ("curves", "Curves", "light"),
     ("localcontrast", "Local contrast", "light"),
+    ("zoneeq", "Zone EQ", "light"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
     ("huecurves", "Hue curves", "color"),
@@ -280,20 +281,10 @@ pub fn whole_input(
     step_input(&whole, index, pic, photo_long)
 }
 
-/// The color reaching step `index` at a spot on the picture as shown
-/// (shares of the edit's result, after the frame and the crop), for Hue
-/// curves' picker (D-67): the spot followed back through the crop and the
-/// frame, as the gray-point picker does, and a 5 x 5 square of `pic`'s
-/// pixels around it averaged.
-pub fn color_at(
-    recipe: &Recipe,
-    index: usize,
-    pic: &Picture,
-    photo_long: Option<u32>,
-    (x, y): (f64, f64),
-) -> Result<[u8; 3]> {
-    let input = whole_input(recipe, index, pic, photo_long)?;
-    let (w, h) = (input.width() as usize, input.height() as usize);
+/// A spot on the picture as shown (shares of the edit's result, after the
+/// frame and the crop) followed back to a pixel of the whole photo, `w` x
+/// `h`, as a step receives it (`whole_input`).
+fn spot_in(recipe: &Recipe, w: usize, h: usize, (x, y): (f64, f64)) -> Result<(usize, usize)> {
     let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
         x: 0.0,
         y: 0.0,
@@ -310,7 +301,94 @@ pub fn color_at(
     if !(0.0..w as f64).contains(&px) || !(0.0..h as f64).contains(&py) {
         bail!("that spot is outside the photo");
     }
-    let (cx, cy) = (px as usize, py as usize);
+    Ok((px as usize, py as usize))
+}
+
+/// Zone EQ's map (D-67) for step `index`, which must be a Zone EQ step:
+/// where each pixel of the whole photo sits across its zones, 0 to 1, as
+/// the step itself measures it.
+pub fn zone_map(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<(usize, usize, Vec<f32>)> {
+    let step = recipe
+        .steps
+        .get(index)
+        .filter(|s| s.effect == "zoneeq")
+        .ok_or_else(|| anyhow::anyhow!("step {} is not a Zone EQ", index + 1))?;
+    let input = whole_input(recipe, index, pic, photo_long)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let map = rx_develop::zone_map(input.as_raw(), w, h, &steps::tool_settings(step))
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok((w, h, map))
+}
+
+/// Where a spot on the picture as shown sits across Zone EQ's zones, in
+/// its curve's units (0 to 255), for the pipette.
+pub fn zone_at(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+    spot: (f64, f64),
+) -> Result<f64> {
+    let (w, h, map) = zone_map(recipe, index, pic, photo_long)?;
+    let (x, y) = spot_in(recipe, w, h, spot)?;
+    Ok(map[y * w + x] as f64 * 255.0)
+}
+
+/// How much of the photo sits in each of `bins` places across the zones:
+/// the photo's own zones, drawn behind Zone EQ's curve.
+pub fn zone_spread(map: &[f32], bins: usize) -> Vec<u32> {
+    let mut counts = vec![0u32; bins];
+    for &z in map {
+        counts[((z.clamp(0.0, 1.0) * bins as f32) as usize).min(bins - 1)] += 1;
+    }
+    counts
+}
+
+/// Zone EQ's map as it lies on the stage's picture, a gray PNG (black for
+/// the deepest zone, white for white), the frame and crop applied as Show
+/// clipped's are (`clip_view`).
+pub fn zone_png(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<Vec<u8>> {
+    let (w, h, map) = zone_map(recipe, index, pic, photo_long)?;
+    let gray: Vec<u8> = map
+        .iter()
+        .flat_map(|&z| {
+            let v = (z.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            [v, v, v]
+        })
+        .collect();
+    let (vw, vh, view) = clip_view(recipe, &Picture::Eight(Raster::new(w, h, gray)), photo_long)?;
+    let bytes: Vec<u8> = view.iter().map(|&v| (v * 255.0 + 0.5) as u8).collect();
+    let img = image::GrayImage::from_raw(vw as u32, vh as u32, bytes).context("map size")?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+/// The color reaching step `index` at a spot on the picture as shown
+/// (shares of the edit's result, after the frame and the crop), for Hue
+/// curves' picker (D-67): the spot followed back through the crop and the
+/// frame, as the gray-point picker does, and a 5 x 5 square of `pic`'s
+/// pixels around it averaged.
+pub fn color_at(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+    (x, y): (f64, f64),
+) -> Result<[u8; 3]> {
+    let input = whole_input(recipe, index, pic, photo_long)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let (cx, cy) = spot_in(recipe, w, h, (x, y))?;
     let mut sum = [0u32; 3];
     let mut n = 0;
     for yy in cy.saturating_sub(2)..=(cy + 2).min(h - 1) {
@@ -853,6 +931,32 @@ mod tests {
         let (w, h, c) = clip_view(&r, &pic, None).unwrap();
         assert_eq!((w, h), (10, 10));
         assert!(c.iter().all(|&v| v == 1.0));
+    }
+
+    #[test]
+    fn zone_eq_s_map_is_read_where_the_spot_is_and_shown_through_the_crop() {
+        // Dark left half, light right half; Zone EQ, cropped to the right
+        // three quarters.
+        let img = RgbImage::from_fn(40, 20, |x, _| {
+            image::Rgb(if x < 20 { [40; 3] } else { [200; 3] })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.25, "y": 0, "w": 0.75, "h": 1}, "crop_result": true,
+                "steps": [{"effect": "zoneeq", "seed": "0", "params": {"zones": "0:128/255:128"}}]}"#,
+        ))
+        .unwrap();
+        // A sixth across what is shown is the original's 3/8: dark; five
+        // sixths across, light.
+        let dark = zone_at(&r, 0, &pic, None, (1.0 / 6.0, 0.5)).unwrap();
+        let light = zone_at(&r, 0, &pic, None, (5.0 / 6.0, 0.5)).unwrap();
+        assert!(dark < 100.0 && light > 200.0, "{dark} {light}");
+        // The map as shown has the crop's size.
+        let png = zone_png(&r, 0, &pic, None).unwrap();
+        let shown = image::load_from_memory(&png).unwrap();
+        assert_eq!((shown.width(), shown.height()), (30, 20));
+        // Not a Zone EQ: refused.
+        assert!(zone_map(&recipe_of(&dto(r#"{"steps": []}"#)).unwrap(), 0, &pic, None).is_err());
     }
 
     #[test]

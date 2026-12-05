@@ -23,9 +23,11 @@ mod hue;
 mod light;
 mod local;
 mod sample;
+mod zones;
 
 pub use hue::{Place, place, spread};
 pub use sample::Sample;
+pub use zones::{STOPS as ZONE_STOPS, zone_map};
 
 /// A tool's setting: always a number, shown as a slider.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,6 +83,9 @@ pub enum Across {
     Hue,
     /// The brightness, black to white.
     Brightness,
+    /// Zones of light (D-67, Zone EQ): stops under white, from 8 under
+    /// (`ZONE_STOPS`) to white, evenly.
+    Zones,
 }
 
 /// A curve that changes nothing: flat along the middle.
@@ -94,6 +99,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &light::WHITE_BALANCE,
     &hue::HUE_CURVES,
     &local::LOCAL_CONTRAST,
+    &zones::ZONE_EQ,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
@@ -140,6 +146,8 @@ pub enum Prepared {
     },
     /// Hue curves (D-67): three tables round the hue circle.
     Hue(Box<hue::HueCurves>),
+    /// Zone EQ (D-67): a gain per zone, the map's reach.
+    Zones(Box<zones::ZoneEq>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
 }
@@ -175,6 +183,7 @@ impl Prepared {
                 midtones,
             } => local::apply(rgb, width, height, *amount, *reach, *midtones),
             Prepared::Hue(h) => h.apply(rgb),
+            Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
         }
     }
@@ -193,6 +202,7 @@ impl Prepared {
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
             Prepared::Local { amount, .. } => *amount == 0.0,
             Prepared::Hue(h) => h.is_identity(),
+            Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
         }
     }
@@ -307,6 +317,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         "huecurves" => hue::hue_curves(&curves(tool, given)?),
         "localcontrast" => local::local_contrast(v[0], v[1], v[2]),
+        "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
         _ => unreachable!("every listed tool is prepared here"),
@@ -371,6 +382,10 @@ mod tests {
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
             ("localcontrast", &[("amount", "60"), ("size", "20")]),
+            (
+                "zoneeq",
+                &[("zones", "0:128/90:200/255:128"), ("size", "20")],
+            ),
             (
                 "huecurves",
                 &[

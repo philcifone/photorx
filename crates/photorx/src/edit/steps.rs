@@ -131,7 +131,7 @@ impl Run {
 
 /// A photoRx step's tool settings: without the settings every step has
 /// (whose it is, its opacity).
-fn tool_settings(step: &Step) -> BTreeMap<String, String> {
+pub(crate) fn tool_settings(step: &Step) -> BTreeMap<String, String> {
     step.params
         .iter()
         .filter(|(k, _)| *k != OWNER_KEY && *k != OPACITY_KEY)
