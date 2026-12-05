@@ -271,9 +271,22 @@ export interface Develop {
   curve?: string;
   /** Rebuild clipped channels from the ones that did not clip (D-67). */
   rebuild_highlights?: boolean;
+  /** 0 to 100 (D-67): brightness noise (grain) cleaned. */
+  noise?: number;
+  /** 0 to 100: color noise (blotches) cleaned. */
+  color_noise?: number;
 }
 
-export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows' | 'whites' | 'blacks';
+export type RawSetting =
+  | 'temperature'
+  | 'tint'
+  | 'exposure'
+  | 'highlights'
+  | 'shadows'
+  | 'whites'
+  | 'blacks'
+  | 'noise'
+  | 'color_noise';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

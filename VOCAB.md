@@ -213,6 +213,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   green, the channel a white balance amplifies least, clipped first.
 - **Show clipped (zebras).** Diagonal stripes over what the sensor
   clipped. "Zebras" is video's name for them.
+- **Noise reduction: luminance and color.** Luminance noise is grain;
+  color noise is blotches of false color, worst in shadows at high ISO.
+  photoRx cleans them apart (the Noise and Color noise sliders).
+- **Variance-stabilizing transform.** A square root (Anscombe's, in its
+  exact form) that makes a sensor's noise the same size in shadows and
+  highlights, so one threshold fits all. Undone afterward.
+- **A trous wavelet ("with holes").** Detail split by size with one small
+  blur repeated at doubling spacing (the holes): the differences between
+  blurs are the detail at 1, 2, 4, 8 and 16 pixels.
+- **Soft thresholding.** Each detail value moved toward zero by a fixed
+  amount: small (noise) vanishes, large (edges) loses only that amount.
 - **Detail key / Detail section.** The Raw bar's third key: the
   sensor's repairs (rebuilt highlights, Show clipped, noise reduction).
 - **Plain slider vs tick-mark dial.** The editor's slider

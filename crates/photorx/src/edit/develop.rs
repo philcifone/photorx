@@ -72,6 +72,12 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.rebuild_highlights {
         p.insert("rebuild_highlights".into(), "true".into());
     }
+    if d.noise != 0.0 {
+        p.insert("noise".into(), d.noise.to_string());
+    }
+    if d.color_noise != 0.0 {
+        p.insert("color_noise".into(), d.color_noise.to_string());
+    }
     p
 }
 
@@ -109,6 +115,8 @@ fn from_step(s: &Step) -> Result<Develop> {
             })
             .transpose()?
             .unwrap_or(false),
+        noise: num("noise")?,
+        color_noise: num("color_noise")?,
     };
     d.check()?;
     Ok(d.upgraded())
@@ -243,6 +251,17 @@ mod tests {
             "{text}"
         );
         assert!(of(&steps::read(&text).unwrap()).unwrap().rebuild_highlights);
+        // Noise reduction: two numbers, the same way.
+        let nr: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"noise": 30, "color_noise": 25}, "steps": []}"#)
+                .unwrap();
+        let text = setlist_of(&nr).unwrap();
+        assert!(
+            text.contains("noise = 30.0\ncolor_noise = 25.0\n"),
+            "{text}"
+        );
+        let back = of(&steps::read(&text).unwrap()).unwrap();
+        assert_eq!((back.noise, back.color_noise), (30.0, 25.0));
         // One point is no curve: refused as it arrives.
         assert!(
             serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)

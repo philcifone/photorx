@@ -246,11 +246,12 @@ up or not.
 
 - ● **Raw sensor: Blacks and Whites** (slice 1).
 - ● **Raw sensor: a tone curve** (slice 5): the Curve key in the Raw bar.
-- ○ **Rebuilt highlights**, and the raw's clipped areas shown (Phil,
-  2026-12-05; `docs/briefs/tone-eq-noise-highlights.md`).
-- ○ **Raw noise reduction**: luminance and color (same brief).
-- ○ **A tone equalizer** as a step: brightness by range, edge-aware
-  (Phil, 2026-12-05, option A; name and layout in the same brief).
+- ● **Rebuilt highlights**, and the raw's clipped areas shown (Phil,
+  2026-12-05; `docs/briefs/tone-eq-noise-highlights.md`), in the Raw
+  bar's Detail key; the bar's dials became plain sliders.
+- ● **Raw noise reduction**: luminance and color (same brief).
+- ○ **Zone EQ** as a step: brightness by zone, edge-aware (Phil,
+  2026-12-05, layout C; darktable's tone equalizer).
 - ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
   edge-aware, no halos (slice 2).
 - ● **Hue curves**, the engine and the card: hue, saturation and

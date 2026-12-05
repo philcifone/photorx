@@ -21,6 +21,7 @@
     if (d.blacks) parts.push(`B ${signed(Math.round(d.blacks))}`);
     if (d.curve) parts.push('curve');
     if (d.rebuild_highlights) parts.push('rebuilt');
+    if (d.noise || d.color_noise) parts.push('NR');
     return parts.length ? parts.join(' · ') : 'As shot';
   });
 </script>

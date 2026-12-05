@@ -19,6 +19,9 @@
 //! 5. **The tone curve** (`curve.rs`): roll-off, sRGB curve, contrast,
 //!    highlights, shadows.
 //!
+//! Noise reduction (`denoise.rs`), when set, runs between 1 and 2 on the
+//! picture in tiles, since it needs each pixel's neighbors.
+//!
 //! Rows are independent and use only basic float operations, so the
 //! result is the same on any number of threads and on any machine.
 
@@ -26,6 +29,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::{Curve, Shape, Tones};
+use crate::denoise::{Denoise, TILE};
 use crate::points::Points;
 use crate::rebuild::Rebuild;
 use crate::sensor::{SCALE, Sensor};
@@ -56,6 +60,9 @@ pub const VERSION: u32 = 2;
 /// whites = 10          # -100 to 100
 /// blacks = -15         # -100 to 100
 /// curve = "0:0/64:52/192:204/255:255"  # the Curves step's points
+/// rebuild_highlights = true  # clipped channels rebuilt
+/// noise = 30           # 0 to 100, grain cleaned
+/// color_noise = 25     # 0 to 100, color blotches cleaned
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -103,6 +110,13 @@ pub struct Develop {
     /// `rebuild.rs`), rather than easing them to a neutral white.
     #[serde(default, skip_serializing_if = "is_false")]
     pub rebuild_highlights: bool,
+    /// 0 to 100 (D-67): how hard brightness noise (grain) is cleaned
+    /// (`denoise.rs`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub noise: f64,
+    /// 0 to 100: how hard color noise (blotches) is cleaned.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub color_noise: f64,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -136,6 +150,8 @@ impl Develop {
         blacks: 0.0,
         curve: None,
         rebuild_highlights: false,
+        noise: 0.0,
+        color_noise: 0.0,
     };
 }
 
@@ -156,6 +172,8 @@ impl Develop {
             && self.blacks == 0.0
             && no_curve(&self.curve)
             && !self.rebuild_highlights
+            && self.noise == 0.0
+            && self.color_noise == 0.0
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -194,6 +212,12 @@ impl Develop {
         }
         if !(-100.0..=100.0).contains(&self.blacks) {
             return Err(Error("blacks is -100 to 100".into()));
+        }
+        if !(0.0..=100.0).contains(&self.noise) {
+            return Err(Error("noise is 0 to 100".into()));
+        }
+        if !(0.0..=100.0).contains(&self.color_noise) {
+            return Err(Error("color noise is 0 to 100".into()));
         }
         let (t0, t1) = crate::wb::TEMPERATURE;
         if self.temperature.is_some_and(|t| !(t0..=t1).contains(&t)) {
@@ -348,65 +372,105 @@ impl Sensor {
             },
         );
         let m = self.to_srgb;
-        let mut samples = vec![0u16; w * h * 3];
-        samples
-            .par_chunks_exact_mut(w * 3)
-            .enumerate()
-            .for_each(|(oy, row)| {
-                let (y0, y1) = (oy * f, ((oy + 1) * f).min(self.height));
-                for ox in 0..w {
-                    let (x0, x1) = (ox * f, ((ox + 1) * f).min(self.width));
-                    // The block's average, in linear light.
-                    let mut v = [0f32; 3];
-                    for y in y0..y1 {
-                        let line = &self.data[(y * self.width + x0) * 3..(y * self.width + x1) * 3];
-                        for p in line.chunks_exact(3) {
-                            v[0] += p[0] as f32;
-                            v[1] += p[1] as f32;
-                            v[2] += p[2] as f32;
-                        }
-                    }
-                    let n = ((y1 - y0) * (x1 - x0)) as f32 * SCALE;
-                    let v = [
-                        v[0] / n * ratio[0],
-                        v[1] / n * ratio[1],
-                        v[2] / n * ratio[2],
-                    ];
-                    // 2. How close the most-filled channel is to its clip
-                    // point; from 90% on, ease every channel toward the
-                    // level all three reach (1, the least amplified one's).
-                    let full = (v[0] / clip[0]).max(v[1] / clip[1]).max(v[2] / clip[2]);
-                    let k = math::smoothstep(0.9, 1.0, full);
-                    let v = if let Some(r) = &rebuild {
-                        r.pixel(v, clip)
-                    } else if k > 0.0 {
-                        [
-                            v[0] + k * (v[0].min(1.0) - v[0]),
-                            v[1] + k * (v[1].min(1.0) - v[1]),
-                            v[2] + k * (v[2].min(1.0) - v[2]),
-                        ]
-                    } else {
-                        v
-                    };
-                    // 3: camera color to linear sRGB, saturation around
-                    // the pixel's luminance (Rec. 709 weights).
-                    let mut lin = [0f32; 3];
-                    for c in 0..3 {
-                        lin[c] = m[c][0] * v[0] + m[c][1] * v[1] + m[c][2] * v[2];
-                    }
-                    if look.saturation != 1.0 {
-                        let y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-                        for l in &mut lin {
-                            *l = y + look.saturation * (*l - y);
-                        }
-                    }
-                    // 4, 5.
-                    for c in 0..3 {
-                        let out = curve.at(lin[c].max(0.0) * gain);
-                        row[ox * 3 + c] = (out * 65535.0 + 0.5) as u16;
-                    }
+        // 1. A pixel at the size drawn: its block's average, in linear
+        // light, white balanced.
+        let average = |ox: usize, oy: usize| -> [f32; 3] {
+            let (y0, y1) = (oy * f, ((oy + 1) * f).min(self.height));
+            let (x0, x1) = (ox * f, ((ox + 1) * f).min(self.width));
+            let mut v = [0f32; 3];
+            for y in y0..y1 {
+                let line = &self.data[(y * self.width + x0) * 3..(y * self.width + x1) * 3];
+                for p in line.chunks_exact(3) {
+                    v[0] += p[0] as f32;
+                    v[1] += p[1] as f32;
+                    v[2] += p[2] as f32;
                 }
-            });
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as f32 * SCALE;
+            [
+                v[0] / n * ratio[0],
+                v[1] / n * ratio[1],
+                v[2] / n * ratio[2],
+            ]
+        };
+        // 2 to 5, for one pixel, into its three samples.
+        let finish = |v: [f32; 3], out: &mut [u16]| {
+            // 2. How close the most-filled channel is to its clip point;
+            // from 90% on, ease every channel toward the level all three
+            // reach (1, the least amplified one's). Or rebuild.
+            let full = (v[0] / clip[0]).max(v[1] / clip[1]).max(v[2] / clip[2]);
+            let k = math::smoothstep(0.9, 1.0, full);
+            let v = if let Some(r) = &rebuild {
+                r.pixel(v, clip)
+            } else if k > 0.0 {
+                [
+                    v[0] + k * (v[0].min(1.0) - v[0]),
+                    v[1] + k * (v[1].min(1.0) - v[1]),
+                    v[2] + k * (v[2].min(1.0) - v[2]),
+                ]
+            } else {
+                v
+            };
+            // 3: camera color to linear sRGB, saturation around the
+            // pixel's luminance (Rec. 709 weights).
+            let mut lin = [0f32; 3];
+            for c in 0..3 {
+                lin[c] = m[c][0] * v[0] + m[c][1] * v[1] + m[c][2] * v[2];
+            }
+            if look.saturation != 1.0 {
+                let y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+                for l in &mut lin {
+                    *l = y + look.saturation * (*l - y);
+                }
+            }
+            // 4, 5.
+            for c in 0..3 {
+                let o = curve.at(lin[c].max(0.0) * gain);
+                out[c] = (o * 65535.0 + 0.5) as u16;
+            }
+        };
+        let mut samples = vec![0u16; w * h * 3];
+        // 1b. Noise reduction (`denoise.rs`), when set: on the white-
+        // balanced pixels before anything else, in tiles a band of rows at
+        // a time, the tiles of a band side by side on the threads.
+        let denoise = Denoise::measure(
+            &average,
+            w,
+            h,
+            (settings.noise / 100.0) as f32,
+            (settings.color_noise / 100.0) as f32,
+        );
+        match &denoise {
+            None => samples
+                .par_chunks_exact_mut(w * 3)
+                .enumerate()
+                .for_each(|(oy, row)| {
+                    for ox in 0..w {
+                        finish(average(ox, oy), &mut row[ox * 3..ox * 3 + 3]);
+                    }
+                }),
+            Some(d) => samples
+                .par_chunks_mut(w * 3 * TILE)
+                .enumerate()
+                .for_each(|(band, rows)| {
+                    let (y0, th) = (band * TILE, rows.len() / (w * 3));
+                    let tiles: Vec<(usize, usize, Vec<[f32; 3]>)> = (0..w.div_ceil(TILE))
+                        .into_par_iter()
+                        .map(|k| {
+                            let (x0, tw) = (k * TILE, TILE.min(w - k * TILE));
+                            (x0, tw, d.tile(&average, (w, h), (x0, y0), (tw, th)))
+                        })
+                        .collect();
+                    for (x0, tw, t) in tiles {
+                        for y in 0..th {
+                            for x in 0..tw {
+                                let i = (y * w + x0 + x) * 3;
+                                finish(t[y * tw + x], &mut rows[i..i + 3]);
+                            }
+                        }
+                    }
+                }),
+        }
         Picture {
             width: w,
             height: h,

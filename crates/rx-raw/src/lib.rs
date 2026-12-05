@@ -31,6 +31,7 @@
 //! rawler is pinned to an exact version for the same reason.
 
 mod curve;
+mod denoise;
 mod develop;
 pub mod dng;
 mod math;

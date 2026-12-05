@@ -13,6 +13,10 @@ version always opens in a later one.
 - Whites and Blacks in the Raw sensor settings: where the brightest tones
   land, and how deep the darkest go (down for punch, up for a faded
   look). They work before anything is clipped.
+- Noise reduction in the Raw sensor settings (the Detail key): Noise
+  for grain, Color noise for color blotches, cleaned on the raw before
+  anything else. Measured from each photo, so no camera profiles; most
+  visible zoomed in.
 - Rebuilt highlights in the Raw sensor settings (the new Detail key):
   where the sensor clipped one or two colors, the color and shape are
   rebuilt from the ones that held, so a blown sky or cloud keeps its

@@ -49,9 +49,14 @@
   let curveOpen = $state(!!app.recipe.develop?.curve);
 
   /** Whether any of the Detail section's settings is set. */
-  const detailSet = $derived(!!app.recipe.develop?.rebuild_highlights);
+  const detailSet = $derived.by(() => {
+    const d = app.recipe.develop;
+    return !!(d?.rebuild_highlights || d?.noise || d?.color_noise);
+  });
   /** Whether the Detail section is open: at first, if something in it is set. */
-  let detailOpen = $state(!!app.recipe.develop?.rebuild_highlights);
+  let detailOpen = $state(
+    !!(app.recipe.develop?.rebuild_highlights || app.recipe.develop?.noise || app.recipe.develop?.color_noise),
+  );
 
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
@@ -203,6 +208,30 @@
   {/if}
   {#if detailOpen}
     <div class="detail" role="group" aria-label="Detail">
+      <!-- Noise reduction (D-67), cleaned before the tone; most visible
+           zoomed in, as the preview's pixels already average several. -->
+      <div class="dials">
+        <Dial
+          label="Noise"
+          value={app.rawValue('noise')}
+          min={0}
+          max={100}
+          step={1}
+          tick={5}
+          major={4}
+          onchange={(v) => app.setRaw('noise', v)}
+        />
+        <Dial
+          label="Color noise"
+          value={app.rawValue('color_noise')}
+          min={0}
+          max={100}
+          step={1}
+          tick={5}
+          major={4}
+          onchange={(v) => app.setRaw('color_noise', v)}
+        />
+      </div>
       <label class="option">
         <span class="text">
           <span>Rebuild highlights</span>
