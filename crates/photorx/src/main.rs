@@ -34,6 +34,7 @@ mod restart;
 mod scan;
 mod settings;
 mod watch;
+mod xmp;
 
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};

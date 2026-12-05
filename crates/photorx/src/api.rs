@@ -2472,10 +2472,28 @@ fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiEr
     Ok((st.library.join(rel), kind, name))
 }
 
+/// The edit at full size, encoded, carrying the photo's title, caption and
+/// keywords where the format can (`xmp.rs`, D-66; notes never go out).
+fn export_bytes(
+    st: &AppState,
+    id: i64,
+    recipe: &glitchrx_core::Recipe,
+    format: crate::edit::save::Format,
+    settings: &glitchrx_core::EncodeSettings,
+    job: Option<&crate::edit::jobs::Job>,
+) -> anyhow::Result<Vec<u8>> {
+    let bytes = encode_edit(st, id, recipe, format, settings, job)?;
+    let described = {
+        let conn = st.db.lock().unwrap();
+        db::described(&conn, id)?
+    };
+    Ok(crate::xmp::embed(bytes, format, &described))
+}
+
 /// The edit at full size, encoded: the photo decoded whole (read only),
 /// the steps run with progress, then the encoder. A cancel that lands
 /// while encoding (which cannot be stopped) throws the result away.
-fn export_bytes(
+fn encode_edit(
     st: &AppState,
     id: i64,
     recipe: &glitchrx_core::Recipe,

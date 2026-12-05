@@ -80,6 +80,12 @@ pub fn from_file(path: &Path, kind: &str) -> Vec<String> {
     if let Some(b) = &head {
         if let Some(x) = xmp_packet(b) {
             found.xmp(&String::from_utf8_lossy(x));
+        } else if matches!(kind, "tiff" | "dng")
+            && let Some(x) = tiff_xmp(path)
+        {
+            // A TIFF or DNG may keep its packet past the head: photoRx's
+            // own exports put it at the end (`xmp.rs`).
+            found.xmp(&String::from_utf8_lossy(&x));
         }
         match kind {
             "tiff" | "cr2" | "dng" => {
@@ -318,6 +324,51 @@ fn photoshop_iptc(mut b: &[u8]) -> Option<&[u8]> {
 }
 
 /// A TIFF's IPTC (tag 33723, IPTC-NAA), through the EXIF reader.
+/// The XMP packet a TIFF's first IFD points to (tag 700), wherever in the
+/// file it is: the header, the IFD and the packet are read with seeks,
+/// the packet capped as a sidecar is.
+fn tiff_xmp(path: &Path) -> Option<Vec<u8>> {
+    use std::io::{Seek, SeekFrom};
+    let mut f = File::open(path).ok()?;
+    let mut read = |at: u64, len: usize| -> Option<Vec<u8>> {
+        f.seek(SeekFrom::Start(at)).ok()?;
+        let mut b = vec![0; len];
+        f.read_exact(&mut b).ok()?;
+        Some(b)
+    };
+    let head = read(0, 8)?;
+    let le = match &head[..4] {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => return None,
+    };
+    let u16_at = |b: &[u8], i: usize| {
+        let v = [b[i], b[i + 1]];
+        if le {
+            u16::from_le_bytes(v)
+        } else {
+            u16::from_be_bytes(v)
+        }
+    };
+    let u32_at = |b: &[u8], i: usize| {
+        let v = [b[i], b[i + 1], b[i + 2], b[i + 3]];
+        if le {
+            u32::from_le_bytes(v)
+        } else {
+            u32::from_be_bytes(v)
+        }
+    };
+    let ifd = u32_at(&head, 4) as u64;
+    let n = u16_at(&read(ifd, 2)?, 0) as usize;
+    let entries = read(ifd + 2, n.min(1000) * 12)?;
+    let e = entries.chunks_exact(12).find(|e| u16_at(e, 0) == 700)?;
+    let count = u32_at(e, 4) as usize;
+    if count <= 4 || count as u64 > MAX_SIDECAR {
+        return None;
+    }
+    read(u32_at(e, 8) as u64, count)
+}
+
 fn tiff_iptc(b: &[u8]) -> Option<Vec<String>> {
     let exif = exif::Reader::new().read_raw(b.to_vec()).ok()?;
     let field = exif.get_field(exif::Tag(exif::Context::Tiff, 33723), exif::In::PRIMARY)?;
