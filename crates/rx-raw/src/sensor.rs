@@ -48,6 +48,10 @@ pub struct Sensor {
     pub(crate) cam_to_xyz: crate::wb::Matrix,
     pub(crate) make: String,
     pub(crate) model: String,
+    /// The look it develops with: photoRx's own, or none at all for a
+    /// linear DNG photoRx wrote (`dng::linear`), whose samples are a
+    /// finished picture already.
+    pub(crate) look: crate::develop::Look,
 }
 
 /// Size, camera and orientation, read without decoding the picture.
@@ -164,6 +168,45 @@ fn to_srgb(raw: &RawImage) -> Result<([[f32; 3]; 3], crate::wb::Matrix)> {
     Ok((pseudo_inverse(srgb_to_cam), as_given))
 }
 
+/// Whether a DNG is a finished picture photoRx wrote (`dng::linear`),
+/// by the camera name it gives.
+fn is_photorx_linear(decoder: &dyn rawler::decoders::Decoder) -> bool {
+    use rawler::decoders::WellKnownIFD;
+    decoder
+        .ifd(WellKnownIFD::Root)
+        .ok()
+        .flatten()
+        .and_then(|ifd| {
+            ifd.get_entry(rawler::tags::DngTag::UniqueCameraModel)
+                .and_then(|e| e.value.as_string().cloned())
+        })
+        .is_some_and(|m| m.trim_end_matches('\0') == crate::dng::LINEAR_CAMERA)
+}
+
+/// Put a DNG's color filter pattern back where it belongs.
+///
+/// A DNG states the pattern from the corner of its active area, not of
+/// the whole sensor data. rawler 0.8.0's DNG reader means to move it back
+/// to the data's corner but moves it the same way again instead, so the
+/// pattern ends up twice the offset away from where it should be. A
+/// Bayer sensor's 2x2 pattern usually survives (an even offset), an
+/// X-Trans 6x6 one does not: every DNG made from a RAF (rawler's own,
+/// dnglab's, Adobe's) developed with its colors swapped. Moving it back
+/// by twice the offset undoes both. rawler is pinned exactly, so this
+/// cannot go wrong under us; a fixed rawler means removing it, which the
+/// fixture test of a RAF rewritten as DNG will say.
+fn dng_pattern_fix(raw: &mut RawImage) {
+    let Some(area) = raw.active_area else { return };
+    if let RawPhotometricInterpretation::Cfa(config) = &mut raw.photometric {
+        let (w, h) = (config.cfa.width, config.cfa.height);
+        if w == 0 || h == 0 {
+            return;
+        }
+        let back = |offset: usize, n: usize| (n - (2 * offset) % n) % n;
+        config.cfa = config.cfa.shift(back(area.p.x, w), back(area.p.y, h));
+    }
+}
+
 /// Linear floats (0 to 1 of sensor white, white-balanced) to stored
 /// samples.
 fn store(v: f32) -> u16 {
@@ -183,6 +226,11 @@ impl Sensor {
                 "Fujifilm's rotated sensors (the S-series) are not supported".into(),
             ));
         }
+        let dng = decoder.format_hint() == rawler::decoders::FormatHint::DNG;
+        if dng {
+            dng_pattern_fix(&mut raw);
+        }
+        let finished = dng && is_photorx_linear(decoder.as_ref());
         // Black level off, then 0 to 1 of the sensor's white.
         raw.apply_scaling().map_err(rawler_error)?;
         let as_shot = as_shot(&raw);
@@ -257,6 +305,11 @@ impl Sensor {
             cam_to_xyz,
             make: raw.clean_make,
             model: raw.clean_model,
+            look: if finished {
+                crate::develop::PLAIN
+            } else {
+                crate::develop::LOOK_1
+            },
         })
     }
 
@@ -350,6 +403,7 @@ impl Sensor {
             cam_to_xyz: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             make: String::new(),
             model: String::new(),
+            look: crate::develop::LOOK_1,
         }
     }
 }

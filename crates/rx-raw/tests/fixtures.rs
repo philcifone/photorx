@@ -187,3 +187,56 @@ fn a_picked_spot_develops_grey() {
         assert!(spread < mean * 0.08 + 600.0, "spot ({x}, {y}) is {rgb:?}");
     }
 }
+
+/// The mean difference between two same-size pictures, per sample.
+fn mean_difference(a: &rx_raw::Picture, b: &rx_raw::Picture) -> f64 {
+    assert_eq!((a.width, a.height), (b.width, b.height));
+    let sum: u64 = a
+        .samples
+        .iter()
+        .zip(&b.samples)
+        .map(|(x, y)| x.abs_diff(*y) as u64)
+        .sum();
+    sum as f64 / a.samples.len() as f64
+}
+
+#[test]
+fn a_raw_rewritten_as_dng_develops_as_the_raw() {
+    for name in [RAF, CR2] {
+        let Some(bytes) = fixture(name) else { continue };
+        let dng = rx_raw::dng::from_raw(&bytes, name, "photoRx test").unwrap();
+        let (a, b) = (
+            Sensor::decode(&bytes).unwrap(),
+            Sensor::decode(&dng).unwrap(),
+        );
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()), "{name}");
+        assert_eq!(a.make(), b.make(), "{name}");
+        // The same sensor data, so the same picture, or within a hair
+        // (the DNG's black level is stored rounded).
+        let d = Develop::default();
+        let (pa, pb) = (
+            a.render(&d, Some(800)).unwrap(),
+            b.render(&d, Some(800)).unwrap(),
+        );
+        let diff = mean_difference(&pa, &pb);
+        assert!(diff < 64.0, "{name}: {diff}");
+        // The white balance is stored as rationals: the same within a kelvin.
+        let (ta, tb) = (a.as_shot_white().unwrap().0, b.as_shot_white().unwrap().0);
+        assert!((ta - tb).abs() < 2.0, "{name}: {ta} {tb}");
+    }
+}
+
+#[test]
+fn a_developed_raw_as_linear_dng_keeps_the_camera_s_metadata() {
+    let Some(bytes) = fixture(CR2) else { return };
+    let picture = Sensor::decode(&bytes)
+        .unwrap()
+        .render(&Develop::default(), Some(600))
+        .unwrap();
+    let dng = rx_raw::dng::linear(&picture, Some(&bytes), "photoRx test").unwrap();
+    let s = Sensor::decode(&dng).unwrap();
+    assert_eq!((s.width(), s.height()), (picture.width, picture.height));
+    assert_eq!(s.make(), "Canon");
+    let info = rx_raw::probe(&dng).unwrap();
+    assert_eq!(info.orientation, 1);
+}

@@ -161,6 +161,18 @@ pub const LOOK_1: Look = Look {
     },
 };
 
+/// No look: a linear DNG photoRx wrote is a finished picture, so its
+/// light goes back through the plain sRGB curve and comes out as it went
+/// in. The roll-off only matters when exposure is pushed past white.
+pub const PLAIN: Look = Look {
+    baseline: 0.0,
+    saturation: 1.0,
+    shape: Shape {
+        knee: 0.6,
+        contrast: 0.0,
+    },
+};
+
 impl Sensor {
     /// Develop the kept sensor data with `settings`, at full size or, given
     /// `min_side`, scaled down by the largest whole factor that keeps the
@@ -169,7 +181,7 @@ impl Sensor {
     /// needs an exact size.
     pub fn render(&self, settings: &Develop, min_side: Option<usize>) -> Result<Picture> {
         settings.check()?;
-        Ok(self.render_look(settings, min_side, LOOK_1))
+        Ok(self.render_look(settings, min_side, self.look))
     }
 
     /// `render` with a look of one's choosing (look comparisons only).

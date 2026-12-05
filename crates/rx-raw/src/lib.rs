@@ -32,6 +32,7 @@
 
 mod curve;
 mod develop;
+pub mod dng;
 mod math;
 mod orient;
 mod sensor;

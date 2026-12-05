@@ -14,6 +14,8 @@ publish.workspace = true
 # exactly: its decoding and demosaicing are part of what a raw looks like,
 # so a new version is a deliberate change with new golden hashes.
 rawler = "=0.8.0"
+# The preview inside a written DNG (rawler's own image version).
+image = { version = "0.25", default-features = false }
 rayon = "1"
 serde = { version = "1", features = ["derive"] }
 

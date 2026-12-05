@@ -2072,6 +2072,7 @@ name = "rx-raw"
 version = "0.6.0"
 dependencies = [
  "blake3",
+ "image",
  "rawler",
  "rayon",
  "serde",
