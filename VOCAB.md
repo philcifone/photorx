@@ -145,11 +145,70 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (no banding in skies). A raw file holds 12 to 14 bits from the sensor;
   "more highlight detail" comes from those extra levels above what a JPEG
   keeps, recovered while developing the raw.
+- **Depth (of an edit).** The bit depth an edit runs at, written as
+  `depth = 16` in a setlist (glitchRx's word). In photoRx the photo decides
+  it (D-61): 16 for raws and 16-bit files, 8 for the rest. In code, a
+  `Picture` is a raster of either depth (`Picture::Eight`, `Picture::Sixteen`)
+  and `Bits` is the trait both engines' sample types meet.
+- **White balance: temperature and tint.** Temperature (kelvin) is the
+  color of the light along the Planckian locus, the curve of colors a
+  glowing body gives off as it heats, orange at 2000 K to blue at 15000 K.
+  Tint moves off that curve toward green or magenta (fluorescent light).
+  In code the light becomes channel multipliers through the camera's
+  color matrix (`rx_raw::wb`). Searches along the curve use mireds
+  (1,000,000 / kelvin), the scale on which equal steps look equal.
+- **As shot.** The settings the camera recorded. A raw setting left at
+  the camera's own is left out of `[develop]`.
+- **Gray-point picker** (white balance eyedropper; Phil: "gray point
+  picker"). Tap something that should be neutral grey; the white balance
+  that makes it so is set.
+- **Loupe.** The gray-point picker's round magnifier: crosshairs, a drag
+  handle, a check to confirm.
+- **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
+  mirror of Highlights; works on the 16-bit data before any step.
+- **Raw card / Raw screen.** The card left of Canvas on raws, and the
+  screen it opens (D-62). Its bar is headed "Raw sensor".
+- **Area average (box filter).** Shrinking a picture by averaging every
+  source pixel each output pixel covers: fast and free of aliasing.
+  photoRx uses glitchRx's (`Raster::resize`) for the pictures it sends to
+  the screen.
+- **Decode once, develop often.** The slow half of a raw (reading,
+  demosaicing: `Sensor::decode`) is done once and kept in memory; the fast
+  half (`Sensor::render`) runs on every slider move. The kept result is a
+  cache in memory, never written to disk.
 - **Developing a raw.** Turning sensor data into a picture: demosaicing
   (filling in the two colors each sensor pixel did not see), white
   balance, exposure, highlight recovery, a color profile and a tone curve.
   **X-Trans** is Fujifilm's sensor color pattern (6x6 instead of the usual
   2x2 Bayer), which needs its own demosaicing.
+- **Mosaic** (CFA, color filter array). The sensor's raw pattern: each
+  pixel saw one color through a filter. **Demosaicing** methods differ in
+  sharpness and artifacts: **bilinear** (fast, soft), **PPG** (Bayer, fast
+  and good), **Markesteijn** (X-Trans, 1 or 3 passes; 3 is cleaner and
+  slower). A **maze pattern** is the faint artifact a weaker X-Trans
+  method leaves in flat areas.
+- **Linear** (scene-referred) color. Values proportional to the light that
+  hit the sensor, before any tone curve. White balance and exposure are
+  plain multiplications there, which is why they belong to developing.
+- **Tone curve** (base curve). The curve that turns linear sensor data
+  into a picture that looks natural; without one a raw looks flat.
+  **Highlight roll-off** (shoulder): bending the top of that curve so
+  bright areas fade into white instead of clipping.
+- **Raw DNG and linear DNG.** A raw DNG keeps the mosaic (a RAF or CR2
+  rewritten in Adobe's open format, still to be developed). A linear DNG
+  holds a finished RGB picture without its tone curve, so another editor
+  can keep adjusting it at full precision. photoRx writes a raw DNG for a
+  RAF or CR2 nobody has edited, and a linear one for everything else
+  (D-63).
+- **Active area.** The part of the sensor's data that holds the picture
+  (the rest is masked pixels, kept for measuring black). A DNG states its
+  color pattern from the active area's corner, not the data's; rawler
+  0.8.0's reader got that backwards, which rx-raw corrects.
+- **ProfileToneCurve.** A DNG tag giving the tone curve a reader should
+  use instead of its own. photoRx's linear DNGs carry a straight one, so
+  Lightroom opens them looking as exported. darktable ignores it and
+  applies its own.
+- **rawler.** The Rust raw decoder behind dnglab (LGPL-2.1).
 - **Exposure.** Brightening or darkening the whole picture as if more or less
   light had reached the sensor, measured in stops (EV): +1 doubles the light.
 - **White balance.** Correcting the color cast of the light (warm tungsten,

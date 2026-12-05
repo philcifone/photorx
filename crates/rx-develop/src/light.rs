@@ -1,7 +1,7 @@
 //! Tools on light and color that change each value on its own: lookup
 //! tables, built in linear light.
 
-use crate::{ParamInfo, Prepared, ToolInfo};
+use crate::{ParamInfo, Prepared, Sample, ToolInfo};
 
 pub static EXPOSURE: ToolInfo = ToolInfo {
     id: "exposure",
@@ -74,23 +74,27 @@ pub(crate) fn to_srgb(v: f64) -> f64 {
     }
 }
 
-/// A table for each channel from a change to linear light, given the
-/// channel (0 red, 1 green, 2 blue) and the light. Clipped to 0..255.
-pub(crate) fn tables(f: impl Fn(usize, f64) -> f64) -> Prepared {
-    let mut t = Box::new([[0u8; 256]; 3]);
-    for (c, table) in t.iter_mut().enumerate() {
-        for (i, out) in table.iter_mut().enumerate() {
-            let light = f(c, to_linear(i as f64 / 255.0));
-            *out = (to_srgb(light.clamp(0.0, 1.0)) * 255.0).round() as u8;
-        }
-    }
-    Prepared::Tables(t)
+/// The lookup table for one channel at depth `S`: each stored value to
+/// linear light, times `gain`, divided by `divide`, clipped to white and
+/// back to a stored value. At 8 bits this is the table rx-develop has
+/// always built, to the byte.
+pub(crate) fn table<S: Sample>(gain: f64, divide: f64) -> Vec<S> {
+    let max = S::MAX as f64;
+    (0..=S::MAX)
+        .map(|i| {
+            let light = to_linear(i as f64 / max) * gain / divide;
+            S::put64(to_srgb(light.clamp(0.0, 1.0)) * max)
+        })
+        .collect()
 }
 
 /// Exposure: the light times 2 to the power of the stops.
 pub(crate) fn exposure(stops: f64) -> Prepared {
     let gain = stops.exp2();
-    tables(|_, light| light * gain)
+    Prepared::Gains {
+        gain: [gain; 3],
+        divide: 1.0,
+    }
 }
 
 /// White balance: a gain on each of red, green and blue in linear light,
@@ -100,7 +104,10 @@ pub(crate) fn white_balance(temperature: f64, tint: f64) -> Prepared {
     let m = tint / 100.0 * TINT_REACH;
     let gains = [t.exp2(), (-m).exp2(), (-t).exp2()];
     let luma = 0.2126 * gains[0] + 0.7152 * gains[1] + 0.0722 * gains[2];
-    tables(|c, light| light * gains[c] / luma)
+    Prepared::Gains {
+        gain: gains,
+        divide: luma,
+    }
 }
 
 #[cfg(test)]

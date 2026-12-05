@@ -3,7 +3,7 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
-import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState } from './types';
+import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState, RawWhite } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
 export interface Histogram {
@@ -45,6 +45,19 @@ export const getEdit = (id: number): Promise<SavedEdit> =>
     .then(check)
     .then((r) => r.json());
 
+/** photoRx: a raw's white balance as shot (D-60), where the Raw screen's
+ *  sliders start; null for a photo that is not a raw. */
+export async function rawInfo(id: number): Promise<RawWhite | null> {
+  const res = await fetch(`/api/photos/${id}/raw`);
+  if (res.status === 404) return null;
+  return (await check(res)).json();
+}
+
+/** photoRx: the gray-point picker. The white balance that makes the spot
+ *  at (x, y), shares of the picture as shown, neutral grey. */
+export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number): Promise<RawWhite> =>
+  post(`/api/photos/${id}/raw/neutral`, { recipe, x, y }).then((r) => r.json());
+
 /** Save a photo's edit. An empty recipe with no list takes the photo back
  *  to its original. */
 export const saveEdit = (id: number, recipe: RecipeDto, state: RecipeState | null): Promise<SavedEdit> =>
@@ -62,12 +75,20 @@ export interface Rendered {
 }
 
 /** The live preview: the recipe (not saved) on the photo's preview
- *  picture, or with `original`, the photo as it is. */
-export async function preview(id: number, recipe: RecipeDto, original = false, signal?: AbortSignal): Promise<Rendered> {
+ *  picture, or with `original`, the photo as it is. With `fit`, shrunk
+ *  to fit that box once rendered (the steps still see the whole preview). */
+export async function preview(
+  id: number,
+  recipe: RecipeDto,
+  original = false,
+  signal?: AbortSignal,
+  fit?: { w: number; h: number },
+): Promise<Rendered> {
+  const box = fit ? { max_w: Math.round(fit.w), max_h: Math.round(fit.h) } : {};
   const res = await fetch(`/api/photos/${id}/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipe, original }),
+    body: JSON.stringify({ recipe, original, ...box }),
     signal,
   }).then(check);
   return {

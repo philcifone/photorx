@@ -11,7 +11,7 @@
 //! project.toml    the manifest: format = "photorx-project", version, the
 //!                 original's entry name and file name, what wrote it
 //! setlist.toml    the edit, a setlist (photoRx's steps marked as theirs)
-//! original.jpg    the original photo, byte for byte but for its location
+//! original.jpg    the original photo, byte for byte
 //!                 (or .png, .tif, or .raf: photoRx carries raw files)
 //! preview.jpg     the finished picture, 1024 px on the longer side
 //! ```
@@ -21,10 +21,10 @@
 //! `.phrx` in the handoff release (0.8.0).
 //!
 //! This is the writer. Projects in the library are read by `glrx.rs`,
-//! which reads glitchRx's and photoRx's alike. The rules are glitchRx's:
-//! writing is deterministic (fixed timestamps, a fixed order), and the
-//! location is removed from the original as it goes in, as a phone does
-//! when sharing a photo, without touching the image data.
+//! which reads glitchRx's and photoRx's alike. Writing is deterministic
+//! (fixed timestamps, a fixed order), as glitchRx's is. Unlike glitchRx,
+//! photoRx keeps the original's location (Phil, 2026-12-04: a general
+//! photo editor keeps the coordinates the camera wrote; D-60).
 
 use std::io::{Cursor, Write};
 
@@ -39,15 +39,25 @@ pub const EXTENSION: &str = "phrx";
 pub const MIMETYPE: &str = "application/vnd.photorx.project";
 /// The manifest's `format`.
 pub const FORMAT: &str = "photorx-project";
-/// The format version this build writes, and the newest it reads.
-pub const VERSION: u32 = 1;
+/// The newest format version this build reads. 2 (0.7.0) adds CR2 and DNG
+/// originals; a project is written at the lowest version that holds it
+/// (`version_for`), so one with a JPEG, PNG, TIFF or RAF inside still
+/// opens in 0.6.
+pub const VERSION: u32 = 2;
+
+/// The version a project with this kind of original is written at.
+fn version_for(kind: &str) -> u32 {
+    if matches!(kind, "cr2" | "dng") { 2 } else { 1 }
+}
 
 /// The original entries a project may have, and the photo kinds they hold.
-const ORIGINALS: [(&str, &str); 4] = [
+const ORIGINALS: [(&str, &str); 6] = [
     ("original.jpg", "jpeg"),
     ("original.png", "png"),
     ("original.tif", "tiff"),
     ("original.raf", "raf"),
+    ("original.cr2", "cr2"),
+    ("original.dng", "dng"),
 ];
 
 /// `project.toml`.
@@ -72,7 +82,7 @@ pub struct Phrx {
     pub name: String,
     /// The photo kind of the original (`raf`, `jpeg`, `png`, `tiff`).
     pub kind: String,
-    /// The original file, its location removed.
+    /// The original file, byte for byte.
     pub original: Vec<u8>,
     /// The finished picture as a JPEG, if there is one.
     pub preview: Option<Vec<u8>>,
@@ -83,43 +93,9 @@ pub fn can_hold(kind: &str) -> bool {
     ORIGINALS.iter().any(|(_, k)| *k == kind)
 }
 
-/// A copy of the original without its location (glitchRx's `meta`, which
-/// blanks it in place). A raw file's location is in the EXIF of the JPEG
-/// it carries, where Fujifilm cameras write it, so that JPEG is cleaned
-/// where it lies: in place, its length unchanged, so the raw data is not
-/// moved.
-fn without_location(original: &[u8], kind: &str) -> Result<Vec<u8>> {
-    match kind {
-        "jpeg" | "png" | "tiff" => Ok(glitchrx_core::meta::remove_location(original)?),
-        "raf" => {
-            let at = |i: usize| -> Result<usize> {
-                let b = original
-                    .get(i..i + 4)
-                    .ok_or_else(|| anyhow!("not a RAF file"))?;
-                Ok(u32::from_be_bytes(b.try_into().unwrap()) as usize)
-            };
-            if !original.starts_with(b"FUJIFILMCCD-RAW") {
-                bail!("not a RAF file");
-            }
-            let (off, len) = (at(84)?, at(88)?);
-            let jpeg = original
-                .get(off..off.saturating_add(len))
-                .ok_or_else(|| anyhow!("the RAF's preview lies past its end"))?;
-            let clean = glitchrx_core::meta::remove_location(jpeg)?;
-            if clean.len() != jpeg.len() {
-                bail!("the RAF's preview changed length");
-            }
-            let mut out = original.to_vec();
-            out[off..off + len].copy_from_slice(&clean);
-            Ok(out)
-        }
-        _ => bail!("a {kind} photo cannot go into a project yet"),
-    }
-}
-
 impl Phrx {
-    /// A new project from the original file's bytes; its location is
-    /// removed here, so every way of making a project removes it.
+    /// A new project from the original file's bytes, kept as they are
+    /// (location included).
     pub fn new(
         setlist: String,
         name: &str,
@@ -131,7 +107,11 @@ impl Phrx {
             setlist,
             name: name.to_string(),
             kind: kind.to_string(),
-            original: without_location(original, kind)?,
+            original: if can_hold(kind) {
+                original.to_vec()
+            } else {
+                bail!("a {kind} photo cannot go into a project yet")
+            },
             preview,
         })
     }
@@ -145,7 +125,7 @@ impl Phrx {
             .ok_or_else(|| anyhow!("a {} photo cannot go into a project yet", self.kind))?;
         let manifest = toml::to_string(&Manifest {
             format: FORMAT.into(),
-            version: VERSION,
+            version: version_for(&self.kind),
             original: entry.into(),
             name: self.name.clone(),
             writer: Some(format!("photorx {}", env!("CARGO_PKG_VERSION"))),
@@ -247,27 +227,15 @@ pub mod tests {
         );
         assert_eq!(crate::glrx::setlist(&path).unwrap(), p.setlist);
         assert_eq!(crate::glrx::preview(&path).unwrap(), [1u8, 2, 3]);
-        // The location is gone, and nothing else moved: same length, and
-        // the picture decodes the same.
-        assert_eq!(back.bytes.len(), original.len());
-        assert_ne!(back.bytes, original, "the GPS block is blanked");
-        let decode = |b: &[u8]| turbojpeg::decompress_image::<image::Rgb<u8>>(b).unwrap();
-        assert_eq!(decode(&original), decode(&back.bytes));
+        // The original is kept byte for byte, its location included.
+        assert_eq!(back.bytes, original);
     }
 
     #[test]
-    fn a_raw_original_is_cleaned_where_its_jpeg_lies() {
-        let jpeg = jpeg_with_gps();
-        let raf = raf_around(&jpeg);
+    fn a_raw_original_is_kept_byte_for_byte() {
+        let raf = raf_around(&jpeg_with_gps());
         let p = Phrx::new(setlist(), "DSCF1.RAF", "raf", &raf, None).unwrap();
-        assert_eq!(p.original.len(), raf.len());
-        assert_eq!(p.original[..100], raf[..100]);
-        assert_eq!(p.original[raf.len() - 32..], [7u8; 32]);
-        let cleaned = &p.original[100..100 + jpeg.len()];
-        assert_eq!(
-            cleaned,
-            glitchrx_core::meta::remove_location(&jpeg).unwrap()
-        );
+        assert_eq!(p.original, raf);
         let (_dir, path) = through_a_file(&p);
         assert_eq!(crate::glrx::original(&path).unwrap().kind, "raf");
     }
@@ -275,6 +243,31 @@ pub mod tests {
     #[test]
     fn other_photos_are_refused() {
         assert!(Phrx::new(setlist(), "a.webp", "webp", b"RIFF", None).is_err());
-        assert!(!can_hold("cr2") && can_hold("raf"));
+        assert!(can_hold("cr2") && can_hold("dng") && can_hold("raf"));
+    }
+
+    #[test]
+    fn only_a_cr2_or_dng_inside_needs_version_2() {
+        // A RAF project stays at 1, so photoRx 0.6 still opens it.
+        let raf = Phrx::new(
+            setlist(),
+            "a.RAF",
+            "raf",
+            &raf_around(&jpeg_with_gps()),
+            None,
+        )
+        .unwrap();
+        let (_d, path) = through_a_file(&raf);
+        assert!(manifest_text(&path).contains("version = 1\n"));
+        let dng = Phrx::new(setlist(), "a.dng", "dng", b"II*\0dng", None).unwrap();
+        let (_d, path) = through_a_file(&dng);
+        assert!(manifest_text(&path).contains("version = 2\n"));
+        assert!(manifest_text(&path).contains("original = \"original.dng\"\n"));
+        assert_eq!(crate::glrx::original(&path).unwrap().kind, "dng");
+    }
+
+    fn manifest_text(path: &std::path::Path) -> String {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        std::io::read_to_string(z.by_name("project.toml").unwrap()).unwrap()
     }
 }

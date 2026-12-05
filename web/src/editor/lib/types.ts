@@ -229,6 +229,9 @@ export interface RecipeDto {
   /** photoRx: the turn and tilts the crop screen sets (D-58), applied to
    *  the finished picture before the crop. Left out when level. */
   frame?: Frame;
+  /** photoRx: a raw's raw settings (D-60), applied to the sensor's data
+   *  before the steps. Left out while the raw is as shot. */
+  develop?: Develop;
   /** The photo's file name, recorded in saved recipes. */
   source?: string;
   steps: StepDto[];
@@ -244,6 +247,28 @@ export interface Frame {
 }
 
 export type FrameSetting = keyof Frame;
+
+/** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in
+ *  stops (-5 to 5) and highlights recovered (0 to 100). `version` is the
+ *  developing that made them; a setting at zero is left out. */
+export interface Develop {
+  version?: number;
+  /** Kelvin, 2000 to 15000; left out for the camera's own. */
+  temperature?: number;
+  /** Green (-100) to magenta (100); left out for the camera's own. */
+  tint?: number;
+  exposure?: number;
+  highlights?: number;
+  shadows?: number;
+}
+
+export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows';
+
+/** A raw's white balance: kelvin and tint. */
+export interface RawWhite {
+  temperature: number;
+  tint: number;
+}
 
 export interface Crop {
   x: number;
@@ -285,6 +310,7 @@ export interface RecipeState {
   crop?: Crop;
   crop_result?: boolean;
   frame?: Frame;
+  develop?: Develop;
   steps: StepState[];
   /** Preset groups; UI only, never sent to the server or saved in recipes. */
   groups?: PresetGroup[];
@@ -315,7 +341,7 @@ export interface Listing {
 }
 
 /** photoRx: 'phrx' is a project (D-57), sent as a format of its own. */
-export type ExportFormat = 'tiff' | 'png' | 'jpeg' | 'webp' | 'avif' | 'phrx';
+export type ExportFormat = 'tiff' | 'png' | 'jpeg' | 'webp' | 'avif' | 'dng' | 'phrx';
 
 /** An export's format and, for the lossy ones, how to encode it. */
 export interface ExportOptions {

@@ -11,3 +11,7 @@
 # Editor leftovers
 *.swp
 *~
+
+# Raw fixtures, downloaded by `just fixtures` (crates/rx-raw/fixtures/README.md)
+/crates/rx-raw/fixtures/*
+!/crates/rx-raw/fixtures/README.md

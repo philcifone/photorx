@@ -34,6 +34,8 @@
   import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
+  import RawTool from '../editor/components/RawTool.svelte';
+  import Loupe from '../editor/components/Loupe.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
@@ -79,6 +81,7 @@
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */
   let stepStack = $state<StepStack>();
   let editorEl = $state<HTMLElement>();
+  let photoEl = $state<HTMLElement>();
 
 
 
@@ -93,7 +96,7 @@
   let sheetExpanded = $state(false);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
-  const full = $derived(!!app.cropping || app.fullView);
+  const full = $derived(!!app.cropping || !!app.rawing || app.fullView);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -171,8 +174,8 @@
 
   function onkey(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
-    // The crop screen has its own keys (Enter crops, Escape cancels).
-    if (app.cropping) return;
+    // The crop and Raw screens have their own keys (Enter keeps, Escape cancels).
+    if (app.cropping || app.rawing) return;
     const t = e.target as HTMLElement | null;
     // Typing in a field (a step's name, a number): its keys are its own.
     if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
@@ -243,7 +246,7 @@
   bind:this={editorEl}
 >
   <div class="stage">
-    <div class="photo">
+    <div class="photo" bind:this={photoEl}>
       <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
       <div class="zoom-area">
         {#key photo.id}
@@ -251,10 +254,15 @@
         {/key}
       </div>
       {#if app.comparing}<span class="chip">Original</span>{/if}
+      <!-- photoRx: the gray-point picker's loupe (D-62), over the picture. -->
+      {#if app.rawing?.picking && photoEl}<Loupe host={photoEl} />{/if}
     </div>
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
     {#if app.cropping}<GeometryTool />{/if}
+    <!-- photoRx: the Raw screen's bar (D-62), under the stage, which stays
+         live: sharp, zoomable, held for the original. -->
+    {#if app.rawing}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;

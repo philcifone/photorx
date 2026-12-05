@@ -26,7 +26,7 @@ import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
-import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, PresetGroup, RecipeDto, RecipeState, StepState } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -75,6 +75,8 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     // The frame (D-58) is the server's to keep: an older edit's geometry
     // steps come back from it as a frame.
     ...(saved.recipe?.frame ? { frame: { ...saved.recipe.frame } } : {}),
+    // A raw's raw settings (D-60), likewise the server's.
+    ...(saved.recipe?.develop ? { develop: { ...saved.recipe.develop } } : {}),
   };
   if (state && Array.isArray(state.steps)) {
     const steps = state.steps
@@ -100,8 +102,10 @@ export interface ExportRun {
 
 /** A zoomed view that holds still this long asks for its sharp patch. */
 const VIEW_SETTLE_MS = 150;
-/** photoRx: a soft picture at fit waits this long after a change for its sharp one. */
-const FIT_SETTLE_MS = 400;
+/** photoRx: a soft picture at fit waits this long after a change for its
+ *  sharp one (Phil, 2026-12-04: 125, down from 400, to see the sharp
+ *  picture almost as the slider moves). */
+const FIT_SETTLE_MS = 125;
 
 /**
  * The zoomed view's sharp patch: part of a full-resolution render (or of
@@ -282,6 +286,9 @@ export class App {
     this.dropPatches();
     this.view = FIT;
     this.doc = photo;
+    this.endRaw();
+    this.rawWhite = null;
+    void this.loadRaw(photo.id);
     this.recipe = emptyRecipe();
     this.collapsed = {};
     this.editingSteps = false;
@@ -326,6 +333,7 @@ export class App {
   close(): void {
     void this.flush();
     this.endCrop();
+    this.endRaw();
     this.doc = null;
     this.editingSteps = false;
     this.comparing = false;
@@ -339,7 +347,7 @@ export class App {
     if (!doc || this.unreadable === doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
-    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop || r.frame ? r : null };
+    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.crop || r.frame || r.develop ? r : null };
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -372,6 +380,7 @@ export class App {
       channels: r.channels,
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
+      ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
       steps: r.steps
         .filter((s) => s.enabled)
         .map(({ effect, effect_version, seed, name, params }) => ({
@@ -728,7 +737,11 @@ export class App {
 
   private async runPreview(id: number, recipe: RecipeDto, rev: number): Promise<void> {
     try {
-      const res = await api.preview(id, recipe);
+      // Sized for the stage in CSS pixels, as glitchRx's fast renders are:
+      // a quarter of the bytes on a high-density screen, so the picture
+      // keeps up with a slider. The sharp version follows (settleSharp).
+      const fit = this.box.w > 0 && this.box.h > 0 ? { w: this.box.w, h: this.box.h } : undefined;
+      const res = await api.preview(id, recipe, false, undefined, fit);
       if (this.doc?.id !== id) return; // switched photo
       if (rev < this.imageRevision) return; // a newer picture is showing
       const url = URL.createObjectURL(res.blob);
@@ -985,6 +998,7 @@ export class App {
   } | null>(null);
 
   async startCrop(): Promise<void> {
+    if (this.rawing) return;
     const doc = this.doc;
     if (!doc || this.cropping) return;
     this.comparing = false;
@@ -1134,6 +1148,114 @@ export class App {
     }
     // The frame and the dials, one undo step; nothing if nothing changed.
     if (this.snapshot() !== c.before) this.changed();
+  }
+
+  // -------------------------------------------------------------------------
+  // Raw (D-60, D-62): the raw sensor's settings, on their own screen like
+  // the crop's. They live in the recipe's `develop`, not as steps: every
+  // move re-renders (the server keeps the decoded raw, so it is quick), and
+  // Done records the lot as one undo step; Cancel puts them back.
+
+  /** The open photo's white balance as shot, when it is a raw; null for
+   *  any other photo, and until the server has decoded the raw. */
+  rawWhite = $state<RawWhite | null>(null);
+  /** The Raw screen while it is open: the recipe as it was (for Cancel),
+   *  whether the gray-point picker waits for a tap, and a message. */
+  rawing = $state<{ before: string; picking: boolean; note: string | null } | null>(null);
+
+  private async loadRaw(id: number): Promise<void> {
+    try {
+      const w = await api.rawInfo(id);
+      if (this.doc?.id === id) this.rawWhite = w;
+    } catch {
+      // Not readable as a raw: no Raw card; the photo still edits.
+      if (this.doc?.id === id) this.rawWhite = null;
+    }
+  }
+
+  /** Whether the raw's settings differ from the camera's (the card lights). */
+  get rawChanged(): boolean {
+    return !!this.recipe.develop && Object.keys(this.recipe.develop).some((k) => k !== 'version');
+  }
+
+  startRaw(): void {
+    if (!this.rawWhite || this.cropping || this.rawing) return;
+    this.rawing = { before: this.snapshot(), picking: false, note: null };
+  }
+
+  private endRaw(): void {
+    this.rawing = null;
+  }
+
+  cancelRaw(): void {
+    const r = this.rawing;
+    this.endRaw();
+    if (r && this.snapshot() !== r.before) {
+      this.recipe = JSON.parse(r.before) as RecipeState;
+      this.revision++;
+      this.render();
+    }
+  }
+
+  /** Keep the settings: one undo step, nothing if nothing changed. */
+  applyRaw(): void {
+    const r = this.rawing;
+    this.endRaw();
+    if (r && this.snapshot() !== r.before) this.changed();
+  }
+
+  /** Back to the raw as shot (still undoable with Cancel). */
+  resetRaw(): void {
+    if (!this.recipe.develop) return;
+    delete this.recipe.develop;
+    this.revision++;
+    this.render();
+  }
+
+  /** A setting's value: the camera's own white balance, or 0, when unset. */
+  rawValue(k: RawSetting): number {
+    const d = this.recipe.develop;
+    if (k === 'temperature' || k === 'tint') return d?.[k] ?? this.rawWhite?.[k] ?? 0;
+    return d?.[k] ?? 0;
+  }
+
+  /** Set a raw setting while the screen is open; it renders at once. A
+   *  white balance back at the camera's own is left out, as a 0 is. */
+  setRaw(k: RawSetting, v: number): void {
+    const d = { ...(this.recipe.develop ?? {}) };
+    const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
+    if (Math.abs(v - home) < 1e-6) delete d[k];
+    else d[k] = v;
+    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
+    else delete this.recipe.develop;
+    this.revision++;
+    this.render();
+  }
+
+  /** Arm the gray-point picker: the next tap on the picture sets the white
+   *  balance. A second press disarms it. */
+  togglePicker(): void {
+    if (!this.rawing) return;
+    this.rawing.picking = !this.rawing.picking;
+    this.rawing.note = null;
+  }
+
+  /** The picker's tap, at (x, y) in shares of the picture as shown. */
+  async pickNeutral(x: number, y: number): Promise<void> {
+    const doc = this.doc;
+    const r = this.rawing;
+    if (!doc || !r) return;
+    r.picking = false;
+    r.note = null;
+    try {
+      const w = await api.rawNeutral(doc.id, this.dto(), x, y);
+      if (this.doc?.id !== doc.id || !this.rawing) return;
+      // Whole kelvin and a tenth of tint: finer than anyone sees.
+      this.setRaw('temperature', Math.round(w.temperature));
+      this.setRaw('tint', Math.round(w.tint * 10) / 10);
+    } catch (e) {
+      if (this.rawing) this.rawing.note = e instanceof Error ? e.message : String(e);
+    }
   }
 
   // -------------------------------------------------------------------------

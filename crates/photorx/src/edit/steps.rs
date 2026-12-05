@@ -28,11 +28,14 @@ const MAX_NAME: usize = 60;
 
 /// Whether the effect is one of photoRx's tools.
 pub fn is_own(effect: &str) -> bool {
-    rx_develop::lookup(effect).is_some()
+    rx_develop::lookup(effect).is_some() || super::develop::is_develop(effect)
 }
 
 /// The version of a photoRx tool, for a step the page sent without one.
 pub fn own_version(effect: &str) -> Option<u32> {
+    if super::develop::is_develop(effect) {
+        return Some(rx_raw::VERSION);
+    }
     rx_develop::lookup(effect).map(|t| t.version)
 }
 
@@ -65,13 +68,22 @@ pub enum Run {
         tool: rx_develop::Prepared,
         opacity: f64,
     },
+    /// A raw's settings (edit::develop): they shape the picture the steps
+    /// start from, so there is nothing to run here.
+    Nothing,
 }
 
 impl Run {
     /// Run the step on raster bytes measured by `units`, blending it over
     /// its input at its opacity.
-    pub fn apply(&self, bytes: &mut [u8], units: &Units, cancel: Cancel<'_>) -> Result<()> {
+    pub fn apply<S: super::Bits>(
+        &self,
+        bytes: &mut [S],
+        units: &Units,
+        cancel: Cancel<'_>,
+    ) -> Result<()> {
         match self {
+            Run::Nothing => {}
             Run::Core(p) => p.apply(bytes, units, cancel)?,
             Run::Own { tool, opacity } => {
                 if tool.is_identity() {
@@ -83,7 +95,7 @@ impl Run {
                 if *opacity < 1.0 {
                     let before = bytes.to_vec();
                     tool.apply(bytes, units.width, units.height, scale);
-                    glitchrx_core::mask::composite(&before, bytes, None, *opacity);
+                    glitchrx_core::mask::composite_at(&before, bytes, None, *opacity);
                 } else {
                     tool.apply(bytes, units.width, units.height, scale);
                 }
@@ -105,6 +117,10 @@ fn tool_settings(step: &Step) -> BTreeMap<String, String> {
 
 /// Check one of photoRx's steps and make it ready to run.
 fn prepare_own(step: &Step) -> Result<Run> {
+    if super::develop::is_develop(&step.effect) {
+        super::develop::check_step(step)?;
+        return Ok(Run::Nothing);
+    }
     let tool = rx_develop::lookup(&step.effect).ok_or_else(|| {
         anyhow!(
             "`{}` is a photoRx tool this build does not know",
@@ -183,6 +199,11 @@ pub fn read(text: &str) -> Result<Recipe> {
         .remove(super::frame::TABLE)
         .map(super::frame::from_value)
         .transpose()?;
+    // A raw's settings (edit::develop).
+    let develop = table
+        .remove(super::develop::TABLE)
+        .map(super::develop::from_value)
+        .transpose()?;
     let mut own: Vec<(usize, Step)> = Vec::new();
     for key in ["jam", "step"] {
         let Some(toml::Value::Array(steps)) = table.get_mut(key) else {
@@ -211,6 +232,9 @@ pub fn read(text: &str) -> Result<Recipe> {
     // (wherever they were) are taken up into it.
     let older = super::frame::take(&mut recipe);
     super::frame::put(&mut recipe, &frame.unwrap_or(older));
+    if let Some(d) = develop {
+        super::develop::put(&mut recipe, &d);
+    }
     Ok(recipe)
 }
 
@@ -219,9 +243,15 @@ pub fn read(text: &str) -> Result<Recipe> {
 /// (saved edits, projects, exports, cache names) goes through here.
 pub fn write(recipe: &Recipe) -> String {
     let mut r = recipe.clone();
+    // A raw's settings were checked when they came in; an unreadable step
+    // here would be photoRx's own bug, and writes as shot.
+    let d = super::develop::take(&mut r).ok().flatten();
     let f = super::frame::take(&mut r);
     // A frame is three plain numbers; writing them cannot fail.
-    r.to_toml() + &super::frame::to_text(&f).unwrap_or_default()
+    r.to_toml()
+        + &super::frame::to_text(&f).unwrap_or_default()
+        + &d.map(|d| super::develop::to_text(&d).unwrap_or_default())
+            .unwrap_or_default()
 }
 
 #[cfg(test)]

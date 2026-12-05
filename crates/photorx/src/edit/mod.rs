@@ -11,6 +11,7 @@
 //! glitchRx's JSON (`dto`): a recipe of steps, each with its effect, seed
 //! and settings as text.
 
+pub mod develop;
 pub mod downloads;
 pub mod dto;
 pub mod frame;
@@ -20,9 +21,15 @@ pub mod save;
 pub mod steps;
 
 use anyhow::{Context, Result, bail};
-use glitchrx_core::raster::Raster;
+use glitchrx_core::raster::{Picture, Raster};
 use glitchrx_core::recipe::Recipe;
 use image::RgbImage;
+
+/// A sample depth both engines run on: `u8` or `u16` (D-60). glitchRx's
+/// steps take its `Sample`, photoRx's tools rx-develop's.
+pub trait Bits: glitchrx_core::raster::Sample + rx_develop::Sample {}
+impl Bits for u8 {}
+impl Bits for u16 {}
 
 use dto::RecipeDto;
 
@@ -56,8 +63,9 @@ const PLACEMENT: &[&str] = &["region", "hits", "len"];
 fn check(recipe: &Recipe) -> Result<()> {
     for (i, s) in recipe.steps.iter().enumerate() {
         let n = i + 1;
-        // The frame's steps are put there by photoRx itself (edit::frame).
-        if frame::is_frame(&s.effect) {
+        // The frame's steps and a raw's settings are put there by photoRx
+        // itself (edit::frame, edit::develop).
+        if frame::is_frame(&s.effect) || develop::is_develop(&s.effect) {
             continue;
         }
         if !TOOLS.iter().any(|t| t.0 == s.effect) {
@@ -83,6 +91,12 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     // count when it sends no frame.
     let older = frame::take(&mut recipe);
     frame::put(&mut recipe, &dto.frame.unwrap_or(older));
+    // A raw's settings, last of all (edit::develop).
+    develop::take(&mut recipe)?;
+    if let Some(d) = &dto.develop {
+        d.check()?;
+        develop::put(&mut recipe, d);
+    }
     steps::mark_own(&mut recipe);
     // The page leaves out a setting at its default, and photoRx's default
     // for invert (negative, dto.rs) is not glitchRx's (samples, the glitch
@@ -106,10 +120,20 @@ pub fn setlist_of(dto: &RecipeDto) -> Result<String> {
 /// A saved setlist back as the page's recipe.
 pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
     let mut recipe = steps::read(setlist)?;
+    let d = develop::take(&mut recipe)?;
     let f = frame::take(&mut recipe);
     let mut dto = RecipeDto::from_recipe(&recipe);
     dto.frame = (!f.is_level()).then_some(f);
+    dto.develop = d.filter(|d| !d.is_as_shot() || d.version != 1);
     Ok(dto)
+}
+
+/// Whether a recipe leaves the photo as it is: no steps, no crop, and a
+/// raw's settings as shot. A raw so left exports as a raw DNG (D-60).
+pub fn is_untouched(recipe: &Recipe) -> bool {
+    recipe.crop.is_none()
+        && recipe.steps.iter().all(|s| develop::is_develop(&s.effect))
+        && develop::of(recipe).is_ok_and(|d| d.is_as_shot())
 }
 
 /// A short name for a setlist, for cache file names: an edited photo's
@@ -118,47 +142,51 @@ pub fn hash(setlist: &str) -> String {
     blake3::hash(setlist.as_bytes()).to_hex()[..12].to_string()
 }
 
-fn raster_of(img: RgbImage) -> Raster {
-    let (w, h) = img.dimensions();
-    Raster::new(w as usize, h as usize, img.into_raw())
+/// A picture of either depth run through a recipe at that depth: the
+/// photo decides the depth (D-60), 16 bits for a raw or a 16-bit file.
+pub fn render_picture(
+    recipe: &Recipe,
+    original: &Picture,
+    job: Option<&jobs::Job>,
+    scale: f64,
+) -> Result<Picture> {
+    Ok(match original {
+        Picture::Eight(r) => Picture::Eight(render(recipe, r, job, scale)?),
+        Picture::Sixteen(r) => Picture::Sixteen(render(recipe, r, job, scale)?),
+    })
 }
 
-/// How big a decoded picture is beside the photo at full size (1 for the
-/// photo itself, a quarter for a preview a quarter as wide): `photo_long`
-/// is the full size's long edge, if known.
-pub fn scale_of(img: &RgbImage, photo_long: Option<u32>) -> f64 {
-    let long = img.width().max(img.height()) as f64;
-    photo_long.map_or(1.0, |p| (long / p.max(1) as f64).min(1.0))
+/// Run a recipe on a picture smaller than the photo (previews,
+/// thumbnails) or the photo itself: `photo_long` is the photo's long edge
+/// at full size, so tools that reach across pixels (sharpening) work at the
+/// photo's scale.
+pub fn run_picture(recipe: &Recipe, pic: &Picture, photo_long: Option<u32>) -> Result<Picture> {
+    let (w, h) = pic.size();
+    let long = w.max(h) as f64;
+    let scale = photo_long.map_or(1.0, |p| (long / p.max(1) as f64).min(1.0));
+    render_picture(recipe, pic, None, scale).context("rendering the edit")
 }
 
-/// Run a recipe on a decoded photo (media::decode), for thumbnails and
-/// previews, which are smaller than the photo: `photo_long` is the photo's
-/// long edge at full size, so tools that reach across pixels (sharpening)
-/// work at the photo's scale.
-pub fn run_image(recipe: &Recipe, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
-    let scale = scale_of(&img, photo_long);
-    let out = render(recipe, &raster_of(img), None, scale).context("rendering the edit")?;
-    RgbImage::from_raw(out.width as u32, out.height as u32, out.bytes)
-        .context("edited picture size")
-}
-
-/// Render a recipe on a photo at full size for an export (D-53), as
-/// glitchRx's exports do: step by step, saying how far it has got and
-/// stopping between pieces of work once `job` is cancelled (D-85 there).
-/// Gives the finished picture, ready to encode.
-pub fn render_full(recipe: &Recipe, img: RgbImage, job: Option<&jobs::Job>) -> Result<Raster> {
-    render(recipe, &raster_of(img), job, 1.0)
+/// A picture as 8-bit RGB, for the screen (previews, thumbnails, zoom).
+pub fn to_rgb8(pic: Picture) -> Result<RgbImage> {
+    let (w, h) = pic.size();
+    let bytes = match pic {
+        Picture::Eight(r) => r.bytes,
+        Picture::Sixteen(r) => glitchrx_core::raster::to_8(&r.bytes),
+    };
+    RgbImage::from_raw(w as u32, h as u32, bytes).context("picture size")
 }
 
 /// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
-/// finish), with photoRx's steps among glitchRx's. `scale` is the
-/// original's size as a share of the photo's (see `scale_of`).
-pub fn render(
+/// finish), with photoRx's steps among glitchRx's, at 8 or 16 bits.
+/// `scale` is the original's size as a share of the photo's (see
+/// `run_picture`).
+pub fn render<S: Bits>(
     recipe: &Recipe,
-    original: &Raster,
+    original: &Raster<S>,
     job: Option<&jobs::Job>,
     scale: f64,
-) -> Result<Raster> {
+) -> Result<Raster<S>> {
     let size = (original.width, original.height);
     let mut canvas = recipe.canvas(original);
     // glitchRx's way of saying so: the size this canvas would be at full
@@ -211,12 +239,6 @@ pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::ge
     invert(&m).context("the geometry flattens the photo")
 }
 
-/// Render a saved setlist on a decoded photo.
-pub fn render_image(setlist: &str, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
-    let recipe = steps::read(setlist).context("reading the edit")?;
-    run_image(&recipe, img, photo_long)
-}
-
 /// Counts per level (256 each) for red, green, blue and brightness of the
 /// picture as it reaches step `index` (0 is the photo itself), for the
 /// levels and curves editors. As glitchRx measures it (its docs.rs):
@@ -224,7 +246,7 @@ pub fn render_image(setlist: &str, img: RgbImage, photo_long: Option<u32>) -> Re
 pub fn histogram(
     recipe: &Recipe,
     index: usize,
-    img: RgbImage,
+    pic: &Picture,
     photo_long: Option<u32>,
 ) -> Result<[Vec<u32>; 4]> {
     if index > recipe.steps.len() {
@@ -234,7 +256,7 @@ pub fn histogram(
         steps: recipe.steps[..index].to_vec(),
         ..recipe.clone()
     };
-    let input = run_image(&before, img, photo_long)?;
+    let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
     for p in input.as_raw().chunks_exact(3) {
         h[0][p[0] as usize] += 1;
@@ -249,6 +271,20 @@ pub fn histogram(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn raster_of(img: RgbImage) -> Raster {
+        let (w, h) = img.dimensions();
+        Raster::new(w as usize, h as usize, img.into_raw())
+    }
+
+    /// A recipe on an 8-bit picture, as the app runs it.
+    fn run_image(recipe: &Recipe, img: RgbImage, photo_long: Option<u32>) -> Result<RgbImage> {
+        to_rgb8(run_picture(
+            recipe,
+            &Picture::Eight(raster_of(img)),
+            photo_long,
+        )?)
+    }
 
     /// A setlist header, as glitchRx 0.4.2 writes it.
     const HEAD: &str =
@@ -305,6 +341,26 @@ mod tests {
 
     fn dto(json: &str) -> RecipeDto {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn only_a_photo_left_as_it_is_is_untouched() {
+        let r = |json: &str| recipe_of(&dto(json)).unwrap();
+        assert!(is_untouched(&r(r#"{"steps": []}"#)));
+        // Raw settings as shot (written or not) change nothing.
+        assert!(is_untouched(&r(r#"{"steps": [], "develop": {}}"#)));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "develop": {"exposure": 0.5}}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "develop": {"temperature": 5000}}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [{"effect": "sharpen", "seed": "0", "params": {"sharpen": "50"}}]}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "crop": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5}}"#
+        )));
     }
 
     #[test]
@@ -498,8 +554,9 @@ mod tests {
         .unwrap();
         let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
         // Before the invert: two black pixels; after it: two white ones.
-        assert_eq!(histogram(&r, 0, img.clone(), None).unwrap()[3][0], 2);
-        assert_eq!(histogram(&r, 1, img.clone(), None).unwrap()[3][255], 2);
-        assert!(histogram(&r, 2, img, None).is_err());
+        let pic = Picture::Eight(raster_of(img));
+        assert_eq!(histogram(&r, 0, &pic, None).unwrap()[3][0], 2);
+        assert_eq!(histogram(&r, 1, &pic, None).unwrap()[3][255], 2);
+        assert!(histogram(&r, 2, &pic, None).is_err());
     }
 }

@@ -1,0 +1,24 @@
+[package]
+name = "rx-raw"
+description = "Raw photos for photoRx and glitchRx: decoding RAF, CR2 and DNG, developing them at 16 bits, and writing DNG"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Shared with glitchRx (D-48, D-60): no dependency on either app or on
+# glitchrx-core, plain numbers and Vec<u16> at its edges.
+[dependencies]
+# The decoder behind dnglab (LGPL-2.1, which GPL-3.0 allows). Pinned
+# exactly: its decoding and demosaicing are part of what a raw looks like,
+# so a new version is a deliberate change with new golden hashes.
+rawler = "=0.8.0"
+# The preview inside a written DNG (rawler's own image version).
+image = { version = "0.25", default-features = false }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+blake3 = "1"
+toml = "0.9"

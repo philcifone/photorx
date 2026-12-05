@@ -9,6 +9,7 @@ use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
+use glitchrx_core::raster::{Picture, Raster};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage, imageops::FilterType};
 use turbojpeg::{Decompressor, Image, PixelFormat, ScalingFactor, Subsamp};
@@ -138,6 +139,8 @@ pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<
             };
             (decode_jpeg(&data, target, orientation)?, jpeg_icc(&data))
         }
+        // The JPEG inside when it is big enough, else developed (D-60).
+        "dng" => (raw_picture(&std::fs::read(path)?, target)?, None),
         // The flattened picture, boxed down while it is read (psd.rs).
         "psd" => {
             let (img, icc) = crate::psd::render(path, target)?;
@@ -162,11 +165,39 @@ pub fn decode_source(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, 
             let jpeg = raf_jpeg_in(&o.bytes)?;
             Ok((decode_jpeg(jpeg, target, None)?, jpeg_icc(jpeg)))
         }
+        "cr2" | "dng" => Ok((raw_picture(&o.bytes, target)?, None)),
         _ => decode_reader(
             ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?,
             target,
         ),
     }
+}
+
+/// A raw for viewing (not editing): the JPEG the camera stored inside when
+/// it is at least `target` pixels long, else the raw developed as shot
+/// (a phone's DNG holds only a small preview). Upright, boxed to `target`.
+fn raw_picture(bytes: &[u8], target: u32) -> Result<RgbImage> {
+    if let Ok(Some(p)) = rx_raw::preview(bytes)
+        && p.width.max(p.height) as u32 >= target
+        && let Some(img) = RgbImage::from_raw(p.width as u32, p.height as u32, p.rgb)
+    {
+        return Ok(shrink(DynamicImage::from(img), target).into_rgb8());
+    }
+    let sensor = {
+        let _one = big_decode();
+        rx_raw::Sensor::decode(bytes)?
+    };
+    let min = (target != u32::MAX).then_some(target as usize);
+    let p = sensor.render(&rx_raw::Develop::default(), min)?;
+    let rgb = glitchrx_core::raster::to_8(&p.samples);
+    let img = RgbImage::from_raw(p.width as u32, p.height as u32, rgb).context("raw size")?;
+    Ok(shrink(DynamicImage::from(img), target).into_rgb8())
+}
+
+/// One big decode at a time (film scans, raws: up to about 1 GB each), so
+/// a folder of them cannot take every render slot and exhaust memory.
+pub fn big_decode() -> std::sync::MutexGuard<'static, ()> {
+    BIG_DECODE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A RAF's embedded JPEG, from the file's bytes (as `raf_preview_prefix`
@@ -279,22 +310,25 @@ pub fn raf_preview(path: &Path) -> Result<Vec<u8>> {
     raf_preview_prefix(path, u64::MAX)
 }
 
-/// The long edge of a photo at full size, as an export decodes it: a RAF's
-/// embedded JPEG until raw development comes (0.7.0), read from its header
-/// alone; otherwise the size the scan stored (`stored`).
+/// The long edge of a photo at full size, as an edit develops or decodes
+/// it: a raw's from its sensor's picture area (rx-raw reads the file, not
+/// the pixels), otherwise the size the scan stored (`stored`).
 pub fn long_edge(path: &Path, kind: &str, stored: Option<(u32, u32)>) -> Option<u32> {
-    if kind == "raf" {
-        // The JPEG's frame header comes after its EXIF block, which holds
-        // a thumbnail: a generous start of the file reaches it.
-        let start = raf_preview_prefix(path, 1 << 20).ok()?;
-        let header = Decompressor::new().ok()?.read_header(&start).ok()?;
-        return Some(header.width.max(header.height) as u32);
+    let raw_long = |bytes: &[u8]| {
+        rx_raw::probe(bytes)
+            .ok()
+            .map(|i| i.width.max(i.height) as u32)
+    };
+    if is_raw(kind) {
+        return raw_long(&std::fs::read(path).ok()?);
     }
     if kind == "phrx" {
         // The original inside, as the edit decodes it.
         let (inner, head) = crate::glrx::original_head(path, 2 << 20).ok()?;
+        if is_raw(inner) {
+            return raw_long(&crate::glrx::original(path).ok()?.bytes);
+        }
         let jpeg = match inner {
-            "raf" => raf_jpeg_start(&head)?,
             "jpeg" => &head[..],
             _ => return stored.map(|(w, h)| w.max(h)).filter(|&l| l > 0),
         };
@@ -464,7 +498,7 @@ fn jpeg_orientation(data: &[u8]) -> Orientation {
 /// orientation tags.
 fn decode_other(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
     let _one_at_a_time = if std::fs::metadata(path)?.len() > BIG_FILE {
-        Some(BIG_DECODE.lock().unwrap_or_else(|e| e.into_inner()))
+        Some(big_decode())
     } else {
         None
     };
@@ -474,9 +508,18 @@ fn decode_other(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)>
 /// Decode with the limits above: PNG, TIFF and the rest, from a file or
 /// from memory.
 fn decode_reader<R: std::io::BufRead + std::io::Seek>(
-    mut reader: ImageReader<R>,
+    reader: ImageReader<R>,
     target: u32,
 ) -> Result<(RgbImage, Option<Vec<u8>>)> {
+    let (img, icc) = read_upright(reader)?;
+    Ok((shrink(img, target).into_rgb8(), icc))
+}
+
+/// The picture a reader holds, upright, at its own depth, with its ICC
+/// profile.
+fn read_upright<R: std::io::BufRead + std::io::Seek>(
+    mut reader: ImageReader<R>,
+) -> Result<(DynamicImage, Option<Vec<u8>>)> {
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(MAX_ALLOC);
     reader.limits(limits);
@@ -489,7 +532,103 @@ fn decode_reader<R: std::io::BufRead + std::io::Seek>(
     let icc = decoder.icc_profile().ok().flatten();
     let mut img = DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(orientation);
-    Ok((shrink(img, target).into_rgb8(), icc))
+    Ok((img, icc))
+}
+
+/// Photo kinds that are raw files: in edit mode they are developed from
+/// the sensor's data by rx-raw (D-60), not from the JPEG inside.
+pub fn is_raw(kind: &str) -> bool {
+    matches!(kind, "raf" | "cr2" | "dng")
+}
+
+/// A decoded picture as glitchRx's raster of its depth: 16 bits when the
+/// file has more than 8 (a 16-bit PNG or TIFF), else 8.
+fn picture_of(img: DynamicImage) -> Picture {
+    use image::ColorType::*;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    match img.color() {
+        L16 | La16 | Rgb16 | Rgba16 | Rgb32F | Rgba32F => {
+            Picture::Sixteen(Raster::new16(w, h, img.into_rgb16().into_raw()))
+        }
+        _ => Picture::Eight(Raster::new(w, h, img.into_rgb8().into_raw())),
+    }
+}
+
+/// The depth an edit of this photo runs at (D-60), written in its setlist
+/// as glitchRx writes it: 16 bits for a raw and for a 16-bit PNG or TIFF
+/// (read from its header), 8 for the rest. A project's is its original's.
+pub fn depth_of(path: &Path, kind: &str) -> glitchrx_core::raster::Depth {
+    use glitchrx_core::raster::Depth;
+    let wide = |c: image::ColorType| {
+        use image::ColorType::*;
+        matches!(c, L16 | La16 | Rgb16 | Rgba16 | Rgb32F | Rgba32F)
+    };
+    let header = |reader: Result<ImageReader<_>>| {
+        reader
+            .ok()
+            .and_then(|r| r.into_decoder().ok())
+            .is_some_and(|d| wide(d.color_type()))
+    };
+    let sixteen = match kind {
+        k if is_raw(k) => true,
+        "png" | "tiff" => header(
+            ImageReader::open(path)
+                .map_err(Into::into)
+                .and_then(|r| r.with_guessed_format().map_err(Into::into)),
+        ),
+        "phrx" => match crate::glrx::original(path) {
+            Ok(o) if is_raw(o.kind) => true,
+            Ok(o) if matches!(o.kind, "png" | "tiff") => ImageReader::new(Cursor::new(&o.bytes))
+                .with_guessed_format()
+                .ok()
+                .and_then(|r| r.into_decoder().ok())
+                .is_some_and(|d| wide(d.color_type())),
+            _ => false,
+        },
+        _ => false,
+    };
+    if sixteen {
+        Depth::Sixteen
+    } else {
+        Depth::Eight
+    }
+}
+
+/// What an edit starts from at full size (exports, the zoomed view), at
+/// the photo's depth (D-60): a 16-bit PNG or TIFF keeps its 16 bits, every
+/// other photo is 8. Raws are not decoded here: they are developed from
+/// their sensor data (rx-raw), with the edit's raw settings.
+pub fn decode_picture(path: &Path, kind: &str) -> Result<(Picture, Option<Vec<u8>>)> {
+    let wide = |reader| -> Result<(Picture, Option<Vec<u8>>)> {
+        let (img, icc) = read_upright(reader)?;
+        Ok((picture_of(img), icc))
+    };
+    match kind {
+        "png" | "tiff" => {
+            let _one_at_a_time = if std::fs::metadata(path)?.len() > BIG_FILE {
+                Some(big_decode())
+            } else {
+                None
+            };
+            wide(ImageReader::open(path)?.with_guessed_format()?)
+        }
+        "phrx" => {
+            let o = crate::glrx::original(path)?;
+            if matches!(o.kind, "png" | "tiff") {
+                // The reader's type differs from a file's: decoded here.
+                let (img, icc) =
+                    read_upright(ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?)?;
+                Ok((picture_of(img), icc))
+            } else {
+                let (img, icc) = decode_source(path, kind, u32::MAX)?;
+                Ok((picture_of(DynamicImage::from(img)), icc))
+            }
+        }
+        _ => {
+            let (img, icc) = decode_source(path, kind, u32::MAX)?;
+            Ok((picture_of(DynamicImage::from(img)), icc))
+        }
+    }
 }
 
 /// Fit within `target` x `target`, keeping the aspect ratio; never enlarge.
@@ -506,6 +645,32 @@ fn shrink(img: DynamicImage, target: u32) -> DynamicImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// rx-raw's phone DNG (`just fixtures`), if downloaded.
+    fn phone_dng() -> Option<std::path::PathBuf> {
+        let p = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../rx-raw/fixtures/IMG_20190918_164153.dng");
+        if p.exists() {
+            Some(p)
+        } else {
+            eprintln!("skipped: no {} (just fixtures)", p.display());
+            None
+        }
+    }
+
+    #[test]
+    fn a_dng_shows_its_preview_small_and_develops_when_bigger() {
+        let Some(p) = phone_dng() else { return };
+        // The grid fits in the 672-pixel JPEG inside.
+        let (g, _) = decode(&p, "dng", Tier::Grid.long_edge()).unwrap();
+        assert_eq!(g.width().max(g.height()), 512);
+        // A preview does not: the raw is developed, then boxed.
+        let (v, _) = decode(&p, "dng", Tier::Preview.long_edge()).unwrap();
+        assert_eq!(v.width().max(v.height()), 2048);
+        // The sensor's picture area, as an edit develops it.
+        assert_eq!(long_edge(&p, "dng", None), Some(4016));
+        assert_eq!(depth_of(&p, "dng"), glitchrx_core::raster::Depth::Sixteen);
+    }
 
     #[test]
     fn tiers_round_trip() {
@@ -569,7 +734,10 @@ mod tests {
         let (source, _) = decode_source(&path, "phrx", 1000).unwrap();
         assert_eq!(source.dimensions(), (40, 30));
         assert!(source.get_pixel(5, 5).0[0] > 150);
-        assert_eq!(long_edge(&path, "phrx", None), Some(40));
+        // An edit develops a raw inside from its sensor data, so its size
+        // is the sensor's; this RAF is a JPEG in a RAF's wrapping, with no
+        // sensor data, so it has none.
+        assert_eq!(long_edge(&path, "phrx", None), None);
     }
 
     #[test]

@@ -61,6 +61,9 @@ fn kind_of_entry(entry: &str) -> Result<&'static str> {
         "original.png" => "png",
         "original.tif" => "tiff",
         "original.raf" => "raf",
+        // photoRx projects from 0.7.0 (version 2).
+        "original.cr2" => "cr2",
+        "original.dng" => "dng",
         other => bail!("unexpected original entry {other}"),
     })
 }

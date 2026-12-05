@@ -1,0 +1,78 @@
+<script lang="ts">
+  // The Raw card (D-62, option A, Phil, 2026-12-04): on a raw only, beside
+  // Canvas where glitchRx has its Encoding card. One button opens the Raw
+  // screen (RawTool), as Crop opens the crop screen; it lights while the
+  // raw's settings differ from the camera's, and says what they are.
+  import Aperture from '@lucide/svelte/icons/aperture';
+  import { app } from '../lib/app.svelte';
+
+  const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
+
+  /** What the settings are, short: "4800 K · +0.7 EV", or "As shot". */
+  const summary = $derived.by(() => {
+    const d = app.recipe.develop ?? {};
+    const parts: string[] = [];
+    if (d.temperature !== undefined) parts.push(`${Math.round(d.temperature)} K`);
+    if (d.tint !== undefined) parts.push(`tint ${signed(d.tint)}`);
+    if (d.exposure) parts.push(`${signed(d.exposure, 2)} EV`);
+    if (d.highlights) parts.push(`HL ${Math.round(d.highlights)}`);
+    if (d.shadows) parts.push(`SH ${Math.round(d.shadows)}`);
+    return parts.length ? parts.join(' · ') : 'As shot';
+  });
+</script>
+
+<div class="col">
+  <h3 class="section-label">Raw</h3>
+  <section class="card" aria-label="Raw">
+    <button
+      class="tool"
+      class:on={app.rawChanged}
+      onclick={() => app.startRaw()}
+      disabled={!!app.cropping}
+      title="Raw: the sensor's white balance, exposure, highlights and shadows"
+      aria-label="Raw settings: {summary}"
+    >
+      <Aperture size={18} strokeWidth={1.75} />
+      <span class="what">{summary}</span>
+    </button>
+  </section>
+</div>
+
+<style>
+  /* As the Canvas card beside it (PhotoTools). */
+  .card {
+    background: var(--card);
+    border-radius: var(--radius-lg);
+    padding: 10px;
+  }
+
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 4px 12px 4px 10px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tool :global(svg) {
+    color: var(--accent);
+    flex: none;
+  }
+
+  .what {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* On: the raw is developed differently from the camera's settings. */
+  .tool.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+</style>

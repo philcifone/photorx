@@ -217,6 +217,7 @@ export const KINDS: { id: string; label: string }[] = [
   { id: 'jpeg', label: 'JPEG' },
   { id: 'raf', label: 'RAF' },
   { id: 'cr2', label: 'CR2' },
+  { id: 'dng', label: 'DNG' },
   { id: 'png', label: 'PNG' },
   { id: 'webp', label: 'WEBP' },
   { id: 'avif', label: 'AVIF' },

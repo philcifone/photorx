@@ -98,6 +98,13 @@ pub struct AppState {
     /// D-42): the photo, the setlist they show, the picture. The newest
     /// last; two at most (the edit and the original, for comparing).
     pub full_renders: Mutex<Vec<FullRender>>,
+    /// Raws decoded and demosaiced for editing (rx-raw's slow half, D-60),
+    /// the two newest photos' (about 150 MB each at 26 MP); `None` for a
+    /// project whose original is not a raw.
+    pub sensors: Mutex<Vec<(i64, Option<Arc<rx_raw::Sensor>>)>>,
+    /// The last photo decoded at full size for the zoomed view, if not a
+    /// raw (`full_source`).
+    pub full_sources: Mutex<Vec<(i64, Arc<FullSource>)>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -125,6 +132,8 @@ pub fn router(state: Shared) -> Router {
             get(get_edit).put(put_edit).delete(delete_edit),
         )
         .route("/api/photos/{id}/preview", post(preview))
+        .route("/api/photos/{id}/raw", get(raw_info))
+        .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/effects", get(effects))
@@ -1475,11 +1484,29 @@ fn cached_thumb(
         // An edit renders on the photo's source (a project's original), and
         // an empty one is that source alone (preview_base, for a project).
         Some(setlist) => {
-            let (img, icc) = media::decode_source(&src, kind, tier.long_edge())?;
-            let img = if setlist.is_empty() {
-                img
-            } else {
-                match crate::edit::render_image(setlist, img, photo_long_edge(st, id)) {
+            // A raw renders from its sensor data (D-60), with the edit's raw
+            // settings; anything else from its decoded picture.
+            let raw = sensor(st, id, &src, kind)?;
+            let recipe = (!setlist.is_empty())
+                .then(|| crate::edit::steps::read(setlist))
+                .transpose();
+            let (pic, icc) = match (&raw, &recipe) {
+                (Some(s), Ok(r)) => (develop_raw(s, r.as_ref(), Some(tier.long_edge()))?, None),
+                _ => {
+                    let (img, icc) = media::decode_source(&src, kind, tier.long_edge())?;
+                    let (w, h) = img.dimensions();
+                    let r =
+                        glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw());
+                    (glitchrx_core::raster::Picture::Eight(r), icc)
+                }
+            };
+            let rendered = match recipe {
+                Ok(None) => Ok(pic),
+                Ok(Some(r)) => crate::edit::run_picture(&r, &pic, photo_long_edge(st, id)),
+                Err(e) => Err(e),
+            };
+            let img = {
+                match rendered.and_then(crate::edit::to_rgb8) {
                     Ok(img) => img,
                     // An edit this build cannot read (a newer photoRx's):
                     // the photo as it is rather than a broken thumbnail,
@@ -1542,6 +1569,92 @@ async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
     let matrix = crate::edit::warp_matrix(&recipe, req.width, req.height)
         .map_err(|e| bad(format!("{e:#}")))?;
     Ok(Json(WarpBody { matrix }))
+}
+
+/// A raw's white balance as shot, where the Raw screen's sliders start
+/// (D-60). Not found for a photo that is not a raw.
+#[derive(Serialize)]
+struct RawInfo {
+    /// Kelvin and tint (green -100 to magenta 100).
+    temperature: f64,
+    tint: f64,
+}
+
+async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<RawInfo>> {
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    // Decoding a raw takes a second or two; the preview shares the result.
+    let white = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        Ok(sensor(&st2, id, &path, &kind)?.map(|s| s.as_shot_white()))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    match white {
+        None => Err(ApiError(StatusCode::NOT_FOUND, "not a raw photo".into())),
+        // The camera's numbers make no sense: start from daylight.
+        Some(w) => {
+            let (temperature, tint) = w.unwrap_or((5500.0, 0.0));
+            Ok(Json(RawInfo { temperature, tint }))
+        }
+    }
+}
+
+/// The gray-point picker: a spot on the picture as shown (shares of the
+/// edit's result, after the crop and the frame), and the recipe it shows.
+#[derive(Deserialize)]
+struct NeutralRequest {
+    recipe: RecipeDto,
+    x: f64,
+    y: f64,
+}
+
+/// The white balance that makes the clicked spot neutral grey. The spot is
+/// followed back through the crop and the frame to the photo's own pixels,
+/// where the raw's sensor data is read.
+async fn raw_neutral(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<NeutralRequest>,
+) -> ApiResult<Json<RawInfo>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    let found = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let Some(s) = sensor(&st2, id, &path, &kind)? else {
+            anyhow::bail!("not a raw photo");
+        };
+        let (w, h) = (s.width(), s.height());
+        // Shares of the cropped result to a result pixel...
+        let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        });
+        let rx = (c.x + req.x.clamp(0.0, 1.0) * c.w) * w as f64;
+        let ry = (c.y + req.y.clamp(0.0, 1.0) * c.h) * h as f64;
+        // ...and back through the frame to the photo's own.
+        let to_result = crate::edit::warp_matrix(&recipe, w, h)?;
+        let m = rx_develop::geometry::invert(&to_result)
+            .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let z = m[2][0] * rx + m[2][1] * ry + m[2][2];
+        let px = (m[0][0] * rx + m[0][1] * ry + m[0][2]) / z;
+        let py = (m[1][0] * rx + m[1][1] * ry + m[1][2]) / z;
+        if !(0.0..w as f64).contains(&px) || !(0.0..h as f64).contains(&py) {
+            anyhow::bail!("that spot is outside the photo");
+        }
+        s.neutral_at(px / w as f64, py / h as f64).ok_or_else(|| {
+            anyhow::anyhow!("that spot is too bright to read (clipped); pick another")
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(RawInfo {
+        temperature: found.0,
+        tint: found.1,
+    }))
 }
 
 async fn effects() -> Json<Vec<edto::EffectDto>> {
@@ -1609,7 +1722,7 @@ async fn put_edit(
     Json(body): Json<SaveEdit>,
 ) -> ApiResult<Json<EditBody>> {
     // Written and checked first, so a saved edit always renders.
-    let setlist = crate::edit::setlist_of(&body.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let setlist = crate::edit::steps::write(&recipe_for(&st, id, &body.recipe)?);
     let state = match &body.state {
         Some(v) if !v.is_null() => {
             let t = v.to_string();
@@ -1625,8 +1738,13 @@ async fn put_edit(
     // Except in a photoRx project, where no edit means the project's own
     // steps: emptied, it is kept, empty.
     let project = photo_file(&st, id).is_ok_and(|(_, kind, _)| kind == "phrx");
-    let keep =
-        project || state.is_some() || !body.recipe.steps.is_empty() || body.recipe.crop.is_some();
+    let r = &body.recipe;
+    let keep = project
+        || state.is_some()
+        || !r.steps.is_empty()
+        || r.crop.is_some()
+        || r.frame.is_some()
+        || r.develop.is_some();
     let saved = db::set_edit(
         &st.db.lock().unwrap(),
         id,
@@ -1699,6 +1817,146 @@ fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Opti
     Ok((turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?, icc))
 }
 
+/// The photo's raw, decoded and kept for the next request (rx-raw's slow
+/// half, a second or more), if the photo is a raw or a project holding
+/// one; `None` for any other photo.
+fn sensor(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+) -> anyhow::Result<Option<Arc<rx_raw::Sensor>>> {
+    if !media::is_raw(kind) && kind != "phrx" {
+        return Ok(None);
+    }
+    let kept = |st: &AppState| {
+        st.sensors
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, s)| s.clone())
+    };
+    if let Some(s) = kept(st) {
+        return Ok(s);
+    }
+    let _one = media::big_decode();
+    // Decoded by another request while this one waited.
+    if let Some(s) = kept(st) {
+        return Ok(s);
+    }
+    let bytes = if kind == "phrx" {
+        let o = crate::glrx::original(path)?;
+        media::is_raw(o.kind).then_some(o.bytes)
+    } else {
+        Some(std::fs::read(path)?)
+    };
+    let made = match bytes {
+        Some(b) => Some(Arc::new(rx_raw::Sensor::decode(&b)?)),
+        None => None,
+    };
+    let mut kept = st.sensors.lock().unwrap();
+    kept.retain(|(i, _)| *i != id);
+    if kept.len() >= 2 {
+        kept.remove(0);
+    }
+    kept.push((id, made.clone()));
+    Ok(made)
+}
+
+/// A raw developed with a recipe's raw settings (as shot without one), at
+/// least `min_side` pixels on its long side or at full size.
+fn develop_raw(
+    s: &rx_raw::Sensor,
+    recipe: Option<&glitchrx_core::Recipe>,
+    min_side: Option<u32>,
+) -> anyhow::Result<glitchrx_core::raster::Picture> {
+    let d = recipe
+        .map(crate::edit::develop::of)
+        .transpose()?
+        .unwrap_or_default();
+    let p = s.render(&d, min_side.map(|m| m as usize))?;
+    Ok(glitchrx_core::raster::Picture::Sixteen(
+        glitchrx_core::raster::Raster::new16(p.width, p.height, p.samples),
+    ))
+}
+
+/// What an edit starts from at preview size, at the photo's depth (D-60):
+/// a raw developed from its sensor data with the recipe's raw settings,
+/// at 16 bits; any other photo, its cached preview at 8.
+fn edit_preview(
+    st: &AppState,
+    id: i64,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<(glitchrx_core::raster::Picture, Option<Vec<u8>>)> {
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    if let Some(s) = sensor(st, id, &path, &kind)? {
+        let long = Tier::Preview.long_edge();
+        return Ok((develop_raw(&s, recipe, Some(long))?, None));
+    }
+    let (img, icc) = preview_base(st, id)?;
+    let (w, h) = img.dimensions();
+    let raster = glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw());
+    Ok((glitchrx_core::raster::Picture::Eight(raster), icc))
+}
+
+/// What an edit starts from at full size (exports, the zoomed view): a
+/// raw developed (16 bits), a 16-bit PNG or TIFF at 16, the rest at 8.
+fn edit_full(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<(glitchrx_core::raster::Picture, Option<Vec<u8>>)> {
+    if let Some(s) = sensor(st, id, path, kind)? {
+        return Ok((develop_raw(&s, recipe, None)?, None));
+    }
+    media::decode_picture(path, kind)
+}
+
+/// `edit_full` for the zoomed and sharp views, which ask again on every
+/// change: a raw is developed afresh (its sensor data is kept, and
+/// developing takes tens of milliseconds); any other photo is decoded once
+/// and kept, the last photo's only (decoding a 24 MP JPEG takes a quarter
+/// of a second).
+fn full_source(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<Arc<FullSource>> {
+    if let Some(s) = sensor(st, id, path, kind)? {
+        return Ok(Arc::new((develop_raw(&s, recipe, None)?, None)));
+    }
+    if let Some((_, s)) = st
+        .full_sources
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(i, _)| *i == id)
+    {
+        return Ok(s.clone());
+    }
+    let made = Arc::new(media::decode_picture(path, kind)?);
+    *st.full_sources.lock().unwrap() = vec![(id, made.clone())];
+    Ok(made)
+}
+
+/// A photo decoded at full size, at its depth, with its ICC profile.
+pub type FullSource = (glitchrx_core::raster::Picture, Option<Vec<u8>>);
+
+/// The page's recipe for a photo, its depth set from the photo (D-60), so
+/// a saved setlist says `depth = 16` for a raw as glitchRx's do.
+fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::Recipe, ApiError> {
+    let mut recipe = crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?;
+    if let Ok((path, kind, _)) = photo_file(st, id) {
+        recipe.depth = media::depth_of(&path, &kind);
+    }
+    Ok(recipe)
+}
+
 /// glitchRx's preview request: the recipe, the room it has, and whether
 /// the original is wanted instead. With `crop`, a zoomed view's patch: that
 /// part of the picture (fractions of it) at full resolution, at most
@@ -1745,11 +2003,13 @@ fn full_render(
         return Ok(r.clone());
     }
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let (img, icc) = media::decode_source(&path, &kind, u32::MAX)?;
-    let img = match recipe {
-        Some(r) => crate::edit::run_image(r, img, None)?,
-        None => img,
+    let source = full_source(st, id, &path, &kind, recipe)?;
+    let (pic, icc) = (&source.0, source.1.clone());
+    let pic = match recipe {
+        Some(r) => crate::edit::run_picture(r, pic, None)?,
+        None => pic.clone(),
     };
+    let img = crate::edit::to_rgb8(pic)?;
     let made = FullRender {
         id,
         key,
@@ -1764,6 +2024,21 @@ fn full_render(
     }
     kept.push(made.clone());
     Ok(made)
+}
+
+/// A picture shrunk to fit `max_w` x `max_h` (at least 16 each), keeping
+/// its shape; unchanged if it fits. glitchRx's area average (see
+/// `cut_patch`).
+fn fit_within(img: image::RgbImage, max_w: u32, max_h: u32) -> image::RgbImage {
+    let (w, h) = img.dimensions();
+    let (mw, mh) = (max_w.max(16), max_h.max(16));
+    if w <= mw && h <= mh {
+        return img;
+    }
+    let r = glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw())
+        .downscale(mw as usize, mh as usize);
+    image::RgbImage::from_raw(r.width as u32, r.height as u32, r.bytes)
+        .expect("a raster's size matches its bytes")
 }
 
 /// Part of a picture, as fractions of it, cut in whole pixels (at least
@@ -1791,7 +2066,14 @@ fn cut_patch(
             ((cw as f64 * s).round() as u32).max(1),
             ((ch as f64 * s).round() as u32).max(1),
         );
-        image::imageops::resize(&part, tw, th, image::imageops::FilterType::Triangle)
+        // glitchRx's area average: every source pixel counts, so nothing
+        // aliases, and it is six times quicker than `image`'s Triangle
+        // filter (45 against 300 ms for a 20 MP photo at fit), which
+        // decided how long a change took to show sharp.
+        let r = glitchrx_core::raster::Raster::new(cw as usize, ch as usize, part.into_raw())
+            .resize(tw as usize, th as usize);
+        image::RgbImage::from_raw(r.width as u32, r.height as u32, r.bytes)
+            .expect("a raster's size matches its bytes")
     } else {
         part
     };
@@ -1811,6 +2093,8 @@ async fn preview(
     let mut dto = req.recipe;
     if req.original {
         dto.steps.clear();
+        // A raw's original is the raw as shot.
+        dto.develop = None;
     }
     let recipe = if req.original && dto.crop.is_none() {
         None
@@ -1820,21 +2104,30 @@ async fn preview(
     if let Some(c) = req.crop {
         return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;
     }
+    let (max_w, max_h) = (req.max_w, req.max_h);
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
     let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let t0 = Instant::now();
-        let (img, icc) = preview_base(&st2, id)?;
+        let (pic, icc) = edit_preview(&st2, id, recipe.as_ref())?;
         let long = photo_long_edge(&st2, id);
         // The photo's own size, upright, for the crop screen's readout:
         // the preview's shape at the photo's long edge.
-        let (bw, bh) = img.dimensions();
+        let (bw, bh) = pic.size();
+        let (bw, bh) = (bw as u32, bh as u32);
         let big = bw.max(bh).max(1) as f64;
         let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
         let full = (at(bw), at(bh));
-        let img = match &recipe {
-            Some(r) => crate::edit::run_image(r, img, long)?,
-            None => img,
+        let pic = match &recipe {
+            Some(r) => crate::edit::run_picture(r, &pic, long)?,
+            None => pic,
+        };
+        let img = crate::edit::to_rgb8(pic)?;
+        // Shrunk to the page's stage, if it said (glitchRx's fast render):
+        // the steps ran on the whole preview, so only the bytes sent shrink.
+        let img = match (max_w, max_h) {
+            (Some(w), Some(h)) => fit_within(img, w, h),
+            _ => img,
         };
         let (w, h) = img.dimensions();
         let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
@@ -2025,39 +2318,56 @@ fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiEr
 /// the steps run with progress, then the encoder. A cancel that lands
 /// while encoding (which cannot be stopped) throws the result away.
 fn export_bytes(
-    path: &std::path::Path,
-    kind: &str,
+    st: &AppState,
+    id: i64,
     recipe: &glitchrx_core::Recipe,
     format: crate::edit::save::Format,
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
 ) -> anyhow::Result<Vec<u8>> {
-    if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(kind) {
-        anyhow::bail!("a project holds JPEG, PNG, TIFF and RAF photos; save this one as a picture");
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    if format == crate::edit::save::Format::Dng {
+        return dng_bytes(st, id, &path, &kind, recipe, job);
     }
-    let (img, icc) = media::decode_source(path, kind, u32::MAX)?;
-    let raster = crate::edit::render_full(recipe, img, job)?;
+    if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(&kind) {
+        anyhow::bail!(
+            "a project holds JPEG, PNG, TIFF, RAF, CR2 and DNG photos; save this one as a picture"
+        );
+    }
+    let (pic, icc) = edit_full(st, id, &path, &kind, Some(recipe))?;
+    let picture = crate::edit::render_picture(recipe, &pic, job, 1.0)?;
+    drop(pic);
     if let Some(j) = job {
         j.encoding();
     }
+    use glitchrx_core::raster::Picture;
     let bytes = match format.core() {
-        Some(f) => glitchrx_core::codec::encode_with(&raster, f, icc.as_deref(), settings)?,
+        // TIFF and PNG keep 16 bits from a 16-bit picture; the rest are 8.
+        Some(f) => match &picture {
+            Picture::Eight(r) => glitchrx_core::codec::encode_with(r, f, icc.as_deref(), settings)?,
+            Picture::Sixteen(r) => {
+                glitchrx_core::codec::encode_with(r, f, icc.as_deref(), settings)?
+            }
+        },
         // A project (D-57): the original file (read only, as every library
         // file), the setlist, and the finished picture as its preview.
         // A project's own project (Save over, or a copy) carries the
         // original it holds, under the original's name.
         None => {
-            let preview = glitchrx_core::project::preview(&raster, icc.as_deref())?;
+            let preview = match &picture {
+                Picture::Eight(r) => glitchrx_core::project::preview(r, icc.as_deref())?,
+                Picture::Sixteen(r) => glitchrx_core::project::preview(&r.to_8(), icc.as_deref())?,
+            };
             let file_name = path.file_name().unwrap_or_default().to_string_lossy();
             let (name, kind, original) = if kind == "phrx" {
-                let o = crate::glrx::original(path)?;
+                let o = crate::glrx::original(&path)?;
                 (
                     o.name.unwrap_or_else(|| file_name.into_owned()),
                     o.kind,
                     o.bytes,
                 )
             } else {
-                (file_name.into_owned(), kind, std::fs::read(path)?)
+                (file_name.into_owned(), kind.as_str(), std::fs::read(&path)?)
             };
             crate::edit::phrx::Phrx::new(
                 crate::edit::steps::write(recipe),
@@ -2073,6 +2383,89 @@ fn export_bytes(
         anyhow::bail!("the export was cancelled");
     }
     Ok(bytes)
+}
+
+/// A photo as DNG (D-60). A raw nobody has edited is the camera's data
+/// rewritten as a raw DNG (a DNG goes out as it is); anything else, the
+/// finished edit as a 16-bit linear DNG, in sRGB, carrying the raw's
+/// camera metadata when it came from one. A project counts by the
+/// original inside it.
+fn dng_bytes(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+    recipe: &glitchrx_core::Recipe,
+    job: Option<&crate::edit::jobs::Job>,
+) -> anyhow::Result<Vec<u8>> {
+    let software = format!("photoRx {}", env!("CARGO_PKG_VERSION"));
+    let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+    // The raw behind the photo, its kind and name, if there is one.
+    let raw: Option<(&str, Vec<u8>, String)> = if media::is_raw(kind) {
+        Some((kind, std::fs::read(path)?, file_name.into_owned()))
+    } else if kind == "phrx" {
+        let o = crate::glrx::original(path)?;
+        media::is_raw(o.kind).then(|| (o.kind, o.bytes, o.name.unwrap_or_default()))
+    } else {
+        None
+    };
+    if let Some((raw_kind, bytes, name)) = &raw
+        && crate::edit::is_untouched(recipe)
+    {
+        if let Some(j) = job {
+            j.encoding();
+        }
+        return Ok(if *raw_kind == "dng" {
+            bytes.clone()
+        } else {
+            rx_raw::dng::from_raw(bytes, name, &software)?
+        });
+    }
+    let (pic, icc) = edit_full(st, id, path, kind, Some(recipe))?;
+    let picture = crate::edit::render_picture(recipe, &pic, job, 1.0)?;
+    drop(pic);
+    if let Some(j) = job {
+        j.encoding();
+    }
+    use glitchrx_core::raster::Picture;
+    let (width, height) = picture.size();
+    let mut samples: Vec<u16> = match picture {
+        Picture::Eight(r) => r.bytes.iter().map(|v| *v as u16 * 257).collect(),
+        Picture::Sixteen(r) => r.bytes,
+    };
+    // A linear DNG says sRGB: a photo in another color space is converted.
+    if let Some(icc) = icc {
+        to_srgb16(&mut samples, &icc)?;
+    }
+    let p = rx_raw::Picture {
+        width,
+        height,
+        samples,
+    };
+    let bytes = rx_raw::dng::linear(&p, raw.as_ref().map(|r| r.1.as_slice()), &software)?;
+    if job.is_some_and(|j| j.cancelled()) {
+        anyhow::bail!("the export was cancelled");
+    }
+    Ok(bytes)
+}
+
+/// 16-bit RGB samples in the color space of an ICC profile, converted to
+/// sRGB in place (colors outside sRGB are clipped to its edge).
+fn to_srgb16(samples: &mut [u16], icc: &[u8]) -> anyhow::Result<()> {
+    let from = moxcms::ColorProfile::new_from_slice(icc)
+        .map_err(|e| anyhow::anyhow!("the photo's color profile: {e}"))?;
+    let to = moxcms::ColorProfile::new_srgb();
+    let t = from
+        .create_transform_16bit(
+            moxcms::Layout::Rgb,
+            &to,
+            moxcms::Layout::Rgb,
+            moxcms::TransformOptions::default(),
+        )
+        .map_err(|e| anyhow::anyhow!("the photo's color profile: {e}"))?;
+    let input = samples.to_vec();
+    t.transform(&input, samples)
+        .map_err(|e| anyhow::anyhow!("converting to sRGB: {e}"))
 }
 
 /// `Content-Disposition` for a download named `name`. RFC 6266: an ASCII
@@ -2137,9 +2530,9 @@ async fn export_edit(
     Path(id): Path<i64>,
     Json(req): Json<EditExport>,
 ) -> ApiResult<Json<Link>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = recipe_for(&st, id, &req.recipe)?;
     let settings = req.settings()?;
-    let (path, kind, photo) = photo_file(&st, id)?;
+    let (_, _, photo) = photo_file(&st, id)?;
     let ext = req.format.extension();
     let name = match &req.file_name {
         Some(n) => crate::edit::save::file_name(n, ext).map_err(|e| bad(e.to_string()))?,
@@ -2149,7 +2542,7 @@ async fn export_edit(
     let st2 = st.clone();
     let format = req.format;
     tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
-        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
         remember_name(&st2, id, &name);
         Ok(Json(link_to(&st2, name, format.mime().to_string(), bytes)))
@@ -2452,14 +2845,14 @@ async fn save_edit_to(
 ) -> ApiResult<Response> {
     use crate::edit::save;
     let export = req.export;
-    let recipe = crate::edit::recipe_of(&export.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = recipe_for(&st, id, &export.recipe)?;
     let settings = export.settings()?;
     let dir = save_folder(&st, req.folder.as_deref())?;
     let name =
         save::file_name(&req.name, export.format.extension()).map_err(|e| bad(e.to_string()))?;
     let with_setlist = export.with_recipe;
     // Checked before the long render.
-    let (path, kind, _) = photo_file(&st, id)?;
+    let (path, _, _) = photo_file(&st, id)?;
     let mut out = dir.join(&name);
     let mut replace = false;
     if let Some(c) = clash_at(&st, &out, with_setlist) {
@@ -2485,7 +2878,7 @@ async fn save_edit_to(
         speed: export.speed,
     };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
-        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
         match write_save(
@@ -2582,7 +2975,7 @@ async fn save_over(
     Path(id): Path<i64>,
     Json(req): Json<SaveOverRequest>,
 ) -> ApiResult<Json<Saved>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = recipe_for(&st, id, &req.recipe)?;
     let last = last_save_of(&st, id)
         .ok_or_else(|| bad("nothing to save over: the last export is gone or was changed"))?;
     let format: crate::edit::save::Format =
@@ -2607,11 +3000,11 @@ async fn save_over(
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
-    let (path, kind, _) = photo_file(&st, id)?;
+    photo_file(&st, id)?;
     let out = PathBuf::from(&last.path);
     let st2 = st.clone();
     tokio::task::spawn_blocking(move || -> Result<Json<Saved>, ApiError> {
-        let bytes = export_bytes(&path, &kind, &recipe, format, &settings, job.as_deref())
+        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = last
             .with_setlist
@@ -2724,8 +3117,8 @@ async fn histogram(
     let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
     let st2 = st.clone();
     let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let (img, _) = preview_base(&st2, id)?;
-        crate::edit::histogram(&recipe, req.step, img, photo_long_edge(&st2, id))
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        crate::edit::histogram(&recipe, req.step, &pic, photo_long_edge(&st2, id))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?

@@ -15,7 +15,7 @@
 //!
 //! Noise runs first, so sharpening does not bring the grain back up.
 
-use crate::{ParamInfo, Prepared, ToolInfo};
+use crate::{ParamInfo, Prepared, Sample, ToolInfo};
 
 pub static SHARPEN: ToolInfo = ToolInfo {
     id: "sharpen",
@@ -71,8 +71,8 @@ pub(crate) fn sharpen(amount: f64, radius: f64, noise: f64) -> Prepared {
 }
 
 /// Run sharpen and noise on an RGB picture (see the module documentation).
-pub(crate) fn apply(
-    rgb: &mut [u8],
+pub(crate) fn apply<S: Sample>(
+    rgb: &mut [S],
     w: usize,
     h: usize,
     scale: f64,
@@ -96,9 +96,10 @@ pub(crate) fn apply(
 }
 
 /// One channel through a self-guided filter, in place.
-fn denoise_channel(rgb: &mut [u8], w: usize, h: usize, c: usize, reach: usize, eps: f32) {
+fn denoise_channel<S: Sample>(rgb: &mut [S], w: usize, h: usize, c: usize, reach: usize, eps: f32) {
+    let max = S::MAX as f32;
     // The window means of the channel and of its square...
-    let mut mean: Vec<f32> = (0..w * h).map(|i| rgb[i * 3 + c] as f32 / 255.0).collect();
+    let mut mean: Vec<f32> = (0..w * h).map(|i| rgb[i * 3 + c].get() / max).collect();
     let mut sq: Vec<f32> = mean.iter().map(|v| v * v).collect();
     box_mean(&mut mean, w, h, reach);
     box_mean(&mut sq, w, h, reach);
@@ -113,23 +114,23 @@ fn denoise_channel(rgb: &mut [u8], w: usize, h: usize, c: usize, reach: usize, e
     box_mean(&mut mean, w, h, reach);
     box_mean(&mut sq, w, h, reach);
     for i in 0..w * h {
-        let v = mean[i] * (rgb[i * 3 + c] as f32 / 255.0) + sq[i];
-        rgb[i * 3 + c] = (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        let v = mean[i] * (rgb[i * 3 + c].get() / max) + sq[i];
+        rgb[i * 3 + c] = S::put(v * max);
     }
 }
 
 /// Unsharp mask on brightness (Rec. 709 weights), in place.
-fn unsharp(rgb: &mut [u8], w: usize, h: usize, sigma: f64, amount: f32) {
+fn unsharp<S: Sample>(rgb: &mut [S], w: usize, h: usize, sigma: f64, amount: f32) {
     let luma: Vec<f32> = rgb
         .chunks_exact(3)
-        .map(|p| 0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32)
+        .map(|p| 0.2126 * p[0].get() + 0.7152 * p[1].get() + 0.0722 * p[2].get())
         .collect();
     let mut blur = luma.clone();
     gaussian(&mut blur, w, h, sigma);
     for ((p, &y), &b) in rgb.chunks_exact_mut(3).zip(&luma).zip(&blur) {
         let d = amount * (y - b);
         for v in p {
-            *v = (*v as f32 + d).round().clamp(0.0, 255.0) as u8;
+            *v = S::put(v.get() + d);
         }
     }
 }

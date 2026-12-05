@@ -44,6 +44,10 @@ pub struct RecipeDto {
     /// photoRx: the turn and tilts the crop screen sets (edit::frame).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::Frame>,
+    /// photoRx: a raw's development settings (edit::develop); none for a
+    /// raw as shot, and for every other photo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub develop: Option<super::develop::Develop>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
 }
@@ -73,6 +77,7 @@ impl Default for RecipeDto {
             crop: None,
             crop_result: false,
             frame: None,
+            develop: None,
             steps: Vec::new(),
         }
     }
@@ -201,7 +206,8 @@ impl RecipeDto {
             source: r.source.clone(),
             crop: r.crop,
             crop_result: r.crop_result,
-            frame: None, // edit::dto_of fills it
+            frame: None,   // edit::dto_of fills it
+            develop: None, // and this
             steps: r
                 .steps
                 .iter()

@@ -1,0 +1,179 @@
+<script lang="ts">
+  // The Raw screen's bar (D-62, Phil, 2026-12-04): the raw sensor's
+  // settings, opened from the Raw card as Crop opens the crop screen. It
+  // sits under the stage, which stays the editor's own: the whole edit,
+  // steps included (Phil: a later step may lose highlights that only the
+  // raw can bring back; switching steps off shows the raw alone), sharp,
+  // zoomable, and held for the original as ever. Every move re-renders it.
+  // Done keeps the settings as one undo step; Cancel puts them back;
+  // Reset is the raw as the camera shot it.
+  //
+  // The pipette arms the gray-point picker: a loupe over the picture
+  // (Loupe.svelte), dragged onto something neutral grey and confirmed with
+  // its check.
+  import Pipette from '@lucide/svelte/icons/pipette';
+  import X from '@lucide/svelte/icons/x';
+  import Ruler from './Ruler.svelte';
+  import { app } from '../lib/app.svelte';
+
+  const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
+  /** A camera's tint may have a tenth; a dialled one is whole. */
+  const tint = (v: number) => signed(v, Number.isInteger(v) ? 0 : 1);
+
+  const white = $derived(app.rawWhite ?? { temperature: 5500, tint: 0 });
+  const picking = $derived(!!app.rawing?.picking);
+
+  function key(e: KeyboardEvent) {
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      // Escape puts the loupe away first, then leaves.
+      if (picking) app.togglePicker();
+      else app.cancelRaw();
+    } else if (e.key === 'Enter' && !picking && !(e.target as HTMLElement | null)?.closest('button')) {
+      e.preventDefault();
+      app.applyRaw();
+    }
+  }
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="bar" role="group" aria-label="Raw sensor">
+  <div class="row head">
+    <h3 class="section-label">Raw sensor</h3>
+    {#if app.rawing?.note}<span class="note" role="status">{app.rawing.note}</span>{/if}
+    <button
+      class="icon"
+      class:on={picking}
+      onclick={() => app.togglePicker()}
+      title="Gray point: drag the loupe onto something neutral grey"
+      aria-label="Gray point picker"
+      aria-pressed={picking}
+    >
+      <Pipette size={20} strokeWidth={1.75} />
+    </button>
+  </div>
+  <div class="dials">
+    <Ruler
+      label="Temperature"
+      value={app.rawValue('temperature')}
+      min={2000}
+      max={15000}
+      step={50}
+      tick={100}
+      major={10}
+      home={white.temperature}
+      format={(v) => `${Math.round(v)} K`}
+      onchange={(v) => app.setRaw('temperature', v)}
+    />
+    <Ruler
+      label="Tint"
+      value={app.rawValue('tint')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      home={white.tint}
+      format={tint}
+      onchange={(v) => app.setRaw('tint', v)}
+    />
+    <div class="wide">
+      <Ruler
+        label="Exposure"
+        value={app.rawValue('exposure')}
+        min={-5}
+        max={5}
+        step={0.05}
+        tick={0.1}
+        major={10}
+        format={(v) => `${signed(v, 2)} EV`}
+        onchange={(v) => app.setRaw('exposure', v)}
+      />
+    </div>
+    <Ruler
+      label="Highlights"
+      value={app.rawValue('highlights')}
+      min={0}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      onchange={(v) => app.setRaw('highlights', v)}
+    />
+    <Ruler
+      label="Shadows"
+      value={app.rawValue('shadows')}
+      min={0}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      onchange={(v) => app.setRaw('shadows', v)}
+    />
+  </div>
+  <div class="row">
+    <button class="icon" onclick={() => app.cancelRaw()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
+    <button class="plain" onclick={() => app.resetRaw()}>Reset</button>
+    <span class="grow"></span>
+    <button class="primary" onclick={() => app.applyRaw()}>Done</button>
+  </div>
+</div>
+
+<style>
+  /* Under the stage, as the crop screen's bar (CropTool). */
+  .bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px 10px;
+    background: var(--bar);
+    backdrop-filter: saturate(180%) blur(16px);
+    border-top: var(--hairline);
+    z-index: 3;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .head .section-label {
+    flex: 1;
+    margin: 0 4px;
+  }
+
+  .note {
+    font-size: 0.85rem;
+    color: var(--muted, inherit);
+  }
+
+  .icon.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  /* White balance a pair, exposure across, then highlights and shadows;
+     one a row on a narrow phone. */
+  .dials {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 380px) {
+    .dials {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

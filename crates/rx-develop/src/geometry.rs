@@ -27,7 +27,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{ParamInfo, Prepared, ToolInfo};
+use crate::{ParamInfo, Prepared, Sample, ToolInfo};
 
 pub static STRAIGHTEN: ToolInfo = ToolInfo {
     id: "straighten",
@@ -223,7 +223,7 @@ impl Warp {
     }
 
     /// Warp an RGB picture in place (see the module documentation).
-    pub fn apply(&self, rgb: &mut [u8], w: usize, h: usize) {
+    pub fn apply<S: Sample>(&self, rgb: &mut [S], w: usize, h: usize) {
         if self.is_identity() || w < 2 || h < 2 {
             return;
         }
@@ -291,7 +291,7 @@ fn weights(f: f64) -> [f64; 4] {
 
 /// The colour at `(x, y)` in pixel units (0 is the first pixel's centre),
 /// from the 4 x 4 pixels around it, the edges extended.
-fn bicubic(src: &[u8], w: usize, h: usize, x: f64, y: f64, out: &mut [u8]) {
+fn bicubic<S: Sample>(src: &[S], w: usize, h: usize, x: f64, y: f64, out: &mut [S]) {
     let (x0, y0) = (x.floor(), y.floor());
     let (wx, wy) = (weights(x - x0), weights(y - y0));
     let clamp = |v: f64, n: usize| (v.max(0.0) as usize).min(n - 1);
@@ -302,12 +302,12 @@ fn bicubic(src: &[u8], w: usize, h: usize, x: f64, y: f64, out: &mut [u8]) {
             let p = (row + clamp(x0 + i as f64 - 1.0, w)) * 3;
             let wt = wxi * wyj;
             for c in 0..3 {
-                acc[c] += wt * src[p + c] as f64;
+                acc[c] += wt * src[p + c].get() as f64;
             }
         }
     }
     for (o, a) in out.iter_mut().zip(acc) {
-        *o = a.round().clamp(0.0, 255.0) as u8;
+        *o = S::put64(a);
     }
 }
 

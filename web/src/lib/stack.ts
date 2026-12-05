@@ -23,7 +23,7 @@ export interface Stack {
 }
 
 /** Which file is the cover, best first. Kinds not listed come after. */
-const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'raf', 'cr2'];
+const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'raf', 'cr2', 'dng'];
 
 /** Kinds that always stand alone, in stacks and bursts. */
 export const ALONE: ReadonlySet<string> = new Set(['glrx', 'phrx']);

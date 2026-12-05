@@ -56,7 +56,7 @@ pub fn read(path: &Path, kind: &str) -> Meta {
         "raf" => media::raf_preview_prefix(path, HEAD)
             .ok()
             .and_then(from_container),
-        "cr2" | "tiff" => head(path)
+        "cr2" | "dng" | "tiff" => head(path)
             .ok()
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
         // A glitchRx project: the original inside holds the EXIF (its
@@ -81,6 +81,15 @@ pub fn read(path: &Path, kind: &str) -> Meta {
                 return m;
             }
             Ok(("tiff", b)) => exif::Reader::new().read_raw(b).ok(),
+            // TIFF-based raws: the EXIF, but not the size, which is a
+            // preview's or nothing.
+            Ok(("cr2" | "dng", b)) => {
+                let exif = exif::Reader::new().read_raw(b).ok();
+                let mut m = exif.as_ref().map(from_exif).unwrap_or_default();
+                m.width = None;
+                m.height = None;
+                return m;
+            }
             // Its EXIF is in its JPEG; the JPEG's size is not the photo's,
             // so the dimensions stay blank, as for a RAF.
             Ok(("raf", b)) => {
@@ -96,6 +105,12 @@ pub fn read(path: &Path, kind: &str) -> Meta {
         _ => None,
     };
     let mut meta = exif.as_ref().map(from_exif).unwrap_or_default();
+    if kind == "dng" {
+        // A DNG's first image is usually a small preview, and its tags
+        // give that size; the raw's own is read when an edit needs it.
+        meta.width = None;
+        meta.height = None;
+    }
     if kind == "raf" {
         // A RAF's EXIF lives in its preview JPEG, so the dimensions it gives
         // are the preview's (4416x2944 on an X100V), not the photo's. Blank
@@ -223,8 +238,8 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
             let h = turbojpeg::read_header(&bytes).ok()?;
             Some((h.width as u32, h.height as u32))
         }
-        "raf" | "cr2" => None,   // the preview's size is not the photo's
-        "glrx" | "phrx" => None, // a zip: read above, from the original inside
+        "raf" | "cr2" | "dng" => None, // the preview's size is not the photo's
+        "glrx" | "phrx" => None,       // a zip: read above, from the original inside
         "psd" => crate::psd::info(path).ok().map(|i| (i.width, i.height)),
         _ => image::ImageReader::open(path)
             .ok()?
