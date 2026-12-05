@@ -36,7 +36,7 @@ takes it without copying.
 `Develop` is the `[develop]` table of a setlist (serde, unknown fields
 refused, zeros left out): white balance as `temperature` (kelvin) and
 `tint` (green -100 to magenta 100), each left out for the camera's own,
-then `exposure` and `highlights`. Its `version` says which developing made
+then `exposure`, `highlights` and `shadows`. Its `version` says which developing made
 the picture; a newer one is refused with a message.
 
 ```rust

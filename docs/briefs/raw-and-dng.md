@@ -312,3 +312,45 @@ need. Your call.
   including high ISO and strong highlights, against darktable.
 - **The look.** Fujifilm shooters often love the JPEG colors. The raw will
   look different, and question 2 is where that is decided.
+
+## As built: the note to glitchRx (2026-12-04)
+
+photoRx 0.7.0 ships rx-raw. glitchRx pins it as it pins nothing else yet:
+
+```toml
+rx-raw = { git = "https://github.com/philcifone/photorx.git", tag = "v0.7.0" }
+```
+
+Read `crates/rx-raw/README.md` first, then CHANGELOG "For code using
+rx-raw". Against glitchRx's nine points, what changed from the plan above:
+
+- **1, 2.** As planned. `Develop` holds `temperature`, `tint`,
+  `exposure`, `highlights` and `shadows` (shadows came in slice 3), plus
+  `version`. `Sensor::as_shot_white` gives the sliders' starting point and
+  `Sensor::neutral_at` the gray-point picker's answer.
+- **3.** Golden hashes hold on x86-64, debug and release, 1 and 3
+  threads. ARM is not checked.
+- **6.** `just fixtures` downloads three public-domain raws (an X100V RAF,
+  a 6D CR2, a Pixel 3a DNG); their tests say "skipped" without them. The crate's
+  own small DNGs are made in the tests, not committed.
+- **7.** The writers' names and shapes differ from the plan:
+  `dng::from_raw(bytes, file_name, software)` and
+  `dng::linear(&Picture, Option<&[u8]>, software)`, where the second
+  argument is the raw the picture came from (its camera, lens, date and
+  location are copied). A linear DNG holds sRGB, so convert a picture in
+  another color space first (photoRx uses moxcms). Checked in darktable,
+  both kinds; with darktable's default curve off, a linear DNG renders
+  within a quarter of a level of the picture written. Not checked in
+  Lightroom.
+- **New:** rawler 0.8.0 reads a DNG made from an X-Trans RAF with its
+  color pattern shifted the wrong way (any converter's DNG, ours
+  included). rx-raw corrects it, and a test fails when a later rawler
+  fixes it itself.
+- **New:** rx-raw recognizes the linear DNGs it wrote (by their camera
+  name, `dng::LINEAR_CAMERA`) and develops them with no look, so a
+  glitchRx export reopened in either app comes back as it went in.
+
+What stays photoRx's own: the Raw card and screen (D-62), the look's
+name, and the rule for which kind of DNG an export writes (D-63).
+glitchRx decides its own card, wording and export rule (its brief, and
+an options round with Phil).

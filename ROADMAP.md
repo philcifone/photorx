@@ -184,17 +184,18 @@ Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
 Brief and research first: `docs/briefs/raw-and-dng.md` (2026-12-04,
 six questions for Phil).
 
-- ◐ **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
-  (which takes it up in its own release): `crates/rx-raw`, slice 1 built
-  2026-12-04 (decoding, developing, golden hashes); the default look waits
-  on Phil's pick.
-- ◐ **Edit raw files**, not their embedded JPEGs: built 2026-12-04 (D-61):
+- ● **Raw decoding** of RAF, CR2 and DNG, as a crate shared with glitchRx
+  (which takes it up in its own release): `crates/rx-raw`, built
+  2026-12-04 (decoding, developing, golden hashes, the Neutral look).
+- ● **Edit raw files**, not their embedded JPEGs: built 2026-12-04 (D-61):
   raws develop in edit mode at 16 bits, 16-bit TIFF and PNG exports, the
   DNG kind, CR2 and DNG in projects. The Raw card and screen (D-62):
   white balance, exposure, highlights, the gray-point picker.
-- ◐ **Export DNG**: built 2026-12-04 (D-63): a RAF or CR2 left as it is
-  as a raw DNG, an edit as a 16-bit linear DNG. Checked in darktable;
-  waiting on Phil's check in Lightroom.
+- ● **Export DNG**: built 2026-12-04 (D-63): a RAF or CR2 left as it is
+  as a raw DNG, an edit as a 16-bit linear DNG. Checked in darktable:
+  with its default curve off, a linear DNG renders within a quarter of a
+  level of photoRx's own picture. Not checked in Lightroom (Phil has none
+  at hand; D-12).
 - ○ **More raw settings** (Phil, 2026-12-04: after the DNG export), only
   the ones that belong before the steps:
   - ○ **Noise reduction**, on the sensor data before the tone curve;
