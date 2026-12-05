@@ -136,6 +136,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
+        .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
@@ -2212,6 +2213,22 @@ struct HistogramRequest {
     step: usize,
 }
 
+/// glitchRx's mask view request (its `MaskRequest`): photoRx's preview is
+/// one size, so there is no room to give.
+#[derive(Deserialize)]
+struct MaskRequest {
+    recipe: RecipeDto,
+    /// Which step's mask, from 0.
+    step: usize,
+    /// The overlay's color; the page passes its own (glitchRx's rubylith).
+    #[serde(default = "mask_tint")]
+    tint: [u8; 3],
+}
+
+fn mask_tint() -> [u8; 3] {
+    [204, 36, 29]
+}
+
 #[derive(Serialize)]
 struct Histogram {
     red: Vec<u32>,
@@ -3146,6 +3163,36 @@ async fn histogram(
         blue,
         luma,
     }))
+}
+
+/// A step's mask while it is painted (D-64): a PNG of the tint with the
+/// mask as its alpha, at the preview's size and cut as it is, to lay over
+/// the picture. Not part of the preview's latest-wins queue on the page:
+/// both are asked for after each stroke and must not cancel each other.
+async fn mask_view(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<MaskRequest>,
+) -> ApiResult<Response> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let (w, h, coverage) =
+            crate::edit::mask_view(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+        crate::edit::mask_png(w, h, &coverage, req.tint)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------
