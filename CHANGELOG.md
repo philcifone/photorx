@@ -8,6 +8,17 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- glitchRx 0.7.0's projects and setlists open in photoRx, raws included,
+  developed as glitchRx recorded (white balance, exposure, highlights,
+  shadows). photoRx's engine is now glitchRx 0.7.0's.
+
+### For code using rx-raw
+
+- No changes. photoRx pins glitchrx-core v0.7.0 without its `raw`
+  feature, so there is one rx-raw in the build, photoRx's own.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

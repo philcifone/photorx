@@ -775,8 +775,8 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 
 [[package]]
 name = "glitchrx-core"
-version = "0.6.0"
-source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.6.0#105c27f2a0ca4cd7bcdaca0d5ee67efc3c168a50"
+version = "0.7.0"
+source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.7.0#6539b01ea5fb4c66099dd80785b512fb0099f735"
 dependencies = [
  "avif-serialize",
  "crc32fast",

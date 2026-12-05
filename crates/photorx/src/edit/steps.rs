@@ -290,4 +290,18 @@ mod tests {
         );
         assert!(read(&bad).is_err());
     }
+
+    /// A raw's setlist as glitchRx 0.7.0 writes it (version 12, its
+    /// `[develop]` table, a glitch step), as written by its command line.
+    #[test]
+    fn a_glitchrx_0_7_raw_setlist_keeps_its_develop_settings() {
+        let text = "format = \"glitchrx-setlist\"\nversion = 12\nencoding = \"u8\"\n\
+                    channels = 1\ndepth = 16\nsource = \"DSCF0734.RAF\"\n\n\
+                    [develop]\nversion = 1\ntemperature = 4800.0\nexposure = 0.5\n\n\
+                    [[jam]]\neffect = \"echo\"\neffect_version = 1\nseed = 627405149472732430\n";
+        let r = read(text).unwrap();
+        let d = super::super::develop::of(&r).unwrap();
+        assert_eq!((d.temperature, d.exposure), (Some(4800.0), 0.5));
+        assert_eq!(r.steps.iter().filter(|s| s.effect == "echo").count(), 1);
+    }
 }
