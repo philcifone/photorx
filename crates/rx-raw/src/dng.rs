@@ -148,7 +148,7 @@ pub fn linear(picture: &Picture, source: Option<&[u8]>, software: &str) -> Resul
             if let Ok(meta) = decoder.raw_metadata(&src, &params) {
                 dng.load_metadata(&meta).map_err(dng_error)?;
             }
-            if let Ok(r) = decoder.raw_image(&src, &params, true) {
+            if let Ok(r) = crate::sensor::raw_image(decoder.as_ref(), &src, true) {
                 dng.root_ifd_mut()
                     .add_tag(TiffCommonTag::Make, r.clean_make.as_str());
                 dng.root_ifd_mut()

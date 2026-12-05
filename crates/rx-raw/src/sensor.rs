@@ -84,11 +84,11 @@ fn open(bytes: &[u8]) -> Result<(RawSource, Box<dyn rawler::decoders::Decoder + 
 
 /// Which way up the camera was held. rawler leaves the image's own field
 /// at "normal" for RAF and CR2 and keeps the EXIF value in the metadata,
-/// so that comes first.
+/// so that comes first. Without the image (it could not be read), upright.
 pub(crate) fn orientation(
     decoder: &dyn rawler::decoders::Decoder,
     src: &RawSource,
-    raw: &RawImage,
+    raw: Option<&RawImage>,
 ) -> rawler::Orientation {
     decoder
         .raw_metadata(src, &RawDecodeParams::default())
@@ -96,7 +96,28 @@ pub(crate) fn orientation(
         .and_then(|m| m.exif.orientation)
         .map(rawler::Orientation::from_u16)
         .filter(|o| *o != rawler::Orientation::Unknown)
-        .unwrap_or(raw.orientation)
+        .unwrap_or(raw.map_or(rawler::Orientation::Normal, |r| r.orientation))
+}
+
+/// rawler's `raw_image` (`dummy`: the headers only, no samples), made
+/// safe: a DNG rawler would misread is refused first (see
+/// [`jxl_supported`]), and a panic inside rawler (it panics on some files
+/// it does not expect rather than returning an error) becomes an error
+/// like any other. Every call into rawler's image reading goes through
+/// here.
+pub(crate) fn raw_image(
+    decoder: &dyn rawler::decoders::Decoder,
+    src: &RawSource,
+    dummy: bool,
+) -> Result<RawImage> {
+    if decoder.format_hint() == rawler::decoders::FormatHint::DNG {
+        jxl_check(decoder)?;
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        decoder.raw_image(src, &RawDecodeParams::default(), dummy)
+    }))
+    .map_err(|_| Error("the raw could not be read (the decoder failed on it)".into()))?
+    .map_err(rawler_error)
 }
 
 /// Where the picture lies inside the sensor's full data, and its size:
@@ -109,11 +130,9 @@ fn picture_area(raw: &RawImage) -> Rect {
 /// Read a raw's size, camera and orientation (tens of milliseconds).
 pub fn probe(bytes: &[u8]) -> Result<Info> {
     let (src, decoder) = open(bytes)?;
-    let raw = decoder
-        .raw_image(&src, &RawDecodeParams::default(), true)
-        .map_err(rawler_error)?;
+    let raw = raw_image(decoder.as_ref(), &src, true)?;
     let area = picture_area(&raw);
-    let turn = orientation(decoder.as_ref(), &src, &raw);
+    let turn = orientation(decoder.as_ref(), &src, Some(&raw));
     let (w, h) = if orient::swaps(turn) {
         (area.d.h, area.d.w)
     } else {
@@ -142,7 +161,7 @@ fn as_shot(raw: &RawImage) -> [f32; 3] {
 /// matrix (XYZ to camera) for daylight, D65; a matrix for another light is
 /// adapted to D65 first. Rows are normalized so that camera white is sRGB
 /// white, the method dcraw made standard.
-fn to_srgb(raw: &RawImage) -> Result<([[f32; 3]; 3], crate::wb::Matrix)> {
+fn to_srgb(raw: &RawImage, analog: [f32; 3]) -> Result<([[f32; 3]; 3], crate::wb::Matrix)> {
     let (light, m) = raw
         .color_matrix_find_first([
             Illuminant::D65,
@@ -159,13 +178,70 @@ fn to_srgb(raw: &RawImage) -> Result<([[f32; 3]; 3], crate::wb::Matrix)> {
     if m.len() != 9 {
         return Err(Error("a four-color sensor is not supported".into()));
     }
-    let mut xyz_to_cam = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+    // The DNG specification's XYZ to camera: AnalogBalance times the
+    // color matrix (each camera channel's row scaled by its gain).
+    let mut xyz_to_cam = [0, 1, 2].map(|r| [0, 1, 2].map(|c| m[r * 3 + c] * analog[r]));
     let as_given = xyz_to_cam.map(|row| row.map(|v| v as f64));
     if light != Illuminant::D65 {
         xyz_to_cam = adapt_bradford(&light, &Illuminant::D65, &xyz_to_cam);
     }
     let srgb_to_cam = normalize(multiply(&xyz_to_cam, &SRGB_TO_XYZ_D65));
     Ok((pseudo_inverse(srgb_to_cam), as_given))
+}
+
+/// A DNG's AnalogBalance: gains already applied to each channel before
+/// the data was stored, which the color matrix has to be scaled by (DNG
+/// specification, "Mapping Camera Color Space to CIE XYZ Space"). rawler
+/// 0.8.0 reads the tag but leaves it out. Cameras' DNGs give 1, 1, 1; an
+/// iPhone's ProRAW puts its white balance here (with an as-shot neutral
+/// of 1, 1, 1), so without it the colors and the camera's temperature are
+/// off. 1, 1, 1 for anything else.
+fn analog_balance(decoder: &dyn rawler::decoders::Decoder) -> [f32; 3] {
+    use rawler::decoders::{FormatHint, WellKnownIFD};
+    if decoder.format_hint() != FormatHint::DNG {
+        return [1.0; 3];
+    }
+    decoder
+        .ifd(WellKnownIFD::Root)
+        .ok()
+        .flatten()
+        .and_then(|ifd| {
+            let e = ifd.get_entry(rawler::tags::DngTag::AnalogBalance)?;
+            let v = [0, 1, 2].map(|i| e.value.force_f32(i));
+            (e.count() == 3 && v.iter().all(|g| g.is_finite() && *g > 0.0)).then_some(v)
+        })
+        .unwrap_or([1.0; 3])
+}
+
+/// Whether rawler 0.8.0 reads a DNG's data compression at this depth.
+/// Its JPEG XL reader gets samples back scaled to 16 bits whatever the
+/// DNG says, so a 10-bit stream (an iPhone 17's ProRAW saved as "JPEG-XL
+/// Lossless") comes out 64 times too bright and overruns the DNG's
+/// linearization table (a panic). 8 and 16 bits read correctly.
+fn jxl_supported(compression: u32, bits: u32) -> bool {
+    // 52546: JPEG XL (DNG 1.7).
+    compression != 52546 || bits == 8 || bits == 16
+}
+
+/// An error, before decoding, for a DNG rawler would misread (see
+/// [`jxl_supported`]).
+fn jxl_check(decoder: &dyn rawler::decoders::Decoder) -> Result<()> {
+    use rawler::decoders::WellKnownIFD;
+    use rawler::tags::TiffCommonTag;
+    let Ok(Some(ifd)) = decoder.ifd(WellKnownIFD::Raw) else {
+        return Ok(());
+    };
+    let tag = |t| ifd.get_entry(t).map(|e| e.force_u32(0));
+    let compression = tag(TiffCommonTag::Compression).unwrap_or(1);
+    let bits = tag(TiffCommonTag::BitsPerSample).unwrap_or(16);
+    if jxl_supported(compression, bits) {
+        Ok(())
+    } else {
+        Err(Error(format!(
+            "a {bits}-bit JPEG XL DNG cannot be read yet (an iPhone's ProRAW \
+             reads when saved as JPEG Lossless)"
+        )))
+    }
 }
 
 /// Whether a DNG is a finished picture photoRx wrote (`dng::linear`),
@@ -218,9 +294,7 @@ impl Sensor {
     /// see the crate's documentation for figures).
     pub fn decode(bytes: &[u8]) -> Result<Sensor> {
         let (src, decoder) = open(bytes)?;
-        let mut raw = decoder
-            .raw_image(&src, &RawDecodeParams::default(), false)
-            .map_err(rawler_error)?;
+        let mut raw = raw_image(decoder.as_ref(), &src, false)?;
         if raw.fuji_rotation_width.is_some() {
             return Err(Error(
                 "Fujifilm's rotated sensors (the S-series) are not supported".into(),
@@ -234,8 +308,8 @@ impl Sensor {
         // Black level off, then 0 to 1 of the sensor's white.
         raw.apply_scaling().map_err(rawler_error)?;
         let as_shot = as_shot(&raw);
-        let turn = orientation(decoder.as_ref(), &src, &raw);
-        let (to_srgb, xyz_to_cam) = to_srgb(&raw)?;
+        let turn = orientation(decoder.as_ref(), &src, Some(&raw));
+        let (to_srgb, xyz_to_cam) = to_srgb(&raw, analog_balance(decoder.as_ref()))?;
         let cam_to_xyz = crate::wb::invert(&xyz_to_cam)
             .ok_or_else(|| Error("the camera's color matrix cannot be inverted".into()))?;
         let area = picture_area(&raw);
@@ -426,4 +500,18 @@ fn cut(rgb: Color2D<f32, 3>, area: Rect, within: Rect) -> Result<Color2D<f32, 3>
         return Err(Error("the raw's picture area is empty".into()));
     }
     Ok(rgb.crop(local))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_jpeg_xl_at_odd_depths_is_refused() {
+        // Uncompressed, lossless JPEG: any depth.
+        assert!(jxl_supported(1, 10) && jxl_supported(7, 10) && jxl_supported(7, 14));
+        // JPEG XL: 8 and 16 bits, not an iPhone 17's 10.
+        assert!(jxl_supported(52546, 8) && jxl_supported(52546, 16));
+        assert!(!jxl_supported(52546, 10) && !jxl_supported(52546, 12));
+    }
 }

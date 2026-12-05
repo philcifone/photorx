@@ -102,10 +102,8 @@ pub fn preview(bytes: &[u8]) -> Result<Option<Preview>> {
     let Some(image) = image else {
         return Ok(None);
     };
-    let orientation = decoder
-        .raw_image(&src, &params, true)
-        .map(|r| sensor::orientation(decoder.as_ref(), &src, &r))
-        .unwrap_or(rawler::Orientation::Normal);
+    let raw = sensor::raw_image(decoder.as_ref(), &src, true).ok();
+    let orientation = sensor::orientation(decoder.as_ref(), &src, raw.as_ref());
     let rgb = image.to_rgb8();
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
     let (rgb, width, height) = orient::upright::<u8, 3>(rgb.into_raw(), w, h, orientation);
