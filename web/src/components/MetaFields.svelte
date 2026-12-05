@@ -257,10 +257,13 @@
   }
 
   /* iPhones zoom the page into any field set under 16px, and the loupe
-     (whose pinches are its own) cannot zoom back out. */
+     (whose pinches are its own) cannot zoom back out. The page's rem is
+     15px, so the title's 1rem needs this too (named here, as its own rule
+     above outranks a plain `input`). */
   @media (pointer: coarse) {
     input,
-    textarea {
+    textarea,
+    .title {
       font-size: max(16px, 1em);
     }
   }
