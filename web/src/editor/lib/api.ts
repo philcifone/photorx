@@ -287,8 +287,10 @@ export async function suggestName(
   id: number,
   folder: string | null,
   format: ExportFormat,
+  recipe: RecipeDto,
 ): Promise<{ name: string; avif_keeps_profile: boolean }> {
-  return json(await postJson(`/api/photos/${id}/suggest`, { ...(folder === null ? {} : { folder }), format }));
+  // The recipe says whether a DNG is a conversion (the photo's own name).
+  return json(await postJson(`/api/photos/${id}/suggest`, { ...(folder === null ? {} : { folder }), format, recipe }));
 }
 
 /** Where this photo's edit was last saved (glitchRx's D-96), or null. */

@@ -101,15 +101,16 @@
   const formatLabel = (f: ExportFormat) => (f === 'phrx' ? 'project' : (FORMATS.find((x) => x.id === f)?.label ?? f));
 
   /**
-   * The server's suggestion: the name last exported under, else NAME-edit,
-   * never the photo's own file in the folder.
+   * The server's suggestion: the name last exported under, else NAME-edit
+   * (NAME alone for a DNG of a photo left as it is), never the photo's own
+   * file in the folder.
    */
   async function suggest() {
     const doc = app.doc;
     if (!doc || typed) return;
     let next: string;
     try {
-      const s = await api.suggestName(doc.id, folder, fmt);
+      const s = await api.suggestName(doc.id, folder, fmt, app.dto(true));
       next = s.name;
       avifKeeps = s.avif_keeps_profile;
     } catch {

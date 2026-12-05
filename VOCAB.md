@@ -208,6 +208,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   use instead of its own. photoRx's linear DNGs carry a straight one, so
   Lightroom opens them looking as exported. darktable ignores it and
   applies its own.
+- **ProRAW.** Apple's raw format on iPhones: a linear DNG (already
+  demosaiced and merged from several frames), with the white balance in
+  its `AnalogBalance` tag and a local tone map (`ProfileGainTableMap`)
+  that photoRx does not apply. The iPhone's "ProRAW Format" setting picks
+  the compression: "JPEG Lossless" opens in photoRx, "JPEG-XL Lossless"
+  not yet (JPEG XL, the newer image codec, at 10 bits).
+- **AnalogBalance.** A DNG tag: gains already applied to each color
+  channel before the data was stored; the color matrix is scaled by them.
+- **Conversion** (as opposed to an edit). A file rewritten in another
+  format with nothing changed, such as a RAF left as it is exported as
+  DNG; it keeps the photo's own name, without `-edit`.
 - **rawler.** The Rust raw decoder behind dnglab (LGPL-2.1).
 - **Exposure.** Brightening or darkening the whole picture as if more or less
   light had reached the sensor, measured in stops (EV): +1 doubles the light.

@@ -2534,8 +2534,10 @@ async fn export_edit(
     let settings = req.settings()?;
     let (_, _, photo) = photo_file(&st, id)?;
     let ext = req.format.extension();
+    let conversion = crate::edit::save::is_conversion(req.format, &recipe);
     let name = match &req.file_name {
         Some(n) => crate::edit::save::file_name(n, ext).map_err(|e| bad(e.to_string()))?,
+        None if conversion => crate::edit::save::conversion_name(&photo, ext),
         None => crate::edit::save::export_name(&photo, ext),
     };
     let job = req.track(&st)?;
@@ -2544,7 +2546,11 @@ async fn export_edit(
     tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
         let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
             .map_err(|e| bad(format!("{e:#}")))?;
-        remember_name(&st2, id, &name);
+        // A conversion's name is not an edit's, so the next edit's export
+        // is not offered it.
+        if !conversion {
+            remember_name(&st2, id, &name);
+        }
         Ok(Json(link_to(&st2, name, format.mime().to_string(), bytes)))
     })
     .await
@@ -2892,11 +2898,13 @@ async fn save_edit_to(
             &encode,
         ) {
             Ok(paths) => {
-                remember_name(
-                    &st2,
-                    id,
-                    &out.file_name().unwrap_or_default().to_string_lossy(),
-                );
+                if !crate::edit::save::is_conversion(format, &recipe) {
+                    remember_name(
+                        &st2,
+                        id,
+                        &out.file_name().unwrap_or_default().to_string_lossy(),
+                    );
+                }
                 Ok(Json(Saved {
                     saved: paths.iter().map(|p| shown_path(&st2, p)).collect(),
                 })
@@ -3039,6 +3047,10 @@ struct SuggestRequest {
     #[serde(default)]
     folder: Option<String>,
     format: crate::edit::save::Format,
+    /// The edit as it stands: a photo left as it is, as a DNG, is a
+    /// conversion and suggests its own name (`is_conversion`).
+    #[serde(default)]
+    recipe: Option<RecipeDto>,
 }
 
 #[derive(Serialize)]
@@ -3061,8 +3073,13 @@ async fn suggest_name(
     use crate::edit::save;
     let (path, _, photo) = photo_file(&st, id)?;
     let ext = req.format.extension();
+    let conversion = match &req.recipe {
+        Some(dto) => save::is_conversion(req.format, &recipe_for(&st, id, dto)?),
+        None => false,
+    };
     let last = st.edit_names.lock().unwrap().get(&id).cloned();
     let name = match last {
+        _ if conversion => save::conversion_name(&photo, ext),
         Some(stem) => format!("{stem}.{ext}"),
         None => save::export_name(&photo, ext),
     };
