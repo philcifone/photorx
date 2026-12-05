@@ -138,7 +138,7 @@ fn unsharp<S: Sample>(rgb: &mut [S], w: usize, h: usize, sigma: f64, amount: f32
 /// Every value replaced by the mean of the (2 * reach + 1)-square around
 /// it, the edges extended: along each row by a running sum, then down the
 /// columns by adding up the rows around (the reach is small).
-fn box_mean(buf: &mut [f32], w: usize, h: usize, reach: usize) {
+pub(crate) fn box_mean(buf: &mut [f32], w: usize, h: usize, reach: usize) {
     let n = (2 * reach + 1) as f32;
     let mut line = vec![0.0; w];
     for row in buf.chunks_exact_mut(w) {

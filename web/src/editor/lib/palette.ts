@@ -44,7 +44,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'spectral', label: 'Spectral', about: 'Taken apart into frequencies and rebuilt: gated, shifted, frozen, crossed' },
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
   // photoRx: its tool groups (D-52), set by the server's tool list.
-  { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
+  { id: 'light', label: 'Light', about: 'Exposure, levels, curves and local contrast' },
   { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
   { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
@@ -99,7 +99,7 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
+  'exposure', 'levels', 'curves', 'localcontrast', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

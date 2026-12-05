@@ -63,6 +63,7 @@ import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
+import MountainSnow from '@lucide/svelte/icons/mountain-snow';
 
 export type IconComponent = typeof Mountain;
 
@@ -135,6 +136,9 @@ const ICONS: Record<string, IconComponent> = {
   exposure: Aperture,
   whitebalance: Thermometer,
   sharpen: Focus,
+  // Local contrast (D-67), provisional until Phil picks: a mountain's
+  // ridges, the shapes it brings out.
+  localcontrast: MountainSnow,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

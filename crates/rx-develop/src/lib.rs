@@ -20,6 +20,7 @@ use std::fmt;
 mod detail;
 pub mod geometry;
 mod light;
+mod local;
 mod sample;
 
 pub use sample::Sample;
@@ -59,6 +60,7 @@ pub struct ToolInfo {
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
+    &local::LOCAL_CONTRAST,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
@@ -96,6 +98,13 @@ pub enum Prepared {
         radius: f64,
         noise: f64,
     },
+    /// Local contrast (D-67): the amount (-1 to 1), the reach as a share
+    /// of the picture's long side, and how much the ends are spared (0 to 1).
+    Local {
+        amount: f64,
+        reach: f64,
+        midtones: f64,
+    },
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
 }
@@ -125,6 +134,11 @@ impl Prepared {
                 radius,
                 noise,
             } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
+            Prepared::Local {
+                amount,
+                reach,
+                midtones,
+            } => local::apply(rgb, width, height, *amount, *reach, *midtones),
             Prepared::Warp(w) => w.apply(rgb, width, height),
         }
     }
@@ -141,6 +155,7 @@ impl Prepared {
                     .all(|(i, &v)| i == v as usize)
             }),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
+            Prepared::Local { amount, .. } => *amount == 0.0,
             Prepared::Warp(w) => w.is_identity(),
         }
     }
@@ -198,6 +213,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
+        "localcontrast" => local::local_contrast(v[0], v[1], v[2]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
         _ => unreachable!("every listed tool is prepared here"),
@@ -261,6 +277,7 @@ mod tests {
             ("exposure", &[("exposure", "0.6")]),
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("localcontrast", &[("amount", "60"), ("size", "20")]),
             ("straighten", &[("angle", "3")]),
         ];
         for (id, settings) in cases {
