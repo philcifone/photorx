@@ -35,6 +35,7 @@
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
+  import Loupe from '../editor/components/Loupe.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
@@ -80,6 +81,7 @@
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */
   let stepStack = $state<StepStack>();
   let editorEl = $state<HTMLElement>();
+  let photoEl = $state<HTMLElement>();
 
 
 
@@ -244,7 +246,7 @@
   bind:this={editorEl}
 >
   <div class="stage">
-    <div class="photo">
+    <div class="photo" bind:this={photoEl}>
       <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
       <div class="zoom-area">
         {#key photo.id}
@@ -252,11 +254,14 @@
         {/key}
       </div>
       {#if app.comparing}<span class="chip">Original</span>{/if}
+      <!-- photoRx: the gray-point picker's loupe (D-62), over the picture. -->
+      {#if app.rawing?.picking && photoEl}<Loupe host={photoEl} />{/if}
     </div>
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
     {#if app.cropping}<GeometryTool />{/if}
-    <!-- photoRx: the Raw screen (D-62), laid out as the crop screen. -->
+    <!-- photoRx: the Raw screen's bar (D-62), under the stage, which stays
+         live: sharp, zoomable, held for the original. -->
     {#if app.rawing}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):

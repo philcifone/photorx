@@ -15,7 +15,7 @@
 //!    saturation; negatives (out of sRGB's range) to zero.
 //! 4. **Exposure**, a gain of `2^(baseline + exposure)` in linear light.
 //! 5. **The tone curve** (`curve.rs`): roll-off, sRGB curve, contrast,
-//!    highlights.
+//!    highlights, shadows.
 //!
 //! Rows are independent and use only basic float operations, so the
 //! result is the same on any number of threads and on any machine.
@@ -42,6 +42,7 @@ pub const VERSION: u32 = 1;
 /// tint = 6            # -100 (green) to 100 (magenta)
 /// exposure = 0.7      # stops
 /// highlights = 60     # 0 to 100
+/// shadows = 25        # 0 to 100
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -68,6 +69,10 @@ pub struct Develop {
     /// detail just below white.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub highlights: f64,
+    /// 0 to 100: how far the dark tones are lifted, opening up detail in
+    /// the shadows.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shadows: f64,
 }
 
 fn first() -> u32 {
@@ -86,6 +91,7 @@ impl Default for Develop {
             tint: None,
             exposure: 0.0,
             highlights: 0.0,
+            shadows: 0.0,
         }
     }
 }
@@ -96,6 +102,7 @@ impl Develop {
     pub fn is_as_shot(&self) -> bool {
         self.exposure == 0.0
             && self.highlights == 0.0
+            && self.shadows == 0.0
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -113,6 +120,9 @@ impl Develop {
         }
         if !(0.0..=100.0).contains(&self.highlights) {
             return Err(Error("highlights is 0 to 100".into()));
+        }
+        if !(0.0..=100.0).contains(&self.shadows) {
+            return Err(Error("shadows is 0 to 100".into()));
         }
         let (t0, t1) = crate::wb::TEMPERATURE;
         if self.temperature.is_some_and(|t| !(t0..=t1).contains(&t)) {
@@ -191,7 +201,12 @@ impl Sensor {
         let gain = math::pow(2.0, look.baseline + settings.exposure) as f32;
         // Sensor white, neutral, after the color matrix is 1; after the gain
         // it is `gain`.
-        let curve = Curve::new(look.shape, gain as f64, settings.highlights / 100.0);
+        let curve = Curve::new(
+            look.shape,
+            gain as f64,
+            settings.highlights / 100.0,
+            settings.shadows / 100.0,
+        );
         // 1. The chosen white balance's multipliers; each channel clips at
         // its own multiplier, as the camera's did.
         let clip = self.white_balance(settings);

@@ -196,7 +196,7 @@
     } else {
       singleTimer = window.setTimeout(() => {
         lastTap = null;
-        if (!app.cropping) app.fullView = !app.fullView;
+        if (!app.cropping && !app.rawing) app.fullView = !app.fullView;
       }, DOUBLE_TAP_MS);
     }
   }

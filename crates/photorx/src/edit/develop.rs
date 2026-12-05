@@ -52,6 +52,9 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.highlights != 0.0 {
         p.insert("highlights".into(), d.highlights.to_string());
     }
+    if d.shadows != 0.0 {
+        p.insert("shadows".into(), d.shadows.to_string());
+    }
     p
 }
 
@@ -72,6 +75,7 @@ fn from_step(s: &Step) -> Result<Develop> {
         tint: maybe("tint")?,
         exposure: num("exposure")?,
         highlights: num("highlights")?,
+        shadows: num("shadows")?,
     };
     d.check()?;
     Ok(d)

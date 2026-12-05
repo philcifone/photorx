@@ -259,9 +259,10 @@ export interface Develop {
   tint?: number;
   exposure?: number;
   highlights?: number;
+  shadows?: number;
 }
 
-export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights';
+export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

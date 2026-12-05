@@ -1237,7 +1237,7 @@ export class App {
   togglePicker(): void {
     if (!this.rawing) return;
     this.rawing.picking = !this.rawing.picking;
-    this.rawing.note = this.rawing.picking ? 'Tap something that should be grey' : null;
+    this.rawing.note = null;
   }
 
   /** The picker's tap, at (x, y) in shares of the picture as shown. */

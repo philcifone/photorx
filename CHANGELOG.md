@@ -19,9 +19,11 @@ version always opens in a later one.
   at 16 bits. TIFF and PNG exports keep the 16 bits; JPEG, WebP and AVIF
   are 8.
 - The Raw card, on raws: the sensor's white balance (temperature and
-  tint), exposure and highlights, on a screen of their own like the crop
-  screen. They start at the camera's own settings, and the pipette sets
-  the white balance from something in the photo that should be grey.
+  tint), exposure, highlights and shadows, in a bar under the photo,
+  which stays sharp, zoomable and held for the original. They start at the
+  camera's own settings. The pipette brings up a loupe: drag it onto
+  something that should be grey and press its check to set the white
+  balance from it.
 - DNG files are listed and shown, with a DNG label.
 - A `.phrx` project can hold a CR2 or DNG photo. Such a project needs
   photoRx 0.7.0 or later; the rest still open in 0.6.
@@ -32,6 +34,7 @@ version always opens in a later one.
   CR2 and DNG decoded and developed into 16-bit sRGB (`probe`, `preview`,
   `Sensor::decode`, `Sensor::render`, `develop`, `Develop`). See its
   README.
+- `Develop::shadows`, lifting the dark tones.
 - White balance as temperature and tint (`Develop::temperature`,
   `Develop::tint`), the camera's own read back as the same
   (`Sensor::as_shot_white`), and a gray-point picker

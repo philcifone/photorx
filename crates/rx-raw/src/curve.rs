@@ -17,6 +17,9 @@
 //! 4. **Highlights** (the raw setting): tones above the middle pulled down,
 //!    most at about 83% brightness and none at white, which steepens the
 //!    curve just below white so detail there comes back.
+//! 5. **Shadows** (the raw setting): the mirror of highlights, tones
+//!    below the middle lifted, most at about 17% brightness and none at
+//!    black or the middle, opening up dark detail the raw holds.
 //!
 //! The curve is built once per render into a table and read with linear
 //! interpolation, so a 26 MP picture costs 78 million table reads rather
@@ -49,13 +52,13 @@ pub struct Curve {
 
 impl Curve {
     /// The curve for a picture whose sensor white sits at `white` (linear),
-    /// with `highlights` from 0 to 1.
-    pub fn new(shape: Shape, white: f64, highlights: f64) -> Curve {
+    /// with `highlights` and `shadows` from 0 to 1.
+    pub fn new(shape: Shape, white: f64, highlights: f64, shadows: f64) -> Curve {
         let top = white.max(1e-6);
         let table = (0..SIZE)
             .map(|i| {
                 let x = top * i as f64 / (SIZE - 1) as f64;
-                tone(shape, white, highlights, x) as f32
+                tone(shape, white, highlights, shadows, x) as f32
             })
             .collect();
         Curve {
@@ -76,12 +79,12 @@ impl Curve {
 }
 
 /// The whole curve at one point (see the module comment).
-fn tone(shape: Shape, white: f64, highlights: f64, x: f64) -> f64 {
+fn tone(shape: Shape, white: f64, highlights: f64, shadows: f64, x: f64) -> f64 {
     let y = roll_off(x, white, shape.knee);
     let e = srgb(y);
     let c = shape.contrast;
     let e = e + c * e * (1.0 - e) * (2.0 * e - 1.0);
-    pull_highlights(e, highlights).clamp(0.0, 1.0)
+    lift_shadows(pull_highlights(e, highlights), shadows).clamp(0.0, 1.0)
 }
 
 /// Step 1. `white` maps to 1 when it is above 1; a darker picture (white
@@ -117,6 +120,17 @@ fn pull_highlights(e: f64, highlights: f64) -> f64 {
     e - 1.2 * highlights * u * u * (1.0 - u)
 }
 
+/// Step 5: `e + A u (1 - u)^2` below the middle, `u` running 0 to 1 from
+/// black to the middle: highlights' mirror. Its slope stays positive while
+/// `A < 1.5`; at `shadows = 1` the most it adds is about 0.18 at 17%.
+fn lift_shadows(e: f64, shadows: f64) -> f64 {
+    if shadows <= 0.0 || e >= 0.5 || e <= 0.0 {
+        return e;
+    }
+    let u = e * 2.0;
+    e + 1.2 * shadows * u * (1.0 - u) * (1.0 - u)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,13 +143,13 @@ mod tests {
     #[test]
     fn black_stays_black_and_the_sensor_s_white_is_white() {
         for white in [0.5, 1.0, 2.0, 4.0] {
-            let c = Curve::new(SHAPE, white, 0.0);
+            let c = Curve::new(SHAPE, white, 0.0, 0.0);
             assert_eq!(c.at(0.0), 0.0);
             // A darker picture's white stays grey, as exposure says.
             let expect = if white >= 1.0 {
                 1.0
             } else {
-                tone(SHAPE, white, 0.0, white) as f32
+                tone(SHAPE, white, 0.0, 0.0, white) as f32
             };
             assert!((c.at(white as f32) - expect).abs() < 1e-4, "{white}");
             assert_eq!(white >= 1.0, expect == 1.0);
@@ -146,7 +160,7 @@ mod tests {
     #[test]
     fn never_turns_back() {
         for (white, h) in [(1.0, 0.0), (2.8, 0.0), (2.8, 1.0), (6.0, 0.5)] {
-            let c = Curve::new(SHAPE, white, h);
+            let c = Curve::new(SHAPE, white, h, 0.0);
             let mut last = -1.0;
             for i in 0..=2000 {
                 let v = c.at(white as f32 * i as f32 / 2000.0);
@@ -167,9 +181,31 @@ mod tests {
 
     #[test]
     fn highlights_darken_the_bright_tones_only() {
-        let (plain, pulled) = (Curve::new(SHAPE, 2.0, 0.0), Curve::new(SHAPE, 2.0, 1.0));
+        let (plain, pulled) = (
+            Curve::new(SHAPE, 2.0, 0.0, 0.0),
+            Curve::new(SHAPE, 2.0, 1.0, 0.0),
+        );
         assert_eq!(plain.at(0.05), pulled.at(0.05), "shadows untouched");
         assert!(pulled.at(1.0) < plain.at(1.0) - 0.05);
         assert_eq!(plain.at(2.0), pulled.at(2.0), "white stays white");
+    }
+
+    #[test]
+    fn shadows_lift_the_dark_tones_and_leave_black_and_the_middle() {
+        let (plain, lifted) = (
+            Curve::new(SHAPE, 2.0, 0.0, 0.0),
+            Curve::new(SHAPE, 2.0, 0.0, 1.0),
+        );
+        assert_eq!(lifted.at(0.0), 0.0);
+        let dark = 0.02;
+        assert!(lifted.at(dark) > plain.at(dark) + 0.05);
+        // Never turns back: brighter in, brighter out.
+        let mut last = -1.0;
+        for i in 0..=2000 {
+            let v = lifted.at(i as f32 / 1000.0);
+            assert!(v >= last, "at {i}");
+            last = v;
+        }
+        assert_eq!(lift_shadows(0.5, 1.0), 0.5);
     }
 }

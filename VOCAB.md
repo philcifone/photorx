@@ -162,6 +162,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Gray-point picker** (white balance eyedropper; Phil: "gray point
   picker"). Tap something that should be neutral grey; the white balance
   that makes it so is set.
+- **Loupe.** The gray-point picker's round magnifier: crosshairs, a drag
+  handle, a check to confirm.
+- **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
+  mirror of Highlights; works on the 16-bit data before any step.
 - **Raw card / Raw screen.** The card left of Canvas on raws, and the
   screen it opens (D-62). Its bar is headed "Raw sensor".
 - **Area average (box filter).** Shrinking a picture by averaging every

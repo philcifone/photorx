@@ -16,6 +16,7 @@
     if (d.tint !== undefined) parts.push(`tint ${signed(d.tint)}`);
     if (d.exposure) parts.push(`${signed(d.exposure, 2)} EV`);
     if (d.highlights) parts.push(`HL ${Math.round(d.highlights)}`);
+    if (d.shadows) parts.push(`SH ${Math.round(d.shadows)}`);
     return parts.length ? parts.join(' · ') : 'As shot';
   });
 </script>
@@ -28,7 +29,7 @@
       class:on={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping}
-      title="Raw: the sensor's white balance, exposure and highlights"
+      title="Raw: the sensor's white balance, exposure, highlights and shadows"
       aria-label="Raw settings: {summary}"
     >
       <Aperture size={18} strokeWidth={1.75} />
