@@ -244,13 +244,18 @@ especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
 Phil, 2026-12-05. Brief: `docs/briefs/tone-and-color.md` (decided, D-67). In the shared crates (D-48), for glitchRx to take
 up or not.
 
-- ○ **Raw sensor: Blacks and Whites**, and a tone curve.
-- ○ **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
-  edge-aware, no halos.
-- ○ **A color tool across the hue circle** (Selective Color and
-  darktable's color equalizer as one tool of photoRx's own): hue,
-  saturation and brightness curves, picked on the photo, in OKLCh;
-  **Hue curves**, with a Neutrals tab that tints grays by brightness.
+- ● **Raw sensor: Blacks and Whites** (slice 1).
+- ○ **Raw sensor: a tone curve** (slice 5).
+- ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
+  edge-aware, no halos (slice 2).
+- ● **Hue curves**, the engine and the card: hue, saturation and
+  brightness curves across the hue circle in OKLCh, in tabs (slice 3).
+- ○ **Hue curves: picked on the photo**, and the photo's own colors
+  behind the curve (slice 4).
+- ○ **Hue curves: a Neutrals tab** that tints grays by brightness (the
+  brief's proposal waits on Phil).
+- ● Fixed on the way: the sharp zoomed picture stayed hidden after a
+  change that ended where it began (glitchRx has the same bug).
 
 ### 0.11.0: finding things
 
