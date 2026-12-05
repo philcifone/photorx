@@ -25,6 +25,10 @@ version always opens in a later one.
   something that should be grey and press its check to set the white
   balance from it.
 - DNG files are listed and shown, with a DNG label.
+- Export as DNG, for another raw editor: a RAF or CR2 left as it is goes
+  out as its sensor data, lossless (a DNG as it is); an edit goes out
+  finished, as a 16-bit linear DNG. The camera's details and the location
+  are kept.
 - A `.phrx` project can hold a CR2 or DNG photo. Such a project needs
   photoRx 0.7.0 or later; the rest still open in 0.6.
 
@@ -39,6 +43,12 @@ version always opens in a later one.
   `Develop::tint`), the camera's own read back as the same
   (`Sensor::as_shot_white`), and a gray-point picker
   (`Sensor::neutral_at`).
+- `dng::from_raw` (a raw rewritten as a raw DNG) and `dng::linear` (a
+  finished 16-bit picture as a linear DNG, with the source raw's
+  metadata). A linear DNG rx-raw wrote develops with no look, as it went
+  in.
+- DNGs made from X-Trans RAFs (by rx-raw, dnglab or Adobe) develop with
+  the right colors: rawler 0.8.0 misplaced their color pattern.
 
 ### Changed
 

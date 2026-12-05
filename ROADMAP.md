@@ -192,7 +192,18 @@ six questions for Phil).
   raws develop in edit mode at 16 bits, 16-bit TIFF and PNG exports, the
   DNG kind, CR2 and DNG in projects. The Raw card and screen (D-62):
   white balance, exposure, highlights, the gray-point picker.
-- ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
+- ◐ **Export DNG**: built 2026-12-04 (D-63): a RAF or CR2 left as it is
+  as a raw DNG, an edit as a 16-bit linear DNG. Checked in darktable;
+  waiting on Phil's check in Lightroom.
+- ○ **More raw settings** (Phil, 2026-12-04: after the DNG export), only
+  the ones that belong before the steps:
+  - ○ **Noise reduction**, on the sensor data before the tone curve;
+    matters most at high ISO.
+  - ○ **Lens corrections**: vignetting, distortion and color fringing,
+    from lens profiles or a DNG's own corrections (phone DNGs' dark
+    corners).
+  - ○ **Highlight reconstruction**: clip blown areas to white, or rebuild
+    their color from the channels that did not clip.
 
 ### 0.8.0: masks and glitchRx
 

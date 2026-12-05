@@ -47,6 +47,23 @@ let (kelvin, tint) = sensor.as_shot_white().unwrap_or((5500.0, 0.0));
 let picked = sensor.neutral_at(0.4, 0.6);
 ```
 
+Writing DNG:
+
+```rust
+// A raw rewritten as a raw DNG: the sensor's data, lossless, with the
+// camera's metadata; the original not embedded.
+let dng = rx_raw::dng::from_raw(&bytes, "DSCF0042.RAF", "glitchRx 0.7.0")?;
+// A finished 16-bit sRGB picture as a linear DNG, with the camera's
+// metadata from the raw it came from, if any.
+let dng = rx_raw::dng::linear(&picture, Some(&bytes), "glitchRx 0.7.0")?;
+```
+
+A linear DNG holds linear sRGB (the picture's sRGB curve undone), says
+so with its color matrix, and asks readers for no tone curve of their
+own (`ProfileToneCurve`). Convert a picture in another color space to
+sRGB first. rx-raw develops its own linear DNGs with no look, so they
+come back as they went in.
+
 `wb` holds the conversions between temperature and tint and the camera's
 channel multipliers, through the camera's color matrix (as the DNG
 specification derives white balance).

@@ -197,7 +197,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Raw DNG and linear DNG.** A raw DNG keeps the mosaic (a RAF or CR2
   rewritten in Adobe's open format, still to be developed). A linear DNG
   holds a finished RGB picture without its tone curve, so another editor
-  can keep adjusting it at full precision.
+  can keep adjusting it at full precision. photoRx writes a raw DNG for a
+  RAF or CR2 nobody has edited, and a linear one for everything else
+  (D-63).
+- **Active area.** The part of the sensor's data that holds the picture
+  (the rest is masked pixels, kept for measuring black). A DNG states its
+  color pattern from the active area's corner, not the data's; rawler
+  0.8.0's reader got that backwards, which rx-raw corrects.
+- **ProfileToneCurve.** A DNG tag giving the tone curve a reader should
+  use instead of its own. photoRx's linear DNGs carry a straight one, so
+  Lightroom opens them looking as exported. darktable ignores it and
+  applies its own.
 - **rawler.** The Rust raw decoder behind dnglab (LGPL-2.1).
 - **Exposure.** Brightening or darkening the whole picture as if more or less
   light had reached the sensor, measured in stops (EV): +1 doubles the light.

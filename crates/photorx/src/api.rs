@@ -2326,6 +2326,9 @@ fn export_bytes(
     job: Option<&crate::edit::jobs::Job>,
 ) -> anyhow::Result<Vec<u8>> {
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    if format == crate::edit::save::Format::Dng {
+        return dng_bytes(st, id, &path, &kind, recipe, job);
+    }
     if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(&kind) {
         anyhow::bail!(
             "a project holds JPEG, PNG, TIFF, RAF, CR2 and DNG photos; save this one as a picture"
@@ -2380,6 +2383,89 @@ fn export_bytes(
         anyhow::bail!("the export was cancelled");
     }
     Ok(bytes)
+}
+
+/// A photo as DNG (D-60). A raw nobody has edited is the camera's data
+/// rewritten as a raw DNG (a DNG goes out as it is); anything else, the
+/// finished edit as a 16-bit linear DNG, in sRGB, carrying the raw's
+/// camera metadata when it came from one. A project counts by the
+/// original inside it.
+fn dng_bytes(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+    recipe: &glitchrx_core::Recipe,
+    job: Option<&crate::edit::jobs::Job>,
+) -> anyhow::Result<Vec<u8>> {
+    let software = format!("photoRx {}", env!("CARGO_PKG_VERSION"));
+    let file_name = path.file_name().unwrap_or_default().to_string_lossy();
+    // The raw behind the photo, its kind and name, if there is one.
+    let raw: Option<(&str, Vec<u8>, String)> = if media::is_raw(kind) {
+        Some((kind, std::fs::read(path)?, file_name.into_owned()))
+    } else if kind == "phrx" {
+        let o = crate::glrx::original(path)?;
+        media::is_raw(o.kind).then(|| (o.kind, o.bytes, o.name.unwrap_or_default()))
+    } else {
+        None
+    };
+    if let Some((raw_kind, bytes, name)) = &raw
+        && crate::edit::is_untouched(recipe)
+    {
+        if let Some(j) = job {
+            j.encoding();
+        }
+        return Ok(if *raw_kind == "dng" {
+            bytes.clone()
+        } else {
+            rx_raw::dng::from_raw(bytes, name, &software)?
+        });
+    }
+    let (pic, icc) = edit_full(st, id, path, kind, Some(recipe))?;
+    let picture = crate::edit::render_picture(recipe, &pic, job, 1.0)?;
+    drop(pic);
+    if let Some(j) = job {
+        j.encoding();
+    }
+    use glitchrx_core::raster::Picture;
+    let (width, height) = picture.size();
+    let mut samples: Vec<u16> = match picture {
+        Picture::Eight(r) => r.bytes.iter().map(|v| *v as u16 * 257).collect(),
+        Picture::Sixteen(r) => r.bytes,
+    };
+    // A linear DNG says sRGB: a photo in another color space is converted.
+    if let Some(icc) = icc {
+        to_srgb16(&mut samples, &icc)?;
+    }
+    let p = rx_raw::Picture {
+        width,
+        height,
+        samples,
+    };
+    let bytes = rx_raw::dng::linear(&p, raw.as_ref().map(|r| r.1.as_slice()), &software)?;
+    if job.is_some_and(|j| j.cancelled()) {
+        anyhow::bail!("the export was cancelled");
+    }
+    Ok(bytes)
+}
+
+/// 16-bit RGB samples in the color space of an ICC profile, converted to
+/// sRGB in place (colors outside sRGB are clipped to its edge).
+fn to_srgb16(samples: &mut [u16], icc: &[u8]) -> anyhow::Result<()> {
+    let from = moxcms::ColorProfile::new_from_slice(icc)
+        .map_err(|e| anyhow::anyhow!("the photo's color profile: {e}"))?;
+    let to = moxcms::ColorProfile::new_srgb();
+    let t = from
+        .create_transform_16bit(
+            moxcms::Layout::Rgb,
+            &to,
+            moxcms::Layout::Rgb,
+            moxcms::TransformOptions::default(),
+        )
+        .map_err(|e| anyhow::anyhow!("the photo's color profile: {e}"))?;
+    let input = samples.to_vec();
+    t.transform(&input, samples)
+        .map_err(|e| anyhow::anyhow!("converting to sRGB: {e}"))
 }
 
 /// `Content-Disposition` for a download named `name`. RFC 6266: an ASCII

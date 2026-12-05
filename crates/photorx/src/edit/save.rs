@@ -28,10 +28,17 @@ pub enum Format {
     Webp,
     Avif,
     Phrx,
+    /// DNG (D-60): a raw as the camera made it, or a finished edit as a
+    /// linear DNG (rx-raw's `dng`).
+    Dng,
 }
 
+/// DNG's media type, as Adobe registered it.
+pub const DNG_MIME: &str = "image/x-adobe-dng";
+
 impl Format {
-    /// The picture format glitchRx encodes; none for a project.
+    /// The picture format glitchRx encodes; none for a project or a DNG,
+    /// which photoRx writes itself.
     pub fn core(self) -> Option<glitchrx_core::Format> {
         Some(match self {
             Format::Tiff => glitchrx_core::Format::Tiff,
@@ -39,19 +46,30 @@ impl Format {
             Format::Jpeg => glitchrx_core::Format::Jpeg,
             Format::Webp => glitchrx_core::Format::Webp,
             Format::Avif => glitchrx_core::Format::Avif,
-            Format::Phrx => return None,
+            Format::Phrx | Format::Dng => return None,
         })
     }
     pub fn extension(self) -> &'static str {
-        self.core()
-            .map_or(super::phrx::EXTENSION, |f| f.extension())
+        match self {
+            Format::Phrx => super::phrx::EXTENSION,
+            Format::Dng => "dng",
+            f => f.core().map_or("", |c| c.extension()),
+        }
     }
     /// The format's name, as glitchRx's JSON and the records say it.
     pub fn name(self) -> &'static str {
-        self.core().map_or("phrx", |f| f.name())
+        match self {
+            Format::Phrx => "phrx",
+            Format::Dng => "dng",
+            f => f.core().map_or("", |c| c.name()),
+        }
     }
     pub fn mime(self) -> &'static str {
-        self.core().map_or(super::phrx::MIMETYPE, |f| f.mime())
+        match self {
+            Format::Phrx => super::phrx::MIMETYPE,
+            Format::Dng => DNG_MIME,
+            f => f.core().map_or("", |c| c.mime()),
+        }
     }
 }
 
@@ -213,6 +231,19 @@ mod tests {
         );
         assert_eq!(export_name("trip.PHRX", "jpg"), "trip.jpg");
         assert_eq!(export_name("DSCF0008.RAF", "tif"), "DSCF0008-edit.tif");
+    }
+
+    #[test]
+    fn dng_is_a_format_photorx_writes_itself() {
+        let f: Format = serde_json::from_str("\"dng\"").unwrap();
+        assert_eq!(f, Format::Dng);
+        assert!(f.core().is_none());
+        assert_eq!(
+            (f.extension(), f.name(), f.mime()),
+            ("dng", "dng", DNG_MIME)
+        );
+        assert_eq!(file_name("trip", f.extension()).unwrap(), "trip.dng");
+        assert_eq!(file_name("trip.DNG", f.extension()).unwrap(), "trip.DNG");
     }
 
     #[test]

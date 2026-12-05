@@ -128,6 +128,14 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
     Ok(dto)
 }
 
+/// Whether a recipe leaves the photo as it is: no steps, no crop, and a
+/// raw's settings as shot. A raw so left exports as a raw DNG (D-60).
+pub fn is_untouched(recipe: &Recipe) -> bool {
+    recipe.crop.is_none()
+        && recipe.steps.iter().all(|s| develop::is_develop(&s.effect))
+        && develop::of(recipe).is_ok_and(|d| d.is_as_shot())
+}
+
 /// A short name for a setlist, for cache file names: an edited photo's
 /// thumbnails are kept apart from its original ones and from older edits.
 pub fn hash(setlist: &str) -> String {
@@ -333,6 +341,26 @@ mod tests {
 
     fn dto(json: &str) -> RecipeDto {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn only_a_photo_left_as_it_is_is_untouched() {
+        let r = |json: &str| recipe_of(&dto(json)).unwrap();
+        assert!(is_untouched(&r(r#"{"steps": []}"#)));
+        // Raw settings as shot (written or not) change nothing.
+        assert!(is_untouched(&r(r#"{"steps": [], "develop": {}}"#)));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "develop": {"exposure": 0.5}}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "develop": {"temperature": 5000}}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [{"effect": "sharpen", "seed": "0", "params": {"sharpen": "50"}}]}"#
+        )));
+        assert!(!is_untouched(&r(
+            r#"{"steps": [], "crop": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5}}"#
+        )));
     }
 
     #[test]

@@ -133,11 +133,16 @@
   }
 
   const FORMATS: { id: ExportFormat; label: string; note: string }[] = [
-    { id: 'tiff', label: 'TIFF', note: 'Uncompressed 8-bit RGB with the color profile: ready for Photoshop. Large.' },
-    { id: 'png', label: 'PNG', note: 'Lossless and smaller than TIFF.' },
+    { id: 'tiff', label: 'TIFF', note: 'Uncompressed RGB with the color profile, 16 bits from a raw or a 16-bit photo: ready for Photoshop. Large.' },
+    { id: 'png', label: 'PNG', note: 'Lossless and smaller than TIFF; 16 bits where TIFF has them.' },
     { id: 'jpeg', label: 'JPEG', note: 'Small and readable everywhere.' },
     { id: 'webp', label: 'WebP', note: 'Smaller than JPEG at the same look, or lossless and smaller than PNG.' },
     { id: 'avif', label: 'AVIF', note: 'The smallest files. Slow to encode: about 10 seconds for a 20 MP photo at speed 6.' },
+    {
+      id: 'dng',
+      label: 'DNG',
+      note: 'For another raw editor. A RAF or CR2 left as it is goes in as the sensor data, lossless; an edit goes in finished, 16-bit and linear. Where it was taken is kept.',
+    },
   ];
 
   const doc = $derived(app.doc);
@@ -224,7 +229,7 @@
       <p class="small">
         The original photo, every step and a preview, in one .phrx file: open it again on any device and carry on, as with a .psd.
       </p>
-      <p class="dim small">The photo goes in as it is, except for where it was taken, which is left out. JPEG, PNG, TIFF and RAF photos.</p>
+      <p class="dim small">The photo goes in as it is, where it was taken included. JPEG, PNG, TIFF, RAF, CR2 and DNG photos.</p>
       <div class="buttons">
         <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
           <Download size={18} strokeWidth={2} /> Download
@@ -233,7 +238,7 @@
     </section>
     {:else}
     <section class="group">
-      <div class="segmented" role="radiogroup" aria-label="Format">
+      <div class="segmented formats" role="radiogroup" aria-label="Format">
         {#each FORMATS as f (f.id)}
           <button role="radio" aria-checked={prefs.format === f.id} class:on={prefs.format === f.id} onclick={() => set({ format: f.id })}>
             {f.label}
@@ -328,6 +333,11 @@
 <FolderPicker bind:this={picker} />
 
 <style>
+  /* Six formats across a phone: less padding than a segmented control's. */
+  .formats button {
+    padding-inline: 4px;
+  }
+
   .head {
     display: flex;
     align-items: center;

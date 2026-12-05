@@ -341,7 +341,7 @@ export interface Listing {
 }
 
 /** photoRx: 'phrx' is a project (D-57), sent as a format of its own. */
-export type ExportFormat = 'tiff' | 'png' | 'jpeg' | 'webp' | 'avif' | 'phrx';
+export type ExportFormat = 'tiff' | 'png' | 'jpeg' | 'webp' | 'avif' | 'dng' | 'phrx';
 
 /** An export's format and, for the lossy ones, how to encode it. */
 export interface ExportOptions {

@@ -25,6 +25,9 @@ rx-develop = { path = "../rx-develop" }
 rx-raw = { path = "../rx-raw" }
 if-addrs = "0.15"
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp", "avif-native"] }
+# Color profiles to sRGB, for a linear DNG (it says sRGB); image already
+# uses it.
+moxcms = "0.8"
 kamadak-exif = "0.6"
 libc = "0.2"
 notify = { version = "8", default-features = false }
