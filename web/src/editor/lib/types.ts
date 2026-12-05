@@ -253,8 +253,20 @@ export type FrameSetting = keyof Frame;
  *  developing that made them; a setting at zero is left out. */
 export interface Develop {
   version?: number;
+  /** Kelvin, 2000 to 15000; left out for the camera's own. */
+  temperature?: number;
+  /** Green (-100) to magenta (100); left out for the camera's own. */
+  tint?: number;
   exposure?: number;
   highlights?: number;
+}
+
+export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights';
+
+/** A raw's white balance: kelvin and tint. */
+export interface RawWhite {
+  temperature: number;
+  tint: number;
 }
 
 export interface Crop {

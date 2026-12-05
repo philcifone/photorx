@@ -18,6 +18,10 @@ version always opens in a later one.
 - 16-bit editing: a raw, or a 16-bit PNG or TIFF, is edited and exported
   at 16 bits. TIFF and PNG exports keep the 16 bits; JPEG, WebP and AVIF
   are 8.
+- The Raw card, on raws: the sensor's white balance (temperature and
+  tint), exposure and highlights, on a screen of their own like the crop
+  screen. They start at the camera's own settings, and the pipette sets
+  the white balance from something in the photo that should be grey.
 - DNG files are listed and shown, with a DNG label.
 - A `.phrx` project can hold a CR2 or DNG photo. Such a project needs
   photoRx 0.7.0 or later; the rest still open in 0.6.

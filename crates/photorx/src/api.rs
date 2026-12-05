@@ -132,6 +132,8 @@ pub fn router(state: Shared) -> Router {
             get(get_edit).put(put_edit).delete(delete_edit),
         )
         .route("/api/photos/{id}/preview", post(preview))
+        .route("/api/photos/{id}/raw", get(raw_info))
+        .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/effects", get(effects))
@@ -1567,6 +1569,92 @@ async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
     let matrix = crate::edit::warp_matrix(&recipe, req.width, req.height)
         .map_err(|e| bad(format!("{e:#}")))?;
     Ok(Json(WarpBody { matrix }))
+}
+
+/// A raw's white balance as shot, where the Raw screen's sliders start
+/// (D-60). Not found for a photo that is not a raw.
+#[derive(Serialize)]
+struct RawInfo {
+    /// Kelvin and tint (green -100 to magenta 100).
+    temperature: f64,
+    tint: f64,
+}
+
+async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<RawInfo>> {
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    // Decoding a raw takes a second or two; the preview shares the result.
+    let white = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        Ok(sensor(&st2, id, &path, &kind)?.map(|s| s.as_shot_white()))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    match white {
+        None => Err(ApiError(StatusCode::NOT_FOUND, "not a raw photo".into())),
+        // The camera's numbers make no sense: start from daylight.
+        Some(w) => {
+            let (temperature, tint) = w.unwrap_or((5500.0, 0.0));
+            Ok(Json(RawInfo { temperature, tint }))
+        }
+    }
+}
+
+/// The gray-point picker: a spot on the picture as shown (shares of the
+/// edit's result, after the crop and the frame), and the recipe it shows.
+#[derive(Deserialize)]
+struct NeutralRequest {
+    recipe: RecipeDto,
+    x: f64,
+    y: f64,
+}
+
+/// The white balance that makes the clicked spot neutral grey. The spot is
+/// followed back through the crop and the frame to the photo's own pixels,
+/// where the raw's sensor data is read.
+async fn raw_neutral(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<NeutralRequest>,
+) -> ApiResult<Json<RawInfo>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    let found = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let Some(s) = sensor(&st2, id, &path, &kind)? else {
+            anyhow::bail!("not a raw photo");
+        };
+        let (w, h) = (s.width(), s.height());
+        // Shares of the cropped result to a result pixel...
+        let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+        });
+        let rx = (c.x + req.x.clamp(0.0, 1.0) * c.w) * w as f64;
+        let ry = (c.y + req.y.clamp(0.0, 1.0) * c.h) * h as f64;
+        // ...and back through the frame to the photo's own.
+        let to_result = crate::edit::warp_matrix(&recipe, w, h)?;
+        let m = rx_develop::geometry::invert(&to_result)
+            .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let z = m[2][0] * rx + m[2][1] * ry + m[2][2];
+        let px = (m[0][0] * rx + m[0][1] * ry + m[0][2]) / z;
+        let py = (m[1][0] * rx + m[1][1] * ry + m[1][2]) / z;
+        if !(0.0..w as f64).contains(&px) || !(0.0..h as f64).contains(&py) {
+            anyhow::bail!("that spot is outside the photo");
+        }
+        s.neutral_at(px / w as f64, py / h as f64).ok_or_else(|| {
+            anyhow::anyhow!("that spot is too bright to read (clipped); pick another")
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(RawInfo {
+        temperature: found.0,
+        tint: found.1,
+    }))
 }
 
 async fn effects() -> Json<Vec<edto::EffectDto>> {

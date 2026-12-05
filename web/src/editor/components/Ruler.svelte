@@ -25,9 +25,12 @@
     major: number;
     /** How the readout writes the value. */
     format?: (v: number) => string;
+    /** Where it rests: the detent, double tap and Home go here (0 unless
+     *  said; a raw's temperature rests at the camera's own). */
+    home?: number;
     onchange: (v: number) => void;
   }
-  let { label, value, min, max, step, tick, major, format = (v) => String(v), onchange }: Props = $props();
+  let { label, value, min, max, step, tick, major, format = (v) => String(v), home = 0, onchange }: Props = $props();
 
   /** Screen pixels between ticks: a finger moves a step at a time. */
   const GAP = 12;
@@ -54,12 +57,13 @@
   /** Set a value (while dragging, caught by zero when close), and buzz
    *  once on arriving at zero. Keys and the wheel reach every step. */
   function set(v: number, snap = false) {
-    let next = clamp(round(v));
-    if (snap && Math.abs(next) < DETENT) next = 0;
+    // Home itself is kept exactly, even off the steps (a camera's 4924 K).
+    let next = v === home ? home : clamp(round(v));
+    if (snap && Math.abs(next - home) < DETENT) next = home;
     // Tidy floating point: 0.30000000000000004 -> 0.3.
     next = Number(next.toFixed(6));
     if (next === value) return;
-    if (next === 0 && value !== 0) navigator.vibrate?.(4);
+    if (next === home && value !== home) navigator.vibrate?.(4);
     onchange(next);
   }
 
@@ -71,7 +75,7 @@
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { x: e.clientX, v: value, id: e.pointerId };
     const now = performance.now();
-    if (now - lastTap < 300) set(0);
+    if (now - lastTap < 300) set(home);
     lastTap = now;
   }
 
@@ -79,8 +83,8 @@
     if (!drag || e.pointerId !== drag.id) return;
     // Dragging left brings larger values under the needle.
     const raw = drag.v - (e.clientX - drag.x) * perPx;
-    // Leaving zero takes a little more push than arriving: the stop.
-    if (drag.v === 0 && Math.abs(raw) < DETENT) return;
+    // Leaving home takes a little more push than arriving: the stop.
+    if (drag.v === home && Math.abs(raw - home) < DETENT) return;
     set(raw, true);
   }
 
@@ -98,7 +102,7 @@
     const by = e.shiftKey ? step * 10 : step;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') set(value - by);
     else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') set(value + by);
-    else if (e.key === 'Home') set(0);
+    else if (e.key === 'Home') set(home);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -112,7 +116,7 @@
 </script>
 
 <div class="ruler">
-  <span class="readout" class:zero={value === 0}>{label} <b>{format(value)}</b></span>
+  <span class="readout" class:zero={value === home}>{label} <b>{format(value)}</b></span>
   <div
     class="track"
     role="slider"

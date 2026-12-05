@@ -18,6 +18,7 @@
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
   import PhotoTools from './PhotoTools.svelte';
+  import RawCard from './RawCard.svelte';
   import { revealIn } from '../lib/scroll';
   import EdgeTab from './EdgeTab.svelte';
   import { edgeTab } from '../lib/edgetab.svelte';
@@ -59,7 +60,10 @@
   <!-- photoRx: glitchRx's Encoding card is cut; its Canvas card keeps
        the crop button (D-56). -->
   {#if !editing && app.doc}
-    <div class="top">
+    <!-- photoRx: on a raw, the Raw card (D-62) where glitchRx has its
+         Encoding card, left of Canvas. -->
+    <div class="top" class:two={!!app.rawWhite}>
+      {#if app.rawWhite}<RawCard />{/if}
       <PhotoTools />
     </div>
   {/if}
@@ -229,6 +233,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+  }
+
+  .top.two {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   /* A heading over each card. */

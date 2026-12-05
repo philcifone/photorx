@@ -190,8 +190,8 @@ six questions for Phil).
   on Phil's pick.
 - ◐ **Edit raw files**, not their embedded JPEGs: built 2026-12-04 (D-61):
   raws develop in edit mode at 16 bits, 16-bit TIFF and PNG exports, the
-  DNG kind, CR2 and DNG in projects. Next, the raw settings card (options
-  round first).
+  DNG kind, CR2 and DNG in projects. The Raw card and screen (D-62):
+  white balance, exposure, highlights, the gray-point picker.
 - ○ **Export DNG**: a RAF or CR2 written out as DNG, into the export folder.
 
 ### 0.8.0: masks and glitchRx

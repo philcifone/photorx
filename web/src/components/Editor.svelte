@@ -34,6 +34,7 @@
   import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
+  import RawTool from '../editor/components/RawTool.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
@@ -93,7 +94,7 @@
   let sheetExpanded = $state(false);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
-  const full = $derived(!!app.cropping || app.fullView);
+  const full = $derived(!!app.cropping || !!app.rawing || app.fullView);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -171,8 +172,8 @@
 
   function onkey(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
-    // The crop screen has its own keys (Enter crops, Escape cancels).
-    if (app.cropping) return;
+    // The crop and Raw screens have their own keys (Enter keeps, Escape cancels).
+    if (app.cropping || app.rawing) return;
     const t = e.target as HTMLElement | null;
     // Typing in a field (a step's name, a number): its keys are its own.
     if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
@@ -255,6 +256,8 @@
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
     {#if app.cropping}<GeometryTool />{/if}
+    <!-- photoRx: the Raw screen (D-62), laid out as the crop screen. -->
+    {#if app.rawing}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;

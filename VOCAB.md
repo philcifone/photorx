@@ -150,6 +150,24 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   it (D-61): 16 for raws and 16-bit files, 8 for the rest. In code, a
   `Picture` is a raster of either depth (`Picture::Eight`, `Picture::Sixteen`)
   and `Bits` is the trait both engines' sample types meet.
+- **White balance: temperature and tint.** Temperature (kelvin) is the
+  color of the light along the Planckian locus, the curve of colors a
+  glowing body gives off as it heats, orange at 2000 K to blue at 15000 K.
+  Tint moves off that curve toward green or magenta (fluorescent light).
+  In code the light becomes channel multipliers through the camera's
+  color matrix (`rx_raw::wb`). Searches along the curve use mireds
+  (1,000,000 / kelvin), the scale on which equal steps look equal.
+- **As shot.** The settings the camera recorded. A raw setting left at
+  the camera's own is left out of `[develop]`.
+- **Gray-point picker** (white balance eyedropper; Phil: "gray point
+  picker"). Tap something that should be neutral grey; the white balance
+  that makes it so is set.
+- **Raw card / Raw screen.** The card left of Canvas on raws, and the
+  screen it opens (D-62). Its bar is headed "Raw sensor".
+- **Area average (box filter).** Shrinking a picture by averaging every
+  source pixel each output pixel covers: fast and free of aliasing.
+  photoRx uses glitchRx's (`Raster::resize`) for the pictures it sends to
+  the screen.
 - **Decode once, develop often.** The slow half of a raw (reading,
   demosaicing: `Sensor::decode`) is done once and kept in memory; the fast
   half (`Sensor::render`) runs on every slider move. The kept result is a
