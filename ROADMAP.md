@@ -300,6 +300,9 @@ other's files (D-65).
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
+- ○ **A photoRx site** mirroring glitchRx's (`site/`: Astro, docs and a
+  showcase gallery, plain static files, nothing loaded from elsewhere)
+  (Phil, 2026-12-05: "soon").
 
 ## Postponed
 
