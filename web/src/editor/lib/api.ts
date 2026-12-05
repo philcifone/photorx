@@ -131,6 +131,13 @@ export async function patch(
 }
 
 /** Histograms of the picture as it reaches step `step` (from 0). */
+/**
+ * The mask overlay for step `step` (D-64): a PNG of the mask's coverage in
+ * `tint`, on the same picture the preview shows, so it lies over it.
+ */
+export const maskView = (id: number, recipe: RecipeDto, step: number, tint: [number, number, number]): Promise<Blob> =>
+  post(`/api/photos/${id}/mask`, { recipe, step, tint }).then((r) => r.blob());
+
 export const histogram = (id: number, recipe: RecipeDto, step: number): Promise<Histogram> =>
   post(`/api/photos/${id}/histogram`, { recipe, step }).then((r) => r.json());
 

@@ -21,6 +21,7 @@
   import ParamField from './ParamField.svelte';
   import LevelsField from './LevelsField.svelte';
   import BlendSection from './BlendSection.svelte';
+  import MaskToggle from './MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
   import { ticks } from '../lib/ticks';
 
@@ -59,7 +60,7 @@
 
 <article class:off={!step.enabled}>
   <!-- Held (not on the switch): Edit mode for the whole list. -->
-  <header {@attach hold(() => app.startEditingSteps(step.uid), { ignore: '.toggle' })}>
+  <header {@attach hold(() => app.startEditingSteps(step.uid), { ignore: '.toggle, .mask-toggle' })}>
     <span class="n">{index + 1}</span>
     <button class="name" onclick={() => app.toggleCollapsed(step.uid)} aria-expanded={open} title={info?.summary}>
       <span class="glyph"><Icon size={18} strokeWidth={1.75} /></span>
@@ -72,7 +73,10 @@
         <span class="label serif">{app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
       {/if}
     </button>
-    <!-- photoRx: no mask switch until masks come (0.8.0). -->
+    <!-- The badge is the mask's switch (glitchRx D-75). -->
+    {#if step.mask}
+      <MaskToggle off={!!step.mask.off} what="this step's mask" onclick={() => app.toggleMaskOff(step.uid)} />
+    {/if}
     {#if opacity < 1}<span class="enc">{Math.round(opacity * 100)}%</span>{/if}
     <span class="grow"></span>
     <label class="toggle" title={step.enabled ? 'Turn this step off' : 'Turn this step on'}>
@@ -225,6 +229,7 @@
     inset: 0;
   }
 
+  header :global(.mask-toggle),
   .toggle {
     position: relative;
     z-index: 1;
