@@ -3,7 +3,11 @@
      Each is one quiet line until used. Texts save as you type (a moment
      after you stop, and at once when you leave the field or the photo);
      keywords save as they are added or taken off. No Save button, as the
-     culling keys have none. Notes stay private: they are never exported. -->
+     culling keys have none. Notes stay private: they are never exported.
+
+     It stays in place as the loupe moves from photo to photo (not remade
+     per photo), so the keyword field keeps the cursor, and a phone its
+     keyboard, while Phil keywords one photo after another. -->
 <script lang="ts">
   import { untrack } from 'svelte';
   import { updatePhoto, type Described } from '../lib/api';
@@ -11,52 +15,72 @@
   import KeywordField from './KeywordField.svelte';
 
   interface Props {
+    /** The photo shown. */
     id: number;
-    /** As loaded; the fields start from it (the panel remakes them per photo). */
-    described: Described;
+    /** That photo's texts and keywords as loaded; null while loading. */
+    described: Described | null;
     /** The photo's texts and keywords after a save. The id is the photo
      *  saved, which may no longer be the one shown (a save on leaving). */
     onsaved: (id: number, d: Described) => void;
+    /** Enter in an empty keyword field: on to the next photo (or back). */
+    onnext?: (dir: 1 | -1) => void;
   }
-  let { id, described, onsaved }: Props = $props();
+  let { id, described, onsaved, onnext }: Props = $props();
 
   type Text = 'title' | 'caption' | 'notes';
   // Local copies: what is typed is never overwritten by a save coming back.
-  let texts = $state<Record<Text, string>>(
-    untrack(() => ({
-      title: described.title ?? '',
-      caption: described.caption ?? '',
-      notes: described.notes ?? '',
-    })),
-  );
-  let words = $state<string[]>(untrack(() => [...described.keywords]));
+  let texts = $state<Record<Text, string>>({ title: '', caption: '', notes: '' });
+  let words = $state<string[]>([]);
   let error = $state<string | null>(null);
+  /** The photo the fields hold; null while the next one's details load,
+   *  when the fields are empty and wait (read-only, keeping the cursor). */
+  let shown = $state<number | null>(null);
+  const ready = $derived(shown === id);
 
   /** How long typing must pause before a save. */
   const SETTLE_MS = 700;
   const timers: Partial<Record<Text, ReturnType<typeof setTimeout>>> = {};
   /** What the server last had, so a field left unchanged saves nothing. */
-  const saved: Record<Text, string> = untrack(() => ({ ...texts }));
+  const saved: Record<Text, string> = { title: '', caption: '', notes: '' };
 
-  function save(patch: Parameters<typeof updatePhoto>[1]) {
-    updatePhoto(id, patch)
+  // Another photo: save what waits for the last one, then fill the fields
+  // from the new one's details (empty until they arrive). Later changes to
+  // `described` for the same photo (its own saves coming back) are left
+  // alone, so nothing typed is overwritten.
+  $effect(() => {
+    const d = described;
+    const want = id;
+    untrack(() => {
+      if (shown === want) return;
+      flushAll();
+      texts = { title: d?.title ?? '', caption: d?.caption ?? '', notes: d?.notes ?? '' };
+      Object.assign(saved, texts);
+      words = d ? [...d.keywords] : [];
+      error = null;
+      shown = d ? want : null;
+    });
+  });
+
+  function save(photo: number, patch: Parameters<typeof updatePhoto>[1]) {
+    updatePhoto(photo, patch)
       .then((d) => {
-        error = null;
-        if (d.keywords) {
+        if (d.keywords) void library.refresh();
+        // A save for a photo already left only updates the panel's cache.
+        if (photo === shown) {
+          error = null;
           // Keywords come back cleaned and sorted, in the case first written.
-          words = d.keywords;
-          void library.refresh();
+          if (d.keywords) words = d.keywords;
         }
-        onsaved(id, {
+        onsaved(photo, {
           title: d.title ?? null,
           caption: d.caption ?? null,
           notes: d.notes ?? null,
-          keywords: d.keywords ?? words,
+          keywords: d.keywords ?? [],
         });
       })
       .catch((e: unknown) => {
         // What was typed stays in the field; the next change tries again.
-        error = e instanceof Error ? e.message : String(e);
+        if (photo === shown) error = e instanceof Error ? e.message : String(e);
       });
   }
 
@@ -64,9 +88,13 @@
     clearTimeout(timers[field]);
     delete timers[field];
     const v = texts[field].trim();
-    if (v === saved[field].trim()) return;
+    if (shown === null || v === saved[field].trim()) return;
     saved[field] = v;
-    save({ [field]: v || null });
+    save(shown, { [field]: v || null });
+  }
+
+  function flushAll() {
+    for (const f of Object.keys(timers) as Text[]) flush(f);
   }
 
   function typing(field: Text) {
@@ -74,10 +102,8 @@
     timers[field] = setTimeout(() => flush(field), SETTLE_MS);
   }
 
-  // Leaving the photo (the panel remakes this per photo) saves what waits.
-  $effect(() => () => {
-    for (const f of Object.keys(timers) as Text[]) flush(f);
-  });
+  // Closing the panel or the loupe saves what waits.
+  $effect(() => () => untrack(flushAll));
 
   let keywordField = $state<ReturnType<typeof KeywordField>>();
   /** Put the cursor in the keyword field (the K key). */
@@ -95,6 +121,19 @@
     el.addEventListener('input', fit);
     return () => el.removeEventListener('input', fit);
   }
+  // Text set from code (a new photo) fires no input event: fit again.
+  let captionEl = $state<HTMLTextAreaElement>();
+  let notesEl = $state<HTMLTextAreaElement>();
+  $effect(() => {
+    void texts.caption;
+    void texts.notes;
+    for (const el of [captionEl, notesEl]) {
+      if (el) {
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+      }
+    }
+  });
 
   /** Enter in the title saves it and leaves; Escape leaves. */
   function textKey(e: KeyboardEvent, field: Text) {
@@ -112,6 +151,7 @@
     class="title"
     type="text"
     bind:value={texts.title}
+    readonly={!ready}
     placeholder="Add a title"
     aria-label="Title"
     maxlength={200}
@@ -122,7 +162,9 @@
   />
   <textarea
     rows="1"
+    bind:this={captionEl}
     bind:value={texts.caption}
+    readonly={!ready}
     placeholder="Add a caption"
     aria-label="Caption"
     maxlength={2000}
@@ -134,19 +176,25 @@
   <KeywordField
     bind:this={keywordField}
     keywords={words}
+    readonly={!ready}
+    {onnext}
     onadd={(k) => {
+      if (shown === null) return;
       words = [...words, k];
-      save({ keywords_add: [k] });
+      save(shown, { keywords_add: [k] });
     }}
     onremove={(k) => {
+      if (shown === null) return;
       words = words.filter((w) => w !== k);
-      save({ keywords_remove: [k] });
+      save(shown, { keywords_remove: [k] });
     }}
   />
   <textarea
     class="notes"
     rows="1"
+    bind:this={notesEl}
     bind:value={texts.notes}
+    readonly={!ready}
     placeholder="Add notes (private)"
     aria-label="Notes, never exported"
     maxlength={10000}
@@ -206,6 +254,15 @@
 
   .notes {
     font-style: italic;
+  }
+
+  /* iPhones zoom the page into any field set under 16px, and the loupe
+     (whose pinches are its own) cannot zoom back out. */
+  @media (pointer: coarse) {
+    input,
+    textarea {
+      font-size: max(16px, 1em);
+    }
   }
 
   .error {

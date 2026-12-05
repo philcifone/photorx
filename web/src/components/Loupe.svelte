@@ -640,7 +640,12 @@
 
   {#if info}
     <div class="info">
-      <ExifPanel bind:this={panel} id={photo.id} />
+      <ExifPanel
+        bind:this={panel}
+        id={photo.id}
+        near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
+        onnext={go}
+      />
     </div>
   {/if}
 

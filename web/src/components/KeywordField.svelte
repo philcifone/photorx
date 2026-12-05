@@ -17,12 +17,17 @@
     some?: { path: string; n: number }[];
     /** How many photos a selection holds (for "3 of 7"). */
     of?: number;
+    /** While the photo's details load: the field keeps the cursor but waits. */
+    readonly?: boolean;
+    /** Enter (or an arrow) in an empty field: on to the next photo, or back
+     *  with Shift (the left arrow). Not given in the selection sheet. */
+    onnext?: (dir: 1 | -1) => void;
     onadd: (keyword: string) => void;
     onremove: (keyword: string) => void;
     /** A tap on a keyword only some of a selection have: put it on all. */
     onall?: (keyword: string) => void;
   }
-  let { keywords, some = [], of = 1, onadd, onremove, onall }: Props = $props();
+  let { keywords, some = [], of = 1, readonly = false, onnext, onadd, onremove, onall }: Props = $props();
 
   let input = $state<HTMLInputElement>();
   let typed = $state('');
@@ -47,9 +52,19 @@
     onadd(k);
   }
 
+  /** Nothing typed or picked: Enter and the side arrows move between photos. */
+  const empty = $derived(!typed.trim() && pick < 0);
+
   function key(e: KeyboardEvent) {
-    if (e.key === 'Enter' || (e.key === ',' && typed.trim())) {
+    if (e.key === 'Enter' && empty && onnext) {
       e.preventDefault();
+      onnext(e.shiftKey ? -1 : 1);
+    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !typed && pick < 0 && onnext) {
+      e.preventDefault();
+      onnext(e.key === 'ArrowRight' ? 1 : -1);
+    } else if (e.key === 'Enter' || (e.key === ',' && typed.trim())) {
+      e.preventDefault();
+      if (readonly) return;
       if (pick >= 0 && shown[pick]) add(shown[pick]);
       else if (typed.trim()) add(typed);
     } else if (e.key === 'ArrowDown' && shown.length) {
@@ -58,7 +73,7 @@
     } else if (e.key === 'ArrowUp' && shown.length) {
       e.preventDefault();
       pick = pick <= 0 ? shown.length - 1 : pick - 1;
-    } else if (e.key === 'Backspace' && !typed && keywords.length) {
+    } else if (e.key === 'Backspace' && !typed && keywords.length && !readonly) {
       onremove(keywords[keywords.length - 1]);
     } else if (e.key === 'Escape') {
       // First the suggestions, then the field.
@@ -105,12 +120,13 @@
     bind:this={input}
     bind:value={typed}
     type="text"
+    {readonly}
     placeholder={keywords.length || some.length ? 'Add' : 'Add a keyword'}
     aria-label="Add a keyword"
     autocomplete="off"
     autocapitalize="off"
     spellcheck="false"
-    enterkeyhint="done"
+    enterkeyhint={empty && onnext ? 'next' : 'enter'}
     onfocus={() => {
       focused = true;
       library.want();
@@ -118,7 +134,7 @@
     onblur={() => {
       // A tap on a suggestion lands before the blur takes it away.
       setTimeout(() => (focused = false), 150);
-      if (typed.trim()) add(typed);
+      if (typed.trim() && !readonly) add(typed);
     }}
     oninput={() => (pick = -1)}
     onkeydown={key}
@@ -132,7 +148,7 @@
           class:on={i === pick}
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => {
-            add(s);
+            if (!readonly) add(s);
             input?.focus();
           }}
         >
@@ -225,6 +241,13 @@
   input:focus {
     outline: none;
     border-bottom-color: var(--accent);
+  }
+
+  /* iPhones zoom the page into any field set under 16px (see MetaFields). */
+  @media (pointer: coarse) {
+    input {
+      font-size: max(16px, 1em);
+    }
   }
 
   .suggest {

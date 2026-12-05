@@ -17,7 +17,15 @@
   import { infoRows } from '../lib/exif';
   import MetaFields from './MetaFields.svelte';
 
-  let { id }: { id: number } = $props();
+  interface Props {
+    id: number;
+    /** The photos either side, whose details are fetched ahead so moving
+     *  on while keywording shows the next one at once. */
+    near?: number[];
+    /** Enter in an empty keyword field (MetaFields). */
+    onnext?: (dir: 1 | -1) => void;
+  }
+  let { id, near = [], onnext }: Props = $props();
 
   // Raw: the details are replaced whole, never changed in place, so they
   // need no deep proxy.
@@ -43,6 +51,17 @@
       });
   });
 
+  // Fetch the neighbors ahead, quietly (a failure shows when one is opened).
+  $effect(() => {
+    for (const n of near) {
+      if (!cache.has(n)) {
+        getPhoto(n)
+          .then((d) => cache.set(n, d))
+          .catch(() => {});
+      }
+    }
+  });
+
   const rows = $derived(detail ? infoRows(detail) : []);
 
   /** A save came back: keep the cache current (the photo may be left by now). */
@@ -60,11 +79,10 @@
 </script>
 
 <section class="panel" aria-label="Photo info">
+  <!-- Always in place, so its keyword field keeps the cursor from photo
+       to photo; it waits while a photo's details load. -->
+  <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
   {#if detail}
-    <!-- Remade per photo, so its fields start from that photo. -->
-    {#key detail.id}
-      <MetaFields bind:this={fields} id={detail.id} described={detail} onsaved={saved} />
-    {/key}
     <dl>
       {#each rows as row (row.label)}
         <dt>{row.label}</dt>
