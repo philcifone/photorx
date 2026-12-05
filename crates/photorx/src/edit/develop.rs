@@ -69,6 +69,9 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if let Some(c) = d.curve.filter(|c| !c.is_identity()) {
         p.insert("curve".into(), c.to_string());
     }
+    if d.rebuild_highlights {
+        p.insert("rebuild_highlights".into(), "true".into());
+    }
     p
 }
 
@@ -97,6 +100,15 @@ fn from_step(s: &Step) -> Result<Develop> {
             .get("curve")
             .map(|c| Points::parse(c))
             .transpose()?,
+        rebuild_highlights: s
+            .params
+            .get("rebuild_highlights")
+            .map(|v| {
+                v.parse::<bool>()
+                    .context("develop: rebuild_highlights is true or false")
+            })
+            .transpose()?
+            .unwrap_or(false),
     };
     d.check()?;
     Ok(d.upgraded())
@@ -221,6 +233,16 @@ mod tests {
         let flat: RecipeDto =
             serde_json::from_str(r#"{"develop": {"curve": "0:0/255:255"}, "steps": []}"#).unwrap();
         assert!(!setlist_of(&flat).unwrap().contains("[develop]"));
+        // Rebuilt highlights: one line, through the step form too.
+        let on: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"rebuild_highlights": true}, "steps": []}"#)
+                .unwrap();
+        let text = setlist_of(&on).unwrap();
+        assert!(
+            text.contains("[develop]\nversion = 2\nrebuild_highlights = true\n"),
+            "{text}"
+        );
+        assert!(of(&steps::read(&text).unwrap()).unwrap().rebuild_highlights);
         // One point is no curve: refused as it arrives.
         assert!(
             serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)

@@ -269,6 +269,8 @@ export interface Develop {
   /** A tone curve (D-67), the Curves step's text, last in the raw's tone;
    *  left out when it changes nothing. */
   curve?: string;
+  /** Rebuild clipped channels from the ones that did not clip (D-67). */
+  rebuild_highlights?: boolean;
 }
 
 export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows' | 'whites' | 'blacks';

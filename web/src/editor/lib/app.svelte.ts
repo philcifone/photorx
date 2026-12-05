@@ -1267,6 +1267,7 @@ export class App {
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
     if (this.masking) this.refreshMask();
+    if (this.rawing) this.refreshClipped();
     if (this.comparing) void this.loadOriginal();
     // Zoomed in, the sharp patch follows the change once it settles.
     if (this.zoomed) {
@@ -1761,6 +1762,58 @@ export class App {
 
   private endRaw(): void {
     this.rawing = null;
+    this.setClippedUrl(null);
+  }
+
+  /** photoRx (D-67): Show clipped, on the Raw screen. Whether it is on
+   *  (kept while the app is open, as the brush's overlay switch is) and
+   *  the map's blob URL. The map depends on the photo, its frame and its
+   *  crop only, not on the raw's settings, so a dial's move asks for
+   *  nothing. */
+  clipped = $state<{ show: boolean; url: string | null }>({ show: false, url: null });
+  private clipKey = '';
+  private clipQueue = new LatestOnly();
+
+  toggleClipped(): void {
+    this.clipped.show = !this.clipped.show;
+    if (this.clipped.show) this.refreshClipped();
+  }
+
+  private refreshClipped(): void {
+    const doc = this.doc;
+    if (!doc || !this.rawing || !this.clipped.show) return;
+    const recipe = this.stageDto();
+    const key = JSON.stringify([doc.id, recipe.crop ?? null, recipe.frame ?? null]);
+    if (key === this.clipKey && this.clipped.url) return;
+    this.clipKey = key;
+    this.clipQueue.request(async () => {
+      try {
+        const blob = await api.rawClipped(doc.id, recipe);
+        if (this.doc?.id !== doc.id || !this.rawing) return;
+        const url = URL.createObjectURL(blob);
+        await preload(url);
+        this.setClippedUrl(url);
+      } catch (e) {
+        this.clipKey = '';
+        this.fail(e);
+      }
+    });
+  }
+
+  private setClippedUrl(url: string | null): void {
+    if (this.clipped.url) URL.revokeObjectURL(this.clipped.url);
+    this.clipped.url = url;
+  }
+
+  /** Rebuilt highlights on or off (D-67); renders at once, as a dial. */
+  setRebuild(on: boolean): void {
+    const d = { ...(this.recipe.develop ?? {}) };
+    if (on) d.rebuild_highlights = true;
+    else delete d.rebuild_highlights;
+    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
+    else delete this.recipe.develop;
+    this.revision++;
+    this.render();
   }
 
   cancelRaw(): void {

@@ -20,6 +20,7 @@
     if (d.whites) parts.push(`W ${signed(Math.round(d.whites))}`);
     if (d.blacks) parts.push(`B ${signed(Math.round(d.blacks))}`);
     if (d.curve) parts.push('curve');
+    if (d.rebuild_highlights) parts.push('rebuilt');
     return parts.length ? parts.join(' · ') : 'As shot';
   });
 </script>

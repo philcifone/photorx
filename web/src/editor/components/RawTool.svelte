@@ -15,11 +15,16 @@
   // The Curve key (D-67, option B) opens the Curves step's editor under
   // the dials: a tone curve last in the raw's tone, at full precision,
   // drawn over the raw's histogram before the curve.
+  //
+  // The Detail key (D-67, option B of the second brief) opens the sensor's
+  // repairs: rebuilt highlights and the clipped areas shown, with noise
+  // reduction to come, and lens corrections' place when they do.
+  import Aperture from '@lucide/svelte/icons/aperture';
   import Pipette from '@lucide/svelte/icons/pipette';
   import X from '@lucide/svelte/icons/x';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
-  import Ruler from './Ruler.svelte';
+  import RawSlider from './RawSlider.svelte';
   import { app } from '../lib/app.svelte';
 
   /** photoRx: in a phone's bottom sheet rather than under the stage
@@ -33,10 +38,20 @@
   const white = $derived(app.rawWhite ?? { temperature: 5500, tint: 0 });
   const picking = $derived(!!app.rawing?.picking);
 
+  /** The settings' control: plain sliders (Phil, 2026-12-05). The
+   *  tick-mark dials are kept (Ruler.svelte, same settings): import Ruler
+   *  and set `Dial = Ruler` to have them back. */
+  const Dial = RawSlider;
+
   /** The raw's curve, if it has one. */
   const curve = $derived(app.recipe.develop?.curve);
   /** Whether the curve editor is open: at first, if there is a curve. */
   let curveOpen = $state(!!app.recipe.develop?.curve);
+
+  /** Whether any of the Detail section's settings is set. */
+  const detailSet = $derived(!!app.recipe.develop?.rebuild_highlights);
+  /** Whether the Detail section is open: at first, if something in it is set. */
+  let detailOpen = $state(!!app.recipe.develop?.rebuild_highlights);
 
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
@@ -79,9 +94,20 @@
       <CurvesIcon size={20} strokeWidth={1.75} />
       {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
+    <button
+      class="icon"
+      class:on={detailOpen}
+      onclick={() => (detailOpen = !detailOpen)}
+      title="Detail: highlights and noise"
+      aria-label="Detail"
+      aria-expanded={detailOpen}
+    >
+      <Aperture size={20} strokeWidth={1.75} />
+      {#if (detailSet || app.clipped.show) && !detailOpen}<span class="dot" aria-label="changed"></span>{/if}
+    </button>
   </div>
   <div class="dials">
-    <Ruler
+    <Dial
       label="Temperature"
       value={app.rawValue('temperature')}
       min={2000}
@@ -90,10 +116,11 @@
       tick={100}
       major={10}
       home={white.temperature}
+      log
       format={(v) => `${Math.round(v)} K`}
       onchange={(v) => app.setRaw('temperature', v)}
     />
-    <Ruler
+    <Dial
       label="Tint"
       value={app.rawValue('tint')}
       min={-100}
@@ -106,7 +133,7 @@
       onchange={(v) => app.setRaw('tint', v)}
     />
     <div class="wide">
-      <Ruler
+      <Dial
         label="Exposure"
         value={app.rawValue('exposure')}
         min={-5}
@@ -118,7 +145,7 @@
         onchange={(v) => app.setRaw('exposure', v)}
       />
     </div>
-    <Ruler
+    <Dial
       label="Highlights"
       value={app.rawValue('highlights')}
       min={-100}
@@ -129,7 +156,7 @@
       format={(v) => signed(v)}
       onchange={(v) => app.setRaw('highlights', v)}
     />
-    <Ruler
+    <Dial
       label="Shadows"
       value={app.rawValue('shadows')}
       min={-100}
@@ -140,9 +167,7 @@
       format={(v) => signed(v)}
       onchange={(v) => app.setRaw('shadows', v)}
     />
-    <!-- The ends of the tone (D-67), styled as the other dials for now:
-         the bar's dials are to be looked at together (Phil, 2026-12-05). -->
-    <Ruler
+    <Dial
       label="Whites"
       value={app.rawValue('whites')}
       min={-100}
@@ -153,7 +178,7 @@
       format={(v) => signed(v)}
       onchange={(v) => app.setRaw('whites', v)}
     />
-    <Ruler
+    <Dial
       label="Blacks"
       value={app.rawValue('blacks')}
       min={-100}
@@ -174,6 +199,29 @@
         oninput={(v) => app.setRawCurve(v)}
         onchange={(v) => app.setRawCurve(v)}
       />
+    </div>
+  {/if}
+  {#if detailOpen}
+    <div class="detail" role="group" aria-label="Detail">
+      <label class="option">
+        <span class="text">
+          <span>Rebuild highlights</span>
+          <span class="dim small">Clipped color from the channels that held</span>
+        </span>
+        <input
+          type="checkbox"
+          class="switch"
+          checked={!!app.recipe.develop?.rebuild_highlights}
+          onchange={(e) => app.setRebuild(e.currentTarget.checked)}
+        />
+      </label>
+      <label class="option">
+        <span class="text">
+          <span>Show clipped</span>
+          <span class="dim small">Stripes where the sensor ran out</span>
+        </span>
+        <input type="checkbox" class="switch" checked={app.clipped.show} onchange={() => app.toggleClipped()} />
+      </label>
     </div>
   {/if}
   <div class="row">
@@ -242,6 +290,33 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent);
+  }
+
+  /* The Detail section: settings rows, as in Settings, under a hairline. */
+  .detail {
+    display: flex;
+    flex-direction: column;
+    border-top: var(--hairline);
+    padding-top: 4px;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 2px 4px;
+  }
+
+  .option .text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .small {
+    font-size: 0.8rem;
   }
 
   /* The editor keeps its own square size, centered under the dials. */

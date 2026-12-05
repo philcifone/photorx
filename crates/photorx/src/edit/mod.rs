@@ -368,6 +368,34 @@ pub fn mask_view(
     })
 }
 
+/// The raw's clipped areas as they lie on the stage's picture (D-67, Show
+/// clipped): `clipped` (rx-raw's map, at the preview's size) moved by the
+/// frame's steps and cut by the crop as the finished picture is, the
+/// other steps left out. How much each pixel is clipped, 0 to 1.
+pub fn clip_view(
+    recipe: &Recipe,
+    clipped: &Picture,
+    photo_long: Option<u32>,
+) -> Result<(usize, usize, Vec<f32>)> {
+    let frame = Recipe {
+        steps: recipe
+            .steps
+            .iter()
+            .filter(|s| frame::is_frame(&s.effect))
+            .cloned()
+            .collect(),
+        ..recipe.clone()
+    };
+    let img = to_rgb8(run_picture(&frame, clipped, photo_long)?)?;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let coverage = img
+        .as_raw()
+        .chunks_exact(3)
+        .map(|p| p[0] as f32 / 255.0)
+        .collect();
+    Ok((w, h, coverage))
+}
+
 /// A mask view as a PNG to lay over the picture: `tint` everywhere, the
 /// coverage as its alpha (glitchRx's `mask_png`).
 pub fn mask_png(w: usize, h: usize, coverage: &[f32], tint: [u8; 3]) -> Result<Vec<u8>> {
@@ -788,6 +816,24 @@ mod tests {
         assert_eq!(histogram(0).unwrap()[3][0], 2);
         assert_eq!(histogram(1).unwrap()[3][255], 2);
         assert!(histogram(2).is_err());
+    }
+
+    #[test]
+    fn the_clipped_view_takes_the_crop_but_not_the_steps() {
+        // Clipped on the right half; an invert step must not flip it, and
+        // a crop to the right half leaves only clipped.
+        let img = RgbImage::from_fn(20, 10, |x, _| {
+            image::Rgb(if x < 10 { [0; 3] } else { [255; 3] })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true,
+                "steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h, c) = clip_view(&r, &pic, None).unwrap();
+        assert_eq!((w, h), (10, 10));
+        assert!(c.iter().all(|&v| v == 1.0));
     }
 
     #[test]

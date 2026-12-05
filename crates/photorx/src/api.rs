@@ -139,6 +139,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/preview", post(preview))
         .route("/api/photos/{id}/raw", get(raw_info))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
+        .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
@@ -1755,6 +1756,51 @@ struct NeutralRequest {
 /// The white balance that makes the clicked spot neutral grey. The spot is
 /// followed back through the crop and the frame to the photo's own pixels,
 /// where the raw's sensor data is read.
+/// What `raw_clipped` is asked: the edit, for its frame and crop.
+#[derive(Deserialize)]
+struct ClippedRequest {
+    recipe: RecipeDto,
+}
+
+/// The raw's clipped areas (D-67, Show clipped): a white PNG with how much
+/// each pixel clipped as its alpha, at the preview's size and lying on the
+/// stage's picture as the mask view does (its frame and crop applied).
+/// The page draws its stripes through it. Refused for a photo that is not
+/// a raw.
+async fn raw_clipped(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ClippedRequest>,
+) -> ApiResult<Response> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let Some(s) = sensor(&st2, id, &path, &kind)? else {
+            anyhow::bail!("not a raw photo");
+        };
+        let map = s.clipped(Some(Tier::Preview.long_edge() as usize));
+        let pic = glitchrx_core::raster::Picture::Sixteen(glitchrx_core::raster::Raster::new16(
+            map.width,
+            map.height,
+            map.samples,
+        ));
+        let (w, h, coverage) = crate::edit::clip_view(&recipe, &pic, photo_long_edge(&st2, id))?;
+        crate::edit::mask_png(w, h, &coverage, [255, 255, 255])
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
+}
+
 async fn raw_neutral(
     State(st): State<Shared>,
     Path(id): Path<i64>,

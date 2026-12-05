@@ -282,6 +282,20 @@
         style:height="{patch.rect.h * rect.h}px"
       />
     {/if}
+    {#if app.rawing && app.clipped.show && app.clipped.url && !app.comparing}
+      <!-- photoRx (D-67): the raw's clipped areas, striped. The stripes are
+           the page's, so they stay the same size at any zoom; the server's
+           map only says where. -->
+      <div
+        class="clipped"
+        aria-hidden="true"
+        style:left="{rect.x}px"
+        style:top="{rect.y}px"
+        style:width="{rect.w}px"
+        style:height="{rect.h}px"
+        style:--map="url({app.clipped.url})"
+      ></div>
+    {/if}
     {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
            a crop: masks are shares of the photo. -->
@@ -295,6 +309,23 @@
 </div>
 
 <style>
+  /* Show clipped (D-67): diagonal stripes, video's "zebras", black and
+     white so they read on any photo and are not mistaken for a red in it
+     or the masks' red overlay. */
+  .clipped {
+    position: absolute;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.9) 0 4px,
+      rgb(0 0 0 / 0.75) 4px 8px
+    );
+    mask-image: var(--map);
+    mask-size: 100% 100%;
+    -webkit-mask-image: var(--map);
+    -webkit-mask-size: 100% 100%;
+  }
+
   .box {
     position: absolute;
     inset: 0;

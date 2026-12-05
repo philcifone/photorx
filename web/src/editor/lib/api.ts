@@ -154,6 +154,11 @@ export async function patch(
 export const maskView = (id: number, recipe: RecipeDto, step: number, tint: [number, number, number]): Promise<Blob> =>
   post(`/api/photos/${id}/mask`, { recipe, step, tint }).then((r) => r.blob());
 
+/** photoRx (D-67): the raw's clipped areas as a white PNG with alpha, lying
+ *  on the stage's picture (its frame and crop applied). */
+export const rawClipped = (id: number, recipe: RecipeDto): Promise<Blob> =>
+  post(`/api/photos/${id}/raw/clipped`, { recipe }).then((r) => r.blob());
+
 export const histogram = (id: number, recipe: RecipeDto, step: number, colors = false): Promise<Histogram> =>
   post(`/api/photos/${id}/histogram`, { recipe, step, colors }).then((r) => r.json());
 

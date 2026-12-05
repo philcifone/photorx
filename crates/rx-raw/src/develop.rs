@@ -11,6 +11,8 @@
 //!    sensor's white, its true value is unknown; left alone, the channels
 //!    the white balance amplified would tint white skies pink. Near the
 //!    clip point each channel is eased toward the level all three share.
+//!    Or, with `rebuild_highlights` (D-67), rebuilt from the channels that
+//!    did not clip (`rebuild.rs`), the tone curve's top raised to fit.
 //! 3. **Camera color to sRGB** (the camera's color matrix), with the look's
 //!    saturation; negatives (out of sRGB's range) to zero.
 //! 4. **Exposure**, a gain of `2^(baseline + exposure)` in linear light.
@@ -25,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::curve::{Curve, Shape, Tones};
 use crate::points::Points;
+use crate::rebuild::Rebuild;
 use crate::sensor::{SCALE, Sensor};
 use crate::{Error, Picture, Result, math};
 
@@ -75,12 +78,13 @@ pub struct Develop {
     /// Stops, -5 to 5: each one doubles or halves the light.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub exposure: f64,
-    /// 0 to 100: how far the bright tones are pulled down, bringing back
-    /// detail just below white.
+    /// -100 to 100 (0 to 100 in version 1, which ran the other way):
+    /// plus brightens the bright tones, minus pulls them down, bringing
+    /// back detail just below white.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub highlights: f64,
-    /// 0 to 100: how far the dark tones are lifted, opening up detail in
-    /// the shadows.
+    /// -100 to 100 (0 to 100 in version 1): plus lifts the dark tones,
+    /// opening up detail in the shadows; minus deepens them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub shadows: f64,
     /// -100 to 100 (D-67): where the brightest tones land; up clips them
@@ -95,6 +99,14 @@ pub struct Develop {
     /// none changes nothing (nor does a diagonal, which is left out).
     #[serde(default, skip_serializing_if = "no_curve")]
     pub curve: Option<Points>,
+    /// Rebuild clipped channels from the ones that did not clip (D-67,
+    /// `rebuild.rs`), rather than easing them to a neutral white.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rebuild_highlights: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// A curve that changes nothing need not be written.
@@ -110,19 +122,26 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
+impl Develop {
+    /// The raw as shot, by the current developing (`Default`'s, usable
+    /// in a `const`).
+    pub const DEFAULT: Develop = Develop {
+        version: VERSION,
+        temperature: None,
+        tint: None,
+        exposure: 0.0,
+        highlights: 0.0,
+        shadows: 0.0,
+        whites: 0.0,
+        blacks: 0.0,
+        curve: None,
+        rebuild_highlights: false,
+    };
+}
+
 impl Default for Develop {
     fn default() -> Develop {
-        Develop {
-            version: VERSION,
-            temperature: None,
-            tint: None,
-            exposure: 0.0,
-            highlights: 0.0,
-            shadows: 0.0,
-            whites: 0.0,
-            blacks: 0.0,
-            curve: None,
-        }
+        Develop::DEFAULT
     }
 }
 
@@ -136,6 +155,7 @@ impl Develop {
             && self.whites == 0.0
             && self.blacks == 0.0
             && no_curve(&self.curve)
+            && !self.rebuild_highlights
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -235,6 +255,48 @@ impl Sensor {
         Ok(self.render_look(&settings.upgraded(), min_side, self.look))
     }
 
+    /// Where the sensor clipped, at the size `render` would draw at: white
+    /// where any channel reached 99% of its clip point, black elsewhere
+    /// (a block of pixels counts if any one in it did, so a small blown
+    /// spot still shows). For the Raw screen's Show clipped (D-67).
+    /// Nothing, for a linear DNG photoRx wrote: a finished picture.
+    pub fn clipped(&self, min_side: Option<usize>) -> Picture {
+        let long = self.width.max(self.height);
+        let f = match min_side {
+            Some(m) if m > 0 => (long / m).max(1),
+            _ => 1,
+        };
+        let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
+        let at = self.as_shot.map(|c| (0.99 * c * SCALE) as u16);
+        let plain = self.look == PLAIN;
+        let mut samples = vec![0u16; w * h * 3];
+        samples
+            .par_chunks_exact_mut(w * 3)
+            .enumerate()
+            .for_each(|(oy, row)| {
+                if plain {
+                    return;
+                }
+                let (y0, y1) = (oy * f, ((oy + 1) * f).min(self.height));
+                for ox in 0..w {
+                    let (x0, x1) = (ox * f, ((ox + 1) * f).min(self.width));
+                    let hit = (y0..y1).any(|y| {
+                        self.data[(y * self.width + x0) * 3..(y * self.width + x1) * 3]
+                            .chunks_exact(3)
+                            .any(|p| p[0] >= at[0] || p[1] >= at[1] || p[2] >= at[2])
+                    });
+                    if hit {
+                        row[ox * 3..ox * 3 + 3].fill(65535);
+                    }
+                }
+            });
+        Picture {
+            width: w,
+            height: h,
+            samples,
+        }
+    }
+
     /// `render` with a look of one's choosing (look comparisons only).
     /// The channel multipliers for the settings' white balance, the
     /// smallest 1: the camera's own when none is set, or when the camera's
@@ -262,11 +324,21 @@ impl Sensor {
         };
         let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
         let gain = math::pow(2.0, look.baseline + settings.exposure) as f32;
+        // 1. The chosen white balance's multipliers; each channel clips at
+        // its own multiplier, as the camera's did.
+        let clip = self.white_balance(settings);
+        let ratio = [0, 1, 2].map(|c| clip[c] / self.as_shot[c]);
+        // 2, rebuilt: measured once for the whole photo. Not for a linear
+        // DNG photoRx wrote, a finished picture with nothing clipped to
+        // rebuild.
+        let rebuild = (settings.rebuild_highlights && look != PLAIN)
+            .then(|| Rebuild::measure(self, ratio, clip));
+        let top = rebuild.map_or(1.0, |r| r.top);
         // Sensor white, neutral, after the color matrix is 1; after the gain
-        // it is `gain`.
+        // it is `gain` (raised by rebuilding, to fit what it brings back).
         let curve = Curve::new(
             look.shape,
-            gain as f64,
+            gain as f64 * top as f64,
             Tones {
                 highlights: settings.highlights / 100.0,
                 shadows: settings.shadows / 100.0,
@@ -275,10 +347,6 @@ impl Sensor {
                 curve: settings.curve,
             },
         );
-        // 1. The chosen white balance's multipliers; each channel clips at
-        // its own multiplier, as the camera's did.
-        let clip = self.white_balance(settings);
-        let ratio = [0, 1, 2].map(|c| clip[c] / self.as_shot[c]);
         let m = self.to_srgb;
         let mut samples = vec![0u16; w * h * 3];
         samples
@@ -309,7 +377,9 @@ impl Sensor {
                     // level all three reach (1, the least amplified one's).
                     let full = (v[0] / clip[0]).max(v[1] / clip[1]).max(v[2] / clip[2]);
                     let k = math::smoothstep(0.9, 1.0, full);
-                    let v = if k > 0.0 {
+                    let v = if let Some(r) = &rebuild {
+                        r.pixel(v, clip)
+                    } else if k > 0.0 {
                         [
                             v[0] + k * (v[0].min(1.0) - v[0]),
                             v[1] + k * (v[1].min(1.0) - v[1]),
@@ -412,6 +482,99 @@ mod tests {
             ..Develop::default()
         };
         assert!(newer.check().is_err());
+    }
+
+    /// A sensor whose left half is one color and right half another.
+    fn halves(left: [f32; 3], right: [f32; 3], as_shot: [f32; 3]) -> Sensor {
+        let (w, h) = (16, 8);
+        let px = |rgb: [f32; 3]| rgb.map(|v| (v * SCALE).round() as u16);
+        let mut data = Vec::with_capacity(w * h * 3);
+        for _ in 0..h {
+            for x in 0..w {
+                data.extend(px(if x < w / 2 { left } else { right }));
+            }
+        }
+        Sensor::from_parts(w, h, data, as_shot)
+    }
+
+    /// The first and last pixels' samples: one from each half.
+    fn ends(p: &Picture) -> ([u16; 3], [u16; 3]) {
+        let n = p.samples.len();
+        let s = |i: usize| [p.samples[i], p.samples[i + 1], p.samples[i + 2]];
+        (s(0), s(n - 3))
+    }
+
+    const REBUILD: Develop = Develop {
+        rebuild_highlights: true,
+        ..Develop::DEFAULT
+    };
+
+    #[test]
+    fn rebuilding_keeps_a_clipped_cloud_s_shape() {
+        // Green clipped in both halves; red and blue, amplified less by
+        // this white balance, did not, and differ.
+        let s = halves([1.2, 1.0, 1.2], [1.5, 1.0, 1.5], [2.0, 1.0, 1.6]);
+        let (a, b) = ends(&s.render(&Develop::default(), None).unwrap());
+        assert_eq!(a, b, "eased to white, both halves alike");
+        let (a, b) = ends(&s.render(&REBUILD, None).unwrap());
+        assert!(
+            a[0] < b[0],
+            "rebuilt: the brighter half is brighter, {a:?} {b:?}"
+        );
+        assert!(a[0] == a[1] && a[1] == a[2], "and still neutral, {a:?}");
+    }
+
+    #[test]
+    fn rebuilding_keeps_a_warm_highlight_warm() {
+        // Skin in sun: the left half unclipped, the right half brighter,
+        // green clipped. Eased, the right half goes neutral white; rebuilt
+        // with the edge's proportions, it stays warm.
+        // A stop down, as one brings highlights back: room to see them.
+        let s = halves([1.2, 0.85, 0.75], [1.6, 1.0, 1.0], [2.0, 1.0, 1.6]);
+        let down = Develop {
+            exposure: -1.0,
+            ..Develop::DEFAULT
+        };
+        let up = Develop {
+            exposure: -1.0,
+            ..REBUILD
+        };
+        let (_, eased) = ends(&s.render(&down, None).unwrap());
+        let (_, rebuilt) = ends(&s.render(&up, None).unwrap());
+        assert!(eased[0] == eased[1] && eased[1] == eased[2], "{eased:?}");
+        assert!(
+            rebuilt[0] > rebuilt[1] && rebuilt[1] > rebuilt[2],
+            "{rebuilt:?}"
+        );
+        assert!(rebuilt[0] - rebuilt[2] > 3000, "{rebuilt:?}");
+    }
+
+    #[test]
+    fn the_clipped_map_marks_what_reached_the_sensor_s_white() {
+        let s = halves([1.2, 0.85, 0.75], [1.6, 1.0, 1.0], [2.0, 1.0, 1.6]);
+        let (a, b) = ends(&s.clipped(None));
+        assert_eq!((a, b), ([0; 3], [65535; 3]));
+        // Scaled down, a block with any clipped pixel counts.
+        let small = s.clipped(Some(8));
+        assert_eq!((small.width, small.height), (8, 4));
+        assert_eq!(small.samples[3 * 4..3 * 5], [65535; 3]);
+        assert_eq!(small.samples[3 * 3..3 * 4], [0; 3]);
+    }
+
+    #[test]
+    fn rebuilding_leaves_all_clipped_white_and_unclipped_alone() {
+        let blown = flat(2, 2, [2.0, 1.0, 1.6], [2.0, 1.0, 1.6]);
+        let p = blown.render(&REBUILD, None).unwrap();
+        assert_eq!(&p.samples[..3], &[65535, 65535, 65535]);
+        let plain = flat(4, 4, [0.5, 0.3, 0.2], [2.0, 1.0, 1.6]);
+        assert_eq!(
+            plain.render(&REBUILD, None).unwrap().samples,
+            plain.render(&Develop::default(), None).unwrap().samples
+        );
+        // Kept as one line in the table.
+        let text = toml::to_string(&REBUILD).unwrap();
+        assert_eq!(text, "version = 2\nrebuild_highlights = true\n");
+        assert!(!REBUILD.is_as_shot());
     }
 
     #[test]

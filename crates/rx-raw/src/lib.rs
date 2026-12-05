@@ -36,6 +36,7 @@ pub mod dng;
 mod math;
 mod orient;
 mod points;
+mod rebuild;
 mod sensor;
 pub mod wb;
 
