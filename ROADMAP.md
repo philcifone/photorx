@@ -312,6 +312,9 @@ other's files (D-65).
 
 - ⏸ **A histogram** in the photo view: not for culling (Phil, 2026-12-01);
   perhaps in edit mode.
+- ⏸ **Local Highlights and Shadows** (local tone mapping: regions moved
+  by an edge-aware brightness map, so the sliders can go further than one
+  curve allows). On hold, Phil, 2026-12-05: "I like how it is currently."
 
 ## Later, in no set order
 
