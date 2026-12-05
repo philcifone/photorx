@@ -57,6 +57,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Square in a square | Local contrast (D-67) |
 | Rainbow | Hue curves (provisional, D-67) |
+| Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
+| Half-filled circle | Zone EQ's map key (provisional, D-67) |
 | Aperture | The Raw bar's Detail key (provisional, D-67) |
 | Folder plus | New folder (folder browser) |
 
@@ -487,6 +489,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   part the guided filter leaves; the **detail layer** is the picture
   minus it. The **fast guided filter** works the base out on a reduced
   copy, so a large Size costs no more than a small one.
+- **Tone equalizer / Zone EQ.** darktable's tone equalizer: brightness
+  changed by **zone** (a band of brightness, in **stops**: each stop
+  doubles or halves the light) rather than pixel by pixel, read from a
+  **luminance mask**, an edge-aware blur of the brightness, so a region
+  moves as one and its texture rides along. Phil named photoRx's step
+  **Zone EQ** (D-67) after Ansel Adams' **Zone System**, which divides a
+  scene into eleven zones a stop apart, 0 black to X white, and places
+  each part of a scene on one by exposure and development. photoRx's
+  curve spans 8 stops under white to white, not Adams' numbers. The
+  **map** is photoRx's word for the luminance mask; **Size** its reach.
+  Phil asked whether Local contrast could be an equalizer too: that one
+  is the **contrast equalizer** (darktable's name), detail changed by
+  its size, a different axis; on the pending-beta list as the Detail
+  equalizer.
 - **Hue curves.** Curves whose horizontal axis is the hue circle, red
   around to red: one shifts each hue, one its saturation, one its
   brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat

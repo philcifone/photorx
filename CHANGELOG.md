@@ -37,6 +37,12 @@ version always opens in a later one.
   (cool shadows and warm highlights, say). Behind each curve the photo's
   own colors show where they sit, and the pipette picks a color on the
   photo and puts a point on the curve right where it is.
+- Zone EQ, a new step: brighten or darken the photo zone by zone, from
+  deep shadow to white, up to two stops either way, after Ansel Adams'
+  Zone System. Each region moves as one, so its texture stays and the
+  borders between regions stay sharp. Size sets how large a region is;
+  the map key shows the zones on the photo as the step sees them, and
+  the pipette puts a point at the zone of a spot you pick.
 
 ### Changed
 
@@ -56,6 +62,7 @@ version always opens in a later one.
 
 ### Fixed
 
+- Hue curves' pipette read the wrong spot on a cropped photo.
 - The sharp, full-resolution picture in a zoomed view no longer stays
   hidden (leaving the view soft) after a change that ends where it began,
   such as a slider let go on its old value. glitchRx has the same code

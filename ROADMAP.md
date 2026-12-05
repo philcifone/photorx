@@ -250,8 +250,9 @@ up or not.
   2026-12-05; `docs/briefs/tone-eq-noise-highlights.md`), in the Raw
   bar's Detail key; the bar's dials became plain sliders.
 - ● **Raw noise reduction**: luminance and color (same brief).
-- ○ **Zone EQ** as a step: brightness by zone, edge-aware (Phil,
-  2026-12-05, layout C; darktable's tone equalizer).
+- ● **Zone EQ** as a step: brightness by zone, edge-aware (Phil,
+  2026-12-05, layout C; darktable's tone equalizer), with the map key
+  and the pipette.
 - ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
   edge-aware, no halos (slice 2).
 - ● **Hue curves**, the engine and the card: hue, saturation and
