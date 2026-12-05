@@ -14,12 +14,21 @@
 //! 3. **Contrast**, a gentle S around the middle, `e + c e (1 - e)(2e - 1)`,
 //!    which keeps black and white where they are and is monotonic for any
 //!    `c` below 1.
-//! 4. **Highlights** (the raw setting): tones above the middle pulled down,
-//!    most at about 83% brightness and none at white, which steepens the
-//!    curve just below white so detail there comes back.
-//! 5. **Shadows** (the raw setting): the mirror of highlights, tones
-//!    below the middle lifted, most at about 17% brightness and none at
-//!    black or the middle, opening up dark detail the raw holds.
+//! 4. **Highlights** (the raw setting, -100 to 100 from developing
+//!    version 2): plus brightens the tones above the middle, minus darkens
+//!    them, as every other setting. Down is recovery: most at about 83%
+//!    and none at white, which steepens the curve just below white so
+//!    detail there comes back. Up brightens most at about 75%, none at the
+//!    middle or at white, crowding the bright tones toward white.
+//! 5. **Shadows** (the raw setting, -100 to 100): the mirror below the
+//!    middle. Up lifts, most at about 17% and none at black or the middle,
+//!    opening up dark detail the raw holds; down deepens, most at about
+//!    25%.
+//!
+//!    Each direction is as strong as it can be while the curve never
+//!    turns back (brighter in, brighter out); stronger still would need
+//!    a local method (a brightness map, as Local contrast uses), not a
+//!    single curve.
 //! 6. **Whites** (the raw setting, D-67): the top end moved, none at the
 //!    middle and most at white, along `u^2`. Up, the brightest tones reach
 //!    white sooner (they clip); down, white itself is held back to a light
@@ -49,8 +58,8 @@ pub struct Shape {
 /// within a fraction of one 16-bit level of the curve itself.
 const SIZE: usize = 4097;
 
-/// The raw settings that shape the tone: Highlights and Shadows 0 to 1,
-/// Whites and Blacks -1 to 1. All zero is the look alone.
+/// The raw settings that shape the tone, each -1 to 1, plus brighter and
+/// minus darker. All zero is the look alone.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Tones {
     pub highlights: f64,
@@ -104,7 +113,7 @@ fn tone(shape: Shape, white: f64, t: Tones, x: f64) -> f64 {
     let e = srgb(y);
     let c = shape.contrast;
     let e = e + c * e * (1.0 - e) * (2.0 * e - 1.0);
-    let e = lift_shadows(pull_highlights(e, t.highlights), t.shadows);
+    let e = shadows(highlights(e, t.highlights), t.shadows);
     move_blacks(move_whites(e, t.whites), t.blacks).clamp(0.0, 1.0)
 }
 
@@ -151,27 +160,43 @@ fn srgb(y: f64) -> f64 {
     }
 }
 
-/// Step 4: `e - A u^2 (1 - u)` above the middle, `u` running 0 to 1 from
-/// the middle to white. Its slope stays positive while `A <= 1.5`, so the
-/// curve never turns back; at `highlights = 1` the most it takes is about
-/// 0.18 at 83%.
-fn pull_highlights(e: f64, highlights: f64) -> f64 {
-    if highlights <= 0.0 || e <= 0.5 {
+/// How strong recovery and lifting are at full: `A` below. The slope stays
+/// positive while `A < 1.5`.
+const OPEN: f64 = 1.2;
+/// How strong brightening the highlights and deepening the shadows are at
+/// full: `B` below. The slope stays positive while `B < 2.6`.
+const CROWD: f64 = 2.4;
+
+/// Step 4, `u` running 0 to 1 from the middle to white. Down (recovery,
+/// version 1's Highlights): `e + A h u^2 (1 - u)`, at most about 0.18
+/// taken at 83%. Up: `e + B h u^2 (1 - u)^2`, flat where it meets the
+/// middle and white, at most about 0.15 added at 75%.
+fn highlights(e: f64, h: f64) -> f64 {
+    if h == 0.0 || e <= 0.5 {
         return e;
     }
     let u = ((e - 0.5) * 2.0).min(1.0);
-    e - 1.2 * highlights * u * u * (1.0 - u)
+    if h < 0.0 {
+        e + OPEN * h * u * u * (1.0 - u)
+    } else {
+        e + CROWD * h * u * u * (1.0 - u) * (1.0 - u)
+    }
 }
 
-/// Step 5: `e + A u (1 - u)^2` below the middle, `u` running 0 to 1 from
-/// black to the middle: highlights' mirror. Its slope stays positive while
-/// `A < 1.5`; at `shadows = 1` the most it adds is about 0.18 at 17%.
-fn lift_shadows(e: f64, shadows: f64) -> f64 {
-    if shadows <= 0.0 || e >= 0.5 || e <= 0.0 {
+/// Step 5, `u` running 0 to 1 from black to the middle: highlights'
+/// mirror. Up (version 1's Shadows): `e + A s u (1 - u)^2`, at most about
+/// 0.18 added at 17%. Down: `e + B s u^2 (1 - u)^2`, at most about 0.15
+/// taken at 25%.
+fn shadows(e: f64, s: f64) -> f64 {
+    if s == 0.0 || e >= 0.5 || e <= 0.0 {
         return e;
     }
     let u = e * 2.0;
-    e + 1.2 * shadows * u * (1.0 - u) * (1.0 - u)
+    if s > 0.0 {
+        e + OPEN * s * u * (1.0 - u) * (1.0 - u)
+    } else {
+        e + CROWD * s * u * u * (1.0 - u) * (1.0 - u)
+    }
 }
 
 #[cfg(test)]
@@ -249,12 +274,23 @@ mod tests {
 
     #[test]
     fn never_turns_back() {
-        for (white, h) in [(1.0, 0.0), (2.8, 0.0), (2.8, 1.0), (6.0, 0.5)] {
-            let c = Curve::new(SHAPE, white, tones(h, 0.0));
+        for (white, h, s) in [
+            (1.0, 0.0, 0.0),
+            (2.8, 0.0, 0.0),
+            (2.8, -1.0, 1.0),
+            (2.8, 1.0, -1.0),
+            (2.8, 1.0, 1.0),
+            (2.8, -1.0, -1.0),
+            (6.0, 0.5, -0.5),
+        ] {
+            let c = Curve::new(SHAPE, white, tones(h, s));
             let mut last = -1.0;
-            for i in 0..=2000 {
-                let v = c.at(white as f32 * i as f32 / 2000.0);
-                assert!(v >= last, "white {white}, highlights {h}, at {i}");
+            for i in 0..=4000 {
+                let v = c.at(white as f32 * i as f32 / 4000.0);
+                assert!(
+                    v >= last,
+                    "white {white}, highlights {h}, shadows {s}, at {i}"
+                );
                 last = v;
             }
         }
@@ -270,32 +306,34 @@ mod tests {
     }
 
     #[test]
-    fn highlights_darken_the_bright_tones_only() {
-        let (plain, pulled) = (
-            Curve::new(SHAPE, 2.0, tones(0.0, 0.0)),
-            Curve::new(SHAPE, 2.0, tones(1.0, 0.0)),
-        );
-        assert_eq!(plain.at(0.05), pulled.at(0.05), "shadows untouched");
-        assert!(pulled.at(1.0) < plain.at(1.0) - 0.05);
-        assert_eq!(plain.at(2.0), pulled.at(2.0), "white stays white");
+    fn highlights_move_the_bright_tones_only_minus_down_plus_up() {
+        let plain = Curve::new(SHAPE, 2.0, tones(0.0, 0.0));
+        for (h, darker) in [(-1.0, true), (1.0, false)] {
+            let c = Curve::new(SHAPE, 2.0, tones(h, 0.0));
+            assert_eq!(plain.at(0.05), c.at(0.05), "shadows untouched");
+            // Linear 0.5 is about 76% here, where both directions are strong.
+            let moved = c.at(0.5) - plain.at(0.5);
+            assert!(
+                if darker { moved < -0.05 } else { moved > 0.05 },
+                "{h}: {moved}"
+            );
+            assert_eq!(plain.at(2.0), c.at(2.0), "white stays white");
+        }
     }
 
     #[test]
-    fn shadows_lift_the_dark_tones_and_leave_black_and_the_middle() {
-        let (plain, lifted) = (
-            Curve::new(SHAPE, 2.0, tones(0.0, 0.0)),
-            Curve::new(SHAPE, 2.0, tones(0.0, 1.0)),
-        );
-        assert_eq!(lifted.at(0.0), 0.0);
+    fn shadows_move_the_dark_tones_and_leave_black_and_the_middle() {
+        let plain = Curve::new(SHAPE, 2.0, tones(0.0, 0.0));
         let dark = 0.02;
-        assert!(lifted.at(dark) > plain.at(dark) + 0.05);
-        // Never turns back: brighter in, brighter out.
-        let mut last = -1.0;
-        for i in 0..=2000 {
-            let v = lifted.at(i as f32 / 1000.0);
-            assert!(v >= last, "at {i}");
-            last = v;
+        for (s, lighter) in [(1.0, true), (-1.0, false)] {
+            let c = Curve::new(SHAPE, 2.0, tones(0.0, s));
+            assert_eq!(c.at(0.0), 0.0);
+            let moved = c.at(dark) - plain.at(dark);
+            assert!(
+                if lighter { moved > 0.05 } else { moved < -0.03 },
+                "{s}: {moved}"
+            );
+            assert_eq!(shadows(0.5, s), 0.5);
         }
-        assert_eq!(lift_shadows(0.5, 1.0), 0.5);
     }
 }

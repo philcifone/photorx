@@ -249,8 +249,10 @@ export interface Frame {
 export type FrameSetting = keyof Frame;
 
 /** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in
- *  stops (-5 to 5) and highlights recovered (0 to 100). `version` is the
- *  developing that made them; a setting at zero is left out. */
+ *  stops (-5 to 5); highlights, shadows, whites and blacks -100 to 100,
+ *  plus brighter (developing version 2; version 1's highlights ran the
+ *  other way, and the server upgrades it). `version` is the developing
+ *  that made them; a setting at zero is left out. */
 export interface Develop {
   version?: number;
   /** Kelvin, 2000 to 15000; left out for the camera's own. */

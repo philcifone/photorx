@@ -8,10 +8,14 @@
 //!
 //! ```toml
 //! [develop]
-//! version = 1
+//! version = 2
 //! exposure = 0.7
-//! highlights = 60
+//! highlights = -60
 //! ```
+//!
+//! A table of an older developing (version 1, whose Highlights ran the
+//! other way) is upgraded as it is read (`Develop::upgraded`), with the
+//! same picture, so everything past here sees the current version.
 //!
 //! In memory they ride in the recipe as one step of photoRx's, last, which
 //! the step runner skips (a raw's settings shape the picture the steps
@@ -86,7 +90,7 @@ fn from_step(s: &Step) -> Result<Develop> {
         blacks: num("blacks")?,
     };
     d.check()?;
-    Ok(d)
+    Ok(d.upgraded())
 }
 
 /// The raw settings a recipe carries, untouched; as shot if none.
@@ -134,13 +138,19 @@ pub fn check_step(s: &Step) -> Result<()> {
 pub fn from_value(v: toml::Value) -> Result<Develop> {
     let d: Develop = v.try_into().context("the raw settings ([develop])")?;
     d.check()?;
-    Ok(d)
+    Ok(d.upgraded())
+}
+
+/// Whether the settings are the raw as shot by version 1's look (both
+/// versions so far), which needs no table: a missing one reads as that.
+pub fn is_plain(d: &Develop) -> bool {
+    d.is_as_shot() && d.version <= 2
 }
 
 /// The `[develop]` table as setlist text: nothing for a raw as shot by
 /// the first developing (a missing table reads as exactly that).
 pub fn to_text(d: &Develop) -> Result<String> {
-    if d.is_as_shot() && d.version == 1 {
+    if is_plain(d) {
         return Ok(String::new());
     }
     Ok(format!("\n[{TABLE}]\n{}", toml::to_string(d)?))
@@ -164,12 +174,14 @@ mod tests {
         let text = setlist_of(&d).unwrap();
         assert!(
             text.contains(
-                "[develop]\nversion = 1\ntemperature = 4800.0\ntint = -3.0\nexposure = 0.7\nhighlights = 60.0\n"
+                "[develop]\nversion = 2\ntemperature = 4800.0\ntint = -3.0\nexposure = 0.7\nhighlights = 60.0\n"
             ),
             "{text}"
         );
         assert!(!text.contains("effect = \"develop\""), "{text}");
         let back = dto_of(&text).unwrap();
+        // The page sent no version: read as the current one.
+        assert_eq!(back.develop.unwrap().version, rx_raw::VERSION);
         assert_eq!(back.develop, d.develop);
         assert_eq!(back.steps.len(), 1);
         // In memory, last, and skipped by the runner.
@@ -177,6 +189,29 @@ mod tests {
         assert_eq!(r.steps.last().unwrap().effect, EFFECT);
         assert_eq!(of(&r).unwrap().highlights, 60.0);
         steps::validate(&r).unwrap();
+    }
+
+    #[test]
+    fn version_1_settings_read_as_version_2_with_the_same_picture() {
+        // Version 1's Highlights 60 pulled the bright tones down: version
+        // 2's -60. Shadows ran the same way in both.
+        let old = format!("{HEAD}\n[develop]\nversion = 1\nhighlights = 60\nshadows = 20\n");
+        let d = of(&steps::read(&old).unwrap()).unwrap();
+        assert_eq!((d.version, d.highlights, d.shadows), (2, -60.0, 20.0));
+        // A table without a version is version 1's, too.
+        let bare = format!("{HEAD}\n[develop]\nhighlights = 30\n");
+        assert_eq!(of(&steps::read(&bare).unwrap()).unwrap().highlights, -30.0);
+        // And written back as version 2.
+        let back = steps::write(&steps::read(&old).unwrap());
+        assert!(
+            back.contains("version = 2\nhighlights = -60.0\nshadows = 20.0"),
+            "{back}"
+        );
+        // The page may send version 1's settings it held: upgraded too.
+        let page: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"version": 1, "highlights": 40}, "steps": []}"#)
+                .unwrap();
+        assert!(setlist_of(&page).unwrap().contains("highlights = -40.0"));
     }
 
     #[test]

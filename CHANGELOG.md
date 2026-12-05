@@ -24,6 +24,12 @@ version always opens in a later one.
 
 ### Changed
 
+- Highlights and Shadows in the Raw sensor now run from -100 to 100, plus
+  brighter and minus darker, like Whites and Blacks. Highlights used to
+  run the other way (up pulled the bright tones down): edits made before
+  open with the number's sign changed and look exactly as they did. Plus
+  Highlights (brighter bright tones) and minus Shadows (deeper dark
+  tones) are new.
 - On a phone, the Raw sensor settings sit in the bottom sheet, so the
   handle drags them up or down, or out of the way for the photo full
   screen, zoomable.

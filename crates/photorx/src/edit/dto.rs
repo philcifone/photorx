@@ -45,11 +45,36 @@ pub struct RecipeDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::Frame>,
     /// photoRx: a raw's development settings (edit::develop); none for a
-    /// raw as shot, and for every other photo.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// raw as shot, and for every other photo. Settings the page sends
+    /// without a version are the current developing's (a setlist's table
+    /// without one is version 1's).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "current_develop"
+    )]
     pub develop: Option<super::develop::Develop>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
+}
+
+/// The page's raw settings, a missing version read as the current one: the
+/// page starts a raw's settings from nothing, without a version, and
+/// version 1's Highlights ran the other way.
+fn current_develop<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> std::result::Result<Option<super::develop::Develop>, D::Error> {
+    let Some(mut v) = Option::<serde_json::Value>::deserialize(de)? else {
+        return Ok(None);
+    };
+    if let Some(table) = v.as_object_mut() {
+        table
+            .entry("version")
+            .or_insert_with(|| rx_raw::VERSION.into());
+    }
+    serde_json::from_value(v)
+        .map(Some)
+        .map_err(serde::de::Error::custom)
 }
 
 fn one() -> usize {

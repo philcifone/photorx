@@ -31,7 +31,13 @@ use crate::{Error, Picture, Result, math};
 /// demosaicing). A setlist records it, so a raw renders the same next
 /// time even after photoRx's default look changes: a new look is a new
 /// version, and older versions stay available.
-pub const VERSION: u32 = 1;
+///
+/// Version 2 (D-67, Phil 2026-12-05): Highlights and Shadows run -100 to
+/// 100, plus brighter and minus darker, as every other setting. Version
+/// 1's Highlights ran 0 to 100 the other way (up pulled the bright tones
+/// down) and its Shadows 0 to 100; [`Develop::upgraded`] turns a version
+/// 1 table into version 2 with the same picture. The look is the same.
+pub const VERSION: u32 = 2;
 
 /// A raw's development settings: photoRx's `[develop]` table (D-60).
 ///
@@ -41,8 +47,8 @@ pub const VERSION: u32 = 1;
 /// temperature = 4800  # kelvin, 2000 to 15000
 /// tint = 6            # -100 (green) to 100 (magenta)
 /// exposure = 0.7      # stops
-/// highlights = 60     # 0 to 100
-/// shadows = 25        # 0 to 100
+/// highlights = -60    # -100 (darker, recovery) to 100 (brighter)
+/// shadows = 25        # -100 (deeper) to 100 (lifted)
 /// whites = 10          # -100 to 100
 /// blacks = -15         # -100 to 100
 /// ```
@@ -121,6 +127,16 @@ impl Develop {
             && self.tint.is_none()
     }
 
+    /// The settings as the current developing reads them, the picture the
+    /// same: version 1's Highlights changes sign (see [`VERSION`]).
+    pub fn upgraded(mut self) -> Develop {
+        if self.version == 1 {
+            self.highlights = -self.highlights;
+            self.version = 2;
+        }
+        self
+    }
+
     /// Refuse settings out of range or from a newer developing.
     pub fn check(&self) -> Result<()> {
         if self.version == 0 || self.version > VERSION {
@@ -132,11 +148,13 @@ impl Develop {
         if !(-5.0..=5.0).contains(&self.exposure) {
             return Err(Error("exposure is -5 to 5 stops".into()));
         }
-        if !(0.0..=100.0).contains(&self.highlights) {
-            return Err(Error("highlights is 0 to 100".into()));
+        // Version 1's ran from 0 (see VERSION).
+        let low = if self.version == 1 { 0.0 } else { -100.0 };
+        if !(low..=100.0).contains(&self.highlights) {
+            return Err(Error(format!("highlights is {low} to 100")));
         }
-        if !(0.0..=100.0).contains(&self.shadows) {
-            return Err(Error("shadows is 0 to 100".into()));
+        if !(low..=100.0).contains(&self.shadows) {
+            return Err(Error(format!("shadows is {low} to 100")));
         }
         if !(-100.0..=100.0).contains(&self.whites) {
             return Err(Error("whites is -100 to 100".into()));
@@ -201,7 +219,7 @@ impl Sensor {
     /// needs an exact size.
     pub fn render(&self, settings: &Develop, min_side: Option<usize>) -> Result<Picture> {
         settings.check()?;
-        Ok(self.render_look(settings, min_side, self.look))
+        Ok(self.render_look(&settings.upgraded(), min_side, self.look))
     }
 
     /// `render` with a look of one's choosing (look comparisons only).
@@ -361,6 +379,17 @@ mod tests {
             toml::to_string(&d).unwrap(),
             "version = 1\nexposure = 0.7\nhighlights = 60.0\n"
         );
+        // Version 1's Highlights ran the other way: upgraded, it changes
+        // sign; version 2 takes minus values, version 1 did not.
+        let up = d.upgraded();
+        assert_eq!((up.version, up.highlights, up.exposure), (2, -60.0, 0.7));
+        assert!(up.check().is_ok());
+        let old_minus = Develop {
+            version: 1,
+            shadows: -10.0,
+            ..Develop::default()
+        };
+        assert!(old_minus.check().is_err());
         let empty: Develop = toml::from_str("").unwrap();
         assert!(empty.is_as_shot());
         assert!(toml::from_str::<Develop>("contrast = 2").is_err());

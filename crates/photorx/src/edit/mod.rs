@@ -98,7 +98,7 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     develop::take(&mut recipe)?;
     if let Some(d) = &dto.develop {
         d.check()?;
-        develop::put(&mut recipe, d);
+        develop::put(&mut recipe, &d.upgraded());
     }
     steps::mark_own(&mut recipe);
     // The page leaves out a setting at its default, and photoRx's default
@@ -127,7 +127,7 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
     let f = frame::take(&mut recipe);
     let mut dto = RecipeDto::from_recipe(&recipe);
     dto.frame = (!f.is_level()).then_some(f);
-    dto.develop = d.filter(|d| !d.is_as_shot() || d.version != 1);
+    dto.develop = d.filter(|d| !develop::is_plain(d));
     Ok(dto)
 }
 

@@ -177,8 +177,22 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   that makes it so is set.
 - **Loupe.** The gray-point picker's round magnifier: crosshairs, a drag
   handle, a check to confirm.
-- **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
-  mirror of Highlights; works on the 16-bit data before any step.
+- **Highlights and Shadows (raw).** Move the bright or the dark tones
+  on the raw's tone curve, plus brighter and minus darker (-100 to 100
+  since developing version 2). Minus Highlights is **highlight
+  recovery**: it steepens the curve just below white so detail there
+  comes back. Work on the 16-bit data before any step.
+- **Developing version.** The number a raw's `[develop]` table carries
+  so it renders the same later. An older version is **upgraded** as it
+  is read: rewritten in the current version's terms, the picture the
+  same (version 1's Highlights ran the other way).
+- **Monotonic curve** (never turning back). Brighter in, brighter out.
+  A curve that dips would turn a gradient's light end darker than its
+  dark end; it is what limits how far one curve can push.
+- **Local tone mapping.** Moving shadows and highlights by a blurred,
+  edge-aware brightness map rather than by each pixel's own value, so
+  the regions move while their detail stays: how Lightroom's sliders go
+  further than a single curve can.
 - **Blacks and Whites (raw).** The two ends of the tone curve:
   how deep the darkest tones go and where the brightest land. Lightroom's
   names; in Levels the same idea is the black and white points.

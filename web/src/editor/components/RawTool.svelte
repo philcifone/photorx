@@ -99,21 +99,23 @@
     <Ruler
       label="Highlights"
       value={app.rawValue('highlights')}
-      min={0}
+      min={-100}
       max={100}
       step={1}
       tick={5}
       major={4}
+      format={(v) => signed(v)}
       onchange={(v) => app.setRaw('highlights', v)}
     />
     <Ruler
       label="Shadows"
       value={app.rawValue('shadows')}
-      min={0}
+      min={-100}
       max={100}
       step={1}
       tick={5}
       major={4}
+      format={(v) => signed(v)}
       onchange={(v) => app.setRaw('shadows', v)}
     />
     <!-- The ends of the tone (D-67), styled as the other dials for now:

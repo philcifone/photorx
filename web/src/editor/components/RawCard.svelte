@@ -15,8 +15,8 @@
     if (d.temperature !== undefined) parts.push(`${Math.round(d.temperature)} K`);
     if (d.tint !== undefined) parts.push(`tint ${signed(d.tint)}`);
     if (d.exposure) parts.push(`${signed(d.exposure, 2)} EV`);
-    if (d.highlights) parts.push(`HL ${Math.round(d.highlights)}`);
-    if (d.shadows) parts.push(`SH ${Math.round(d.shadows)}`);
+    if (d.highlights) parts.push(`HL ${signed(Math.round(d.highlights))}`);
+    if (d.shadows) parts.push(`SH ${signed(Math.round(d.shadows))}`);
     if (d.whites) parts.push(`W ${signed(Math.round(d.whites))}`);
     if (d.blacks) parts.push(`B ${signed(Math.round(d.blacks))}`);
     return parts.length ? parts.join(' · ') : 'As shot';
