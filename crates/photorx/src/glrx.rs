@@ -209,6 +209,37 @@ pub mod tests {
         z.finish().unwrap();
     }
 
+    /// glitchRx 0.7.0 keeps a raw original in its projects (project
+    /// version 2, `original.raf`); photoRx opens them as its own.
+    #[test]
+    fn reads_a_glitchrx_0_7_project_holding_a_raw() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("x.glrx");
+        let mut z = ZipWriter::new(File::create(&p).unwrap());
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        z.start_file("mimetype", stored).unwrap();
+        z.write_all(MIMETYPES[0].as_bytes()).unwrap();
+        z.start_file("project.toml", SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(
+            b"format = \"glitchrx-project\"\nversion = 2\noriginal = \"original.raf\"\n\
+              name = \"DSCF0734.RAF\"\nwriter = \"glitchrx 0.7.0\"\n",
+        )
+        .unwrap();
+        z.start_file("setlist.toml", SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(b"").unwrap();
+        z.start_file("original.raf", stored).unwrap();
+        z.write_all(b"FUJIFILMCCD-RAW").unwrap();
+        z.start_file("preview.jpg", stored).unwrap();
+        z.write_all(b"PREVIEW").unwrap();
+        z.finish().unwrap();
+        let o = original(&p).unwrap();
+        assert_eq!(o.kind, "raf");
+        assert_eq!(o.name.as_deref(), Some("DSCF0734.RAF"));
+        assert_eq!(o.bytes, b"FUJIFILMCCD-RAW");
+    }
+
     #[test]
     fn reads_the_preview_and_the_original_start() {
         let tmp = tempfile::tempdir().unwrap();
