@@ -1,5 +1,10 @@
 # Brief: keywords and metadata (0.9.0)
 
+**Decided** (Phil, 2026-12-05, D-66): every recommendation. 1 A (read the
+files' keywords in once), 2 A (info panel and a selection sheet), 3 yes
+(the keyword list), 4 yes (keywords, title, caption, notes; dates and
+places later). Building in the slices below, on branch `keywords`.
+
 Size: big feature (a schema change, new controls in the loupe and in
 select mode, a new filter). Follows `~/.claude/feature-design.md`: this
 brief and its options round come before any code.
