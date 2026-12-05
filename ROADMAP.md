@@ -164,7 +164,7 @@ there; photoRx says when to switch):
   (glitchRx's own code; any time).
 - `CropTool`'s optional hooks (D-58), unused by glitchRx until the next item.
 - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
-  glitchRx runs rx-develop's warp: at the handoff (0.8.0), or sooner from a
+  glitchRx runs rx-develop's warp: at the handoff (0.9.0), or sooner from a
   photoRx tag if Phil wants them earlier.
 - The `[frame]` table (D-59): glitchRx's setlist reader learns it with
   the warp, so a setlist from photoRx keeps its turn and tilts there.
@@ -178,7 +178,7 @@ blocking the release):
   clears to "Loading...", then thumbnails fill in. Likely fix: keep the
   old view with a small loading sign until the first screenful is ready.
 
-### 0.7.0: RAW and DNG (D-47; SPEC 15.9)
+### 0.7.0: RAW and DNG (D-47; SPEC 15.9) ✓ released 2026-12-04
 
 Right after the first edit release (Phil, 2026-12-03: "pretty quickly").
 Brief and research first: `docs/briefs/raw-and-dng.md` (2026-12-04,
@@ -206,20 +206,32 @@ six questions for Phil).
   - ○ **Highlight reconstruction**: clip blown areas to white, or rebuild
     their color from the channels that did not clip.
 
-### 0.8.0: masks and glitchRx
+### 0.8.0: masks (D-64)
 
-- ○ **Masks**, brought across from glitchRx so the two apps mask alike.
+Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
+`docs/briefs/masks.md`.
+
+- ○ **Masks render:** photoRx's tools take glitchRx's masks; the overlay.
+- ○ **Painting: brush, pen, brightness range**, the step card's mask list,
+  the venetian mask and the apple, phone and desktop.
+- ○ **Gradient, radial, rectangle;** copy and paste between steps.
+- ○ **Docs and the note to glitchRx.**
+
+### 0.9.0: glitchRx
+
 - ○ **Open in glitchRx** and back, a photo or a project (SPEC 10). glitchRx
   learns to open `.phrx` and keep photoRx's steps, locked, in a release of
   its own timed with this one (its sessions have a note).
 - ○ **The rest of the shared crates and UI package** with glitchRx (D-9),
-  the editor first (D-50): after glitchRx's 0.5.0 is merged.
+  the editor first (D-50), masks included (D-64).
 - ○ **Edit in photoRx or in glitchRx**: with a photo selected, a choice of
   which app to edit it in, when glitchRx is set up beside photoRx (Phil,
   2026-12-04: "a family of my apps"); perhaps a two-way pop-up from the
   green tab. Needs inspiration first.
+- ○ **Painting masks through the turn and tilts** (D-64): only if using
+  masks on straightened photos asks for it.
 
-### 0.9.0: organizing
+### 0.10.0: organizing
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
@@ -231,7 +243,7 @@ six questions for Phil).
 - ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
   later if core culling needs the room.
 
-### 0.10.0: export lists
+### 0.11.0: export lists
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.

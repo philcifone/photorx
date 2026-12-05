@@ -18,7 +18,7 @@
 //!
 //! Written here rather than with glitchRx's `Project` because glitchRx
 //! 0.5.0 reads neither photoRx's steps nor raw originals; glitchRx learns
-//! `.phrx` in the handoff release (0.8.0).
+//! `.phrx` in the handoff release (0.9.0).
 //!
 //! This is the writer. Projects in the library are read by `glrx.rs`,
 //! which reads glitchRx's and photoRx's alike. Writing is deterministic

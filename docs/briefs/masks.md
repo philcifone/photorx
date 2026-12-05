@@ -1,8 +1,16 @@
 # Brief: masks (0.8.0)
 
 Written 2026-12-05, after photoRx moved its glitchRx pin to v0.7.0.
-SPEC 15.2, D-47, D-48, D-50. Waiting on Phil's answers to the questions
-below; no code before them.
+SPEC 15.2, D-47, D-48, D-50.
+
+Decided (Phil, 2026-12-05): SPEC D-64. (1) A, a mask belongs to a step.
+(2) Brush, pen and brightness range first, then gradient, radial and
+rectangle. (3) Neither A nor B in full: "can we be lazy with any fancy
+perspective warps of the mask for now and fix later after usage? Only do
+like scaling?" Painting maps through the crop only (glitchRx's code);
+on a turned or tilted photo the stage shows the whole photo without them
+while a mask is open (B, for those photos alone). (4) A, the agent's
+lead. (5) A, copy now.
 
 Size: big feature (a new way of working on the stage, in both the
 desktop and phone layouts), but a copy more than an invention: glitchRx
@@ -198,10 +206,10 @@ original while a mask is open (shows the original; painting waits).
 1. **Masks render.** The refusals go, the runner masks photoRx's steps,
    the overlay endpoint, tests. A mask written by hand (or by glitchRx)
    shows in photoRx.
-2. **Painting: brush, gradient, radial.** The step card's mask list, the
-   venetian mask and the apple, the painter in the stage with question 3's
-   answer, phone and desktop.
-3. **Rectangle, pen, brightness range,** copy and paste between steps.
+2. **Painting: brush, pen, brightness range.** The step card's mask
+   list, the venetian mask and the apple, the painter in the stage with
+   question 3's answer, phone and desktop.
+3. **Gradient, radial, rectangle,** copy and paste between steps.
 4. **Docs and the note to glitchRx:** SPEC, CHANGELOG, VOCAB, and what
    glitchRx needs to know when it takes up the shared UI package.
 

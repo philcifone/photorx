@@ -131,6 +131,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   nothing and backups deduplicate.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
+- **Mask** (layer mask). Where a step's result shows: white shows it,
+  black hides it, grey shows it partly, as a layer mask in Photoshop. In
+  photoRx and glitchRx a mask is a list of **parts** (components: brush,
+  pen path, brightness range, gradient, radial, rectangle), each
+  **added**, **subtracted** or **intersected** with the parts before it,
+  each with its own **feather** (a soft edge) and opacity. Stored as
+  shapes, not pixels, so it is exact at any size (D-64).
+  **Local adjustment** (Lightroom's word): a step with a mask.
+- **Rubylith.** The red overlay showing a mask while it is painted, named
+  after the red masking film printers cut by hand. The **apple** hides
+  it; the **venetian mask** switches a mask (or one part) off and on.
 - **Edit mode.** photoRx's editor (Lightroom's "Develop"): the photo, its
   **steps column**, the **tool rail** at the right edge, and the **strip**
   of the folder's photos. **Live preview:** while a slider moves, the

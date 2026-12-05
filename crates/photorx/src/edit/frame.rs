@@ -22,7 +22,7 @@
 //!
 //! glitchRx's core does not know `[frame]`; `edit::steps` takes it out
 //! before the core reads the rest, as it takes out photoRx's steps. The
-//! handoff release (0.8.0) teaches glitchRx the same table.
+//! handoff release (0.9.0) teaches glitchRx the same table.
 
 use std::collections::BTreeMap;
 
