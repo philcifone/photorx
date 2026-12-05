@@ -1,4 +1,19 @@
-# Brief: tone and color tools
+# Brief: tone and color tools (0.10.0)
+
+**Decided** (Phil, 2026-12-05, on the questions below; SPEC D-67):
+1. Clarity is named **Local contrast**.
+2. The color tool is **Hue curves** ("as long as that's what it does").
+3. Raw sensor: **option B**, Blacks and Whites plus a tone curve.
+4. Hue curves gets **a Neutrals tab** as well, so it is all in one
+   ("I'd like that tool to kind of be all in one"); **Color balance
+   stays** ("some people like that").
+5. It is **0.10.0**; finding things moves to 0.11.0, export and print to
+   0.12.0.
+
+Layout: one step with tabs (option A), implied by the Neutrals tab.
+Correction to the first draft: glitchRx's engine already runs at 16 bits
+(its v0.7.0, pinned by photoRx, runs Curves at 16 bits on raws), so the
+Curves step is not 8-bit; see "A tone curve in the Raw sensor" below.
 
 Phil, 2026-12-05: a clarity step ("the magic sauce ... can I tune its look
 myself, or make it legit?"), Photoshop's Selective Color and darktable's
@@ -150,14 +165,34 @@ gentle S, then Highlights and Shadows. Blacks and Whites join it:
 
 **A tone curve in the Raw sensor: does it make sense?** Not pointless, so
 long as it is clear what it adds. A Curves step exists already (glitchRx's
-`curves`), but it runs at 8 bits until glitchRx's engine widens to 16
-bits (D-48). A curve in the Raw sensor would be photoRx's own: in floating
-point, at full precision, right after the sliders, so steep curves leave
-no banding. It would reuse the Curves step's editor (`CurveField`), so it
-looks and works the same. The sliders stay for quick moves; the curve is
-for shaping. That is option B below.
+`curves`), and it already runs at 16 bits on raws (glitchRx's engine was
+widened; an earlier draft said 8, wrongly). So the Raw curve's gain is not
+precision so much as place: it sits with the raw's other tone controls,
+shapes the tone in floating point right after the sliders, and is part
+of how the raw is developed rather than a step on top. It reuses the
+Curves step's editor (`CurveField`), so it looks and works the same. The
+sliders stay for quick moves; the curve is for shaping. That is option B
+below, which Phil chose.
 
-## Questions for Phil
+### The Neutrals tab (proposal, Phil's call before slice 4)
+
+The other three tabs run across the hue circle and leave grays alone;
+Neutrals is the opposite, working only on grays and near-grays (the more
+colorful a pixel, the less it changes). Across the bottom runs brightness,
+black to white; two curves tint the grays at each brightness:
+
+- **Temperature**: cooler (blue) below the middle line, warmer (amber)
+  above it.
+- **Tint**: greener below, more magenta above.
+
+These are White balance's own two axes, so the words already mean
+something in photoRx. Cool shadows and warm highlights, a cast taken out
+of just the whites, a faded green in the blacks: Selective Color's
+Whites, Neutrals and Blacks rows, but smooth across every brightness
+rather than three fixed bands. Color balance stays as it is, for the
+three-band way of working.
+
+## Questions for Phil (answered above)
 
 1. **Clarity's name.** The setlist id follows it and never changes.
    - **Local contrast** (recommended): says what it is, fits the plain
