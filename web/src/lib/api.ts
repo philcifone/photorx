@@ -39,8 +39,27 @@ export interface Decision {
   color: Color | null;
 }
 
-/** A change to a decision: absent fields stay; color null clears. */
-export type DecisionPatch = Partial<Decision>;
+/** What Phil wrote about a photo (SPEC 8, D-66). */
+export interface Described {
+  title: string | null;
+  caption: string | null;
+  notes: string | null;
+  /** Levels joined by `/`, sorted without regard to case. */
+  keywords: string[];
+}
+
+/** A change to a decision: absent fields stay; color null clears, and so
+ *  does null or '' for a text. Keywords are added and removed by name, so
+ *  a change to several photos never touches keywords it does not name. */
+export type DecisionPatch = Partial<Decision> &
+  Partial<Pick<Described, 'title' | 'caption' | 'notes'>> & {
+    keywords_add?: string[];
+    keywords_remove?: string[];
+  };
+
+/** What a change returns: the decision, and the texts and keywords when it
+ *  touched them. */
+export type Changed = { id: number } & Decision & Partial<Described>;
 
 export interface Photo extends Decision {
   id: number;
@@ -57,7 +76,7 @@ export interface Photo extends Decision {
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
-export interface PhotoDetail extends Photo {
+export interface PhotoDetail extends Photo, Described {
   path: string;
   size: number;
   taken_at: string | null;
@@ -94,7 +113,7 @@ export const getPhotos = (folder: number, order: Order = 'oldest') =>
  *  its own patch. */
 export async function updatePhotos(
   changes: ({ id: number } & DecisionPatch)[],
-): Promise<({ id: number } & Decision)[]> {
+): Promise<Changed[]> {
   const res = await fetch('/api/photos', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -104,15 +123,40 @@ export async function updatePhotos(
   return res.json();
 }
 
-export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Decision> {
+export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Changed> {
   const res = await fetch(`/api/photos/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   });
   if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
-  return res.json() as Promise<Decision>;
+  return res.json() as Promise<Changed>;
 }
+
+/** A keyword and how many photos (still on disk) have it. */
+export interface KeywordCount {
+  path: string;
+  count: number;
+}
+
+/** Every keyword in the library, sorted without regard to case. */
+export const getKeywords = () => getJson<KeywordCount[]>('/api/keywords');
+
+async function postKeywords(path: string, body: object): Promise<number> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { changed: number }).changed;
+}
+
+/** Rename a keyword everywhere (those under it too); onto one that exists, a merge. */
+export const renameKeyword = (from: string, to: string) => postKeywords('/api/keywords/rename', { from, to });
+
+/** Take a keyword, and those under it, off every photo. */
+export const deleteKeyword = (path: string) => postKeywords('/api/keywords/delete', { path });
 
 /** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
 type BelowRow = [

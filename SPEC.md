@@ -280,11 +280,15 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/folders/{id}` | one folder and its subfolders: the tree, a level at a time (D-37) |
 | `GET /api/folders/{id}/below` | every photo in the folder and below it, by capture date, as newline-delimited JSON in chunks (D-39) |
 | `GET /api/photos?folder=&cursor=&limit=` | a page of photos with their decisions |
-| `GET /api/photos/{id}` | one photo: EXIF, decisions |
+| `GET /api/photos/{id}` | one photo: EXIF, decisions, title, caption, notes, keywords |
 | `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
 | `GET /api/original/{id}` | the original bytes (loupe at 100%) |
 | `GET /api/status` | scanning, progress (folders and photos found), change counters |
-| `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes (MVP step 2) |
+| `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
+| `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |
+| `GET /api/keywords` | every keyword with how many photos on disk have it (D-66) |
+| `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it everywhere; onto one that exists, a merge |
+| `POST /api/keywords/delete` | `{path}`: take a keyword and those under it off every photo |
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
 | `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
@@ -377,6 +381,18 @@ Style: D-18 to D-21. Stars are visible on grid cells and in the loupe (D-5).
 
 Keywords are hierarchical (`places/philly`). Title, caption and notes are plain text. All of it lives
 in SQLite, never in the file.
+
+Schema 6 (D-66): `keywords (id, path)`, the path unique without regard to
+case (SQLite's `NOCASE`, ASCII letters); `photo_keywords (owner_id,
+photo_id, keyword_id)`; `photos.keywords_read`, when the file's own
+keywords were read in. A keyword is cleaned before it is stored: levels
+split on `/`, trimmed, runs of spaces made one, empty levels dropped; at
+most 10 levels of 100 characters. Title 200 characters, caption 2,000,
+notes 10,000; an empty text is no text. Removing a keyword from a photo
+removes exactly it, never those under it; a keyword no photo has is
+dropped. Rename and delete act on a keyword and everything under it.
+Photos that have gone missing keep their keywords but are left out of the
+counts.
 
 ## 9. Export (MVP step 5)
 

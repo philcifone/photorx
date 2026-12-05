@@ -26,6 +26,7 @@ mod export;
 mod folders;
 mod glrx;
 mod headers;
+mod keywords;
 mod media;
 mod meta;
 mod psd;

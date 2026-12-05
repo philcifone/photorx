@@ -1,5 +1,7 @@
 //! The header pass (SPEC 3.4, step 2): after each scan, read EXIF and make
-//! the fingerprint of every photo that has neither yet. It runs in the
+//! the fingerprint of every photo that has neither yet. The first time it
+//! reads a photo after schema 6, it also reads in the keywords already in
+//! its file (D-66), once. It runs in the
 //! background in batches, so the grid is usable throughout, and it only
 //! reads the start (and, for fingerprints, the end) of each file.
 //!
@@ -13,7 +15,7 @@ use anyhow::Result;
 use rusqlite::params;
 
 use crate::api::AppState;
-use crate::{db, media, meta, scan};
+use crate::{db, keywords, media, meta, scan};
 
 /// Photos per batch: big enough to keep the workers busy, small enough
 /// that the write lock is held only briefly.
@@ -29,13 +31,15 @@ pub fn run(st: &AppState) -> Result<u64> {
     // pass waits for it without holding up the requests on `st.db`.
     let mut db = db::open(&st.db_file())?;
     loop {
-        let batch: Vec<(i64, String, String, Option<Vec<u8>>)> = {
+        // The last field: whether the file's keywords are still to be read in.
+        #[allow(clippy::type_complexity)]
+        let batch: Vec<(i64, String, String, Option<Vec<u8>>, bool)> = {
             let mut q = db.prepare_cached(
-                "SELECT id, path, kind, fingerprint FROM photos
+                "SELECT id, path, kind, fingerprint, keywords_read IS NULL FROM photos
                  WHERE header_at IS NULL AND missing_since IS NULL LIMIT ?1",
             )?;
             q.query_map([BATCH as i64], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?
             .collect::<Result<_, _>>()?
         };
@@ -43,32 +47,36 @@ pub fn run(st: &AppState) -> Result<u64> {
             break;
         }
 
-        // Split the batch over the workers. Each result is (id, fingerprint, meta).
+        // Split the batch over the workers. Each result is (id, fingerprint,
+        // meta, and the file's keywords if they were still to be read).
         let workers = st.header_workers.max(1);
         let per = batch.len().div_ceil(workers);
-        let results: Vec<(i64, Option<Vec<u8>>, meta::Meta)> = std::thread::scope(|s| {
-            let handles: Vec<_> = batch
-                .chunks(per)
-                .map(|chunk| {
-                    s.spawn(move || {
-                        chunk
-                            .iter()
-                            .map(|(id, rel, kind, fp)| {
-                                let path = st.library.join(rel);
-                                let fp = fp
-                                    .clone()
-                                    .or_else(|| media::fingerprint(&path).ok().map(|f| f.to_vec()));
-                                (*id, fp, meta::read(&path, kind))
-                            })
-                            .collect::<Vec<_>>()
+        #[allow(clippy::type_complexity)]
+        let results: Vec<(i64, Option<Vec<u8>>, meta::Meta, Option<Vec<String>>)> =
+            std::thread::scope(|s| {
+                let handles: Vec<_> = batch
+                    .chunks(per)
+                    .map(|chunk| {
+                        s.spawn(move || {
+                            chunk
+                                .iter()
+                                .map(|(id, rel, kind, fp, unread)| {
+                                    let path = st.library.join(rel);
+                                    let fp = fp.clone().or_else(|| {
+                                        media::fingerprint(&path).ok().map(|f| f.to_vec())
+                                    });
+                                    let words = unread.then(|| keywords::from_file(&path, kind));
+                                    (*id, fp, meta::read(&path, kind), words)
+                                })
+                                .collect::<Vec<_>>()
+                        })
                     })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|h| h.join().unwrap_or_default())
-                .collect()
-        });
+                    .collect();
+                handles
+                    .into_iter()
+                    .flat_map(|h| h.join().unwrap_or_default())
+                    .collect()
+            });
 
         // A photo whose file cannot be read still gets header_at, so the
         // pass does not retry it forever; a rescan that sees the file
@@ -83,7 +91,7 @@ pub fn run(st: &AppState) -> Result<u64> {
                         width = ?12, height = ?13, orientation = ?14, seq = ?15
                  WHERE id = ?1",
             )?;
-            for (id, fp, m) in &results {
+            for (id, fp, m, words) in &results {
                 up.execute(params![
                     id,
                     now,
@@ -101,6 +109,9 @@ pub fn run(st: &AppState) -> Result<u64> {
                     m.orientation,
                     m.seq
                 ])?;
+                if let Some(words) = words {
+                    db::read_in_keywords(&tx, *id, words, now)?;
+                }
             }
         }
         tx.commit()?;

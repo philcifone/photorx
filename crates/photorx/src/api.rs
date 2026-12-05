@@ -126,6 +126,9 @@ pub fn router(state: Shared) -> Router {
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
         .route("/api/photos", patch(update_photos))
+        .route("/api/keywords", get(list_keywords))
+        .route("/api/keywords/rename", post(rename_keyword))
+        .route("/api/keywords/delete", post(delete_keyword))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route(
             "/api/photos/{id}/edit",
@@ -1273,6 +1276,9 @@ struct PhotoDetail {
     meta: crate::meta::Meta,
     #[serde(flatten)]
     decision: db::Decision,
+    /// Title, caption, notes and keywords (SPEC 8).
+    #[serde(flatten)]
+    described: db::Described,
 }
 
 async fn photo_detail(
@@ -1316,28 +1322,44 @@ async fn photo_detail(
                         rating: r.get(17)?,
                         color: r.get(18)?,
                     },
+                    described: db::Described::default(),
                 })
             },
         )
         .optional()?
         .ok_or_else(not_found)?;
+    let detail = PhotoDetail {
+        described: db::described(&db, id)?,
+        ..detail
+    };
     Ok(Json(detail))
 }
 
-/// Change a photo's flag, stars or color label; returns the result.
+/// Change a photo's flag, stars, color label, title, caption, notes or
+/// keywords; returns the result (with the texts and keywords when the
+/// change touched them).
 async fn update_photo(
     State(st): State<Shared>,
     Path(id): Path<i64>,
     Json(patch): Json<DecisionPatch>,
-) -> ApiResult<Json<db::Decision>> {
+) -> ApiResult<Json<Changed>> {
     patch
         .validate()
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
     let mut conn = st.db.lock().unwrap();
-    let d = db::update_decision(&mut conn, id, &patch, scan::now_ms())
+    let decision = db::update_decision(&mut conn, id, &patch, scan::now_ms())
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
         .ok_or_else(not_found)?;
-    Ok(Json(d))
+    let described = if patch.describes() {
+        Some(db::described(&conn, id)?)
+    } else {
+        None
+    };
+    Ok(Json(Changed {
+        id,
+        decision,
+        described,
+    }))
 }
 
 /// One photo's part of a change to several (`PATCH /api/photos`).
@@ -1354,6 +1376,9 @@ struct Changed {
     id: i64,
     #[serde(flatten)]
     decision: db::Decision,
+    /// Only when the change touched the texts or keywords.
+    #[serde(flatten)]
+    described: Option<db::Described>,
 }
 
 /// The most photos one request may change: a stack or a burst is a
@@ -1377,16 +1402,96 @@ async fn update_photos(
             .validate()
             .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
     }
+    let describes: std::collections::HashSet<i64> = changes
+        .iter()
+        .filter(|c| c.patch.describes())
+        .map(|c| c.id)
+        .collect();
     let list: Vec<(i64, DecisionPatch)> = changes.into_iter().map(|c| (c.id, c.patch)).collect();
     let mut conn = st.db.lock().unwrap();
     let done = db::update_decisions(&mut conn, &list, scan::now_ms())
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
         .ok_or_else(not_found)?;
-    Ok(Json(
-        done.into_iter()
-            .map(|(id, decision)| Changed { id, decision })
-            .collect(),
-    ))
+    let mut out = Vec::with_capacity(done.len());
+    for (id, decision) in done {
+        let described = if describes.contains(&id) {
+            Some(db::described(&conn, id)?)
+        } else {
+            None
+        };
+        out.push(Changed {
+            id,
+            decision,
+            described,
+        });
+    }
+    Ok(Json(out))
+}
+
+// ---------------------------------------------------------------------------
+// Keywords for the whole library (D-66): the list, rename and delete.
+
+/// Every keyword with how many photos have it.
+async fn list_keywords(State(st): State<Shared>) -> ApiResult<Json<Vec<db::KeywordCount>>> {
+    let conn = st.db.lock().unwrap();
+    Ok(Json(db::keyword_counts(&conn)?))
+}
+
+#[derive(Deserialize)]
+struct RenameKeyword {
+    from: String,
+    to: String,
+}
+
+/// How many keywords a rename or delete changed.
+#[derive(Serialize)]
+struct KeywordsChanged {
+    changed: usize,
+}
+
+/// Rename a keyword everywhere, with the keywords under it; onto one that
+/// exists, a merge.
+async fn rename_keyword(
+    State(st): State<Shared>,
+    Json(req): Json<RenameKeyword>,
+) -> ApiResult<Json<KeywordsChanged>> {
+    let from = crate::keywords::clean(&req.from)
+        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.from)))?;
+    let to = crate::keywords::clean(&req.to)
+        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.to)))?;
+    // Into itself (`a` to `a/b`) would chase its own tail.
+    if to
+        .to_ascii_lowercase()
+        .starts_with(&format!("{}/", from.to_ascii_lowercase()))
+    {
+        return Err(bad(format!("{from} cannot move under itself")));
+    }
+    let mut conn = st.db.lock().unwrap();
+    let changed = db::rename_keyword(&mut conn, &from, &to)?;
+    if changed == 0 {
+        return Err(not_found());
+    }
+    Ok(Json(KeywordsChanged { changed }))
+}
+
+#[derive(Deserialize)]
+struct DeleteKeyword {
+    path: String,
+}
+
+/// Take a keyword, and those under it, off every photo.
+async fn delete_keyword(
+    State(st): State<Shared>,
+    Json(req): Json<DeleteKeyword>,
+) -> ApiResult<Json<KeywordsChanged>> {
+    let path = crate::keywords::clean(&req.path)
+        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.path)))?;
+    let mut conn = st.db.lock().unwrap();
+    let changed = db::delete_keyword(&mut conn, &path)?;
+    if changed == 0 {
+        return Err(not_found());
+    }
+    Ok(Json(KeywordsChanged { changed }))
 }
 
 /// A thumbnail or preview, from the cache or rendered now.

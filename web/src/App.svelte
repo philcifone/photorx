@@ -817,7 +817,7 @@
     saving++;
     const save =
       all.length === 1
-        ? updatePhoto(all[0].id, all[0].before).then((d) => [{ id: all[0].id, ...d }])
+        ? updatePhoto(all[0].id, all[0].before).then((d) => [d])
         : updatePhotos(all.map((c) => ({ id: c.id, ...c.before })));
     save
       .then((saved) => {

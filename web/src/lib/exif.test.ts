@@ -25,6 +25,7 @@ describe('exif formatting', () => {
       path: '2020-04-26/_MG_1053.CR2', size: 24061605, taken_at: '2020-04-26 18:45:59',
       make: 'Canon', model: 'Canon EOS 6D', lens: null, iso: 100, aperture: 4.5,
       shutter: '1/180', focal_mm: 40, width: 5472, height: 3648, orientation: 8,
+      title: null, caption: null, notes: null, keywords: [],
     };
     const rows = Object.fromEntries(infoRows(p).map((r) => [r.label, r.value]));
     expect(rows.Lens).toBeUndefined();
