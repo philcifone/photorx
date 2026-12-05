@@ -206,7 +206,7 @@ six questions for Phil).
   - ○ **Highlight reconstruction**: clip blown areas to white, or rebuild
     their color from the channels that did not clip.
 
-### 0.8.0: masks (D-64)
+### 0.8.0: masks (D-64) ✓ released 2026-12-05
 
 Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
 `docs/briefs/masks.md`.
@@ -214,9 +214,11 @@ Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
 - ✓ **Masks render:** photoRx's tools take glitchRx's masks; the overlay.
 - ✓ **Painting: brush, pen, brightness range**, the step card's mask list,
   the venetian mask and the apple, phone and desktop.
-- ▶ **Gradient, radial, rectangle;** copy and paste between steps
-  (copied with slice 2; awaiting Phil's try on a phone).
-- ○ **Docs and the note to glitchRx.**
+- ✓ **Gradient, radial, rectangle;** copy and paste between steps
+  (came with the painting, being glitchRx's same code).
+- ○ **The note to glitchRx,** after the release, once Phil has used masks
+  (the intersect jump in the list is a candidate, Phil 2026-12-05: "leave it
+  for now").
 
 ### 0.9.0: glitchRx
 
