@@ -35,6 +35,7 @@ mod develop;
 mod math;
 mod orient;
 mod sensor;
+pub mod wb;
 
 #[doc(hidden)]
 pub use curve::Shape;

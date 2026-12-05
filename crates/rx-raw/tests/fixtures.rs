@@ -98,3 +98,92 @@ fn other_files_are_refused_politely() {
     assert_eq!(err.to_string(), "not a raw photo this version reads");
     assert!(Sensor::decode(&[]).is_err());
 }
+
+/// The camera's white balance read back as temperature and tint is a
+/// daylight-ish light for these outdoor photos, and setting exactly that
+/// develops (almost) exactly as shot.
+#[test]
+fn the_camera_s_white_balance_reads_as_a_temperature() {
+    for name in [RAF, CR2, DNG] {
+        let Some(bytes) = fixture(name) else { return };
+        let s = Sensor::decode(&bytes).unwrap();
+        let (t, tint) = s.as_shot_white().unwrap();
+        eprintln!("{name}: as shot {t:.0} K, tint {tint:.1}");
+        assert!((3500.0..9000.0).contains(&t), "{name}: {t} K");
+        assert!(tint.abs() < 40.0, "{name}: tint {tint}");
+        let shot = s.render(&Develop::default(), Some(200)).unwrap();
+        let same = Develop {
+            temperature: Some(t),
+            tint: Some(tint),
+            ..Develop::default()
+        };
+        let again = s.render(&same, Some(200)).unwrap();
+        let worst = shot
+            .samples
+            .iter()
+            .zip(&again.samples)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst < 400, "{name}: differs by {worst} of 65535");
+        // Warmer settings make the picture warmer (more red than blue).
+        let warm = Develop {
+            temperature: Some(t + 1500.0),
+            ..Develop::default()
+        };
+        let w = s.render(&warm, Some(200)).unwrap();
+        let rb = |p: &rx_raw::Picture| {
+            let (mut r, mut b) = (0u64, 0u64);
+            for px in p.samples.chunks_exact(3) {
+                r += px[0] as u64;
+                b += px[2] as u64;
+            }
+            r as f64 / b as f64
+        };
+        assert!(rb(&w) > rb(&shot), "{name}: warmer is not warmer");
+    }
+}
+
+/// The picker: the white balance it finds for a spot makes that spot grey.
+#[test]
+fn a_picked_spot_develops_grey() {
+    let Some(bytes) = fixture(CR2) else { return };
+    let s = Sensor::decode(&bytes).unwrap();
+    for (x, y) in [(0.5, 0.5), (0.25, 0.7), (0.8, 0.3)] {
+        let Some((t, tint)) = s.neutral_at(x, y) else {
+            continue;
+        };
+        let d = Develop {
+            temperature: Some(t),
+            tint: Some(tint),
+            ..Develop::default()
+        };
+        // Clamped to the sliders' range, a spot may stay a little colored.
+        if t <= 2000.0 || t >= 15000.0 || tint.abs() >= 100.0 {
+            continue;
+        }
+        // The same square the picker averaged, developed.
+        let p = s.render(&d, None).unwrap();
+        let r = (p.width.max(p.height) / 200).max(2);
+        let (px, py) = (
+            (x * p.width as f64) as usize,
+            (y * p.height as f64) as usize,
+        );
+        let mut rgb = [0f64; 3];
+        let mut n = 0.0;
+        for yy in py - r..=py + r {
+            for xx in px - r..=px + r {
+                let at = (yy * p.width + xx) * 3;
+                for (sum, v) in rgb.iter_mut().zip(&p.samples[at..at + 3]) {
+                    *sum += *v as f64;
+                }
+                n += 1.0;
+            }
+        }
+        let rgb = rgb.map(|v| v / n);
+        let mean = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
+        let spread = rgb.iter().map(|v| (v - mean).abs()).fold(0.0, f64::max);
+        eprintln!("spot ({x}, {y}): {t:.0} K, tint {tint:.1}, rgb {rgb:?}");
+        assert!(spread < mean * 0.08 + 600.0, "spot ({x}, {y}) is {rgb:?}");
+    }
+}

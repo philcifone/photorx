@@ -34,8 +34,22 @@ glitchRx's `Raster16` layout, so `Raster::from_samples(w, h, samples)`
 takes it without copying.
 
 `Develop` is the `[develop]` table of a setlist (serde, unknown fields
-refused, zeros left out). Its `version` says which developing made the
-picture; a newer one is refused with a message.
+refused, zeros left out): white balance as `temperature` (kelvin) and
+`tint` (green -100 to magenta 100), each left out for the camera's own,
+then `exposure` and `highlights`. Its `version` says which developing made
+the picture; a newer one is refused with a message.
+
+```rust
+// Where the white balance sliders start: the camera's own.
+let (kelvin, tint) = sensor.as_shot_white().unwrap_or((5500.0, 0.0));
+// The gray-point picker: the white balance that makes a spot neutral
+// (x and y as shares of the upright picture).
+let picked = sensor.neutral_at(0.4, 0.6);
+```
+
+`wb` holds the conversions between temperature and tint and the camera's
+channel multipliers, through the camera's color matrix (as the DNG
+specification derives white balance).
 
 ## The same bytes everywhere
 

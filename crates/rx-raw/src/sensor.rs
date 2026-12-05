@@ -42,6 +42,10 @@ pub struct Sensor {
     pub(crate) as_shot: [f32; 3],
     /// White-balanced camera RGB to linear sRGB (D65).
     pub(crate) to_srgb: [[f32; 3]; 3],
+    /// The camera's color matrix (XYZ to camera RGB) as the raw gives it,
+    /// and its inverse: white balance as temperature and tint (`wb.rs`).
+    pub(crate) xyz_to_cam: crate::wb::Matrix,
+    pub(crate) cam_to_xyz: crate::wb::Matrix,
     pub(crate) make: String,
     pub(crate) model: String,
 }
@@ -134,7 +138,7 @@ fn as_shot(raw: &RawImage) -> [f32; 3] {
 /// matrix (XYZ to camera) for daylight, D65; a matrix for another light is
 /// adapted to D65 first. Rows are normalized so that camera white is sRGB
 /// white, the method dcraw made standard.
-fn to_srgb(raw: &RawImage) -> Result<[[f32; 3]; 3]> {
+fn to_srgb(raw: &RawImage) -> Result<([[f32; 3]; 3], crate::wb::Matrix)> {
     let (light, m) = raw
         .color_matrix_find_first([
             Illuminant::D65,
@@ -152,11 +156,12 @@ fn to_srgb(raw: &RawImage) -> Result<[[f32; 3]; 3]> {
         return Err(Error("a four-color sensor is not supported".into()));
     }
     let mut xyz_to_cam = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+    let as_given = xyz_to_cam.map(|row| row.map(|v| v as f64));
     if light != Illuminant::D65 {
         xyz_to_cam = adapt_bradford(&light, &Illuminant::D65, &xyz_to_cam);
     }
     let srgb_to_cam = normalize(multiply(&xyz_to_cam, &SRGB_TO_XYZ_D65));
-    Ok(pseudo_inverse(srgb_to_cam))
+    Ok((pseudo_inverse(srgb_to_cam), as_given))
 }
 
 /// Linear floats (0 to 1 of sensor white, white-balanced) to stored
@@ -182,7 +187,9 @@ impl Sensor {
         raw.apply_scaling().map_err(rawler_error)?;
         let as_shot = as_shot(&raw);
         let turn = orientation(decoder.as_ref(), &src, &raw);
-        let to_srgb = to_srgb(&raw)?;
+        let (to_srgb, xyz_to_cam) = to_srgb(&raw)?;
+        let cam_to_xyz = crate::wb::invert(&xyz_to_cam)
+            .ok_or_else(|| Error("the camera's color matrix cannot be inverted".into()))?;
         let area = picture_area(&raw);
         let rgb: Color2D<f32, 3> = match raw.photometric.clone() {
             RawPhotometricInterpretation::Cfa(config) if raw.cpp == 1 && config.cfa.is_rgb() => {
@@ -246,6 +253,8 @@ impl Sensor {
             data,
             as_shot,
             to_srgb,
+            xyz_to_cam,
+            cam_to_xyz,
             make: raw.clean_make,
             model: raw.clean_model,
         })
@@ -269,6 +278,55 @@ impl Sensor {
         &self.model
     }
 
+    /// The camera's own white balance as temperature (kelvin) and tint,
+    /// where the sliders start. None if the camera's numbers make no sense.
+    pub fn as_shot_white(&self) -> Option<(f64, f64)> {
+        crate::wb::temperature_of(&self.cam_to_xyz, self.as_shot.map(|v| v as f64))
+    }
+
+    /// The white balance that makes the spot at (`x`, `y`) neutral grey, as
+    /// temperature and tint: the gray-point picker. `x` and `y` are shares
+    /// (0 to 1) of the developed, upright picture; the spot is a small
+    /// square around them (half a percent of the long side, at least 2
+    /// pixels each way), its clipped pixels left out, since a clipped
+    /// channel no longer says what color the light was. None if the whole
+    /// spot is clipped or black.
+    pub fn neutral_at(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let r = (self.width.max(self.height) / 200).max(2);
+        let cx = ((x.clamp(0.0, 1.0) * self.width as f64) as usize).min(self.width - 1);
+        let cy = ((y.clamp(0.0, 1.0) * self.height as f64) as usize).min(self.height - 1);
+        let (x0, x1) = (cx.saturating_sub(r), (cx + r + 1).min(self.width));
+        let (y0, y1) = (cy.saturating_sub(r), (cy + r + 1).min(self.height));
+        let mut sum = [0f64; 3];
+        let mut n = 0usize;
+        for yy in y0..y1 {
+            for p in
+                self.data[(yy * self.width + x0) * 3..(yy * self.width + x1) * 3].chunks_exact(3)
+            {
+                let v = [
+                    p[0] as f32 / SCALE,
+                    p[1] as f32 / SCALE,
+                    p[2] as f32 / SCALE,
+                ];
+                // Clipped: a channel at 98% of its own clip point.
+                if (0..3).any(|c| v[c] >= 0.98 * self.as_shot[c]) {
+                    continue;
+                }
+                for c in 0..3 {
+                    sum[c] += v[c] as f64;
+                }
+                n += 1;
+            }
+        }
+        if n == 0 || !sum.iter().all(|v| *v > 0.0) {
+            return None;
+        }
+        // The spot in the camera's own terms (the as-shot balance taken
+        // off); the multipliers that make it neutral are its inverse.
+        let raw = [0, 1, 2].map(|c| sum[c] / n as f64 / self.as_shot[c] as f64);
+        crate::wb::temperature_of(&self.cam_to_xyz, raw.map(|v| 1.0 / v))
+    }
+
     /// Bytes held, for a cache that counts what it keeps.
     pub fn memory(&self) -> usize {
         self.data.len() * 2
@@ -288,6 +346,8 @@ impl Sensor {
             data,
             as_shot,
             to_srgb: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            xyz_to_cam: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            cam_to_xyz: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             make: String::new(),
             model: String::new(),
         }

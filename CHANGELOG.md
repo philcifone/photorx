@@ -28,6 +28,10 @@ version always opens in a later one.
   CR2 and DNG decoded and developed into 16-bit sRGB (`probe`, `preview`,
   `Sensor::decode`, `Sensor::render`, `develop`, `Develop`). See its
   README.
+- White balance as temperature and tint (`Develop::temperature`,
+  `Develop::tint`), the camera's own read back as the same
+  (`Sensor::as_shot_white`), and a gray-point picker
+  (`Sensor::neutral_at`).
 
 ### Changed
 

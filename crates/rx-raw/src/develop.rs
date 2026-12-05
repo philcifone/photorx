@@ -4,7 +4,9 @@
 //!
 //! Per pixel, in order:
 //!
-//! 1. **White balance**, as a ratio to the camera's own (1 for "as shot").
+//! 1. **White balance**: the multipliers for the chosen temperature and
+//!    tint (`wb.rs`), as a ratio to the camera's own, which the kept data
+//!    already has (1 for "as shot").
 //! 2. **Clipped highlights made neutral.** Where a channel reached the
 //!    sensor's white, its true value is unknown; left alone, the channels
 //!    the white balance amplified would tint white skies pink. Near the
@@ -36,18 +38,29 @@ pub const VERSION: u32 = 1;
 /// ```toml
 /// [develop]
 /// version = 1
-/// exposure = 0.7   # stops
-/// highlights = 60  # 0 to 100
+/// temperature = 4800  # kelvin, 2000 to 15000
+/// tint = 6            # -100 (green) to 100 (magenta)
+/// exposure = 0.7      # stops
+/// highlights = 60     # 0 to 100
 /// ```
 ///
-/// Zeros are left out when written; everything missing reads as zero, so
-/// an empty table is the raw as shot.
+/// Zeros are left out when written, and so is a white balance as shot;
+/// everything missing reads as the raw as shot, so an empty table is
+/// exactly that.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Develop {
     /// Which developing this was made with (`VERSION`).
     #[serde(default = "first")]
     pub version: u32,
+    /// The light's color temperature in kelvin, 2000 to 15000; none for the
+    /// camera's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    /// Green (-100) to magenta (100) off the temperature's light; none for
+    /// the camera's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<f64>,
     /// Stops, -5 to 5: each one doubles or halves the light.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub exposure: f64,
@@ -69,6 +82,8 @@ impl Default for Develop {
     fn default() -> Develop {
         Develop {
             version: VERSION,
+            temperature: None,
+            tint: None,
             exposure: 0.0,
             highlights: 0.0,
         }
@@ -79,7 +94,10 @@ impl Develop {
     /// Whether these are the raw as shot (nothing to record but the
     /// version).
     pub fn is_as_shot(&self) -> bool {
-        self.exposure == 0.0 && self.highlights == 0.0
+        self.exposure == 0.0
+            && self.highlights == 0.0
+            && self.temperature.is_none()
+            && self.tint.is_none()
     }
 
     /// Refuse settings out of range or from a newer developing.
@@ -95,6 +113,14 @@ impl Develop {
         }
         if !(0.0..=100.0).contains(&self.highlights) {
             return Err(Error("highlights is 0 to 100".into()));
+        }
+        let (t0, t1) = crate::wb::TEMPERATURE;
+        if self.temperature.is_some_and(|t| !(t0..=t1).contains(&t)) {
+            return Err(Error(format!("temperature is {t0} to {t1} K")));
+        }
+        let (n0, n1) = crate::wb::TINT;
+        if self.tint.is_some_and(|t| !(n0..=n1).contains(&t)) {
+            return Err(Error(format!("tint is {n0} to {n1}")));
         }
         Ok(())
     }
@@ -137,6 +163,23 @@ impl Sensor {
     }
 
     /// `render` with a look of one's choosing (look comparisons only).
+    /// The channel multipliers for the settings' white balance, the
+    /// smallest 1: the camera's own when none is set, or when the camera's
+    /// numbers cannot be turned into a temperature.
+    fn white_balance(&self, settings: &Develop) -> [f32; 3] {
+        if settings.temperature.is_none() && settings.tint.is_none() {
+            return self.as_shot;
+        }
+        let Some((t0, tint0)) = self.as_shot_white() else {
+            return self.as_shot;
+        };
+        let t = settings.temperature.unwrap_or(t0);
+        let tint = settings.tint.unwrap_or(tint0);
+        crate::wb::multipliers(&self.xyz_to_cam, t, tint)
+            .map(|m| m.map(|v| v as f32))
+            .unwrap_or(self.as_shot)
+    }
+
     #[doc(hidden)]
     pub fn render_look(&self, settings: &Develop, min_side: Option<usize>, look: Look) -> Picture {
         let long = self.width.max(self.height);
@@ -149,7 +192,10 @@ impl Sensor {
         // Sensor white, neutral, after the color matrix is 1; after the gain
         // it is `gain`.
         let curve = Curve::new(look.shape, gain as f64, settings.highlights / 100.0);
-        let clip = self.as_shot;
+        // 1. The chosen white balance's multipliers; each channel clips at
+        // its own multiplier, as the camera's did.
+        let clip = self.white_balance(settings);
+        let ratio = [0, 1, 2].map(|c| clip[c] / self.as_shot[c]);
         let m = self.to_srgb;
         let mut samples = vec![0u16; w * h * 3];
         samples
@@ -170,7 +216,11 @@ impl Sensor {
                         }
                     }
                     let n = ((y1 - y0) * (x1 - x0)) as f32 * SCALE;
-                    let v = [v[0] / n, v[1] / n, v[2] / n];
+                    let v = [
+                        v[0] / n * ratio[0],
+                        v[1] / n * ratio[1],
+                        v[2] / n * ratio[2],
+                    ];
                     // 2. How close the most-filled channel is to its clip
                     // point; from 90% on, ease every channel toward the
                     // level all three reach (1, the least amplified one's).

@@ -40,6 +40,12 @@ pub fn is_develop(effect: &str) -> bool {
 fn to_params(d: &Develop) -> BTreeMap<String, String> {
     let mut p = BTreeMap::new();
     p.insert(super::steps::OWNER_KEY.into(), super::steps::OWNER.into());
+    if let Some(t) = d.temperature {
+        p.insert("temperature".into(), t.to_string());
+    }
+    if let Some(t) = d.tint {
+        p.insert("tint".into(), t.to_string());
+    }
     if d.exposure != 0.0 {
         p.insert("exposure".into(), d.exposure.to_string());
     }
@@ -50,7 +56,7 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
 }
 
 fn from_step(s: &Step) -> Result<Develop> {
-    let num = |k: &str| -> Result<f64> {
+    let maybe = |k: &str| -> Result<Option<f64>> {
         s.params
             .get(k)
             .map(|v| {
@@ -58,10 +64,12 @@ fn from_step(s: &Step) -> Result<Develop> {
                     .with_context(|| format!("develop: {k} is not a number"))
             })
             .transpose()
-            .map(|v| v.unwrap_or(0.0))
     };
+    let num = |k: &str| maybe(k).map(|v| v.unwrap_or(0.0));
     let d = Develop {
         version: s.effect_version,
+        temperature: maybe("temperature")?,
+        tint: maybe("tint")?,
         exposure: num("exposure")?,
         highlights: num("highlights")?,
     };
@@ -137,13 +145,15 @@ mod tests {
     #[test]
     fn raw_settings_are_saved_as_their_own_table_and_read_back() {
         let d: RecipeDto = serde_json::from_str(
-            r#"{"develop": {"exposure": 0.7, "highlights": 60},
+            r#"{"develop": {"temperature": 4800, "tint": -3, "exposure": 0.7, "highlights": 60},
                 "steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"}}]}"#,
         )
         .unwrap();
         let text = setlist_of(&d).unwrap();
         assert!(
-            text.contains("[develop]\nversion = 1\nexposure = 0.7\nhighlights = 60.0\n"),
+            text.contains(
+                "[develop]\nversion = 1\ntemperature = 4800.0\ntint = -3.0\nexposure = 0.7\nhighlights = 60.0\n"
+            ),
             "{text}"
         );
         assert!(!text.contains("effect = \"develop\""), "{text}");
