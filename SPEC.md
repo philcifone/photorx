@@ -524,7 +524,7 @@ retouching, not a second glitchRx. The library is never written (section
 | Invert | glitchRx `invert` | Seven ways, as GIMP has them: negative, linear, value, hue, saturation, lightness, solarize. glitchRx's eighth mode (samples) is a glitch and is not offered. |
 | Exposure | photoRx `exposure` | Brightness in stops (EV), -5 to +5: +1 doubles the light, worked in linear light. |
 | White balance | photoRx `whitebalance` | Temperature (blue to amber) and tint (green to magenta), -100 to +100: gains on red, green and blue in linear light, a gray keeping its brightness. |
-| Hue curves | photoRx `huecurves` | D-67: three curves across the hue circle of OKLCh (`hue`, `saturation`, `brightness`), each the Curves step's text (`IN:OUT/...`, 0 to 255), 128 no change; across, 0 to 255 is once round, 0 degrees at both ends, and the curve wraps (Steffen's tangents). Up to 60 degrees of turn, twice the chroma or none, half the brightness again or half of it. Each change scaled by chroma (full from 0.04), so grays never move. Values read as sRGB; a color pushed past sRGB is clipped. One step, tabs per curve (option A). |
+| Hue curves | photoRx `huecurves` | D-67: five curves, each the Curves step's text (`IN:OUT/...`, 0 to 255), 128 no change. **Hue, Saturation, Brightness** run round the hue circle of OKLCh (0 to 255 once round, 0 degrees at both ends; the curve wraps, Steffen's tangents): up to 60 degrees of turn, twice the chroma or none, half the brightness again or half of it, each scaled by chroma (none below 0.002, full from 0.04), so grays never move. **Neutrals** (Phil, 2026-12-05) holds `temperature` and `tint`, along OKLab brightness from black to white (the Curves step's line), tinting grays toward amber (65 degrees) or blue, magenta (330) or green, up to 0.06 chroma, fading out as chroma reaches 0.1. Values read as sRGB; a color pushed past sRGB is clipped. One step with tabs (option A, Neutrals a fourth with its own two), a wide editor, the photo's colors behind each curve (rx-develop's `spread`) and a pipette that puts a point where a color picked on the photo sits (rx-develop's `place`). |
 | Local contrast | photoRx `localcontrast` | Phil's "clarity" (D-67): the brightness split by a self-guided filter into a base that keeps strong edges and the detail, which is raised or lowered (`amount`, -100 to 100), at a size that is a share of the picture (`size`, 1 to 100, so previews match exports), sparing the darkest and brightest tones (`midtones`, 0 to 100). No halos at hard edges. |
 | Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
@@ -552,7 +552,10 @@ feel like glitchRx).
   `DELETE /api/photos/{id}/edit`; `POST /api/photos/{id}/preview` renders
   an unsaved recipe on the cached preview (or the original), for the live
   view; `POST /api/photos/{id}/histogram` counts the picture reaching a
-  step, for levels and curves; `GET /api/effects` lists the tools as
+  step, for levels and curves (with `colors`, also the photo's colors as
+  Hue curves weighs them, D-67); `POST /api/photos/{id}/color` reads the
+  color reaching a step at a spot on the picture as shown, for Hue
+  curves' picker; `GET /api/effects` lists the tools as
   glitchRx lists its effects. The photo lists carry `edited` (when the
   edit changed), which the page adds to thumbnail URLs. Undo for edits as
   for decisions: in memory, per visit. An edit the server cannot read (a

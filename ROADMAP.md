@@ -250,10 +250,12 @@ up or not.
   edge-aware, no halos (slice 2).
 - ● **Hue curves**, the engine and the card: hue, saturation and
   brightness curves across the hue circle in OKLCh, in tabs (slice 3).
-- ○ **Hue curves: picked on the photo**, and the photo's own colors
+- ● **Hue curves: picked on the photo**, and the photo's own colors
   behind the curve (slice 4).
-- ○ **Hue curves: a Neutrals tab** that tints grays by brightness (the
-  brief's proposal waits on Phil).
+- ● **Hue curves: a Neutrals tab** that tints grays by brightness, with
+  a color guide up its side.
+- ● **Raw Highlights and Shadows signed**, plus brighter (developing
+  version 2, old edits upgraded as they are read).
 - ● Fixed on the way: the sharp zoomed picture stayed hidden after a
   change that ended where it began (glitchRx has the same bug).
 

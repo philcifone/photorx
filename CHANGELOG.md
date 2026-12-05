@@ -20,7 +20,11 @@ version always opens in a later one.
 - Hue curves, a new step: change one color at a time. Three curves
   across every hue, in tabs: turn a color toward its neighbors, make it
   more or less colorful, or lighter or darker. Grays, whites and blacks
-  never change.
+  never change. A fourth tab, Neutrals, does the opposite: it tints only
+  the grays, warmer or cooler, magenta or green, by how bright they are
+  (cool shadows and warm highlights, say). Behind each curve the photo's
+  own colors show where they sit, and the pipette picks a color on the
+  photo and puts a point on the curve right where it is.
 
 ### Changed
 
