@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use glitchrx_core::recipe::{Recipe, Step};
 pub use rx_raw::Develop;
+use rx_raw::Points;
 
 /// The table's name in a setlist, and the step that carries it in memory.
 pub const TABLE: &str = "develop";
@@ -65,6 +66,9 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.blacks != 0.0 {
         p.insert("blacks".into(), d.blacks.to_string());
     }
+    if let Some(c) = d.curve.filter(|c| !c.is_identity()) {
+        p.insert("curve".into(), c.to_string());
+    }
     p
 }
 
@@ -88,6 +92,11 @@ fn from_step(s: &Step) -> Result<Develop> {
         shadows: num("shadows")?,
         whites: num("whites")?,
         blacks: num("blacks")?,
+        curve: s
+            .params
+            .get("curve")
+            .map(|c| Points::parse(c))
+            .transpose()?,
     };
     d.check()?;
     Ok(d.upgraded())
@@ -189,6 +198,34 @@ mod tests {
         assert_eq!(r.steps.last().unwrap().effect, EFFECT);
         assert_eq!(of(&r).unwrap().highlights, 60.0);
         steps::validate(&r).unwrap();
+    }
+
+    #[test]
+    fn the_raw_curve_is_kept_as_its_text_and_a_diagonal_is_left_out() {
+        let d: RecipeDto = serde_json::from_str(
+            r#"{"develop": {"curve": "0:0/64:52/192:204/255:255"}, "steps": []}"#,
+        )
+        .unwrap();
+        let text = setlist_of(&d).unwrap();
+        assert!(
+            text.contains("[develop]\nversion = 2\ncurve = \"0:0/64:52/192:204/255:255\"\n"),
+            "{text}"
+        );
+        let r = steps::read(&text).unwrap();
+        assert_eq!(
+            of(&r).unwrap().curve.unwrap().to_string(),
+            "0:0/64:52/192:204/255:255"
+        );
+        assert_eq!(dto_of(&text).unwrap().develop, d.develop);
+        // A curve that changes nothing: the raw as shot, no table at all.
+        let flat: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"curve": "0:0/255:255"}, "steps": []}"#).unwrap();
+        assert!(!setlist_of(&flat).unwrap().contains("[develop]"));
+        // One point is no curve: refused as it arrives.
+        assert!(
+            serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)
+                .is_err()
+        );
     }
 
     #[test]

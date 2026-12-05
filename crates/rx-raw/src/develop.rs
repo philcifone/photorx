@@ -24,6 +24,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::curve::{Curve, Shape, Tones};
+use crate::points::Points;
 use crate::sensor::{SCALE, Sensor};
 use crate::{Error, Picture, Result, math};
 
@@ -51,6 +52,7 @@ pub const VERSION: u32 = 2;
 /// shadows = 25        # -100 (deeper) to 100 (lifted)
 /// whites = 10          # -100 to 100
 /// blacks = -15         # -100 to 100
+/// curve = "0:0/64:52/192:204/255:255"  # the Curves step's points
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -89,6 +91,15 @@ pub struct Develop {
     /// up a faded one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub blacks: f64,
+    /// A tone curve (D-67), last in the tone, as the Curves step's text;
+    /// none changes nothing (nor does a diagonal, which is left out).
+    #[serde(default, skip_serializing_if = "no_curve")]
+    pub curve: Option<Points>,
+}
+
+/// A curve that changes nothing need not be written.
+fn no_curve(c: &Option<Points>) -> bool {
+    c.is_none_or(|c| c.is_identity())
 }
 
 fn first() -> u32 {
@@ -110,6 +121,7 @@ impl Default for Develop {
             shadows: 0.0,
             whites: 0.0,
             blacks: 0.0,
+            curve: None,
         }
     }
 }
@@ -123,6 +135,7 @@ impl Develop {
             && self.shadows == 0.0
             && self.whites == 0.0
             && self.blacks == 0.0
+            && no_curve(&self.curve)
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -259,6 +272,7 @@ impl Sensor {
                 shadows: settings.shadows / 100.0,
                 whites: settings.whites / 100.0,
                 blacks: settings.blacks / 100.0,
+                curve: settings.curve,
             },
         );
         // 1. The chosen white balance's multipliers; each channel clips at
@@ -398,5 +412,36 @@ mod tests {
             ..Develop::default()
         };
         assert!(newer.check().is_err());
+    }
+
+    #[test]
+    fn the_curve_shapes_the_finished_tone_and_a_diagonal_changes_nothing() {
+        let s = flat(2, 2, [0.1, 0.1, 0.1], [1.0; 3]);
+        let plain = s.render(&Develop::default(), None).unwrap().samples[0];
+        let with = |text: &str| Develop {
+            curve: Some(Points::parse(text).unwrap()),
+            ..Develop::default()
+        };
+        // A gray at about 37% with no curve: lifted midtones lift it.
+        assert!(
+            s.render(&with("0:0/128:170/255:255"), None)
+                .unwrap()
+                .samples[0]
+                > plain
+        );
+        assert!(s.render(&with("0:0/128:90/255:255"), None).unwrap().samples[0] < plain);
+        let diagonal = with("0:0/255:255");
+        assert_eq!(s.render(&diagonal, None).unwrap().samples[0], plain);
+        assert!(diagonal.is_as_shot());
+        assert_eq!(toml::to_string(&diagonal).unwrap(), "version = 2\n");
+        // Written and read as the Curves step's text.
+        let d = with("0:0/64:52/192:204/255:255");
+        let text = toml::to_string(&d).unwrap();
+        assert!(
+            text.contains("curve = \"0:0/64:52/192:204/255:255\""),
+            "{text}"
+        );
+        assert_eq!(toml::from_str::<Develop>(&text).unwrap(), d);
+        assert!(toml::from_str::<Develop>("version = 2\ncurve = \"0:0\"").is_err());
     }
 }

@@ -11,8 +11,14 @@
   // The pipette arms the gray-point picker: a loupe over the picture
   // (Loupe.svelte), dragged onto something neutral grey and confirmed with
   // its check.
+  //
+  // The Curve key (D-67, option B) opens the Curves step's editor under
+  // the dials: a tone curve last in the raw's tone, at full precision,
+  // drawn over the raw's histogram before the curve.
   import Pipette from '@lucide/svelte/icons/pipette';
   import X from '@lucide/svelte/icons/x';
+  import CurveField from './CurveField.svelte';
+  import CurvesIcon from './CurvesIcon.svelte';
   import Ruler from './Ruler.svelte';
   import { app } from '../lib/app.svelte';
 
@@ -26,6 +32,11 @@
 
   const white = $derived(app.rawWhite ?? { temperature: 5500, tint: 0 });
   const picking = $derived(!!app.rawing?.picking);
+
+  /** The raw's curve, if it has one. */
+  const curve = $derived(app.recipe.develop?.curve);
+  /** Whether the curve editor is open: at first, if there is a curve. */
+  let curveOpen = $state(!!app.recipe.develop?.curve);
 
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
@@ -56,6 +67,17 @@
       aria-pressed={picking}
     >
       <Pipette size={20} strokeWidth={1.75} />
+    </button>
+    <button
+      class="icon"
+      class:on={curveOpen}
+      onclick={() => (curveOpen = !curveOpen)}
+      title="Tone curve"
+      aria-label="Tone curve"
+      aria-expanded={curveOpen}
+    >
+      <CurvesIcon size={20} strokeWidth={1.75} />
+      {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
   </div>
   <div class="dials">
@@ -143,6 +165,17 @@
       onchange={(v) => app.setRaw('blacks', v)}
     />
   </div>
+  {#if curveOpen}
+    <div class="curve">
+      <CurveField
+        uid="raw"
+        text={curve ?? '0:0/255:255'}
+        histogram={() => app.rawHistogram()}
+        oninput={(v) => app.setRawCurve(v)}
+        onchange={(v) => app.setRawCurve(v)}
+      />
+    </div>
+  {/if}
   <div class="row">
     <button class="icon" onclick={() => app.cancelRaw()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
     <button class="plain" onclick={() => app.resetRaw()}>Reset</button>
@@ -194,6 +227,28 @@
   .icon.on {
     background: var(--accent-soft);
     color: var(--accent);
+  }
+
+  /* A curve set while its editor is closed (as Hue curves' tabs). */
+  .icon {
+    position: relative;
+  }
+
+  .dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* The editor keeps its own square size, centered under the dials. */
+  .curve {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0;
   }
 
   .grow {

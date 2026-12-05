@@ -43,7 +43,7 @@ import {
   type ToolState,
 } from './mask';
 import { toggleSmooth } from './shapes';
-import { curveWithPick, type HueCurve } from './curve';
+import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
@@ -214,6 +214,23 @@ export class App {
       return await api.histogram(doc.id, this.dto(), index, colors);
     } catch {
       return null; // the photo went away: no histogram
+    }
+  }
+
+  /** photoRx (D-67): the raw as developed but before its own curve, for
+   *  the Raw screen's curve editor: what the curve is drawn over. */
+  async rawHistogram(): Promise<api.Histogram | null> {
+    const doc = this.doc;
+    if (!doc) return null;
+    const r = this.dto();
+    if (r.develop) {
+      const { curve: _, ...rest } = r.develop;
+      r.develop = rest;
+    }
+    try {
+      return await api.histogram(doc.id, { ...r, steps: [] }, 0);
+    } catch {
+      return null;
     }
   }
 
@@ -1785,6 +1802,21 @@ export class App {
     const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
     if (Math.abs(v - home) < 1e-6) delete d[k];
     else d[k] = v;
+    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
+    else delete this.recipe.develop;
+    this.revision++;
+    this.render();
+  }
+
+  /** The raw's tone curve (D-67), as the Curves step's text; a diagonal
+   *  is left out, as a 0 is. It renders at once, as a dial does; Done
+   *  keeps it with the rest. */
+  setRawCurve(text: string | null): void {
+    const pts = text ? parseCurve(text) : null;
+    const plain = !pts || (pts.every(([x, y]) => x === y) && pts[0][0] === 0 && pts[pts.length - 1][0] === 255);
+    const d = { ...(this.recipe.develop ?? {}) };
+    if (plain) delete d.curve;
+    else d.curve = text!;
     if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
     else delete this.recipe.develop;
     this.revision++;

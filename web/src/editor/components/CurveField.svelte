@@ -57,6 +57,7 @@
     text,
     eq = false,
     hue,
+    histogram,
     oninput,
     onchange,
   }: {
@@ -67,6 +68,9 @@
     eq?: boolean;
     /** One of the hue curves rather than a tone curve. */
     hue?: HueCurve;
+    /** Where the histogram comes from, if not the step's input (the Raw
+     *  screen's curve: the raw before its curve). */
+    histogram?: () => Promise<Histogram | null>;
     /** Live change while dragging. */
     oninput: (v: string) => void;
     /** A finished change, recorded in history. */
@@ -139,7 +143,7 @@
     // curve shows the photo's colors instead (D-67).
     if (eq) return;
     histTimer = setTimeout(async () => {
-      hist = await app.histogram(uid, !!hue);
+      hist = await (histogram ? histogram() : app.histogram(uid, !!hue));
     }, 250);
     return () => clearTimeout(histTimer);
   });

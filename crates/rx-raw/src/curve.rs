@@ -36,6 +36,9 @@
 //! 7. **Blacks** (the raw setting): the mirror at the bottom end. Down,
 //!    the darkest tones reach black sooner (more depth); up, black is
 //!    lifted to a faded gray (at 100, about 25%), the film look.
+//! 8. **The curve** (the raw setting, D-67): points drawn in the Curves
+//!    editor (`points.rs`), last, on the finished values, so it shapes
+//!    what the sliders made.
 //!
 //! The curve is built once per render into a table and read with linear
 //! interpolation, so a 26 MP picture costs 78 million table reads rather
@@ -43,6 +46,7 @@
 //! the same on every machine.
 
 use crate::math;
+use crate::points::Points;
 
 /// The look's fixed numbers. One set is photoRx's default; others exist
 /// only to compare looks before one is chosen (`develop::Look`).
@@ -66,6 +70,8 @@ pub struct Tones {
     pub shadows: f64,
     pub whites: f64,
     pub blacks: f64,
+    /// The tone curve's points; none (or a diagonal) changes nothing.
+    pub curve: Option<Points>,
 }
 
 /// How far Whites and Blacks move the end they work on, at full strength.
@@ -84,10 +90,12 @@ impl Curve {
     /// shaped by the raw settings' `tones`.
     pub fn new(shape: Shape, white: f64, tones: Tones) -> Curve {
         let top = white.max(1e-6);
+        let line = tones.curve.filter(|c| !c.is_identity()).map(|c| c.line());
         let table = (0..SIZE)
             .map(|i| {
                 let x = top * i as f64 / (SIZE - 1) as f64;
-                tone(shape, white, tones, x) as f32
+                let e = tone(shape, white, tones, x);
+                line.as_ref().map_or(e, |l| l.at(e)).clamp(0.0, 1.0) as f32
             })
             .collect();
         Curve {
