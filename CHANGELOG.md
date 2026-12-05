@@ -31,6 +31,11 @@ version always opens in a later one.
 
 ### Changed
 
+- After a change, the picture turns sharp about two to three times
+  sooner on large and high-density screens (the full-resolution version
+  that replaces the preview): 150 ms instead of 400 for a 20 MP raw,
+  300 instead of 830 for a 24 MP JPEG.
+
 - A `.phrx` project keeps the original photo exactly as it was, its
   location included. Until now the location was removed, as glitchRx does.
 

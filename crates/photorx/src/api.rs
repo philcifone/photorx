@@ -102,6 +102,9 @@ pub struct AppState {
     /// the two newest photos' (about 150 MB each at 26 MP); `None` for a
     /// project whose original is not a raw.
     pub sensors: Mutex<Vec<(i64, Option<Arc<rx_raw::Sensor>>)>>,
+    /// The last photo decoded at full size for the zoomed view, if not a
+    /// raw (`full_source`).
+    pub full_sources: Mutex<Vec<(i64, Arc<FullSource>)>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -1824,6 +1827,38 @@ fn edit_full(
     media::decode_picture(path, kind)
 }
 
+/// `edit_full` for the zoomed and sharp views, which ask again on every
+/// change: a raw is developed afresh (its sensor data is kept, and
+/// developing takes tens of milliseconds); any other photo is decoded once
+/// and kept, the last photo's only (decoding a 24 MP JPEG takes a quarter
+/// of a second).
+fn full_source(
+    st: &AppState,
+    id: i64,
+    path: &std::path::Path,
+    kind: &str,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> anyhow::Result<Arc<FullSource>> {
+    if let Some(s) = sensor(st, id, path, kind)? {
+        return Ok(Arc::new((develop_raw(&s, recipe, None)?, None)));
+    }
+    if let Some((_, s)) = st
+        .full_sources
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(i, _)| *i == id)
+    {
+        return Ok(s.clone());
+    }
+    let made = Arc::new(media::decode_picture(path, kind)?);
+    *st.full_sources.lock().unwrap() = vec![(id, made.clone())];
+    Ok(made)
+}
+
+/// A photo decoded at full size, at its depth, with its ICC profile.
+pub type FullSource = (glitchrx_core::raster::Picture, Option<Vec<u8>>);
+
 /// The page's recipe for a photo, its depth set from the photo (D-60), so
 /// a saved setlist says `depth = 16` for a raw as glitchRx's do.
 fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::Recipe, ApiError> {
@@ -1880,10 +1915,11 @@ fn full_render(
         return Ok(r.clone());
     }
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let (pic, icc) = edit_full(st, id, &path, &kind, recipe)?;
+    let source = full_source(st, id, &path, &kind, recipe)?;
+    let (pic, icc) = (&source.0, source.1.clone());
     let pic = match recipe {
-        Some(r) => crate::edit::run_picture(r, &pic, None)?,
-        None => pic,
+        Some(r) => crate::edit::run_picture(r, pic, None)?,
+        None => pic.clone(),
     };
     let img = crate::edit::to_rgb8(pic)?;
     let made = FullRender {
@@ -1927,7 +1963,14 @@ fn cut_patch(
             ((cw as f64 * s).round() as u32).max(1),
             ((ch as f64 * s).round() as u32).max(1),
         );
-        image::imageops::resize(&part, tw, th, image::imageops::FilterType::Triangle)
+        // glitchRx's area average: every source pixel counts, so nothing
+        // aliases, and it is six times quicker than `image`'s Triangle
+        // filter (45 against 300 ms for a 20 MP photo at fit), which
+        // decided how long a change took to show sharp.
+        let r = glitchrx_core::raster::Raster::new(cw as usize, ch as usize, part.into_raw())
+            .resize(tw as usize, th as usize);
+        image::RgbImage::from_raw(r.width as u32, r.height as u32, r.bytes)
+            .expect("a raster's size matches its bytes")
     } else {
         part
     };
