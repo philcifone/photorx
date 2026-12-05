@@ -295,6 +295,11 @@
         <Check size={16} strokeWidth={2} />
         <span class="what">{app.exportNote}</span>
       </div>
+    {:else if app.working}
+      <!-- Opening a photo (glitchRx's loading screen): a line sliding
+           along the stage's top and what it is waiting on. -->
+      <div class="progress" aria-hidden="true"></div>
+      <div class="working" role="status">{app.working}</div>
     {/if}
 
     <!-- Previous and next at the strip's ends, off the photo. -->
@@ -667,6 +672,36 @@
       height: 5px;
       border-radius: 3px;
       background: var(--fill-strong);
+    }
+  }
+
+  /* ---- Opening: glitchRx's progress line (Preview.svelte), copied ---- */
+
+  .progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 2px;
+    width: 30%;
+    background: var(--accent);
+    animation: slide 0.9s linear infinite;
+    z-index: 2;
+  }
+
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progress {
+      animation: none;
+      width: 100%;
+      opacity: 0.6;
     }
   }
 
