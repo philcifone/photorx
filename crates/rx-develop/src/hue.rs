@@ -1,0 +1,421 @@
+//! Hue curves (D-67): change one color at a time, by curves drawn across
+//! the hue circle. Three curves, each flat along the middle (no change):
+//!
+//! - **hue**: up turns a color one way around the circle, down the other,
+//!   up to 60 degrees (greens toward yellow, or toward cyan);
+//! - **saturation**: up is more colorful (to twice), down less (to gray);
+//! - **brightness**: up is lighter, down darker (by half either way), the
+//!   hue and colorfulness kept.
+//!
+//! Across, a curve runs once round the hue circle of OKLCh (OKLab in polar
+//! form; Ottosson, 2020), a perceptual color space: equal steps look about
+//! equal, and changing brightness or colorfulness does not tilt the hue,
+//! as HSL's do (its "lightness" treats blue and yellow very differently).
+//! The text is the Curves step's (`IN:OUT/...`, 0 to 255): across, 0 to
+//! 255 is the full circle, 0 degrees (a pinkish red) at both ends; up, 128
+//! is no change. The two ends are the same color, so the curve wraps: a
+//! point at 255 counts as one at 0, and the line runs smoothly from the
+//! last point round to the first.
+//!
+//! **Grays never move**: each change is scaled by how colorful the pixel
+//! is, fading out below a low chroma, so whites, blacks and grays stay
+//! put, and a gray's noise is not given a color.
+//!
+//! The values are taken as sRGB (the sRGB curve undone, then OKLab); a
+//! photo in a wider space is read as if it were sRGB, which tilts the
+//! hues a little but changes nothing where the curves are flat. A color
+//! pushed past what sRGB can show is clipped.
+
+use crate::light::to_linear;
+use crate::{CurveInfo, Prepared, Sample, ToolInfo};
+
+pub static HUE_CURVES: ToolInfo = ToolInfo {
+    id: "huecurves",
+    version: 1,
+    name: "Hue curves",
+    group: "color",
+    summary: "Change one color at a time: its hue, saturation or brightness.",
+    details: "Three curves across every hue, red through yellow, green, cyan, blue, magenta and \
+              back to red. Raise or lower a curve where a color sits to turn that color toward \
+              its neighbors, make it more or less colorful, or lighter or darker. Grays, whites \
+              and blacks never change. Colors are measured in OKLCh, a perceptual color space, \
+              so a change of brightness keeps the hue. Each curve is written as `IN:OUT` points \
+              from 0 to 255, joined by `/`: across, the hue circle; up, 128 is no change.",
+    params: &[],
+    curves: &[
+        CurveInfo {
+            name: "hue",
+            help: "turn each color toward its neighbors, up to 60 degrees",
+        },
+        CurveInfo {
+            name: "saturation",
+            help: "each color more colorful (up) or less (down)",
+        },
+        CurveInfo {
+            name: "brightness",
+            help: "each color lighter (up) or darker (down)",
+        },
+    ],
+};
+
+/// The hue turn at the top of the box, in degrees.
+const HUE_SPAN: f32 = 60.0;
+/// The brightness change at the top or bottom, as a share of the light.
+const BRIGHT_SPAN: f32 = 0.5;
+/// The chroma (OKLab) from which a color changes fully; below it the
+/// change fades out to nothing at gray. Skin is about 0.05 to 0.08, pure
+/// sRGB red about 0.26.
+const CHROMA_FULL: f32 = 0.04;
+/// Entries in each curve's table, once round the circle.
+const BINS: usize = 1024;
+
+/// The three curves as tables round the hue circle, ready to run.
+#[derive(Debug, Clone)]
+pub struct HueCurves {
+    /// The hue turn in degrees.
+    hue: Vec<f32>,
+    /// The chroma's factor less 1 (0 is no change).
+    saturation: Vec<f32>,
+    /// The brightness's factor less 1.
+    brightness: Vec<f32>,
+    /// All three flat: nothing to do.
+    flat: bool,
+}
+
+/// Hue curves, ready to run, from their points (as `crate::curve` reads
+/// them).
+pub(crate) fn hue_curves(curves: &[Vec<(f64, f64)>]) -> Prepared {
+    let table = |pts: &[(f64, f64)], scale: f32| -> Vec<f32> {
+        let f = Periodic::new(pts);
+        (0..BINS)
+            .map(|i| (f.at(i as f64 * 255.0 / BINS as f64) as f32 - 128.0) / 128.0 * scale)
+            .collect()
+    };
+    let flat = curves.iter().all(|c| c.iter().all(|&(_, y)| y == 128.0));
+    Prepared::Hue(Box::new(HueCurves {
+        hue: table(&curves[0], HUE_SPAN),
+        saturation: table(&curves[1], 1.0),
+        brightness: table(&curves[2], BRIGHT_SPAN),
+        flat,
+    }))
+}
+
+impl HueCurves {
+    pub(crate) fn is_identity(&self) -> bool {
+        self.flat
+    }
+
+    /// Run on an RGB picture, a band of rows per processor (each pixel is
+    /// its own, so the bands cannot disagree).
+    pub(crate) fn apply<S: Sample>(&self, rgb: &mut [S]) {
+        if self.flat {
+            return;
+        }
+        let max = S::MAX as f32;
+        // The sRGB curve undone, one entry per stored value.
+        let linear: Vec<f32> = (0..=S::MAX)
+            .map(|i| to_linear(i as f64 / S::MAX as f64) as f32)
+            .collect();
+        crate::bands(rgb, |band| {
+            for px in band.chunks_exact_mut(3) {
+                let rgb_lin = [
+                    linear[px[0].index()],
+                    linear[px[1].index()],
+                    linear[px[2].index()],
+                ];
+                if let Some(out) = self.pixel(rgb_lin) {
+                    for (v, o) in px.iter_mut().zip(out) {
+                        *v = S::put(to_srgb(o.clamp(0.0, 1.0)) * max);
+                    }
+                }
+            }
+        });
+    }
+
+    /// One pixel in linear light, or None where nothing changes (grays,
+    /// and hues where every curve is flat), so those keep their values
+    /// exactly.
+    fn pixel(&self, [r, g, b]: [f32; 3]) -> Option<[f32; 3]> {
+        let [l, a, bb] = oklab([r, g, b]);
+        let c = a.hypot(bb);
+        let w = smoothstep(c / CHROMA_FULL);
+        if w == 0.0 {
+            return None;
+        }
+        let deg = bb.atan2(a).to_degrees().rem_euclid(360.0);
+        let at = deg / 360.0 * BINS as f32;
+        let turn = lookup(&self.hue, at) * w;
+        let sat = 1.0 + lookup(&self.saturation, at) * w;
+        let bright = 1.0 + lookup(&self.brightness, at) * w;
+        if turn == 0.0 && sat == 1.0 && bright == 1.0 {
+            return None;
+        }
+        let h = (deg + turn).to_radians();
+        let c = c * sat;
+        Some(linear_srgb([l * bright, c * h.cos(), c * h.sin()]))
+    }
+}
+
+/// A table round the circle at a fractional place, between its entries.
+fn lookup(t: &[f32], at: f32) -> f32 {
+    let i = at.floor();
+    let f = at - i;
+    let i = (i as usize) % t.len();
+    let j = (i + 1) % t.len();
+    t[i] + (t[j] - t[i]) * f
+}
+
+/// 0 at 0, 1 from 1 up, smooth between.
+fn smoothstep(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Linear light to sRGB's curve, both 0 to 1.
+fn to_srgb(v: f32) -> f32 {
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Linear sRGB to OKLab (Ottosson's matrices).
+fn oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+/// OKLab back to linear sRGB (which may fall outside 0 to 1).
+fn linear_srgb([l, a, b]: [f32; 3]) -> [f32; 3] {
+    let l_ = l + 0.396_337_78 * a + 0.215_803_76 * b;
+    let m_ = l - 0.105_561_346 * a - 0.063_854_17 * b;
+    let s_ = l - 0.089_484_18 * a - 1.291_485_5 * b;
+    let (l, m, s) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+    [
+        4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s,
+        -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
+        -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+    ]
+}
+
+/// A smooth curve through points that wraps round: x from 0 to 255, where
+/// 255 is 0 again.
+///
+/// The tangents are Steffen's (1990): each point's slope is set from its
+/// two neighbors alone, zero at a peak or a dip, and never so steep that
+/// the line overshoots a point. Being local, it wraps exactly: the first
+/// point's neighbors are the last and the second, as any other's. (The
+/// Curves step's Fritsch-Carlson tangents are adjusted interval by
+/// interval, in order, which has no clean way round a circle.)
+pub(crate) struct Periodic {
+    /// The points in order, x in 0..255, each with its slope.
+    pts: Vec<(f64, f64, f64)>,
+}
+
+impl Periodic {
+    pub(crate) fn new(points: &[(f64, f64)]) -> Self {
+        // A point at 255 is the one at 0, unless 0 has one already.
+        let has_zero = points.iter().any(|p| p.0 == 0.0);
+        let mut p: Vec<(f64, f64)> = points
+            .iter()
+            .filter_map(|&(x, y)| match x {
+                255.0 if has_zero => None,
+                255.0 => Some((0.0, y)),
+                _ => Some((x, y)),
+            })
+            .collect();
+        p.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let n = p.len();
+        let pts = (0..n)
+            .map(|i| {
+                if n < 2 {
+                    return (p[i].0, p[i].1, 0.0);
+                }
+                let (prev, next) = (p[(i + n - 1) % n], p[(i + 1) % n]);
+                // The neighbors' places, round the circle.
+                let hp = (p[i].0 - prev.0).rem_euclid(255.0);
+                let hn = (next.0 - p[i].0).rem_euclid(255.0);
+                let (hp, hn) = (
+                    if hp == 0.0 { 255.0 } else { hp },
+                    if hn == 0.0 { 255.0 } else { hn },
+                );
+                let dp = (p[i].1 - prev.1) / hp;
+                let dn = (next.1 - p[i].1) / hn;
+                let m = if dp * dn <= 0.0 {
+                    0.0
+                } else {
+                    let mid = (dp * hn + dn * hp) / (hp + hn);
+                    2.0 * dp.signum() * dp.abs().min(dn.abs()).min(0.5 * mid.abs())
+                };
+                (p[i].0, p[i].1, m)
+            })
+            .collect();
+        Self { pts }
+    }
+
+    /// The curve at `x` (any value; it wraps).
+    pub(crate) fn at(&self, x: f64) -> f64 {
+        let p = &self.pts;
+        let n = p.len();
+        if n == 0 {
+            return 128.0;
+        }
+        if n == 1 {
+            return p[0].1;
+        }
+        let mut x = x.rem_euclid(255.0);
+        if x < p[0].0 {
+            x += 255.0;
+        }
+        // The point at or before x; after the last, the stretch to the first.
+        let k = p.iter().rposition(|q| q.0 <= x).unwrap_or(n - 1);
+        let (x0, y0, m0) = p[k];
+        let (x1, y1, m1) = if k + 1 < n {
+            p[k + 1]
+        } else {
+            (p[0].0 + 255.0, p[0].1, p[0].2)
+        };
+        let h = x1 - x0;
+        let t = (x - x0) / h;
+        let (t2, t3) = (t * t, t * t * t);
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+            + (t3 - 2.0 * t2 + t) * h * m0
+            + (-2.0 * t3 + 3.0 * t2) * y1
+            + (t3 - t2) * h * m1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn curves(hue: &[(f64, f64)], sat: &[(f64, f64)], bright: &[(f64, f64)]) -> HueCurves {
+        match hue_curves(&[hue.to_vec(), sat.to_vec(), bright.to_vec()]) {
+            Prepared::Hue(h) => *h,
+            _ => unreachable!(),
+        }
+    }
+
+    const FLAT: &[(f64, f64)] = &[(0.0, 128.0), (255.0, 128.0)];
+
+    /// The hue of an sRGB color, in degrees round OKLCh, and its chroma.
+    fn lch(px: [u8; 3]) -> (f32, f32) {
+        let lin = px.map(|v| to_linear(v as f64 / 255.0) as f32);
+        let [_, a, b] = oklab(lin);
+        (b.atan2(a).to_degrees().rem_euclid(360.0), a.hypot(b))
+    }
+
+    fn run(h: &HueCurves, px: [u8; 3]) -> [u8; 3] {
+        let mut v = px.to_vec();
+        h.apply(&mut v);
+        [v[0], v[1], v[2]]
+    }
+
+    #[test]
+    fn oklab_round_trips_and_knows_its_hues() {
+        for px in [
+            [200u8, 40, 30],
+            [30, 160, 60],
+            [40, 60, 210],
+            [128, 128, 128],
+        ] {
+            let lin = px.map(|v| to_linear(v as f64 / 255.0) as f32);
+            let back = linear_srgb(oklab(lin)).map(|v| (to_srgb(v) * 255.0).round() as u8);
+            assert_eq!(back, px);
+        }
+        // Red, yellow, green and blue sit where OKLCh puts them.
+        let near = |px, deg: f32| (lch(px).0 - deg).abs() < 3.0;
+        assert!(near([255, 0, 0], 29.2));
+        assert!(near([255, 255, 0], 110.0));
+        assert!(near([0, 255, 0], 142.5));
+        assert!(near([0, 0, 255], 264.1));
+    }
+
+    #[test]
+    fn the_curve_wraps_smoothly() {
+        // One point lifted near the right end: the line rises toward it
+        // from both sides of the seam, and meets itself there.
+        let f = Periodic::new(&[(0.0, 128.0), (40.0, 128.0), (230.0, 200.0), (255.0, 128.0)]);
+        assert_eq!(f.at(230.0), 200.0);
+        assert!((f.at(0.0) - f.at(254.999)).abs() < 0.01);
+        // No overshoot: never past the points' own range.
+        for i in 0..2550 {
+            let y = f.at(i as f64 / 10.0);
+            assert!((127.99..=200.01).contains(&y), "{y} at {}", i as f64 / 10.0);
+        }
+        // A point at 255 alone stands for 0.
+        let g = Periodic::new(&[(60.0, 100.0), (255.0, 150.0)]);
+        assert_eq!(g.at(0.0), 150.0);
+        // Flat stays flat.
+        assert!((0..255).all(|x| Periodic::new(FLAT).at(x as f64) == 128.0));
+    }
+
+    #[test]
+    fn grays_never_move() {
+        let h = curves(
+            &[(0.0, 255.0), (255.0, 255.0)],
+            &[(0.0, 255.0), (255.0, 255.0)],
+            &[(0.0, 0.0), (255.0, 0.0)],
+        );
+        for v in [0u8, 1, 30, 128, 200, 254, 255] {
+            assert_eq!(run(&h, [v, v, v]), [v, v, v]);
+        }
+    }
+
+    #[test]
+    fn each_curve_changes_its_own_colors_only() {
+        // Blue sits at about 264 degrees, 188 across; green at 142, 101.
+        let blue = [40u8, 70, 200];
+        let green = [60u8, 150, 70];
+        let bump = |y: f64| [(0.0, 128.0), (150.0, 128.0), (188.0, y), (225.0, 128.0)];
+        // Saturation down on the blues: the blue grays, the green does not.
+        let h = curves(FLAT, &bump(0.0), FLAT);
+        let out = run(&h, blue);
+        assert!(lch(out).1 < lch(blue).1 * 0.2, "{out:?}");
+        assert_eq!(run(&h, green), green);
+        // Brightness down on the blues: darker, the hue kept.
+        let h = curves(FLAT, FLAT, &bump(0.0));
+        let out = run(&h, blue);
+        assert!(
+            out.iter().map(|&v| v as u32).sum::<u32>()
+                < blue.iter().map(|&v| v as u32).sum::<u32>()
+        );
+        assert!((lch(out).0 - lch(blue).0).abs() < 3.0);
+        // Hue up on the blues: turned toward purple by about 60 degrees.
+        let h = curves(&bump(255.0), FLAT, FLAT);
+        let turned = lch(run(&h, blue)).0 - lch(blue).0;
+        assert!((50.0..65.0).contains(&turned), "{turned}");
+    }
+
+    #[test]
+    fn flat_curves_change_nothing_and_16_bits_agree() {
+        let h = curves(FLAT, FLAT, FLAT);
+        assert!(h.is_identity());
+        let lift = [(0.0, 128.0), (100.0, 200.0), (255.0, 128.0)];
+        let h = curves(FLAT, &lift, &lift);
+        let px8: Vec<u8> = (0..300u32)
+            .flat_map(|i| {
+                [
+                    (i * 7 % 256) as u8,
+                    (i * 13 % 256) as u8,
+                    (i * 29 % 256) as u8,
+                ]
+            })
+            .collect();
+        let px16: Vec<u16> = px8.iter().map(|&v| v as u16 * 257).collect();
+        let (mut a, mut b) = (px8.clone(), px16.clone());
+        h.apply(&mut a);
+        h.apply(&mut b);
+        for (x, y) in a.iter().zip(&b) {
+            let back = (*y as f64 / 257.0).round() as i32;
+            assert!((back - *x as i32).abs() <= 1, "{x} vs {y}");
+        }
+    }
+}

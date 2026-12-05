@@ -67,6 +67,7 @@ pub static LOCAL_CONTRAST: ToolInfo = ToolInfo {
             help: "how much the darkest and brightest tones are spared",
         },
     ],
+    curves: &[],
 };
 
 /// The reach at Size 1 and at Size 100, as shares of the long side.

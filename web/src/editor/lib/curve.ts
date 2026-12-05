@@ -96,12 +96,18 @@ const clamp255 = (v: number) => Math.min(255, Math.max(0, v));
  * the line adds the point on it, leaving the shape as it was, ready to
  * drag; a tap anywhere else adds it where it landed, bending the curve to
  * it. Null when there is no room: the most points already, or that input
- * has one. `index` is where the new point sits.
+ * has one. `index` is where the new point sits. `draw` is how the line
+ * runs (a hue curve's wraps).
  */
-export function withPoint(pts: CurvePoint[], p: CurvePoint, snap = 14): { pts: CurvePoint[]; index: number } | null {
+export function withPoint(
+  pts: CurvePoint[],
+  p: CurvePoint,
+  snap = 14,
+  draw: (pts: CurvePoint[]) => (x: number) => number = curveFn,
+): { pts: CurvePoint[]; index: number } | null {
   // The nearest spot on the line, over the inputs within reach. Measuring
   // straight down alone would miss a tap just beside a steep stretch.
-  const f = curveFn(pts);
+  const f = draw(pts);
   let best: CurvePoint = p;
   let dist = snap * snap;
   for (let x = Math.ceil(clamp255(p[0] - snap)); x <= Math.floor(clamp255(p[0] + snap)); x++) {
@@ -123,4 +129,70 @@ export function withoutPoints(pts: CurvePoint[], idxs: number[]): CurvePoint[] |
   const gone = new Set(idxs);
   const left = pts.filter((_, i) => !gone.has(i));
   return left.length >= 2 ? left : null;
+}
+
+// Hue curves (photoRx D-67) use the same text again, read round the hue
+// circle: across, 0 to 255 is once round OKLCh's hues (0 degrees, a
+// pinkish red, at both ends); up, 128 is no change. The ends are the same
+// color, so the curve wraps, with Steffen's tangents as rx-develop's
+// hue.rs draws it.
+
+/** Which of the three hue curves: what up and down do. */
+export type HueCurve = 'hue' | 'saturation' | 'brightness';
+
+/** The hue in degrees at a place across a hue curve. */
+export const hueDegrees = (x: number) => (x * 360) / 255;
+
+/** A hue curve's change at a height, as people read it: degrees turned,
+ *  or percent more or less (as hue.rs: 60 degrees, twice the color, half
+ *  the light again at the top). */
+export function hueChange(curve: HueCurve, y: number): string {
+  const d = (y - 128) / 128;
+  const signed = (v: number, unit: string) => `${v > 0 ? '+' : ''}${v}${unit}`;
+  if (curve === 'hue') return signed(Math.round(d * 60), '°');
+  return signed(Math.round(d * (curve === 'saturation' ? 100 : 50)), '%');
+}
+
+/** A swatch for a place across a hue curve: that hue, as CSS. */
+export const hueSwatch = (x: number, lightness = 0.72, chroma = 0.13) =>
+  `oklch(${lightness} ${chroma} ${hueDegrees(x).toFixed(1)})`;
+
+/** A function giving a hue curve's height at any place across (it wraps). */
+export function periodicFn(points: CurvePoint[]): (x: number) => number {
+  // A point at 255 is the one at 0, unless 0 has one already.
+  const zero = points.some(([x]) => x === 0);
+  const p = points
+    .filter(([x]) => !(x === 255 && zero))
+    .map(([x, y]): CurvePoint => [x === 255 ? 0 : x, y])
+    .sort((a, b) => a[0] - b[0]);
+  const n = p.length;
+  if (n === 0) return () => 128;
+  if (n === 1) return () => p[0][1];
+  const wrap = (v: number) => ((v % 255) + 255) % 255;
+  const m = p.map(([x, y], i) => {
+    const [px, py] = p[(i + n - 1) % n];
+    const [nx, ny] = p[(i + 1) % n];
+    const hp = wrap(x - px) || 255;
+    const hn = wrap(nx - x) || 255;
+    const dp = (y - py) / hp;
+    const dn = (ny - y) / hn;
+    if (dp * dn <= 0) return 0;
+    const mid = (dp * hn + dn * hp) / (hp + hn);
+    return 2 * Math.sign(dp) * Math.min(Math.abs(dp), Math.abs(dn), 0.5 * Math.abs(mid));
+  });
+  return (x0) => {
+    let x = wrap(x0);
+    if (x < p[0][0]) x += 255;
+    let k = n - 1;
+    while (k > 0 && p[k][0] > x) k--;
+    const [xa, ya] = p[k];
+    const [xb, yb] = k + 1 < n ? p[k + 1] : [p[0][0] + 255, p[0][1]];
+    const ma = m[k];
+    const mb = k + 1 < n ? m[k + 1] : m[0];
+    const h = xb - xa;
+    const t = (x - xa) / h;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ya + (t3 - 2 * t2 + t) * h * ma + (-2 * t3 + 3 * t2) * yb + (t3 - t2) * h * mb;
+  };
 }

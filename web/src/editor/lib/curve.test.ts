@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_POINTS,
   curveFn,
+  hueChange,
+  periodicFn,
   eqDb,
   eqSize,
   formatCurve,
@@ -98,5 +100,42 @@ describe('adding and removing points', () => {
       [255, 255],
     ]);
     expect(withoutPoints(p, [0, 1, 2])).toBeNull();
+  });
+});
+
+describe('hue curves', () => {
+  it('wrap round, meeting themselves at the seam without overshoot', () => {
+    // As hue.rs's test: a point lifted near the right end.
+    const f = periodicFn([
+      [0, 128],
+      [40, 128],
+      [230, 200],
+      [255, 128],
+    ]);
+    expect(f(230)).toBe(200);
+    expect(Math.abs(f(0) - f(254.999))).toBeLessThan(0.01);
+    for (let x = 0; x < 255; x += 0.1) {
+      expect(f(x)).toBeGreaterThanOrEqual(127.99);
+      expect(f(x)).toBeLessThanOrEqual(200.01);
+    }
+    // A point at 255 alone stands for 0; flat stays flat.
+    expect(
+      periodicFn([
+        [60, 100],
+        [255, 150],
+      ])(0),
+    ).toBe(150);
+    const flat = periodicFn([
+      [0, 128],
+      [255, 128],
+    ]);
+    expect([0, 77, 254].map(flat)).toEqual([128, 128, 128]);
+  });
+
+  it('read their heights as people do', () => {
+    expect(hueChange('hue', 128)).toBe('0\u00b0');
+    expect(hueChange('hue', 0)).toBe('-60\u00b0');
+    expect(hueChange('saturation', 192)).toBe('+50%');
+    expect(hueChange('brightness', 0)).toBe('-50%');
   });
 });

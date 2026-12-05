@@ -19,6 +19,7 @@ use std::fmt;
 
 mod detail;
 pub mod geometry;
+mod hue;
 mod light;
 mod local;
 mod sample;
@@ -54,12 +55,31 @@ pub struct ToolInfo {
     pub summary: &'static str,
     pub details: &'static str,
     pub params: &'static [ParamInfo],
+    /// Settings drawn as curves (hue curves), after the numbers.
+    pub curves: &'static [CurveInfo],
 }
+
+/// A setting drawn as a curve: points `IN:OUT` from 0 to 255, inputs
+/// rising, joined by `/` (the text of glitchRx's Curves step). Flat along
+/// the middle (128) is no change, and that is every curve's default
+/// ([`FLAT_CURVE`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurveInfo {
+    pub name: &'static str,
+    /// One line on what it does, for the GUI's help.
+    pub help: &'static str,
+}
+
+/// A curve that changes nothing: flat along the middle.
+pub const FLAT_CURVE: &str = "0:128/255:128";
+/// The most points a curve may have (as glitchRx's Curves).
+pub const MAX_CURVE_POINTS: usize = 16;
 
 /// Every tool, in the order the rail lists them.
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
+    &hue::HUE_CURVES,
     &local::LOCAL_CONTRAST,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
@@ -105,6 +125,8 @@ pub enum Prepared {
         reach: f64,
         midtones: f64,
     },
+    /// Hue curves (D-67): three tables round the hue circle.
+    Hue(Box<hue::HueCurves>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
 }
@@ -139,6 +161,7 @@ impl Prepared {
                 reach,
                 midtones,
             } => local::apply(rgb, width, height, *amount, *reach, *midtones),
+            Prepared::Hue(h) => h.apply(rgb),
             Prepared::Warp(w) => w.apply(rgb, width, height),
         }
     }
@@ -156,6 +179,7 @@ impl Prepared {
             }),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
             Prepared::Local { amount, .. } => *amount == 0.0,
+            Prepared::Hue(h) => h.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
         }
     }
@@ -165,10 +189,10 @@ impl Prepared {
 /// unknown names, text that is not a number, and values out of range are
 /// refused, naming the tool. A missing setting takes its default.
 pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec<f64>, Error> {
-    if let Some(k) = given
-        .keys()
-        .find(|k| !tool.params.iter().any(|p| p.name == k.as_str()))
-    {
+    if let Some(k) = given.keys().find(|k| {
+        !tool.params.iter().any(|p| p.name == k.as_str())
+            && !tool.curves.iter().any(|c| c.name == k.as_str())
+    }) {
         return Err(Error(format!("{} has no setting `{k}`", tool.name)));
     }
     tool.params
@@ -205,6 +229,61 @@ pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec
         .collect()
 }
 
+/// A tool's curves as given, read and checked (see [`CurveInfo`]): at
+/// least two points, at most [`MAX_CURVE_POINTS`], each from 0 to 255,
+/// inputs rising. A missing curve is flat.
+pub fn curves(
+    tool: &ToolInfo,
+    given: &BTreeMap<String, String>,
+) -> Result<Vec<Vec<(f64, f64)>>, Error> {
+    tool.curves
+        .iter()
+        .map(|c| {
+            let text = given.get(c.name).map_or(FLAT_CURVE, String::as_str);
+            let bad = || {
+                Error(format!(
+                    "{}: {} must be IN:OUT points from 0 to 255, inputs rising, joined by /, \
+                     not `{text}`",
+                    tool.name, c.name
+                ))
+            };
+            let mut pts: Vec<(f64, f64)> = Vec::new();
+            for part in text.split('/') {
+                let (x, y) = part.split_once(':').ok_or_else(bad)?;
+                let x: u8 = x.trim().parse().map_err(|_| bad())?;
+                let y: u8 = y.trim().parse().map_err(|_| bad())?;
+                if pts.last().is_some_and(|&(px, _)| f64::from(x) <= px) {
+                    return Err(bad());
+                }
+                pts.push((x.into(), y.into()));
+            }
+            if !(2..=MAX_CURVE_POINTS).contains(&pts.len()) {
+                return Err(bad());
+            }
+            Ok(pts)
+        })
+        .collect()
+}
+
+/// Run `f` on bands of whole pixels of an RGB picture, one band per
+/// processor at once. For tools where each pixel is its own, so the
+/// result is the same however the picture is cut.
+pub(crate) fn bands<S: Sample>(rgb: &mut [S], f: impl Fn(&mut [S]) + Sync) {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Small pictures (previews) are not worth the threads.
+    let per = (rgb.len() / 3).div_ceil(threads).max(1 << 16) * 3;
+    if per >= rgb.len() {
+        f(rgb);
+        return;
+    }
+    std::thread::scope(|s| {
+        for band in rgb.chunks_mut(per) {
+            let f = &f;
+            s.spawn(move || f(band));
+        }
+    });
+}
+
 /// Read a tool's settings and make it ready to run.
 pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, Error> {
     let tool = lookup(id).ok_or_else(|| Error(format!("no tool `{id}`")))?;
@@ -213,6 +292,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
+        "huecurves" => hue::hue_curves(&curves(tool, given)?),
         "localcontrast" => local::local_contrast(v[0], v[1], v[2]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
@@ -278,6 +358,13 @@ mod tests {
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
             ("localcontrast", &[("amount", "60"), ("size", "20")]),
+            (
+                "huecurves",
+                &[
+                    ("saturation", "0:128/60:200/255:128"),
+                    ("hue", "0:128/120:60/255:128"),
+                ],
+            ),
             ("straighten", &[("angle", "3")]),
         ];
         for (id, settings) in cases {

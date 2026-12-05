@@ -44,6 +44,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("localcontrast", "Local contrast", "light"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
+    ("huecurves", "Hue curves", "color"),
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
     ("sharpen", "Sharpen and noise", "pixel"),

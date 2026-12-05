@@ -20,6 +20,7 @@
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';
   import LevelsField from './LevelsField.svelte';
+  import HueCurvesField from './HueCurvesField.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from './MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
@@ -33,11 +34,13 @@
   // Photoshop); its other settings (channel) stay ordinary fields.
   const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
   const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
+  // photoRx: Hue curves' three curves share one editor, with tabs (D-67).
+  const hueCurves = $derived(own.filter((p) => p.kind === 'hue-curve'));
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
-    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter((p) =>
-      paramShown(info!, p.name, step.params),
+    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter(
+      (p) => p.kind !== 'hue-curve' && paramShown(info!, p.name, step.params),
     ),
   );
   /** The notes for the values picked (invert: its mode's), for More info. */
@@ -103,6 +106,9 @@
           {/each}
           {#if levels.length}
             <LevelsField uid={step.uid} specs={levels} params={step.params} />
+          {/if}
+          {#if hueCurves.length}
+            <HueCurvesField uid={step.uid} specs={hueCurves} params={step.params} />
           {/if}
           <!-- What the effect does and how its settings play (2026-11-27):
                the same write-up as docs/effects.md, folded away. -->
