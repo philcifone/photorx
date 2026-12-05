@@ -1,4 +1,6 @@
-<!-- The loupe's info panel (SPEC 7): the photo's EXIF and file details.
+<!-- The loupe's info panel (SPEC 7): what Phil wrote about the photo
+     (title, caption, keywords, notes; MetaFields, D-66), then its EXIF and
+     file details.
      It follows the photo as you move. Details are fetched once per photo
      and kept for the session. Placement is provisional: a card under the
      loupe's header, right-aligned on wide screens. -->
@@ -11,8 +13,9 @@
 </script>
 
 <script lang="ts">
-  import { getPhoto } from '../lib/api';
+  import { getPhoto, type Described } from '../lib/api';
   import { infoRows } from '../lib/exif';
+  import MetaFields from './MetaFields.svelte';
 
   let { id }: { id: number } = $props();
 
@@ -41,10 +44,27 @@
   });
 
   const rows = $derived(detail ? infoRows(detail) : []);
+
+  /** A save came back: keep the cache current (the photo may be left by now). */
+  function saved(photo: number, d: Described) {
+    const hit = cache.get(photo);
+    if (hit) cache.set(photo, { ...hit, ...d });
+    if (detail?.id === photo) detail = { ...detail, ...d };
+  }
+
+  let fields = $state<ReturnType<typeof MetaFields>>();
+  /** Put the cursor in the keyword field (the loupe's K key). */
+  export function focusKeywords() {
+    fields?.focusKeywords();
+  }
 </script>
 
 <section class="panel" aria-label="Photo info">
   {#if detail}
+    <!-- Remade per photo, so its fields start from that photo. -->
+    {#key detail.id}
+      <MetaFields bind:this={fields} id={detail.id} described={detail} onsaved={saved} />
+    {/key}
     <dl>
       {#each rows as row (row.label)}
         <dt>{row.label}</dt>
