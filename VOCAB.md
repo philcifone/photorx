@@ -57,6 +57,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Square in a square | Local contrast (D-67) |
 | Rainbow | Hue curves (provisional, D-67) |
+| Aperture | The Raw bar's Detail key (provisional, D-67) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -201,6 +202,25 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   raw's own tone, before anything is rounded: the Curves step's work,
   done where it has the raw's full precision. Lightroom calls its own
   the Tone Curve.
+- **Clipped (sensor).** A channel that reached the sensor's white: its
+  true value is unknown. Distinct from clipping on screen (a value past
+  display white), which a stop less exposure undoes; a sensor's clip
+  cannot be undone, only rebuilt.
+- **Rebuilt highlights (highlight reconstruction).** A clipped channel
+  estimated from the two that held, using the color measured along the
+  clipped area's edge. photoRx's is after darktable's **inpaint
+  opposed**, by ratio rather than difference. It helps most where
+  green, the channel a white balance amplifies least, clipped first.
+- **Show clipped (zebras).** Diagonal stripes over what the sensor
+  clipped. "Zebras" is video's name for them.
+- **Detail key / Detail section.** The Raw bar's third key: the
+  sensor's repairs (rebuilt highlights, Show clipped, noise reduction).
+- **Plain slider vs tick-mark dial.** The editor's slider
+  (`RangeInput`, the Raw bar's `RawSlider`) vs the ruler dial
+  (`Ruler`, a strip of ticks under a needle, still on the crop screen).
+- **Ratio scale (log scale).** Slider positions spread by ratio, so
+  2000 to 3000 K takes as much travel as 10000 to 15000 K. The Raw
+  temperature uses it.
 - **Raw card / Raw screen.** The card left of Canvas on raws, and the
   screen it opens (D-62). Its bar is headed "Raw sensor".
 - **Area average (box filter).** Shrinking a picture by averaging every

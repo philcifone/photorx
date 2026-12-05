@@ -13,6 +13,11 @@ version always opens in a later one.
 - Whites and Blacks in the Raw sensor settings: where the brightest tones
   land, and how deep the darkest go (down for punch, up for a faded
   look). They work before anything is clipped.
+- Rebuilt highlights in the Raw sensor settings (the new Detail key):
+  where the sensor clipped one or two colors, the color and shape are
+  rebuilt from the ones that held, so a blown sky or cloud keeps its
+  color and gradient instead of going flat white. Show clipped marks
+  what the sensor clipped with stripes.
 - A tone curve in the Raw sensor settings: the Curve key opens the same
   curve editor as the Curves step, drawn over the raw's own histogram,
   and the curve works on the raw at full precision.
@@ -30,6 +35,10 @@ version always opens in a later one.
   photo and puts a point on the curve right where it is.
 
 ### Changed
+
+- The Raw sensor settings are plain sliders, like every other setting,
+  instead of tick-mark dials. Temperature spreads by ratio, so daylight
+  sits near the middle.
 
 - Highlights and Shadows in the Raw sensor now run from -100 to 100, plus
   brighter and minus darker, like Whites and Blacks. Highlights used to
