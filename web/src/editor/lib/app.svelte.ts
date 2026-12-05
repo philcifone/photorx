@@ -144,6 +144,12 @@ export class App {
   fullView = $state(false);
 
   busy = $state(false);
+  /**
+   * What the stage is waiting on (glitchRx's loading screen, Phil,
+   * 2026-12-05): "Opening NAME" from opening a photo until its first
+   * picture arrives, which for a raw includes developing it.
+   */
+  working = $state<string | null>(null);
   renderMs = $state<number | null>(null);
   /** A region being dragged, in percent, for the preview to draw. */
   regionHint = $state<{ s: number; e: number } | null>(null);
@@ -286,6 +292,7 @@ export class App {
     this.dropPatches();
     this.view = FIT;
     this.doc = photo;
+    this.working = `Opening ${photo.name}`;
     this.endRaw();
     this.rawWhite = null;
     void this.loadRaw(photo.id);
@@ -747,6 +754,7 @@ export class App {
       const url = URL.createObjectURL(res.blob);
       await preload(url);
       this.setImage(url);
+      this.working = null;
       this.imageRevision = rev;
       this.renderMs = res.ms;
       if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
@@ -1506,6 +1514,7 @@ export class App {
   }
 
   private fail(e: unknown): void {
+    this.working = null;
     this.error = e instanceof Error ? e.message : String(e);
   }
 

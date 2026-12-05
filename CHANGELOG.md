@@ -8,6 +8,12 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Opening a photo in edit mode says so: "Opening NAME" over the photo,
+  with a line sliding along the top, until the edit's picture arrives
+  (for a raw, while it develops). As in glitchRx.
+
 ### Changed
 
 - glitchRx 0.7.0's projects and setlists open in photoRx, raws included,
