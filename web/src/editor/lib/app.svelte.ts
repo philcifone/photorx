@@ -1371,24 +1371,48 @@ export class App {
     if (this.comparing) void this.loadOriginalPatch();
     const recipe = this.stageDto();
     const key = JSON.stringify([doc.id, t, recipe]);
-    if (key === this.patchKey) return;
+    if (key === this.patchKey) {
+      // photoRx: the same picture was asked for already (a change that
+      // ended where it began, a dial let go on the value it had). A new
+      // revision still came, and the stage hides a patch older than the
+      // picture, so the one on hand is marked current again; one still on
+      // its way is marked when it lands (runPatch). Before, the picture
+      // stayed soft until the next real change.
+      if (this.patch && this.shownPatchKey === key && this.patch.rev < this.revision) {
+        this.patch = { ...this.patch, rev: this.revision };
+      }
+      return;
+    }
     this.patchKey = key;
     const rev = this.revision;
     this.busy = true;
-    this.patchQueue.request(() => this.runPatch(doc.id, recipe, t, rev));
+    this.patchQueue.request(() => this.runPatch(doc.id, recipe, t, rev, key));
   }
 
-  private async runPatch(id: number, recipe: RecipeDto, t: { crop: Rect; w: number; h: number }, rev: number): Promise<void> {
+  /** photoRx: the request the patch on screen answers (see requestPatch). */
+  private shownPatchKey = '';
+
+  private async runPatch(
+    id: number,
+    recipe: RecipeDto,
+    t: { crop: Rect; w: number; h: number },
+    rev: number,
+    key: string,
+  ): Promise<void> {
     try {
       const res = await api.patch(id, recipe, t.crop, t.w, t.h);
       if (this.doc?.id !== id) return;
       const url = URL.createObjectURL(res.blob);
       await preload(url);
+      // The edit is still exactly what this patch shows (changes since, if
+      // any, came back to it): it stands for the newest revision.
+      if (JSON.stringify(this.stageDto()) === JSON.stringify(recipe)) rev = Math.max(rev, this.revision);
       // Zoomed out meanwhile, or a newer change is already on screen.
       if (!(this.zoomed || this.softAtFit) || rev < this.imageRevision || this.doc?.id !== id) {
         URL.revokeObjectURL(url);
         return;
       }
+      this.shownPatchKey = key;
       this.setPatch('patch', { url, rect: res.rect, rev });
       this.renderMs = res.ms;
     } catch (e) {
@@ -1650,6 +1674,8 @@ export class App {
   startRaw(): void {
     if (!this.rawWhite || this.cropping || this.rawing) return;
     this.stopMasking();
+    // photoRx: on a phone the settings are in the sheet, so bring it up.
+    this.fullView = false;
     this.rawing = { before: this.snapshot(), picking: false, note: null };
   }
 
