@@ -220,11 +220,15 @@ Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
   (the intersect jump in the list is a candidate, Phil 2026-12-05: "leave it
   for now").
 
-### 0.9.0: keywords and metadata
+### 0.9.0: keywords and metadata ✓ released 2026-12-05
 
 Phil, 2026-12-05: "Keywords especially. Metadata editing for here
-especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05 on
-branch `keywords`, awaiting Phil's review.
+especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
+
+- ○ **Revisit: keywords on stacks.** The selection sheet changes the shown
+  file of each stack (a RAW+JPEG pair, D-22) or burst, not every file, as
+  flags do; Phil, 2026-12-05: "fine for now, but that might be a
+  revisit".
 
 - ✓ **Keywords** (nested: `places/philly`), title, caption and notes, on a
   photo in the loupe and on a selection in select mode (SPEC 8).
