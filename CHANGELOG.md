@@ -8,6 +8,8 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
 ### Added
 
 - Raw photos are edited from the raw itself, not the JPEG the camera
@@ -28,7 +30,11 @@ version always opens in a later one.
 - Export as DNG, for another raw editor: a RAF or CR2 left as it is goes
   out as its sensor data, lossless (a DNG as it is); an edit goes out
   finished, as a 16-bit linear DNG. The camera's details and the location
-  are kept.
+  are kept. A photo left as it is keeps its own name (`DSCF0042.dng`),
+  without `-edit`.
+- iPhone ProRAW opens in edit mode when saved as "JPEG Lossless" (the
+  iPhone's ProRAW Format setting). "JPEG-XL Lossless" is not read yet: it
+  shows, but edit mode says so.
 - A `.phrx` project can hold a CR2 or DNG photo. Such a project needs
   photoRx 0.7.0 or later; the rest still open in 0.6.
 
@@ -49,6 +55,11 @@ version always opens in a later one.
   in.
 - DNGs made from X-Trans RAFs (by rx-raw, dnglab or Adobe) develop with
   the right colors: rawler 0.8.0 misplaced their color pattern.
+- A DNG's `AnalogBalance` is applied to its color matrix (iPhone ProRAW
+  keeps its white balance there; rawler 0.8.0 leaves it out).
+- A DNG compressed as JPEG XL at a depth other than 8 or 16 bits is
+  refused with an error (rawler 0.8.0 misreads it), and a panic inside
+  rawler is returned as an error rather than unwinding into the caller.
 
 ### Changed
 
@@ -353,7 +364,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/philcifone/photorx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/philcifone/photorx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/philcifone/photorx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/philcifone/photorx/compare/v0.3.0...v0.4.0

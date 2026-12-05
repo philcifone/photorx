@@ -136,6 +136,23 @@ pub fn export_name(photo: &str, ext: &str) -> String {
     format!("{}{SUFFIX}.{ext}", base_stem(&stem))
 }
 
+/// The name a raw left as it is gets as a DNG with nothing typed: the
+/// photo's own stem, `NAME.dng` (Phil, 2026-12-04: a conversion, not an
+/// edit, so no `-edit`). A project's name is its own either way.
+pub fn conversion_name(photo: &str, ext: &str) -> String {
+    let stem = Path::new(photo)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("{stem}.{ext}")
+}
+
+/// Whether an export is a conversion (see [`conversion_name`]): a DNG of
+/// a photo nobody has edited.
+pub fn is_conversion(format: Format, recipe: &glitchrx_core::Recipe) -> bool {
+    format == Format::Dng && super::is_untouched(recipe)
+}
+
 /// The setlist saved beside an export: `NAME-edit.setlist.toml`.
 pub fn setlist_beside(out: &Path) -> PathBuf {
     out.with_extension("setlist.toml")
@@ -269,6 +286,7 @@ mod tests {
     #[test]
     fn an_export_of_an_export_is_not_edit_edit() {
         assert_eq!(export_name("DSCF0042.RAF", "tif"), "DSCF0042-edit.tif");
+        assert_eq!(conversion_name("DSCF0042.RAF", "dng"), "DSCF0042.dng");
         assert_eq!(export_name("DSCF0042-edit.tif", "jpg"), "DSCF0042-edit.jpg");
         assert_eq!(
             export_name("DSCF0042-edit-3.tif", "png"),

@@ -350,6 +350,12 @@ rx-raw". Against glitchRx's nine points, what changed from the plan above:
   name, `dng::LINEAR_CAMERA`) and develops them with no look, so a
   glitchRx export reopened in either app comes back as it went in.
 
+- **New:** iPhone ProRAW (checked on two iPhone 17 Pro Max files):
+  "JPEG Lossless" opens; its white balance is in `AnalogBalance`, which
+  rx-raw now applies. "JPEG-XL Lossless" (10 bits) makes rawler panic, so
+  rx-raw refuses it with an error first, and turns any rawler panic into
+  an error. Worth an issue upstream (dnglab) when Phil chooses.
+
 What stays photoRx's own: the Raw card and screen (D-62), the look's
 name, and the rule for which kind of DNG an export writes (D-63).
 glitchRx decides its own card, wording and export rule (its brief, and
