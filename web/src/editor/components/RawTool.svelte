@@ -112,6 +112,30 @@
       major={4}
       onchange={(v) => app.setRaw('shadows', v)}
     />
+    <!-- The ends of the tone (D-67), styled as the other dials for now:
+         the bar's dials are to be looked at together (Phil, 2026-12-05). -->
+    <Ruler
+      label="Whites"
+      value={app.rawValue('whites')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('whites', v)}
+    />
+    <Ruler
+      label="Blacks"
+      value={app.rawValue('blacks')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('blacks', v)}
+    />
   </div>
   <div class="row">
     <button class="icon" onclick={() => app.cancelRaw()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
@@ -159,7 +183,8 @@
     flex: 1;
   }
 
-  /* White balance a pair, exposure across, then highlights and shadows;
+  /* White balance a pair, exposure across, then highlights and shadows,
+     whites and blacks;
      one a row on a narrow phone. */
   .dials {
     display: grid;

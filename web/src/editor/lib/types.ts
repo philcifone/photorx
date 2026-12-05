@@ -260,9 +260,13 @@ export interface Develop {
   exposure?: number;
   highlights?: number;
   shadows?: number;
+  /** -100 to 100 (D-67): where the brightest tones land. */
+  whites?: number;
+  /** -100 to 100: how deep the darkest tones go. */
+  blacks?: number;
 }
 
-export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows';
+export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows' | 'whites' | 'blacks';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

@@ -23,7 +23,7 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::curve::{Curve, Shape};
+use crate::curve::{Curve, Shape, Tones};
 use crate::sensor::{SCALE, Sensor};
 use crate::{Error, Picture, Result, math};
 
@@ -43,6 +43,8 @@ pub const VERSION: u32 = 1;
 /// exposure = 0.7      # stops
 /// highlights = 60     # 0 to 100
 /// shadows = 25        # 0 to 100
+/// whites = 10          # -100 to 100
+/// blacks = -15         # -100 to 100
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -73,6 +75,14 @@ pub struct Develop {
     /// the shadows.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub shadows: f64,
+    /// -100 to 100 (D-67): where the brightest tones land; up clips them
+    /// sooner, down holds white back to a light gray.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub whites: f64,
+    /// -100 to 100: how deep the darkest tones go; down is a deeper black,
+    /// up a faded one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub blacks: f64,
 }
 
 fn first() -> u32 {
@@ -92,6 +102,8 @@ impl Default for Develop {
             exposure: 0.0,
             highlights: 0.0,
             shadows: 0.0,
+            whites: 0.0,
+            blacks: 0.0,
         }
     }
 }
@@ -103,6 +115,8 @@ impl Develop {
         self.exposure == 0.0
             && self.highlights == 0.0
             && self.shadows == 0.0
+            && self.whites == 0.0
+            && self.blacks == 0.0
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -123,6 +137,12 @@ impl Develop {
         }
         if !(0.0..=100.0).contains(&self.shadows) {
             return Err(Error("shadows is 0 to 100".into()));
+        }
+        if !(-100.0..=100.0).contains(&self.whites) {
+            return Err(Error("whites is -100 to 100".into()));
+        }
+        if !(-100.0..=100.0).contains(&self.blacks) {
+            return Err(Error("blacks is -100 to 100".into()));
         }
         let (t0, t1) = crate::wb::TEMPERATURE;
         if self.temperature.is_some_and(|t| !(t0..=t1).contains(&t)) {
@@ -216,8 +236,12 @@ impl Sensor {
         let curve = Curve::new(
             look.shape,
             gain as f64,
-            settings.highlights / 100.0,
-            settings.shadows / 100.0,
+            Tones {
+                highlights: settings.highlights / 100.0,
+                shadows: settings.shadows / 100.0,
+                whites: settings.whites / 100.0,
+                blacks: settings.blacks / 100.0,
+            },
         );
         // 1. The chosen white balance's multipliers; each channel clips at
         // its own multiplier, as the camera's did.
