@@ -102,8 +102,10 @@ export interface ExportRun {
 
 /** A zoomed view that holds still this long asks for its sharp patch. */
 const VIEW_SETTLE_MS = 150;
-/** photoRx: a soft picture at fit waits this long after a change for its sharp one. */
-const FIT_SETTLE_MS = 400;
+/** photoRx: a soft picture at fit waits this long after a change for its
+ *  sharp one (Phil, 2026-12-04: 125, down from 400, to see the sharp
+ *  picture almost as the slider moves). */
+const FIT_SETTLE_MS = 125;
 
 /**
  * The zoomed view's sharp patch: part of a full-resolution render (or of
@@ -731,7 +733,11 @@ export class App {
 
   private async runPreview(id: number, recipe: RecipeDto, rev: number): Promise<void> {
     try {
-      const res = await api.preview(id, recipe);
+      // Sized for the stage in CSS pixels, as glitchRx's fast renders are:
+      // a quarter of the bytes on a high-density screen, so the picture
+      // keeps up with a slider. The sharp version follows (settleSharp).
+      const fit = this.box.w > 0 && this.box.h > 0 ? { w: this.box.w, h: this.box.h } : undefined;
+      const res = await api.preview(id, recipe, false, undefined, fit);
       if (this.doc?.id !== id) return; // switched photo
       if (rev < this.imageRevision) return; // a newer picture is showing
       const url = URL.createObjectURL(res.blob);

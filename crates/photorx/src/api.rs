@@ -1938,6 +1938,21 @@ fn full_render(
     Ok(made)
 }
 
+/// A picture shrunk to fit `max_w` x `max_h` (at least 16 each), keeping
+/// its shape; unchanged if it fits. glitchRx's area average (see
+/// `cut_patch`).
+fn fit_within(img: image::RgbImage, max_w: u32, max_h: u32) -> image::RgbImage {
+    let (w, h) = img.dimensions();
+    let (mw, mh) = (max_w.max(16), max_h.max(16));
+    if w <= mw && h <= mh {
+        return img;
+    }
+    let r = glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw())
+        .downscale(mw as usize, mh as usize);
+    image::RgbImage::from_raw(r.width as u32, r.height as u32, r.bytes)
+        .expect("a raster's size matches its bytes")
+}
+
 /// Part of a picture, as fractions of it, cut in whole pixels (at least
 /// one) and shrunk to fit `max_w` x `max_h` if larger. Returns the pixel
 /// rectangle cut, which the page places the patch by.
@@ -2001,6 +2016,7 @@ async fn preview(
     if let Some(c) = req.crop {
         return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;
     }
+    let (max_w, max_h) = (req.max_w, req.max_h);
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
     let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -2019,6 +2035,12 @@ async fn preview(
             None => pic,
         };
         let img = crate::edit::to_rgb8(pic)?;
+        // Shrunk to the page's stage, if it said (glitchRx's fast render):
+        // the steps ran on the whole preview, so only the bytes sent shrink.
+        let img = match (max_w, max_h) {
+            (Some(w), Some(h)) => fit_within(img, w, h),
+            _ => img,
+        };
         let (w, h) = img.dimensions();
         let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
         Ok((jpeg, w, h, full, t0.elapsed().as_millis()))

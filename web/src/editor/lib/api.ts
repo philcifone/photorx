@@ -62,12 +62,20 @@ export interface Rendered {
 }
 
 /** The live preview: the recipe (not saved) on the photo's preview
- *  picture, or with `original`, the photo as it is. */
-export async function preview(id: number, recipe: RecipeDto, original = false, signal?: AbortSignal): Promise<Rendered> {
+ *  picture, or with `original`, the photo as it is. With `fit`, shrunk
+ *  to fit that box once rendered (the steps still see the whole preview). */
+export async function preview(
+  id: number,
+  recipe: RecipeDto,
+  original = false,
+  signal?: AbortSignal,
+  fit?: { w: number; h: number },
+): Promise<Rendered> {
+  const box = fit ? { max_w: Math.round(fit.w), max_h: Math.round(fit.h) } : {};
   const res = await fetch(`/api/photos/${id}/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipe, original }),
+    body: JSON.stringify({ recipe, original, ...box }),
     signal,
   }).then(check);
   return {

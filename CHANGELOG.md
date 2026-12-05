@@ -31,6 +31,10 @@ version always opens in a later one.
 
 ### Changed
 
+- Moving a slider updates the picture faster: while settings change, the
+  preview is sent at the size of the screen (a quarter of the data on a
+  high-density screen), as glitchRx does, and the sharp version follows
+  125 ms after a change stops (was 400).
 - After a change, the picture turns sharp about two to three times
   sooner on large and high-density screens (the full-resolution version
   that replaces the preview): 150 ms instead of 400 for a 20 MP raw,
