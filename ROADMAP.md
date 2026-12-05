@@ -223,16 +223,17 @@ Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
 ### 0.9.0: keywords and metadata
 
 Phil, 2026-12-05: "Keywords especially. Metadata editing for here
-especially." Brief: `docs/briefs/keywords.md` (options round open).
+especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05 on
+branch `keywords`, awaiting Phil's review.
 
-- ○ **Keywords** (nested: `places/philly`), title, caption and notes, on a
+- ✓ **Keywords** (nested: `places/philly`), title, caption and notes, on a
   photo in the loupe and on a selection in select mode (SPEC 8).
-- ○ **Keywords already in the files** read in (most of the library
+- ✓ **Keywords already in the files** read in (most of the library
   carries IPTC keywords from another program).
-- ○ **A keyword in the filter row**, and a library-wide keyword list
-  (rename, merge, delete).
-- ○ **Exports carry them:** keywords, title and caption in an XMP packet
-  inside exported files.
+- ✓ **A keyword in the filter** (the view row's Keyword key), and a
+  library-wide keyword list (rename, merge, delete).
+- ✓ **Exports carry them:** keywords, title and caption in an XMP packet
+  inside exported edits (JPEG, PNG, TIFF, DNG).
 
 ### 0.10.0: finding things
 

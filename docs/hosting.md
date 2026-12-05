@@ -235,6 +235,11 @@ back up first, as above. Its first build also fetches glitchRx's engine
 container needs to reach github.com while building; nothing is fetched
 at runtime.
 
+0.9.0 moves the database to version 6 (keywords, titles, captions and
+notes), which 0.8 cannot open: back up first, as above. On its first
+start it reads every photo's header again in the background, to read in
+the keywords already in the files; everything works meanwhile.
+
 ### 2.5 Backups
 
 - The export folder is on the photography dataset, snapshotted with it.

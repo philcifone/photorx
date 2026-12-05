@@ -286,6 +286,21 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   Display P3 (iPhones) and Adobe RGB (some cameras and scanners).
 - **XMP.** Adobe's open metadata format, XML. Stored either inside the file
   (JPEG, TIFF, DNG) or next to it in a **sidecar** file.
+- **XMP packet.** One block of XMP inside a file, between
+  `<?xpacket begin ...?>` and `<?xpacket end ...?>`. Where it lives depends
+  on the format: a JPEG's **APP1 segment** (one of the numbered blocks
+  before the picture data, each at most 64 KB), a PNG's **`iTXt` chunk**
+  (a text chunk; PNG files are a list of named chunks, each with a CRC
+  checksum), a TIFF's or DNG's **tag 700**. photoRx writes one into
+  exported edits (`xmp.rs`).
+- **IFD (Image File Directory).** A TIFF's table of tags: a count, then
+  12 bytes per tag (number, type, count, the value or where it is). The
+  header points to the first IFD, and each IFD to the next. DNG is TIFF,
+  so the same. photoRx adds tag 700 by writing a new copy of the first
+  IFD at the end of the file and pointing the header at it.
+- **dc:subject, lr:hierarchicalSubject.** The two XMP keyword fields:
+  Dublin Core's flat list (`travel`, `dc`), and Lightroom's list with the
+  levels (`travel|dc`), which most photo programs read.
 - **IPTC.** The older metadata block inside a JPEG or TIFF (from the
   press agencies' standard, 1990s): keywords, caption, byline. XMP carries
   the same fields today; programs often write both. Most of `~/Pictures`

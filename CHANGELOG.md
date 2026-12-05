@@ -8,6 +8,36 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Keywords, a title, a caption and notes for every photo. Open the info
+  panel in the photo view (I, or K to go straight to the keywords) and
+  type: everything saves as you go. Keywords can have levels
+  (`travel/baltimore`) and come as chips with suggestions from the ones
+  you already use. In the keyword field, Enter with nothing typed moves to
+  the next photo and keeps the cursor (and a phone's keyboard) there, so
+  a run of photos can be keyworded one after another. Notes are private:
+  they never leave photoRx.
+- Keywords already in your files (IPTC, XMP, and darktable or Lightroom
+  sidecars) are read in once, the first time 0.9.0 starts. The files are
+  never changed.
+- Keywords for a selection: select mode's new Keywords action shows the
+  keywords on all of the selected photos, and those on only some with
+  how many ("3/7"); a tap puts one on all. Each change is one undo step.
+- Filter by keyword: the Keyword key in the view row opens the library's
+  keywords as a tree, with counts. Choosing one shows photos with it or
+  with one under it (`travel` shows `travel/dc` too). The same list
+  renames keywords (onto an existing one, a merge) and deletes them.
+- Exported edits carry their title, caption and keywords (XMP), in JPEG,
+  PNG, TIFF and DNG, for Lightroom, darktable, digiKam and the rest.
+  Copies of originals stay byte for byte as they were.
+
+### Changed
+
+- The photo view's keys no longer act while you type in a field.
+- A batch change may hold up to 10,000 photos (was 1,000), so a whole
+  library view can be selected and flagged at once.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
