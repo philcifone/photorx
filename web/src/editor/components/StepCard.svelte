@@ -35,12 +35,13 @@
   const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
   const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
   // photoRx: Hue curves' three curves share one editor, with tabs (D-67).
-  const hueCurves = $derived(own.filter((p) => p.kind === 'hue-curve'));
+  const isCurveOfHue = (p: { kind: string }) => p.kind === 'hue-curve' || p.kind === 'brightness-curve';
+  const hueCurves = $derived(own.filter(isCurveOfHue));
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
     (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter(
-      (p) => p.kind !== 'hue-curve' && paramShown(info!, p.name, step.params),
+      (p) => !isCurveOfHue(p) && paramShown(info!, p.name, step.params),
     ),
   );
   /** The notes for the values picked (invert: its mode's), for More info. */

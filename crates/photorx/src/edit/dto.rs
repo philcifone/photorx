@@ -275,8 +275,8 @@ pub struct UpgradeDto {
 pub struct ParamDto {
     pub name: &'static str,
     /// `int`, `float`, `size`, `region` or `choice`; photoRx's own add
-    /// `hue-curve` (rx-develop's curves: across the hue circle, 128 no
-    /// change).
+    /// `hue-curve` and `brightness-curve` (rx-develop's curves: across the
+    /// hue circle or the brightness, 128 no change).
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
@@ -339,7 +339,10 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
             })
             .chain(t.curves.iter().map(|c| ParamDto {
                 name: c.name,
-                kind: "hue-curve",
+                kind: match c.across {
+                    rx_develop::Across::Hue => "hue-curve",
+                    rx_develop::Across::Brightness => "brightness-curve",
+                },
                 min: None,
                 max: None,
                 choices: None,

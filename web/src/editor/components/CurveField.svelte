@@ -26,7 +26,10 @@
   // curves: across, the hue circle (a ramp of the hues runs under it); up,
   // the change, none along the middle. The two ends are the same color, so
   // they move together, and the line wraps round from the last point to
-  // the first.
+  // the first. Its Neutrals curves (temperature, tint) run across the
+  // brightness instead, black to white, without wrapping. Either way the
+  // box is wide (the card's full width, about half as tall), so the colors
+  // across have room (Phil, 2026-12-05: "the color fields are too narrow").
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import {
     curveFn,
@@ -37,6 +40,7 @@
     formatSize,
     hueChange,
     hueSwatch,
+    neutralSwatch,
     parseCurve,
     periodicFn,
     withPoint,
@@ -72,8 +76,15 @@
   /** Flat along the middle when nothing changes (eq, hue), with ends
    *  that stay at the edges; a diagonal otherwise. */
   const flat = $derived(eq || !!hue);
-  /** How the line runs through the points: a hue curve's wraps round. */
-  const draw = $derived(hue ? periodicFn : curveFn);
+  /** Round the hue circle (hue, saturation, brightness), not along the
+   *  brightness (the Neutrals curves). */
+  const round = $derived(hue === 'hue' || hue === 'saturation' || hue === 'brightness');
+  /** How the line runs through the points: one round the circle wraps. */
+  const draw = $derived(round ? periodicFn : curveFn);
+  /** The box's height in curve units: a hue curve's box is wide and low. */
+  const VH = $derived(hue ? 120 : 255);
+  /** A height on the curve (0..255, up) as drawn (down from the top). */
+  const sy = (v: number) => ((255 - v) * VH) / 255;
   /** The curve that changes nothing: a diagonal, or a flat middle. */
   const IDENTITY: CurvePoint[] = $derived(
     flat
@@ -110,7 +121,7 @@
     let d = '';
     for (let x = 0; x <= 256; x += 2) {
       const xi = Math.min(x, 255);
-      d += `${d ? 'L' : 'M'}${xi},${(255 - f(xi)).toFixed(2)}`;
+      d += `${d ? 'L' : 'M'}${xi},${sy(f(xi)).toFixed(2)}`;
     }
     return d;
   });
@@ -143,8 +154,9 @@
   // The view box has a margin, so points at the edges are not cut off.
   const PAD = 6;
   const SPAN = 255 + 2 * PAD;
-  /** A point's place in the box, in percent each way, for its handle. */
-  const place = (v: number) => ((v + PAD) / SPAN) * 100;
+  /** A point's place in the box, in percent across and down, for its handle. */
+  const left = (x: number) => ((x + PAD) / SPAN) * 100;
+  const top = (y: number) => ((sy(y) + PAD) / (VH + 2 * PAD)) * 100;
 
   /** How far a press may wander, in screen pixels, and still be a tap. */
   const SLOP = 6;
@@ -168,7 +180,7 @@
   function at(e: PointerEvent): CurvePoint {
     const m = svg.getScreenCTM();
     const q = m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : { x: 0, y: 255 };
-    return [Math.min(255, Math.max(0, q.x)), Math.min(255, Math.max(0, 255 - q.y))];
+    return [Math.min(255, Math.max(0, q.x)), Math.min(255, Math.max(0, 255 - (q.y * 255) / VH))];
   }
 
   function down(e: PointerEvent) {
@@ -209,7 +221,7 @@
     const hi = end ? pts[i][0] : i < last ? pts[i + 1][0] - 1 : 255;
     pts[i] = [Math.min(hi, Math.max(lo, Math.round(x))), Math.round(y)];
     // A hue curve's ends are one color: they move together.
-    if (hue && end && pts[0][0] === 0 && pts[last][0] === 255) {
+    if (round && end && pts[0][0] === 0 && pts[last][0] === 255) {
       pts[0][1] = pts[last][1] = Math.round(y);
     }
     const v = formatCurve(pts);
@@ -272,6 +284,8 @@
     hue: 'Up turns it one way round, down the other.',
     saturation: 'Up is more colorful, down less.',
     brightness: 'Up is lighter, down darker.',
+    temperature: 'Up warms the grays there, down cools them.',
+    tint: 'Up turns the grays there magenta, down green.',
   };
 
   /** Points that may go: any, but for eq and hue not the ends. */
@@ -296,13 +310,15 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     class="box"
+    class:wide={!!hue}
+    style:aspect-ratio={hue ? `${SPAN} / ${VH + 2 * PAD}` : undefined}
     class:grabbing={pressed >= 0}
     bind:this={box}
     role="application"
     aria-label="{eq
       ? 'Gain by size of detail'
       : hue
-        ? `${hue[0].toUpperCase()}${hue.slice(1)} by hue`
+        ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
         : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
     onpointerdown={down}
     onpointermove={move}
@@ -310,30 +326,30 @@
     onpointercancel={() => end(null)}
     oncontextmenu={(e) => e.preventDefault()}
   >
-    <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {SPAN}" aria-hidden="true">
-      <rect class="bg" x="0" y="0" width="255" height="255" rx="6" />
+    <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {VH + 2 * PAD}" aria-hidden="true">
+      <rect class="bg" x="0" y="0" width="255" height={VH} rx="6" />
       {#if histPath}<path class="hist {channel}" d={histPath} />{/if}
       <!-- A grid to read the curve by, in eighths with stronger quarters.
            Only to look at: points do not snap to it. -->
       {#each VGRID as g (g.at)}
-        <line class="grid" class:major={g.major} x1={g.at} y1="0" x2={g.at} y2="255" />
+        <line class="grid" class:major={g.major} x1={g.at} y1="0" x2={g.at} y2={VH} />
       {/each}
       {#each HGRID as g (g.at)}
-        <line class="grid" class:major={g.major} x1="0" y1={255 - g.at} x2="255" y2={255 - g.at} />
+        <line class="grid" class:major={g.major} x1="0" y1={sy(g.at)} x2="255" y2={sy(g.at)} />
       {/each}
       {#if flat}
-        <line class="diag" x1="0" y1="127" x2="255" y2="127" />
+        <line class="diag" x1="0" y1={sy(128)} x2="255" y2={sy(128)} />
       {:else}
         <line class="diag" x1="0" y1="255" x2="255" y2="0" />
       {/if}
       <path class="line" d={path} />
       {#each points as [x, y], i (i)}
-        {#if marks.includes(i)}<circle class="ring" cx={x} cy={255 - y} r="11" />{/if}
+        {#if marks.includes(i)}<circle class="ring" cx={x} cy={sy(y)} r="11" />{/if}
         <circle
           class="pt"
           class:on={i === selected}
           cx={x}
-          cy={255 - y}
+          cy={sy(y)}
           r={i === pressed ? 7.5 : i === selected ? 7 : 5.5}
         />
       {/each}
@@ -341,13 +357,13 @@
     <!-- A fingertip-sized handle over each point: the only places that keep
          the touch from scrolling. -->
     {#each points as [x, y], i (i)}
-      <div class="handle" data-i={i} style:left="{place(x)}%" style:top="{100 - place(y)}%"></div>
+      <div class="handle" data-i={i} style:left="{left(x)}%" style:top="{top(y)}%"></div>
     {/each}
   </div>
   {#if hue}
     <!-- Which color is where: the hues across, as the curve reads them. -->
     <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
-      <div style:background="linear-gradient(to right, {RAMP})"></div>
+      <div style:background="linear-gradient(to right, {round ? RAMP : 'oklab(0 0 0), oklab(1 0 0)'})"></div>
     </div>
   {/if}
   <div class="info">
@@ -355,7 +371,10 @@
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
     {:else if sel && hue}
-      <span class="swatch" style:background={hueSwatch(sel[0])}></span>
+      <span
+        class="swatch"
+        style:background={hue === 'temperature' || hue === 'tint' ? neutralSwatch(hue, sel[0], sel[1]) : hueSwatch(sel[0])}
+      ></span>
       <span class="v">{hueChange(hue, sel[1])}</span>
     {:else if sel && eq}
       <span class="dim">Size</span> <span class="v">{formatSize(eqSize(sel[0]))} px</span>
@@ -366,7 +385,7 @@
     {:else if eq}
       <span class="dim">Broad at the left, fine at the right. Up boosts, down cuts.</span>
     {:else if hue}
-      <span class="dim">Tap the line where a color sits, then drag. {HINT[hue]}</span>
+      <span class="dim">{round ? 'Tap the line where a color sits, then drag.' : 'Tap the line at a brightness, then drag.'} {HINT[hue]}</span>
     {:else}
       <span class="dim">Tap to add a point. Double-tap one to remove it; hold to mark several.</span>
     {/if}
@@ -501,9 +520,14 @@
     }
   }
 
+  /* A hue curve's box: the card's full width, its aspect set inline. */
+  .box.wide {
+    width: 100%;
+  }
+
   /* The ramp spans the curve's own width, inside the box's margin. */
   .ramp {
-    width: min(100%, 256px);
+    width: 100%;
     align-self: center;
     margin-top: -4px;
   }

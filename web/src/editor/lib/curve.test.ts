@@ -137,5 +137,8 @@ describe('hue curves', () => {
     expect(hueChange('hue', 0)).toBe('-60\u00b0');
     expect(hueChange('saturation', 192)).toBe('+50%');
     expect(hueChange('brightness', 0)).toBe('-50%');
+    expect(hueChange('temperature', 192)).toBe('Warmer 50%');
+    expect(hueChange('tint', 64)).toBe('Green 50%');
+    expect(hueChange('tint', 128)).toBe('No change');
   });
 });

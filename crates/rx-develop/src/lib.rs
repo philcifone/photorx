@@ -66,8 +66,20 @@ pub struct ToolInfo {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CurveInfo {
     pub name: &'static str,
+    /// What runs across the curve.
+    pub across: Across,
     /// One line on what it does, for the GUI's help.
     pub help: &'static str,
+}
+
+/// What runs across a curve, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Across {
+    /// The hue circle, once round; the ends are the same hue, so the
+    /// curve wraps.
+    Hue,
+    /// The brightness, black to white.
+    Brightness,
 }
 
 /// A curve that changes nothing: flat along the middle.

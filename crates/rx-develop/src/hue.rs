@@ -17,9 +17,19 @@
 //! point at 255 counts as one at 0, and the line runs smoothly from the
 //! last point round to the first.
 //!
-//! **Grays never move**: each change is scaled by how colorful the pixel
-//! is, fading out below a low chroma, so whites, blacks and grays stay
-//! put, and a gray's noise is not given a color.
+//! **Grays never move** on those three: each change is scaled by how
+//! colorful the pixel is, fading out below a low chroma, so whites, blacks
+//! and grays stay put, and a gray's noise is not given a color.
+//!
+//! **Neutrals** is the other way round (Phil, 2026-12-05, the brief's
+//! proposal): two curves along the brightness, black at the left and
+//! white at the right, that tint only grays and near-grays, fading out as
+//! a pixel grows colorful. **Temperature** warms them (up, toward amber)
+//! or cools them (down, toward blue); **tint** turns them magenta (up) or
+//! green (down). Cool shadows and warm highlights, a cast taken out of the
+//! whites alone, a faded green in the blacks: Selective Color's Whites,
+//! Neutrals and Blacks, smooth across every brightness. These two do not
+//! wrap, and run with the Curves step's own (Fritsch-Carlson) line.
 //!
 //! The values are taken as sRGB (the sRGB curve undone, then OKLab); a
 //! photo in a wider space is read as if it were sRGB, which tilts the
@@ -27,33 +37,48 @@
 //! pushed past what sRGB can show is clipped.
 
 use crate::light::to_linear;
-use crate::{CurveInfo, Prepared, Sample, ToolInfo};
+use crate::{Across, CurveInfo, Prepared, Sample, ToolInfo};
 
 pub static HUE_CURVES: ToolInfo = ToolInfo {
     id: "huecurves",
     version: 1,
     name: "Hue curves",
     group: "color",
-    summary: "Change one color at a time: its hue, saturation or brightness.",
+    summary: "Change one color at a time, or tint the grays by brightness.",
     details: "Three curves across every hue, red through yellow, green, cyan, blue, magenta and \
               back to red. Raise or lower a curve where a color sits to turn that color toward \
-              its neighbors, make it more or less colorful, or lighter or darker. Grays, whites \
-              and blacks never change. Colors are measured in OKLCh, a perceptual color space, \
-              so a change of brightness keeps the hue. Each curve is written as `IN:OUT` points \
-              from 0 to 255, joined by `/`: across, the hue circle; up, 128 is no change.",
+              its neighbors, make it more or less colorful, or lighter or darker; grays, whites \
+              and blacks never change. Neutrals does the opposite: two curves from black to \
+              white that tint only the grays, warmer or cooler, magenta or green, by how bright \
+              they are (cool shadows and warm highlights, say). Colors are measured in OKLCh, a \
+              perceptual color space, so a change of brightness keeps the hue. Each curve is \
+              written as `IN:OUT` points from 0 to 255, joined by `/`; up, 128 is no change.",
     params: &[],
     curves: &[
         CurveInfo {
             name: "hue",
+            across: Across::Hue,
             help: "turn each color toward its neighbors, up to 60 degrees",
         },
         CurveInfo {
             name: "saturation",
+            across: Across::Hue,
             help: "each color more colorful (up) or less (down)",
         },
         CurveInfo {
             name: "brightness",
+            across: Across::Hue,
             help: "each color lighter (up) or darker (down)",
+        },
+        CurveInfo {
+            name: "temperature",
+            across: Across::Brightness,
+            help: "grays warmer (up) or cooler (down), by how bright they are",
+        },
+        CurveInfo {
+            name: "tint",
+            across: Across::Brightness,
+            help: "grays more magenta (up) or green (down), by how bright they are",
         },
     ],
 };
@@ -66,7 +91,23 @@ const BRIGHT_SPAN: f32 = 0.5;
 /// change fades out to nothing at gray. Skin is about 0.05 to 0.08, pure
 /// sRGB red about 0.26.
 const CHROMA_FULL: f32 = 0.04;
-/// Entries in each curve's table, once round the circle.
+/// The chroma (OKLab) by which a pixel counts as a color, not a gray: the
+/// Neutrals tint fades out on the way, and is gone from here up.
+const NEUTRAL_REACH: f32 = 0.1;
+/// How far the Neutrals curves tint at the top or bottom, in OKLab chroma.
+const TINT_SPAN: f32 = 0.06;
+/// Warm (amber, 65 degrees round OKLCh) and magenta (330 degrees), as
+/// directions in OKLab's a and b; cool and green are their opposites.
+fn warm() -> [f32; 2] {
+    let h = 65f32.to_radians();
+    [h.cos(), h.sin()]
+}
+fn magenta() -> [f32; 2] {
+    let h = 330f32.to_radians();
+    [h.cos(), h.sin()]
+}
+/// Entries in each curve's table, once round the circle or along the
+/// brightness.
 const BINS: usize = 1024;
 
 /// The three curves as tables round the hue circle, ready to run.
@@ -78,37 +119,55 @@ pub struct HueCurves {
     saturation: Vec<f32>,
     /// The brightness's factor less 1.
     brightness: Vec<f32>,
-    /// All three flat: nothing to do.
-    flat: bool,
+    /// The grays' tint along their brightness, black to white, in OKLab
+    /// chroma: warm (minus is cool), and magenta (minus is green).
+    temperature: Vec<f32>,
+    tint: Vec<f32>,
+    /// The hue curves all flat, and the Neutrals ones.
+    colors_flat: bool,
+    neutrals_flat: bool,
 }
 
 /// Hue curves, ready to run, from their points (as `crate::curve` reads
 /// them).
 pub(crate) fn hue_curves(curves: &[Vec<(f64, f64)>]) -> Prepared {
+    // Round the circle, the last entry just short of where the first is.
     let table = |pts: &[(f64, f64)], scale: f32| -> Vec<f32> {
         let f = Periodic::new(pts);
         (0..BINS)
             .map(|i| (f.at(i as f64 * 255.0 / BINS as f64) as f32 - 128.0) / 128.0 * scale)
             .collect()
     };
-    let flat = curves.iter().all(|c| c.iter().all(|&(_, y)| y == 128.0));
+    // Along the brightness, from black (the first entry) to white (the last).
+    let along = |pts: &[(f64, f64)]| -> Vec<f32> {
+        let f = Tone::new(pts);
+        (0..BINS)
+            .map(|i| {
+                (f.at(i as f64 * 255.0 / (BINS - 1) as f64) as f32 - 128.0) / 128.0 * TINT_SPAN
+            })
+            .collect()
+    };
+    let flat = |c: &[Vec<(f64, f64)>]| c.iter().all(|c| c.iter().all(|&(_, y)| y == 128.0));
     Prepared::Hue(Box::new(HueCurves {
         hue: table(&curves[0], HUE_SPAN),
         saturation: table(&curves[1], 1.0),
         brightness: table(&curves[2], BRIGHT_SPAN),
-        flat,
+        temperature: along(&curves[3]),
+        tint: along(&curves[4]),
+        colors_flat: flat(&curves[..3]),
+        neutrals_flat: flat(&curves[3..]),
     }))
 }
 
 impl HueCurves {
     pub(crate) fn is_identity(&self) -> bool {
-        self.flat
+        self.colors_flat && self.neutrals_flat
     }
 
     /// Run on an RGB picture, a band of rows per processor (each pixel is
     /// its own, so the bands cannot disagree).
     pub(crate) fn apply<S: Sample>(&self, rgb: &mut [S]) {
-        if self.flat {
+        if self.is_identity() {
             return;
         }
         let max = S::MAX as f32;
@@ -132,27 +191,43 @@ impl HueCurves {
         });
     }
 
-    /// One pixel in linear light, or None where nothing changes (grays,
-    /// and hues where every curve is flat), so those keep their values
+    /// One pixel in linear light, or None where nothing changes (where
+    /// every curve that reaches it is flat), so those keep their values
     /// exactly.
     fn pixel(&self, [r, g, b]: [f32; 3]) -> Option<[f32; 3]> {
         let [l, a, bb] = oklab([r, g, b]);
         let c = a.hypot(bb);
+        let mut out = [l, a, bb];
+        let mut changed = false;
+        // Colors, by their hue, the change scaled by how colorful.
         let w = smoothstep(c / CHROMA_FULL);
-        if w == 0.0 {
-            return None;
+        if w > 0.0 && !self.colors_flat {
+            let deg = bb.atan2(a).to_degrees().rem_euclid(360.0);
+            let at = deg / 360.0 * BINS as f32;
+            let turn = lookup(&self.hue, at) * w;
+            let sat = 1.0 + lookup(&self.saturation, at) * w;
+            let bright = 1.0 + lookup(&self.brightness, at) * w;
+            if turn != 0.0 || sat != 1.0 || bright != 1.0 {
+                let h = (deg + turn).to_radians();
+                let c = c * sat;
+                out = [l * bright, c * h.cos(), c * h.sin()];
+                changed = true;
+            }
         }
-        let deg = bb.atan2(a).to_degrees().rem_euclid(360.0);
-        let at = deg / 360.0 * BINS as f32;
-        let turn = lookup(&self.hue, at) * w;
-        let sat = 1.0 + lookup(&self.saturation, at) * w;
-        let bright = 1.0 + lookup(&self.brightness, at) * w;
-        if turn == 0.0 && sat == 1.0 && bright == 1.0 {
-            return None;
+        // Grays, by their brightness, the tint scaled by how gray.
+        let n = 1.0 - smoothstep(c / NEUTRAL_REACH);
+        if n > 0.0 && !self.neutrals_flat {
+            let at = l.clamp(0.0, 1.0) * (BINS - 1) as f32;
+            let t = lookup_along(&self.temperature, at) * n;
+            let m = lookup_along(&self.tint, at) * n;
+            if t != 0.0 || m != 0.0 {
+                let (w, g) = (warm(), magenta());
+                out[1] += t * w[0] + m * g[0];
+                out[2] += t * w[1] + m * g[1];
+                changed = true;
+            }
         }
-        let h = (deg + turn).to_radians();
-        let c = c * sat;
-        Some(linear_srgb([l * bright, c * h.cos(), c * h.sin()]))
+        changed.then(|| linear_srgb(out))
     }
 }
 
@@ -163,6 +238,13 @@ fn lookup(t: &[f32], at: f32) -> f32 {
     let i = (i as usize) % t.len();
     let j = (i + 1) % t.len();
     t[i] + (t[j] - t[i]) * f
+}
+
+/// A table along the brightness at a fractional place, held at the ends.
+fn lookup_along(t: &[f32], at: f32) -> f32 {
+    let i = (at.floor() as usize).min(t.len() - 1);
+    let j = (i + 1).min(t.len() - 1);
+    t[i] + (t[j] - t[i]) * (at - i as f32)
 }
 
 /// 0 at 0, 1 from 1 up, smooth between.
@@ -292,15 +374,112 @@ impl Periodic {
     }
 }
 
+/// A smooth curve through points from left to right, flat beyond the
+/// ends: the Curves step's (glitchRx's `curves.rs`, Fritsch-Carlson), so
+/// the page draws the Neutrals curves with the same line as Curves.
+pub(crate) struct Tone {
+    pts: Vec<(f64, f64)>,
+    m: Vec<f64>,
+}
+
+impl Tone {
+    pub(crate) fn new(points: &[(f64, f64)]) -> Self {
+        let p = points.to_vec();
+        let n = p.len();
+        let d: Vec<f64> = p
+            .windows(2)
+            .map(|w| (w[1].1 - w[0].1) / (w[1].0 - w[0].0))
+            .collect();
+        let mut m = vec![0.0; n];
+        if n >= 2 {
+            m[0] = d[0];
+            m[n - 1] = d[n - 2];
+            for k in 1..n - 1 {
+                m[k] = if d[k - 1] * d[k] > 0.0 {
+                    (d[k - 1] + d[k]) / 2.0
+                } else {
+                    0.0
+                };
+            }
+            for k in 0..n - 1 {
+                if d[k] == 0.0 {
+                    m[k] = 0.0;
+                    m[k + 1] = 0.0;
+                    continue;
+                }
+                let (a, b) = (m[k] / d[k], m[k + 1] / d[k]);
+                let s = a * a + b * b;
+                if s > 9.0 {
+                    let t = 3.0 / s.sqrt();
+                    m[k] = t * a * d[k];
+                    m[k + 1] = t * b * d[k];
+                }
+            }
+        }
+        Self { pts: p, m }
+    }
+
+    pub(crate) fn at(&self, x: f64) -> f64 {
+        let (p, m) = (&self.pts, &self.m);
+        let n = p.len();
+        if x <= p[0].0 {
+            return p[0].1;
+        }
+        if x >= p[n - 1].0 {
+            return p[n - 1].1;
+        }
+        let k = p.iter().rposition(|q| q.0 <= x).unwrap_or(0);
+        let ((x0, y0), (x1, y1)) = (p[k], p[k + 1]);
+        let h = x1 - x0;
+        let t = (x - x0) / h;
+        let (t2, t3) = (t * t, t * t * t);
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+            + (t3 - 2.0 * t2 + t) * h * m[k]
+            + (-2.0 * t3 + 3.0 * t2) * y1
+            + (t3 - t2) * h * m[k + 1]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn curves(hue: &[(f64, f64)], sat: &[(f64, f64)], bright: &[(f64, f64)]) -> HueCurves {
-        match hue_curves(&[hue.to_vec(), sat.to_vec(), bright.to_vec()]) {
+        all(hue, sat, bright, FLAT, FLAT)
+    }
+
+    fn all(
+        hue: &[(f64, f64)],
+        sat: &[(f64, f64)],
+        bright: &[(f64, f64)],
+        temperature: &[(f64, f64)],
+        tint: &[(f64, f64)],
+    ) -> HueCurves {
+        let c = [hue, sat, bright, temperature, tint].map(|c| c.to_vec());
+        match hue_curves(&c) {
             Prepared::Hue(h) => *h,
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn neutrals_tint_grays_by_brightness_and_spare_colors() {
+        // Cool shadows, warm highlights, the middle left alone.
+        let split = [(0.0, 60.0), (128.0, 128.0), (255.0, 200.0)];
+        let h = all(FLAT, FLAT, FLAT, &split, FLAT);
+        let light = run(&h, [210, 210, 210]);
+        assert!(light[0] > light[2] + 8, "warm highlights: {light:?}");
+        let dark = run(&h, [40, 40, 40]);
+        assert!(dark[2] > dark[0] + 4, "cool shadows: {dark:?}");
+        // A strong color is untouched, a gray at the middle near enough.
+        assert_eq!(run(&h, [200, 40, 30]), [200, 40, 30]);
+        let mid = run(&h, [99, 99, 99]);
+        assert!(mid.iter().all(|&v| v.abs_diff(99) <= 1), "{mid:?}");
+        // Tint up is magenta: red and blue above green.
+        let h = all(FLAT, FLAT, FLAT, FLAT, &[(0.0, 255.0), (255.0, 255.0)]);
+        let m = run(&h, [128, 128, 128]);
+        assert!(m[0] > m[1] && m[2] > m[1], "{m:?}");
+        assert!(!h.is_identity());
     }
 
     const FLAT: &[(f64, f64)] = &[(0.0, 128.0), (255.0, 128.0)];
@@ -396,7 +575,7 @@ mod tests {
 
     #[test]
     fn flat_curves_change_nothing_and_16_bits_agree() {
-        let h = curves(FLAT, FLAT, FLAT);
+        let h = all(FLAT, FLAT, FLAT, FLAT, FLAT);
         assert!(h.is_identity());
         let lift = [(0.0, 128.0), (100.0, 200.0), (255.0, 128.0)];
         let h = curves(FLAT, &lift, &lift);

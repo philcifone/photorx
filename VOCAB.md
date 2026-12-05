@@ -55,7 +55,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
-| Mountain with snow, rainbow | Local contrast and Hue curves (provisional, D-67) |
+| Square in a square | Local contrast (D-67) |
+| Rainbow | Hue curves (provisional, D-67) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling

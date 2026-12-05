@@ -1,8 +1,11 @@
 <script lang="ts">
-  // The Hue curves step's three curves (photoRx D-67, option A): one
-  // editor, with tabs for which curve it shows. A dot on a tab says that
-  // curve is not flat, so a change on another tab is not forgotten. The
-  // tab is the card's own, not part of the recipe or its history.
+  // The Hue curves step's curves (photoRx D-67, option A): one editor,
+  // with tabs for which curve it shows. Hue, Saturation and Brightness run
+  // round the hue circle; Neutrals holds two more, Temperature and Tint,
+  // along the brightness, picked by a second row. A dot on a tab says a
+  // curve under it is not flat, so a change on another tab is not
+  // forgotten. The tabs are the card's own, not part of the recipe or its
+  // history.
   import { app } from '../lib/app.svelte';
   import { parseCurve, type HueCurve } from '../lib/curve';
   import type { ParamInfo } from '../lib/types';
@@ -10,10 +13,26 @@
 
   let { uid, specs, params }: { uid: string; specs: ParamInfo[]; params: Record<string, string> } = $props();
 
-  const LABEL: Record<HueCurve, string> = { hue: 'Hue', saturation: 'Saturation', brightness: 'Brightness' };
+  type Tab = 'hue' | 'saturation' | 'brightness' | 'neutrals';
+  const TABS: { id: Tab; label: string; curves: HueCurve[] }[] = [
+    { id: 'hue', label: 'Hue', curves: ['hue'] },
+    { id: 'saturation', label: 'Saturation', curves: ['saturation'] },
+    { id: 'brightness', label: 'Brightness', curves: ['brightness'] },
+    { id: 'neutrals', label: 'Neutrals', curves: ['temperature', 'tint'] },
+  ];
+  const NEUTRAL: { id: HueCurve; label: string }[] = [
+    { id: 'temperature', label: 'Temperature' },
+    { id: 'tint', label: 'Tint' },
+  ];
 
-  let tab = $state<HueCurve>('hue');
-  const spec = $derived(specs.find((s) => s.name === tab) ?? specs[0]);
+  let tab = $state<Tab>('hue');
+  /** Which Neutrals curve, kept while other tabs are visited. */
+  let neutral = $state<HueCurve>('temperature');
+  /** The curve on show. */
+  const curve = $derived<HueCurve>(tab === 'neutrals' ? neutral : tab);
+  /** Tabs whose curves this server has (an older one lacks Neutrals). */
+  const tabs = $derived(TABS.filter((t) => t.curves.every((c) => specs.some((s) => s.name === c))));
+  const spec = $derived(specs.find((s) => s.name === curve) ?? specs[0]);
   const text = $derived(params[spec.name] ?? spec.default);
 
   /** Whether a curve changes anything: any point off the middle. */
@@ -26,16 +45,25 @@
 
 <div class="hue-curves">
   <div class="segmented" role="tablist" aria-label="Which curve">
-    {#each specs as s (s.name)}
-      {@const name = s.name as HueCurve}
-      <button role="tab" aria-selected={tab === name} class:on={tab === name} onclick={() => (tab = name)} title={s.help}>
-        {LABEL[name] ?? s.name}
-        {#if changed(name)}<span class="dot" aria-label="changed"></span>{/if}
+    {#each tabs as t (t.id)}
+      <button role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => (tab = t.id)}>
+        {t.label}
+        {#if t.curves.some(changed)}<span class="dot" aria-label="changed"></span>{/if}
       </button>
     {/each}
   </div>
-  {#key tab}
-    <CurveField {uid} {text} hue={tab} oninput={live} onchange={(v) => set(v)} />
+  {#if tab === 'neutrals'}
+    <div class="segmented sub" role="tablist" aria-label="Which Neutrals curve">
+      {#each NEUTRAL as n (n.id)}
+        <button role="tab" aria-selected={neutral === n.id} class:on={neutral === n.id} onclick={() => (neutral = n.id)}>
+          {n.label}
+          {#if changed(n.id)}<span class="dot" aria-label="changed"></span>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#key curve}
+    <CurveField {uid} {text} hue={curve} oninput={live} onchange={(v) => set(v)} />
   {/key}
   <input
     class="num"
@@ -47,7 +75,7 @@
     }}
     spellcheck="false"
     autocomplete="off"
-    aria-label="{LABEL[tab]} curve as text"
+    aria-label="{spec.name} curve as text"
   />
 </div>
 
@@ -58,15 +86,29 @@
     gap: 8px;
   }
 
+  /* Four tabs share a phone's width: tighter than the usual segments. */
   .segmented button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 4px 6px;
+    gap: 4px;
+    padding: 4px 4px;
+    font-size: 0.85rem;
+  }
+
+  /* The Neutrals row sits under the tabs, quieter. */
+  .segmented.sub {
+    align-self: center;
+    min-width: 60%;
+  }
+
+  .segmented.sub button {
+    min-height: 26px;
+    font-size: 0.8rem;
   }
 
   .dot {
+    flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;

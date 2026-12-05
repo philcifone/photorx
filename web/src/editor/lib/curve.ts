@@ -137,8 +137,16 @@ export function withoutPoints(pts: CurvePoint[], idxs: number[]): CurvePoint[] |
 // color, so the curve wraps, with Steffen's tangents as rx-develop's
 // hue.rs draws it.
 
-/** Which of the three hue curves: what up and down do. */
-export type HueCurve = 'hue' | 'saturation' | 'brightness';
+/** Which of the Hue curves step's curves: three round the hue circle, and
+ *  the Neutrals tab's two along the brightness, which tint only grays. */
+export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint';
+
+/** The Neutrals curves' directions in OKLab's a and b, and how far the top
+ *  of the box goes (as hue.rs): warm is amber (65 degrees round OKLCh),
+ *  cool the blue opposite; magenta is 330 degrees, green opposite. */
+const WARM: [number, number] = [Math.cos((65 * Math.PI) / 180), Math.sin((65 * Math.PI) / 180)];
+const MAGENTA: [number, number] = [Math.cos((330 * Math.PI) / 180), Math.sin((330 * Math.PI) / 180)];
+const TINT_SPAN = 0.06;
 
 /** The hue in degrees at a place across a hue curve. */
 export const hueDegrees = (x: number) => (x * 360) / 255;
@@ -149,6 +157,12 @@ export const hueDegrees = (x: number) => (x * 360) / 255;
 export function hueChange(curve: HueCurve, y: number): string {
   const d = (y - 128) / 128;
   const signed = (v: number, unit: string) => `${v > 0 ? '+' : ''}${v}${unit}`;
+  if (curve === 'temperature' || curve === 'tint') {
+    const v = Math.round(Math.abs(d) * 100);
+    if (v === 0) return 'No change';
+    const [up, down] = curve === 'temperature' ? ['Warmer', 'Cooler'] : ['Magenta', 'Green'];
+    return `${d > 0 ? up : down} ${v}%`;
+  }
   if (curve === 'hue') return signed(Math.round(d * 60), '°');
   return signed(Math.round(d * (curve === 'saturation' ? 100 : 50)), '%');
 }
@@ -156,6 +170,14 @@ export function hueChange(curve: HueCurve, y: number): string {
 /** A swatch for a place across a hue curve: that hue, as CSS. */
 export const hueSwatch = (x: number, lightness = 0.72, chroma = 0.13) =>
   `oklch(${lightness} ${chroma} ${hueDegrees(x).toFixed(1)})`;
+
+/** A swatch for a point on a Neutrals curve: the gray at that brightness,
+ *  tinted as the curve's height tints it. */
+export function neutralSwatch(curve: 'temperature' | 'tint', x: number, y: number): string {
+  const d = ((y - 128) / 128) * TINT_SPAN;
+  const [a, b] = curve === 'temperature' ? WARM : MAGENTA;
+  return `oklab(${(x / 255).toFixed(3)} ${(a * d).toFixed(4)} ${(b * d).toFixed(4)})`;
+}
 
 /** A function giving a hue curve's height at any place across (it wraps). */
 export function periodicFn(points: CurvePoint[]): (x: number) => number {
