@@ -177,6 +177,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   handle, a check to confirm.
 - **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
   mirror of Highlights; works on the 16-bit data before any step.
+- **Blacks and Whites (raw, proposed).** The two ends of the tone curve:
+  how deep the darkest tones go and where the brightest land. Lightroom's
+  names; in Levels the same idea is the black and white points.
 - **Raw card / Raw screen.** The card left of Canvas on raws, and the
   screen it opens (D-62). Its bar is headed "Raw sensor".
 - **Area average (box filter).** Shrinking a picture by averaging every
@@ -421,6 +424,27 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   the picture is fitted as a straight line of itself. Flat grain fits a
   constant and is averaged away; an edge varies far more than grain, so
   it passes through. Built from box averages, so it is fast.
+- **Clarity / local contrast.** Contrast between neighboring areas
+  rather than across the whole tone range: the picture's detail (it
+  minus a blur of it) boosted, mostly in the midtones. Done with a plain
+  blur it leaves **halos**, glowing rims along strong edges; done with an
+  edge-preserving blur (the guided filter) it does not. Lightroom splits
+  it by size into Texture (fine) and Clarity (coarse); darktable calls it
+  local contrast. Phil's word: "clarity", "mid tone contrast".
+- **Hue curves.** Curves whose horizontal axis is the hue circle, red
+  around to red: one shifts each hue, one its saturation, one its
+  brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat
+  / Lum are this kind of tool.
+- **Selective Color.** Photoshop's adjustment that adds or removes cyan,
+  magenta, yellow and black ink within one color family (Reds, Yellows,
+  ..., Whites, Neutrals, Blacks); Relative scales by the ink already
+  there, Absolute adds a flat amount. A print-trade model: cyan is
+  minus red, magenta minus green, yellow minus blue.
+- **OKLab / OKLCh.** A perceptual color space (Bjorn Ottosson, 2020):
+  equal steps look equal, and changing lightness keeps the hue. OKLCh is
+  the same in lightness, chroma (colorfulness) and hue angle. HSL is
+  simpler but not perceptual: its "lightness" treats blue and yellow very
+  differently.
 - **Homography.** A 3 x 3 matrix that moves every point of a picture
   so straight lines stay straight: what a camera turning on the spot
   does to what it sees. Straighten and Perspective are each one

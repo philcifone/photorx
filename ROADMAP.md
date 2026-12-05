@@ -239,6 +239,19 @@ especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
 - ✓ **Exports carry them:** keywords, title and caption in an XMP packet
   inside exported edits (JPEG, PNG, TIFF, DNG).
 
+### Tone and color (release to be chosen)
+
+Phil, 2026-12-05. Brief: `docs/briefs/tone-and-color.md` (questions and
+options round open). In the shared crates (D-48), for glitchRx to take
+up or not.
+
+- ○ **Raw sensor: Blacks and Whites**, and perhaps a tone curve.
+- ○ **Clarity** (local contrast) as a step: Amount, Size, midtones;
+  edge-aware, no halos.
+- ○ **A color tool across the hue circle** (Selective Color and
+  darktable's color equalizer as one tool of photoRx's own): hue,
+  saturation and brightness curves, picked on the photo, in OKLCh.
+
 ### 0.10.0: finding things
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
