@@ -55,6 +55,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
+| Mountain with snow, rainbow | Local contrast and Hue curves (provisional, D-67) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -177,7 +178,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   handle, a check to confirm.
 - **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
   mirror of Highlights; works on the 16-bit data before any step.
-- **Blacks and Whites (raw, proposed).** The two ends of the tone curve:
+- **Blacks and Whites (raw).** The two ends of the tone curve:
   how deep the darkest tones go and where the brightest land. Lightroom's
   names; in Levels the same idea is the black and white points.
 - **Raw card / Raw screen.** The card left of Canvas on raws, and the
@@ -430,11 +431,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   blur it leaves **halos**, glowing rims along strong edges; done with an
   edge-preserving blur (the guided filter) it does not. Lightroom splits
   it by size into Texture (fine) and Clarity (coarse); darktable calls it
-  local contrast. Phil's word: "clarity", "mid tone contrast".
+  local contrast. Phil's word: "clarity", "mid tone contrast". photoRx's
+  step is **Local contrast** (D-67). Its **base layer** is the smooth
+  part the guided filter leaves; the **detail layer** is the picture
+  minus it. The **fast guided filter** works the base out on a reduced
+  copy, so a large Size costs no more than a small one.
 - **Hue curves.** Curves whose horizontal axis is the hue circle, red
   around to red: one shifts each hue, one its saturation, one its
   brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat
-  / Lum are this kind of tool.
+  / Lum are this kind of tool. photoRx's is the **Hue curves** step
+  (D-67). A curve that wraps round, its last point running on to its
+  first, is **periodic**; its smoothness comes from **Steffen's
+  tangents**, each point's slope set by its two neighbors alone, which
+  never overshoot a point. **Chroma weighting**: each change scaled by
+  how colorful the pixel is, so grays stay put.
 - **Selective Color.** Photoshop's adjustment that adds or removes cyan,
   magenta, yellow and black ink within one color family (Reds, Yellows,
   ..., Whites, Neutrals, Blacks); Relative scales by the ink already

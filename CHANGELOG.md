@@ -8,6 +8,33 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Whites and Blacks in the Raw sensor settings: where the brightest tones
+  land, and how deep the darkest go (down for punch, up for a faded
+  look). They work before anything is clipped.
+- Local contrast, a new step (often called clarity): brings out texture
+  and shape, or with a minus softens them, without the glowing halos
+  along strong edges such tools often leave. Size runs from fine texture
+  to large shapes; Midtones only spares the darkest and brightest tones.
+- Hue curves, a new step: change one color at a time. Three curves
+  across every hue, in tabs: turn a color toward its neighbors, make it
+  more or less colorful, or lighter or darker. Grays, whites and blacks
+  never change.
+
+### Changed
+
+- On a phone, the Raw sensor settings sit in the bottom sheet, so the
+  handle drags them up or down, or out of the way for the photo full
+  screen, zoomable.
+
+### Fixed
+
+- The sharp, full-resolution picture in a zoomed view no longer stays
+  hidden (leaving the view soft) after a change that ends where it began,
+  such as a slider let go on its old value. glitchRx has the same code
+  and will take the same fix.
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
