@@ -24,6 +24,7 @@ mod light;
 mod local;
 mod sample;
 
+pub use hue::{Place, place, spread};
 pub use sample::Sample;
 
 /// A tool's setting: always a number, shown as a slider.

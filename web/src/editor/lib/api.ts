@@ -11,6 +11,22 @@ export interface Histogram {
   green: number[];
   blue: number[];
   luma: number[];
+  /** photoRx, asked for with `colors` (Hue curves, D-67): how much color
+   *  at each of 128 places round the hue circle, and how much gray at each
+   *  of 128 brightnesses, weighted as the step weights them. */
+  hues?: number[];
+  grays?: number[];
+}
+
+/** photoRx: the color reaching a step at a spot (Hue curves' picker), and
+ *  where it sits on the step's curves: across the hue curves and the
+ *  Neutrals curves (0 to 255 each), and how much each moves it (0 to 1). */
+export interface ColorAt {
+  rgb: [number, number, number];
+  hue: number;
+  brightness: number;
+  color: number;
+  gray: number;
 }
 
 /** A photo's saved edit: the steps that render (a glitchRx recipe) and
@@ -138,8 +154,12 @@ export async function patch(
 export const maskView = (id: number, recipe: RecipeDto, step: number, tint: [number, number, number]): Promise<Blob> =>
   post(`/api/photos/${id}/mask`, { recipe, step, tint }).then((r) => r.blob());
 
-export const histogram = (id: number, recipe: RecipeDto, step: number): Promise<Histogram> =>
-  post(`/api/photos/${id}/histogram`, { recipe, step }).then((r) => r.json());
+export const histogram = (id: number, recipe: RecipeDto, step: number, colors = false): Promise<Histogram> =>
+  post(`/api/photos/${id}/histogram`, { recipe, step, colors }).then((r) => r.json());
+
+/** photoRx: the color reaching step `step` at (x, y), shares of the picture as shown. */
+export const colorAt = (id: number, recipe: RecipeDto, step: number, x: number, y: number): Promise<ColorAt> =>
+  post(`/api/photos/${id}/color`, { recipe, step, x, y }).then((r) => r.json());
 
 // ---------------------------------------------------------------------------
 // Exporting an edit (D-53): glitchRx's calls (its lib/api.ts), with photoRx's

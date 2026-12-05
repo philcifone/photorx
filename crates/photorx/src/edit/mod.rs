@@ -242,16 +242,15 @@ pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::ge
     invert(&m).context("the geometry flattens the photo")
 }
 
-/// Counts per level (256 each) for red, green, blue and brightness of the
-/// picture as it reaches step `index` (0 is the photo itself), for the
-/// levels and curves editors. As glitchRx measures it (its docs.rs):
-/// brightness is Rec. 709 in integer weights.
-pub fn histogram(
+/// The picture as it reaches step `index` (the steps before it run), at
+/// `pic`'s size, as 8-bit RGB: what a step's histogram and color picker
+/// read.
+pub fn step_input(
     recipe: &Recipe,
     index: usize,
     pic: &Picture,
     photo_long: Option<u32>,
-) -> Result<[Vec<u32>; 4]> {
+) -> Result<RgbImage> {
     if index > recipe.steps.len() {
         bail!("there is no step {}", index + 1);
     }
@@ -259,7 +258,59 @@ pub fn histogram(
         steps: recipe.steps[..index].to_vec(),
         ..recipe.clone()
     };
-    let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
+    to_rgb8(run_picture(&before, pic, photo_long)?)
+}
+
+/// The color reaching step `index` at a spot on the picture as shown
+/// (shares of the edit's result, after the frame and the crop), for Hue
+/// curves' picker (D-67): the spot followed back through the crop and the
+/// frame, as the gray-point picker does, and a 5 x 5 square of `pic`'s
+/// pixels around it averaged.
+pub fn color_at(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+    (x, y): (f64, f64),
+) -> Result<[u8; 3]> {
+    let input = step_input(recipe, index, pic, photo_long)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
+        x: 0.0,
+        y: 0.0,
+        w: 1.0,
+        h: 1.0,
+    });
+    let rx = (c.x + x.clamp(0.0, 1.0) * c.w) * w as f64;
+    let ry = (c.y + y.clamp(0.0, 1.0) * c.h) * h as f64;
+    let m = rx_develop::geometry::invert(&warp_matrix(recipe, w, h)?)
+        .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+    let z = m[2][0] * rx + m[2][1] * ry + m[2][2];
+    let px = (m[0][0] * rx + m[0][1] * ry + m[0][2]) / z;
+    let py = (m[1][0] * rx + m[1][1] * ry + m[1][2]) / z;
+    if !(0.0..w as f64).contains(&px) || !(0.0..h as f64).contains(&py) {
+        bail!("that spot is outside the photo");
+    }
+    let (cx, cy) = (px as usize, py as usize);
+    let mut sum = [0u32; 3];
+    let mut n = 0;
+    for yy in cy.saturating_sub(2)..=(cy + 2).min(h - 1) {
+        for xx in cx.saturating_sub(2)..=(cx + 2).min(w - 1) {
+            let p = input.get_pixel(xx as u32, yy as u32).0;
+            for (s, v) in sum.iter_mut().zip(p) {
+                *s += v as u32;
+            }
+            n += 1;
+        }
+    }
+    Ok(sum.map(|s| ((s + n / 2) / n) as u8))
+}
+
+/// Counts per level (256 each) for red, green, blue and brightness of an
+/// 8-bit picture (a step's input, `step_input`), for the levels and curves
+/// editors. As glitchRx measures it (its docs.rs): brightness is Rec. 709
+/// in integer weights.
+pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
     let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
     for p in input.as_raw().chunks_exact(3) {
         h[0][p[0] as usize] += 1;
@@ -268,7 +319,7 @@ pub fn histogram(
         let l = (2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32 + 5000) / 10000;
         h[3][l as usize] += 1;
     }
-    Ok(h)
+    h
 }
 
 /// A step's mask as it shows while it is painted (glitchRx's mask view,
@@ -733,8 +784,48 @@ mod tests {
         let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
         // Before the invert: two black pixels; after it: two white ones.
         let pic = Picture::Eight(raster_of(img));
-        assert_eq!(histogram(&r, 0, &pic, None).unwrap()[3][0], 2);
-        assert_eq!(histogram(&r, 1, &pic, None).unwrap()[3][255], 2);
-        assert!(histogram(&r, 2, &pic, None).is_err());
+        let histogram = |i| step_input(&r, i, &pic, None).map(|img| histogram_of(&img));
+        assert_eq!(histogram(0).unwrap()[3][0], 2);
+        assert_eq!(histogram(1).unwrap()[3][255], 2);
+        assert!(histogram(2).is_err());
+    }
+
+    #[test]
+    fn a_color_is_read_where_it_reaches_the_step() {
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        // Left half blue, right half orange, 20 x 10.
+        let img = RgbImage::from_fn(20, 10, |x, _| {
+            image::Rgb(if x < 10 {
+                [30, 60, 200]
+            } else {
+                [230, 120, 20]
+            })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.2, 0.5)).unwrap(),
+            [30, 60, 200]
+        );
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.8, 0.5)).unwrap(),
+            [230, 120, 20]
+        );
+        // After the invert, the left is the blue's negative.
+        assert_eq!(
+            color_at(&r, 1, &pic, None, (0.2, 0.5)).unwrap(),
+            [225, 195, 55]
+        );
+        // A crop to the right half: its middle is orange.
+        let cropped = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "steps": []}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            color_at(&cropped, 0, &pic, None, (0.5, 0.5)).unwrap(),
+            [230, 120, 20]
+        );
     }
 }

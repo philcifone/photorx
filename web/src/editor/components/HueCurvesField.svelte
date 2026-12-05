@@ -6,6 +6,11 @@
   // curve under it is not flat, so a change on another tab is not
   // forgotten. The tabs are the card's own, not part of the recipe or its
   // history.
+  //
+  // The pipette arms the color picker (the gray-point picker's loupe): the
+  // color under it, as it reaches this step, puts a point on the open
+  // curve where that color sits, ready to drag.
+  import Pipette from '@lucide/svelte/icons/pipette';
   import { app } from '../lib/app.svelte';
   import { parseCurve, type HueCurve } from '../lib/curve';
   import type { ParamInfo } from '../lib/types';
@@ -38,6 +43,10 @@
   /** Whether a curve changes anything: any point off the middle. */
   const changed = (name: string) => (parseCurve(params[name] ?? '') ?? []).some(([, y]) => y !== 128);
 
+  /** The picker, armed for this curve; and why the last pick did nothing. */
+  const armed = $derived(!!app.colorPick && app.colorPick.uid === uid && app.colorPick.curve === curve && !app.colorPick.note);
+  const note = $derived(app.colorPick?.uid === uid ? app.colorPick.note : null);
+
   /** Live update while dragging; history is recorded on `change`. */
   const live = (v: string) => app.setParam(uid, spec.name, v, false);
   const set = (v: string | null) => app.setParam(uid, spec.name, v, true);
@@ -65,18 +74,33 @@
   {#key curve}
     <CurveField {uid} {text} hue={curve} oninput={live} onchange={(v) => set(v)} />
   {/key}
-  <input
-    class="num"
-    type="text"
-    value={text}
-    onchange={(e) => {
-      set(e.currentTarget.value);
-      e.currentTarget.value = text;
-    }}
-    spellcheck="false"
-    autocomplete="off"
-    aria-label="{spec.name} curve as text"
-  />
+  {#if note}<p class="note" role="status">{note}</p>{/if}
+  <div class="row">
+    <input
+      class="num"
+      type="text"
+      value={text}
+      onchange={(e) => {
+        set(e.currentTarget.value);
+        e.currentTarget.value = text;
+      }}
+      spellcheck="false"
+      autocomplete="off"
+      aria-label="{spec.name} curve as text"
+    />
+    <button
+      class="icon"
+      class:on={armed}
+      onclick={() => app.toggleColorPick(uid, curve)}
+      title={tab === 'neutrals'
+        ? 'Pick a gray on the photo: drag the loupe onto it'
+        : 'Pick a color on the photo: drag the loupe onto it'}
+      aria-label="Pick on the photo"
+      aria-pressed={armed}
+    >
+      <Pipette size={18} strokeWidth={1.75} />
+    </button>
+  </div>
 </div>
 
 <style>
@@ -115,10 +139,28 @@
     background: var(--accent);
   }
 
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
   /* The curve's text form, for exact or pasted values (as Curves'). */
   .num {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     font-size: 0.8rem;
+  }
+
+  .icon.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .note {
+    margin: 0;
+    color: var(--fg-dim);
+    font-size: 0.85rem;
   }
 
   /* iPhones zoom the page into any field set under 16px. */

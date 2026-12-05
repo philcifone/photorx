@@ -91,6 +91,22 @@ const BRIGHT_SPAN: f32 = 0.5;
 /// change fades out to nothing at gray. Skin is about 0.05 to 0.08, pure
 /// sRGB red about 0.26.
 const CHROMA_FULL: f32 = 0.04;
+/// Below this chroma a pixel is gray to the hue curves: a gray's computed
+/// chroma is a rounding error away from 0, and its hue is noise. Far below
+/// what an eye can tell from gray.
+const CHROMA_FLOOR: f32 = 0.002;
+
+/// How much the hue curves move a pixel of chroma `c`: 0 up to the floor,
+/// rising smoothly to 1 at `CHROMA_FULL`.
+fn color_weight(c: f32) -> f32 {
+    smoothstep((c - CHROMA_FLOOR) / (CHROMA_FULL - CHROMA_FLOOR))
+}
+
+/// How much the Neutrals curves tint a pixel of chroma `c`: 1 at gray,
+/// falling smoothly to 0 at `NEUTRAL_REACH`.
+fn gray_weight(c: f32) -> f32 {
+    1.0 - smoothstep(c / NEUTRAL_REACH)
+}
 /// The chroma (OKLab) by which a pixel counts as a color, not a gray: the
 /// Neutrals tint fades out on the way, and is gone from here up.
 const NEUTRAL_REACH: f32 = 0.1;
@@ -200,7 +216,7 @@ impl HueCurves {
         let mut out = [l, a, bb];
         let mut changed = false;
         // Colors, by their hue, the change scaled by how colorful.
-        let w = smoothstep(c / CHROMA_FULL);
+        let w = color_weight(c);
         if w > 0.0 && !self.colors_flat {
             let deg = bb.atan2(a).to_degrees().rem_euclid(360.0);
             let at = deg / 360.0 * BINS as f32;
@@ -215,7 +231,7 @@ impl HueCurves {
             }
         }
         // Grays, by their brightness, the tint scaled by how gray.
-        let n = 1.0 - smoothstep(c / NEUTRAL_REACH);
+        let n = gray_weight(c);
         if n > 0.0 && !self.neutrals_flat {
             let at = l.clamp(0.0, 1.0) * (BINS - 1) as f32;
             let t = lookup_along(&self.temperature, at) * n;
@@ -285,6 +301,64 @@ fn linear_srgb([l, a, b]: [f32; 3]) -> [f32; 3] {
         -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
         -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
     ]
+}
+
+/// Where a color sits on the Hue curves step's curves (D-67), for picking
+/// it on the photo and showing the photo's colors behind the curves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    /// Across the hue curves: 0 to 255, once round the circle.
+    pub hue: f64,
+    /// Across the Neutrals curves: 0 (black) to 255 (white).
+    pub brightness: f64,
+    /// How much the hue curves move it (0 for a gray, 1 for a color).
+    pub color: f64,
+    /// How much the Neutrals curves tint it (1 for a gray, 0 for a color).
+    pub gray: f64,
+}
+
+/// Where an 8-bit sRGB color sits (see [`Place`]).
+pub fn place(rgb: [u8; 3]) -> Place {
+    let [l, a, b] = oklab(rgb.map(|v| to_linear(v as f64 / 255.0) as f32));
+    let c = a.hypot(b);
+    Place {
+        hue: (b.atan2(a).to_degrees().rem_euclid(360.0) / 360.0 * 255.0) as f64,
+        brightness: (l.clamp(0.0, 1.0) * 255.0) as f64,
+        color: color_weight(c) as f64,
+        gray: gray_weight(c) as f64,
+    }
+}
+
+/// The photo's colors as the Hue curves step sees them, `bins` places
+/// each way: how much color sits at each place round the hue circle (each
+/// pixel counted by how much the hue curves would move it), and how much
+/// gray at each brightness (counted by how much Neutrals would tint it).
+/// From an 8-bit sRGB picture (a preview is plenty).
+pub fn spread(rgb: &[u8], bins: usize) -> (Vec<f64>, Vec<f64>) {
+    let bins = bins.max(1);
+    let linear: Vec<f32> = (0..256)
+        .map(|i| to_linear(i as f64 / 255.0) as f32)
+        .collect();
+    let (mut hues, mut grays) = (vec![0.0; bins], vec![0.0; bins]);
+    for px in rgb.chunks_exact(3) {
+        let [l, a, b] = oklab([
+            linear[px[0] as usize],
+            linear[px[1] as usize],
+            linear[px[2] as usize],
+        ]);
+        let c = a.hypot(b);
+        let color = color_weight(c);
+        if color > 0.0 {
+            let h = b.atan2(a).to_degrees().rem_euclid(360.0) / 360.0;
+            hues[((h * bins as f32) as usize).min(bins - 1)] += color as f64;
+        }
+        let gray = gray_weight(c);
+        if gray > 0.0 {
+            let at = (l.clamp(0.0, 1.0) * bins as f32) as usize;
+            grays[at.min(bins - 1)] += gray as f64;
+        }
+    }
+    (hues, grays)
 }
 
 /// A smooth curve through points that wraps round: x from 0 to 255, where
@@ -534,6 +608,23 @@ mod tests {
         assert_eq!(g.at(0.0), 150.0);
         // Flat stays flat.
         assert!((0..255).all(|x| Periodic::new(FLAT).at(x as f64) == 128.0));
+    }
+
+    #[test]
+    fn places_and_spread_follow_the_weights() {
+        let blue = place([40, 70, 200]);
+        assert!((blue.hue - 264.0 / 360.0 * 255.0).abs() < 4.0, "{blue:?}");
+        assert_eq!((blue.color, blue.gray), (1.0, 0.0));
+        let gray = place([128, 128, 128]);
+        assert_eq!((gray.color, gray.gray), (0.0, 1.0));
+        assert!((gray.brightness - 0.6 * 255.0).abs() < 3.0, "{gray:?}");
+        // Two blue pixels, one gray: the blues pile up at their hue, the
+        // gray at its brightness, and neither counts in the other.
+        let pic = [40u8, 70, 200, 40, 70, 200, 128, 128, 128];
+        let (hues, grays) = spread(&pic, 64);
+        assert_eq!(hues.iter().sum::<f64>(), 2.0);
+        assert_eq!(hues[(blue.hue / 255.0 * 64.0) as usize], 2.0);
+        assert_eq!(grays.iter().sum::<f64>(), 1.0);
     }
 
     #[test]

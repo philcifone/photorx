@@ -43,6 +43,7 @@ import {
   type ToolState,
 } from './mask';
 import { toggleSmooth } from './shapes';
+import { curveWithPick, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
@@ -205,17 +206,79 @@ export class App {
    * curves editors. Measured on the preview, so it is quick; null if it
    * cannot be had.
    */
-  async histogram(uid: string): Promise<api.Histogram | null> {
+  async histogram(uid: string, colors = false): Promise<api.Histogram | null> {
     const doc = this.doc;
-    const at = this.recipe.steps.findIndex((s) => s.uid === uid);
-    if (!doc || at < 0) return null;
-    // The request holds the enabled steps only; count those before it.
-    const index = this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+    const index = this.stepIndex(uid);
+    if (!doc || index === null) return null;
     try {
-      return await api.histogram(doc.id, this.dto(), index);
+      return await api.histogram(doc.id, this.dto(), index, colors);
     } catch {
       return null; // the photo went away: no histogram
     }
+  }
+
+  /** A step's place among the steps the server sees (the enabled ones),
+   *  or null if it is gone. */
+  private stepIndex(uid: string): number | null {
+    const at = this.recipe.steps.findIndex((s) => s.uid === uid);
+    if (at < 0) return null;
+    return this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+  }
+
+  // -------------------------------------------------------------------------
+  // photoRx: Hue curves' color picker (D-67). The gray-point picker's loupe,
+  // over the picture; its spot is read as it reaches the step (before the
+  // step's own change), and a point lands on the open curve at that color.
+
+  /** The picker, armed for a step's curve, with a line on why the last
+   *  pick did nothing. */
+  colorPick = $state<{ uid: string; curve: HueCurve; note: string | null } | null>(null);
+  /** The last color picked, for the curve to mark where it sits. */
+  colorPicked = $state<{ uid: string; curve: HueCurve; x: number; rgb: [number, number, number] } | null>(null);
+
+  /** Arm the picker for a curve, or disarm it if armed for that curve. */
+  toggleColorPick(uid: string, curve: HueCurve): void {
+    const c = this.colorPick;
+    if (c && c.uid === uid && c.curve === curve && !c.note) {
+      this.colorPick = null;
+      return;
+    }
+    if (this.rawing) this.rawing.picking = false;
+    this.colorPick = { uid, curve, note: null };
+  }
+
+  /** The loupe's spot, at (x, y) in shares of the picture as shown. */
+  async pickColor(x: number, y: number): Promise<void> {
+    const doc = this.doc;
+    const pick = this.colorPick;
+    if (!doc || !pick) return;
+    const index = this.stepIndex(pick.uid);
+    const step = this.step(pick.uid);
+    const spec = this.effect(step?.effect ?? '')?.params.find((p) => p.name === pick.curve);
+    if (index === null || !step || !spec) return;
+    let c: api.ColorAt;
+    try {
+      c = await api.colorAt(doc.id, this.dto(), index, x, y);
+    } catch (e) {
+      if (this.colorPick) this.colorPick.note = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    if (this.doc?.id !== doc.id || this.colorPick !== pick) return;
+    // The Neutrals curves run along the brightness and tint grays; the
+    // others run round the hues and move colors.
+    const neutral = pick.curve === 'temperature' || pick.curve === 'tint';
+    if (neutral ? c.gray < 0.25 : c.color < 0.25) {
+      pick.note = neutral
+        ? 'That spot is a color: Neutrals tints only grays. Pick a gray, or use the other tabs.'
+        : 'That spot is too gray to have a hue. Pick a color, or use Neutrals.';
+      return;
+    }
+    const at = Math.round(neutral ? c.brightness : c.hue) % (neutral ? 256 : 255);
+    const text = step.params[pick.curve] ?? spec.default;
+    const next = curveWithPick(text, at, !neutral);
+    if (next && next !== text) this.setParam(pick.uid, pick.curve, next, true);
+    this.colorPick = null;
+    this.colorPicked = { uid: pick.uid, curve: pick.curve, x: at, rgb: c.rgb };
   }
 
   /** Step cards folded shut, by step uid (view state: not in history). */

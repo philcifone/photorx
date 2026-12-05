@@ -141,6 +141,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
+        .route("/api/photos/{id}/color", post(color_at))
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
@@ -2352,6 +2353,34 @@ struct HistogramRequest {
     recipe: RecipeDto,
     /// The step whose input is measured, from 0.
     step: usize,
+    /// Also the photo's colors as Hue curves sees them (D-67).
+    #[serde(default)]
+    colors: bool,
+}
+
+/// Hue curves' picker (D-67): a spot on the picture as shown (shares of
+/// the edit's result), and the step whose input is read.
+#[derive(Deserialize)]
+struct ColorRequest {
+    recipe: RecipeDto,
+    step: usize,
+    x: f64,
+    y: f64,
+}
+
+/// The color reaching a step at a spot, and where it sits on Hue curves'
+/// curves (rx-develop's `Place`).
+#[derive(Serialize)]
+struct ColorAt {
+    rgb: [u8; 3],
+    /// 0 to 255 round the hue circle.
+    hue: f64,
+    /// 0 (black) to 255 (white).
+    brightness: f64,
+    /// How much the hue curves move it, 0 to 1.
+    color: f64,
+    /// How much the Neutrals curves tint it, 0 to 1.
+    gray: f64,
 }
 
 /// glitchRx's mask view request (its `MaskRequest`): photoRx's preview is
@@ -2376,6 +2405,14 @@ struct Histogram {
     green: Vec<u32>,
     blue: Vec<u32>,
     luma: Vec<u32>,
+    /// With `colors`: how much color sits at each of 128 places round the
+    /// hue circle, and how much gray at each of 128 brightnesses, weighted
+    /// as Hue curves weights them (rx-develop's `spread`), in hundredths of
+    /// a pixel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hues: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grays: Option<Vec<u32>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3309,18 +3346,57 @@ async fn histogram(
 ) -> ApiResult<Json<Histogram>> {
     let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
     let st2 = st.clone();
-    let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
-        crate::edit::histogram(&recipe, req.step, &pic, photo_long_edge(&st2, id))
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| bad(format!("{e:#}")))?;
+    let ([red, green, blue, luma], colors) =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+            let input =
+                crate::edit::step_input(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+            let colors = req.colors.then(|| {
+                let (hues, grays) = rx_develop::spread(input.as_raw(), 128);
+                let whole = |v: Vec<f64>| v.into_iter().map(|c| (c * 100.0) as u32).collect();
+                (whole(hues), whole(grays))
+            });
+            Ok((crate::edit::histogram_of(&input), colors))
+        })
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| bad(format!("{e:#}")))?;
+    let (hues, grays) = colors.unzip();
     Ok(Json(Histogram {
         red,
         green,
         blue,
         luma,
+        hues,
+        grays,
+    }))
+}
+
+/// Hue curves' picker (D-67): the color reaching a step at a spot on the
+/// picture as shown, read from the preview, and where it sits on the
+/// step's curves.
+async fn color_at(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ColorRequest>,
+) -> ApiResult<Json<ColorAt>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let rgb = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let long = photo_long_edge(&st2, id);
+        crate::edit::color_at(&recipe, req.step, &pic, long, (req.x, req.y))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let p = rx_develop::place(rgb);
+    Ok(Json(ColorAt {
+        rgb,
+        hue: p.hue,
+        brightness: p.brightness,
+        color: p.color,
+        gray: p.gray,
     }))
 }
 

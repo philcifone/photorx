@@ -11,6 +11,9 @@
   // at fit), else the preview, drawn as a background scaled up with
   // hard pixel edges. Where the loupe sits is kept as shares of the
   // picture, so a pan or zoom under it keeps it on the same spot.
+  //
+  // photoRx, D-67: Hue curves' color picker uses it too, with its own
+  // words and its own use for the spot (`onpick`); Escape puts it away.
   import Check from '@lucide/svelte/icons/check';
   import Move from '@lucide/svelte/icons/move';
   import { onMount } from 'svelte';
@@ -19,8 +22,22 @@
   interface Props {
     /** The element holding the stage's pictures (`.photo`). */
     host: HTMLElement;
+    /** What to do with the spot, in shares of the picture as shown. */
+    onpick: (x: number, y: number) => void;
+    /** Escape: put the loupe away. */
+    oncancel?: () => void;
+    /** What the loupe is for, for a screen reader. */
+    label?: string;
+    /** The check's words. */
+    use?: string;
   }
-  let { host }: Props = $props();
+  let {
+    host,
+    onpick,
+    oncancel,
+    label = 'Gray point: drag onto something neutral grey, then press the check',
+    use = 'Use this spot as grey',
+  }: Props = $props();
 
   /** The circle's size, and how much it magnifies, in screen pixels. */
   const SIZE = 132;
@@ -126,11 +143,15 @@
       e.preventDefault();
       e.stopPropagation();
       submit();
+    } else if (e.key === 'Escape' && oncancel) {
+      e.preventDefault();
+      e.stopPropagation();
+      oncancel();
     }
   }
 
   function submit() {
-    void app.pickNeutral(at.x, at.y);
+    onpick(at.x, at.y);
   }
 </script>
 
@@ -149,7 +170,7 @@
     onkeydown={key}
     role="slider"
     tabindex="0"
-    aria-label="Gray point: drag onto something neutral grey, then press the check"
+    aria-label={label}
     aria-valuetext="{Math.round(at.x * 100)}% across, {Math.round(at.y * 100)}% down"
     aria-valuenow={Math.round(at.x * 100)}
   >
@@ -168,8 +189,8 @@
       class="ok"
       onpointerdown={(e) => e.stopPropagation()}
       onclick={submit}
-      title="Use this spot as grey"
-      aria-label="Use this spot as grey"
+      title={use}
+      aria-label={use}
     >
       <Check size={18} strokeWidth={2.25} />
     </button>

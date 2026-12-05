@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_POINTS,
   curveFn,
+  curveWithPick,
   hueChange,
   periodicFn,
   eqDb,
@@ -140,5 +141,21 @@ describe('hue curves', () => {
     expect(hueChange('temperature', 192)).toBe('Warmer 50%');
     expect(hueChange('tint', 64)).toBe('Green 50%');
     expect(hueChange('tint', 128)).toBe('No change');
+  });
+});
+
+describe('picking a color for a hue curve', () => {
+  it('adds a point on the line, or leaves a near one', () => {
+    const bump = '0:128/100:200/255:128';
+    const f = periodicFn(parseCurve(bump)!);
+    const next = curveWithPick(bump, 60, true)!;
+    const p = parseCurve(next)!.find(([x]) => x === 60)!;
+    expect(Math.abs(p[1] - f(60))).toBeLessThanOrEqual(0.5);
+    // Within 3 of a point (round the circle for a hue): nothing new.
+    expect(curveWithPick(bump, 102, true)).toBe(bump);
+    expect(curveWithPick(bump, 253, true)).toBe(bump);
+    // Along the brightness, no wrapping: 253 is a new place.
+    expect(curveWithPick('0:128/255:128', 3, false)).toBe('0:128/255:128');
+    expect(curveWithPick('0:128/255:128', 200, false)).toBe('0:128/200:128/255:128');
   });
 });

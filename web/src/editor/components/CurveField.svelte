@@ -135,18 +135,59 @@
     void app.imageRevision;
     void app.doc?.id;
     clearTimeout(histTimer);
-    // A gain against size, or a change by hue, has nothing for a
-    // histogram to show.
-    if (flat) return;
+    // A gain against size has nothing for a histogram to show; a hue
+    // curve shows the photo's colors instead (D-67).
+    if (eq) return;
     histTimer = setTimeout(async () => {
-      hist = await app.histogram(uid);
+      hist = await app.histogram(uid, !!hue);
     }, 250);
     return () => clearTimeout(histTimer);
   });
 
   const channel = $derived(app.step(uid)?.params.channel ?? 'rgb');
   /** The histogram as a filled shape under a 255 x 255 box. */
-  const histPath = $derived(hist ? histogramPath(countsFor(hist, channel), 255) : '');
+  const histPath = $derived(hist && !flat ? histogramPath(countsFor(hist, channel), 255) : '');
+
+  // photoRx, Hue curves (D-67): the photo's own colors behind the curve, a
+  // soft hill at each hue (or, for Neutrals, each brightness of its grays)
+  // filled with the colors themselves, so the curve says where the photo's
+  // greens actually sit. Square roots, so a little of a color still shows
+  // beside a lot of another.
+  const spreadPath = $derived.by(() => {
+    const v = hue ? (round ? hist?.hues : hist?.grays) : undefined;
+    if (!v?.length) return '';
+    const n = v.length;
+    const at = (i: number) => (round ? v[(i + n) % n] : v[Math.min(n - 1, Math.max(0, i))]);
+    // A little smoothing over neighbors, round the circle for hues.
+    const soft = v.map((_, i) => Math.sqrt((at(i - 1) + 2 * at(i) + at(i + 1)) / 4));
+    const top = Math.max(...soft);
+    if (!top) return '';
+    const yOf = (k: number) => VH - (k / top) * VH * 0.85;
+    // Each bin at its middle; the ends meet the edges (wrapping for hues).
+    const edge = round ? (soft[0] + soft[n - 1]) / 2 : null;
+    let d = `M0,${VH}L0,${yOf(edge ?? soft[0]).toFixed(1)}`;
+    soft.forEach((k, i) => (d += `L${(((i + 0.5) * 255) / n).toFixed(1)},${yOf(k).toFixed(1)}`));
+    return `${d}L255,${yOf(edge ?? soft[n - 1]).toFixed(1)}L255,${VH}Z`;
+  });
+  /** An id for this editor's gradients (several may be on the page). */
+  const gid = $derived(`cf-${uid}-${hue ?? 'tone'}`);
+  /** Up the left side of a Neutrals curve, what up and down mean. */
+  const GUIDE: Record<'temperature' | 'tint', [string, string]> = {
+    temperature: ['oklch(0.68 0.13 250)', 'oklch(0.78 0.13 70)'],
+    tint: ['oklch(0.7 0.14 150)', 'oklch(0.68 0.15 330)'],
+  };
+
+  // Where the color last picked on the photo sits, marked, with its point
+  // chosen so its numbers show.
+  const marker = $derived(
+    app.colorPicked && app.colorPicked.uid === uid && app.colorPicked.curve === hue ? app.colorPicked : null,
+  );
+  $effect(() => {
+    const m = marker;
+    if (!m) return;
+    const i = points.findIndex(([x]) => Math.abs(x - m.x) <= 3);
+    if (i >= 0) selected = i;
+  });
 
   let box: HTMLDivElement;
   let svg: SVGSVGElement;
@@ -277,6 +318,8 @@
     marked = marks.includes(i) ? marks.filter((m) => m !== i) : [...marks, i];
   }
 
+  /** The same ramp as SVG gradient stops, for the photo's colors. */
+  const RAMP_STOPS = Array.from({ length: 13 }, (_, k) => ({ at: k / 12, color: hueSwatch((k * 255) / 12) }));
   /** The hue ramp under a hue curve: a stop every 30 degrees. */
   const RAMP = Array.from({ length: 13 }, (_, k) => `${hueSwatch((k * 255) / 12)} ${((k / 12) * 100).toFixed(2)}%`).join(', ');
   /** What up and down do, for the line under a hue curve. */
@@ -329,6 +372,41 @@
     <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {VH + 2 * PAD}" aria-hidden="true">
       <rect class="bg" x="0" y="0" width="255" height={VH} rx="6" />
       {#if histPath}<path class="hist {channel}" d={histPath} />{/if}
+      {#if hue}
+        <defs>
+          <linearGradient id="{gid}-across" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="255" y2="0">
+            {#if round}
+              {#each RAMP_STOPS as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
+            {:else}
+              <stop offset="0" style:stop-color="oklab(0.08 0 0)" />
+              <stop offset="1" style:stop-color="oklab(1 0 0)" />
+            {/if}
+          </linearGradient>
+          {#if hue === 'temperature' || hue === 'tint'}
+            <linearGradient id="{gid}-up" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0" style:stop-color={GUIDE[hue][0]} />
+              <stop offset="0.5" style:stop-color="oklch(0.72 0 0)" />
+              <stop offset="1" style:stop-color={GUIDE[hue][1]} />
+            </linearGradient>
+          {/if}
+        </defs>
+        {#if spreadPath}<path class="spread" d={spreadPath} fill="url(#{gid}-across)" />{/if}
+        {#if hue === 'temperature' || hue === 'tint'}
+          <!-- In the left margin: cooler or greener below, warmer or more
+               magenta above (Phil, 2026-12-05: "a color guide"). -->
+          <rect class="guide" x={-PAD + 0.5} y="0" width="4" height={VH} rx="2" fill="url(#{gid}-up)" />
+        {/if}
+        {#if marker}
+          <line
+            class="marker"
+            x1={marker.x}
+            y1="0"
+            x2={marker.x}
+            y2={VH}
+            style:stroke="rgb({marker.rgb.join(' ')})"
+          />
+        {/if}
+      {/if}
       <!-- A grid to read the curve by, in eighths with stronger quarters.
            Only to look at: points do not snap to it. -->
       {#each VGRID as g (g.at)}
@@ -480,6 +558,27 @@
 
   .hist.blue {
     fill: #458588;
+  }
+
+  /* The photo's colors (D-67), quiet behind the grid and the line. */
+  .spread {
+    opacity: 0.5;
+    stroke: var(--fg-dim);
+    stroke-width: 0.5;
+    stroke-opacity: 0.5;
+  }
+
+  .guide {
+    opacity: 0.9;
+  }
+
+  /* Where the color picked on the photo sits: its own color, outlined so
+     it shows on any background. */
+  .marker {
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    paint-order: stroke;
+    filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.6));
   }
 
   .diag {

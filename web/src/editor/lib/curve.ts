@@ -218,3 +218,20 @@ export function periodicFn(points: CurvePoint[]): (x: number) => number {
     return (2 * t3 - 3 * t2 + 1) * ya + (t3 - 2 * t2 + t) * h * ma + (-2 * t3 + 3 * t2) * yb + (t3 - t2) * h * mb;
   };
 }
+
+/**
+ * A hue curve with a point for a color picked on the photo, at `x` across
+ * (D-67): placed on the line as it runs, so nothing changes until it is
+ * dragged. Left as it was when a point already sits within 3 of `x`
+ * (round the circle for a hue curve), or when there is no room. Null if
+ * the text is not a curve.
+ */
+export function curveWithPick(text: string, x: number, round: boolean): string | null {
+  const pts = parseCurve(text);
+  if (!pts) return null;
+  const apart = (a: number, b: number) => (round ? Math.min(Math.abs(a - b), 255 - Math.abs(a - b)) : Math.abs(a - b));
+  if (pts.some(([px]) => apart(px, x) <= 3)) return text;
+  const draw = round ? periodicFn : curveFn;
+  const r = withPoint(pts, [x, draw(pts)(x)], 0, draw);
+  return r ? formatCurve(r.pts) : text;
+}

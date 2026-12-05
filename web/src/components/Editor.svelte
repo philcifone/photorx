@@ -305,7 +305,17 @@
       </div>
       {#if app.comparing}<span class="chip">Original</span>{/if}
       <!-- photoRx: the gray-point picker's loupe (D-62), over the picture. -->
-      {#if app.rawing?.picking && photoEl}<Loupe host={photoEl} />{/if}
+      {#if app.rawing?.picking && photoEl}<Loupe host={photoEl} onpick={(x, y) => void app.pickNeutral(x, y)} />{/if}
+      <!-- photoRx: Hue curves' color picker (D-67), the same loupe. -->
+      {#if app.colorPick && !app.colorPick.note && photoEl}
+        <Loupe
+          host={photoEl}
+          onpick={(x, y) => void app.pickColor(x, y)}
+          oncancel={() => (app.colorPick = null)}
+          label="Color: drag onto the color to change, then press the check"
+          use="Use this color"
+        />
+      {/if}
     </div>
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
