@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -125,6 +125,31 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX written_photo ON written (photo_id, saved_at);
     "#,
+    // 5 -> 6: keywords (SPEC 8, D-66). A keyword is a path of levels joined
+    // by `/`, kept in the case first written and matched without it; a
+    // photo's keywords are rows of `photo_keywords`, keyed by photo id like
+    // decisions, so they follow a moved file (D-11). Title, caption and
+    // notes were in `decisions` from the start.
+    //
+    // `keywords_read` is when the keywords already in the photo's file were
+    // read in: once (D-66), so a keyword Phil removed never comes back
+    // from the file. Every header is read again to fill it in, in the
+    // background, as 3 -> 4 did.
+    r#"
+    CREATE TABLE keywords (
+        id   INTEGER PRIMARY KEY,
+        path TEXT    NOT NULL UNIQUE COLLATE NOCASE
+    );
+    CREATE TABLE photo_keywords (
+        owner_id   INTEGER NOT NULL DEFAULT 1,
+        photo_id   INTEGER NOT NULL REFERENCES photos(id),
+        keyword_id INTEGER NOT NULL REFERENCES keywords(id),
+        PRIMARY KEY (owner_id, photo_id, keyword_id)
+    );
+    CREATE INDEX photo_keywords_by_keyword ON photo_keywords (keyword_id);
+    ALTER TABLE photos ADD COLUMN keywords_read INTEGER;
+    UPDATE photos SET header_at = NULL WHERE missing_since IS NULL;
+    "#,
 ];
 
 /// Open (or create) the database and bring it to `SCHEMA_VERSION`.
@@ -205,13 +230,44 @@ pub struct Decision {
 }
 
 /// A change to a decision. Absent fields stay as they are; `color: null`
-/// clears the label.
+/// clears the label, and so does `null` or `""` for the texts. Keywords
+/// are added and removed by name, so a change to several photos never
+/// touches keywords it does not name (D-66).
 #[derive(Debug, Default, Deserialize)]
 pub struct DecisionPatch {
     pub flag: Option<i64>,
     pub rating: Option<i64>,
     #[serde(default, deserialize_with = "present")]
     pub color: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    pub title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    pub caption: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present")]
+    pub notes: Option<Option<String>>,
+    #[serde(default)]
+    pub keywords_add: Vec<String>,
+    #[serde(default)]
+    pub keywords_remove: Vec<String>,
+}
+
+/// The longest title, caption and notes, in characters.
+pub const MAX_TITLE: usize = 200;
+pub const MAX_CAPTION: usize = 2_000;
+pub const MAX_NOTES: usize = 10_000;
+/// The most keywords one change may add or remove, per photo.
+pub const MAX_KEYWORDS: usize = 100;
+
+/// What Phil wrote about a photo (SPEC 8): title, caption, notes and
+/// keywords. Separate from the culling `Decision`, which the grid loads for
+/// every photo; this is loaded for one photo at a time.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Described {
+    pub title: Option<String>,
+    pub caption: Option<String>,
+    pub notes: Option<String>,
+    /// Sorted without regard to case.
+    pub keywords: Vec<String>,
 }
 
 /// Tells "field absent" (None) from "field is null" (Some(None)). Serde's
@@ -244,8 +300,44 @@ impl DecisionPatch {
                 "color must be one of {COLORS:?} or null, not {c:?}"
             ));
         }
+        for (name, text, max) in [
+            ("title", &self.title, MAX_TITLE),
+            ("caption", &self.caption, MAX_CAPTION),
+            ("notes", &self.notes, MAX_NOTES),
+        ] {
+            if let Some(Some(t)) = text
+                && t.chars().count() > max
+            {
+                return Err(format!("{name} is longer than {max} characters"));
+            }
+        }
+        for list in [&self.keywords_add, &self.keywords_remove] {
+            if list.len() > MAX_KEYWORDS {
+                return Err(format!("at most {MAX_KEYWORDS} keywords at a time"));
+            }
+            if let Some(bad) = list.iter().find(|k| crate::keywords::clean(k).is_none()) {
+                return Err(format!("{bad:?} is not a keyword"));
+            }
+        }
         Ok(())
     }
+
+    /// Whether it changes anything `Described` holds.
+    pub fn describes(&self) -> bool {
+        self.title.is_some()
+            || self.caption.is_some()
+            || self.notes.is_some()
+            || !self.keywords_add.is_empty()
+            || !self.keywords_remove.is_empty()
+    }
+}
+
+/// A text as stored: trimmed at the ends, None when empty.
+fn text(t: &Option<String>) -> Option<String> {
+    t.as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(String::from)
 }
 
 /// Apply a validated patch to a photo's decision and return the result.
@@ -453,12 +545,470 @@ fn apply_decision(
              color = excluded.color, updated_at = excluded.updated_at",
         params![OWNER, photo_id, d.flag, d.rating, d.color, now_ms],
     )?;
+    for (column, value) in [
+        ("title", &patch.title),
+        ("caption", &patch.caption),
+        ("notes", &patch.notes),
+    ] {
+        if let Some(v) = value {
+            tx.execute(
+                &format!(
+                    "UPDATE decisions SET {column} = ?3 WHERE owner_id = ?1 AND photo_id = ?2"
+                ),
+                params![OWNER, photo_id, text(v)],
+            )?;
+        }
+    }
+    add_keywords(tx, photo_id, &patch.keywords_add)?;
+    remove_keywords(tx, photo_id, &patch.keywords_remove)?;
     Ok(Some(d))
+}
+
+// ---------------------------------------------------------------------------
+// Keywords (SPEC 8, D-66)
+
+/// The keyword's id, made if it is new. `path` is already clean.
+fn keyword_id(conn: &Connection, path: &str) -> Result<i64> {
+    conn.execute("INSERT OR IGNORE INTO keywords (path) VALUES (?1)", [path])?;
+    Ok(
+        conn.query_row("SELECT id FROM keywords WHERE path = ?1", [path], |r| {
+            r.get(0)
+        })?,
+    )
+}
+
+/// Give a photo keywords (as typed: cleaned here; ones that clean to
+/// nothing are skipped). One it has already is left as it is.
+pub fn add_keywords(conn: &Connection, photo_id: i64, keywords: &[String]) -> Result<()> {
+    for k in keywords.iter().filter_map(|k| crate::keywords::clean(k)) {
+        let id = keyword_id(conn, &k)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO photo_keywords (owner_id, photo_id, keyword_id) VALUES (?1, ?2, ?3)",
+            params![OWNER, photo_id, id],
+        )?;
+    }
+    Ok(())
+}
+
+/// Take keywords off a photo: exactly those named (case aside), never the
+/// ones under them. A keyword no photo has any more is dropped.
+pub fn remove_keywords(conn: &Connection, photo_id: i64, keywords: &[String]) -> Result<()> {
+    if keywords.is_empty() {
+        return Ok(());
+    }
+    for k in keywords.iter().filter_map(|k| crate::keywords::clean(k)) {
+        conn.execute(
+            "DELETE FROM photo_keywords WHERE owner_id = ?1 AND photo_id = ?2
+             AND keyword_id = (SELECT id FROM keywords WHERE path = ?3)",
+            params![OWNER, photo_id, k],
+        )?;
+    }
+    prune_keywords(conn)
+}
+
+/// Drop keywords no photo has.
+fn prune_keywords(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "DELETE FROM keywords WHERE id NOT IN (SELECT keyword_id FROM photo_keywords)",
+        [],
+    )?;
+    Ok(())
+}
+
+/// What Phil wrote about a photo (all empty for a photo with nothing).
+pub fn described(conn: &Connection, photo_id: i64) -> Result<Described> {
+    let mut d: Described = conn
+        .query_row(
+            "SELECT title, caption, notes FROM decisions WHERE owner_id = ?1 AND photo_id = ?2",
+            params![OWNER, photo_id],
+            |r| {
+                Ok(Described {
+                    title: r.get(0)?,
+                    caption: r.get(1)?,
+                    notes: r.get(2)?,
+                    keywords: Vec::new(),
+                })
+            },
+        )
+        .optional()?
+        .unwrap_or_default();
+    let mut q = conn.prepare_cached(
+        "SELECT k.path FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
+         WHERE pk.owner_id = ?1 AND pk.photo_id = ?2 ORDER BY k.path COLLATE NOCASE",
+    )?;
+    d.keywords = q
+        .query_map(params![OWNER, photo_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(d)
+}
+
+/// The keywords read from a photo's file, taken in once (D-66): added to
+/// what the photo has, and the photo marked so it is never done again.
+pub fn read_in_keywords(
+    conn: &Connection,
+    photo_id: i64,
+    keywords: &[String],
+    now_ms: i64,
+) -> Result<()> {
+    add_keywords(conn, photo_id, keywords)?;
+    conn.execute(
+        "UPDATE photos SET keywords_read = ?2 WHERE id = ?1",
+        params![photo_id, now_ms],
+    )?;
+    Ok(())
+}
+
+/// A keyword and how many photos have it (photos still on disk).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeywordCount {
+    pub path: String,
+    pub count: i64,
+}
+
+/// Every keyword, sorted without regard to case, with its count. A parent
+/// that no photo has itself (only its children) is not listed.
+pub fn keyword_counts(conn: &Connection) -> Result<Vec<KeywordCount>> {
+    let mut q = conn.prepare_cached(
+        "SELECT k.path, count(p.id) FROM keywords k
+         JOIN photo_keywords pk ON pk.keyword_id = k.id AND pk.owner_id = ?1
+         LEFT JOIN photos p ON p.id = pk.photo_id AND p.missing_since IS NULL
+         GROUP BY k.id ORDER BY k.path COLLATE NOCASE",
+    )?;
+    let rows = q.query_map([OWNER], |r| {
+        Ok(KeywordCount {
+            path: r.get(0)?,
+            count: r.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The photos (still on disk) that have `path` or a keyword under it: a
+/// keyword in the filter (`travel` shows `travel/dc` too).
+pub fn photos_with_keyword(conn: &Connection, path: &str) -> Result<Vec<i64>> {
+    let tree: Vec<i64> = keyword_tree(conn, path)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let mut q = conn.prepare_cached(
+        "SELECT pk.photo_id FROM photo_keywords pk JOIN photos p ON p.id = pk.photo_id
+         WHERE pk.owner_id = ?1 AND pk.keyword_id = ?2 AND p.missing_since IS NULL",
+    )?;
+    let mut ids = std::collections::BTreeSet::new();
+    for k in tree {
+        for id in q.query_map(params![OWNER, k], |r| r.get::<_, i64>(0))? {
+            ids.insert(id?);
+        }
+    }
+    Ok(ids.into_iter().collect())
+}
+
+/// A keyword and which of some photos have it (a selection's keywords).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeywordHolders {
+    pub path: String,
+    pub ids: Vec<i64>,
+}
+
+/// The keywords on any of `ids`, sorted without regard to case, each with
+/// the photos among `ids` that have it: what the selection sheet shows as
+/// "on all" and "on 3 of 7".
+pub fn keywords_of(conn: &Connection, ids: &[i64]) -> Result<Vec<KeywordHolders>> {
+    let mut q = conn.prepare_cached(
+        "SELECT k.path FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
+         WHERE pk.owner_id = ?1 AND pk.photo_id = ?2",
+    )?;
+    // Keyed by the folded path, as the keywords table matches them.
+    let mut by: std::collections::BTreeMap<String, KeywordHolders> = Default::default();
+    let mut seen = std::collections::HashSet::new();
+    for &id in ids {
+        if !seen.insert(id) {
+            continue;
+        }
+        let paths = q.query_map(params![OWNER, id], |r| r.get::<_, String>(0))?;
+        for path in paths {
+            let path = path?;
+            by.entry(path.to_ascii_lowercase())
+                .or_insert_with(|| KeywordHolders { path, ids: vec![] })
+                .ids
+                .push(id);
+        }
+    }
+    Ok(by.into_values().collect())
+}
+
+/// The keywords at `path` and under it (`travel`, `travel/dc`, ...), with
+/// their ids.
+fn keyword_tree(conn: &Connection, path: &str) -> Result<Vec<(i64, String)>> {
+    // `/` sorts just before `0`: a range on the children, then the keyword
+    // itself; `like` would treat `_` and `%` in names as wildcards.
+    let mut q = conn.prepare_cached(
+        "SELECT id, path FROM keywords WHERE path = ?1 COLLATE NOCASE
+         OR (lower(path) >= lower(?1) || '/' AND lower(path) < lower(?1) || '0')",
+    )?;
+    let rows = q.query_map([path], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Rename a keyword everywhere, the keywords under it with it
+/// (`travel/balitmore` to `travel/baltimore`). Renaming onto a keyword
+/// that exists merges the two. Returns how many keywords changed; zero
+/// when there is no such keyword. Both names are already clean.
+pub fn rename_keyword(conn: &mut Connection, from: &str, to: &str) -> Result<usize> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let tree = keyword_tree(&tx, from)?;
+    for (id, path) in &tree {
+        // The part below `from`, kept as it is.
+        let rest = &path[from.len()..];
+        let new = format!("{to}{rest}");
+        let target: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM keywords WHERE path = ?1 AND id != ?2",
+                params![new, id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match target {
+            // A merge: the photos move to the keyword that exists.
+            Some(t) => {
+                tx.execute(
+                    "INSERT OR IGNORE INTO photo_keywords (owner_id, photo_id, keyword_id)
+                     SELECT owner_id, photo_id, ?2 FROM photo_keywords WHERE keyword_id = ?1",
+                    params![id, t],
+                )?;
+                tx.execute("DELETE FROM photo_keywords WHERE keyword_id = ?1", [id])?;
+                tx.execute("DELETE FROM keywords WHERE id = ?1", [id])?;
+            }
+            None => {
+                tx.execute(
+                    "UPDATE keywords SET path = ?2 WHERE id = ?1",
+                    params![id, new],
+                )?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(tree.len())
+}
+
+/// Take a keyword, and the keywords under it, off every photo. Returns how
+/// many keywords went.
+pub fn delete_keyword(conn: &mut Connection, path: &str) -> Result<usize> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let tree = keyword_tree(&tx, path)?;
+    for (id, _) in &tree {
+        tx.execute("DELETE FROM photo_keywords WHERE keyword_id = ?1", [id])?;
+        tx.execute("DELETE FROM keywords WHERE id = ?1", [id])?;
+    }
+    tx.commit()?;
+    Ok(tree.len())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A database with photos 1 to `n` in the root folder.
+    fn with_photos(n: i64) -> Connection {
+        let conn = open_in_memory().unwrap();
+        conn.execute(
+            "INSERT INTO folders (id, path, parent_id, last_seen) VALUES (1, '', NULL, 0)",
+            [],
+        )
+        .unwrap();
+        for id in 1..=n {
+            conn.execute(
+                "INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+                 VALUES (?1, 1, ?2, ?2, 'jpeg', 1, 1, 0, 0)",
+                params![id, format!("p{id}.jpg")],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    fn words(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn keywords_of(conn: &Connection, id: i64) -> Vec<String> {
+        described(conn, id).unwrap().keywords
+    }
+
+    #[test]
+    fn keywords_are_added_cleaned_and_matched_without_case() {
+        let mut conn = with_photos(2);
+        let patch = DecisionPatch {
+            keywords_add: words(&["Travel / Baltimore", "museum", "MUSEUM", "  "]),
+            ..Default::default()
+        };
+        update_decision(&mut conn, 1, &patch, 1).unwrap();
+        assert_eq!(keywords_of(&conn, 1), ["museum", "Travel/Baltimore"]);
+        // The second photo gets the same keyword row, in its first case.
+        add_keywords(&conn, 2, &words(&["travel/baltimore"])).unwrap();
+        assert_eq!(keywords_of(&conn, 2), ["Travel/Baltimore"]);
+        let n: i64 = conn
+            .query_row("SELECT count(*) FROM keywords", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn removing_the_last_use_drops_the_keyword() {
+        let mut conn = with_photos(1);
+        add_keywords(&conn, 1, &words(&["a", "a/b"])).unwrap();
+        let patch = DecisionPatch {
+            keywords_remove: words(&["A"]),
+            ..Default::default()
+        };
+        update_decision(&mut conn, 1, &patch, 1).unwrap();
+        // Only `a` itself, never what is under it.
+        assert_eq!(keywords_of(&conn, 1), ["a/b"]);
+        let paths: Vec<String> = conn
+            .prepare("SELECT path FROM keywords")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(paths, ["a/b"]);
+    }
+
+    #[test]
+    fn texts_are_trimmed_and_cleared() {
+        let mut conn = with_photos(1);
+        let set = DecisionPatch {
+            title: Some(Some("  The museum  ".into())),
+            caption: Some(Some("Upstairs.".into())),
+            ..Default::default()
+        };
+        update_decision(&mut conn, 1, &set, 1).unwrap();
+        let d = described(&conn, 1).unwrap();
+        assert_eq!(
+            (d.title.as_deref(), d.caption.as_deref(), d.notes),
+            (Some("The museum"), Some("Upstairs."), None)
+        );
+        // A flag change leaves the texts alone; "" clears one.
+        let flag = DecisionPatch {
+            flag: Some(1),
+            title: Some(Some(" ".into())),
+            ..Default::default()
+        };
+        update_decision(&mut conn, 1, &flag, 2).unwrap();
+        let d = described(&conn, 1).unwrap();
+        assert_eq!((d.title, d.caption.as_deref()), (None, Some("Upstairs.")));
+    }
+
+    #[test]
+    fn a_patch_is_checked_first() {
+        let long = DecisionPatch {
+            title: Some(Some("x".repeat(MAX_TITLE + 1))),
+            ..Default::default()
+        };
+        assert!(long.validate().is_err());
+        let bad = DecisionPatch {
+            keywords_add: words(&["/"]),
+            ..Default::default()
+        };
+        assert!(bad.validate().is_err());
+        let ok = DecisionPatch {
+            keywords_add: words(&["a/b"]),
+            notes: Some(None),
+            ..Default::default()
+        };
+        assert!(ok.validate().is_ok() && ok.describes());
+    }
+
+    #[test]
+    fn keywords_of_says_which_photos_have_each() {
+        let conn = with_photos(3);
+        add_keywords(&conn, 1, &["DC".into(), "museum".into()]).unwrap();
+        add_keywords(&conn, 2, &["dc".into()]).unwrap();
+        add_keywords(&conn, 3, &["art".into()]).unwrap();
+        let got = super::keywords_of(&conn, &[1, 2, 2]).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                KeywordHolders {
+                    path: "DC".into(),
+                    ids: vec![1, 2]
+                },
+                KeywordHolders {
+                    path: "museum".into(),
+                    ids: vec![1]
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_keyword_finds_the_photos_under_it_too() {
+        let conn = with_photos(4);
+        add_keywords(&conn, 1, &["travel".into()]).unwrap();
+        add_keywords(&conn, 2, &["Travel/DC".into()]).unwrap();
+        add_keywords(&conn, 3, &["travelogue".into()]).unwrap();
+        add_keywords(&conn, 4, &["travel/dc/museum".into(), "travel".into()]).unwrap();
+        assert_eq!(photos_with_keyword(&conn, "travel").unwrap(), vec![1, 2, 4]);
+        assert_eq!(photos_with_keyword(&conn, "travel/dc").unwrap(), vec![2, 4]);
+        assert!(photos_with_keyword(&conn, "nowhere").unwrap().is_empty());
+    }
+
+    #[test]
+    fn rename_moves_the_children_and_merges() {
+        let mut conn = with_photos(3);
+        add_keywords(&conn, 1, &words(&["balitmore", "balitmore/inner harbor"])).unwrap();
+        add_keywords(&conn, 2, &words(&["baltimore", "x_y"])).unwrap();
+        add_keywords(&conn, 3, &words(&["balitmorex", "xay"])).unwrap();
+        assert_eq!(
+            rename_keyword(&mut conn, "Balitmore", "baltimore").unwrap(),
+            2
+        );
+        assert_eq!(
+            keywords_of(&conn, 1),
+            ["baltimore", "baltimore/inner harbor"]
+        );
+        assert_eq!(keywords_of(&conn, 2), ["baltimore", "x_y"]);
+        // A keyword that only starts the same is not under it, and `_` is
+        // not a wildcard.
+        assert_eq!(keywords_of(&conn, 3), ["balitmorex", "xay"]);
+        assert_eq!(delete_keyword(&mut conn, "x_y").unwrap(), 1);
+        assert_eq!(keywords_of(&conn, 2), ["baltimore"]);
+        assert_eq!(keywords_of(&conn, 3), ["balitmorex", "xay"]);
+        let counts = keyword_counts(&conn).unwrap();
+        let baltimore = counts.iter().find(|c| c.path == "baltimore").unwrap();
+        assert_eq!(baltimore.count, 2);
+        assert_eq!(rename_keyword(&mut conn, "nothing", "else").unwrap(), 0);
+    }
+
+    #[test]
+    fn missing_photos_keep_keywords_but_do_not_count() {
+        let conn = with_photos(2);
+        add_keywords(&conn, 1, &words(&["dc"])).unwrap();
+        add_keywords(&conn, 2, &words(&["dc"])).unwrap();
+        conn.execute("UPDATE photos SET missing_since = 5 WHERE id = 2", [])
+            .unwrap();
+        assert_eq!(
+            keyword_counts(&conn).unwrap(),
+            [KeywordCount {
+                path: "dc".into(),
+                count: 1
+            }]
+        );
+        assert_eq!(keywords_of(&conn, 2), ["dc"]);
+    }
+
+    #[test]
+    fn keywords_from_the_file_are_read_in_once() {
+        let conn = with_photos(1);
+        read_in_keywords(&conn, 1, &words(&["DC", "travel"]), 7).unwrap();
+        let read: Option<i64> = conn
+            .query_row("SELECT keywords_read FROM photos WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(read, Some(7));
+        assert_eq!(keywords_of(&conn, 1), ["DC", "travel"]);
+    }
 
     #[test]
     fn creates_and_reopens() {

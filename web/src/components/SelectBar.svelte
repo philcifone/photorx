@@ -1,6 +1,6 @@
 <!-- Select mode's bar (D-51, option B of the brief, Phil, 2026-12-04):
      along the bottom, under the thumb. A row of actions on the selection
-     (View, Edit, Export), then the loupe's own cull bar, which here sets
+     (View, Edit, Export, Keywords), then the loupe's own cull bar, which here sets
      flag, stars and color on every selected photo, so its keys always mean
      "set" (the filter row above means "show only").
 
@@ -8,7 +8,7 @@
      all have it, so a tap on a lit key clears it from all, and a tap on an
      unlit one gives it to all. -->
 <script lang="ts">
-  import { Download, Eye, PencilSparkles } from '@lucide/svelte';
+  import { Download, Eye, PencilSparkles, Tag } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import CullBar from './CullBar.svelte';
 
@@ -20,6 +20,7 @@
     onview,
     onedit,
     onexport,
+    onkeywords,
   }: {
     /** What every selected photo shares (see above). */
     decision: Decision;
@@ -29,6 +30,7 @@
     onview: () => void;
     onedit: () => void;
     onexport: () => void;
+    onkeywords: () => void;
   } = $props();
 </script>
 
@@ -42,6 +44,9 @@
     </button>
     <button class="key wide" onclick={onexport} title="Export the selected photos">
       <Download size={19} strokeWidth={1.75} /> Export
+    </button>
+    <button class="key wide" onclick={onkeywords} title="Keywords for the selected photos">
+      <Tag size={19} strokeWidth={1.75} /> Keywords
     </button>
   </div>
   <CullBar {decision} {ondecide} {canUndo} {onundo} />
@@ -77,5 +82,16 @@
     padding: 0 14px;
     font-weight: 500;
     font-size: 0.9rem;
+  }
+  /* Four actions on a narrow phone: tighter, so they keep to one row. */
+  @media (max-width: 420px) {
+    .actions {
+      gap: 6px;
+      padding: 10px;
+    }
+    .wide {
+      gap: 4px;
+      padding: 0 9px;
+    }
   }
 </style>

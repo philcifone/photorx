@@ -26,6 +26,7 @@ mod export;
 mod folders;
 mod glrx;
 mod headers;
+mod keywords;
 mod media;
 mod meta;
 mod psd;
@@ -33,6 +34,7 @@ mod restart;
 mod scan;
 mod settings;
 mod watch;
+mod xmp;
 
 use std::io::Read;
 use std::net::{IpAddr, SocketAddr};

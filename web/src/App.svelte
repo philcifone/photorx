@@ -19,6 +19,7 @@
     rescan,
     updatePhoto,
     updatePhotos,
+    keywordPhotos,
     updateSettings,
     type Decision,
     type DecisionPatch,
@@ -62,6 +63,10 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
+  import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
+  import KeywordList from './components/KeywordList.svelte';
+  import KeywordsSheet from './components/KeywordsSheet.svelte';
+  import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
   let libraryName = $state('Library');
   let scanning = $state(false);
@@ -142,6 +147,15 @@
 
   /** The files a decision on this cell changes: a closed burst's every
    *  frame (with their stacks), a closed stack's files, or the photo. */
+  // The filter's keyword (D-66): which photos have it (or one under it),
+  // from the server, fetched when the filter is set or refreshed. A stack
+  // has it if any of its files does.
+  let tagged = $state.raw<Set<number> | null>(null);
+  let taggedSeq = 0;
+  function hasKeyword(p: Photo): boolean {
+    return !!tagged && filesOf(p).some((f) => tagged!.has(f.id));
+  }
+
   function filesOf(p: Photo): Photo[] {
     const b = bursted.burstOf.get(p.id);
     return b && !b.open ? b.frames.flatMap(stackFiles) : stackFiles(p);
@@ -262,18 +276,20 @@
     let flag = false;
     let color = false;
     let stars = false;
+    let keyword = false;
     if (members) {
       for (const p of shown) {
-        const m = mismatch(p, filter);
+        const m = mismatch(p, filter, hasKeyword);
         if (m) {
           count++;
           flag ||= m.flag;
           color ||= m.color;
           stars ||= m.stars;
+          keyword ||= m.keyword;
         }
       }
     }
-    return { count, flag, color, stars };
+    return { count, flag, color, stars, keyword };
   });
   let filterHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or
@@ -396,6 +412,45 @@
   let settingsDialog = $state<SettingsDialog>();
   let exportDialog = $state<ExportDialog>();
   let excludeDialog = $state<ExcludeDialog>();
+  let keywordsSheet = $state<KeywordsSheet>();
+  let keywordList = $state<KeywordList>();
+
+  /** A keyword renamed in the list: the filter follows it (and those under it). */
+  function keywordRenamed(from: string, to: string) {
+    forgetAllDetails();
+    const k = filter.keyword;
+    if (!k) return;
+    if (sameKeyword(k, from)) void setFilter({ ...filter, keyword: to });
+    else if (sameKeyword(k.slice(0, from.length + 1), `${from}/`))
+      void setFilter({ ...filter, keyword: to + k.slice(from.length) });
+  }
+
+  /** A keyword deleted: a filter on it, or under it, has nothing to show. */
+  function keywordDeleted(path: string) {
+    forgetAllDetails();
+    const k = filter.keyword;
+    if (k && (sameKeyword(k, path) || sameKeyword(k.slice(0, path.length + 1), `${path}/`))) {
+      const { keyword: _, ...rest } = filter;
+      void setFilter(rest);
+    }
+  }
+
+  /** Select mode's Keywords: the sheet, for the selected photos. */
+  function keywordSelection() {
+    void keywordsSheet?.show(shown.filter((p) => selected.has(p.id)).map((p) => p.id));
+  }
+
+  /** The sheet put a keyword on or took it off some photos: one undo step,
+   *  led by the photo at the cursor (or the first changed). */
+  function keywordChanged(change: { path: string; added: boolean; ids: number[] }) {
+    forgetDetails(change.ids);
+    const lead =
+      (cursor !== null && change.ids.includes(shown[cursor]?.id) ? shown[cursor] : null) ??
+      photos.find((p) => p.id === change.ids[0]);
+    if (!lead) return;
+    const now = { flag: lead.flag, rating: lead.rating, color: lead.color };
+    undoStack = remember(undoStack, { id: lead.id, before: now, keyword: change }, now);
+  }
 
   /** Exclude a folder (D-38), after the dialog confirms. The server
    *  rescans it; the next poll, soon after, drops it from the tree. If the
@@ -421,7 +476,7 @@
     exportDialog?.show({
       // A stack exports all its files (D-25).
       ids: cells.flatMap(filesOf).map((p) => p.id),
-      stale: members ? cells.filter((p) => mismatch(p, filter)).flatMap(filesOf).map((p) => p.id) : [],
+      stale: members ? cells.filter((p) => mismatch(p, filter, hasKeyword)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -575,7 +630,7 @@
         // Under a filter, new arrivals that match join it.
         if (members) {
           const keep = members;
-          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter)).map((ph) => ph.id)]);
+          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter, hasKeyword)).map((ph) => ph.id)]);
         }
       },
       ac.signal,
@@ -707,10 +762,23 @@
   /** Set the filter: recompute who shows, keep the highlight on the same
    *  photo if it still shows, and (unless the address is the source)
    *  update the address. Setting the same filter again is the Refresh. */
-  function setFilter(f: Filter, updateAddress = true) {
+  async function setFilter(f: Filter, updateAddress = true) {
+    // A keyword: learn which photos have it first (again on a Refresh, as
+    // keywords may have changed since).
+    const seq = ++taggedSeq;
+    if (f.keyword) {
+      try {
+        const ids = new Set(await keywordPhotos(f.keyword));
+        if (seq !== taggedSeq) return; // another filter was set meanwhile
+        tagged = ids;
+      } catch (e) {
+        error = String(e);
+        return;
+      }
+    } else tagged = null;
     const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
     filter = f;
-    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f)).map((p) => p.id)) : null;
+    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, hasKeyword)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
     cursor = i >= 0 ? i : null;
     selected = keepShown(selected, shownIds());
@@ -806,6 +874,23 @@
         if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
       }
     }
+    // A keyword put on or taken off a selection: the opposite, to just
+    // the photos it changed.
+    if (step.keyword) {
+      const k = step.keyword;
+      saving++;
+      updatePhotos(k.ids.map((id) => ({ id, ...(k.added ? { keywords_remove: [k.path] } : { keywords_add: [k.path] }) })))
+        .then(() => {
+          forgetDetails(k.ids);
+          void keywordLibrary.refresh();
+        })
+        .catch((e) => {
+          undoStack = [...undoStack, step];
+          error = String(e);
+        })
+        .finally(() => saving--);
+      return true;
+    }
     // The photo, and the other files of its stack if it was one; any may
     // have gone from the folder since.
     const all = [{ id: step.id, before: step.before }, ...(step.also ?? [])]
@@ -817,7 +902,7 @@
     saving++;
     const save =
       all.length === 1
-        ? updatePhoto(all[0].id, all[0].before).then((d) => [{ id: all[0].id, ...d }])
+        ? updatePhoto(all[0].id, all[0].before).then((d) => [d])
         : updatePhotos(all.map((c) => ({ id: c.id, ...c.before })));
     save
       .then((saved) => {
@@ -964,7 +1049,7 @@
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
       const keep = members;
-      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter)).map((p) => p.id));
+      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, hasKeyword)).map((p) => p.id));
     }
     photos = fresh;
     selected = keepShown(selected, shownIds());
@@ -1111,6 +1196,7 @@
           onorder={setOrder}
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
+          onkeywords={() => keywordList?.show()}
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
           selectedCount={selectMode ? 0 : selected.size}
@@ -1122,7 +1208,7 @@
       {#if shown.length}
         <Grid
           photos={shown}
-          mismatchOf={(p) => (members ? mismatch(p, filter) : null)}
+          mismatchOf={(p) => (members ? mismatch(p, filter, hasKeyword) : null)}
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
@@ -1149,6 +1235,7 @@
             onview={viewSelection}
             onedit={editSelection}
             onexport={() => openExport(true)}
+            onkeywords={keywordSelection}
           />
         {/if}
       {:else if photos.length}
@@ -1222,6 +1309,17 @@
 />
 <ExportDialog bind:this={exportDialog} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
+<KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
+<KeywordList
+  bind:this={keywordList}
+  current={filter.keyword}
+  onpick={(k) => {
+    const { keyword: _, ...rest } = filter;
+    void setFilter(k ? { ...rest, keyword: k } : rest);
+  }}
+  onrenamed={keywordRenamed}
+  ondeleted={keywordDeleted}
+/>
 
 <style>
   .app {

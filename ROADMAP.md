@@ -164,8 +164,8 @@ there; photoRx says when to switch):
   (glitchRx's own code; any time).
 - `CropTool`'s optional hooks (D-58), unused by glitchRx until the next item.
 - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
-  glitchRx runs rx-develop's warp: at the handoff (0.9.0), or sooner from a
-  photoRx tag if Phil wants them earlier.
+  glitchRx runs rx-develop's warp, from a photoRx tag, whenever Phil
+  wants them there.
 - The `[frame]` table (D-59): glitchRx's setlist reader learns it with
   the warp, so a setlist from photoRx keeps its turn and tilts there.
 
@@ -220,36 +220,66 @@ Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
   (the intersect jump in the list is a candidate, Phil 2026-12-05: "leave it
   for now").
 
-### 0.9.0: glitchRx
+### 0.9.0: keywords and metadata ✓ released 2026-12-05
 
-- ○ **Open in glitchRx** and back, a photo or a project (SPEC 10). glitchRx
-  learns to open `.phrx` and keep photoRx's steps, locked, in a release of
-  its own timed with this one (its sessions have a note).
-- ○ **The rest of the shared crates and UI package** with glitchRx (D-9),
-  the editor first (D-50), masks included (D-64).
-- ○ **Edit in photoRx or in glitchRx**: with a photo selected, a choice of
-  which app to edit it in, when glitchRx is set up beside photoRx (Phil,
-  2026-12-04: "a family of my apps"); perhaps a two-way pop-up from the
-  green tab. Needs inspiration first.
-- ○ **Painting masks through the turn and tilts** (D-64): only if using
-  masks on straightened photos asks for it.
+Phil, 2026-12-05: "Keywords especially. Metadata editing for here
+especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
 
-### 0.10.0: organizing
+- ○ **Revisit: keywords on stacks.** The selection sheet changes the shown
+  file of each stack (a RAW+JPEG pair, D-22) or burst, not every file, as
+  flags do; Phil, 2026-12-05: "fine for now, but that might be a
+  revisit".
+
+- ✓ **Keywords** (nested: `places/philly`), title, caption and notes, on a
+  photo in the loupe and on a selection in select mode (SPEC 8).
+- ✓ **Keywords already in the files** read in (most of the library
+  carries IPTC keywords from another program).
+- ✓ **A keyword in the filter** (the view row's Keyword key), and a
+  library-wide keyword list (rename, merge, delete).
+- ✓ **Exports carry them:** keywords, title and caption in an XMP packet
+  inside exported edits (JPEG, PNG, TIFF, DNG).
+
+### 0.10.0: finding things
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
-- ○ **Filter bar and search**: flags, colors and stars (built), file type, camera,
-  date, file name.
+- ○ **Filter bar and search**: flags, colors, stars and keywords (built),
+  file type, camera, date, file name, title and caption.
 - ◐ **All photos**: one grid of the whole library. The view exists as
   "View all pictures in this folder" (D-39, 0.2.0); left: a way to it from
   the library itself.
-- ○ **Keywords** (nested: `places/philly`), title, caption, notes. May move
-  later if core culling needs the room.
 
-### 0.11.0: export lists
+### 0.11.0: export and print
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
+- ○ **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
+  as a PDF, a grid of [columns] x [rows] per page, with the cell size and
+  the margin set by hand; page size, file names under each cell, and
+  default or custom branding. Pure Rust (no system tools), the photos'
+  previews embedded as JPEG.
+- ○ **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
+  prints): an export at the paper's size and resolution, the crop held to
+  the print's ratio (4:5 is a crop ratio already; 5:7 joins it; 4x6 is
+  most cameras' own 3:2), a border if wanted, and optionally converted to
+  a paper profile (ICC) for the printer and paper used. Printed from the
+  phone or a desktop as any file is.
+- ○ **Printing straight to a network printer,** if the print-size export
+  leaves a real gap. Needs a decision of its own: it is photoRx's first
+  network call (SPEC 2 forbids runtime network calls today), and whether
+  a paper profile can be honored depends on the printer. A brief of its
+  own when its turn comes.
+
+### Alongside, any time: in step with glitchRx
+
+Phil, 2026-12-05: the two apps grow parallel rather than opening each
+other's files (D-65).
+
+- ○ **The shared crates and UI package** (D-9): the server shell, token
+  auth, design tokens and the UI kit first; then the editor and masks,
+  copied today from glitchRx (D-50, D-64), so a fix lands in both.
+- ○ **UI improvements made in one app go to the other**, noted in both
+  CHANGELOGs as now.
 
 ## Postponed
 
@@ -267,13 +297,16 @@ Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: an Arch (AUR) package, Debian and Fedora packages, and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
-- ○ **A contact sheet** from the grid's Export: the photos in view as a
-  PDF, with default or custom branding (Phil, 2026-12-04: an idea, noted).
 - ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
   Settings): an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
 - ○ A view-only mode for guests, before sharing the Cloudflare link widely
   (everyone with the token can change decisions today).
 - ○ More RAW formats (Nikon, Sony, DNG), full RAW decoding.
+- ○ **Painting masks through the turn and tilts** (D-64): only if using
+  masks on straightened photos asks for it.
+- ○ **Correcting the capture date and adding a location** (film scans, a
+  camera with a wrong clock): overrides what the camera wrote, so it
+  changes sorting and stacks; a brief of its own.
 - ○ Duplicates, multi-user, a desktop app (Tauri), a command-line tool,
   reading existing XMP sidecars into the index.

@@ -12,7 +12,7 @@
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CircleSlash, Download, Flag, FlagOff, Star } from '@lucide/svelte';
+  import { CircleSlash, Download, Flag, FlagOff, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -23,6 +23,7 @@
     stale,
     onchange,
     onrefresh,
+    onkeywords,
     cell = null,
     oncell = () => {},
     order,
@@ -38,9 +39,11 @@
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
      *  filter they contradict. */
-    stale: { count: number; flag: boolean; color: boolean; stars: boolean };
+    stale: { count: number; flag: boolean; color: boolean; stars: boolean; keyword: boolean };
     onchange: (f: Filter) => void;
     onrefresh: () => void;
+    /** The Keyword key: the keyword list, to filter by one (D-66). */
+    onkeywords: () => void;
     /** The grid's chosen cell width, or null for the usual rule. */
     cell?: number | null;
     /** The size slider moved (a number), or was reset (null). */
@@ -194,6 +197,20 @@
       </button>
     {/each}
   </div>
+  <!-- A keyword (D-66): the list opens to choose one; chosen, the key
+       says its last level and stays pressed in. -->
+  <button
+    class="key kwkey"
+    class:on={!!filter.keyword}
+    class:contradicted={stale.keyword}
+    aria-pressed={!!filter.keyword}
+    title={filter.keyword ? `Keyword: ${filter.keyword} (and under it). Tap to change` : 'Filter by keyword'}
+    aria-label={filter.keyword ? `Keyword filter: ${filter.keyword}. Change` : 'Filter by keyword'}
+    onclick={onkeywords}
+  >
+    <Tag size={17} strokeWidth={1.75} />
+    {#if filter.keyword}<span class="kwname">{filter.keyword.split('/').at(-1)}</span>{/if}
+  </button>
   <span class="end">
     <!-- On a phone, the filter's Clear sits here, where there is room, so
          the filter row stays one row. -->
@@ -295,6 +312,24 @@
   }
   .keyseg {
     flex: none;
+  }
+  /* The keyword key: an icon, and the keyword's last level once chosen. */
+  .kwkey {
+    display: flex;
+    align-items: center;
+    width: auto;
+    min-width: 34px;
+    max-width: 11em;
+    height: 34px;
+    padding: 0 9px;
+    gap: 5px;
+    border-radius: 9px;
+    font-size: 0.85rem;
+  }
+  .kwname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .colors {
     display: flex;

@@ -30,6 +30,7 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
+  import { tick } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
@@ -173,6 +174,7 @@
   // starts closed.
   const INFO_KEY = 'photorx.info';
   let info = $state(readInfo());
+  let panel = $state<ReturnType<typeof ExifPanel>>();
   function readInfo(): boolean {
     try {
       return localStorage.getItem(INFO_KEY) === '1';
@@ -315,6 +317,9 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    // Typing in the info panel (a title, a keyword) is the field's own:
+    // no culling key, arrow or Escape may act on it.
+    if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
       e.preventDefault();
       if (!e.repeat) undo();
@@ -344,6 +349,14 @@
     } else if (e.code === 'KeyI') {
       header.press('info');
       toggleInfo();
+    } else if (e.code === 'KeyK') {
+      // Keywords (D-66): the info panel opens if need be, the cursor in
+      // its keyword field.
+      if (!info) {
+        header.press('info');
+        toggleInfo();
+      }
+      void tick().then(() => panel?.focusKeywords());
     }
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
@@ -627,7 +640,12 @@
 
   {#if info}
     <div class="info">
-      <ExifPanel id={photo.id} />
+      <ExifPanel
+        bind:this={panel}
+        id={photo.id}
+        near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
+        onnext={go}
+      />
     </div>
   {/if}
 

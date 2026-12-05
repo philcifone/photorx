@@ -1,4 +1,6 @@
-<!-- The loupe's info panel (SPEC 7): the photo's EXIF and file details.
+<!-- The loupe's info panel (SPEC 7): what Phil wrote about the photo
+     (title, caption, keywords, notes; MetaFields, D-66), then its EXIF and
+     file details.
      It follows the photo as you move. Details are fetched once per photo
      and kept for the session. Placement is provisional: a card under the
      loupe's header, right-aligned on wide screens. -->
@@ -8,13 +10,33 @@
   // Module level, so it outlives the panel: closing and reopening it, or
   // moving back to a photo, shows the details at once.
   const cache = new Map<number, PhotoDetail>();
+
+  /** Drop these photos' details (changed elsewhere: the selection sheet,
+   *  an undo), so the panel fetches them again. */
+  export function forgetDetails(ids: number[]): void {
+    for (const id of ids) cache.delete(id);
+  }
+
+  /** Drop every photo's details (a keyword renamed or deleted). */
+  export function forgetAllDetails(): void {
+    cache.clear();
+  }
 </script>
 
 <script lang="ts">
-  import { getPhoto } from '../lib/api';
+  import { getPhoto, type Described } from '../lib/api';
   import { infoRows } from '../lib/exif';
+  import MetaFields from './MetaFields.svelte';
 
-  let { id }: { id: number } = $props();
+  interface Props {
+    id: number;
+    /** The photos either side, whose details are fetched ahead so moving
+     *  on while keywording shows the next one at once. */
+    near?: number[];
+    /** Enter in an empty keyword field (MetaFields). */
+    onnext?: (dir: 1 | -1) => void;
+  }
+  let { id, near = [], onnext }: Props = $props();
 
   // Raw: the details are replaced whole, never changed in place, so they
   // need no deep proxy.
@@ -40,10 +62,37 @@
       });
   });
 
+  // Fetch the neighbors ahead, quietly (a failure shows when one is opened).
+  $effect(() => {
+    for (const n of near) {
+      if (!cache.has(n)) {
+        getPhoto(n)
+          .then((d) => cache.set(n, d))
+          .catch(() => {});
+      }
+    }
+  });
+
   const rows = $derived(detail ? infoRows(detail) : []);
+
+  /** A save came back: keep the cache current (the photo may be left by now). */
+  function saved(photo: number, d: Described) {
+    const hit = cache.get(photo);
+    if (hit) cache.set(photo, { ...hit, ...d });
+    if (detail?.id === photo) detail = { ...detail, ...d };
+  }
+
+  let fields = $state<ReturnType<typeof MetaFields>>();
+  /** Put the cursor in the keyword field (the loupe's K key). */
+  export function focusKeywords() {
+    fields?.focusKeywords();
+  }
 </script>
 
 <section class="panel" aria-label="Photo info">
+  <!-- Always in place, so its keyword field keeps the cursor from photo
+       to photo; it waits while a photo's details load. -->
+  <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
   {#if detail}
     <dl>
       {#each rows as row (row.label)}
