@@ -261,6 +261,25 @@ pub fn step_input(
     to_rgb8(run_picture(&before, pic, photo_long)?)
 }
 
+/// The picture as step `index` really receives it: the steps before it
+/// on the whole photo, uncropped (photoRx crops the finished picture,
+/// D-56) and without the frame, whose steps run last. What a spot on the
+/// picture as shown is followed back into (`color_at`), and what a step
+/// that measures the picture (Zone EQ's map) measures.
+pub fn whole_input(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<RgbImage> {
+    let whole = Recipe {
+        crop: None,
+        crop_result: false,
+        ..recipe.clone()
+    };
+    step_input(&whole, index, pic, photo_long)
+}
+
 /// The color reaching step `index` at a spot on the picture as shown
 /// (shares of the edit's result, after the frame and the crop), for Hue
 /// curves' picker (D-67): the spot followed back through the crop and the
@@ -273,7 +292,7 @@ pub fn color_at(
     photo_long: Option<u32>,
     (x, y): (f64, f64),
 ) -> Result<[u8; 3]> {
-    let input = step_input(recipe, index, pic, photo_long)?;
+    let input = whole_input(recipe, index, pic, photo_long)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
     let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
         x: 0.0,
@@ -834,6 +853,28 @@ mod tests {
         let (w, h, c) = clip_view(&r, &pic, None).unwrap();
         assert_eq!((w, h), (10, 10));
         assert!(c.iter().all(|&v| v == 1.0));
+    }
+
+    #[test]
+    fn a_color_is_read_at_the_right_place_in_a_cropped_photo() {
+        // Four bands, 10 px each: red, green, blue, white. The crop shows
+        // the right half (blue, white); a quarter of the way across what
+        // is shown is blue, not white.
+        let bands = [[200, 0, 0], [0, 200, 0], [0, 0, 200], [250, 250, 250]];
+        let img = RgbImage::from_fn(40, 10, |x, _| image::Rgb(bands[x as usize / 10]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true, "steps": []}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.25, 0.5)).unwrap(),
+            [0, 0, 200]
+        );
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.75, 0.5)).unwrap(),
+            [250, 250, 250]
+        );
     }
 
     #[test]
