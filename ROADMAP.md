@@ -211,10 +211,11 @@ six questions for Phil).
 Phil, 2026-12-05: "the biggest thing I want in photoRx", soon. Brief:
 `docs/briefs/masks.md`.
 
-- ○ **Masks render:** photoRx's tools take glitchRx's masks; the overlay.
-- ○ **Painting: brush, pen, brightness range**, the step card's mask list,
+- ✓ **Masks render:** photoRx's tools take glitchRx's masks; the overlay.
+- ✓ **Painting: brush, pen, brightness range**, the step card's mask list,
   the venetian mask and the apple, phone and desktop.
-- ○ **Gradient, radial, rectangle;** copy and paste between steps.
+- ▶ **Gradient, radial, rectangle;** copy and paste between steps
+  (copied with slice 2; awaiting Phil's try on a phone).
 - ○ **Docs and the note to glitchRx.**
 
 ### 0.9.0: glitchRx

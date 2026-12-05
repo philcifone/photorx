@@ -8,6 +8,17 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Masks: a step can show in part of the photo only. Open a step's Blend
+  section and start a mask with a brush, a pen path, a brightness range,
+  a gradient, a circle or a rectangle; combine parts (add, subtract,
+  intersect), feather them, switch them off, and copy or paste them
+  between steps. The red overlay shows where the step applies. Masks are
+  glitchRx's, made and saved the same way, so an edit's masks open in
+  either app. On a turned or tilted photo, the photo shows level and
+  uncropped while a mask is edited.
+
 ### Changed
 
 - glitchRx 0.7.0's projects and setlists open in photoRx, raws included,
