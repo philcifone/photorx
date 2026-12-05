@@ -245,7 +245,7 @@ Phil, 2026-12-05. Brief: `docs/briefs/tone-and-color.md` (decided, D-67). In the
 up or not.
 
 - ● **Raw sensor: Blacks and Whites** (slice 1).
-- ○ **Raw sensor: a tone curve** (slice 5).
+- ● **Raw sensor: a tone curve** (slice 5): the Curve key in the Raw bar.
 - ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
   edge-aware, no halos (slice 2).
 - ● **Hue curves**, the engine and the card: hue, saturation and

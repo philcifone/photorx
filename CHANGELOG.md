@@ -13,6 +13,9 @@ version always opens in a later one.
 - Whites and Blacks in the Raw sensor settings: where the brightest tones
   land, and how deep the darkest go (down for punch, up for a faded
   look). They work before anything is clipped.
+- A tone curve in the Raw sensor settings: the Curve key opens the same
+  curve editor as the Curves step, drawn over the raw's own histogram,
+  and the curve works on the raw at full precision.
 - Local contrast, a new step (often called clarity): brings out texture
   and shape, or with a minus softens them, without the glowing halos
   along strong edges such tools often leave. Size runs from fine texture

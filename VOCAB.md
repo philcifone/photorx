@@ -196,6 +196,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Blacks and Whites (raw).** The two ends of the tone curve:
   how deep the darkest tones go and where the brightest land. Lightroom's
   names; in Levels the same idea is the black and white points.
+- **Raw curve (the raw's tone curve).** Points drawn in the Curves
+  editor, opened by the Curve key in the Raw bar, applied last in the
+  raw's own tone, before anything is rounded: the Curves step's work,
+  done where it has the raw's full precision. Lightroom calls its own
+  the Tone Curve.
 - **Raw card / Raw screen.** The card left of Canvas on raws, and the
   screen it opens (D-62). Its bar is headed "Raw sensor".
 - **Area average (box filter).** Shrinking a picture by averaging every
