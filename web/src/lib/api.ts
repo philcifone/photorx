@@ -158,6 +158,10 @@ export const renameKeyword = (from: string, to: string) => postKeywords('/api/ke
 /** Take a keyword, and those under it, off every photo. */
 export const deleteKeyword = (path: string) => postKeywords('/api/keywords/delete', { path });
 
+/** The photos with a keyword or one under it (the filter). */
+export const keywordPhotos = (path: string) =>
+  getJson<number[]>(`/api/keywords/photos?path=${encodeURIComponent(path)}`);
+
 /** A keyword on some of a selection, and which photos have it. */
 export interface KeywordHolders {
   path: string;

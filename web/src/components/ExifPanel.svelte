@@ -16,6 +16,11 @@
   export function forgetDetails(ids: number[]): void {
     for (const id of ids) cache.delete(id);
   }
+
+  /** Drop every photo's details (a keyword renamed or deleted). */
+  export function forgetAllDetails(): void {
+    cache.clear();
+  }
 </script>
 
 <script lang="ts">

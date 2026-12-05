@@ -129,6 +129,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/keywords", get(list_keywords))
         .route("/api/keywords/rename", post(rename_keyword))
         .route("/api/keywords/of", post(keywords_of))
+        .route("/api/keywords/photos", get(keyword_photos))
         .route("/api/keywords/delete", post(delete_keyword))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route(
@@ -1454,6 +1455,22 @@ async fn keywords_of(
     }
     let conn = st.db.lock().unwrap();
     Ok(Json(db::keywords_of(&conn, &req.ids)?))
+}
+
+#[derive(Deserialize)]
+struct KeywordQuery {
+    path: String,
+}
+
+/// The photos with a keyword or one under it (the filter), as ids.
+async fn keyword_photos(
+    State(st): State<Shared>,
+    Query(q): Query<KeywordQuery>,
+) -> ApiResult<Json<Vec<i64>>> {
+    let path = crate::keywords::clean(&q.path)
+        .ok_or_else(|| bad(format!("{:?} is not a keyword", q.path)))?;
+    let conn = st.db.lock().unwrap();
+    Ok(Json(db::photos_with_keyword(&conn, &path)?))
 }
 
 #[derive(Deserialize)]

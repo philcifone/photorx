@@ -683,6 +683,26 @@ pub fn keyword_counts(conn: &Connection) -> Result<Vec<KeywordCount>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// The photos (still on disk) that have `path` or a keyword under it: a
+/// keyword in the filter (`travel` shows `travel/dc` too).
+pub fn photos_with_keyword(conn: &Connection, path: &str) -> Result<Vec<i64>> {
+    let tree: Vec<i64> = keyword_tree(conn, path)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let mut q = conn.prepare_cached(
+        "SELECT pk.photo_id FROM photo_keywords pk JOIN photos p ON p.id = pk.photo_id
+         WHERE pk.owner_id = ?1 AND pk.keyword_id = ?2 AND p.missing_since IS NULL",
+    )?;
+    let mut ids = std::collections::BTreeSet::new();
+    for k in tree {
+        for id in q.query_map(params![OWNER, k], |r| r.get::<_, i64>(0))? {
+            ids.insert(id?);
+        }
+    }
+    Ok(ids.into_iter().collect())
+}
+
 /// A keyword and which of some photos have it (a selection's keywords).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct KeywordHolders {
@@ -919,6 +939,18 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_keyword_finds_the_photos_under_it_too() {
+        let conn = with_photos(4);
+        add_keywords(&conn, 1, &["travel".into()]).unwrap();
+        add_keywords(&conn, 2, &["Travel/DC".into()]).unwrap();
+        add_keywords(&conn, 3, &["travelogue".into()]).unwrap();
+        add_keywords(&conn, 4, &["travel/dc/museum".into(), "travel".into()]).unwrap();
+        assert_eq!(photos_with_keyword(&conn, "travel").unwrap(), vec![1, 2, 4]);
+        assert_eq!(photos_with_keyword(&conn, "travel/dc").unwrap(), vec![2, 4]);
+        assert!(photos_with_keyword(&conn, "nowhere").unwrap().is_empty());
     }
 
     #[test]
