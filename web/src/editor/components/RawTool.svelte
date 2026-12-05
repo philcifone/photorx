@@ -16,6 +16,10 @@
   import Ruler from './Ruler.svelte';
   import { app } from '../lib/app.svelte';
 
+  /** photoRx: in a phone's bottom sheet rather than under the stage
+   *  (Editor.svelte): the sheet is the panel, and it scrolls. */
+  let { sheet = false }: { sheet?: boolean } = $props();
+
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
   /** A camera's tint may have a tenth; a dialled one is whole. */
   const tint = (v: number) => signed(v, Number.isInteger(v) ? 0 : 1);
@@ -39,7 +43,7 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="bar" role="group" aria-label="Raw sensor">
+<div class="bar" class:sheet role="group" aria-label="Raw sensor">
   <div class="row head">
     <h3 class="section-label">Raw sensor</h3>
     {#if app.rawing?.note}<span class="note" role="status">{app.rawing.note}</span>{/if}
@@ -156,6 +160,17 @@
     backdrop-filter: saturate(180%) blur(16px);
     border-top: var(--hairline);
     z-index: 3;
+  }
+
+  /* In the sheet: its background, and scrolling when it is pulled low. */
+  .bar.sheet {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: none;
+    backdrop-filter: none;
+    border-top: none;
+    padding-top: 0;
   }
 
   .row {

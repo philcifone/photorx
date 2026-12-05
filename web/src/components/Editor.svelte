@@ -94,9 +94,24 @@
   // stage's share of the stage and panel together, in fr out of 100.
 
   let sheetExpanded = $state(false);
+  // A phone's layout (the sheet), as the CSS below decides it.
+  const PHONE = '(max-width: 760px)';
+  let phone = $state(typeof matchMedia === 'function' && matchMedia(PHONE).matches);
+  $effect(() => {
+    const m = matchMedia(PHONE);
+    const on = () => (phone = m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  });
+  // photoRx: on a phone the Raw screen's settings take the sheet's place
+  // of the steps (Phil, 2026-12-05: "drag up/down the raw sensor pane with
+  // that handle like I can the step pane"), so the grabber drags them up,
+  // down, or away for the photo full screen; on a desktop they stay the
+  // bar under the stage (D-62).
+  const rawInSheet = $derived(!!app.rawing && phone);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
-  const full = $derived(!!app.cropping || !!app.rawing || app.fullView);
+  const full = $derived(!!app.cropping || (!!app.rawing && !phone) || app.fullView);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -297,7 +312,7 @@
     {#if app.cropping}<GeometryTool />{/if}
     <!-- photoRx: the Raw screen's bar (D-62), under the stage, which stays
          live: sharp, zoomable, held for the original. -->
-    {#if app.rawing}<RawTool />{/if}
+    {#if app.rawing && !rawInSheet}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
@@ -367,7 +382,13 @@
   <aside class="sheet" aria-label="Steps">
     <button
       class="handle"
-      aria-label={full ? 'Show the steps' : sheetExpanded ? 'Shrink the steps panel' : 'Expand the steps panel'}
+      aria-label={full
+        ? rawInSheet
+          ? 'Show the raw settings'
+          : 'Show the steps'
+        : sheetExpanded
+          ? 'Shrink the panel'
+          : 'Expand the panel'}
       aria-expanded={full ? false : sheetExpanded}
       onpointerdown={grabDown}
       onpointermove={grabMove}
@@ -385,7 +406,11 @@
     </button>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body">
-      <StepStack bind:this={stepStack} />
+      {#if rawInSheet}<RawTool sheet />{/if}
+      <!-- Kept while the raw settings are up, so it comes back as it was. -->
+      <div class="steps" class:away={rawInSheet}>
+        <StepStack bind:this={stepStack} />
+      </div>
     </div>
   </aside>
 
@@ -572,6 +597,17 @@
     display: flex;
     flex-direction: column;
     transition: opacity 0.25s var(--ease);
+  }
+
+  .steps {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .steps.away {
+    display: none;
   }
 
   .editor.full .sheet-body {
