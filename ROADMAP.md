@@ -326,7 +326,7 @@ the exports work").
   crop screen's Perspective mode, and the dials are set to make them
   straight.
 
-### 0.14.0: exports, open folders, packages, and releases that deploy themselves
+### 0.14.0: exports, open folders, the desktop app, and releases that deploy themselves
 
 Brief and slices: `docs/briefs/release-0.14.0.md` (Phil, 2026-12-06:
 "Stop after each slice").
@@ -380,12 +380,19 @@ CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0")
   build leaves the old one running.
 
 Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
+Phil, 2026-12-06: the Linux desktop app first, installed on this desktop;
+the AUR package and macOS move to 0.15.0 ("I need to be at a desktop for
+that").
 
 - ○ **A desktop app (Tauri)**, following glitchRx's (`glitchrx-desktop`,
   its D-35): the server started in-process on `127.0.0.1:0` with a
   random per-launch token and a native window on it, native dialogs
   served from the server side, a user-local install script for Linux,
   deb and AppImage bundling. Reuse what can be reused, not re-invent.
+### 0.15.0: packages
+
+Moved out of 0.14.0 (Phil, 2026-12-06), after the Linux desktop app.
+
 - ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
   binary, its systemd unit and the desktop app; one for glitchRx too
   once it is proven.

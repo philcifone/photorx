@@ -18,16 +18,17 @@ stands alone and stops for review.
 | # | Slice | Who decides what is open |
 |---|---|---|
 | 1 | XMP sidecars and CSV / JSON lists, from Export | Decided below; names for Phil's veto |
-| 2 | Contact sheet PDF | Decided (0.13.0 brief, 6); layout for Phil's veto |
-| 3 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
-| 4 | Folders the browser may open, both apps | **Phil**: options round (below) |
-| 5 | The desktop app (Tauri), from glitchRx's | Mostly copied; the icon is Phil's |
-| 6 | The AUR package | Package name and what it installs: proposed, Phil's veto |
-| 7 | macOS: `docs/macos.md`, then a walk on a real Mac | The walk is Phil's (needs the Mac) |
-| 8 | Production on the desktop, and CI/CD for both apps | **Phil**: a brief of its own first |
+| 2 | The Linux desktop app (Tauri), from glitchRx's, installed on this desktop | Mostly copied; the icon is Phil's |
+| 3 | Contact sheet PDF | Decided (0.13.0 brief, 6); layout for Phil's veto |
+| 4 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
+| 5 | Folders the browser may open, both apps | **Phil**: options round (below) |
+| 6 | Production on the desktop, and CI/CD for both apps | **Phil**: a brief of its own first |
 
-Slices 1 to 3 are photoRx's alone and go first. Slice 4 touches
-glitchRx, so it waits for the options round. Slice 8 changes the house's
+The AUR package and macOS moved to 0.15.0 (Phil, 2026-12-06: "I need to
+be at a desktop for that"; the Linux desktop app comes first).
+
+Slices 1 to 4 are photoRx's alone and go first. Slice 5 touches
+glitchRx, so it waits for the options round. Slice 6 changes the house's
 machines and needs Phil at the keyboard for the `sudo` parts.
 
 ## Slice 1: sidecars and lists
@@ -93,7 +94,7 @@ Sidecars switch copies the library's own, as now).
 **Names for Phil's veto:** What, Photos / XMP / List, `photorx_list`,
 `photorx:Flag`, `photorx:Version`, the CSV and JSON field names above.
 
-## Slice 2: contact sheet
+## Slice 3: contact sheet
 
 As the 0.13.0 brief, decision 6: a PDF written by photoRx itself (no
 library, no system tools); columns and rows per page, page size (Letter
@@ -105,7 +106,7 @@ the PDF. Phil, 2026-12-05, also asked for the cell size set by hand and
 cell size follows from the page, margin, columns and rows (setting both
 would conflict), shown as a number while you choose.
 
-## Slice 3: Vignette and Grain on a part
+## Slice 4: Vignette and Grain on a part
 
 When zoomed, an edit with Vignette or Grain renders only the part on
 screen, as the Pixel steps do. Each needs only a pixel's place in the
@@ -113,7 +114,7 @@ whole picture. Lens and Retouch still render the whole photo (they move
 pixels). Checked by a test that a part and the same part of the whole
 agree exactly.
 
-## Slice 4: folders the browser may open (options round)
+## Slice 5: folders the browser may open (options round)
 
 Today the folder browser (choosing the library, the export folder, Save
 in) stops at the home folder. In production the photos are elsewhere
@@ -135,7 +136,7 @@ and what they may not:
 The same in glitchRx: the code is small, so each app gets its own copy,
 with a note in both CHANGELOGs, until a shared crate exists (D-9).
 
-## Slice 8: production and CI/CD
+## Slice 6: production and CI/CD
 
 A brief of its own, with Phil, before any of it: where the library and the
 data folder live on the desktop, how prod's data folder moves, and which
