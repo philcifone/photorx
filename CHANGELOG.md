@@ -8,6 +8,8 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-06
+
 ### Added
 
 - Retouch: a step for dust and blemishes. Tap the photo to place a spot
@@ -586,7 +588,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/philcifone/photorx/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/philcifone/photorx/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/philcifone/photorx/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/philcifone/photorx/compare/v0.9.0...v0.10.0
