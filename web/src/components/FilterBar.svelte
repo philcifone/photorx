@@ -469,5 +469,12 @@
       min-width: 0;
       padding: 0 9px;
     }
+    .kwkey {
+      padding: 0 7px;
+    }
+    .end,
+    .narrow-only {
+      gap: 8px;
+    }
   }
 </style>

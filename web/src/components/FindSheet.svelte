@@ -358,20 +358,26 @@
     font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
+  /* From and To side by side, each label over its field, so they line
+     up on a phone too. */
   .dates {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
     margin-top: 10px;
   }
   .dates label {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
     color: var(--fg-dim);
-    font-size: 0.9rem;
+    font-size: 0.8rem;
   }
   .dates input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 5px 8px;
     border-radius: 8px;
     border: 1px solid var(--line);

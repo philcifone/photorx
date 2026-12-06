@@ -79,8 +79,10 @@
     onhold?: (index: number) => void;
     /** A drag across the grid (0.11.0): select the run of cells from
      *  `from` to `to`, added to what was selected when it began if `add`.
-     *  `first` on its first call, so the caller can note that selection. */
-    onsweep?: (from: number, to: number, add: boolean, first: boolean) => void;
+     *  `phase` says whether it is starting (note the selection), moving,
+     *  or done (only then may the highlight move: moved while sweeping,
+     *  keeping it in view would scroll the grid under the pointer). */
+    onsweep?: (from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') => void;
   } = $props();
 
   // Whether the last press was a finger (or pen) rather than a mouse: a
@@ -189,12 +191,12 @@
     if (!sweep.on) {
       if (Math.hypot(x - sweep.x, y - sweep.y) < SWEEP_START) return;
       sweep.on = true;
-      onsweep?.(sweep.from, sweep.from, sweep.add, true);
+      onsweep?.(sweep.from, sweep.from, sweep.add, 'start');
     }
     const i = cellAt(x, y);
     if (i !== null && i !== sweep.to) {
       sweep.to = i;
-      onsweep?.(sweep.from, i, sweep.add, false);
+      onsweep?.(sweep.from, i, sweep.add, 'move');
     }
     edgeScroll();
   }
@@ -215,7 +217,7 @@
       const i = cellAt(pointer.x, Math.max(top + 1, Math.min(r.bottom - 1, y)));
       if (i !== null && i !== sweep.to) {
         sweep.to = i;
-        onsweep?.(sweep.from, i, sweep.add, false);
+        onsweep?.(sweep.from, i, sweep.add, 'move');
       }
       scrolling = requestAnimationFrame(step);
     };
@@ -223,7 +225,10 @@
   }
 
   function endSweep() {
-    if (sweep?.on) swept = !sweep.touch; // the click a mouse sweep ends with
+    if (sweep?.on) {
+      swept = !sweep.touch; // the click a mouse sweep ends with
+      onsweep?.(sweep.from, sweep.to, sweep.add, 'end');
+    }
     sweep = null;
     cancelAnimationFrame(scrolling);
     scrolling = 0;

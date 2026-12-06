@@ -360,11 +360,16 @@
   // added to what was selected when it began (`sweepBase`), or in place
   // of it for a plain mouse drag, as in Finder.
   let sweepBase = new Set<number>();
-  function onsweep(from: number, to: number, add: boolean, first: boolean) {
-    if (first) sweepBase = add ? new Set(selected) : new Set();
+  function onsweep(from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') {
+    if (phase === 'start') {
+      sweepBase = add ? new Set(selected) : new Set();
+      cursor = from;
+    }
     selected = sweep(shownIds(), sweepBase, from, to);
-    cursor = to;
-    shiftFrom = from;
+    if (phase === 'end') {
+      cursor = to;
+      shiftFrom = from;
+    }
   }
 
   /** Every photo shown, selected (Ctrl+A, or Select all in select mode). */
