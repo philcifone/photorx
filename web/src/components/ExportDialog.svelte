@@ -35,7 +35,9 @@
     MAX_MARGIN_PT,
     MAX_ROWS,
     POINTS,
+    SHEET_FONTS,
     convertMargin,
+    fontFamily,
     length,
     marginPoints,
     photoBox,
@@ -72,9 +74,11 @@
   let what = $state<What>(remembered(WHAT_KEY, ['photos', 'xmp', 'list', 'sheet'], 'photos'));
   let layout = $state(readLayout(stored(SHEET_KEY)));
   $effect(() => remember(SHEET_KEY, JSON.stringify(layout)));
-  /** The line at the top of each page; empty for none. Not remembered:
-   *  it starts as the folder's name and the date each time. */
+  /** The lines at the top of each page; empty for none. Not remembered:
+   *  they start as the folder's name and the date each time (their fonts
+   *  are remembered, with the layout). */
   let heading = $state('');
+  let subheading = $state('');
   let listFormat = $state<'csv' | 'json'>(remembered(LIST_KEY, ['csv', 'json'], 'csv'));
   let busy = $state(false);
   /** What writing sidecars did, once it has. */
@@ -127,7 +131,9 @@
   const marginOk = $derived(
     Number.isFinite(layout.margin) && layout.margin >= 0 && marginPoints(layout) <= MAX_MARGIN_PT,
   );
-  const box = $derived(marginOk ? photoBox(layout, heading.trim() !== '') : null);
+  const box = $derived(
+    marginOk ? photoBox(layout, heading.trim() !== '', subheading.trim() !== '') : null,
+  );
 
   /** A path as a shell reads it: quoted when it has to be. */
   const sh = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`);
@@ -162,7 +168,8 @@
     cells = opts.cells;
     staleCells = new Set(opts.staleCells);
     const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-    heading = `${opts.subfolder || 'Photos'}, ${today}`;
+    heading = opts.subfolder || 'Photos';
+    subheading = today;
     includeStale = false;
     subfolder = opts.subfolder;
     stem = defaultName();
@@ -245,6 +252,9 @@
           margin: marginPoints(layout),
           names: layout.names,
           heading: heading.trim(),
+          subheading: subheading.trim(),
+          heading_font: layout.headingFont,
+          subheading_font: layout.subheadingFont,
           name: fileName('pdf'),
         }),
       );
@@ -448,6 +458,9 @@
             <span>File names</span>
             <input type="checkbox" class="switch" bind:checked={layout.names} />
           </label>
+        </section>
+        <h3 class="section-label">Heading</h3>
+        <section class="group">
           <label class="row">
             <span>Heading</span>
             <input
@@ -459,7 +472,53 @@
               autocomplete="off"
             />
           </label>
+          <label class="row">
+            <span>Font</span>
+            <select bind:value={layout.headingFont} aria-label="Heading font">
+              {#each SHEET_FONTS as f (f.id)}
+                <option value={f.id}>{f.name}</option>
+              {/each}
+            </select>
+          </label>
+          <label class="row">
+            <span>Subheading</span>
+            <input
+              type="text"
+              bind:value={subheading}
+              placeholder="None"
+              aria-label="Subheading"
+              maxlength="200"
+              autocomplete="off"
+            />
+          </label>
+          <label class="row">
+            <span>Font</span>
+            <select bind:value={layout.subheadingFont} aria-label="Subheading font">
+              {#each SHEET_FONTS as f (f.id)}
+                <option value={f.id}>{f.name}</option>
+              {/each}
+            </select>
+          </label>
         </section>
+        {#if heading.trim() || subheading.trim()}
+          <!-- The top of the page as it prints: on white, in its fonts. -->
+          <div class="paper" aria-hidden="true">
+            {#if heading.trim()}
+              <div
+                class="paper-heading"
+                class:bold={layout.headingFont === 'helvetica'}
+                style:font-family={fontFamily(layout.headingFont)}
+              >
+                {heading}
+              </div>
+            {/if}
+            {#if subheading.trim()}
+              <div class="paper-sub" style:font-family={fontFamily(layout.subheadingFont)}>
+                {subheading}
+              </div>
+            {/if}
+          </div>
+        {/if}
         {#if box}
           <p class="dim small note">
             Each photo fits in {length(box.w, layout.unit)} by {length(box.h, layout.unit)};
@@ -604,6 +663,35 @@
 <FolderPicker bind:this={picker} />
 
 <style>
+  /* The heading's preview: a strip of the page, white as paper in both
+     themes, the sizes in proportion (18 and 10.5 points). */
+  .paper {
+    margin: 0 4px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    border: var(--hairline);
+    background: #fff;
+    color: #1a1a1a;
+    overflow: hidden;
+  }
+  .paper-heading,
+  .paper-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .paper-heading {
+    font-size: 1.4rem;
+    line-height: 1.3;
+  }
+  .paper-heading.bold {
+    font-weight: 700;
+  }
+  .paper-sub {
+    font-size: 0.82rem;
+    color: #595959;
+    margin-top: 2px;
+  }
   .head {
     display: flex;
     align-items: center;

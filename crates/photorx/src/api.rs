@@ -181,6 +181,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/sidecars", post(write_sidecars))
         .route("/api/list", post(download_list))
         .route("/api/sheet", post(download_sheet))
+        .route("/api/sheet/fonts/{id}", get(sheet_font))
         .route("/api/save-download", post(save_download))
         .route("/api/reveal", post(reveal))
         .route("/api/export/cancel", post(cancel_export))
@@ -1516,13 +1517,48 @@ struct SheetRequest {
     names: bool,
     /// Printed at the top of each page; empty for none.
     heading: String,
+    /// A smaller line under the heading; empty for none.
+    #[serde(default)]
+    subheading: String,
+    /// Their fonts (`sheet::Font`'s names); Young Serif and Outfit when
+    /// not given.
+    #[serde(default = "default_heading_font")]
+    heading_font: crate::sheet::Font,
+    #[serde(default = "default_subheading_font")]
+    subheading_font: crate::sheet::Font,
     /// The file name to download as, ending in `.pdf`.
     name: String,
+}
+
+fn default_heading_font() -> crate::sheet::Font {
+    crate::sheet::Font::YoungSerif
+}
+
+fn default_subheading_font() -> crate::sheet::Font {
+    crate::sheet::Font::Outfit
 }
 
 /// The most photos one sheet takes: at some 60 KB a thumbnail, about
 /// 120 MB of PDF held in memory behind its link.
 const SHEET_MAX: usize = 2000;
+
+/// One of the sheet's fonts, for the Export sheet to show the heading in
+/// it while you choose. The files never change within a version.
+async fn sheet_font(Path(id): Path<String>) -> Response {
+    let Some(data) =
+        crate::sheet::Font::from_id(id.trim_end_matches(".ttf")).and_then(|f| f.data())
+    else {
+        return not_found().into_response();
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "font/ttf"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        data,
+    )
+        .into_response()
+}
 
 /// The photos as a contact sheet PDF, behind a download link (SPEC 9, D-73).
 async fn download_sheet(
@@ -1561,6 +1597,9 @@ async fn download_sheet(
         margin: req.margin,
         names: req.names,
         heading: req.heading.chars().take(200).collect(),
+        subheading: req.subheading.chars().take(200).collect(),
+        heading_font: req.heading_font,
+        subheading_font: req.subheading_font,
     };
     // Refused before any thumbnail is made.
     layout.grid().map_err(bad)?;

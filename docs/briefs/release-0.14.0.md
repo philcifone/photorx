@@ -21,8 +21,8 @@ stands alone and stops for review.
 | 2 | The Linux desktop app (Tauri), from glitchRx's, installed on this desktop | Done |
 | 3 | Contact sheet PDF | Done |
 | 3a | Loupe bar as plain icons, click-away deselect, dialog backdrop dimmed | Done |
-| 7 | Names and notices: Save as, `photorx-DATE`, Downloads folder, the saved notice | Decided (options page 3) |
-| 8 | Contact sheet fonts: heading and subheading, nine embedded fonts | Decided (options page 4) |
+| 7 | Names and notices: Save as, `photorx-DATE`, Downloads folder, the saved notice | Done |
+| 8 | Contact sheet fonts: heading and subheading, ten embedded fonts and Helvetica | Done (D-75) |
 | 9 | Raw toolbox in the step pane on the desktop, grouped cards | Decided (options page 1, A and S2) |
 | 10 | The Lighting step: highlights, shadows, white and black point | Decided (options page 6) |
 | 11 | The aperture icon | Decided (options page 5, B) |

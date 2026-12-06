@@ -34,10 +34,15 @@ version always opens in a later one.
   - **List** downloads the photos in view as a CSV or JSON file: path,
     decisions, title, caption, keywords, date, camera, lens and exposure.
   - **Sheet** downloads a contact sheet: a PDF of the photos as the grid
-    shows them, with their names, a heading and page numbers. Letter or
-    A4, portrait or landscape, the margin in mm or inches, and as many
-    columns and rows as you like; the size each photo comes out is shown
-    as you choose.
+    shows them, with their names, a heading and subheading, and page
+    numbers. Letter or A4, portrait or landscape, the margin in mm or
+    inches, and as many columns and rows as you like; the size each photo
+    comes out is shown as you choose. The heading and subheading each
+    take a font from ten built in (Young Serif and Outfit to start, with
+    serifs, sans and a typewriter face) or Helvetica, previewed as you
+    pick. The fonts travel inside the PDF, so the sheet looks the same on
+    any computer, accented letters print, and its text can be searched
+    and copied.
   - Notes stay private: they are in none of these.
 - Lists and contact sheets have **Save as** at the top of Export: the
   name starts as `photorx-` and today's date, and is yours to change.

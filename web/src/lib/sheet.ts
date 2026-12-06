@@ -6,6 +6,24 @@
 export type Paper = 'letter' | 'a4';
 export type Unit = 'mm' | 'in';
 
+/** The fonts a heading or subheading can be set in (`sheet::Font`), in the
+ *  order offered, with what each is like. */
+export const SHEET_FONTS = [
+  { id: 'young-serif', name: 'Young Serif', kind: 'serif' },
+  { id: 'outfit', name: 'Outfit', kind: 'sans-serif' },
+  { id: 'source-serif-4', name: 'Source Serif 4', kind: 'serif' },
+  { id: 'eb-garamond', name: 'EB Garamond', kind: 'serif' },
+  { id: 'libre-baskerville', name: 'Libre Baskerville', kind: 'serif' },
+  { id: 'fraunces', name: 'Fraunces', kind: 'serif' },
+  { id: 'work-sans', name: 'Work Sans', kind: 'sans-serif' },
+  { id: 'inter', name: 'Inter', kind: 'sans-serif' },
+  { id: 'ibm-plex-sans', name: 'IBM Plex Sans', kind: 'sans-serif' },
+  { id: 'courier-prime', name: 'Courier Prime', kind: 'monospace' },
+  { id: 'helvetica', name: 'Helvetica', kind: 'sans-serif' },
+] as const;
+export type SheetFont = (typeof SHEET_FONTS)[number]['id'];
+const isFont = (v: unknown): v is SheetFont => SHEET_FONTS.some((f) => f.id === v);
+
 export interface SheetLayout {
   paper: Paper;
   landscape: boolean;
@@ -15,6 +33,8 @@ export interface SheetLayout {
   margin: number;
   unit: Unit;
   names: boolean;
+  headingFont: SheetFont;
+  subheadingFont: SheetFont;
 }
 
 /** Points (1/72 inch) in one of each unit. */
@@ -22,9 +42,11 @@ export const POINTS: Record<Unit, number> = { in: 72, mm: 72 / 25.4 };
 
 /** The page, portrait, in points (as `Paper::size`). */
 const PAGE: Record<Paper, [number, number]> = { letter: [612, 792], a4: [595.28, 841.89] };
-// As sheet.rs: between photos, the heading's room, a name's, the footer's.
+// As sheet.rs: between photos, the heading's and subheading's room, a
+// name's, the footer's.
 const GAP = 8;
-const HEADING_ROOM = 24;
+const HEADING_ROOM = 28;
+const SUBHEADING_ROOM = 18;
 const NAME_ROOM = 12;
 const FOOTER_ROOM = 16;
 /** The server refuses a photo smaller than this, in points. */
@@ -44,6 +66,8 @@ export const DEFAULT_LAYOUT: SheetLayout = {
   margin: 0.5,
   unit: 'in',
   names: true,
+  headingFont: 'young-serif',
+  subheadingFont: 'outfit',
 };
 
 /** The margin in points. */
@@ -51,14 +75,19 @@ export const marginPoints = (l: SheetLayout) => l.margin * POINTS[l.unit];
 
 /**
  * The photo's box on the page, in points, or null when the layout leaves
- * no room for one. `heading` says whether a heading takes its line.
+ * no room for one. `heading` and `subheading` say which lines are printed.
  */
-export function photoBox(l: SheetLayout, heading: boolean): { w: number; h: number } | null {
+export function photoBox(
+  l: SheetLayout,
+  heading: boolean,
+  subheading = false,
+): { w: number; h: number } | null {
   const [pw, ph] = PAGE[l.paper];
   const [w, h] = l.landscape ? [ph, pw] : [pw, ph];
   const m = marginPoints(l);
   const cellW = (w - 2 * m - (l.columns - 1) * GAP) / l.columns;
-  const cellH = (h - 2 * m - (heading ? HEADING_ROOM : 0) - FOOTER_ROOM - (l.rows - 1) * GAP) / l.rows;
+  const header = (heading ? HEADING_ROOM : 0) + (subheading ? SUBHEADING_ROOM : 0);
+  const cellH = (h - 2 * m - header - FOOTER_ROOM - (l.rows - 1) * GAP) / l.rows;
   const photoH = cellH - (l.names ? NAME_ROOM : 0);
   if (!(cellW >= SMALLEST && photoH >= SMALLEST)) return null;
   return { w: cellW, h: photoH };
@@ -101,5 +130,32 @@ export function readLayout(text: string | null): SheetLayout {
     margin,
     unit,
     names: typeof raw.names === 'boolean' ? raw.names : d.names,
+    headingFont: isFont(raw.headingFont) ? raw.headingFont : d.headingFont,
+    subheadingFont: isFont(raw.subheadingFont) ? raw.subheadingFont : d.subheadingFont,
   };
+}
+
+/** The families already asked for, by font. */
+const families = new Map<SheetFont, string>();
+
+/**
+ * A CSS font-family showing `font` as the sheet prints it: the server's own
+ * copy of the font, loaded the first time it is asked for. Helvetica is the
+ * system's (or its stand-in, Arial).
+ */
+export function fontFamily(font: SheetFont): string {
+  const kind = SHEET_FONTS.find((f) => f.id === font)?.kind ?? 'serif';
+  if (font === 'helvetica') return 'Helvetica, Arial, sans-serif';
+  let family = families.get(font);
+  if (!family) {
+    family = `photorx-sheet-${font}`;
+    families.set(font, family);
+    if (typeof FontFace !== 'undefined' && typeof document !== 'undefined') {
+      const face = new FontFace(family, `url(/api/sheet/fonts/${font}.ttf)`);
+      document.fonts.add(face);
+      // Until it loads (or if it cannot), the fallback shows.
+      face.load().catch(() => {});
+    }
+  }
+  return `"${family}", ${kind}`;
 }

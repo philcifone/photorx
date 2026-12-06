@@ -15,11 +15,17 @@
 //! profile keeps it (an `ICCBased` color space, each profile once), so a
 //! wide-gamut photo prints in its own colors.
 //!
-//! Text uses Helvetica, one of the 14 fonts every PDF reader has, so no font
-//! is embedded. Its encoding (WinAnsi) covers English and Western European
-//! letters; anything else prints as `?`.
+//! Text is set in fonts built into photoRx and embedded in the PDF (slice
+//! 8, `font.rs`): the heading and subheading in the fonts chosen, names and
+//! page numbers in Outfit. Helvetica, one of the 14 fonts every PDF reader
+//! has, can be chosen too; it is not embedded, and its encoding (WinAnsi)
+//! covers only Western European letters, the rest printing as `?`.
+
+mod font;
 
 use std::fmt::Write as _;
+
+pub use font::Font;
 
 /// A page size.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,6 +57,10 @@ pub struct Layout {
     pub names: bool,
     /// The line at the top of each page; empty for none.
     pub heading: String,
+    /// A smaller line under it; empty for none.
+    pub subheading: String,
+    pub heading_font: Font,
+    pub subheading_font: Font,
 }
 
 /// One photo: its thumbnail (a JPEG, or None if it could not be read) and
@@ -62,10 +72,14 @@ pub struct Cell {
 
 /// The space between photos, in points.
 const GAP: f64 = 8.0;
-/// The heading's size and the room it takes.
-const HEADING_SIZE: f64 = 13.0;
-const HEADING_ROOM: f64 = 24.0;
-/// Names and page numbers.
+/// The heading's and subheading's sizes, and the room each takes (its
+/// line and the space under it).
+const HEADING_SIZE: f64 = 18.0;
+const HEADING_ROOM: f64 = 28.0;
+const SUBHEADING_SIZE: f64 = 10.5;
+const SUBHEADING_ROOM: f64 = 18.0;
+/// Names and page numbers, in Outfit.
+const NAME_FONT: Font = Font::Outfit;
 const NAME_SIZE: f64 = 7.5;
 const NAME_ROOM: f64 = 12.0;
 const FOOTER_ROOM: f64 = 16.0;
@@ -86,15 +100,17 @@ pub struct Grid {
 }
 
 impl Layout {
+    /// The room the heading and subheading take at the top of a page.
+    fn header_room(&self) -> f64 {
+        let room = |text: &str, r: f64| if text.trim().is_empty() { 0.0 } else { r };
+        room(&self.heading, HEADING_ROOM) + room(&self.subheading, SUBHEADING_ROOM)
+    }
+
     /// The grid this layout makes, or why it cannot be.
     pub fn grid(&self) -> Result<Grid, String> {
         let (w, h) = self.paper.size();
         let (page_w, page_h) = if self.landscape { (h, w) } else { (w, h) };
-        let heading = if self.heading.trim().is_empty() {
-            0.0
-        } else {
-            HEADING_ROOM
-        };
+        let heading = self.header_room();
         let (cols, rows) = (self.columns as f64, self.rows as f64);
         let cell_w = (page_w - 2.0 * self.margin - (cols - 1.0) * GAP) / cols;
         let cell_h =
@@ -206,6 +222,13 @@ fn literal(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Show `line` with its left end at (x, y), in a gray (0 black, 1 white).
+fn text(ops: &mut Vec<u8>, line: &font::Line, gray: &str, x: f64, y: f64) {
+    ops.extend_from_slice(format!("BT {gray} g {} {} Td ", n(x), n(y)).as_bytes());
+    ops.extend_from_slice(&line.show);
+    ops.extend_from_slice(b" ET\n");
+}
+
 /// A number as PDF writes it: at most two decimals, no trailing zeros.
 fn n(v: f64) -> String {
     let s = format!("{v:.2}");
@@ -289,12 +312,10 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
 
     let catalog = pdf.reserve();
     let tree = pdf.reserve();
-    let regular = pdf.object(
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    );
-    let bold = pdf.object(
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    );
+    // Every page points at one font dictionary, written at the end, when
+    // the fonts know every glyph the sheet used.
+    let font_dict = pdf.reserve();
+    let mut fonts = font::Fonts::new();
 
     // The pictures, each once, with its size; ICC profiles once each.
     let mut profiles: Vec<(Vec<u8>, usize)> = Vec::new();
@@ -341,6 +362,7 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
     }
 
     let heading = layout.heading.trim();
+    let subheading = layout.subheading.trim();
     let mut kids = Vec::with_capacity(pages);
     for page in 0..pages {
         let mut ops: Vec<u8> = Vec::new();
@@ -384,56 +406,62 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
                 ),
             }
             if layout.names {
-                let t = fit(&cell.name, NAME_SIZE, g.cell_w);
-                let tx = x + (g.cell_w - width(&t, NAME_SIZE)) / 2.0;
+                let line = fonts.line(&mut pdf, NAME_FONT, false, &cell.name, NAME_SIZE, g.cell_w);
+                let tx = x + (g.cell_w - line.width) / 2.0;
                 let ty = box_bottom - NAME_ROOM + 3.5;
-                ops.extend_from_slice(
-                    format!("BT /F1 {} Tf 0.25 g {} {} Td ", n(NAME_SIZE), n(tx), n(ty)).as_bytes(),
-                );
-                ops.extend_from_slice(&literal(&t));
-                ops.extend_from_slice(b" Tj ET\n");
+                text(&mut ops, &line, "0.25", tx, ty);
             }
         }
+        // The heading and subheading, from the top margin down; a line's
+        // baseline sits about four fifths of its size below its top.
+        let wide = g.page_w - 2.0 * layout.margin;
+        let mut top = g.page_h - layout.margin;
         if !heading.is_empty() {
-            // Bold runs a little wider than the regular widths say.
-            let t = fit(
+            let line = fonts.line(
+                &mut pdf,
+                layout.heading_font,
+                true,
                 heading,
                 HEADING_SIZE,
-                (g.page_w - 2.0 * layout.margin) / 1.06,
+                wide,
             );
-            let ty = g.page_h - layout.margin - HEADING_SIZE;
-            ops.extend_from_slice(
-                format!(
-                    "BT /F2 {} Tf 0.1 g {} {} Td ",
-                    n(HEADING_SIZE),
-                    n(layout.margin),
-                    n(ty)
-                )
-                .as_bytes(),
+            text(
+                &mut ops,
+                &line,
+                "0.1",
+                layout.margin,
+                top - HEADING_SIZE * 0.8,
             );
-            ops.extend_from_slice(&literal(&t));
-            ops.extend_from_slice(b" Tj ET\n");
+            top -= HEADING_ROOM;
+        }
+        if !subheading.is_empty() {
+            let line = fonts.line(
+                &mut pdf,
+                layout.subheading_font,
+                false,
+                subheading,
+                SUBHEADING_SIZE,
+                wide,
+            );
+            text(
+                &mut ops,
+                &line,
+                "0.35",
+                layout.margin,
+                top - SUBHEADING_SIZE * 0.8,
+            );
         }
         if pages > 1 {
-            let t = win_ansi(&format!("{} / {pages}", page + 1));
-            let tx = (g.page_w - width(&t, NAME_SIZE)) / 2.0;
-            ops.extend_from_slice(
-                format!(
-                    "BT /F1 {} Tf 0.45 g {} {} Td ",
-                    n(NAME_SIZE),
-                    n(tx),
-                    n(layout.margin + 2.0)
-                )
-                .as_bytes(),
-            );
-            ops.extend_from_slice(&literal(&t));
-            ops.extend_from_slice(b" Tj ET\n");
+            let label = format!("{} / {pages}", page + 1);
+            let line = fonts.line(&mut pdf, NAME_FONT, false, &label, NAME_SIZE, wide);
+            let tx = (g.page_w - line.width) / 2.0;
+            text(&mut ops, &line, "0.45", tx, layout.margin + 2.0);
         }
         let content = pdf.stream("", &ops);
         let page_obj = pdf.object(
             format!(
                 "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {} {}] /Contents {content} 0 R \
-                 /Resources << /Font << /F1 {regular} 0 R /F2 {bold} 0 R >> \
+                 /Resources << /Font {font_dict} 0 R \
                  /XObject << {xobjects}>> >> >>",
                 n(g.page_w),
                 n(g.page_h)
@@ -443,6 +471,7 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
         kids.push(page_obj);
     }
 
+    fonts.finish(&mut pdf, font_dict)?;
     let kids_list: String = kids.iter().map(|k| format!("{k} 0 R ")).collect();
     pdf.object_at(
         tree,
@@ -463,7 +492,7 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
     .into_bytes();
     if !heading.is_empty() {
         info.extend_from_slice(b" /Title ");
-        info.extend_from_slice(&literal(&win_ansi(heading)));
+        info.extend_from_slice(&font::text_string(heading));
     }
     info.extend_from_slice(b" >>");
     let info = pdf.object(&info);
@@ -483,7 +512,46 @@ mod tests {
             margin: 36.0,
             names: true,
             heading: "Trips, 6 December 2026".into(),
+            subheading: String::new(),
+            // One font throughout, so the test's reader has one map.
+            heading_font: Font::Outfit,
+            subheading_font: Font::Outfit,
         }
+    }
+
+    /// The text a sheet shows in its embedded font, line by line, read back
+    /// through its ToUnicode map (which `layout()` keeps to one font).
+    fn texts(pdf: &[u8]) -> Vec<String> {
+        let s = String::from_utf8_lossy(pdf);
+        let hex = |h: &str| -> Vec<u16> {
+            (0..h.len() / 4)
+                .filter_map(|i| u16::from_str_radix(&h[i * 4..i * 4 + 4], 16).ok())
+                .collect()
+        };
+        let mut map = std::collections::HashMap::new();
+        for l in s.lines() {
+            if let Some((g, u)) = l.strip_prefix('<').and_then(|l| l.split_once("> <"))
+                && let Some(u) = u.strip_suffix('>')
+                && g.len() == 4
+            {
+                map.insert(hex(g)[0], String::from_utf16_lossy(&hex(u)));
+            }
+        }
+        let mut out = Vec::new();
+        let mut rest = &s[..];
+        while let Some(at) = rest.find("Tf [") {
+            let end = rest[at..].find("] TJ").unwrap() + at;
+            let mut line = String::new();
+            for part in rest[at + 4..end].split('<').skip(1) {
+                let h = part.split('>').next().unwrap();
+                for g in hex(h) {
+                    line.push_str(map.get(&g).map_or("", |s| s.as_str()));
+                }
+            }
+            out.push(line);
+            rest = &rest[end..];
+        }
+        out
     }
 
     /// A small JPEG, as a thumbnail would be.
@@ -518,20 +586,30 @@ mod tests {
         // 4 x 5 a page: 23 photos take two.
         assert_eq!(count(&pdf, b"/Type /Page "), 2);
         assert_eq!(count(&pdf, b"/Count 2"), 1);
-        assert_eq!(count(&pdf, b"(1 / 2)"), 1);
-        // 22 pictures (one would not read: a gray box), one heading a page.
+        // 22 pictures (one would not read: a gray box).
         assert_eq!(count(&pdf, b"/Subtype /Image"), 22);
-        assert_eq!(count(&pdf, b"(Trips, 6 December 2026) Tj"), 2);
-        assert_eq!(count(&pdf, b"(DSCF0022.JPG) Tj"), 1);
+        // One font, embedded once, for every line on both pages.
+        assert_eq!(count(&pdf, b"/Subtype /Type0"), 1);
+        assert_eq!(count(&pdf, b"/FontFile2"), 1);
+        let t = texts(&pdf);
+        let n = |s: &str| t.iter().filter(|l| *l == s).count();
+        assert_eq!(n("Trips, 6 December 2026"), 2);
+        assert_eq!(n("DSCF0022.JPG"), 1);
+        assert_eq!(n("1 / 2"), 1);
     }
 
     #[test]
     fn the_cross_reference_table_points_at_each_object() {
         let cells = vec![Cell {
             jpeg: Some(jpeg(10, 10)),
-            name: "a (1).jpg".into(),
+            name: "a.jpg".into(),
         }];
-        let pdf = render(&layout(), &cells).unwrap();
+        let l = Layout {
+            heading: "a (1)".into(),
+            heading_font: Font::Helvetica,
+            ..layout()
+        };
+        let pdf = render(&l, &cells).unwrap();
         // Offsets count bytes, so they are checked on the bytes: a lossy
         // string would turn each binary byte into a 3-byte replacement.
         let at_xref = (0..pdf.len() - 6)
@@ -552,8 +630,9 @@ mod tests {
             assert!(pdf[*at..].starts_with(head.as_bytes()), "object {}", i + 1);
         }
         let text = String::from_utf8_lossy(&pdf);
-        // Parentheses in a name are escaped.
-        assert!(text.contains("(a \\(1\\).jpg) Tj"));
+        // Helvetica's text is a string, with its parentheses escaped.
+        assert!(text.contains("/Helvetica-Bold"));
+        assert!(text.contains("(a \\(1\\)) Tj"));
     }
 
     #[test]
@@ -562,6 +641,43 @@ mod tests {
         assert!(width(&t, NAME_SIZE) <= 60.0);
         assert_eq!(*t.last().unwrap(), 0x85);
         assert_eq!(win_ansi("café 東京"), b"caf\xE9 ??".to_vec());
+    }
+
+    #[test]
+    fn every_font_makes_a_sheet() {
+        let cells = vec![Cell {
+            jpeg: None,
+            name: "IMG_0001.JPG".into(),
+        }];
+        for f in Font::ALL {
+            let l = Layout {
+                subheading: "Pennsylvania, April 2022".into(),
+                heading_font: f,
+                subheading_font: f,
+                ..layout()
+            };
+            let pdf = render(&l, &cells).unwrap_or_else(|e| panic!("{f:?}: {e}"));
+            // Helvetica is the reader's own; the names are in Outfit.
+            let embedded = if matches!(f, Font::Helvetica | Font::Outfit) {
+                1
+            } else {
+                2
+            };
+            assert_eq!(count(&pdf, b"/Subtype /Type0"), embedded, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn a_subheading_takes_its_room() {
+        let one = layout().grid().unwrap();
+        let two = Layout {
+            subheading: "Pennsylvania".into(),
+            ..layout()
+        }
+        .grid()
+        .unwrap();
+        let rows = 5.0;
+        assert!((one.cell_h - two.cell_h - SUBHEADING_ROOM / rows).abs() < 1e-9);
     }
 
     #[test]

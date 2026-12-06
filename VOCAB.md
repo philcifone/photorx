@@ -467,6 +467,29 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   Courier and their bold and italic, Symbol, ZapfDingbats), so a PDF can
   use them without embedding them. **WinAnsi** is the one-byte encoding
   they use here: Latin-1 letters only.
+- **Glyph.** One drawn shape in a font, found by its number (glyph id).
+  A letter is usually one glyph, but "fi" can be one (a **ligature**) and
+  "e" with an accent can be two.
+- **Shaping.** Turning text into the glyphs to draw and where each goes:
+  which glyph for each letter, ligatures, and **kerning** (pairs moved
+  closer or apart, as V tucks under A). photoRx uses **rustybuzz**, a Rust
+  port of **HarfBuzz**, the shaper in Firefox, Chrome and most Linux apps.
+- **Font embedding / subsetting.** Putting a font inside a PDF so it shows
+  the same on any computer; a **subset** carries only the glyphs used
+  (a few KB instead of hundreds), its name starting with six letters and
+  `+` (`XDFOGB+Outfit-Regular`). photoRx uses the **subsetter** crate.
+- **CID font, Identity-H, ToUnicode.** How a PDF uses an embedded TrueType
+  font with more than 256 glyphs: the page's text is two bytes per glyph
+  (a CID, here the glyph's number, the **Identity-H** encoding), and a
+  **ToUnicode** map says which letters each glyph stands for, so text can
+  be searched and copied. A **Type0** font wraps the CID font.
+- **Static vs variable font.** A **static** font file is one weight and
+  style (Outfit-Regular.ttf); a **variable** font holds a range of them
+  along axes such as weight (`Outfit[wght].ttf`). The sheet embeds static
+  files, which every PDF reader draws the same.
+- **OFL (SIL Open Font License).** The license of most open fonts: free to
+  use, embed and bundle; a changed version may not keep a **Reserved Font
+  Name**. Embedding a subset in a document is not a change in its sense.
 - **Paper profile (printer ICC profile).** An ICC profile measured for one
   printer, one paper and one ink set. Converting a photo to it before
   printing makes the print match the screen as closely as that paper can.

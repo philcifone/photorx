@@ -496,6 +496,9 @@ export interface SheetRequest {
   margin: number;
   names: boolean;
   heading: string;
+  subheading: string;
+  heading_font: string;
+  subheading_font: string;
   name: string;
 }
 
