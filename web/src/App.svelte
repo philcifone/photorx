@@ -394,6 +394,23 @@
     cursor = null;
   }
 
+  // A click on the grid's empty space (between or below the photos)
+  // clears the selection, as in a file manager (Phil, 2026-12-06). Only
+  // a mouse click that started there too: a sweep from a photo that ends
+  // in a gap is not one, nor is a finger's tap while scrolling.
+  let downOnEmpty = false;
+  const empty = (t: EventTarget | null) =>
+    t instanceof Element && !t.closest('button, a, input, select, textarea, label, [role="button"]');
+  function stageDown(e: PointerEvent) {
+    downOnEmpty = e.pointerType === 'mouse' && e.button === 0 && empty(e.target);
+  }
+  function stageClick(e: MouseEvent) {
+    if (downOnEmpty && empty(e.target) && !e.shiftKey && !e.metaKey && !e.ctrlKey && selected.size > 0) {
+      clearSelection();
+    }
+    downOnEmpty = false;
+  }
+
   /** What every selected photo shares, for the select bar's keys: a flag,
    *  rating or color shows lit only when all have it. */
   const sharedDecision = $derived.by((): Decision => {
@@ -1278,7 +1295,8 @@
     {/if}
   </aside>
 
-  <main class="stage" bind:this={gridEl}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
+  <main class="stage" bind:this={gridEl} onpointerdown={stageDown} onclick={stageClick}>
     {#if error}
       <p class="note">{error}</p>
     {:else if folderId === null}

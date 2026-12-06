@@ -571,7 +571,7 @@
 
   <header>
     <button
-      class="key"
+      class="icon-btn"
       class:pressing={header.pressing === 'close'}
       aria-label="Back to the grid (Escape)"
       title="Back to the grid (Escape)"
@@ -582,7 +582,6 @@
     <div class="title">
       <div class="line">
         <span class="name">{photo.name}</span>
-        <span class="pos">{index + 1} / {photos.length}</span>
       </div>
       {#if photo.folder}
         <!-- In "All photos below" (D-39): where this one is from. -->
@@ -590,7 +589,7 @@
       {/if}
     </div>
     <button
-      class="key"
+      class="icon-btn"
       class:pressing={header.pressing === 'compare'}
       disabled={index + 1 >= photos.length}
       aria-label="Compare with the next (C)"
@@ -600,7 +599,7 @@
       <Columns2 size={19} strokeWidth={1.75} />
     </button>
     <button
-      class="key"
+      class="icon-btn"
       class:on={info}
       class:pressing={header.pressing === 'info'}
       aria-pressed={info}
@@ -811,11 +810,11 @@
       background: var(--card);
     }
   }
-  /* Smaller keys, so the bar keeps its 44 px (they were 38 px). */
-  header .key {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
+  /* Plain icons, as the grid's top bar (Phil, 2026-12-06); a little
+     under the touch size, so the bar keeps its 44 px. */
+  header .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
   }
   /* Room at the right end for the Edit tab, so no key sits under it. */
   header {
@@ -928,15 +927,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pos {
-    opacity: 0.65;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
+  /* Info, when open, sits on the accent's soft fill (it shows its state). */
+  header .icon-btn.on {
+    background: var(--accent-soft);
   }
-  /* Info, when open, stays half down in the accent tint (the key shows
-     its state). */
-  header .key.on {
-    color: var(--key-pick);
+  header .icon-btn.pressing {
+    background: var(--fill-strong);
   }
   .info {
     position: absolute;
