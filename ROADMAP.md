@@ -386,6 +386,18 @@ Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
 - ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
   binary, its systemd unit and the desktop app; one for glitchRx too
   once it is proven.
+- ○ **macOS: the desktop app built and tested on a real Mac** (Phil,
+  2026-12-06: "like glitchrx has"), following glitchRx's `docs/macos.md`
+  and its roadmap's "macOS build for friends": a `docs/macos.md` of
+  photoRx's own (one-time setup, build check, icon, building the app,
+  Gatekeeper and signing, a static libjpeg-turbo so a sent build runs
+  without Homebrew), walked top to bottom on a Mac. The app draws with
+  WebKit there, not Chromium, so the grid's pinch and sweep, the editor's
+  stage gestures (masks, Retouch's spots, Draw lines) and the crop
+  screen get a pass in Safari's engine. Sending a build to a friend
+  without the Apple Developer Program: the first-open warning, Open
+  Anyway or `xattr -dr com.apple.quarantine`. Signing and notarization
+  only for a wider release.
 
 ### Alongside, any time: in step with glitchRx
 
