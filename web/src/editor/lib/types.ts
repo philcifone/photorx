@@ -275,6 +275,12 @@ export interface Develop {
   noise?: number;
   /** 0 to 100: color noise (blotches) cleaned. */
   color_noise?: number;
+  /** -100 to 100 (D-67): haze taken away, or with a minus added. */
+  dehaze?: number;
+  /** -100 to 100: more color in muted colors, sparing strong ones and skin. */
+  vibrance?: number;
+  /** -100 to 100: more or less color everywhere alike. */
+  saturation?: number;
 }
 
 export type RawSetting =
@@ -286,7 +292,10 @@ export type RawSetting =
   | 'whites'
   | 'blacks'
   | 'noise'
-  | 'color_noise';
+  | 'color_noise'
+  | 'dehaze'
+  | 'vibrance'
+  | 'saturation';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

@@ -19,6 +19,9 @@
     if (d.shadows) parts.push(`SH ${signed(Math.round(d.shadows))}`);
     if (d.whites) parts.push(`W ${signed(Math.round(d.whites))}`);
     if (d.blacks) parts.push(`B ${signed(Math.round(d.blacks))}`);
+    if (d.dehaze) parts.push(`dehaze ${signed(Math.round(d.dehaze))}`);
+    if (d.vibrance) parts.push(`vib ${signed(Math.round(d.vibrance))}`);
+    if (d.saturation) parts.push(`sat ${signed(Math.round(d.saturation))}`);
     if (d.curve) parts.push('curve');
     if (d.rebuild_highlights) parts.push('rebuilt');
     if (d.noise || d.color_noise) parts.push('NR');

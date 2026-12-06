@@ -194,6 +194,44 @@
       format={(v) => signed(v)}
       onchange={(v) => app.setRaw('blacks', v)}
     />
+    <!-- Dehaze, Vibrance and Saturation (D-67): the same engines as the
+         steps of those names, run before the tone. Dehaze takes the full
+         row so the color pair stays side by side. -->
+    <div class="wide">
+      <Dial
+        label="Dehaze"
+        value={app.rawValue('dehaze')}
+        min={-100}
+        max={100}
+        step={1}
+        tick={5}
+        major={4}
+        format={(v) => signed(v)}
+        onchange={(v) => app.setRaw('dehaze', v)}
+      />
+    </div>
+    <Dial
+      label="Vibrance"
+      value={app.rawValue('vibrance')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('vibrance', v)}
+    />
+    <Dial
+      label="Saturation"
+      value={app.rawValue('saturation')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('saturation', v)}
+    />
   </div>
   {#if curveOpen}
     <div class="curve">

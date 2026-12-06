@@ -29,6 +29,8 @@ import Waves from '@lucide/svelte/icons/waves';
 import ChartSpline from '@lucide/svelte/icons/chart-spline';
 import KeyboardMusic from '@lucide/svelte/icons/keyboard-music';
 import CloudFog from '@lucide/svelte/icons/cloud-fog';
+import Haze from '@lucide/svelte/icons/haze';
+import Droplets from '@lucide/svelte/icons/droplets';
 import Metronome from '@lucide/svelte/icons/metronome';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import BrushCleaning from '@lucide/svelte/icons/brush-cleaning';
@@ -95,6 +97,8 @@ const ICONS: Record<string, IconComponent> = {
   // A photo editor's S curve on chart axes (Phil, 2026-11-28).
   curves: CurvesIcon as IconComponent,
   hsl: Palette,
+  vibrance: Droplets,
+  dehaze: Haze,
   balance: SunMoon,
   // The filters (D-71), provisional until Phil picks: soft waves for
   // low-pass, a spiky trace for high-pass, one waveform picked out for

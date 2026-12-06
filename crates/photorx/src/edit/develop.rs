@@ -78,6 +78,15 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.color_noise != 0.0 {
         p.insert("color_noise".into(), d.color_noise.to_string());
     }
+    for (k, v) in [
+        ("dehaze", d.dehaze),
+        ("vibrance", d.vibrance),
+        ("saturation", d.saturation),
+    ] {
+        if v != 0.0 {
+            p.insert(k.into(), v.to_string());
+        }
+    }
     p
 }
 
@@ -117,6 +126,9 @@ fn from_step(s: &Step) -> Result<Develop> {
             .unwrap_or(false),
         noise: num("noise")?,
         color_noise: num("color_noise")?,
+        dehaze: num("dehaze")?,
+        vibrance: num("vibrance")?,
+        saturation: num("saturation")?,
     };
     d.check()?;
     Ok(d.upgraded())
@@ -267,6 +279,27 @@ mod tests {
             serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn dehaze_vibrance_and_saturation_round_trip() {
+        let d: RecipeDto = serde_json::from_str(
+            r#"{"develop": {"dehaze": 40, "vibrance": 30, "saturation": -10}, "steps": []}"#,
+        )
+        .unwrap();
+        let text = setlist_of(&d).unwrap();
+        assert!(
+            text.contains("dehaze = 40.0\nvibrance = 30.0\nsaturation = -10.0\n"),
+            "{text}"
+        );
+        let back = of(&steps::read(&text).unwrap()).unwrap();
+        assert_eq!(
+            (back.dehaze, back.vibrance, back.saturation),
+            (40.0, 30.0, -10.0)
+        );
+        let over: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"vibrance": 140}, "steps": []}"#).unwrap();
+        assert!(setlist_of(&over).is_err());
     }
 
     #[test]
