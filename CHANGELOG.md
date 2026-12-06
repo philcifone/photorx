@@ -46,6 +46,11 @@ version always opens in a later one.
 
 ### Changed
 
+- Step cards are shorter: no Settings heading over a step's settings,
+  and its opacity and mask fold away under Toolbox, closed until you
+  open it (it opens by itself while you edit the mask). The card's
+  header still shows a mask's badge and an opacity under 100%. (glitchRx
+  shares these cards and will take the same change.)
 - The Raw sensor settings are plain sliders, like every other setting,
   instead of tick-mark dials. Temperature spreads by ratio, so daylight
   sits near the middle.

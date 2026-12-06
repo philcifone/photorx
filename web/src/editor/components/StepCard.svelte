@@ -96,14 +96,13 @@
     <div class="body">
       {#if info}
         <section class="group">
-          <!-- Inside the card, not on its header, where it was easy to bump. -->
-          {#if own.length}<div class="shake-row">
-            <h3 class="section-label">Settings</h3>
-            {#if shakes(info)}
-              <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
-                <Shuffle size={16} strokeWidth={1.75} /> Shake
-              </button>
-            {/if}
+          <!-- Inside the card, not on its header, where it was easy to bump.
+               No "Settings" heading (Phil, 2026-12-05: "it's obvious what
+               these are"); Shake sits alone at the right. -->
+          {#if own.length && shakes(info)}<div class="shake-row">
+            <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
+              <Shuffle size={16} strokeWidth={1.75} /> Shake
+            </button>
           </div>{/if}
           {#if zoneCurve}
             <!-- Zone EQ: the curve first, Size under it (layout C). -->
@@ -163,7 +162,7 @@
   .shake-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin: -4px 0 2px;
   }
 
