@@ -61,6 +61,12 @@ version always opens in a later one.
 
 ### Changed
 
+- Zoomed in, the sharp picture follows the sliders as they move, for
+  every setting and step that allows it: only the part on screen is
+  rendered at full resolution, instead of the whole photo. On a 26 MP
+  raw, sharpening and noise reduction went from close to a second per
+  look to a few hundredths. Masked steps, Zone EQ, Dehaze and glitch
+  steps still render the whole photo, though steps after them do not.
 - Step cards are shorter: no Settings heading over a step's settings,
   and its opacity and mask fold away under Toolbox, closed until you
   open it (it opens by itself while you edit the mask). The card's

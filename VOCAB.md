@@ -554,6 +554,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   undoes it; minus adds a veil. **Guided upsampling**: the map's
   smoothing is worked out on a small copy and applied at full size with
   each pixel's own brightness, so edges stay sharp.
+- **Region rendering / prefix / reach.** Rendering only a **region**
+  (the part on screen, a **patch**) of an edit at full resolution, the
+  same pixels as the whole render there. Each tool's **reach** (also its
+  **support** or **footprint**) says how far it reads around a pixel:
+  **pointwise** (a pixel alone), a **margin** (a filter's radius:
+  sharpening, noise, Detail EQ), or **global** (it measures or smooths
+  the whole picture). The region grows by each margin, working back from
+  the output (a **halo** or **apron** of extra pixels, cut off at the
+  end). The steps up to the last global one are rendered whole once and
+  cached: the **prefix** (a **memoized** intermediate). Phil's "only
+  doing that section".
 - **Tone equalizer / Zone EQ.** darktable's tone equalizer: brightness
   changed by **zone** (a band of brightness, in **stops**: each stop
   doubles or halves the light) rather than pixel by pixel, read from a

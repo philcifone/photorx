@@ -260,6 +260,10 @@ up or not.
 - ● **Vibrance and Saturation** (Phil, 2026-12-05, option C): in the Raw
   bar and as a step, one engine.
 - ● **Dehaze** (same day, option C): in the Raw bar and as a step.
+- ● **Raw Sharpen** beside noise reduction; the Raw toolbox in one grid,
+  no Cancel (same day).
+- ● **Zoomed view speed** (same day, `docs/briefs/zoomed-speed.md`): the
+  part on screen rendered alone, live while a slider moves.
 - ● **Hue curves**, the engine and the card: hue, saturation and
   brightness curves across the hue circle in OKLCh, in tabs (slice 3).
 - ● **Hue curves: picked on the photo**, and the photo's own colors
