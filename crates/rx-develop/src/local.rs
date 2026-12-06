@@ -64,6 +64,8 @@ pub static DETAIL_EQ: ToolInfo = ToolInfo {
         default: 50.0,
         help: "how much the darkest and brightest tones are spared",
     }],
+    choices: &[],
+    texts: &[],
     curves: &[CurveInfo {
         name: "detail",
         across: Across::Detail,

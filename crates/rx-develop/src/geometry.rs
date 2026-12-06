@@ -45,6 +45,8 @@ pub static STRAIGHTEN: ToolInfo = ToolInfo {
         default: 0.0,
         help: "the turn, in degrees, clockwise above zero",
     }],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 
@@ -76,6 +78,8 @@ pub static PERSPECTIVE: ToolInfo = ToolInfo {
             help: "tilt sideways; above zero the right side widens",
         },
     ],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 

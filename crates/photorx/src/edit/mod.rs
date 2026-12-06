@@ -52,7 +52,9 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("vibrance", "Vibrance", "color"),
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
+    ("vignette", "Vignette", "light"),
     ("sharpen", "Sharpen and noise", "pixel"),
+    ("grain", "Grain", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio

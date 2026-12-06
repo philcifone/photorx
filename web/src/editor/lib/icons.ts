@@ -67,6 +67,11 @@ import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
 import SquareSquare from '@lucide/svelte/icons/square-square';
 import Rainbow from '@lucide/svelte/icons/rainbow';
+// 0.13.0's tools, provisional (docs/briefs/export-and-corrections.md).
+import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+import Grip from '@lucide/svelte/icons/grip';
+import Scan from '@lucide/svelte/icons/scan';
+import Bandage from '@lucide/svelte/icons/bandage';
 
 export type IconComponent = typeof Mountain;
 
@@ -150,6 +155,12 @@ const ICONS: Record<string, IconComponent> = {
   neutralseq: ChartSpline,
   // Zone EQ (D-67), provisional: a graphic equalizer's sliders.
   zoneeq: SlidersVertical,
+  // 0.13.0, provisional: a dashed ring for the vignette's edge, dots for
+  // grain, a viewfinder's corners for the lens, a plaster for retouching.
+  vignette: CircleDashed,
+  grain: Grip,
+  lens: Scan,
+  retouch: Bandage,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

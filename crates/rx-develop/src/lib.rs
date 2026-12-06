@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 mod detail;
+mod finish;
 pub mod geometry;
 mod haze;
 mod hue;
@@ -27,6 +28,7 @@ mod sample;
 mod vibrance;
 mod zones;
 
+pub use finish::{Grain, Vignette};
 pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
 pub use hue::{Place, place, spread};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
@@ -65,6 +67,35 @@ pub struct ToolInfo {
     pub params: &'static [ParamInfo],
     /// Settings drawn as curves (hue curves), after the numbers.
     pub curves: &'static [CurveInfo],
+    /// Settings that are one of a few named choices (0.13.0), shown first.
+    pub choices: &'static [ChoiceInfo],
+    /// Settings kept as text of the tool's own (0.13.0: Retouch's spots),
+    /// edited on the photo rather than with a slider.
+    pub texts: &'static [TextInfo],
+}
+
+/// A setting that is one of a few named choices, written as the name
+/// (`camera = "on"`), shown as a segmented control.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChoiceInfo {
+    pub name: &'static str,
+    /// The names, the first the default.
+    pub choices: &'static [&'static str],
+    /// One line on what it does, for the GUI's help.
+    pub help: &'static str,
+}
+
+/// A setting kept as text the tool reads itself (Retouch's spots). Empty
+/// is the default, and changes nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextInfo {
+    pub name: &'static str,
+    /// What the GUI edits it with (`spots`).
+    pub kind: &'static str,
+    /// The longest text accepted, in bytes.
+    pub max: usize,
+    /// One line on what it does, for the GUI's help.
+    pub help: &'static str,
 }
 
 /// A setting drawn as a curve: points `IN:OUT` from 0 to 255, inputs
@@ -112,6 +143,8 @@ pub static TOOLS: &[&ToolInfo] = &[
     &local::DETAIL_EQ,
     &zones::ZONE_EQ,
     &detail::SHARPEN,
+    &finish::VIGNETTE,
+    &finish::GRAIN,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
 ];
@@ -158,7 +191,10 @@ pub enum Prepared {
     /// times `gain[c]`, divided by `divide`): tools that change each value
     /// on its own, whatever its neighbours (exposure, white balance). Run
     /// through a lookup table built for the picture's depth.
-    Gains { gain: [f64; 3], divide: f64 },
+    Gains {
+        gain: [f64; 3],
+        divide: f64,
+    },
     /// Sharpen and noise: shares of full strength, the radius in the
     /// photo's pixels.
     Detail {
@@ -171,7 +207,9 @@ pub enum Prepared {
     /// Vibrance and Saturation (D-67); None changes nothing.
     Vibrance(Option<vibrance::Vibrance>),
     /// Dehaze (D-67): the amount, -100 to 100, measured on each picture.
-    Dehaze { amount: f64 },
+    Dehaze {
+        amount: f64,
+    },
     /// Hue EQ and Neutrals EQ (D-67): tables round the hue circle and
     /// along the grays' brightness.
     Hue(Box<hue::HueCurves>),
@@ -179,6 +217,8 @@ pub enum Prepared {
     Zones(Box<zones::ZoneEq>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
+    Vignette(finish::Vignette),
+    Grain(finish::Grain),
 }
 
 impl Prepared {
@@ -216,6 +256,14 @@ impl Prepared {
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
+            Prepared::Vignette(v) => v.apply(rgb, width, height),
+            // The photo's long side, from this raster's and its scale.
+            Prepared::Grain(g) => g.apply(
+                rgb,
+                width,
+                scale,
+                width.max(height) as f64 / scale.max(1e-6),
+            ),
         }
     }
 
@@ -232,7 +280,12 @@ impl Prepared {
                 noise,
             } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise)),
             Prepared::DetailEq(d) => Reach::Margin(d.reach(full.0.max(full.1))),
-            Prepared::Dehaze { .. } | Prepared::Zones(_) | Prepared::Warp(_) => Reach::Whole,
+            // Where a pixel sits changes what they do: the whole picture.
+            Prepared::Dehaze { .. }
+            | Prepared::Zones(_)
+            | Prepared::Warp(_)
+            | Prepared::Vignette(_)
+            | Prepared::Grain(_) => Reach::Whole,
         }
     }
 
@@ -274,6 +327,8 @@ impl Prepared {
             Prepared::Hue(h) => h.is_identity(),
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
+            Prepared::Vignette(v) => v.is_identity(),
+            Prepared::Grain(g) => g.is_identity(),
         }
     }
 }
@@ -285,6 +340,8 @@ pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec
     if let Some(k) = given.keys().find(|k| {
         !tool.params.iter().any(|p| p.name == k.as_str())
             && !tool.curves.iter().any(|c| c.name == k.as_str())
+            && !tool.choices.iter().any(|c| c.name == k.as_str())
+            && !tool.texts.iter().any(|t| t.name == k.as_str())
     }) {
         return Err(Error(format!("{} has no setting `{k}`", tool.name)));
     }
@@ -325,6 +382,46 @@ pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec
 /// A tool's curves as given, read and checked (see [`CurveInfo`]): at
 /// least two points, at most [`MAX_CURVE_POINTS`], each from 0 to 255,
 /// inputs rising. A missing curve is flat.
+/// A tool's choices, each as the index of the name given (0, the first,
+/// when not given).
+pub fn choices(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec<usize>, Error> {
+    tool.choices
+        .iter()
+        .map(|c| match given.get(c.name) {
+            None => Ok(0),
+            Some(v) => c
+                .choices
+                .iter()
+                .position(|n| n == &v.trim())
+                .ok_or_else(|| {
+                    Error(format!(
+                        "{}: {} must be one of {}, not `{v}`",
+                        tool.name,
+                        c.name,
+                        c.choices.join(", ")
+                    ))
+                }),
+        })
+        .collect()
+}
+
+/// A tool's texts, as given (empty when not), checked for length.
+pub fn texts<'a>(
+    tool: &ToolInfo,
+    given: &'a BTreeMap<String, String>,
+) -> Result<Vec<&'a str>, Error> {
+    tool.texts
+        .iter()
+        .map(|t| {
+            let v = given.get(t.name).map_or("", String::as_str);
+            if v.len() > t.max {
+                return Err(Error(format!("{}: {} is too long", tool.name, t.name)));
+            }
+            Ok(v)
+        })
+        .collect()
+}
+
 pub fn curves(
     tool: &ToolInfo,
     given: &BTreeMap<String, String>,
@@ -393,6 +490,8 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
+        "vignette" => finish::vignette(v[0], v[1], v[2], v[3]),
+        "grain" => finish::grain(v[0], v[1], v[2]),
         _ => unreachable!("every listed tool is prepared here"),
     })
 }

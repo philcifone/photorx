@@ -242,12 +242,28 @@ pub fn validate(recipe: &Recipe) -> Result<()> {
 pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
     let mut core = core_part(recipe).prepare_for(photo)?.into_iter();
     let frame = recipe.mask_frame(photo);
+    // A crop made after the steps (photoRx's): what a vignette frames.
+    let kept = recipe
+        .crop
+        .filter(|_| recipe.crop_result)
+        .map(|c| (c.x, c.y, c.w, c.h));
     recipe
         .steps
         .iter()
         .map(|s| {
             if is_own(&s.effect) {
-                prepare_own(s, frame.as_ref())
+                let mut run = prepare_own(s, frame.as_ref())?;
+                if let (
+                    Run::Own {
+                        tool: rx_develop::Prepared::Vignette(v),
+                        ..
+                    },
+                    Some(area),
+                ) = (&mut run, kept)
+                {
+                    v.within(area);
+                }
+                Ok(run)
             } else {
                 Ok(Run::Core(Box::new(
                     core.next()

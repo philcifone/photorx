@@ -52,6 +52,8 @@ pub static DEHAZE: ToolInfo = ToolInfo {
         default: 0.0,
         help: "how much haze is taken away, or with a minus added",
     }],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 

@@ -50,6 +50,8 @@ pub static VIBRANCE: ToolInfo = ToolInfo {
             help: "more or less color everywhere alike; -100 is black and white",
         },
     ],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 

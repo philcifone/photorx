@@ -48,6 +48,8 @@ pub static ZONE_EQ: ToolInfo = ToolInfo {
         default: 30.0,
         help: "how large an area moves as one: small follows detail, large moves whole regions",
     }],
+    choices: &[],
+    texts: &[],
     curves: &[CurveInfo {
         name: "zones",
         across: Across::Zones,

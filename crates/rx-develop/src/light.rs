@@ -20,6 +20,8 @@ pub static EXPOSURE: ToolInfo = ToolInfo {
         default: 0.0,
         help: "stops of light: +1 doubles it, -1 halves it",
     }],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 
@@ -50,6 +52,8 @@ pub static WHITE_BALANCE: ToolInfo = ToolInfo {
             help: "green (-) to magenta (+)",
         },
     ],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 
