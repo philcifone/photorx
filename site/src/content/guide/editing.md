@@ -26,6 +26,8 @@ Undo and redo are in the top bar.
   and blue.
 - **Dehaze**: takes away the haze over distant hills and skies; minus adds
   it, for a misty look.
+- **Vignette**: darken the corners to draw the eye in, or lighten them.
+  Midpoint, roundness and feather shape it; it follows your crop.
 
 **Color**
 
@@ -52,8 +54,21 @@ Undo and redo are in the top bar.
 
 **Pixel**
 
+- **Lens**: straightens lines a lens bends, brightens the corners it
+  darkened, and closes the colored seams along edges toward the corners.
+  On a Fujifilm raw, or a DNG that carries one, **Camera** applies the
+  correction the camera stored in the file; the sliders add to it, on any
+  photo. It goes to the top of the list, where corrections belong.
+- **Retouch**: removes dust and small blemishes. Adding it starts placing
+  spots: tap a speck and photoRx copies over it from a matching place
+  nearby (the dashed circle). Drag on an empty place to draw a bigger
+  spot; drag either circle to move it and its edge to size it. **Heal**
+  keeps the spot's own light and color, **Clone** copies the source as it
+  is. Delete removes the picked spot; **Done** or Escape finishes.
 - **Sharpen and noise**: smooth grain while keeping edges, and bring out
   fine detail. Zoom to 100% to judge it.
+- **Grain**: film-like grain, strongest in the midtones. Amount, size and
+  roughness; the same grain in the preview and the export.
 
 ## Crop, straighten, perspective
 
@@ -61,6 +76,11 @@ The crop key above the steps opens the crop screen: Free or a fixed shape
 (Original, 1:1, 5:4, 16:9), **Straighten** to level a horizon, and
 **Perspective** to stand up walls that lean. They belong to the photo, not
 the step list, so moving the frame never changes a step.
+
+In Perspective, **Draw lines** lets you trace along two or more edges that
+should be straight up or level (a steep line counts as vertical). photoRx
+sets the turn and both tilts to make them so; the dials still fine-tune
+after, and Cancel puts it all back.
 
 ## Masks
 

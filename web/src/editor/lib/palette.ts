@@ -51,7 +51,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   // so glitchRx's EQ (bass and treble, its drawn EQ) keeps its place among
   // the audio groups; the same name and icon.
   { id: 'curves', label: 'EQ', about: 'Curves you draw across the zones, the hues, or the size of detail' },
-  { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
+  { id: 'pixel', label: 'Pixel', about: 'Lens corrections, retouching, sharpening, noise and grain' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
 
@@ -111,7 +111,9 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'invert',
-  'zoneeq', 'detaileq', 'hueeq', 'neutralseq', 'sharpen',
+  'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
+  // Light ends with the vignette; Pixel runs from the lens to the grain.
+  'vignette', 'lens', 'retouch', 'sharpen', 'grain',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

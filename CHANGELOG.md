@@ -8,6 +8,26 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Retouch: a step for dust and blemishes. Tap the photo to place a spot
+  and photoRx picks a matching source nearby; drag to draw a bigger one,
+  drag either circle to move it and its edge to size it. Heal blends the
+  source into the spot's own light and color; Clone copies it as it is.
+  Each spot has its own feather and opacity. Folding the card or turning
+  the step off ends placing spots.
+- Lens: a step that corrects distortion, darker corners and color
+  fringes (Red / cyan and Blue / yellow). On a Fujifilm raw or a DNG that
+  carries one, it applies the correction the camera stored in the file;
+  the sliders correct by hand, on top, on any photo. It goes to the top
+  of the list.
+- Vignette (Light) darkens or lightens the corners of the photo as
+  cropped; Grain (Pixel) adds film-like grain, the same in the preview
+  and the export, from even to rough and clumped.
+- Draw lines: on the crop screen's Perspective mode, draw along two or
+  more edges that should be straight up or level, and the turn and tilts
+  are set to make them so. The dials still fine-tune after.
+
 ## [0.12.0] - 2026-12-06
 
 ### Added

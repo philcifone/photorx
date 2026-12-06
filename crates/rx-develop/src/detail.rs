@@ -54,6 +54,8 @@ pub static SHARPEN: ToolInfo = ToolInfo {
             help: "how much grain is smoothed away; edges are spared",
         },
     ],
+    choices: &[],
+    texts: &[],
     curves: &[],
 };
 

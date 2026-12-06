@@ -34,6 +34,7 @@ mod curve;
 mod denoise;
 mod develop;
 pub mod dng;
+mod lens;
 mod math;
 mod orient;
 mod points;
@@ -46,6 +47,7 @@ pub use curve::Shape;
 pub use develop::{Develop, VERSION};
 #[doc(hidden)]
 pub use develop::{LOOK_1, Look};
+pub use lens::lens_profile;
 pub use points::Points;
 pub use sensor::{Info, Sensor, probe};
 

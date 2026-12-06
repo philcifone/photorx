@@ -9,6 +9,7 @@
   //   region       one two-handle slider while both ends are percents, + text;
   //                dragging draws the band on the preview
   //   curve        a curve editor (CurveField) + text
+  //   spots        photoRx: Retouch's spots (SpotsField), placed on the photo
   // Sliders update the preview live and record one history entry on release.
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { app } from '../lib/app.svelte';
@@ -18,13 +19,17 @@
   import RangeInput from './RangeInput.svelte';
   import CurveField from './CurveField.svelte';
   import SetField from './SetField.svelte';
+  import SpotsField from './SpotsField.svelte';
   import { DRAWINGS, drawn } from '../lib/waves';
+  import { settingLabel } from '../lib/labels';
 
   let { uid, spec, value }: { uid: string; spec: ParamInfo; value: string | undefined } = $props();
 
   const text = $derived(value ?? spec.default);
   const overridden = $derived(value !== undefined);
   const id = $derived(`${uid}-${spec.name}`);
+  /** photoRx: a label of its own where the saved name reads poorly (labels.ts). */
+  const own = $derived(settingLabel(app.step(uid)?.effect, spec.name));
 
   /** The help line shows in full after a tap; one line (cut short) otherwise. */
   let helpOpen = $state(false);
@@ -128,7 +133,7 @@
 
 <div class="field">
   <div class="top">
-    <label for={id} title={spec.help}>{spec.name}</label>
+    <label for={id} title={spec.help} class:own={!!own}>{own ?? spec.name}</label>
     <!-- Cut to one line to keep the card short; a tap shows all of it
          (phones have no hover for the title). -->
     <button
@@ -237,6 +242,9 @@
       autocomplete="off"
       aria-label="{spec.name} as text"
     />
+  {:else if spec.kind === 'spots'}
+    <!-- photoRx (0.13.0): Retouch's spots, placed on the photo. -->
+    <SpotsField {uid} />
   {:else if spec.kind === 'region'}
     <div class="ctl">
       {#if region}
@@ -294,6 +302,11 @@
     font-size: 0.9rem;
     font-weight: 500;
     text-transform: capitalize;
+  }
+
+  /* A label of photoRx's own is written as it should read. */
+  label.own {
+    text-transform: none;
   }
 
   .help {

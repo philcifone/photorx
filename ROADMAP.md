@@ -309,33 +309,53 @@ trust you."): `docs/briefs/site.md`.
   waiting for Phil's notes; where it is hosted is his call) (`site/`: Astro, docs and a
   showcase gallery, plain static files, nothing loaded from elsewhere)
   (Phil, 2026-12-05: "soon"; moved here from "Alongside").
-### 0.13.0: export and corrections
+### 0.13.0: corrections (D-70)
 
-Export as planned for 0.12.0, minus the print work (Phil, 2026-12-05:
-print postponed), plus the photo-nerd corrections moved up from "Pending
-beta feedback".
+The photo-nerd corrections moved up from "Pending beta feedback". The
+exports first planned here moved to 0.14.0 (Phil, 2026-12-06: "pause on
+the exports work").
 
-- ○ **XMP sidecars** into the data folder (SPEC 9).
-- ○ **CSV and JSON lists** of the current filter.
+- ● **Retouch**: spot healing and cloning, for dust and blemishes: a spot
+  copied from a source photoRx picks nearby, blended in (Heal) or as is
+  (Clone).
+- ● **Vignette and Grain.**
+- ● **Lens**, by hand and from the camera: distortion, vignetting and
+  color fringes; the camera's own correction read from a Fujifilm RAF or
+  a DNG. lensfun and CR2 stay out.
+- ● **Perspective by drawn lines** (guided upright): Draw lines on the
+  crop screen's Perspective mode, and the dials are set to make them
+  straight.
+
+### 0.14.0: exports, open folders, packages, and releases that deploy themselves
+
+Exports moved here from 0.13.0 (Phil, 2026-12-06), as the 0.13.0 brief
+planned them (`docs/briefs/export-and-corrections.md`, decisions 5 and 6):
+
+- ○ **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
+  line to put them beside the photos.
+- ○ **CSV and JSON lists** of the photos in view, versioned.
 - ○ **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
   as a PDF, a grid of [columns] x [rows] per page, with the cell size and
   the margin set by hand; page size, file names under each cell, and
   default or custom branding. Pure Rust (no system tools), the photos'
-  previews embedded as JPEG. (Kept here as an export; moves to the
-  postponed print work if Phil counts it as print.)
-- ○ **Spot healing and cloning**, for dust and blemishes: a spot copied
-  from elsewhere in the photo, blended in (healing) or as is (cloning).
-- ○ **Vignette and grain.**
-- ○ **Lens corrections, by hand and automatic**: distortion, vignetting
-  and color fringes. Automatic needs lens data (the camera's own
-  corrections in a RAF, a DNG's, or the lensfun database); by hand needs
-  none. Distortion moves pixels under crops and masks.
-- ○ **Perspective by drawn lines** (guided upright): draw lines along
-  edges that should be vertical or horizontal, and the photo is
-  straightened to them, rather than dragging four corners or the
-  Perspective step's sliders.
+  previews embedded as JPEG.
 
-### 0.14.0: packages, and releases that deploy themselves
+Phil, 2026-12-06, with production moving to the desktop:
+
+- ○ **Folders the browser may open, for both apps**: today the folder
+  browser (library and export folder) stops at the home folder; a
+  configurable list of allowed folders (say `/gamehenge/photography`)
+  instead, built the same way in photoRx and glitchRx. Until then, a
+  read-only bind mount into the home folder works.
+- ○ **Production on the desktop**: revisit where prod runs (the LXC has
+  6 cores, the desktop 16; rendering scales with cores). The likely
+  plan: the USB mirror `/gamehenge/photography`, read-only, as the
+  library (local ZFS; NFS is slower and gets no change events), the
+  data folder on local SSD, prod's data folder copied over. Decided
+  then, with CI/CD below.
+- ○ **Vignette and Grain render only the part on screen** when zoomed:
+  they need only each pixel's place, not the whole picture (today they,
+  Lens and Retouch make a zoomed view render the whole photo).
 
 CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0").
 

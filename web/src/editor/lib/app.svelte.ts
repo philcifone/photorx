@@ -45,6 +45,7 @@ import {
 import { toggleSmooth } from './shapes';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
+import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
@@ -168,6 +169,9 @@ function exportId(): string {
   return Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 }
 
+
+/** photoRx: steps added at the top of the list rather than the end. */
+const FIRST_STEPS = new Set(['lens']);
 export class App {
   /** photoRx: what glitchRx's server config says that the editor reads. */
   config = $state<{ presets: boolean } | null>(null);
@@ -320,7 +324,11 @@ export class App {
 
   toggleCollapsed(uid: string): void {
     if (this.collapsed[uid]) delete this.collapsed[uid];
-    else this.collapsed[uid] = true;
+    else {
+      this.collapsed[uid] = true;
+      // photoRx: folding Retouch's card ends placing spots.
+      if (this.retouching === uid) this.stopRetouching();
+    }
   }
 
   /** Step cards whose Toolbox (opacity and mask) is open, by step uid:
@@ -341,6 +349,7 @@ export class App {
   /** Fold every card shut, or open them all. */
   setAllCollapsed(shut: boolean): void {
     this.collapsed = shut ? Object.fromEntries(this.recipe.steps.map((s) => [s.uid, true])) : {};
+    if (shut) this.stopRetouching();
   }
 
   /**
@@ -424,6 +433,17 @@ export class App {
 
   /** The step whose mask is being edited on the stage, by uid. */
   masking = $state<string | null>(null);
+  /** photoRx (0.13.0): the Retouch step whose spots are placed on the stage. */
+  retouching = $state<string | null>(null);
+  /** The spot picked: moved, sized, set to Heal or Clone, removed. */
+  activeSpot = $state<number | null>(null);
+  /** A new spot's radius: the last one sized (a share of the long edge). */
+  spotRadius = DEFAULT_RADIUS;
+  /** A new spot's feather and opacity: the last ones set. */
+  spotFeather = DEFAULT_FEATHER;
+  spotOpacity = 1;
+  /** A note under the spots (a source that could not be found). */
+  spotNote = $state<string | null>(null);
   /**
    * The mask component being edited (its index in the mask), or null.
    * Its handles show on the photo, and the photo's gestures act on it.
@@ -456,7 +476,117 @@ export class App {
 
   /** Something is being drawn on the photo: a mask. */
   get drawing(): boolean {
-    return !!this.maskTarget;
+    return !!this.maskTarget || !!this.retouchTarget;
+  }
+
+  // -------------------------------------------------------------------------
+  // photoRx (0.13.0): Retouch's spots, placed on the stage. Spots are shares
+  // of the whole photo, as masks are, so the stage leaves a turned or
+  // tilted frame off while they are placed (see `unframed`).
+
+  /** The Retouch step being worked on and its number in the stack (from 1). */
+  get retouchTarget(): { n: number; step: StepState } | null {
+    const i = this.recipe.steps.findIndex((s) => s.uid === this.retouching);
+    return i < 0 ? null : { n: i + 1, step: this.recipe.steps[i] };
+  }
+
+  /** A step's spots. */
+  spots(uid: string): Spot[] {
+    return readSpots(this.step(uid)?.params.spots);
+  }
+
+  startRetouching(uid: string): void {
+    if (this.cropping || this.rawing || this.retouching === uid) return;
+    // Placing spots needs the card open and the step on.
+    delete this.collapsed[uid];
+    const s = this.step(uid);
+    if (s && !s.enabled) {
+      s.enabled = true;
+      this.changed();
+    }
+    this.stopMasking();
+    const was = this.unframed;
+    this.retouching = uid;
+    const n = this.spots(uid).length;
+    this.activeSpot = n ? n - 1 : null;
+    this.spotNote = null;
+    this.fullView = false;
+    if (this.unframed !== was) this.restage();
+  }
+
+  stopRetouching(): void {
+    if (!this.retouching) return;
+    const was = this.unframed;
+    this.retouching = null;
+    this.activeSpot = null;
+    this.spotNote = null;
+    if (was) this.restage();
+  }
+
+  /** Replace a step's spots; `commit: false` while a drag is under way. */
+  setSpots(uid: string, spots: Spot[], commit = true): void {
+    const text = writeSpots(spots.map(tidy));
+    this.setParam(uid, 'spots', text === '' ? null : text, commit);
+  }
+
+  /**
+   * A new spot at (x, y), shares of the photo, with the last radius: placed
+   * at once with a source beside it, then given the source the server picks
+   * (the place nearby that matches its surroundings best).
+   */
+  async placeSpot(uid: string, x: number, y: number, heal = true): Promise<void> {
+    const doc = this.doc;
+    const index = this.stepIndex(uid);
+    if (!doc || index === null) return;
+    const r = this.spotRadius;
+    const placed = tidy({
+      heal,
+      x,
+      y,
+      r,
+      sx: x + (x < 0.5 ? 3 : -3) * r,
+      sy: y,
+      feather: this.spotFeather,
+      opacity: this.spotOpacity,
+    });
+    const spots = [...this.spots(uid), placed];
+    const at = spots.length - 1;
+    this.setSpots(uid, spots, false);
+    this.activeSpot = at;
+    this.spotNote = null;
+    let source: { x: number; y: number } | null = null;
+    try {
+      source = await api.spotSource(doc.id, this.dto(), index, placed.x, placed.y, placed.r);
+    } catch (e) {
+      this.spotNote = e instanceof Error ? e.message : String(e);
+    }
+    if (this.doc?.id !== doc.id) return;
+    const now = this.spots(uid);
+    const same = now[at] && now[at].x === placed.x && now[at].y === placed.y;
+    // Moved meanwhile, or the source moved by hand: keep what is there.
+    if (same && source && now[at].sx === placed.sx && now[at].sy === placed.sy) {
+      now[at] = tidy({ ...now[at], sx: source.x, sy: source.y });
+    }
+    this.setSpots(uid, now, true);
+  }
+
+  /** Change one spot (a drag: `commit` false until it ends). */
+  updateSpot(uid: string, index: number, change: Partial<Spot>, commit = true): void {
+    const spots = this.spots(uid);
+    if (!spots[index]) return;
+    spots[index] = tidy({ ...spots[index], ...change });
+    if (change.r !== undefined) this.spotRadius = spots[index].r;
+    if (change.feather !== undefined) this.spotFeather = spots[index].feather;
+    if (change.opacity !== undefined) this.spotOpacity = spots[index].opacity;
+    this.setSpots(uid, spots, commit);
+  }
+
+  removeSpot(uid: string, index: number): void {
+    const spots = this.spots(uid);
+    if (!spots[index]) return;
+    spots.splice(index, 1);
+    this.activeSpot = spots.length ? Math.min(index, spots.length - 1) : null;
+    this.setSpots(uid, spots);
   }
 
   /**
@@ -707,6 +837,7 @@ export class App {
    */
   startMasking(uid: string, index?: number): void {
     if (this.cropping || this.rawing) return;
+    this.stopRetouching();
     const n = this.step(uid)?.mask?.op?.length ?? 0;
     const was = this.unframed;
     this.masking = uid;
@@ -813,6 +944,7 @@ export class App {
     this.dropPatches();
     this.view = FIT;
     this.stopMasking();
+    this.stopRetouching();
     this.doc = photo;
     this.working = `Opening ${photo.name}`;
     this.endRaw();
@@ -940,7 +1072,7 @@ export class App {
   /** A mask is being edited on a turned or tilted photo: the stage leaves the frame and crop off. */
   get unframed(): boolean {
     const f = this.recipe.frame;
-    return !!this.masking && !!f && Object.values(f).some((v) => !!v);
+    return (!!this.masking || !!this.retouching) && !!f && Object.values(f).some((v) => !!v);
   }
 
   private snapshot(): string {
@@ -985,6 +1117,12 @@ export class App {
     this.canRedo = this.history.canRedo;
     // Undoing past "Add mask" ends editing; undoing an added component
     // moves the selection to the one before it.
+    // photoRx: undoing past adding the Retouch step ends placing spots.
+    if (this.retouching) {
+      const n = this.step(this.retouching) ? this.spots(this.retouching).length : undefined;
+      if (n === undefined) this.stopRetouching();
+      else if (this.activeSpot !== null && this.activeSpot >= n) this.activeSpot = n ? n - 1 : null;
+    }
     if (this.masking) {
       const n = this.step(this.masking)?.mask?.op?.length;
       if (n === undefined) this.stopMasking();
@@ -1036,12 +1174,19 @@ export class App {
 
   addStep(effect: string): void {
     const uid = newUid();
-    this.recipe.steps.push({ uid, effect, seed: randomSeed(), params: {}, enabled: true });
+    const step = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
+    // photoRx: lens corrections belong before every other step (0.13.0),
+    // so the Lens step goes to the top; the rest go to the end.
+    if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
+    else this.recipe.steps.push(step);
     this.changed();
+    // A new Retouch step is for placing spots: start at once.
+    if (effect === 'retouch') this.startRetouching(uid);
   }
 
   removeStep(uid: string): void {
     if (this.masking === uid) this.stopMasking();
+    if (this.retouching === uid) this.stopRetouching();
     this.recipe.steps = this.recipe.steps.filter((s) => s.uid !== uid);
     this.changed();
   }
@@ -1063,6 +1208,7 @@ export class App {
   removeSteps(uids: string[]): void {
     const gone = new Set(uids);
     if (this.masking && gone.has(this.masking)) this.stopMasking();
+    if (this.retouching && gone.has(this.retouching)) this.stopRetouching();
     this.recipe.steps = this.recipe.steps.filter((s) => !gone.has(s.uid));
     this.changed();
   }
@@ -1098,6 +1244,8 @@ export class App {
     const s = this.step(uid);
     if (!s) return;
     s.enabled = !s.enabled;
+    // photoRx: switching Retouch off ends placing spots.
+    if (!s.enabled && this.retouching === uid) this.stopRetouching();
     this.changed();
   }
 
@@ -1604,6 +1752,7 @@ export class App {
   async startCrop(): Promise<void> {
     if (this.rawing) return;
     this.stopMasking();
+    this.stopRetouching();
     const doc = this.doc;
     if (!doc || this.cropping) return;
     this.comparing = false;
@@ -1711,6 +1860,23 @@ export class App {
     void this.askMatrix().catch((e) => this.fail(e));
   }
 
+  /**
+   * photoRx (0.13.0): guided upright. Set the turn and tilts that make
+   * `lines` (drawn on the framed picture, in its pixels) vertical or
+   * horizontal, as the dials would. Throws when the server cannot.
+   */
+  async uprightFrom(lines: number[][]): Promise<void> {
+    const c = this.cropping;
+    const size = this.photoSize;
+    if (!c || !size || !lines.length) return;
+    const { crop: _c, crop_result: _r, ...whole } = this.dto();
+    const f = await api.upright(whole, size.w, size.h, lines);
+    if (this.cropping !== c) return;
+    this.setFrame('angle', f.angle ?? 0);
+    this.setFrame('vertical', f.vertical ?? 0);
+    this.setFrame('horizontal', f.horizontal ?? 0);
+  }
+
   setCropRect(r: Crop): void {
     if (this.cropping) this.cropping.rect = r;
   }
@@ -1786,6 +1952,7 @@ export class App {
   startRaw(): void {
     if (!this.rawWhite || this.cropping || this.rawing) return;
     this.stopMasking();
+    this.stopRetouching();
     // photoRx: on a phone the settings are in the sheet, so bring it up.
     this.fullView = false;
     this.rawing = { before: this.snapshot(), picking: false, note: null };

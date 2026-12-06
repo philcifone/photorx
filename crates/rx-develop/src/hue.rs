@@ -57,6 +57,8 @@ pub static HUE_EQ: ToolInfo = ToolInfo {
               so a change of brightness keeps the hue. Each curve is written as `IN:OUT` points \
               from 0 to 255, joined by `/`; up, 128 is no change.",
     params: &[],
+    choices: &[],
+    texts: &[],
     curves: &[
         CurveInfo {
             name: "hue",
@@ -91,6 +93,8 @@ pub static NEUTRALS_EQ: ToolInfo = ToolInfo {
               color; to change colors themselves, use Hue EQ. Each curve is written as `IN:OUT` \
               points from 0 to 255, joined by `/`; up, 128 is no change.",
     params: &[],
+    choices: &[],
+    texts: &[],
     curves: &[
         CurveInfo {
             name: "temperature",

@@ -148,8 +148,10 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
         .route("/api/photos/{id}/zones", post(zone_view))
         .route("/api/warp", post(warp))
+        .route("/api/upright", post(upright))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
+        .route("/api/photos/{id}/spot-source", post(spot_source))
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
@@ -1808,6 +1810,89 @@ struct WarpBody {
     matrix: [[f64; 3]; 3],
 }
 
+/// Guided upright (0.13.0): lines drawn on the crop screen's Perspective
+/// mode, along edges that should be vertical or horizontal.
+#[derive(Deserialize)]
+struct UprightRequest {
+    /// The edit, with the frame as the dials have it now.
+    recipe: RecipeDto,
+    /// The photo's size, in pixels.
+    width: usize,
+    height: usize,
+    /// Each line as drawn on the framed picture, in its pixels: x1, y1,
+    /// x2, y2. Steep lines should be vertical, the rest horizontal.
+    lines: Vec<[f64; 4]>,
+}
+
+/// The turn and tilts that make the lines upright (rx-develop's
+/// `upright`), worked out against the frame's own matrix.
+async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit::frame::Frame>> {
+    use crate::edit::frame;
+    use rx_develop::upright::{Frame as Dials, upright as solve};
+    let (w, h) = (req.width, req.height);
+    if w == 0 || h == 0 || w > 100_000 || h > 100_000 {
+        return Err(bad("the photo's size is out of range"));
+    }
+    if req.lines.is_empty()
+        || req.lines.len() > 8
+        || req.lines.iter().flatten().any(|v| !v.is_finite())
+    {
+        return Err(bad("draw one to eight lines"));
+    }
+    let mut recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let now = frame::take(&mut recipe);
+    let found = tokio::task::spawn_blocking(move || -> anyhow::Result<frame::Frame> {
+        // Only the frame moves pixels about, and at any values (the dials'
+        // steps would leave the search nothing to slide on).
+        let matrix_for = |f: &frame::Frame| frame::matrix(f, w, h);
+        // The lines, as drawn, back to the photo's pixels.
+        let now_m =
+            matrix_for(&now).ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let back = rx_develop::geometry::invert(&now_m)
+            .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let to_photo = |x: f64, y: f64| {
+            let d = back[2][0] * x + back[2][1] * y + back[2][2];
+            (
+                (back[0][0] * x + back[0][1] * y + back[0][2]) / d,
+                (back[1][0] * x + back[1][1] * y + back[1][2]) / d,
+            )
+        };
+        let lines: Vec<_> = req
+            .lines
+            .iter()
+            .map(|&[x1, y1, x2, y2]| {
+                let steep = (y2 - y1).abs() > (x2 - x1).abs();
+                let (a, b) = (to_photo(x1, y1), to_photo(x2, y2));
+                ((a.0, a.1, b.0, b.1), steep)
+            })
+            .collect();
+        let dials = solve(
+            &lines,
+            |d: Dials| {
+                matrix_for(&frame::Frame {
+                    angle: d.angle,
+                    vertical: d.vertical,
+                    horizontal: d.horizontal,
+                })
+            },
+            Dials {
+                angle: now.angle,
+                vertical: now.vertical,
+                horizontal: now.horizontal,
+            },
+        );
+        Ok(frame::Frame {
+            angle: dials.angle,
+            vertical: dials.vertical,
+            horizontal: dials.horizontal,
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(found))
+}
+
 async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
     if req.width == 0 || req.height == 0 || req.width > 100_000 || req.height > 100_000 {
         return Err(bad("the photo's size is out of range"));
@@ -1874,7 +1959,11 @@ async fn zone_view(
     Path(id): Path<i64>,
     Json(req): Json<ZoneRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = with_lens(
+        &st,
+        id,
+        crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?,
+    );
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
@@ -1909,7 +1998,7 @@ async fn raw_clipped(
     Path(id): Path<i64>,
     Json(req): Json<ClippedRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let (path, kind, _) = photo_file(&st, id)?;
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
@@ -1943,7 +2032,7 @@ async fn raw_neutral(
     Path(id): Path<i64>,
     Json(req): Json<NeutralRequest>,
 ) -> ApiResult<Json<RawInfo>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let (path, kind, _) = photo_file(&st, id)?;
     let st2 = st.clone();
     let found = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -2279,8 +2368,29 @@ fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::
     let mut recipe = crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?;
     if let Ok((path, kind, _)) = photo_file(st, id) {
         recipe.depth = media::depth_of(&path, &kind);
+        // The Lens step's camera correction, read from the photo.
+        crate::edit::lens::attach(&mut recipe, &path, &kind);
     }
     Ok(recipe)
+}
+
+/// The page's recipe, checked, with the photo's lens correction in its
+/// Lens steps: what a render, a histogram or a picker works from.
+fn edit_recipe(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::Recipe, ApiError> {
+    Ok(with_lens(
+        st,
+        id,
+        crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?,
+    ))
+}
+
+/// The recipe with the photo's lens correction in its Lens steps (see
+/// `edit::lens`), for renders that keep the recipe's own depth.
+fn with_lens(st: &AppState, id: i64, mut recipe: glitchrx_core::Recipe) -> glitchrx_core::Recipe {
+    if let Ok((path, kind, _)) = photo_file(st, id) {
+        crate::edit::lens::attach(&mut recipe, &path, &kind);
+    }
+    recipe
 }
 
 /// glitchRx's preview request: the recipe, the room it has, and whether
@@ -2580,7 +2690,11 @@ async fn preview(
     let recipe = if req.original && dto.crop.is_none() {
         None
     } else {
-        Some(crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?)
+        Some(with_lens(
+            &st,
+            id,
+            crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?,
+        ))
     };
     if let Some(c) = req.crop {
         return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;
@@ -2731,6 +2845,24 @@ struct HistogramRequest {
 struct ColorRequest {
     recipe: RecipeDto,
     step: usize,
+    x: f64,
+    y: f64,
+}
+
+/// Retouch's new spot (0.13.0): where it is, as shares of the photo, and
+/// its radius as a share of the long edge; `step` is the Retouch step.
+#[derive(Deserialize)]
+struct SpotRequest {
+    recipe: RecipeDto,
+    step: usize,
+    x: f64,
+    y: f64,
+    r: f64,
+}
+
+/// A source for it, as shares of the photo.
+#[derive(Serialize)]
+struct SpotSource {
     x: f64,
     y: f64,
 }
@@ -3719,7 +3851,7 @@ async fn histogram(
     Path(id): Path<i64>,
     Json(req): Json<HistogramRequest>,
 ) -> ApiResult<Json<Histogram>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let ([red, green, blue, luma], colors, zones) =
         tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -3755,6 +3887,42 @@ async fn histogram(
     }))
 }
 
+/// Retouch: a source for a new spot, picked on the picture as it reaches
+/// the step (rx-develop's `find_source`), at the preview's size.
+async fn spot_source(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SpotRequest>,
+) -> ApiResult<Json<SpotSource>> {
+    let ok = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
+    if !(ok(req.x) && ok(req.y) && req.r > 0.0 && req.r <= rx_develop::MAX_SPOT_RADIUS) {
+        return Err(bad("the spot is outside the photo"));
+    }
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
+    let st2 = st.clone();
+    let (x, y) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let input = crate::edit::step_input(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+        let (w, h) = (input.width() as usize, input.height() as usize);
+        Ok(rx_develop::find_source(
+            input.as_raw(),
+            w,
+            h,
+            req.x,
+            req.y,
+            req.r,
+        ))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let round = |v: f64| (v * 1e4).round() / 1e4;
+    Ok(Json(SpotSource {
+        x: round(x),
+        y: round(y),
+    }))
+}
+
 /// The Hue EQ and Neutrals EQ picker (D-67): the color reaching a step at a spot on the
 /// picture as shown, read from the preview, and where it sits on the
 /// step's curves.
@@ -3763,7 +3931,7 @@ async fn color_at(
     Path(id): Path<i64>,
     Json(req): Json<ColorRequest>,
 ) -> ApiResult<Json<ColorAt>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let (rgb, zone) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
@@ -3801,7 +3969,7 @@ async fn mask_view(
     Path(id): Path<i64>,
     Json(req): Json<MaskRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;

@@ -349,10 +349,22 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
         exact_preview: false,
         strokes: false,
         notes: Vec::new(),
+        // Choices first (Lens's From the camera), then numbers, curves
+        // and texts (Retouch's spots).
         params: t
-            .params
+            .choices
             .iter()
-            .map(|p| ParamDto {
+            .map(|c| ParamDto {
+                name: c.name,
+                kind: "choice",
+                min: None,
+                max: None,
+                choices: Some(c.choices),
+                default: c.choices[0].into(),
+                help: c.help,
+                placement: false,
+            })
+            .chain(t.params.iter().map(|p| ParamDto {
                 name: p.name,
                 kind: if p.int { "int" } else { "float" },
                 min: Some(p.min),
@@ -361,7 +373,7 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
                 default: p.default.to_string().into(),
                 help: p.help,
                 placement: false,
-            })
+            }))
             .chain(t.curves.iter().map(|c| ParamDto {
                 name: c.name,
                 kind: match c.across {
@@ -377,6 +389,22 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
                 help: c.help,
                 placement: false,
             }))
+            // A hidden text (Lens's profile) is the server's own: not shown.
+            .chain(
+                t.texts
+                    .iter()
+                    .filter(|x| x.kind != "hidden")
+                    .map(|x| ParamDto {
+                        name: x.name,
+                        kind: x.kind,
+                        min: None,
+                        max: None,
+                        choices: None,
+                        default: "".into(),
+                        help: x.help,
+                        placement: false,
+                    }),
+            )
             .collect(),
         upgrades: Vec::new(),
     }
