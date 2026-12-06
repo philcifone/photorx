@@ -54,6 +54,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
+| Chart with a spline | The EQ shelf: Zone EQ, Local contrast, Hue curves (Phil, 2026-12-05; glitchRx's EQ icon) |
+| Toolbox | A step card's Toolbox: opacity and mask, folded (Phil, 2026-12-05) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Square in a square | Local contrast (D-67) |
 | Rainbow | Hue curves (provisional, D-67) |
@@ -136,6 +138,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   nothing and backups deduplicate.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
+- **Toolbox (a step card's).** The folding section under a step's
+  settings that holds its opacity and mask; called Blend until
+  2026-12-05. Closed unless opened (a **disclosure**, the chevron its
+  **disclosure indicator**), open while the mask is edited.
+- **Shelf vs group.** A tool's **group** is the server's (Light, Color,
+  Pixel), which decides how the page treats it (photo tools take no
+  encoding); its **shelf** is where the add tab shows it. The EQ shelf
+  shows Zone EQ, Local contrast and Hue curves, whose groups stay
+  Light and Color.
 - **Mask** (layer mask). Where a step's result shows: white shows it,
   black hides it, grey shows it partly, as a layer mask in Photoshop. In
   photoRx and glitchRx a mask is a list of **parts** (components: brush,
