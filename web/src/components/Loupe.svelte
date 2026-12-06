@@ -577,7 +577,7 @@
       title="Back to the grid (Escape)"
       {...header.key('close', close)}
     >
-      <X size={21} strokeWidth={1.75} />
+      <X size={19} strokeWidth={1.75} />
     </button>
     <div class="title">
       <div class="line">
@@ -597,7 +597,7 @@
       title="Compare with the next (C)"
       {...header.key('compare', oncompare)}
     >
-      <Columns2 size={21} strokeWidth={1.75} />
+      <Columns2 size={19} strokeWidth={1.75} />
     </button>
     <button
       class="key"
@@ -608,7 +608,7 @@
       title="Photo info (I)"
       {...header.key('info', toggleInfo)}
     >
-      <Info size={21} strokeWidth={1.75} />
+      <Info size={19} strokeWidth={1.75} />
     </button>
     <!-- Edit, as the top bar's green tab: hanging from the top right. -->
     <button
@@ -688,7 +688,7 @@
      below. */
   .box {
     position: absolute;
-    top: calc(max(6px, env(safe-area-inset-top)) + 52px);
+    top: calc(env(safe-area-inset-top) + var(--bar-h) + 8px);
     left: 8px;
     right: 8px;
     bottom: calc(84px + env(safe-area-inset-bottom));
@@ -721,7 +721,7 @@
   }
   .zoom-chip {
     position: absolute;
-    top: calc(max(6px, env(safe-area-inset-top)) + 60px);
+    top: calc(env(safe-area-inset-top) + var(--bar-h) + 16px);
     left: 50%;
     transform: translateX(-50%);
     padding: 4px 12px;
@@ -795,7 +795,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: max(6px, env(safe-area-inset-top)) 10px 6px;
+    /* The family bar's height, as the grid's top bar (TopBar.svelte;
+       Phil, 2026-12-05: the two were 51 and 44 px), under the safe area. */
+    box-sizing: border-box;
+    height: calc(var(--bar-h) + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 10px 0;
     color: var(--fg);
     /* The family's translucent bar: the cards' color, frosted. */
     border-bottom: 1px solid var(--line);
@@ -807,9 +811,11 @@
       background: var(--card);
     }
   }
+  /* Smaller keys, so the bar keeps its 44 px (they were 38 px). */
   header .key {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
   }
   /* Room at the right end for the Edit tab, so no key sits under it. */
   header {
@@ -827,7 +833,7 @@
        as the top bar's tabs do. */
     height: calc(100% + 4px);
     width: calc(var(--edit-w) + env(safe-area-inset-right));
-    padding: max(6px, env(safe-area-inset-top)) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
     display: grid;
     justify-items: center;
     align-items: center;
@@ -892,6 +898,11 @@
       display: none;
     }
   }
+  @media (max-width: 429px) {
+    header {
+      --edit-w: 64px;
+    }
+  }
   .title {
     flex: 1;
     min-width: 0;
@@ -929,7 +940,7 @@
   }
   .info {
     position: absolute;
-    top: calc(max(6px, env(safe-area-inset-top)) + 54px);
+    top: calc(env(safe-area-inset-top) + var(--bar-h) + 10px);
     right: 8px;
     left: 8px;
     bottom: calc(72px + env(safe-area-inset-bottom));

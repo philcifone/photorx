@@ -96,6 +96,8 @@ version always opens in a later one.
 
 ### Fixed
 
+- The photo view's top bar is the same height as the grid's, with
+  smaller keys, and its Edit tab the same size as the grid's.
 - Pinch zoom on phones no longer jumps around or refuses to zoom out.
   (The stage's gestures are glitchRx's: the same fix is due there.)
 - Hue curves' pipette read the wrong spot on a cropped photo.
