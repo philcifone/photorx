@@ -211,6 +211,10 @@
       e.preventDefault();
       return;
     }
+    if (app.retouching && spotKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Escape') {
       if (edgeTab.open || editorEl?.querySelector('.rail.picked')) return;
       e.preventDefault();
@@ -232,6 +236,24 @@
       e.preventDefault();
       onmove(to);
     }
+  }
+
+  /**
+   * photoRx (0.13.0): while Retouch's spots are placed, Delete or Backspace
+   * removes the picked spot, and Enter or Escape finish. True when the key
+   * was one of them.
+   */
+  function spotKey(e: KeyboardEvent): boolean {
+    const uid = app.retouching!;
+    const t = e.target as HTMLElement | null;
+    // Keys typed into a field, or Enter on a button, are theirs.
+    if (t?.closest('input, textarea, select')) return false;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && app.activeSpot !== null) {
+      app.removeSpot(uid, app.activeSpot);
+    } else if (e.key === 'Escape' || (e.key === 'Enter' && !t?.closest('button'))) {
+      app.stopRetouching();
+    } else return false;
+    return true;
   }
 
   /**

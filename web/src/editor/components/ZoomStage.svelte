@@ -23,6 +23,7 @@
   import { photoRect } from '../lib/mask';
   import { pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from './MaskPainter.svelte';
+  import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
   let { fallback, alt }: { fallback: string; alt: string } = $props();
@@ -30,7 +31,8 @@
   // While a mask is edited (D-64, glitchRx's Preview), one finger works
   // the mask tool instead, and the zoom stays put between strokes; two
   // fingers still pinch and pan.
-  let painter = $state<ReturnType<typeof MaskPainter>>();
+  // photoRx (0.13.0): or Retouch's spots, which take one finger the same way.
+  let painter = $state<ReturnType<typeof MaskPainter> | ReturnType<typeof SpotPainter>>();
   const drawing = $derived(app.drawing);
   /** The cursor the painter asks for while masking. */
   let paintCursor = $state('default');
@@ -335,6 +337,9 @@
       <!-- The painter measures against the whole photo, which reaches past
            a crop: masks are shares of the photo. -->
       <MaskPainter bind:this={painter} bind:cursor={paintCursor} rect={maskRect} canvas={rect} stage={g.box} />
+    {:else if app.retouching && !app.comparing && app.retouchTarget && g && maskRect}
+      <!-- photoRx: spots are shares of the whole photo too. -->
+      <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} />
     {/if}
   {:else}
     <!-- photoRx: the picture's size is not known until the first preview:

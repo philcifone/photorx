@@ -57,6 +57,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("sharpen", "Sharpen and noise", "pixel"),
     ("grain", "Grain", "pixel"),
     ("lens", "Lens", "pixel"),
+    ("retouch", "Retouch", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio

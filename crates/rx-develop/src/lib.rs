@@ -25,6 +25,7 @@ mod hue;
 mod lens;
 mod light;
 mod local;
+mod retouch;
 mod sample;
 mod vibrance;
 mod zones;
@@ -34,6 +35,9 @@ pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
 pub use hue::{Place, place, spread};
 pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
+pub use retouch::{
+    MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source, read_spots, write_spots,
+};
 pub use sample::Sample;
 pub use vibrance::Vibrance;
 pub use zones::{STOPS as ZONE_STOPS, zone_map};
@@ -148,6 +152,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &finish::VIGNETTE,
     &finish::GRAIN,
     &lens::LENS,
+    &retouch::RETOUCH,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
 ];
@@ -223,6 +228,7 @@ pub enum Prepared {
     Vignette(finish::Vignette),
     Grain(finish::Grain),
     Lens(Box<lens::Lens>),
+    Retouch(retouch::Retouch),
 }
 
 impl Prepared {
@@ -263,6 +269,7 @@ impl Prepared {
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             // The photo's long side, from this raster's and its scale.
             Prepared::Lens(l) => l.apply(rgb, width, height),
+            Prepared::Retouch(r) => r.apply(rgb, width, height),
             Prepared::Grain(g) => g.apply(
                 rgb,
                 width,
@@ -291,7 +298,8 @@ impl Prepared {
             | Prepared::Warp(_)
             | Prepared::Vignette(_)
             | Prepared::Grain(_)
-            | Prepared::Lens(_) => Reach::Whole,
+            | Prepared::Lens(_)
+            | Prepared::Retouch(_) => Reach::Whole,
         }
     }
 
@@ -336,6 +344,7 @@ impl Prepared {
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Grain(g) => g.is_identity(),
             Prepared::Lens(l) => l.is_identity(),
+            Prepared::Retouch(r) => r.is_identity(),
         }
     }
 }
@@ -499,6 +508,8 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "perspective" => geometry::perspective(v[0], v[1]),
         "vignette" => finish::vignette(v[0], v[1], v[2], v[3]),
         "grain" => finish::grain(v[0], v[1], v[2]),
+        "retouch" => retouch::retouch(texts(tool, given)?[0])
+            .map_err(|e| Error(format!("{}: {e}", tool.name)))?,
         "lens" => {
             let c = choices(tool, given)?;
             let profile = texts(tool, given)?[0];

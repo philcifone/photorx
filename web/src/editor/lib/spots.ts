@@ -1,0 +1,76 @@
+// photoRx 0.13.0: the Retouch step's spots, as the page works with them.
+// The step keeps them as text (rx-develop's `retouch.rs` reads the same
+// format): `h 0.4123 0.5521 0.0210 0.4502 0.5521; c ...`, each Heal (h)
+// or Clone (c), its centre as shares of the photo's width and height, its
+// radius as a share of the long edge, its source's centre.
+
+export interface Spot {
+  heal: boolean;
+  x: number;
+  y: number;
+  r: number;
+  sx: number;
+  sy: number;
+}
+
+/** The largest radius, as a share of the long edge (as the engine). */
+export const MAX_RADIUS = 0.25;
+/** The smallest the page makes one. */
+export const MIN_RADIUS = 0.002;
+/** A new spot's radius, until one is sized. */
+export const DEFAULT_RADIUS = 0.015;
+
+const round = (v: number) => Math.round(v * 1e4) / 1e4;
+
+/** Read a step's text; spots that do not read are left out. */
+export function readSpots(text: string | undefined): Spot[] {
+  const out: Spot[] = [];
+  for (const part of (text ?? '').split(';')) {
+    const f = part.trim().split(/\s+/);
+    if (f.length !== 6 || (f[0] !== 'h' && f[0] !== 'c')) continue;
+    const [x, y, r, sx, sy] = f.slice(1).map(Number);
+    if (![x, y, r, sx, sy].every(Number.isFinite) || r <= 0) continue;
+    out.push({ heal: f[0] === 'h', x, y, r, sx, sy });
+  }
+  return out;
+}
+
+/** Spots as the step's text, to four places. */
+export function writeSpots(spots: Spot[]): string {
+  const n = (v: number) => round(v).toFixed(4);
+  return spots.map((s) => `${s.heal ? 'h' : 'c'} ${n(s.x)} ${n(s.y)} ${n(s.r)} ${n(s.sx)} ${n(s.sy)}`).join('; ');
+}
+
+/** A spot kept to the photo and the radius's range. */
+export function tidy(s: Spot): Spot {
+  const c = (v: number) => round(Math.min(1, Math.max(0, v)));
+  return { heal: s.heal, x: c(s.x), y: c(s.y), r: round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, s.r))), sx: c(s.sx), sy: c(s.sy) };
+}
+
+/** What a press on the stage lands on. */
+export type SpotHit = { index: number; part: 'spot' | 'source' | 'edge' } | null;
+
+/**
+ * Which spot part is under `p` (stage pixels), given where the whole photo
+ * sits on the stage. The edge (sizing) wins within `slop` of the spot's
+ * circle; then the spot, then its source; the newest spot first, as it is
+ * drawn on top.
+ */
+export function hitSpot(
+  spots: Spot[],
+  p: { x: number; y: number },
+  rect: { x: number; y: number; w: number; h: number },
+  slop: number,
+): SpotHit {
+  const long = Math.max(rect.w, rect.h);
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const s = spots[i];
+    const r = s.r * long;
+    const d = Math.hypot(p.x - (rect.x + s.x * rect.w), p.y - (rect.y + s.y * rect.h));
+    if (Math.abs(d - r) <= slop) return { index: i, part: 'edge' };
+    if (d < r) return { index: i, part: 'spot' };
+    const ds = Math.hypot(p.x - (rect.x + s.sx * rect.w), p.y - (rect.y + s.sy * rect.h));
+    if (ds < Math.max(r, slop)) return { index: i, part: 'source' };
+  }
+  return null;
+}

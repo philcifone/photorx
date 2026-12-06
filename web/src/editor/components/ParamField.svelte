@@ -9,6 +9,7 @@
   //   region       one two-handle slider while both ends are percents, + text;
   //                dragging draws the band on the preview
   //   curve        a curve editor (CurveField) + text
+  //   spots        photoRx: Retouch's spots (SpotsField), placed on the photo
   // Sliders update the preview live and record one history entry on release.
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { app } from '../lib/app.svelte';
@@ -18,6 +19,7 @@
   import RangeInput from './RangeInput.svelte';
   import CurveField from './CurveField.svelte';
   import SetField from './SetField.svelte';
+  import SpotsField from './SpotsField.svelte';
   import { DRAWINGS, drawn } from '../lib/waves';
 
   let { uid, spec, value }: { uid: string; spec: ParamInfo; value: string | undefined } = $props();
@@ -237,6 +239,9 @@
       autocomplete="off"
       aria-label="{spec.name} as text"
     />
+  {:else if spec.kind === 'spots'}
+    <!-- photoRx (0.13.0): Retouch's spots, placed on the photo. -->
+    <SpotsField {uid} />
   {:else if spec.kind === 'region'}
     <div class="ctl">
       {#if region}

@@ -150,6 +150,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
+        .route("/api/photos/{id}/spot-source", post(spot_source))
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
@@ -1913,7 +1914,7 @@ async fn raw_clipped(
     Path(id): Path<i64>,
     Json(req): Json<ClippedRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let (path, kind, _) = photo_file(&st, id)?;
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
@@ -1947,7 +1948,7 @@ async fn raw_neutral(
     Path(id): Path<i64>,
     Json(req): Json<NeutralRequest>,
 ) -> ApiResult<Json<RawInfo>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let (path, kind, _) = photo_file(&st, id)?;
     let st2 = st.clone();
     let found = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -2287,6 +2288,16 @@ fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::
         crate::edit::lens::attach(&mut recipe, &path, &kind);
     }
     Ok(recipe)
+}
+
+/// The page's recipe, checked, with the photo's lens correction in its
+/// Lens steps: what a render, a histogram or a picker works from.
+fn edit_recipe(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::Recipe, ApiError> {
+    Ok(with_lens(
+        st,
+        id,
+        crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?,
+    ))
 }
 
 /// The recipe with the photo's lens correction in its Lens steps (see
@@ -2750,6 +2761,24 @@ struct HistogramRequest {
 struct ColorRequest {
     recipe: RecipeDto,
     step: usize,
+    x: f64,
+    y: f64,
+}
+
+/// Retouch's new spot (0.13.0): where it is, as shares of the photo, and
+/// its radius as a share of the long edge; `step` is the Retouch step.
+#[derive(Deserialize)]
+struct SpotRequest {
+    recipe: RecipeDto,
+    step: usize,
+    x: f64,
+    y: f64,
+    r: f64,
+}
+
+/// A source for it, as shares of the photo.
+#[derive(Serialize)]
+struct SpotSource {
     x: f64,
     y: f64,
 }
@@ -3738,7 +3767,7 @@ async fn histogram(
     Path(id): Path<i64>,
     Json(req): Json<HistogramRequest>,
 ) -> ApiResult<Json<Histogram>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let ([red, green, blue, luma], colors, zones) =
         tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
@@ -3774,6 +3803,42 @@ async fn histogram(
     }))
 }
 
+/// Retouch: a source for a new spot, picked on the picture as it reaches
+/// the step (rx-develop's `find_source`), at the preview's size.
+async fn spot_source(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SpotRequest>,
+) -> ApiResult<Json<SpotSource>> {
+    let ok = |v: f64| v.is_finite() && (0.0..=1.0).contains(&v);
+    if !(ok(req.x) && ok(req.y) && req.r > 0.0 && req.r <= rx_develop::MAX_SPOT_RADIUS) {
+        return Err(bad("the spot is outside the photo"));
+    }
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
+    let st2 = st.clone();
+    let (x, y) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let input = crate::edit::step_input(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+        let (w, h) = (input.width() as usize, input.height() as usize);
+        Ok(rx_develop::find_source(
+            input.as_raw(),
+            w,
+            h,
+            req.x,
+            req.y,
+            req.r,
+        ))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let round = |v: f64| (v * 1e4).round() / 1e4;
+    Ok(Json(SpotSource {
+        x: round(x),
+        y: round(y),
+    }))
+}
+
 /// The Hue EQ and Neutrals EQ picker (D-67): the color reaching a step at a spot on the
 /// picture as shown, read from the preview, and where it sits on the
 /// step's curves.
@@ -3782,7 +3847,7 @@ async fn color_at(
     Path(id): Path<i64>,
     Json(req): Json<ColorRequest>,
 ) -> ApiResult<Json<ColorAt>> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let (rgb, zone) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
@@ -3820,7 +3885,7 @@ async fn mask_view(
     Path(id): Path<i64>,
     Json(req): Json<MaskRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
