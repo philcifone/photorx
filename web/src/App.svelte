@@ -20,6 +20,7 @@
     updatePhoto,
     updatePhotos,
     keywordPhotos,
+    searchPhotos,
     updateSettings,
     type Decision,
     type DecisionPatch,
@@ -46,6 +47,7 @@
     NO_FILTER,
     toQuery,
     type Filter,
+    type Judge,
   } from './lib/filter';
   import FilterBar from './components/FilterBar.svelte';
   import FolderTree from './components/FolderTree.svelte';
@@ -65,6 +67,7 @@
   import ExcludeDialog from './components/ExcludeDialog.svelte';
   import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
   import KeywordList from './components/KeywordList.svelte';
+  import FindSheet from './components/FindSheet.svelte';
   import KeywordsSheet from './components/KeywordsSheet.svelte';
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
@@ -155,6 +158,19 @@
   function hasKeyword(p: Photo): boolean {
     return !!tagged && filesOf(p).some((f) => tagged!.has(f.id));
   }
+
+  // The filter's words (0.11.0, D-68): which photos in view match them,
+  // from the server, fetched as the filter is set or refreshed. A stack
+  // or burst matches if any of its files does.
+  let found = $state.raw<Set<number> | null>(null);
+  let foundSeq = 0;
+  function hasWords(p: Photo): boolean {
+    return !!found && filesOf(p).some((f) => found!.has(f.id));
+  }
+
+  /** What the filter is judged with: the server's keyword and words, and
+   *  each cell's files (its type, camera, lens and date are any of theirs). */
+  const judge: Judge<Photo> = { tagged: hasKeyword, found: hasWords, files: (p) => filesOf(p) };
 
   function filesOf(p: Photo): Photo[] {
     const b = bursted.burstOf.get(p.id);
@@ -277,19 +293,21 @@
     let color = false;
     let stars = false;
     let keyword = false;
+    let find = false;
     if (members) {
       for (const p of shown) {
-        const m = mismatch(p, filter, hasKeyword);
+        const m = mismatch(p, filter, judge);
         if (m) {
           count++;
           flag ||= m.flag;
           color ||= m.color;
           stars ||= m.stars;
           keyword ||= m.keyword;
+          find ||= m.find;
         }
       }
     }
-    return { count, flag, color, stars, keyword };
+    return { count, flag, color, stars, keyword, find };
   });
   let filterHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or
@@ -438,6 +456,7 @@
   let excludeDialog = $state<ExcludeDialog>();
   let keywordsSheet = $state<KeywordsSheet>();
   let keywordList = $state<KeywordList>();
+  let findSheet = $state<FindSheet>();
 
   /** A keyword renamed in the list: the filter follows it (and those under it). */
   function keywordRenamed(from: string, to: string) {
@@ -500,7 +519,7 @@
     exportDialog?.show({
       // A stack exports all its files (D-25).
       ids: cells.flatMap(filesOf).map((p) => p.id),
-      stale: members ? cells.filter((p) => mismatch(p, filter, hasKeyword)).flatMap(filesOf).map((p) => p.id) : [],
+      stale: members ? cells.filter((p) => mismatch(p, filter, judge)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -658,7 +677,7 @@
         // Under a filter, new arrivals that match join it.
         if (members) {
           const keep = members;
-          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter, hasKeyword)).map((ph) => ph.id)]);
+          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter, judge)).map((ph) => ph.id)]);
         }
       },
       ac.signal,
@@ -813,9 +832,22 @@
         return;
       }
     } else tagged = null;
+    // Words: which photos in view match them, from the server.
+    const wordsSeq = ++foundSeq;
+    const words = f.text?.trim();
+    if (words && folderId !== null) {
+      try {
+        const ids = new Set(await searchPhotos(words, folderId, below));
+        if (wordsSeq !== foundSeq || seq !== taggedSeq) return; // set again meanwhile
+        found = ids;
+      } catch (e) {
+        error = String(e);
+        return;
+      }
+    } else found = null;
     const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
     filter = f;
-    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, hasKeyword)).map((p) => p.id)) : null;
+    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, judge)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
     cursor = i >= 0 ? i : null;
     selected = keepShown(selected, shownIds());
@@ -982,6 +1014,16 @@
     // A key another view already handled (Escape that closed the editor
     // reaches here once it has gone): not the grid's.
     if (e.defaultPrevented) return;
+    // / opens Find with the cursor in its field (0.11.0), even when the
+    // filter shows nothing.
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && loupe === null && editing === null && photos.length) {
+      const t = e.target as HTMLElement | null;
+      if (!document.querySelector('dialog[open]') && !t?.closest('input, textarea, select')) {
+        e.preventDefault();
+        findSheet?.show();
+        return;
+      }
+    }
     if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
@@ -1101,7 +1143,7 @@
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
       const keep = members;
-      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, hasKeyword)).map((p) => p.id));
+      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, judge)).map((p) => p.id));
     }
     photos = fresh;
     selected = keepShown(selected, shownIds());
@@ -1254,6 +1296,7 @@
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
           onkeywords={() => keywordList?.show()}
+          onfind={() => findSheet?.show()}
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
           selectedCount={selectMode ? 0 : selected.size}
@@ -1265,7 +1308,7 @@
       {#if shown.length}
         <Grid
           photos={shown}
-          mismatchOf={(p) => (members ? mismatch(p, filter, hasKeyword) : null)}
+          mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
@@ -1373,6 +1416,15 @@
 <ExportDialog bind:this={exportDialog} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
+<FindSheet
+  bind:this={findSheet}
+  {filter}
+  {photos}
+  {judge}
+  shown={shown.length}
+  onchange={(f) => void setFilter(f)}
+/>
+
 <KeywordList
   bind:this={keywordList}
   current={filter.keyword}
