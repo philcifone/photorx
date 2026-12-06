@@ -1832,6 +1832,23 @@ export class App {
     void this.askMatrix().catch((e) => this.fail(e));
   }
 
+  /**
+   * photoRx (0.13.0): guided upright. Set the turn and tilts that make
+   * `lines` (drawn on the framed picture, in its pixels) vertical or
+   * horizontal, as the dials would. Throws when the server cannot.
+   */
+  async uprightFrom(lines: number[][]): Promise<void> {
+    const c = this.cropping;
+    const size = this.photoSize;
+    if (!c || !size || !lines.length) return;
+    const { crop: _c, crop_result: _r, ...whole } = this.dto();
+    const f = await api.upright(whole, size.w, size.h, lines);
+    if (this.cropping !== c) return;
+    this.setFrame('angle', f.angle ?? 0);
+    this.setFrame('vertical', f.vertical ?? 0);
+    this.setFrame('horizontal', f.horizontal ?? 0);
+  }
+
   setCropRect(r: Crop): void {
     if (this.cropping) this.cropping.rect = r;
   }

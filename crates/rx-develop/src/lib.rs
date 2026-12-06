@@ -27,6 +27,7 @@ mod light;
 mod local;
 mod retouch;
 mod sample;
+pub mod upright;
 mod vibrance;
 mod zones;
 

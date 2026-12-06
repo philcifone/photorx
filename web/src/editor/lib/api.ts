@@ -180,6 +180,18 @@ export const zoneView = (id: number, recipe: RecipeDto, step: number): Promise<B
   post(`/api/photos/${id}/zones`, { recipe, step }).then((r) => r.blob());
 
 /** photoRx: the color reaching step `step` at (x, y), shares of the picture as shown. */
+/**
+ * photoRx (0.13.0): guided upright. The frame (turn, tilts) that makes the
+ * lines, drawn on the framed picture in its pixels, vertical or horizontal.
+ */
+export const upright = (
+  recipe: RecipeDto,
+  width: number,
+  height: number,
+  lines: number[][],
+): Promise<{ angle?: number; vertical?: number; horizontal?: number }> =>
+  post('/api/upright', { recipe, width, height, lines }).then((r) => r.json());
+
 /** photoRx (0.13.0): a source for Retouch's new spot, as shares of the photo. */
 export const spotSource = (
   id: number,

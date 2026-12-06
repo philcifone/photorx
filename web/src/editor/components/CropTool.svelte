@@ -16,6 +16,7 @@
   // photoRx: optional hooks for the geometry modes (D-58), all off by
   // default, so without them this is glitchRx's crop screen as it was:
   // `row` replaces the ratio row, `tools` adds a row above the buttons,
+  // `overlay` draws over the frame (photoRx: guided upright's lines),
   // `fine` draws a finer grid (while straightening), `fit` is the area to
   // fit on screen in the picture's pixels (larger than the picture, to show
   // what lies around it), `picture` draws the picture instead of the plain
@@ -34,9 +35,11 @@
     fine?: boolean;
     fit?: { x: number; y: number; w: number; h: number } | null;
     picture?: Snippet<[{ x: number; y: number; scale: number }]>;
+    /** photoRx: drawn over the frame, placed as `picture` is (guided upright's lines). */
+    overlay?: Snippet<[{ x: number; y: number; scale: number }]>;
     onreset?: () => void;
   }
-  let { row, tools, fine = false, fit = null, picture, onreset }: Props = $props();
+  let { row, tools, fine = false, fit = null, picture, overlay, onreset }: Props = $props();
 
   const W = $derived(app.photoSize?.w ?? 1);
   const H = $derived(app.photoSize?.h ?? 1);
@@ -249,6 +252,9 @@
         <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
       {/each}
     </div>
+    {#if overlay}
+      {@render overlay({ x: img.x, y: img.y, scale })}
+    {/if}
   </div>
 
   <div class="bar">

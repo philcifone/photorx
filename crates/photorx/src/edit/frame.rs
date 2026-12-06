@@ -136,9 +136,44 @@ pub fn to_text(f: &Frame) -> Result<String> {
     Ok(format!("\n[{TABLE}]\n{}", toml::to_string(f)?))
 }
 
+/// The frame's matrix from photo pixels to result pixels for a `w` x `h`
+/// photo, as `edit::warp_matrix` works it out from the frame's steps (the
+/// tilts, then the turn), but for any values, not only the dials' steps:
+/// guided upright searches between them.
+pub fn matrix(f: &Frame, w: usize, h: usize) -> Option<rx_develop::geometry::Mat> {
+    use rx_develop::geometry::{Warp, invert, mul};
+    let tilts = Warp {
+        angle: 0.0,
+        vertical: f.vertical / 100.0,
+        horizontal: f.horizontal / 100.0,
+    };
+    let turn = Warp {
+        angle: f.angle,
+        vertical: 0.0,
+        horizontal: 0.0,
+    };
+    invert(&mul(&tilts.sampling(w, h), &turn.sampling(w, h)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_matrix_is_the_rendered_warps() {
+        let f = Frame {
+            angle: 2.5,
+            vertical: 18.0,
+            horizontal: -7.0,
+        };
+        let mut r = Recipe::default();
+        put(&mut r, &f);
+        let want = crate::edit::warp_matrix(&r, 1800, 1200).unwrap();
+        let got = matrix(&f, 1800, 1200).unwrap();
+        for (a, b) in want.iter().flatten().zip(got.iter().flatten()) {
+            assert!((a - b).abs() < 1e-9 * a.abs().max(1.0), "{want:?} {got:?}");
+        }
+    }
     use crate::edit::{dto::RecipeDto, dto_of, setlist_of, steps};
 
     const HEAD: &str =

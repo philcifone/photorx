@@ -148,6 +148,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
         .route("/api/photos/{id}/zones", post(zone_view))
         .route("/api/warp", post(warp))
+        .route("/api/upright", post(upright))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
         .route("/api/photos/{id}/spot-source", post(spot_source))
@@ -1807,6 +1808,89 @@ struct WarpRequest {
 struct WarpBody {
     /// Photo pixel to result pixel, rows first.
     matrix: [[f64; 3]; 3],
+}
+
+/// Guided upright (0.13.0): lines drawn on the crop screen's Perspective
+/// mode, along edges that should be vertical or horizontal.
+#[derive(Deserialize)]
+struct UprightRequest {
+    /// The edit, with the frame as the dials have it now.
+    recipe: RecipeDto,
+    /// The photo's size, in pixels.
+    width: usize,
+    height: usize,
+    /// Each line as drawn on the framed picture, in its pixels: x1, y1,
+    /// x2, y2. Steep lines should be vertical, the rest horizontal.
+    lines: Vec<[f64; 4]>,
+}
+
+/// The turn and tilts that make the lines upright (rx-develop's
+/// `upright`), worked out against the frame's own matrix.
+async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit::frame::Frame>> {
+    use crate::edit::frame;
+    use rx_develop::upright::{Frame as Dials, upright as solve};
+    let (w, h) = (req.width, req.height);
+    if w == 0 || h == 0 || w > 100_000 || h > 100_000 {
+        return Err(bad("the photo's size is out of range"));
+    }
+    if req.lines.is_empty()
+        || req.lines.len() > 8
+        || req.lines.iter().flatten().any(|v| !v.is_finite())
+    {
+        return Err(bad("draw one to eight lines"));
+    }
+    let mut recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let now = frame::take(&mut recipe);
+    let found = tokio::task::spawn_blocking(move || -> anyhow::Result<frame::Frame> {
+        // Only the frame moves pixels about, and at any values (the dials'
+        // steps would leave the search nothing to slide on).
+        let matrix_for = |f: &frame::Frame| frame::matrix(f, w, h);
+        // The lines, as drawn, back to the photo's pixels.
+        let now_m =
+            matrix_for(&now).ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let back = rx_develop::geometry::invert(&now_m)
+            .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+        let to_photo = |x: f64, y: f64| {
+            let d = back[2][0] * x + back[2][1] * y + back[2][2];
+            (
+                (back[0][0] * x + back[0][1] * y + back[0][2]) / d,
+                (back[1][0] * x + back[1][1] * y + back[1][2]) / d,
+            )
+        };
+        let lines: Vec<_> = req
+            .lines
+            .iter()
+            .map(|&[x1, y1, x2, y2]| {
+                let steep = (y2 - y1).abs() > (x2 - x1).abs();
+                let (a, b) = (to_photo(x1, y1), to_photo(x2, y2));
+                ((a.0, a.1, b.0, b.1), steep)
+            })
+            .collect();
+        let dials = solve(
+            &lines,
+            |d: Dials| {
+                matrix_for(&frame::Frame {
+                    angle: d.angle,
+                    vertical: d.vertical,
+                    horizontal: d.horizontal,
+                })
+            },
+            Dials {
+                angle: now.angle,
+                vertical: now.vertical,
+                horizontal: now.horizontal,
+            },
+        );
+        Ok(frame::Frame {
+            angle: dials.angle,
+            vertical: dials.vertical,
+            horizontal: dials.horizontal,
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(found))
 }
 
 async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
