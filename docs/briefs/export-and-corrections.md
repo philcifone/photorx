@@ -7,6 +7,10 @@ lists and a contact sheet, plus the photo-nerd corrections moved up from
 New tool ids and file formats are the hard-to-undo parts; they are named
 below so Phil can veto them before release.
 
+**Update, 2026-12-06 (Phil):** exports paused. Decisions 5 and 6 (XMP
+sidecars, lists, the contact sheet) move to 0.14.0, as written here;
+0.13.0 ships decisions 1 to 4 (SPEC D-70).
+
 Size: big (seven parts), built in slices on branch
 `export-and-corrections`, stacked on `site`.
 

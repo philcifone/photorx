@@ -639,6 +639,36 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   the same in lightness, chroma (colorfulness) and hue angle. HSL is
   simpler but not perceptual: its "lightness" treats blue and yellow very
   differently.
+- **Vignetting / vignette.** Corners darker than the centre. *Vignetting*
+  is what a lens does by accident (Lens corrects it); a *vignette* is the
+  same look added on purpose (the Vignette step).
+- **Lateral chromatic aberration** ("color fringes"). A lens focusing red
+  and blue at slightly different sizes from green, so edges toward the
+  corners grow red/cyan or blue/yellow seams. Corrected by scaling the
+  red and blue planes about the centre.
+- **Barrel / pincushion distortion.** Straight lines bowing out (barrel,
+  wide lenses) or in (pincushion, long lenses), more toward the edges.
+- **Lens profile.** A lens's corrections across the frame. photoRx reads
+  the one the camera stores in the file: Fujifilm's lens params in a RAF,
+  a DNG's **opcodes** (OpcodeList3: WarpRectilinear, FixVignetteRadial),
+  small instructions the DNG standard says to run on the finished
+  picture. **lensfun** is the open database of profiles other apps use;
+  photoRx does not.
+- **Spot healing / cloning** (Retouch). Covering a blemish with pixels from
+  elsewhere: **clone** copies them as they are, **heal** keeps the
+  texture but matches the spot's own light and color. photoRx's heal is
+  **seamless (Poisson) cloning**: the source plus the smoothest
+  correction that meets the surroundings at the spot's edge; in a circle
+  that correction has a formula (the **Poisson integral**), so no
+  step-by-step solving is needed.
+- **Film grain.** Random texture added to look like film. photoRx makes it
+  from **seeded noise**: random-looking but repeatable, the same every
+  render.
+- **Guided upright** (Phil's "perspective by drawn lines"). Straightening
+  a photo from lines you draw along edges that should be vertical or
+  horizontal. photoRx finds the dials' values by **Nelder-Mead** (the
+  downhill simplex): a search that tries points around the best so far
+  and needs no derivatives.
 - **Homography.** A 3 x 3 matrix that moves every point of a picture
   so straight lines stay straight: what a camera turning on the spot
   does to what it sees. Straighten and Perspective are each one
