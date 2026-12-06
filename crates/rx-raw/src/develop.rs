@@ -98,12 +98,14 @@ pub struct Develop {
     /// opening up detail in the shadows; minus deepens them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub shadows: f64,
-    /// -100 to 100 (D-67): where the brightest tones land; up clips them
-    /// sooner, down holds white back to a light gray.
+    /// -100 to 100 (D-67), White point in photoRx (Phil, 2026-12-05; the
+    /// key stays `whites`): where the brightest tones land; up clips them
+    /// sooner, down holds white back to a light gray. The top of the curve
+    /// bends, the middle stays put.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub whites: f64,
-    /// -100 to 100: how deep the darkest tones go; down is a deeper black,
-    /// up a faded one.
+    /// -100 to 100, Black point in photoRx (the key stays `blacks`): how
+    /// deep the darkest tones go; down is a deeper black, up a faded one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub blacks: f64,
     /// A tone curve (D-67), last in the tone, as the Curves step's text;

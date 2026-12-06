@@ -248,7 +248,7 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
-  // photoRx: Hue curves' color picker (D-67). The gray-point picker's loupe,
+  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The gray-point picker's loupe,
   // over the picture; its spot is read as it reaches the step (before the
   // step's own change), and a point lands on the open curve at that color.
 
@@ -298,13 +298,13 @@ export class App {
       this.colorPicked = { uid: pick.uid, curve: 'zones', x: at, rgb: c.rgb };
       return;
     }
-    // The Neutrals curves run along the brightness and tint grays; the
+    // Neutrals EQ's curves run along the brightness and tint grays; the
     // others run round the hues and move colors.
     const neutral = pick.curve === 'temperature' || pick.curve === 'tint';
     if (neutral ? c.gray < 0.25 : c.color < 0.25) {
       pick.note = neutral
-        ? 'That spot is a color: Neutrals tints only grays. Pick a gray, or use the other tabs.'
-        : 'That spot is too gray to have a hue. Pick a color, or use Neutrals.';
+        ? 'That spot is a color: Neutrals EQ tints only grays. Pick a gray, or use Hue EQ.'
+        : 'That spot is too gray to have a hue. Pick a color, or use Neutrals EQ.';
       return;
     }
     const at = Math.round(neutral ? c.brightness : c.hue) % (neutral ? 256 : 255);

@@ -144,8 +144,10 @@ const ICONS: Record<string, IconComponent> = {
   // Detail EQ (D-67), Local contrast's icon, Phil's pick for it
   // (2026-12-05): a square in a square, an area set against its surround.
   detaileq: SquareSquare,
-  // Hue curves (D-67), provisional too: a rainbow, every hue across.
-  huecurves: Rainbow,
+  // Hue EQ (D-67), provisional too: a rainbow, every hue across.
+  hueeq: Rainbow,
+  // Neutrals EQ (D-67), for now the EQ group's spline (Phil, 2026-12-05).
+  neutralseq: ChartSpline,
   // Zone EQ (D-67), provisional: a graphic equalizer's sliders.
   zoneeq: SlidersVertical,
 };

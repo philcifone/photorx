@@ -1,5 +1,8 @@
-//! Hue curves (D-67): change one color at a time, by curves drawn across
-//! the hue circle. Three curves, each flat along the middle (no change):
+//! Hue EQ and Neutrals EQ (D-67), two steps on one engine.
+//!
+//! **Hue EQ** (named Hue curves while 0.10.0 was being built): change one color at
+//! a time, by curves drawn across the hue circle. Three curves, each flat
+//! along the middle (no change):
 //!
 //! - **hue**: up turns a color one way around the circle, down the other,
 //!   up to 60 degrees (greens toward yellow, or toward cyan);
@@ -21,8 +24,10 @@
 //! colorful the pixel is, fading out below a low chroma, so whites, blacks
 //! and grays stay put, and a gray's noise is not given a color.
 //!
-//! **Neutrals** is the other way round (Phil, 2026-12-05, the brief's
-//! proposal): two curves along the brightness, black at the left and
+//! **Neutrals EQ** is the other way round (Phil, 2026-12-05, the brief's
+//! proposal; a tab of Hue EQ until Phil made it a step of its own the same
+//! day, since it works and feels unlike the hue tabs): two curves along the
+//! brightness, black at the left and
 //! white at the right, that tint only grays and near-grays, fading out as
 //! a pixel grows colorful. **Temperature** warms them (up, toward amber)
 //! or cools them (down, toward blue); **tint** turns them magenta (up) or
@@ -39,20 +44,18 @@
 use crate::light::to_linear;
 use crate::{Across, CurveInfo, Prepared, Sample, ToolInfo};
 
-pub static HUE_CURVES: ToolInfo = ToolInfo {
-    id: "huecurves",
+pub static HUE_EQ: ToolInfo = ToolInfo {
+    id: "hueeq",
     version: 1,
-    name: "Hue curves",
+    name: "Hue EQ",
     group: "color",
-    summary: "Change one color at a time, or tint the grays by brightness.",
+    summary: "Change one color at a time: its hue, how colorful, how light.",
     details: "Three curves across every hue, red through yellow, green, cyan, blue, magenta and \
               back to red. Raise or lower a curve where a color sits to turn that color toward \
               its neighbors, make it more or less colorful, or lighter or darker; grays, whites \
-              and blacks never change. Neutrals does the opposite: two curves from black to \
-              white that tint only the grays, warmer or cooler, magenta or green, by how bright \
-              they are (cool shadows and warm highlights, say). Colors are measured in OKLCh, a \
-              perceptual color space, so a change of brightness keeps the hue. Each curve is \
-              written as `IN:OUT` points from 0 to 255, joined by `/`; up, 128 is no change.",
+              and blacks never change. Colors are measured in OKLCh, a perceptual color space, \
+              so a change of brightness keeps the hue. Each curve is written as `IN:OUT` points \
+              from 0 to 255, joined by `/`; up, 128 is no change.",
     params: &[],
     curves: &[
         CurveInfo {
@@ -70,6 +73,25 @@ pub static HUE_CURVES: ToolInfo = ToolInfo {
             across: Across::Hue,
             help: "each color lighter (up) or darker (down)",
         },
+    ],
+};
+
+pub static NEUTRALS_EQ: ToolInfo = ToolInfo {
+    id: "neutralseq",
+    version: 1,
+    name: "Neutrals EQ",
+    group: "color",
+    summary: "Tint the grays by how bright they are: cool shadows, warm highlights.",
+    details: "Split toning for the colorless parts of a photo. Two curves run from black at \
+              the left to white at the right: Temperature warms the grays at that brightness \
+              (up, toward amber) or cools them (down, toward blue), and Tint turns them magenta \
+              (up) or green (down). Cool the shadows and warm the highlights, take a cast out of \
+              the whites alone, or give the blacks a faded green. Only grays and near-grays are \
+              tinted, less as a pixel grows colorful, so skin, skies and foliage keep their \
+              color; to change colors themselves, use Hue EQ. Each curve is written as `IN:OUT` \
+              points from 0 to 255, joined by `/`; up, 128 is no change.",
+    params: &[],
+    curves: &[
         CurveInfo {
             name: "temperature",
             across: Across::Brightness,
@@ -102,7 +124,7 @@ fn color_weight(c: f32) -> f32 {
     smoothstep((c - CHROMA_FLOOR) / (CHROMA_FULL - CHROMA_FLOOR))
 }
 
-/// How much the Neutrals curves tint a pixel of chroma `c`: 1 at gray,
+/// How much Neutrals EQ's curves tint a pixel of chroma `c`: 1 at gray,
 /// falling smoothly to 0 at `NEUTRAL_REACH`.
 fn gray_weight(c: f32) -> f32 {
     1.0 - smoothstep(c / NEUTRAL_REACH)
@@ -110,7 +132,7 @@ fn gray_weight(c: f32) -> f32 {
 /// The chroma (OKLab) by which a pixel counts as a color, not a gray: the
 /// Neutrals tint fades out on the way, and is gone from here up.
 const NEUTRAL_REACH: f32 = 0.1;
-/// How far the Neutrals curves tint at the top or bottom, in OKLab chroma.
+/// How far Neutrals EQ's curves tint at the top or bottom, in OKLab chroma.
 const TINT_SPAN: f32 = 0.06;
 /// Warm (amber, 65 degrees round OKLCh) and magenta (330 degrees), as
 /// directions in OKLab's a and b; cool and green are their opposites.
@@ -139,14 +161,25 @@ pub struct HueCurves {
     /// chroma: warm (minus is cool), and magenta (minus is green).
     temperature: Vec<f32>,
     tint: Vec<f32>,
-    /// The hue curves all flat, and the Neutrals ones.
+    /// The hue curves all flat, and Neutrals EQ's.
     colors_flat: bool,
     neutrals_flat: bool,
 }
 
-/// Hue curves, ready to run, from their points (as `crate::curve` reads
-/// them).
-pub(crate) fn hue_curves(curves: &[Vec<(f64, f64)>]) -> Prepared {
+/// Hue EQ, ready to run, from its three curves' points (as `crate::curve`
+/// reads them).
+pub(crate) fn hue_eq(curves: &[Vec<(f64, f64)>]) -> Prepared {
+    both(Some(&curves[..3]), None)
+}
+
+/// Neutrals EQ, ready to run, from its two curves' points.
+pub(crate) fn neutrals_eq(curves: &[Vec<(f64, f64)>]) -> Prepared {
+    both(None, Some(&curves[..2]))
+}
+
+/// The one engine with the hue curves, Neutrals EQ's curves, or both. A
+/// side left out is flat, and its tables empty (never looked up).
+fn both(colors: Option<&[Vec<(f64, f64)>]>, grays: Option<&[Vec<(f64, f64)>]>) -> Prepared {
     // Round the circle, the last entry just short of where the first is.
     let table = |pts: &[(f64, f64)], scale: f32| -> Vec<f32> {
         let f = Periodic::new(pts);
@@ -164,14 +197,16 @@ pub(crate) fn hue_curves(curves: &[Vec<(f64, f64)>]) -> Prepared {
             .collect()
     };
     let flat = |c: &[Vec<(f64, f64)>]| c.iter().all(|c| c.iter().all(|&(_, y)| y == 128.0));
+    let colors = colors.filter(|c| !flat(c));
+    let grays = grays.filter(|c| !flat(c));
     Prepared::Hue(Box::new(HueCurves {
-        hue: table(&curves[0], HUE_SPAN),
-        saturation: table(&curves[1], 1.0),
-        brightness: table(&curves[2], BRIGHT_SPAN),
-        temperature: along(&curves[3]),
-        tint: along(&curves[4]),
-        colors_flat: flat(&curves[..3]),
-        neutrals_flat: flat(&curves[3..]),
+        hue: colors.map_or(vec![], |c| table(&c[0], HUE_SPAN)),
+        saturation: colors.map_or(vec![], |c| table(&c[1], 1.0)),
+        brightness: colors.map_or(vec![], |c| table(&c[2], BRIGHT_SPAN)),
+        temperature: grays.map_or(vec![], |c| along(&c[0])),
+        tint: grays.map_or(vec![], |c| along(&c[1])),
+        colors_flat: colors.is_none(),
+        neutrals_flat: grays.is_none(),
     }))
 }
 
@@ -303,17 +338,17 @@ pub(crate) fn linear_srgb([l, a, b]: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// Where a color sits on the Hue curves step's curves (D-67), for picking
+/// Where a color sits on Hue EQ's and Neutrals EQ's curves (D-67), for picking
 /// it on the photo and showing the photo's colors behind the curves.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Place {
     /// Across the hue curves: 0 to 255, once round the circle.
     pub hue: f64,
-    /// Across the Neutrals curves: 0 (black) to 255 (white).
+    /// Across Neutrals EQ's curves: 0 (black) to 255 (white).
     pub brightness: f64,
     /// How much the hue curves move it (0 for a gray, 1 for a color).
     pub color: f64,
-    /// How much the Neutrals curves tint it (1 for a gray, 0 for a color).
+    /// How much Neutrals EQ's curves tint it (1 for a gray, 0 for a color).
     pub gray: f64,
 }
 
@@ -329,10 +364,10 @@ pub fn place(rgb: [u8; 3]) -> Place {
     }
 }
 
-/// The photo's colors as the Hue curves step sees them, `bins` places
+/// The photo's colors as Hue EQ and Neutrals EQ see them, `bins` places
 /// each way: how much color sits at each place round the hue circle (each
 /// pixel counted by how much the hue curves would move it), and how much
-/// gray at each brightness (counted by how much Neutrals would tint it).
+/// gray at each brightness (counted by how much Neutrals EQ would tint it).
 /// From an 8-bit sRGB picture (a preview is plenty).
 pub fn spread(rgb: &[u8], bins: usize) -> (Vec<f64>, Vec<f64>) {
     let bins = bins.max(1);
@@ -450,7 +485,7 @@ impl Periodic {
 
 /// A smooth curve through points from left to right, flat beyond the
 /// ends: the Curves step's (glitchRx's `curves.rs`, Fritsch-Carlson), so
-/// the page draws the Neutrals curves with the same line as Curves.
+/// the page draws Neutrals EQ's curves with the same line as Curves.
 pub(crate) struct Tone {
     pts: Vec<(f64, f64)>,
     m: Vec<f64>,
@@ -530,7 +565,7 @@ mod tests {
         tint: &[(f64, f64)],
     ) -> HueCurves {
         let c = [hue, sat, bright, temperature, tint].map(|c| c.to_vec());
-        match hue_curves(&c) {
+        match both(Some(&c[..3]), Some(&c[3..])) {
             Prepared::Hue(h) => *h,
             _ => unreachable!(),
         }

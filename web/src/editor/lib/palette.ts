@@ -78,7 +78,8 @@ const SHELF: Record<string, Shelf> = {
   // photoRx: its curve tools, shown under EQ; the server keeps them in
   // Light and Color, so they stay photo tools (no encoding, no Shake).
   zoneeq: 'curves',
-  huecurves: 'curves',
+  hueeq: 'curves',
+  neutralseq: 'curves',
   detaileq: 'curves',
   speed: 'tempo',
   tempo: 'tempo',
@@ -110,7 +111,7 @@ const ORDER = [
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
   'exposure', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'invert',
-  'zoneeq', 'detaileq', 'huecurves', 'sharpen',
+  'zoneeq', 'detaileq', 'hueeq', 'neutralseq', 'sharpen',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

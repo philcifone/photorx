@@ -36,7 +36,7 @@
   // Photoshop); its other settings (channel) stay ordinary fields.
   const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
   const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
-  // photoRx: Hue curves' three curves share one editor, with tabs (D-67).
+  // photoRx: Hue EQ's and Neutrals EQ's curves share one editor, with tabs (D-67).
   const isCurveOfHue = (p: { kind: string }) => p.kind === 'hue-curve' || p.kind === 'brightness-curve';
   const hueCurves = $derived(own.filter(isCurveOfHue));
   // photoRx: Zone EQ's curve has its own editor, with the map key (D-67).

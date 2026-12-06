@@ -131,14 +131,14 @@ export function withoutPoints(pts: CurvePoint[], idxs: number[]): CurvePoint[] |
   return left.length >= 2 ? left : null;
 }
 
-// Hue curves (photoRx D-67) use the same text again, read round the hue
+// Hue EQ and Neutrals EQ (photoRx D-67) use the same text again, read round the hue
 // circle: across, 0 to 255 is once round OKLCh's hues (0 degrees, a
 // pinkish red, at both ends); up, 128 is no change. The ends are the same
 // color, so the curve wraps, with Steffen's tangents as rx-develop's
 // hue.rs draws it.
 
-/** Which of the Hue curves step's curves: three round the hue circle, and
- *  the Neutrals tab's two along the brightness, which tint only grays. */
+/** Which of the Hue EQ's three curves round the hue circle, or
+ *  Neutrals EQ's two along the brightness, which tint only grays. */
 export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint' | 'zones' | 'detail';
 
 /** Zone EQ (D-67): the stops across its curve, from its left end to white,
@@ -175,7 +175,7 @@ export const detailChange = (y: number) => (y >= 128 ? ((y - 128) / 127) * 300 :
 /** A Zone EQ curve's height as stops, as the server reads it. */
 export const zoneStops = (y: number) => Math.max(-ZONE_SPAN, Math.min(ZONE_SPAN, ((y - 128) / 127) * ZONE_SPAN));
 
-/** The Neutrals curves' directions in OKLab's a and b, and how far the top
+/** Neutrals EQ's directions in OKLab's a and b, and how far the top
  *  of the box goes (as hue.rs): warm is amber (65 degrees round OKLCh),
  *  cool the blue opposite; magenta is 330 degrees, green opposite. */
 const WARM: [number, number] = [Math.cos((65 * Math.PI) / 180), Math.sin((65 * Math.PI) / 180)];
@@ -214,7 +214,7 @@ export function hueChange(curve: HueCurve, y: number): string {
 export const hueSwatch = (x: number, lightness = 0.72, chroma = 0.13) =>
   `oklch(${lightness} ${chroma} ${hueDegrees(x).toFixed(1)})`;
 
-/** A swatch for a point on a Neutrals curve: the gray at that brightness,
+/** A swatch for a point on a Neutrals EQ curve: the gray at that brightness,
  *  tinted as the curve's height tints it. */
 export function neutralSwatch(curve: 'temperature' | 'tint', x: number, y: number): string {
   const d = ((y - 128) / 128) * TINT_SPAN;

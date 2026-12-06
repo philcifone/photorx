@@ -12,7 +12,7 @@
   // hard pixel edges. Where the loupe sits is kept as shares of the
   // picture, so a pan or zoom under it keeps it on the same spot.
   //
-  // photoRx, D-67: Hue curves' color picker uses it too, with its own
+  // photoRx, D-67: the Hue EQ and Neutrals EQ color picker uses it too, with its own
   // words and its own use for the spot (`onpick`); Escape puts it away.
   import Check from '@lucide/svelte/icons/check';
   import Move from '@lucide/svelte/icons/move';

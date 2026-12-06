@@ -105,7 +105,8 @@ pub const MAX_CURVE_POINTS: usize = 16;
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
-    &hue::HUE_CURVES,
+    &hue::HUE_EQ,
+    &hue::NEUTRALS_EQ,
     &vibrance::VIBRANCE,
     &haze::DEHAZE,
     &local::DETAIL_EQ,
@@ -171,7 +172,8 @@ pub enum Prepared {
     Vibrance(Option<vibrance::Vibrance>),
     /// Dehaze (D-67): the amount, -100 to 100, measured on each picture.
     Dehaze { amount: f64 },
-    /// Hue curves (D-67): three tables round the hue circle.
+    /// Hue EQ and Neutrals EQ (D-67): tables round the hue circle and
+    /// along the grays' brightness.
     Hue(Box<hue::HueCurves>),
     /// Zone EQ (D-67): a gain per zone, the map's reach.
     Zones(Box<zones::ZoneEq>),
@@ -383,7 +385,8 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
-        "huecurves" => hue::hue_curves(&curves(tool, given)?),
+        "hueeq" => hue::hue_eq(&curves(tool, given)?),
+        "neutralseq" => hue::neutrals_eq(&curves(tool, given)?),
         "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
         "vibrance" => vibrance::vibrance(v[0], v[1]),
         "dehaze" => haze::dehaze(v[0]),
@@ -458,8 +461,9 @@ mod tests {
                 "zoneeq",
                 &[("zones", "0:128/90:200/255:128"), ("size", "20")],
             ),
+            ("neutralseq", &[("temperature", "0:90/255:180")]),
             (
-                "huecurves",
+                "hueeq",
                 &[
                     ("saturation", "0:128/60:200/255:128"),
                     ("hue", "0:128/120:60/255:128"),
@@ -535,7 +539,8 @@ mod tests {
             ("detaileq", &[("detail", "0:128/120:220/255:160")]),
             ("detaileq", &[("detail", "0:128/180:128/255:230")]),
             ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
-            ("huecurves", &[("saturation", "0:128/60:200/255:128")]),
+            ("hueeq", &[("saturation", "0:128/60:200/255:128")]),
+            ("neutralseq", &[("tint", "0:160/255:100")]),
         ];
         // Inside, and touching two edges.
         for part in [(70, 50, 60, 40), (0, 100, 80, 60)] {

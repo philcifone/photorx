@@ -10,7 +10,7 @@
   // (the step's other setting, an ordinary slider under this) is judged by
   // it: regions should come out even, their borders sharp.
   //
-  // The pipette arms Hue curves' picker: the spot's zone (its region's, as
+  // The pipette arms the Hue EQ and Neutrals EQ picker: the spot's zone (its region's, as
   // the map has it) gets a point, ready to drag.
   import Contrast from '@lucide/svelte/icons/contrast';
   import Pipette from '@lucide/svelte/icons/pipette';

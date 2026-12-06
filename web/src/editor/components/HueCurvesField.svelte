@@ -1,11 +1,11 @@
 <script lang="ts">
-  // The Hue curves step's curves (photoRx D-67, option A): one editor,
-  // with tabs for which curve it shows. Hue, Saturation and Brightness run
-  // round the hue circle; Neutrals holds two more, Temperature and Tint,
-  // along the brightness, picked by a second row. A dot on a tab says a
-  // curve under it is not flat, so a change on another tab is not
-  // forgotten. The tabs are the card's own, not part of the recipe or its
-  // history.
+  // The curves of Hue EQ and Neutrals EQ (photoRx D-67, option A): one
+  // editor, with a tab per curve the step has. Hue EQ's Hue, Saturation
+  // and Brightness run round the hue circle; Neutrals EQ's Temperature and
+  // Tint along the brightness (a tab of Hue EQ until Phil made it a step of
+  // its own, 2026-12-05). A dot on a tab says its curve is not flat, so a
+  // change on another tab is not forgotten. The tabs are the card's own,
+  // not part of the recipe or its history.
   //
   // The pipette arms the color picker (the gray-point picker's loupe): the
   // color under it, as it reaches this step, puts a point on the open
@@ -18,25 +18,21 @@
 
   let { uid, specs, params }: { uid: string; specs: ParamInfo[]; params: Record<string, string> } = $props();
 
-  type Tab = 'hue' | 'saturation' | 'brightness' | 'neutrals';
-  const TABS: { id: Tab; label: string; curves: HueCurve[] }[] = [
-    { id: 'hue', label: 'Hue', curves: ['hue'] },
-    { id: 'saturation', label: 'Saturation', curves: ['saturation'] },
-    { id: 'brightness', label: 'Brightness', curves: ['brightness'] },
-    { id: 'neutrals', label: 'Neutrals', curves: ['temperature', 'tint'] },
-  ];
-  const NEUTRAL: { id: HueCurve; label: string }[] = [
+  const TABS: { id: HueCurve; label: string }[] = [
+    { id: 'hue', label: 'Hue' },
+    { id: 'saturation', label: 'Saturation' },
+    { id: 'brightness', label: 'Brightness' },
     { id: 'temperature', label: 'Temperature' },
     { id: 'tint', label: 'Tint' },
   ];
 
-  let tab = $state<Tab>('hue');
-  /** Which Neutrals curve, kept while other tabs are visited. */
-  let neutral = $state<HueCurve>('temperature');
-  /** The curve on show. */
-  const curve = $derived<HueCurve>(tab === 'neutrals' ? neutral : tab);
-  /** Tabs whose curves this server has (an older one lacks Neutrals). */
-  const tabs = $derived(TABS.filter((t) => t.curves.every((c) => specs.some((s) => s.name === c))));
+  /** The tabs for this step's curves. */
+  const tabs = $derived(TABS.filter((t) => specs.some((s) => s.name === t.id)));
+  let chosen = $state<HueCurve | null>(null);
+  /** The curve on show: the one chosen, or the step's first. */
+  const curve = $derived<HueCurve>(chosen ?? tabs[0]?.id ?? 'hue');
+  /** Neutrals EQ's curves run along the brightness and tint grays. */
+  const grays = $derived(curve === 'temperature' || curve === 'tint');
   const spec = $derived(specs.find((s) => s.name === curve) ?? specs[0]);
   const text = $derived(params[spec.name] ?? spec.default);
 
@@ -55,22 +51,12 @@
 <div class="hue-curves">
   <div class="segmented" role="tablist" aria-label="Which curve">
     {#each tabs as t (t.id)}
-      <button role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => (tab = t.id)}>
+      <button role="tab" aria-selected={curve === t.id} class:on={curve === t.id} onclick={() => (chosen = t.id)}>
         {t.label}
-        {#if t.curves.some(changed)}<span class="dot" aria-label="changed"></span>{/if}
+        {#if changed(t.id)}<span class="dot" aria-label="changed"></span>{/if}
       </button>
     {/each}
   </div>
-  {#if tab === 'neutrals'}
-    <div class="segmented sub" role="tablist" aria-label="Which Neutrals curve">
-      {#each NEUTRAL as n (n.id)}
-        <button role="tab" aria-selected={neutral === n.id} class:on={neutral === n.id} onclick={() => (neutral = n.id)}>
-          {n.label}
-          {#if changed(n.id)}<span class="dot" aria-label="changed"></span>{/if}
-        </button>
-      {/each}
-    </div>
-  {/if}
   {#key curve}
     <CurveField {uid} {text} hue={curve} oninput={live} onchange={(v) => set(v)} />
   {/key}
@@ -92,7 +78,7 @@
       class="icon"
       class:on={armed}
       onclick={() => app.toggleColorPick(uid, curve)}
-      title={tab === 'neutrals'
+      title={grays
         ? 'Pick a gray on the photo: drag the loupe onto it'
         : 'Pick a color on the photo: drag the loupe onto it'}
       aria-label="Pick on the photo"
@@ -110,7 +96,7 @@
     gap: 8px;
   }
 
-  /* Four tabs share a phone's width: tighter than the usual segments. */
+  /* Three tabs share a phone's width: tighter than the usual segments. */
   .segmented button {
     display: inline-flex;
     align-items: center;
@@ -118,17 +104,6 @@
     gap: 4px;
     padding: 4px 4px;
     font-size: 0.85rem;
-  }
-
-  /* The Neutrals row sits under the tabs, quieter. */
-  .segmented.sub {
-    align-self: center;
-    min-width: 60%;
-  }
-
-  .segmented.sub button {
-    min-height: 26px;
-    font-size: 0.8rem;
   }
 
   .dot {

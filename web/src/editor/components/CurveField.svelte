@@ -22,11 +22,11 @@
   // the right); up, gain, with no change along the middle. Its ends stay at
   // the edges and move only up and down, and there is no histogram.
   //
-  // With `hue` (photoRx D-67) it edits one of the Hue curves step's three
+  // With `hue` (photoRx D-67) it edits one of Hue EQ's three
   // curves: across, the hue circle (a ramp of the hues runs under it); up,
   // the change, none along the middle. The two ends are the same color, so
   // they move together, and the line wraps round from the last point to
-  // the first. Its Neutrals curves (temperature, tint) run across the
+  // the first. Neutrals EQ's curves (temperature, tint) run across the
   // brightness instead, black to white, without wrapping. Either way the
   // box is wide (the card's full width, about half as tall), so the colors
   // across have room (Phil, 2026-12-05: "the color fields are too narrow").
@@ -85,7 +85,7 @@
    *  that stay at the edges; a diagonal otherwise. */
   const flat = $derived(eq || !!hue);
   /** Round the hue circle (hue, saturation, brightness), not along the
-   *  brightness (the Neutrals curves). */
+   *  brightness (Neutrals EQ's curves). */
   const round = $derived(hue === 'hue' || hue === 'saturation' || hue === 'brightness');
   /** How the line runs through the points: one round the circle wraps. */
   const draw = $derived(round ? periodicFn : curveFn);
@@ -147,7 +147,7 @@
     // curve shows the photo's colors instead (D-67).
     if (eq) return;
     histTimer = setTimeout(async () => {
-      // The photo's colors for the hue and Neutrals curves, its zones for
+      // The photo's colors for the Hue EQ and Neutrals EQ curves, its zones for
       // Zone EQ; Detail EQ has only the brightness behind it.
       const colors = !!hue && hue !== 'zones' && hue !== 'detail';
       hist = await (histogram ? histogram() : app.histogram(uid, colors, hue === 'zones'));
@@ -159,8 +159,8 @@
   /** The histogram as a filled shape under a 255 x 255 box. */
   const histPath = $derived(hist && !flat ? histogramPath(countsFor(hist, channel), 255) : '');
 
-  // photoRx, Hue curves (D-67): the photo's own colors behind the curve, a
-  // soft hill at each hue (or, for Neutrals, each brightness of its grays)
+  // photoRx, Hue EQ and Neutrals EQ (D-67): the photo's own colors behind the curve, a
+  // soft hill at each hue (or, for Neutrals EQ, each brightness of its grays)
   // filled with the colors themselves, so the curve says where the photo's
   // greens actually sit. Square roots, so a little of a color still shows
   // beside a lot of another.
@@ -182,14 +182,14 @@
   });
   /** An id for this editor's gradients (several may be on the page). */
   const gid = $derived(`cf-${uid}-${hue ?? 'tone'}`);
-  /** Up the left side of a Neutrals curve, what up and down mean. */
+  /** Up the left side of a Neutrals EQ curve, what up and down mean. */
   const GUIDE: Record<'temperature' | 'tint' | 'zones', [string, string]> = {
     temperature: ['oklch(0.68 0.13 250)', 'oklch(0.78 0.13 70)'],
     tint: ['oklch(0.7 0.14 150)', 'oklch(0.68 0.15 330)'],
     // Zone EQ: darker below, brighter above.
     zones: ['oklch(0.3 0 0)', 'oklch(0.97 0 0)'],
   };
-  /** The curve has a guide up its side (Neutrals, Zone EQ). */
+  /** The curve has a guide up its side (Neutrals EQ, Zone EQ). */
   const guide = $derived(hue === 'temperature' || hue === 'tint' || hue === 'zones' ? GUIDE[hue] : null);
 
   // Where the color last picked on the photo sits, marked, with its point

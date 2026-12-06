@@ -2620,7 +2620,7 @@ struct HistogramRequest {
     recipe: RecipeDto,
     /// The step whose input is measured, from 0.
     step: usize,
-    /// Also the photo's colors as Hue curves sees them (D-67).
+    /// Also the photo's colors as Hue EQ and Neutrals EQ see them (D-67).
     #[serde(default)]
     colors: bool,
     /// Also the photo's zones as the Zone EQ step at `step` sees them.
@@ -2628,7 +2628,7 @@ struct HistogramRequest {
     zones: bool,
 }
 
-/// Hue curves' picker (D-67): a spot on the picture as shown (shares of
+/// The Hue EQ and Neutrals EQ picker (D-67): a spot on the picture as shown (shares of
 /// the edit's result), and the step whose input is read.
 #[derive(Deserialize)]
 struct ColorRequest {
@@ -2638,7 +2638,7 @@ struct ColorRequest {
     y: f64,
 }
 
-/// The color reaching a step at a spot, and where it sits on Hue curves'
+/// The color reaching a step at a spot, and where it sits on Hue EQ's
 /// curves (rx-develop's `Place`).
 #[derive(Serialize)]
 struct ColorAt {
@@ -2649,7 +2649,7 @@ struct ColorAt {
     brightness: f64,
     /// How much the hue curves move it, 0 to 1.
     color: f64,
-    /// How much the Neutrals curves tint it, 0 to 1.
+    /// How much Neutrals EQ's curves tint it, 0 to 1.
     gray: f64,
     /// For a Zone EQ step: where the spot sits across its zones, 0 to
     /// 255 (the map's value there, not the pixel's own).
@@ -2681,7 +2681,7 @@ struct Histogram {
     luma: Vec<u32>,
     /// With `colors`: how much color sits at each of 128 places round the
     /// hue circle, and how much gray at each of 128 brightnesses, weighted
-    /// as Hue curves weights them (rx-develop's `spread`), in hundredths of
+    /// as Hue EQ and Neutrals EQ weigh them (rx-develop's `spread`), in hundredths of
     /// a pixel.
     #[serde(skip_serializing_if = "Option::is_none")]
     hues: Option<Vec<u32>>,
@@ -3658,7 +3658,7 @@ async fn histogram(
     }))
 }
 
-/// Hue curves' picker (D-67): the color reaching a step at a spot on the
+/// The Hue EQ and Neutrals EQ picker (D-67): the color reaching a step at a spot on the
 /// picture as shown, read from the preview, and where it sits on the
 /// step's curves.
 async fn color_at(

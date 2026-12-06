@@ -18,8 +18,8 @@
     if (d.exposure) parts.push(`${signed(d.exposure, 2)} EV`);
     if (d.highlights) parts.push(`HL ${signed(Math.round(d.highlights))}`);
     if (d.shadows) parts.push(`SH ${signed(Math.round(d.shadows))}`);
-    if (d.whites) parts.push(`W ${signed(Math.round(d.whites))}`);
-    if (d.blacks) parts.push(`B ${signed(Math.round(d.blacks))}`);
+    if (d.whites) parts.push(`WP ${signed(Math.round(d.whites))}`);
+    if (d.blacks) parts.push(`BP ${signed(Math.round(d.blacks))}`);
     if (d.dehaze) parts.push(`dehaze ${signed(Math.round(d.dehaze))}`);
     if (d.vibrance) parts.push(`vib ${signed(Math.round(d.vibrance))}`);
     if (d.saturation) parts.push(`sat ${signed(Math.round(d.saturation))}`);

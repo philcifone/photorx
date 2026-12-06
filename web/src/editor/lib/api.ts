@@ -11,7 +11,7 @@ export interface Histogram {
   green: number[];
   blue: number[];
   luma: number[];
-  /** photoRx, asked for with `colors` (Hue curves, D-67): how much color
+  /** photoRx, asked for with `colors` (Hue EQ and Neutrals EQ, D-67): how much color
    *  at each of 128 places round the hue circle, and how much gray at each
    *  of 128 brightnesses, weighted as the step weights them. */
   hues?: number[];
@@ -21,9 +21,9 @@ export interface Histogram {
   zones?: number[];
 }
 
-/** photoRx: the color reaching a step at a spot (Hue curves' picker), and
- *  where it sits on the step's curves: across the hue curves and the
- *  Neutrals curves (0 to 255 each), and how much each moves it (0 to 1). */
+/** photoRx: the color reaching a step at a spot (the Hue EQ and Neutrals EQ picker), and
+ *  where it sits on the step's curves: across Hue EQ's curves and
+ *  Neutrals EQ's (0 to 255 each), and how much each moves it (0 to 1). */
 export interface ColorAt {
   rgb: [number, number, number];
   hue: number;

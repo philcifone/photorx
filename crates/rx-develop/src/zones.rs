@@ -13,7 +13,7 @@
 //! **The curve** runs across the zones, black's end to white, as the
 //! Curves step's text; 128 (the middle) changes nothing, the top brightens
 //! that zone by 2 stops and the bottom darkens it by 2 (a stop doubles or
-//! halves the light). It is the Neutrals curves' line (Fritsch-Carlson),
+//! halves the light). It is Neutrals EQ's curves' line (Fritsch-Carlson),
 //! so it never overshoots between points.
 //!
 //! **Applying it.** Each pixel's light is multiplied by its zone's gain,

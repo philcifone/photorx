@@ -160,7 +160,7 @@
       onchange={(v) => app.setRaw('shadows', v)}
     />
     <Dial
-      label="Whites"
+      label="White point"
       value={app.rawValue('whites')}
       min={-100}
       max={100}
@@ -171,7 +171,7 @@
       onchange={(v) => app.setRaw('whites', v)}
     />
     <Dial
-      label="Blacks"
+      label="Black point"
       value={app.rawValue('blacks')}
       min={-100}
       max={100}
@@ -338,7 +338,7 @@
     color: var(--accent);
   }
 
-  /* A curve set while its editor is closed (as Hue curves' tabs). */
+  /* A curve set while its editor is closed (as Hue EQ's tabs). */
   .icon {
     position: relative;
   }
@@ -392,7 +392,7 @@
   }
 
   /* White balance a pair, exposure across, then highlights and shadows,
-     whites and blacks;
+     the white and black points;
      one a row on a narrow phone. */
   .dials {
     display: grid;

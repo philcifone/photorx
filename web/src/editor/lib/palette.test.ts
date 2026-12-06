@@ -48,14 +48,15 @@ describe('groupEffects', () => {
       dehaze: 'light',
       whitebalance: 'color',
       vibrance: 'color',
-      huecurves: 'color',
+      hueeq: 'color',
+      neutralseq: 'color',
       sharpen: 'pixel',
     };
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
       ['Light', ['exposure', 'curves', 'dehaze']],
       ['Color', ['whitebalance', 'vibrance']],
-      ['EQ', ['zoneeq', 'detaileq', 'huecurves']],
+      ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],
       ['Pixel', ['sharpen']],
     ]);
     // Still photo tools: no encoding.
