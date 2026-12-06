@@ -192,12 +192,34 @@ impl DetailEq {
 /// its detail holds no glow to become a halo. Rows run on the threads.
 fn eaw_smooth(c: &[f32], w: usize, h: usize, step: usize) -> Vec<f32> {
     const B3: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
-    let inv = 1.0 / (EDGE * EDGE);
+    // exp(-x) from a table, x = (difference / EDGE)^2, 0 past CUT: an
+    // `exp` per neighbor was most of the cost. 64 entries a unit, read
+    // linearly between, is well within a thousandth of the true weight.
+    const CUT: f32 = 16.0;
+    const PER: f32 = 64.0;
+    let table: Vec<f32> = (0..=(CUT * PER) as usize + 1)
+        .map(|i| (-(i as f32) / PER).exp())
+        .collect();
+    let weight_of = |d: f32| -> f32 {
+        let x = d * d * (PER / (EDGE * EDGE));
+        if x >= CUT * PER {
+            return 0.0;
+        }
+        let i = x as usize;
+        let f = x - i as f32;
+        table[i] + (table[i + 1] - table[i]) * f
+    };
+    let weight_of = &weight_of;
     let mut out = vec![0.0f32; w * h];
     // Neighbor places, clamped at the borders, for each offset -2..=2.
     let at = |i: usize, o: isize, n: usize| -> usize {
         (i as isize + o * step as isize).clamp(0, n as isize - 1) as usize
     };
+    // Each column's five neighbor columns, worked out once.
+    let cols: Vec<[usize; 5]> = (0..w)
+        .map(|x| [-2, -1, 0, 1, 2].map(|o| at(x, o, w)))
+        .collect();
+    let cols = &cols;
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let rows = h.div_ceil(threads).max(16);
     std::thread::scope(|s| {
@@ -207,14 +229,14 @@ fn eaw_smooth(c: &[f32], w: usize, h: usize, step: usize) -> Vec<f32> {
                     let y = band * rows + r;
                     let ys = [-2, -1, 0, 1, 2].map(|o| at(y, o, h) * w);
                     for (x, o) in row.iter_mut().enumerate() {
-                        let xs = [-2, -1, 0, 1, 2].map(|o| at(x, o, w));
+                        let xs = &cols[x];
                         let me = c[y * w + x];
                         let (mut sum, mut weight) = (0.0f32, 0.0f32);
                         for (ky, &yo) in ys.iter().enumerate() {
                             for (kx, &xo) in xs.iter().enumerate() {
                                 let v = c[yo + xo];
                                 let d = v - me;
-                                let wt = B3[ky] * B3[kx] * (-(d * d) * inv).exp();
+                                let wt = B3[ky] * B3[kx] * weight_of(d);
                                 sum += wt * v;
                                 weight += wt;
                             }
