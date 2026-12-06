@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- glitchRx (on branch `photorx-0.10`, not yet released) has taken up
+  three fixes from photoRx 0.10.0 in its own copies of this code: the
+  pinch zoom fix, the sharp zoomed picture after a change that ends where
+  it began, and the shorter step cards with the folding Toolbox. It also
+  develops raws with rx-raw from v0.10.0 and reads version 2
+  `[develop]` tables with every new key. Nothing changes in photoRx.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added
