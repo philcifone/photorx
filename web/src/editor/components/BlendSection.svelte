@@ -52,6 +52,9 @@
   // room); open while its mask is being edited on the stage. The header
   // still shows a mask's badge and an opacity under 100%.
   const open = $derived(!!app.toolboxOpen[uid] || editing);
+  /** Something in it differs from a new step's: gray if not, green if so
+   *  (Phil, 2026-12-05), so a closed Toolbox says whether to look inside. */
+  const set = $derived(opacity < 1 || !!mask);
 
   const ICON: Record<MaskShape, typeof Paintbrush> = {
     brush: Paintbrush,
@@ -176,7 +179,7 @@
 {/snippet}
 
 <section class="group" class:shut={!open} aria-label="Toolbox" bind:this={section}>
-  <button class="toolbox-head" onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
+  <button class="toolbox-head" class:set onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
     <Toolbox size={16} strokeWidth={1.75} />
     <span class="section-label">Toolbox</span>
     <span class="grow"></span>
@@ -486,9 +489,22 @@
     border-radius: var(--radius-sm, 8px);
   }
 
-  .toolbox-head:hover:not(:disabled) {
-    background: none;
-    color: var(--fg);
+  .toolbox-head.set {
+    color: var(--accent);
+  }
+
+  /* Hover only where there is a mouse: iOS keeps a tapped element
+     "hovered" until the next tap elsewhere, which left it lit. */
+  @media (hover: hover) {
+    .toolbox-head:hover:not(:disabled) {
+      background: none;
+      color: var(--fg);
+    }
+
+    .toolbox-head.set:hover:not(:disabled) {
+      color: var(--accent);
+      filter: brightness(1.1);
+    }
   }
 
   .toolbox-head:disabled {
