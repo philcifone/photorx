@@ -441,6 +441,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   photoRx names them after the whole file name: `DSCF5390.RAF.xmp`.
 - **Contact sheet.** A page of small prints of many photos in a grid, from
   film days (the negatives laid on paper and contact-printed); now a PDF.
+  In photoRx, Export's **Sheet** (0.14.0, D-73).
+- **Point (pt).** PDF's unit of length: 1/72 inch (about 0.35 mm). Letter
+  is 612 x 792 points, A4 595 x 842.
+- **Cross-reference table (xref).** The index at the end of a PDF giving
+  each object's byte offset, so a reader can jump to any page without
+  reading the whole file. Every offset counts bytes, which is why the
+  writer works in bytes, not text.
+- **DCTDecode.** The PDF filter for JPEG data: a JPEG goes into a PDF as it
+  is, with no re-encoding (DCT, the discrete cosine transform, is how JPEG
+  compresses).
+- **Standard 14 fonts.** Fonts every PDF reader has (Helvetica, Times,
+  Courier and their bold and italic, Symbol, ZapfDingbats), so a PDF can
+  use them without embedding them. **WinAnsi** is the one-byte encoding
+  they use here: Latin-1 letters only.
 - **Paper profile (printer ICC profile).** An ICC profile measured for one
   printer, one paper and one ink set. Converting a photo to it before
   printing makes the print match the screen as closely as that paper can.

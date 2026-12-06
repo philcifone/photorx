@@ -38,6 +38,12 @@ The sheet's **What** chooses what goes out of the photos in view:
 - **List**: the photos as a CSV file (for a spreadsheet) or JSON (for a
   script): path, decisions, title, caption, keywords, date, camera, lens
   and exposure, one row per photo, in the order shown.
+- **Sheet**: a contact sheet, a PDF of the photos as the grid shows them
+  (a raw and its JPEG once), with their names under them. Choose Letter
+  or A4, portrait or landscape, the margin (in millimeters or inches),
+  the columns and rows on a page, and the heading at the top of each
+  page: the folder's name and the date to start with, your own words, or
+  nothing. The sheet shows how big each photo comes out while you choose.
 
 Notes are private: they are in neither a sidecar nor a list.
 

@@ -126,6 +126,17 @@ opening in a window of its own on this desktop; no terminal, no browser.
 
 ## Slice 3: contact sheet
 
+**As built (Claude; Phil, 2026-12-06: "Sheet is fine", "Can we do both
+mm/in toggle?"):** Export's What gains **Sheet**. The margin is set in mm
+or inches (a toggle beside it; the value is carried across). The heading
+starts as the folder's name and the date each time; everything else is
+remembered on the device. The sheet takes the grid's cells, so a stack
+prints once, by its cover; a photo that cannot be read is a gray box. The
+photos are the grid's 512 px thumbnails (about 170 dpi at an inch and a
+half). Up to 2,000 photos a sheet. Details in SPEC 9 and D-73.
+
+The plan, as written before:
+
 As the 0.13.0 brief, decision 6: a PDF written by photoRx itself (no
 library, no system tools); columns and rows per page, page size (Letter
 or A4, portrait or landscape), the margin, file names under each photo

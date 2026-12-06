@@ -17,7 +17,7 @@ version always opens in a later one.
 ### Added
 
 - Export's sheet has **What** at the top: Photos (the files, as before),
-  XMP or List.
+  XMP, List or Sheet.
   - **XMP** writes each photo's flag, stars, color, title, caption and
     keywords as an `.xmp` sidecar other programs read, into photoRx's
     data folder (`xmp/`, laid out like the library), never beside the
@@ -25,7 +25,12 @@ version always opens in a later one.
     photos without replacing any sidecar already there.
   - **List** downloads the photos in view as a CSV or JSON file: path,
     decisions, title, caption, keywords, date, camera, lens and exposure.
-  - Notes stay private: they are in neither.
+  - **Sheet** downloads a contact sheet: a PDF of the photos as the grid
+    shows them, with their names, a heading and page numbers. Letter or
+    A4, portrait or landscape, the margin in mm or inches, and as many
+    columns and rows as you like; the size each photo comes out is shown
+    as you choose.
+  - Notes stay private: they are in none of these.
 - The desktop app for Linux: photoRx in a window of its own, from the
   application launcher. `just install-desktop` builds and installs it for
   your user (`~/.local`), `just uninstall-desktop` removes it. The first

@@ -268,7 +268,7 @@ impl Pdf {
         let mut x = format!("xref\n0 {}\n0000000000 65535 f \n", self.offsets.len() + 1);
         for o in &self.offsets {
             // Each entry is exactly 20 bytes, line end included.
-            let _ = write!(x, "{o:010} 00000 n \n");
+            let _ = writeln!(x, "{o:010} 00000 n ");
         }
         let _ = write!(
             x,
@@ -532,10 +532,15 @@ mod tests {
             name: "a (1).jpg".into(),
         }];
         let pdf = render(&layout(), &cells).unwrap();
-        let text = String::from_utf8_lossy(&pdf);
-        // "startxref" ends in "xref" too: the table starts a line.
-        let xref = text.rfind("\nxref\n").unwrap() + 1;
-        let entries: Vec<usize> = text[xref..]
+        // Offsets count bytes, so they are checked on the bytes: a lossy
+        // string would turn each binary byte into a 3-byte replacement.
+        let at_xref = (0..pdf.len() - 6)
+            .rev()
+            .find(|&i| &pdf[i..i + 6] == b"\nxref\n")
+            .unwrap()
+            + 1;
+        let table = String::from_utf8(pdf[at_xref..].to_vec()).unwrap();
+        let entries: Vec<usize> = table
             .lines()
             .skip(3)
             .take_while(|l| l.ends_with(" n "))
@@ -543,12 +548,10 @@ mod tests {
             .collect();
         assert!(!entries.is_empty());
         for (i, at) in entries.iter().enumerate() {
-            assert!(
-                text[*at..].starts_with(&format!("{} 0 obj", i + 1)),
-                "object {}",
-                i + 1
-            );
+            let head = format!("{} 0 obj", i + 1);
+            assert!(pdf[*at..].starts_with(head.as_bytes()), "object {}", i + 1);
         }
+        let text = String::from_utf8_lossy(&pdf);
         // Parentheses in a name are escaped.
         assert!(text.contains("(a \\(1\\).jpg) Tj"));
     }

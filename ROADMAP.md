@@ -337,11 +337,12 @@ planned them (`docs/briefs/export-and-corrections.md`, decisions 5 and 6):
 - ● **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
   line to put them beside the photos (D-71).
 - ● **CSV and JSON lists** of the photos in view, versioned (D-71).
-- ○ **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
-  as a PDF, a grid of [columns] x [rows] per page, with the cell size and
-  the margin set by hand; page size, file names under each cell, and
-  default or custom branding. Pure Rust (no system tools), the photos'
-  previews embedded as JPEG.
+- ● **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
+  as a PDF, a grid of [columns] x [rows] per page, the margin in mm or
+  inches, Letter or A4, file names under each cell, and a heading (the
+  folder and date, your own, or none); the cell size follows and is
+  shown. Pure Rust (no system tools), the grid thumbnails embedded as
+  JPEG (D-73).
 
 Phil, 2026-12-06, with production moving to the desktop:
 

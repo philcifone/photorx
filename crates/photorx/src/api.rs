@@ -172,6 +172,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/export", get(export_progress).post(start_export))
         .route("/api/sidecars", post(write_sidecars))
         .route("/api/list", post(download_list))
+        .route("/api/sheet", post(download_sheet))
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -1415,6 +1416,115 @@ async fn download_list(
         return Err(bad("too many photos for one list; narrow the view"));
     }
     Ok(Json(link_to(&st, name, mime.to_string(), bytes)))
+}
+
+#[derive(Deserialize)]
+struct SheetRequest {
+    /// The grid's cells in order: a stack once, by the photo on top.
+    ids: Vec<i64>,
+    /// `letter` or `a4`.
+    paper: String,
+    landscape: bool,
+    columns: usize,
+    rows: usize,
+    /// In points (1/72 inch); the page converts from mm or inches.
+    margin: f64,
+    names: bool,
+    /// Printed at the top of each page; empty for none.
+    heading: String,
+    /// The file name to download as, ending in `.pdf`.
+    name: String,
+}
+
+/// The most photos one sheet takes: at some 60 KB a thumbnail, about
+/// 120 MB of PDF held in memory behind its link.
+const SHEET_MAX: usize = 2000;
+
+/// The photos as a contact sheet PDF, behind a download link (SPEC 9, D-73).
+async fn download_sheet(
+    State(st): State<Shared>,
+    Json(req): Json<SheetRequest>,
+) -> ApiResult<Json<Link>> {
+    if req.ids.is_empty() {
+        return Err(bad("no photos for a sheet"));
+    }
+    if req.ids.len() > SHEET_MAX {
+        return Err(bad(format!(
+            "a sheet takes up to {SHEET_MAX} photos; narrow the view"
+        )));
+    }
+    let paper = match req.paper.as_str() {
+        "letter" => crate::sheet::Paper::Letter,
+        "a4" => crate::sheet::Paper::A4,
+        _ => return Err(bad("the paper is letter or a4")),
+    };
+    if !(1..=12).contains(&req.columns) || !(1..=16).contains(&req.rows) {
+        return Err(bad("1 to 12 columns and 1 to 16 rows"));
+    }
+    // Up to two inches.
+    if !(0.0..=144.0).contains(&req.margin) {
+        return Err(bad("a margin of 0 to 2 inches"));
+    }
+    let name = crate::edit::save::sanitize_name(&req.name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
+        return Err(bad("a file name ending in .pdf"));
+    }
+    let layout = crate::sheet::Layout {
+        paper,
+        landscape: req.landscape,
+        columns: req.columns,
+        rows: req.rows,
+        margin: req.margin,
+        names: req.names,
+        heading: req.heading.chars().take(200).collect(),
+    };
+    // Refused before any thumbnail is made.
+    layout.grid().map_err(bad)?;
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        // One name per id, in order (an id not in the index prints blank).
+        let names: Vec<String> = {
+            let conn = st2.db.lock().unwrap();
+            let mut q = conn.prepare_cached("SELECT name FROM photos WHERE id = ?1")?;
+            let mut names = Vec::with_capacity(req.ids.len());
+            for id in &req.ids {
+                names.push(
+                    q.query_row([id], |r| r.get(0))
+                        .optional()?
+                        .unwrap_or_default(),
+                );
+            }
+            names
+        };
+        // The grid's thumbnails, from the cache, or made now (an edited
+        // photo's may render), a few at a time. A photo that cannot be
+        // read is a gray box: one bad file does not spoil the sheet.
+        let mut jpegs: Vec<Option<Vec<u8>>> = vec![None; req.ids.len()];
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .min(8);
+        let chunk = req.ids.len().div_ceil(threads);
+        std::thread::scope(|s| {
+            for (ids, out) in req.ids.chunks(chunk).zip(jpegs.chunks_mut(chunk)) {
+                let st = &st2;
+                s.spawn(move || {
+                    for (id, slot) in ids.iter().zip(out.iter_mut()) {
+                        *slot = thumb_of(st, *id, Tier::Grid).ok().flatten();
+                    }
+                });
+            }
+        });
+        let cells: Vec<crate::sheet::Cell> = jpegs
+            .into_iter()
+            .zip(names)
+            .map(|(jpeg, name)| crate::sheet::Cell { jpeg, name })
+            .collect();
+        crate::sheet::render(&layout, &cells).map_err(|e| anyhow::anyhow!(e))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    Ok(Json(link_to(&st, name, "application/pdf".into(), bytes)))
 }
 
 /// The running or last export, if any.

@@ -4,7 +4,8 @@
 
      0.14.0 (SPEC 9): What chooses among the photos' files (as before),
      their XMP sidecars (written into the data folder, never beside the
-     photos) and a list of them (CSV or JSON, downloaded).
+     photos) and a list of them (CSV or JSON, downloaded); and a contact
+     sheet (a PDF of the grid's cells, a stack once, downloaded; D-73).
 
      The copy runs on the server and carries on if this dialog (or the
      page) is closed; opening Export again while it runs shows its
@@ -19,6 +20,7 @@
     startExport,
     updateSettings,
     listLink,
+    sheetLink,
     writeSidecars,
     type ExportProgress,
     type SettingsView,
@@ -26,6 +28,18 @@
   } from '../lib/api';
   import { follow as download } from '../editor/lib/api';
   import { formatSize } from '../lib/exif';
+  import {
+    MAX_COLUMNS,
+    MAX_MARGIN_PT,
+    MAX_ROWS,
+    POINTS,
+    convertMargin,
+    length,
+    marginPoints,
+    photoBox,
+    readLayout,
+    type Unit,
+  } from '../lib/sheet';
 
   let dialog: HTMLDialogElement;
   let picker = $state<FolderPicker>();
@@ -42,23 +56,39 @@
   let sidecars = $state(true);
   let progress = $state<ExportProgress | null>(null);
 
-  type What = 'photos' | 'xmp' | 'list';
+  // The sheet works on the grid's cells (a stack once, by its cover), the
+  // rest on every file; which of the cells no longer match the filter.
+  let cells = $state<number[]>([]);
+  let staleCells = $state(new Set<number>());
+
+  type What = 'photos' | 'xmp' | 'list' | 'sheet';
   const WHAT_KEY = 'photorx.export.what';
   const LIST_KEY = 'photorx.export.list';
-  /** What to export, and the list's format: remembered on this device. */
-  let what = $state<What>(remembered(WHAT_KEY, ['photos', 'xmp', 'list'], 'photos'));
+  const SHEET_KEY = 'photorx.export.sheet';
+  /** What to export, the list's format and the sheet's layout: remembered
+   *  on this device. */
+  let what = $state<What>(remembered(WHAT_KEY, ['photos', 'xmp', 'list', 'sheet'], 'photos'));
+  let layout = $state(readLayout(stored(SHEET_KEY)));
+  $effect(() => remember(SHEET_KEY, JSON.stringify(layout)));
+  /** The line at the top of each page; empty for none. Not remembered:
+   *  it starts as the folder's name and the date each time. */
+  let heading = $state('');
   let listFormat = $state<'csv' | 'json'>(remembered(LIST_KEY, ['csv', 'json'], 'csv'));
   let busy = $state(false);
   /** What writing sidecars did, once it has. */
   let written = $state<SidecarsDone | null>(null);
 
-  function remembered<T extends string>(key: string, allowed: T[], dflt: T): T {
+  function stored(key: string): string | null {
     try {
-      const v = localStorage.getItem(key) as T | null;
-      return v && allowed.includes(v) ? v : dflt;
+      return localStorage.getItem(key);
     } catch {
-      return dflt;
+      return null;
     }
+  }
+
+  function remembered<T extends string>(key: string, allowed: T[], dflt: T): T {
+    const v = stored(key) as T | null;
+    return v && allowed.includes(v) ? v : dflt;
   }
 
   function remember(key: string, value: string) {
@@ -79,13 +109,26 @@
     remember(LIST_KEY, f);
   }
 
-  /** The list's file name: the folder's name and today's date. */
-  const listName = $derived.by(() => {
+  /** A download's file name: the folder's name and today's date. */
+  function fileName(ext: string) {
     const d = new Date();
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const base = (baseName.trim() || 'photos').replace(/[/\\]/g, '-').replace(/^\.+/, '');
-    return `${base || 'photos'}-${day}.${listFormat}`;
-  });
+    return `${base || 'photos'}-${day}.${ext}`;
+  }
+  const listName = $derived(fileName(listFormat));
+
+  /** The margin's other unit, the value carried across. */
+  function chooseUnit(u: Unit) {
+    layout.margin = convertMargin(layout.margin, layout.unit, u);
+    layout.unit = u;
+  }
+  /** A whole number kept to 1..max, for the column and row fields. */
+  const whole = (v: number, max: number) => Math.min(max, Math.max(1, Math.round(Number(v) || 1)));
+  const marginOk = $derived(
+    Number.isFinite(layout.margin) && layout.margin >= 0 && marginPoints(layout) <= MAX_MARGIN_PT,
+  );
+  const box = $derived(marginOk ? photoBox(layout, heading.trim() !== '') : null);
   /** The folder's name, for the list's file name. */
   let baseName = $state('');
 
@@ -94,6 +137,10 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const chosen = $derived(includeStale ? ids : ids.filter((id) => !stale.has(id)));
+  const chosenCells = $derived(includeStale ? cells : cells.filter((id) => !staleCells.has(id)));
+  const sheetPages = $derived(Math.max(1, Math.ceil(chosenCells.length / (layout.columns * layout.rows))));
+  /** What the sheet's title counts: cells, or files. */
+  const count = $derived(what === 'sheet' ? chosenCells.length : chosen.length);
   const dest = $derived(
     view ? `${view.export.dir}${subfolder.trim() ? `/${subfolder.trim()}` : ''}` : '',
   );
@@ -104,11 +151,21 @@
 
   /** Open on the photos in view. If an export is already running (from
    *  here or another device), show it instead. */
-  export async function show(opts: { ids: number[]; stale: number[]; subfolder: string }) {
+  export async function show(opts: {
+    ids: number[];
+    stale: number[];
+    cells: number[];
+    staleCells: number[];
+    subfolder: string;
+  }) {
     clearTimeout(timer);
     error = '';
     ids = opts.ids;
     stale = new Set(opts.stale);
+    cells = opts.cells;
+    staleCells = new Set(opts.staleCells);
+    const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    heading = `${opts.subfolder || 'Photos'}, ${today}`;
     includeStale = false;
     subfolder = opts.subfolder;
     baseName = opts.subfolder;
@@ -175,6 +232,33 @@
     }
   }
 
+  /** Make the contact sheet on the server and download it. Thumbnails
+   *  not made yet are made now, so a big sheet takes a while. */
+  async function downloadSheet() {
+    error = '';
+    busy = true;
+    try {
+      download(
+        await sheetLink({
+          ids: chosenCells,
+          paper: layout.paper,
+          landscape: layout.landscape,
+          columns: layout.columns,
+          rows: layout.rows,
+          margin: marginPoints(layout),
+          names: layout.names,
+          heading: heading.trim(),
+          name: fileName('pdf'),
+        }),
+      );
+      close();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
   /** Show progress until the copy finishes. */
   function follow(p: ExportProgress) {
     progress = p;
@@ -214,11 +298,13 @@
   <div class="head">
     <h2 id="export-title">
       {#if step === 'form' && what === 'xmp'}
-        Sidecars for {plural(chosen.length, 'photo')}
+        Sidecars for {plural(count, 'photo')}
       {:else if step === 'form' && what === 'list'}
-        A list of {plural(chosen.length, 'photo')}
+        A list of {plural(count, 'photo')}
+      {:else if step === 'form' && what === 'sheet'}
+        A sheet of {plural(count, 'photo')}
       {:else if step === 'form'}
-        Export {plural(chosen.length, 'photo')}
+        Export {plural(count, 'photo')}
       {:else if step === 'running'}
         Exporting
       {:else if written}
@@ -235,18 +321,19 @@
   <div class="body">
     {#if step === 'form'}
       <div class="what segmented" role="radiogroup" aria-label="What to export">
-        {#each [['photos', 'Photos'], ['xmp', 'XMP'], ['list', 'List']] as [id, label] (id)}
+        {#each [['photos', 'Photos'], ['xmp', 'XMP'], ['list', 'List'], ['sheet', 'Sheet']] as [id, label] (id)}
           <button role="radio" aria-checked={what === id} class:on={what === id} onclick={() => choose(id as What)}>
             {label}
           </button>
         {/each}
       </div>
-      {#if stale.size > 0}
+      {#if (what === 'sheet' ? staleCells.size : stale.size) > 0}
+        {@const n = what === 'sheet' ? staleCells.size : stale.size}
         <h3 class="section-label">Photos</h3>
         <section class="group">
           <div class="row">
             <span class="text">
-              <span>{plural(stale.size, 'photo')} in view no longer {stale.size === 1 ? 'matches' : 'match'} the filter</span>
+              <span>{plural(n, 'photo')} in view no longer {n === 1 ? 'matches' : 'match'} the filter</span>
             </span>
             <div class="segmented" role="radiogroup" aria-label="Photos that no longer match">
               <button role="radio" aria-checked={includeStale} class:on={includeStale} onclick={() => (includeStale = true)}>Include</button>
@@ -282,6 +369,95 @@
           Downloads as <span class="path">{listName}</span>: the path, name, flag, stars, color, title, caption,
           keywords, date, camera, lens and exposure of each photo, in the order shown. Notes stay private.
         </p>
+      {:else if what === 'sheet'}
+        <h3 class="section-label">Page</h3>
+        <section class="group">
+          <div class="row">
+            <span>Paper</span>
+            <div class="segmented" role="radiogroup" aria-label="Paper">
+              <button role="radio" aria-checked={layout.paper === 'letter'} class:on={layout.paper === 'letter'} onclick={() => (layout.paper = 'letter')}>Letter</button>
+              <button role="radio" aria-checked={layout.paper === 'a4'} class:on={layout.paper === 'a4'} onclick={() => (layout.paper = 'a4')}>A4</button>
+            </div>
+          </div>
+          <div class="row">
+            <span>Orientation</span>
+            <div class="segmented" role="radiogroup" aria-label="Orientation">
+              <button role="radio" aria-checked={!layout.landscape} class:on={!layout.landscape} onclick={() => (layout.landscape = false)}>Portrait</button>
+              <button role="radio" aria-checked={layout.landscape} class:on={layout.landscape} onclick={() => (layout.landscape = true)}>Landscape</button>
+            </div>
+          </div>
+          <div class="row">
+            <span>Margin</span>
+            <span class="pair">
+              <input
+                type="number"
+                class="num"
+                min="0"
+                max={MAX_MARGIN_PT / POINTS[layout.unit]}
+                step={layout.unit === 'in' ? 0.05 : 1}
+                bind:value={layout.margin}
+                aria-label="Margin"
+              />
+              <div class="segmented" role="radiogroup" aria-label="Margin unit">
+                <button role="radio" aria-checked={layout.unit === 'mm'} class:on={layout.unit === 'mm'} onclick={() => chooseUnit('mm')}>mm</button>
+                <button role="radio" aria-checked={layout.unit === 'in'} class:on={layout.unit === 'in'} onclick={() => chooseUnit('in')}>in</button>
+              </div>
+            </span>
+          </div>
+        </section>
+        <h3 class="section-label">Grid</h3>
+        <section class="group">
+          <label class="row">
+            <span>Columns</span>
+            <input
+              type="number"
+              class="num"
+              min="1"
+              max={MAX_COLUMNS}
+              value={layout.columns}
+              onchange={(e) => (layout.columns = whole(e.currentTarget.valueAsNumber, MAX_COLUMNS))}
+              aria-label="Columns"
+            />
+          </label>
+          <label class="row">
+            <span>Rows</span>
+            <input
+              type="number"
+              class="num"
+              min="1"
+              max={MAX_ROWS}
+              value={layout.rows}
+              onchange={(e) => (layout.rows = whole(e.currentTarget.valueAsNumber, MAX_ROWS))}
+              aria-label="Rows"
+            />
+          </label>
+          <label class="row">
+            <span>File names</span>
+            <input type="checkbox" class="switch" bind:checked={layout.names} />
+          </label>
+          <label class="row">
+            <span>Heading</span>
+            <input
+              type="text"
+              bind:value={heading}
+              placeholder="None"
+              aria-label="Heading"
+              maxlength="200"
+              autocomplete="off"
+            />
+          </label>
+        </section>
+        {#if box}
+          <p class="dim small note">
+            Each photo fits in {length(box.w, layout.unit)} by {length(box.h, layout.unit)};
+            {plural(layout.columns * layout.rows, 'photo')} a page, {plural(sheetPages, 'page')}. Downloads as
+            <span class="path">{fileName('pdf')}</span>.
+          </p>
+        {:else}
+          <p class="err small note">
+            {marginOk ? 'Too many columns or rows for the page and margin.' : `A margin of 0 to ${length(MAX_MARGIN_PT, layout.unit)}.`}
+          </p>
+        {/if}
       {:else}
       <h3 class="section-label">Copy the files to</h3>
       {#if view}
@@ -393,6 +569,11 @@
       <button class="button primary" onclick={downloadList} disabled={busy || !chosen.length}>
         {busy ? 'Making...' : 'Download'}
       </button>
+    {:else if step === 'form' && what === 'sheet'}
+      <button class="button" onclick={close}>Cancel</button>
+      <button class="button primary" onclick={downloadSheet} disabled={busy || !chosenCells.length || !box}>
+        {busy ? 'Making...' : 'Download'}
+      </button>
     {:else if step === 'form'}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button primary" onclick={copy} disabled={!view || !chosen.length || !subfolderOk}>
@@ -463,6 +644,17 @@
   }
   .row .segmented {
     flex: none;
+  }
+  /* A number and its unit, side by side. */
+  .pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .row input.num {
+    flex: none;
+    width: 4.5em;
+    text-align: right;
   }
   .text {
     display: flex;

@@ -481,3 +481,18 @@ export interface ListLink {
 export const writeSidecars = (ids: number[]) => sendJson<SidecarsDone>('/api/sidecars', { ids });
 export const listLink = (ids: number[], format: 'csv' | 'json', name: string) =>
   sendJson<ListLink>('/api/list', { ids, format, name });
+
+/** The contact sheet's layout as the server takes it (margin in points). */
+export interface SheetRequest {
+  ids: number[];
+  paper: 'letter' | 'a4';
+  landscape: boolean;
+  columns: number;
+  rows: number;
+  margin: number;
+  names: boolean;
+  heading: string;
+  name: string;
+}
+
+export const sheetLink = (req: SheetRequest) => sendJson<ListLink>('/api/sheet', req);

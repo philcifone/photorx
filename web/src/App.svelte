@@ -525,6 +525,9 @@
       // A stack exports all its files (D-25).
       ids: cells.flatMap(filesOf).map((p) => p.id),
       stale: members ? cells.filter((p) => mismatch(p, filter, judge)).flatMap(filesOf).map((p) => p.id) : [],
+      // A contact sheet shows the cells: a stack once, by its cover.
+      cells: cells.map((p) => p.id),
+      staleCells: members ? cells.filter((p) => mismatch(p, filter, judge)).map((p) => p.id) : [],
       subfolder: name,
     });
   }
