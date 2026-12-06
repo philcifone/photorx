@@ -176,13 +176,16 @@ pub fn clash(out: &Path, with_setlist: bool) -> Option<PathBuf> {
     }
 }
 
-/// `name` in `dir`, or `stem-1.ext`, `stem-2.ext`, ... if it is taken. With
+/// `name` in `dir`, or `stem-2.ext`, `stem-3.ext`, ... if it is taken
+/// (photoRx 0.14.0: the second copy is 2, as Export's copies and the
+/// desktop app number them; glitchRx's original starts at 1). With
 /// a setlist beside it, its `.setlist.toml` must be free too.
 pub fn free_name(dir: &Path, name: &str, with_setlist: bool) -> PathBuf {
     let path = Path::new(name);
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let ext = path.extension().unwrap_or_default().to_string_lossy();
-    (0..)
+    std::iter::once(0)
+        .chain(2..)
         .map(|n| {
             let s = if n == 0 {
                 stem.to_string()
@@ -308,13 +311,13 @@ mod tests {
         assert_eq!(clash(&a, false), Some(a.clone()));
         assert_eq!(
             free_name(&dir, "a-edit.tif", false),
-            dir.join("a-edit-1.tif")
+            dir.join("a-edit-2.tif")
         );
         // The setlist beside it must be free too.
         write_new(&dir.join("b-edit.setlist.toml"), b"").unwrap();
         assert_eq!(
             free_name(&dir, "b-edit.tif", true),
-            dir.join("b-edit-1.tif")
+            dir.join("b-edit-2.tif")
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

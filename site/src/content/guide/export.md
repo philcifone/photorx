@@ -45,6 +45,12 @@ The sheet's **What** chooses what goes out of the photos in view:
   page: the folder's name and the date to start with, your own words, or
   nothing. The sheet shows how big each photo comes out while you choose.
 
+Lists and sheets show **Save as** at the top: the name starts as
+`photorx-` and today's date. In the desktop app the file goes to your
+Downloads folder (Settings, Downloads, to choose another), and a notice
+says where, with **Show in folder**. A name already there is never
+replaced: the new file gets `-2`.
+
 Notes are private: they are in neither a sidecar nor a list.
 
 ## An edited photo

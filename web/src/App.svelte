@@ -64,6 +64,8 @@
   import PositionLine from './components/PositionLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
+  import SavedNotice from './components/SavedNotice.svelte';
+  import { delivery } from './lib/saved.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
   import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
   import KeywordList from './components/KeywordList.svelte';
@@ -106,6 +108,7 @@
     auto_advance: false,
     backups: true,
     export_dir: null,
+    downloads_dir: null,
     double_tap: 'pick',
     excluded: [],
     order: 'oldest',
@@ -1205,7 +1208,11 @@
 
   onMount(() => {
     getSettings()
-      .then((v) => (settings = v.settings))
+      .then((v) => {
+        settings = v.settings;
+        // Run by the desktop app: photoRx saves downloads itself (D-74).
+        delivery.desktop = v.downloads !== null;
+      })
       .catch(() => {
         /* defaults until the next load */
       });
@@ -1440,6 +1447,7 @@
   }}
 />
 <ExportDialog bind:this={exportDialog} />
+<SavedNotice />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
 <FindSheet

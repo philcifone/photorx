@@ -54,6 +54,8 @@ const DEFAULT_PORT: u16 = 7979;
 
 /// The environment variable that carries the token.
 pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";
+/// Set to 1 by the desktop app, which runs the server (D-74).
+pub(crate) const DESKTOP_ENV: &str = "PHOTORX_DESKTOP";
 
 #[derive(Parser)]
 #[command(
@@ -291,6 +293,8 @@ fn serve(args: ServeArgs) -> Result<()> {
         export: Mutex::new(None),
         edit_exports: Default::default(),
         downloads: Default::default(),
+        desktop: std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1"),
+        saved: Default::default(),
         edit_names: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),

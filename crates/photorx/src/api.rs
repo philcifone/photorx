@@ -88,6 +88,14 @@ pub struct AppState {
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
     /// Finished edit exports waiting behind a download link.
     pub downloads: crate::edit::downloads::Downloads,
+    /// Run by the desktop app (`PHOTORX_DESKTOP=1`, D-74): downloads are
+    /// saved by photoRx itself into the Downloads folder setting, and Show
+    /// in folder works. The page asks the server, as the web view has no
+    /// download bar.
+    pub desktop: bool,
+    /// Files saved that way, the newest last: the only paths Show in
+    /// folder will open.
+    pub saved: Mutex<Vec<PathBuf>>,
     /// The name each photo's edit was last exported under (its stem), for
     /// the next export to suggest (glitchRx's D-93). Kept while the server
     /// runs.
@@ -173,6 +181,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/sidecars", post(write_sidecars))
         .route("/api/list", post(download_list))
         .route("/api/sheet", post(download_sheet))
+        .route("/api/save-download", post(save_download))
+        .route("/api/reveal", post(reveal))
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -827,6 +837,18 @@ struct SettingsView {
     library: LibraryView,
     backups: BackupsView,
     export: ExportView,
+    /// The Downloads folder, in the desktop app only (D-74).
+    downloads: Option<DownloadsView>,
+}
+
+#[derive(Serialize)]
+struct DownloadsView {
+    /// The folder in effect, as a full path.
+    dir: String,
+    /// It is the system's Downloads folder.
+    default: bool,
+    /// Relative to home, where the folder browser starts.
+    rel: Option<String>,
 }
 
 /// The library card (D-41).
@@ -917,8 +939,21 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
         rel,
         can_browse: st.home.is_some(),
     };
+    let downloads = st.desktop.then(|| {
+        let dir = downloads_dir(st, &settings);
+        DownloadsView {
+            default: settings.downloads_dir.is_none(),
+            rel: st
+                .home
+                .as_deref()
+                .filter(|h| dir.starts_with(h))
+                .map(|h| browse::relative(h, &dir)),
+            dir: dir.to_string_lossy().into_owned(),
+        }
+    });
     SettingsView {
         export,
+        downloads,
         library,
         settings,
         backups: BackupsView {
@@ -941,6 +976,41 @@ fn export_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
         .as_ref()
         .map(PathBuf::from)
         .unwrap_or_else(|| st.data.join("exports"))
+}
+
+/// Where the desktop app saves downloads: the setting, or the system's
+/// Downloads folder (`XDG_DOWNLOAD_DIR` in `user-dirs.dirs`, else
+/// `~/Downloads`).
+fn downloads_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
+    if let Some(d) = &settings.downloads_dir {
+        return PathBuf::from(d);
+    }
+    let home = st.home.clone().unwrap_or_else(|| st.data.clone());
+    xdg_download_dir(&home).unwrap_or_else(|| home.join("Downloads"))
+}
+
+/// The desktop's Downloads folder, from `~/.config/user-dirs.dirs`
+/// (`XDG_DOWNLOAD_DIR="$HOME/Downloads"`), as `xdg-user-dir` reads it.
+fn xdg_download_dir(home: &std::path::Path) -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    let text = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
+    parse_download_dir(&text, home)
+}
+
+/// `XDG_DOWNLOAD_DIR` from a `user-dirs.dirs` file's text.
+fn parse_download_dir(text: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let line = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR="))?;
+    let value = line.trim().trim_matches('"');
+    let path = match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(value),
+    };
+    // `$HOME/` alone means "no Downloads folder": use the fallback.
+    (path.is_absolute() && path != home).then_some(path)
 }
 
 /// May photoRx export here? Anywhere but its own data folder's top level
@@ -974,6 +1044,20 @@ async fn patch_settings(
         writable_target(&st, &dir)?;
         patch.insert(
             "export_dir".into(),
+            serde_json::Value::String(dir.to_string_lossy().into_owned()),
+        );
+    }
+    if let Some(serde_json::Value::String(rel)) = patch.get("downloads_dir") {
+        let home = st
+            .home
+            .as_deref()
+            .ok_or_else(|| bad("the server has no home folder"))?;
+        let dir = browse::resolve(home, rel)
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| bad("no such folder in your home folder"))?;
+        writable_target(&st, &dir)?;
+        patch.insert(
+            "downloads_dir".into(),
             serde_json::Value::String(dir.to_string_lossy().into_owned()),
         );
     }
@@ -3434,6 +3518,143 @@ struct Link {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct SaveDownload {
+    /// The link's url, as the page has it (`/api/downloads/ID/NAME`).
+    url: String,
+}
+
+#[derive(Serialize)]
+struct SavedFile {
+    path: String,
+    dir: String,
+    name: String,
+}
+
+/// The desktop app's download (D-74): the file behind a link, saved into
+/// the Downloads folder setting under a free name (`-2`, `-3`). Only when
+/// run by the desktop app: a browser saves its own downloads.
+async fn save_download(
+    State(st): State<Shared>,
+    Json(req): Json<SaveDownload>,
+) -> ApiResult<Json<SavedFile>> {
+    if !st.desktop {
+        return Err(not_found());
+    }
+    let id = req
+        .url
+        .strip_prefix(DOWNLOAD_PREFIX)
+        .and_then(|rest| rest.split('/').next())
+        .ok_or_else(|| bad("not a download link"))?;
+    let file = st
+        .downloads
+        .get(id)
+        .ok_or_else(|| bad("the download has expired; export it again"))?;
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let dir = downloads_dir(&st, &settings);
+    let st2 = st.clone();
+    let path = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+        // The system's folder may not exist yet; a chosen one must.
+        if settings.downloads_dir.is_none() {
+            std::fs::create_dir_all(&dir)?;
+        }
+        // Two saves at once could pick the same free name: the loser of
+        // the race (AlreadyExists) tries the next.
+        loop {
+            let path = crate::edit::save::free_name(&dir, &file.name, false);
+            match crate::edit::save::write_new(&path, &file.bytes) {
+                Ok(()) => break Ok(path),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => break Err(anyhow::anyhow!("cannot save into {}: {e}", dir.display())),
+            }
+        }
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    {
+        let mut saved = st2.saved.lock().unwrap();
+        saved.push(path.clone());
+        let over = saved.len().saturating_sub(64);
+        saved.drain(..over);
+    }
+    Ok(Json(SavedFile {
+        name: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        dir: path
+            .parent()
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct Reveal {
+    path: String,
+}
+
+/// Show in folder (D-74): open the file manager on a file the desktop app
+/// just saved, with the file selected where the file manager can (the
+/// freedesktop `FileManager1.ShowItems` call, which Dolphin, Nautilus and
+/// Nemo answer), else the folder itself. Only paths saved this session.
+async fn reveal(
+    State(st): State<Shared>,
+    Json(req): Json<Reveal>,
+) -> ApiResult<axum::http::StatusCode> {
+    if !st.desktop {
+        return Err(not_found());
+    }
+    let path = PathBuf::from(&req.path);
+    if !st.saved.lock().unwrap().contains(&path) {
+        return Err(bad("only a file photoRx just saved"));
+    }
+    tokio::task::spawn_blocking(move || {
+        use std::process::{Command, Stdio};
+        let uri = format!("file://{}", percent_encode_path(&path));
+        let shown = Command::new("dbus-send")
+            .args([
+                "--session",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &format!("array:string:{uri}"),
+                "string:",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !shown && let Some(dir) = path.parent() {
+            let _ = Command::new("xdg-open")
+                .arg(dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// A path as a `file://` URI's path: each byte outside the unreserved set
+/// and `/` written as `%XX`.
+fn percent_encode_path(p: &std::path::Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut out = String::new();
+    for &b in p.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Hold a finished file behind a download link.
 fn link_to(st: &AppState, name: String, mime: String, bytes: Vec<u8>) -> Link {
     let id = st.downloads.put(name.clone(), mime, bytes);
@@ -4364,6 +4585,31 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_downloads_folder_comes_from_user_dirs() {
+        let home = std::path::Path::new("/home/me");
+        let text =
+            "# comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Hämtningar\"\n";
+        assert_eq!(
+            parse_download_dir(text, home),
+            Some(home.join("Hämtningar"))
+        );
+        assert_eq!(
+            parse_download_dir("XDG_DOWNLOAD_DIR=\"/data/dl\"", home),
+            Some("/data/dl".into())
+        );
+        // `$HOME/` alone means none; so does a file without the line.
+        assert_eq!(
+            parse_download_dir("XDG_DOWNLOAD_DIR=\"$HOME/\"", home),
+            None
+        );
+        assert_eq!(parse_download_dir("", home), None);
+        assert_eq!(
+            percent_encode_path(std::path::Path::new("/a b/é.csv")),
+            "/a%20b/%C3%A9.csv"
+        );
+    }
 
     #[test]
     fn a_patch_is_cut_in_whole_pixels_and_shrunk_to_fit() {

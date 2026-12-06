@@ -40,6 +40,13 @@
     if (rel !== null) await change('export_dir', rel);
   }
 
+  /** Choose the desktop app's Downloads folder (D-74). */
+  async function chooseDownloads() {
+    if (!view?.downloads || !picker) return;
+    const rel = await picker.pick('Downloads folder', view.downloads.rel);
+    if (rel !== null) await change('downloads_dir', rel);
+  }
+
   // Switching the library (D-41): photoRx starts again with it, so the
   // page waits until the server answers with the new library, then loads
   // afresh at the top (folder ids belong to one library).
@@ -365,6 +372,29 @@
         Where Export copies photos: any folder in the server's home folder. Inside the library,
         copies show up as photos of their own, unless you exclude the folder.
       </p>
+      {#if view.downloads}
+        {@const d = view.downloads}
+        <h3 class="section-label">Downloads</h3>
+        <section class="group">
+          <div class="row">
+            <span class="text">
+              <span>Downloads folder</span>
+              <span class="dim small mono">{d.dir}</span>
+            </span>
+            <button class="action" onclick={chooseDownloads}>Change</button>
+          </div>
+          {#if !d.default}
+            <div class="row">
+              <span class="dim small">The default is your Downloads folder.</span>
+              <button class="action" onclick={() => change('downloads_dir', null)}>Use default</button>
+            </div>
+          {/if}
+        </section>
+        <p class="dim small note">
+          Where the desktop app saves lists, contact sheets and edited photos. A file with the same
+          name already there is kept; the new one gets -2.
+        </p>
+      {/if}
 
       <h3 class="section-label">Database backups</h3>
       <section class="group">

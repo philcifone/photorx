@@ -148,6 +148,9 @@ fn start_server(
         // Through the environment, not the arguments, so it is not in `ps`.
         .arg("--token")
         .env("PHOTORX_TOKEN", token)
+        // photoRx saves downloads itself (into its Downloads folder
+        // setting) and can show them in the file manager (D-74).
+        .env("PHOTORX_DESKTOP", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

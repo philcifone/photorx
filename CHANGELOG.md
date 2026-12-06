@@ -10,6 +10,14 @@ version always opens in a later one.
 
 ### Changed
 
+- A name already taken now gets `-2` (then `-3`) everywhere, Save in the
+  editor included, which started at `-1`.
+- Dialogs dim the page behind them without blurring it: on a phone, the
+  blurred top bar above a sheet looked broken.
+- The loupe's top bar has plain icons, like the grid's, and no longer
+  shows the photo's number (the line under the bar shows where you are).
+- Clicking the grid's empty space clears the selection.
+
 - Stacks are only a camera raw and the JPEG saved with it. Other files
   with the same name (a scan's TIF, the PSD made from it, a JPEG of it)
   now each show as a photo of their own.
@@ -31,6 +39,12 @@ version always opens in a later one.
     columns and rows as you like; the size each photo comes out is shown
     as you choose.
   - Notes stay private: they are in none of these.
+- Lists and contact sheets have **Save as** at the top of Export: the
+  name starts as `photorx-` and today's date, and is yours to change.
+- The desktop app saves downloads into a **Downloads folder** you choose
+  in Settings (your Downloads folder until then), and says where each one
+  went, with **Show in folder**. In a browser, a notice says the download
+  started.
 - The desktop app for Linux: photoRx in a window of its own, from the
   application launcher. `just install-desktop` builds and installs it for
   your user (`~/.local`), `just uninstall-desktop` removes it. The first

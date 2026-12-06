@@ -3,6 +3,7 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
+import { delivery } from '../../lib/saved.svelte';
 import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState, RawWhite } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
@@ -412,10 +413,7 @@ export function touch(): boolean {
 
 /** Start downloading a link: a plain GET the browser saves under the server's name. */
 export function follow(link: DownloadLink): void {
-  const a = document.createElement('a');
-  a.href = link.url;
-  a.download = link.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  // The browser's download, or the desktop app's save with its notice
+  // (lib/saved.svelte.ts, D-74).
+  void delivery.deliver(link);
 }

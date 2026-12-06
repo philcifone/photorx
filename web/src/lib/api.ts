@@ -288,6 +288,8 @@ export interface Settings {
   backups: boolean;
   /** Full path of the chosen export folder; null for <data>/exports. */
   export_dir: string | null;
+  /** The desktop app's Downloads folder (D-74); null for the system's. */
+  downloads_dir: string | null;
   /** Folders left out of the library (D-38), relative to it. */
   excluded: string[];
   /** The grid's order (0.4.0). */
@@ -349,6 +351,8 @@ export interface SettingsView {
     rel: string | null;
     can_browse: boolean;
   };
+  /** The Downloads folder: in the desktop app only (D-74). */
+  downloads: { dir: string; default: boolean; rel: string | null } | null;
 }
 
 export const getSettings = () => getJson<SettingsView>('/api/settings');
@@ -496,3 +500,34 @@ export interface SheetRequest {
 }
 
 export const sheetLink = (req: SheetRequest) => sendJson<ListLink>('/api/sheet', req);
+
+/** A file the desktop app saved (D-74). */
+export interface SavedFile {
+  path: string;
+  dir: string;
+  name: string;
+}
+/** Desktop app: save a download link's file into the Downloads folder. */
+export const saveDownload = (url: string) => sendJson<SavedFile>('/api/save-download', { url });
+/** Desktop app: open the file manager on a file just saved. */
+export async function reveal(path: string): Promise<void> {
+  const res = await fetch('/api/reveal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+/** A download's default name: `photorx-` and today's date (D-74). */
+export function defaultName(d = new Date()): string {
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `photorx-${day}`;
+}
+
+/** A typed file name made safe, as the server does it: no slashes, no
+ *  leading dot, trimmed; empty gives the default. */
+export function cleanStem(typed: string): string {
+  const s = typed.trim().replace(/[/\\]/g, '-').replace(/^\.+/, '');
+  return s || defaultName();
+}

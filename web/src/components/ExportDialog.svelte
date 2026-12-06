@@ -21,6 +21,8 @@
     updateSettings,
     listLink,
     sheetLink,
+    cleanStem,
+    defaultName,
     writeSidecars,
     type ExportProgress,
     type SettingsView,
@@ -109,13 +111,10 @@
     remember(LIST_KEY, f);
   }
 
-  /** A download's file name: the folder's name and today's date. */
-  function fileName(ext: string) {
-    const d = new Date();
-    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const base = (baseName.trim() || 'photos').replace(/[/\\]/g, '-').replace(/^\.+/, '');
-    return `${base || 'photos'}-${day}.${ext}`;
-  }
+  /** Save as (D-74): the name a list or sheet downloads under, without
+   *  its extension. Starts as `photorx-` and today's date each time. */
+  let stem = $state(defaultName());
+  const fileName = (ext: string) => `${cleanStem(stem)}.${ext}`;
   const listName = $derived(fileName(listFormat));
 
   /** The margin's other unit, the value carried across. */
@@ -129,8 +128,6 @@
     Number.isFinite(layout.margin) && layout.margin >= 0 && marginPoints(layout) <= MAX_MARGIN_PT,
   );
   const box = $derived(marginOk ? photoBox(layout, heading.trim() !== '') : null);
-  /** The folder's name, for the list's file name. */
-  let baseName = $state('');
 
   /** A path as a shell reads it: quoted when it has to be. */
   const sh = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`);
@@ -168,7 +165,7 @@
     heading = `${opts.subfolder || 'Photos'}, ${today}`;
     includeStale = false;
     subfolder = opts.subfolder;
-    baseName = opts.subfolder;
+    stem = defaultName();
     step = 'form';
     progress = null;
     written = null;
@@ -327,6 +324,22 @@
           </button>
         {/each}
       </div>
+      {#if what === 'list' || what === 'sheet'}
+        <label class="save-as">
+          <span class="section-label">Save as</span>
+          <span class="name-field">
+            <input
+              type="text"
+              bind:value={stem}
+              aria-label="File name"
+              autocapitalize="off"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="ext">.{what === 'sheet' ? 'pdf' : listFormat}</span>
+          </span>
+        </label>
+      {/if}
       {#if (what === 'sheet' ? staleCells.size : stale.size) > 0}
         {@const n = what === 'sheet' ? staleCells.size : stale.size}
         <h3 class="section-label">Photos</h3>
@@ -366,8 +379,8 @@
           </div>
         </section>
         <p class="dim small note">
-          Downloads as <span class="path">{listName}</span>: the path, name, flag, stars, color, title, caption,
-          keywords, date, camera, lens and exposure of each photo, in the order shown. Notes stay private.
+          The path, name, flag, stars, color, title, caption, keywords, date, camera, lens and exposure
+          of each photo, in the order shown. Notes stay private.
         </p>
       {:else if what === 'sheet'}
         <h3 class="section-label">Page</h3>
@@ -450,8 +463,7 @@
         {#if box}
           <p class="dim small note">
             Each photo fits in {length(box.w, layout.unit)} by {length(box.h, layout.unit)};
-            {plural(layout.columns * layout.rows, 'photo')} a page, {plural(sheetPages, 'page')}. Downloads as
-            <span class="path">{fileName('pdf')}</span>.
+            {plural(layout.columns * layout.rows, 'photo')} a page, {plural(sheetPages, 'page')}.
           </p>
         {:else}
           <p class="err small note">
@@ -682,6 +694,40 @@
     width: 100%;
     height: 8px;
     accent-color: var(--accent);
+  }
+  /* Save as: first under What, outlined, so the name is seen (D-74). */
+  .save-as {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .save-as .section-label {
+    margin: 0 4px;
+  }
+  .name-field {
+    display: flex;
+    align-items: center;
+    background: var(--card);
+    border: 1.5px solid var(--accent);
+    border-radius: 10px;
+    padding: 0 12px;
+    min-height: 46px;
+    font-family: var(--font-mono);
+  }
+  .name-field input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 1rem;
+    color: var(--fg);
+    outline: none;
+  }
+  .name-field .ext {
+    color: var(--fg-dim);
   }
   /* What to export: across the sheet, above everything else. */
   .what {

@@ -439,6 +439,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   remove it, typed into a field that suggests existing keywords.
 - **Sidecar.** A small `.xmp` file next to a photo carrying its metadata.
   photoRx names them after the whole file name: `DSCF5390.RAF.xmp`.
+- **Save as.** The name a download is saved under, typed in Export's
+  sheet (0.14.0, D-74). photoRx's default is `photorx-` and the date.
+- **Show in folder (reveal).** Opening the file manager with a file
+  selected. On Linux it is a D-Bus call, `org.freedesktop.FileManager1`
+  `ShowItems`, which Dolphin, Nautilus and Nemo answer. **D-Bus** is the
+  desktop's message bus: how programs ask each other for things.
+- **XDG user directories.** The desktop's named folders (Downloads,
+  Pictures...), listed in `~/.config/user-dirs.dirs` so each can be
+  renamed or translated (`XDG_DOWNLOAD_DIR`).
+- **Toast (notice).** A short message that appears at the edge of the
+  window and leaves by itself; photoRx calls it a notice.
 - **Contact sheet.** A page of small prints of many photos in a grid, from
   film days (the negatives laid on paper and contact-printed); now a PDF.
   In photoRx, Export's **Sheet** (0.14.0, D-73).
