@@ -195,7 +195,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Local tone mapping.** Moving shadows and highlights by a blurred,
   edge-aware brightness map rather than by each pixel's own value, so
   the regions move while their detail stays: how Lightroom's sliders go
-  further than a single curve can.
+  further than a single curve can. Zone EQ is photoRx's.
+- **Global vs local tone.** A **global** tone tool (Curves, the raw
+  curve, Levels) gives every pixel of one value the same new value: it
+  can add or remove contrast inside a region (steep or flat), and a
+  steep part flattens what is outside it. A **local** one (Zone EQ,
+  Local contrast) moves a pixel by its neighborhood, so a region moves
+  as one and keeps its inner contrast; it cannot by itself make a
+  region punchier. The two complement each other, so neither replaces
+  the other.
+- **Split toning / color grading by brightness.** Tinting the shadows
+  one way and the highlights another (cool shadows, warm highlights).
+  photoRx has it twice: Color balance tints every pixel by its
+  brightness band; Hue curves' Neutrals tab tints only the grays, along
+  a curve, leaving colors alone.
 - **Blacks and Whites (raw).** The two ends of the tone curve:
   how deep the darkest tones go and where the brightest land. Lightroom's
   names; in Levels the same idea is the black and white points.
