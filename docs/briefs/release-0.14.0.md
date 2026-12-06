@@ -17,12 +17,44 @@ stands alone and stops for review.
 
 | # | Slice | Who decides what is open |
 |---|---|---|
-| 1 | XMP sidecars and CSV / JSON lists, from Export | Decided below; names for Phil's veto |
-| 2 | The Linux desktop app (Tauri), from glitchRx's, installed on this desktop | Mostly copied; the icon is Phil's |
-| 3 | Contact sheet PDF | Decided (0.13.0 brief, 6); layout for Phil's veto |
+| 1 | XMP sidecars and CSV / JSON lists, from Export | Done |
+| 2 | The Linux desktop app (Tauri), from glitchRx's, installed on this desktop | Done |
+| 3 | Contact sheet PDF | Done |
+| 3a | Loupe bar as plain icons, click-away deselect, dialog backdrop dimmed | Done |
+| 7 | Names and notices: Save as, `photorx-DATE`, Downloads folder, the saved notice | Decided (options page 3) |
+| 8 | Contact sheet fonts: heading and subheading, nine embedded fonts | Decided (options page 4) |
+| 9 | Raw toolbox in the step pane on the desktop, grouped cards | Decided (options page 1, A and S2) |
+| 10 | The Lighting step: highlights, shadows, white and black point | Decided (options page 6) |
+| 11 | The aperture icon | Decided (options page 5, B) |
+| 12 | While you wait: the working line, sharpen-in, sheen, busy buttons, the desktop opening at once | Decided (options page 8, A to E) |
 | 4 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
 | 5 | Folders the browser may open, both apps | **Phil**: options round (below) |
-| 6 | Production on the desktop, and CI/CD for both apps | **Phil**: a brief of its own first |
+| 6 | Production on the desktop (the desktop app as the server), and CI/CD | Decided in part (options page 7, C); the rest in a brief of its own |
+
+Slices 7 to 12 came from Phil's options round of 2026-12-06 (the options
+page, https://claude.ai/artifact/AXejXJJ4GeWZerbtgY3AYr): "Your recs ...
+Literally all your other recs", with these notes, and "wrap this into this
+version's release".
+
+- **3, A (the saved notice)**: plus a **Downloads folder** setting.
+  It applies to the desktop app, where photoRx saves the file
+  itself; a browser keeps its own download folder.
+- **6 (the step's name)**: **Lighting**, Phil's: "Tone" reads as sepia and
+  the like, and the name should keep its distance from other apps. The
+  recipe id is `lighting`.
+- **8, D (the desktop opening)**: no moving inner opening; the main blades
+  move and open, as a real aperture's do (or the icon only spins).
+- **7 (the desktop as the server)**: option C (both switches); its
+  systemd part goes with slice 6.
+- glitchRx gets the server switches, the waiting signals and the
+  Lighting step, in its own look, at the next handoff.
+
+**Names (slice 7).** A list's and a sheet's default name is
+`photorx-YYYY-MM-DD` (it was the folder's name and the date); an edit's
+download keeps its photo's name (`IMG_3026-edit.jpg`), as one photo's
+name says more than the date. A taken name gets `-2`, `-3`, as Export
+and the desktop app already do. The Save as field sits at the top of the
+form, outlined; the extension follows the format.
 
 The AUR package and macOS moved to 0.15.0 (Phil, 2026-12-06: "I need to
 be at a desktop for that"; the Linux desktop app comes first).

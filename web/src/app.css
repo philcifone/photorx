@@ -412,9 +412,10 @@ dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
 }
+/* Dimmed, not blurred (Phil, 2026-12-06): on a phone the top bar shows
+   above a sheet, and blurred it read as a rendering fault. iOS dims. */
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.35);
-  backdrop-filter: blur(4px);
+  background: rgb(0 0 0 / 0.45);
 }
 /* Phones: a sheet from the bottom edge, nearly full height, as in iOS. */
 @media (max-width: 560px) {
