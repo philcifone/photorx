@@ -63,7 +63,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
-| Aperture | The Raw card, and in the Raw bar the key that closes it, keeping the settings (Phil, 2026-12-05) |
+| Toolbox | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05; the same icon as a step card's Toolbox) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -260,8 +260,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Ratio scale (log scale).** Slider positions spread by ratio, so
   2000 to 3000 K takes as much travel as 10000 to 15000 K. The Raw
   temperature uses it.
-- **Raw card / Raw screen.** The card left of Canvas on raws, and the
-  screen it opens (D-62). Its bar is headed "Raw sensor".
+- **Raw toolbox.** Phil's name (2026-12-05) for the card left of Canvas
+  on raws and the bar it opens (D-62, the "Raw card" and "Raw screen" in
+  older notes; the bar was headed "Raw sensor" until then). The raw's
+  own settings: white balance, tone, color, sharpening and noise. Not
+  to be confused with a step card's **Toolbox** (opacity and mask),
+  which shares its icon.
 - **Area average (box filter).** Shrinking a picture by averaging every
   source pixel each output pixel covers: fast and free of aliasing.
   photoRx uses glitchRx's (`Raster::resize`) for the pictures it sends to

@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The Raw card (D-62, option A, Phil, 2026-12-04): on a raw only, beside
+  // The Raw toolbox card (D-62, option A, Phil, 2026-12-04; named so
+  // 2026-12-05): on a raw only, beside
   // Canvas where glitchRx has its Encoding card. One button opens the Raw
   // screen (RawTool), as Crop opens the crop screen; it lights while the
   // raw's settings differ from the camera's, and says what they are.
-  import Aperture from '@lucide/svelte/icons/aperture';
+  import Toolbox from '@lucide/svelte/icons/toolbox';
   import { app } from '../lib/app.svelte';
 
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
@@ -31,17 +32,17 @@
 </script>
 
 <div class="col">
-  <h3 class="section-label">Raw</h3>
-  <section class="card" aria-label="Raw">
+  <h3 class="section-label">Raw toolbox</h3>
+  <section class="card" aria-label="Raw toolbox">
     <button
       class="tool"
       class:on={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping}
-      title="Raw: the sensor's white balance, tone, color, sharpening and noise"
-      aria-label="Raw settings: {summary}"
+      title="Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"
+      aria-label="Raw toolbox: {summary}"
     >
-      <Aperture size={18} strokeWidth={1.75} />
+      <Toolbox size={18} strokeWidth={1.75} />
       <span class="what">{summary}</span>
     </button>
   </section>

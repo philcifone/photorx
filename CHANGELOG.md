@@ -69,10 +69,11 @@ version always opens in a later one.
 - The Raw sensor settings are plain sliders, like every other setting,
   instead of tick-mark dials. Temperature spreads by ratio, so daylight
   sits near the middle.
-- The Raw sensor settings are all in one place: noise reduction sits
-  with the other sliders, and Rebuild highlights and Show clipped under
-  them, with no Detail key to open. The aperture key at the top, the
-  Raw card's own icon, closes the settings, as Done and Escape do, and
+- The Raw sensor settings are now the Raw toolbox, on the card and in
+  the bar it opens, with a toolbox icon. Everything is in one place:
+  noise reduction sits with the other sliders, and Rebuild highlights
+  and Show clipped under them, with no Detail key to open. The toolbox
+  key at the top closes it, as Done and Escape do, and
   there is no Cancel any more: what you set is always kept when you
   leave. Reset still goes back to the raw as shot, and Undo afterwards
   takes the whole visit back in one step.
