@@ -362,9 +362,11 @@
      up on a phone too. */
   .dates {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-top: 10px;
+    /* minmax(0, ...): a column may be narrower than its field would like
+       (iOS gives a date field a wide minimum, and they overlapped). */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 14px;
+    margin-top: 12px;
   }
   .dates label {
     display: flex;
@@ -375,15 +377,24 @@
     font-size: 0.8rem;
   }
   .dates input {
+    /* Drawn as our own field, so iOS keeps it to the column's width. */
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
     width: 100%;
     min-width: 0;
+    min-height: 40px;
     box-sizing: border-box;
-    padding: 5px 8px;
+    padding: 6px 10px;
+    text-align: left;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: var(--bg);
     color: var(--fg);
     font: inherit;
+  }
+  .dates input::-webkit-date-and-time-value {
+    text-align: left;
   }
   .foot {
     display: flex;
