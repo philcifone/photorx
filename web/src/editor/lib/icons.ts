@@ -163,6 +163,8 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   modulation: ChartBellCurve,
   data: Binary,
   eq: ChartSpline,
+  // photoRx's EQ shelf (Phil, 2026-12-05): the same drawn curve.
+  curves: ChartSpline,
   filter: Blend,
   tempo: Metronome,
   spectral: Ghost,

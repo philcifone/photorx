@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EffectGroup as EffectGroupId } from './types';
 import { groupEffects, paramShown, stepUsesSamples, usesSamples } from './palette';
 import type { EffectGroup, EffectInfo } from './types';
 
@@ -35,6 +36,28 @@ describe('groupEffects', () => {
       ['Data', ['backwards', 'shift', 'shuffle']],
       ['Pixel', ['pixelsort', 'stutter']],
     ]);
+  });
+
+  // photoRx (Phil, 2026-12-05): the curve tools under EQ, after Color.
+  it('shows photoRx curve tools under EQ, after Light and Color', () => {
+    const server: Record<string, EffectGroupId> = {
+      exposure: 'light',
+      curves: 'light',
+      localcontrast: 'light',
+      zoneeq: 'light',
+      whitebalance: 'color',
+      huecurves: 'color',
+      sharpen: 'pixel',
+    };
+    const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
+    expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
+      ['Light', ['exposure', 'curves']],
+      ['Color', ['whitebalance']],
+      ['EQ', ['zoneeq', 'localcontrast', 'huecurves']],
+      ['Pixel', ['sharpen']],
+    ]);
+    // Still photo tools: no encoding.
+    expect(usesSamples({ ...fx('zoneeq'), group: 'light' })).toBe(false);
   });
 
   // photoRx: invert stays in the group the server gives it (D-52).
