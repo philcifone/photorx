@@ -19,15 +19,19 @@ use std::fmt;
 
 mod detail;
 pub mod geometry;
+mod haze;
 mod hue;
 mod light;
 mod local;
 mod sample;
+mod vibrance;
 mod zones;
 
+pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
 pub use hue::{Place, place, spread};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use sample::Sample;
+pub use vibrance::Vibrance;
 pub use zones::{STOPS as ZONE_STOPS, zone_map};
 
 /// A tool's setting: always a number, shown as a slider.
@@ -102,6 +106,8 @@ pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
     &hue::HUE_CURVES,
+    &vibrance::VIBRANCE,
+    &haze::DEHAZE,
     &local::DETAIL_EQ,
     &zones::ZONE_EQ,
     &detail::SHARPEN,
@@ -143,6 +149,10 @@ pub enum Prepared {
     },
     /// Detail EQ (D-67): a gain per level of detail, and Midtones.
     DetailEq(Box<local::DetailEq>),
+    /// Vibrance and Saturation (D-67); None changes nothing.
+    Vibrance(Option<vibrance::Vibrance>),
+    /// Dehaze (D-67): the amount, -100 to 100, measured on each picture.
+    Dehaze { amount: f64 },
     /// Hue curves (D-67): three tables round the hue circle.
     Hue(Box<hue::HueCurves>),
     /// Zone EQ (D-67): a gain per zone, the map's reach.
@@ -177,6 +187,12 @@ impl Prepared {
                 noise,
             } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
             Prepared::DetailEq(d) => d.apply(rgb, width, height),
+            Prepared::Vibrance(v) => {
+                if let Some(v) = v {
+                    v.apply(rgb)
+                }
+            }
+            Prepared::Dehaze { amount } => haze::apply(rgb, width, height, *amount),
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
@@ -196,6 +212,8 @@ impl Prepared {
             }),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
             Prepared::DetailEq(d) => d.is_identity(),
+            Prepared::Vibrance(v) => v.is_none(),
+            Prepared::Dehaze { amount } => *amount == 0.0,
             Prepared::Hue(h) => h.is_identity(),
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
@@ -312,6 +330,8 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         "huecurves" => hue::hue_curves(&curves(tool, given)?),
         "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
+        "vibrance" => vibrance::vibrance(v[0], v[1]),
+        "dehaze" => haze::dehaze(v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
@@ -377,6 +397,8 @@ mod tests {
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
             ("detaileq", &[("detail", "0:128/120:220/255:160")]),
+            ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
+            ("dehaze", &[("amount", "60")]),
             (
                 "zoneeq",
                 &[("zones", "0:128/90:200/255:128"), ("size", "20")],

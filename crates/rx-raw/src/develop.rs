@@ -63,6 +63,9 @@ pub const VERSION: u32 = 2;
 /// rebuild_highlights = true  # clipped channels rebuilt
 /// noise = 30           # 0 to 100, grain cleaned
 /// color_noise = 25     # 0 to 100, color blotches cleaned
+/// dehaze = 40          # -100 to 100, haze taken away (minus adds it)
+/// vibrance = 30        # -100 to 100, muted colors first
+/// saturation = -10     # -100 to 100, every color alike
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -117,6 +120,17 @@ pub struct Develop {
     /// 0 to 100: how hard color noise (blotches) is cleaned.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub color_noise: f64,
+    /// -100 to 100 (D-67): haze taken away, or with a minus added
+    /// (rx-develop's `Haze`, in linear light before the tone).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub dehaze: f64,
+    /// -100 to 100: more color in muted colors, sparing strong ones and
+    /// skin (rx-develop's `Vibrance`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub vibrance: f64,
+    /// -100 to 100: more or less color everywhere alike.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saturation: f64,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -152,6 +166,9 @@ impl Develop {
         rebuild_highlights: false,
         noise: 0.0,
         color_noise: 0.0,
+        dehaze: 0.0,
+        vibrance: 0.0,
+        saturation: 0.0,
     };
 }
 
@@ -174,6 +191,9 @@ impl Develop {
             && !self.rebuild_highlights
             && self.noise == 0.0
             && self.color_noise == 0.0
+            && self.dehaze == 0.0
+            && self.vibrance == 0.0
+            && self.saturation == 0.0
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -218,6 +238,15 @@ impl Develop {
         }
         if !(0.0..=100.0).contains(&self.color_noise) {
             return Err(Error("color noise is 0 to 100".into()));
+        }
+        for (v, name) in [
+            (self.dehaze, "dehaze"),
+            (self.vibrance, "vibrance"),
+            (self.saturation, "saturation"),
+        ] {
+            if !(-100.0..=100.0).contains(&v) {
+                return Err(Error(format!("{name} is -100 to 100")));
+            }
         }
         let (t0, t1) = crate::wb::TEMPERATURE;
         if self.temperature.is_some_and(|t| !(t0..=t1).contains(&t)) {
@@ -372,11 +401,11 @@ impl Sensor {
             },
         );
         let m = self.to_srgb;
-        // 1. A pixel at the size drawn: its block's average, in linear
-        // light, white balanced.
-        let average = |ox: usize, oy: usize| -> [f32; 3] {
-            let (y0, y1) = (oy * f, ((oy + 1) * f).min(self.height));
-            let (x0, x1) = (ox * f, ((ox + 1) * f).min(self.width));
+        // 1. A pixel at a size `fac` times smaller than the sensor: its
+        // block's average, in linear light, white balanced.
+        let block = |fac: usize, ox: usize, oy: usize| -> [f32; 3] {
+            let (y0, y1) = (oy * fac, ((oy + 1) * fac).min(self.height));
+            let (x0, x1) = (ox * fac, ((ox + 1) * fac).min(self.width));
             let mut v = [0f32; 3];
             for y in y0..y1 {
                 let line = &self.data[(y * self.width + x0) * 3..(y * self.width + x1) * 3];
@@ -393,8 +422,10 @@ impl Sensor {
                 v[2] / n * ratio[2],
             ]
         };
-        // 2 to 5, for one pixel, into its three samples.
-        let finish = |v: [f32; 3], out: &mut [u16]| {
+        // At the size drawn.
+        let average = |ox: usize, oy: usize| block(f, ox, oy);
+        // 2 and 3, for one pixel: into linear sRGB.
+        let to_linear = |v: [f32; 3]| -> [f32; 3] {
             // 2. How close the most-filled channel is to its clip point;
             // from 90% on, ease every channel toward the level all three
             // reach (1, the least amplified one's). Or rebuild.
@@ -423,6 +454,39 @@ impl Sensor {
                     *l = y + look.saturation * (*l - y);
                 }
             }
+            lin
+        };
+        // 3b. Dehaze (D-67, rx-develop's `Haze`), when set: measured once
+        // for the whole photo on a grid over the sensor, each cell through
+        // 1 to 3 as a pixel is, so the preview and the export agree.
+        let haze = (settings.dehaze != 0.0).then(|| {
+            let gs = long.div_ceil(rx_develop::HAZE_GRID_LONG).max(1);
+            let (gw, gh) = (self.width.div_ceil(gs), self.height.div_ceil(gs));
+            let grid: Vec<[f32; 3]> = (0..gw * gh)
+                .into_par_iter()
+                .map(|i| to_linear(block(gs, i % gw, i / gw)))
+                .collect();
+            let cell = (
+                gs as f32 / self.width as f32,
+                gs as f32 / self.height as f32,
+            );
+            rx_develop::Haze::measure(&grid, gw, gh, cell, settings.dehaze)
+        });
+        let haze = haze.flatten();
+        // 3c. Vibrance and Saturation (rx-develop's `Vibrance`), before the
+        // tone: no white yet, values past 1 are highlights to roll off.
+        let vibrance = rx_develop::Vibrance::new(settings.vibrance, settings.saturation);
+        // A pixel's center at the size drawn, as shares of the photo.
+        let (sx, sy) = (f as f32 / self.width as f32, f as f32 / self.height as f32);
+        // 2 to 5, for one pixel at (ox, oy), into its three samples.
+        let finish = |v: [f32; 3], (ox, oy): (usize, usize), out: &mut [u16]| {
+            let mut lin = to_linear(v);
+            if let Some(h) = &haze {
+                lin = h.pixel(lin, ((ox as f32 + 0.5) * sx, (oy as f32 + 0.5) * sy));
+            }
+            if let Some(v) = &vibrance {
+                lin = v.pixel(lin, None);
+            }
             // 4, 5.
             for c in 0..3 {
                 let o = curve.at(lin[c].max(0.0) * gain);
@@ -446,7 +510,7 @@ impl Sensor {
                 .enumerate()
                 .for_each(|(oy, row)| {
                     for ox in 0..w {
-                        finish(average(ox, oy), &mut row[ox * 3..ox * 3 + 3]);
+                        finish(average(ox, oy), (ox, oy), &mut row[ox * 3..ox * 3 + 3]);
                     }
                 }),
             Some(d) => samples
@@ -465,7 +529,7 @@ impl Sensor {
                         for y in 0..th {
                             for x in 0..tw {
                                 let i = (y * w + x0 + x) * 3;
-                                finish(t[y * tw + x], &mut rows[i..i + 3]);
+                                finish(t[y * tw + x], (x0 + x, y0 + y), &mut rows[i..i + 3]);
                             }
                         }
                     }
@@ -670,5 +734,101 @@ mod tests {
         );
         assert_eq!(toml::from_str::<Develop>(&text).unwrap(), d);
         assert!(toml::from_str::<Develop>("version = 2\ncurve = \"0:0\"").is_err());
+    }
+
+    #[test]
+    fn vibrance_and_saturation_move_color_not_gray() {
+        // A muted blue half and a gray half.
+        let s = halves([0.10, 0.11, 0.15], [0.12, 0.12, 0.12], [1.0; 3]);
+        let plain = ends(&s.render(&Develop::default(), None).unwrap());
+        let spread = |p: [u16; 3]| p.iter().max().unwrap() - p.iter().min().unwrap();
+        for d in [
+            Develop {
+                vibrance: 80.0,
+                ..Develop::DEFAULT
+            },
+            Develop {
+                saturation: 60.0,
+                ..Develop::DEFAULT
+            },
+        ] {
+            let (blue, gray) = ends(&s.render(&d, None).unwrap());
+            assert!(
+                spread(blue) > spread(plain.0) + 500,
+                "{d:?}: {blue:?} vs {:?}",
+                plain.0
+            );
+            assert_eq!(gray, plain.1, "gray untouched");
+            assert!(!d.is_as_shot());
+        }
+        let bw = Develop {
+            saturation: -100.0,
+            ..Develop::DEFAULT
+        };
+        let (blue, _) = ends(&s.render(&bw, None).unwrap());
+        assert!(spread(blue) <= 2, "{blue:?}");
+    }
+
+    #[test]
+    fn dehaze_restores_contrast_and_minus_adds_haze() {
+        // A textured scene: dark green and brown squares, under a bright
+        // bluish haze over the right half (camera RGB, 1.0 white).
+        let (w, h) = (240, 160);
+        let haze = [0.55, 0.6, 0.7];
+        let mut data = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let scene = if (x / 6 + y / 6) % 2 == 0 {
+                    [0.03, 0.12, 0.03]
+                } else {
+                    [0.15, 0.07, 0.03]
+                };
+                let t = if y < h / 6 {
+                    0.0
+                } else if x < w / 2 {
+                    1.0
+                } else {
+                    0.4
+                };
+                let v = [0, 1, 2].map(|c| scene[c] * t + haze[c] * (1.0 - t));
+                data.extend(v.map(|v| (v * SCALE).round() as u16));
+            }
+        }
+        let s = Sensor::from_parts(w, h, data, [1.0; 3]);
+        // Contrast on the hazy side: the spread of green over a region.
+        let spread = |p: &Picture| {
+            let mut vals = vec![];
+            for y in h / 3..h - 8 {
+                for x in w / 2 + 16..w - 8 {
+                    vals.push(p.samples[(y * w + x) * 3 + 1] as i32);
+                }
+            }
+            vals.iter().max().unwrap() - vals.iter().min().unwrap()
+        };
+        let plain = spread(&s.render(&Develop::default(), None).unwrap());
+        let clear = Develop {
+            dehaze: 80.0,
+            ..Develop::DEFAULT
+        };
+        let veil = Develop {
+            dehaze: -80.0,
+            ..Develop::DEFAULT
+        };
+        let cleared = spread(&s.render(&clear, None).unwrap());
+        let veiled = spread(&s.render(&veil, None).unwrap());
+        assert!(cleared as f64 > plain as f64 * 1.5, "{plain} -> {cleared}");
+        assert!((veiled as f64) < plain as f64 * 0.9, "{plain} -> {veiled}");
+        // A preview (a quarter the size) clears alike.
+        let small = s.render(&clear, Some(60)).unwrap();
+        assert_eq!(small.width, 60);
+        assert!(toml::to_string(&clear).unwrap().contains("dehaze = 80.0"));
+        assert!(
+            Develop {
+                dehaze: 101.0,
+                ..Develop::DEFAULT
+            }
+            .check()
+            .is_err()
+        );
     }
 }

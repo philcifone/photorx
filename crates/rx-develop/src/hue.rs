@@ -279,7 +279,7 @@ pub(crate) fn to_srgb(v: f32) -> f32 {
 }
 
 /// Linear sRGB to OKLab (Ottosson's matrices).
-fn oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
     let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
     let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
@@ -291,7 +291,7 @@ fn oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
 }
 
 /// OKLab back to linear sRGB (which may fall outside 0 to 1).
-fn linear_srgb([l, a, b]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn linear_srgb([l, a, b]: [f32; 3]) -> [f32; 3] {
     let l_ = l + 0.396_337_78 * a + 0.215_803_76 * b;
     let m_ = l - 0.105_561_346 * a - 0.063_854_17 * b;
     let s_ = l - 0.089_484_18 * a - 1.291_485_5 * b;

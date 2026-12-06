@@ -16,6 +16,11 @@ publish = false
 # are unusably slow unoptimized.
 opt-level = 2
 
+[profile.dev.package.rx-develop]
+# rx-raw runs its Dehaze and Vibrance on every pixel of a raw: as slow
+# unoptimized as rx-raw itself would be. No fast-math either.
+opt-level = 2
+
 [profile.dev.package.rx-raw]
 # Developing a 26 MP raw is unusably slow unoptimized, tests included.
 # Optimizing never changes its bytes: no fast-math, so the same IEEE

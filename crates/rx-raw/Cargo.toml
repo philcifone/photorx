@@ -17,6 +17,9 @@ rawler = "=0.8.0"
 # The preview inside a written DNG (rawler's own image version).
 image = { version = "0.25", default-features = false }
 rayon = "1"
+# Dehaze and Vibrance (D-67), the same engines as photoRx's steps: the
+# photo tools crate, which has no dependencies of its own.
+rx-develop = { path = "../rx-develop" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
