@@ -4,7 +4,7 @@
   // Canvas where glitchRx has its Encoding card. One button opens the Raw
   // screen (RawTool), as Crop opens the crop screen; it lights while the
   // raw's settings differ from the camera's, and says what they are.
-  import Toolbox from '@lucide/svelte/icons/toolbox';
+  import Aperture from '@lucide/svelte/icons/aperture';
   import { app } from '../lib/app.svelte';
 
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
@@ -42,7 +42,7 @@
       title="Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"
       aria-label="Raw toolbox: {summary}"
     >
-      <Toolbox size={18} strokeWidth={1.75} />
+      <Aperture size={18} strokeWidth={1.75} />
       <span class="what">{summary}</span>
     </button>
   </section>

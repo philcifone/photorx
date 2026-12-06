@@ -7,7 +7,7 @@
   // zoomable, and held for the original as ever. Every move re-renders it.
   // Leaving always keeps the settings, as one undo step (Phil, 2026-12-05:
   // no Cancel; what is set here is never thrown away on the way out): the
-  // toolbox key at the top (the Raw toolbox card's own icon, so it opens and
+  // aperture key at the top (the Raw toolbox card's own icon, so it opens and
   // closes the same screen), Done at the foot, or Escape. Reset is the raw
   // as the camera shot it; Undo after leaving takes the whole visit back.
   //
@@ -22,7 +22,7 @@
   // Every slider is in one grid (Phil, 2026-12-05: no Detail key), the
   // sensor's repairs (rebuilt highlights, the clipped areas shown) as
   // switches under it.
-  import Toolbox from '@lucide/svelte/icons/toolbox';
+  import Aperture from '@lucide/svelte/icons/aperture';
   import Pipette from '@lucide/svelte/icons/pipette';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
@@ -92,10 +92,10 @@
       <CurvesIcon size={20} strokeWidth={1.75} />
       {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
-    <!-- The Raw toolbox card's icon, lit while the screen is open: it closes it,
+    <!-- The Raw toolbox card's icon (aperture), lit while the screen is open: it closes it,
          keeping the settings, as Done does. -->
     <button class="icon on" onclick={() => app.applyRaw()} title="Close, keeping the settings" aria-label="Close the raw toolbox">
-      <Toolbox size={20} strokeWidth={1.75} />
+      <Aperture size={20} strokeWidth={1.75} />
     </button>
   </div>
   <div class="dials">
