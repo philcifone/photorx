@@ -1,0 +1,14 @@
+// photoRx: labels for settings whose saved names read poorly on a card.
+// A setting's card label is its saved name unless listed here, by tool id
+// and setting name. The saved names stay as they are (they are the edit
+// format); only what the card shows changes.
+
+const LABELS: Record<string, Record<string, string>> = {
+  // Lens (0.13.0): the seam each slider closes, as you see it on an edge.
+  lens: { red_cyan: 'Red / cyan fringe', blue_yellow: 'Blue / yellow fringe' },
+};
+
+/** The card label for `setting` of tool `effect`, if it has one of its own. */
+export function settingLabel(effect: string | undefined, setting: string): string | null {
+  return (effect && LABELS[effect]?.[setting]) || null;
+}

@@ -21,12 +21,15 @@
   import SetField from './SetField.svelte';
   import SpotsField from './SpotsField.svelte';
   import { DRAWINGS, drawn } from '../lib/waves';
+  import { settingLabel } from '../lib/labels';
 
   let { uid, spec, value }: { uid: string; spec: ParamInfo; value: string | undefined } = $props();
 
   const text = $derived(value ?? spec.default);
   const overridden = $derived(value !== undefined);
   const id = $derived(`${uid}-${spec.name}`);
+  /** photoRx: a label of its own where the saved name reads poorly (labels.ts). */
+  const own = $derived(settingLabel(app.step(uid)?.effect, spec.name));
 
   /** The help line shows in full after a tap; one line (cut short) otherwise. */
   let helpOpen = $state(false);
@@ -130,7 +133,7 @@
 
 <div class="field">
   <div class="top">
-    <label for={id} title={spec.help}>{spec.name}</label>
+    <label for={id} title={spec.help} class:own={!!own}>{own ?? spec.name}</label>
     <!-- Cut to one line to keep the card short; a tap shows all of it
          (phones have no hover for the title). -->
     <button
@@ -299,6 +302,11 @@
     font-size: 0.9rem;
     font-weight: 500;
     text-transform: capitalize;
+  }
+
+  /* A label of photoRx's own is written as it should read. */
+  label.own {
+    text-transform: none;
   }
 
   .help {

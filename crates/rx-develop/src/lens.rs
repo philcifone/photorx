@@ -34,8 +34,8 @@ pub static LENS: ToolInfo = ToolInfo {
     details: "From the camera uses the correction the camera maker stored in the file \
               (Fujifilm raws, and DNGs that carry one); the sliders correct by hand, on top. \
               Distortion straightens lines that bow out (above zero) or in (below zero). \
-              Vignetting brightens the corners a lens darkened. Red/cyan and Blue/yellow close \
-              the colored seams along edges toward the corners. Put it first in the list.",
+              Vignetting brightens the corners a lens darkened. Red / cyan fringe and Blue / yellow \
+              fringe close the colored seams along edges toward the corners. Put it first in the list.",
     params: &[
         ParamInfo {
             name: "distortion",
@@ -54,7 +54,7 @@ pub static LENS: ToolInfo = ToolInfo {
             help: "above zero brightens dark corners, below darkens them",
         },
         ParamInfo {
-            name: "red",
+            name: "red_cyan",
             int: true,
             min: -100.0,
             max: 100.0,
@@ -62,7 +62,7 @@ pub static LENS: ToolInfo = ToolInfo {
             help: "closes red or cyan seams along edges",
         },
         ParamInfo {
-            name: "blue",
+            name: "blue_yellow",
             int: true,
             min: -100.0,
             max: 100.0,
