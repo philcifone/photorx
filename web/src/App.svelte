@@ -36,7 +36,7 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
-  import { choose, keepShown, type Choose } from './lib/select';
+  import { choose, keepShown, sweep, type Choose } from './lib/select';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -319,6 +319,7 @@
   /** A cell was tapped or clicked: select, or open it. */
   function onchoose(i: number, how: Choose) {
     touchUI = how.touch;
+    shiftFrom = null;
     const r = choose(shownIds(), selected, cursor, i, how, selectMode);
     if ('open' in r) {
       openPhoto(r.open);
@@ -328,13 +329,36 @@
     cursor = r.anchor ?? cursor;
   }
 
-  /** A cell was held down: select mode, starting with it. */
+  /** A cell was held down: select mode, starting with it (or, already in
+   *  select mode, adding it, so a hold and slide adds a run, 0.11.0). */
   function onhold(i: number) {
     touchUI = true;
+    selected = selectMode ? new Set(selected).add(shown[i].id) : new Set([shown[i].id]);
     selectMode = true;
-    selected = new Set([shown[i].id]);
     cursor = i;
   }
+
+  // Sweeping (0.11.0): a drag across the grid selects the run it covers,
+  // added to what was selected when it began (`sweepBase`), or in place
+  // of it for a plain mouse drag, as in Finder.
+  let sweepBase = new Set<number>();
+  function onsweep(from: number, to: number, add: boolean, first: boolean) {
+    if (first) sweepBase = add ? new Set(selected) : new Set();
+    selected = sweep(shownIds(), sweepBase, from, to);
+    cursor = to;
+    shiftFrom = from;
+  }
+
+  /** Every photo shown, selected (Ctrl+A, or Select all in select mode). */
+  function selectAll() {
+    if (!shown.length) return;
+    selected = new Set(shownIds());
+    if (cursor === null) cursor = 0;
+  }
+
+  // Shift with an arrow key grows the selection from where it began, as
+  // in Finder: `shiftFrom` is that cell, kept while Shift-arrows go on.
+  let shiftFrom: number | null = null;
 
   // Deselecting the last photo (or a filter hiding it) ends select mode.
   $effect(() => {
@@ -954,18 +978,33 @@
       undo();
       return;
     }
+    // Ctrl+A (Cmd+A): select every photo shown (0.11.0).
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyA') {
+      const target = e.target as HTMLElement | null;
+      if (document.querySelector('dialog[open]') || target?.closest('input, textarea')) return;
+      e.preventDefault();
+      selectAll();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Not while a dialog is open, or while typing.
     if (document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
 
-    // The arrow keys move the selection, as in Finder (D-51).
+    // The arrow keys move the selection, as in Finder (D-51); with Shift
+    // they grow it from where it began (0.11.0).
     const moved = moveCursor(e.key, cursor, shown.length, gridColumns, gridFirstVisible);
     if (moved !== null) {
       e.preventDefault();
+      if (e.shiftKey && cursor !== null) {
+        shiftFrom ??= cursor;
+        selected = sweep(shownIds(), new Set(), shiftFrom, moved);
+      } else {
+        shiftFrom = null;
+        selected = new Set([shown[moved].id]);
+      }
       cursor = moved;
-      selected = new Set([shown[moved].id]);
       return;
     }
     if (e.key === 'Escape') {
@@ -1112,6 +1151,9 @@
       <Check size={20} strokeWidth={1.75} /> Done
     </button>
     <span class="count">{selected.size} selected</span>
+    {#if selected.size < shown.length}
+      <button class="all" onclick={selectAll} title="Select every photo shown (Ctrl+A)">Select all</button>
+    {/if}
   </div>
 {/snippet}
 
@@ -1223,6 +1265,7 @@
           onopen={openPhoto}
           {onchoose}
           {onhold}
+          {onsweep}
           selecting={selectMode}
           {opening}
         />
@@ -1362,6 +1405,12 @@
   .selecthead .count {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+  .selecthead .all {
+    justify-self: end;
+    padding: 8px 4px;
+    color: var(--accent);
+    font-weight: 600;
   }
   .stage {
     grid-area: stage;

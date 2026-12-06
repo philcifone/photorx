@@ -70,3 +70,16 @@ export function keepShown(selected: ReadonlySet<number>, ids: readonly number[])
   const shown = new Set(ids);
   return new Set([...selected].filter((id) => shown.has(id)));
 }
+
+/**
+ * Sweep (0.11.0): the cells from `a` to `b` of `ids`, either way round,
+ * added to `base`. A drag across the grid selects this run as it moves,
+ * and Shift with an arrow key grows one from where it started; a run in
+ * the grid's order (by date), not a rectangle, like Shift-click.
+ */
+export function sweep(ids: readonly number[], base: ReadonlySet<number>, a: number, b: number): Set<number> {
+  const next = new Set(base);
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  for (let k = Math.max(0, lo); k <= Math.min(hi, ids.length - 1); k++) next.add(ids[k]);
+  return next;
+}

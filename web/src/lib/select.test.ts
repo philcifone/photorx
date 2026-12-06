@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choose, keepShown, type Choose } from './select';
+import { choose, keepShown, sweep, type Choose } from './select';
 
 const ids = [10, 11, 12, 13, 14];
 const tap: Choose = { touch: true, toggle: false, range: false };
@@ -55,5 +55,16 @@ describe('choosing in the grid by mouse', () => {
 describe('keeping the selection to the grid', () => {
   it('drops photos no longer shown', () => {
     expect([...keepShown(new Set([10, 99, 12]), ids)]).toEqual([10, 12]);
+  });
+});
+
+describe('sweeping across the grid', () => {
+  it('selects the run between two cells, either way round', () => {
+    expect([...sweep(ids, new Set(), 1, 3)].sort()).toEqual([11, 12, 13]);
+    expect([...sweep(ids, new Set(), 3, 1)].sort()).toEqual([11, 12, 13]);
+    expect([...sweep(ids, new Set(), 2, 2)]).toEqual([12]);
+  });
+  it('adds to what was selected before, and keeps to the grid', () => {
+    expect([...sweep(ids, new Set([10]), 3, 9)].sort()).toEqual([10, 13, 14]);
   });
 });
