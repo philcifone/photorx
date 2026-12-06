@@ -280,13 +280,20 @@ up or not.
 
 ### 0.11.0: finding things
 
-- ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
-  apply a decision to all.
-- ○ **Filter bar and search**: flags, colors, stars and keywords (built),
-  file type, camera, date, file name, title and caption.
-- ◐ **All photos**: one grid of the whole library. The view exists as
-  "View all pictures in this folder" (D-39, 0.2.0); left: a way to it from
-  the library itself.
+Brief and calls by Claude at Phil's request (2026-12-06:
+"Write your own brief for 0.11.0. Work end to end on it"):
+`docs/briefs/finding-things.md`, D-68. Built 2026-12-06, waiting for Phil
+to try it.
+
+- ● **Batch culling**: select several photos (Shift/Ctrl-click, built in
+  0.6.0) and now by dragging across them (a long press and slide on a
+  phone), Select all (Ctrl+A) and Shift+arrows; a decision applies to all.
+- ● **Filter bar and search**: flags, colors, stars and keywords (built),
+  and the Find sheet: words over file and folder names, titles, captions,
+  notes, keywords, cameras and lenses, plus file type, camera, lens and
+  date lists with counts.
+- ● **All photos**: one grid of the whole library, at the head of the
+  folder list (D-39 built the view in 0.2.0).
 
 ### 0.12.0: the site, and releases that deploy themselves
 

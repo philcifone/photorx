@@ -23,6 +23,7 @@ mod config;
 mod db;
 mod edit;
 mod export;
+mod find;
 mod folders;
 mod glrx;
 mod headers;

@@ -20,6 +20,7 @@
     updatePhoto,
     updatePhotos,
     keywordPhotos,
+    searchPhotos,
     updateSettings,
     type Decision,
     type DecisionPatch,
@@ -36,7 +37,7 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
-  import { choose, keepShown, type Choose } from './lib/select';
+  import { choose, keepShown, sweep, type Choose } from './lib/select';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -46,6 +47,7 @@
     NO_FILTER,
     toQuery,
     type Filter,
+    type Judge,
   } from './lib/filter';
   import FilterBar from './components/FilterBar.svelte';
   import FolderTree from './components/FolderTree.svelte';
@@ -65,6 +67,7 @@
   import ExcludeDialog from './components/ExcludeDialog.svelte';
   import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
   import KeywordList from './components/KeywordList.svelte';
+  import FindSheet from './components/FindSheet.svelte';
   import KeywordsSheet from './components/KeywordsSheet.svelte';
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
@@ -155,6 +158,19 @@
   function hasKeyword(p: Photo): boolean {
     return !!tagged && filesOf(p).some((f) => tagged!.has(f.id));
   }
+
+  // The filter's words (0.11.0, D-68): which photos in view match them,
+  // from the server, fetched as the filter is set or refreshed. A stack
+  // or burst matches if any of its files does.
+  let found = $state.raw<Set<number> | null>(null);
+  let foundSeq = 0;
+  function hasWords(p: Photo): boolean {
+    return !!found && filesOf(p).some((f) => found!.has(f.id));
+  }
+
+  /** What the filter is judged with: the server's keyword and words, and
+   *  each cell's files (its type, camera, lens and date are any of theirs). */
+  const judge: Judge<Photo> = { tagged: hasKeyword, found: hasWords, files: (p) => filesOf(p) };
 
   function filesOf(p: Photo): Photo[] {
     const b = bursted.burstOf.get(p.id);
@@ -277,19 +293,21 @@
     let color = false;
     let stars = false;
     let keyword = false;
+    let find = false;
     if (members) {
       for (const p of shown) {
-        const m = mismatch(p, filter, hasKeyword);
+        const m = mismatch(p, filter, judge);
         if (m) {
           count++;
           flag ||= m.flag;
           color ||= m.color;
           stars ||= m.stars;
           keyword ||= m.keyword;
+          find ||= m.find;
         }
       }
     }
-    return { count, flag, color, stars, keyword };
+    return { count, flag, color, stars, keyword, find };
   });
   let filterHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or
@@ -319,6 +337,7 @@
   /** A cell was tapped or clicked: select, or open it. */
   function onchoose(i: number, how: Choose) {
     touchUI = how.touch;
+    shiftFrom = null;
     const r = choose(shownIds(), selected, cursor, i, how, selectMode);
     if ('open' in r) {
       openPhoto(r.open);
@@ -328,13 +347,41 @@
     cursor = r.anchor ?? cursor;
   }
 
-  /** A cell was held down: select mode, starting with it. */
+  /** A cell was held down: select mode, starting with it (or, already in
+   *  select mode, adding it, so a hold and slide adds a run, 0.11.0). */
   function onhold(i: number) {
     touchUI = true;
+    selected = selectMode ? new Set(selected).add(shown[i].id) : new Set([shown[i].id]);
     selectMode = true;
-    selected = new Set([shown[i].id]);
     cursor = i;
   }
+
+  // Sweeping (0.11.0): a drag across the grid selects the run it covers,
+  // added to what was selected when it began (`sweepBase`), or in place
+  // of it for a plain mouse drag, as in Finder.
+  let sweepBase = new Set<number>();
+  function onsweep(from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') {
+    if (phase === 'start') {
+      sweepBase = add ? new Set(selected) : new Set();
+      cursor = from;
+    }
+    selected = sweep(shownIds(), sweepBase, from, to);
+    if (phase === 'end') {
+      cursor = to;
+      shiftFrom = from;
+    }
+  }
+
+  /** Every photo shown, selected (Ctrl+A, or Select all in select mode). */
+  function selectAll() {
+    if (!shown.length) return;
+    selected = new Set(shownIds());
+    if (cursor === null) cursor = 0;
+  }
+
+  // Shift with an arrow key grows the selection from where it began, as
+  // in Finder: `shiftFrom` is that cell, kept while Shift-arrows go on.
+  let shiftFrom: number | null = null;
 
   // Deselecting the last photo (or a filter hiding it) ends select mode.
   $effect(() => {
@@ -414,6 +461,7 @@
   let excludeDialog = $state<ExcludeDialog>();
   let keywordsSheet = $state<KeywordsSheet>();
   let keywordList = $state<KeywordList>();
+  let findSheet = $state<FindSheet>();
 
   /** A keyword renamed in the list: the filter follows it (and those under it). */
   function keywordRenamed(from: string, to: string) {
@@ -476,20 +524,24 @@
     exportDialog?.show({
       // A stack exports all its files (D-25).
       ids: cells.flatMap(filesOf).map((p) => p.id),
-      stale: members ? cells.filter((p) => mismatch(p, filter, hasKeyword)).flatMap(filesOf).map((p) => p.id) : [],
+      stale: members ? cells.filter((p) => mismatch(p, filter, judge)).flatMap(filesOf).map((p) => p.id) : [],
       subfolder: name,
     });
   }
 
   const folder = $derived(current?.folder.id === folderId ? current.folder : null);
+  /** The whole library is open (All photos, 0.11.0). */
+  const allOpen = $derived(below && root !== null && folderId === root.id);
   const folderLabel = $derived(
     // Not a slash: the phone's bar shows what follows the last one.
-    folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
+    allOpen ? 'All photos' : folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
   );
   // The phone's back arrow goes up one folder. From a top-level folder (or
   // the root) it goes to the folder list.
   const upHref = $derived(
-    below && folder
+    allOpen
+      ? '#/' // All photos is reached from the folder list
+      : below && folder
       ? `#/f/${folder.id}` // back to the folder itself
       : folder?.parent != null && folder.parent !== root?.id
         ? `#/f/${folder.parent}`
@@ -630,7 +682,7 @@
         // Under a filter, new arrivals that match join it.
         if (members) {
           const keep = members;
-          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter, hasKeyword)).map((ph) => ph.id)]);
+          members = new Set([...keep, ...chunk.filter((ph) => matches(ph, filter, judge)).map((ph) => ph.id)]);
         }
       },
       ac.signal,
@@ -692,6 +744,15 @@
 
   function openFolder(id: number) {
     location.hash = `#/f/${id}`;
+  }
+
+  /** All photos (0.11.0): every photo below the library's root in one
+   *  grid. `keepFilter`: carry the filter there (a search that found
+   *  nothing in a folder, tried on everything). */
+  function openAll(keepFilter = false) {
+    if (!root) return;
+    const q = keepFilter ? toQuery(filter) : '';
+    location.hash = `#/f/${root.id}/all${q ? `?${q}` : ''}`;
   }
 
   function openPhoto(i: number) {
@@ -776,9 +837,22 @@
         return;
       }
     } else tagged = null;
+    // Words: which photos in view match them, from the server.
+    const wordsSeq = ++foundSeq;
+    const words = f.text?.trim();
+    if (words && folderId !== null) {
+      try {
+        const ids = new Set(await searchPhotos(words, folderId, below));
+        if (wordsSeq !== foundSeq || seq !== taggedSeq) return; // set again meanwhile
+        found = ids;
+      } catch (e) {
+        error = String(e);
+        return;
+      }
+    } else found = null;
     const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
     filter = f;
-    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, hasKeyword)).map((p) => p.id)) : null;
+    members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, judge)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
     cursor = i >= 0 ? i : null;
     selected = keepShown(selected, shownIds());
@@ -945,6 +1019,16 @@
     // A key another view already handled (Escape that closed the editor
     // reaches here once it has gone): not the grid's.
     if (e.defaultPrevented) return;
+    // / opens Find with the cursor in its field (0.11.0), even when the
+    // filter shows nothing.
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && loupe === null && editing === null && photos.length) {
+      const t = e.target as HTMLElement | null;
+      if (!document.querySelector('dialog[open]') && !t?.closest('input, textarea, select')) {
+        e.preventDefault();
+        findSheet?.show();
+        return;
+      }
+    }
     if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
@@ -954,18 +1038,33 @@
       undo();
       return;
     }
+    // Ctrl+A (Cmd+A): select every photo shown (0.11.0).
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyA') {
+      const target = e.target as HTMLElement | null;
+      if (document.querySelector('dialog[open]') || target?.closest('input, textarea')) return;
+      e.preventDefault();
+      selectAll();
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Not while a dialog is open, or while typing.
     if (document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
 
-    // The arrow keys move the selection, as in Finder (D-51).
+    // The arrow keys move the selection, as in Finder (D-51); with Shift
+    // they grow it from where it began (0.11.0).
     const moved = moveCursor(e.key, cursor, shown.length, gridColumns, gridFirstVisible);
     if (moved !== null) {
       e.preventDefault();
+      if (e.shiftKey && cursor !== null) {
+        shiftFrom ??= cursor;
+        selected = sweep(shownIds(), new Set(), shiftFrom, moved);
+      } else {
+        shiftFrom = null;
+        selected = new Set([shown[moved].id]);
+      }
       cursor = moved;
-      selected = new Set([shown[moved].id]);
       return;
     }
     if (e.key === 'Escape') {
@@ -1049,7 +1148,7 @@
     // Under a filter: keep who was showing, and add new photos that match.
     if (members) {
       const keep = members;
-      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, hasKeyword)).map((p) => p.id));
+      members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, judge)).map((p) => p.id));
     }
     photos = fresh;
     selected = keepShown(selected, shownIds());
@@ -1112,6 +1211,9 @@
       <Check size={20} strokeWidth={1.75} /> Done
     </button>
     <span class="count">{selected.size} selected</span>
+    {#if selected.size < shown.length}
+      <button class="all" onclick={selectAll} title="Select every photo shown (Ctrl+A)">Select all</button>
+    {/if}
   </div>
 {/snippet}
 
@@ -1161,6 +1263,8 @@
         onselect={openFolder}
         ontoggle={toggleFolder}
         onexclude={(f) => excludeDialog?.show(f)}
+        {allOpen}
+        onall={() => openAll()}
       />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
@@ -1197,6 +1301,7 @@
           onchange={(f) => setFilter(f)}
           onrefresh={() => setFilter(filter)}
           onkeywords={() => keywordList?.show()}
+          onfind={() => findSheet?.show()}
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
           selectedCount={selectMode ? 0 : selected.size}
@@ -1208,7 +1313,7 @@
       {#if shown.length}
         <Grid
           photos={shown}
-          mismatchOf={(p) => (members ? mismatch(p, filter, hasKeyword) : null)}
+          mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
           topInset={filterHeight}
           scroller={gridEl}
           current={cursor}
@@ -1223,6 +1328,7 @@
           onopen={openPhoto}
           {onchoose}
           {onhold}
+          {onsweep}
           selecting={selectMode}
           {opening}
         />
@@ -1239,7 +1345,12 @@
           />
         {/if}
       {:else if photos.length}
-        <p class="note">No photos here match this filter.</p>
+        <p class="note">
+          No photos here match this filter.
+          {#if !allOpen}
+            <button class="link" onclick={() => openAll(true)}>Search all photos</button>
+          {/if}
+        </p>
       {:else if subfolders.length}
         <!-- Subfolders only: nothing more to say. -->
       {:else if scanning}
@@ -1310,6 +1421,15 @@
 <ExportDialog bind:this={exportDialog} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
+<FindSheet
+  bind:this={findSheet}
+  {filter}
+  {photos}
+  {judge}
+  shown={shown.length}
+  onchange={(f) => void setFilter(f)}
+/>
+
 <KeywordList
   bind:this={keywordList}
   current={filter.keyword}
@@ -1363,6 +1483,12 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
+  .selecthead .all {
+    justify-self: end;
+    padding: 8px 4px;
+    color: var(--accent);
+    font-weight: 600;
+  }
   .stage {
     grid-area: stage;
     overflow-y: auto;
@@ -1377,6 +1503,13 @@
   .stage .note {
     color: var(--stage-fg);
     opacity: 0.7;
+  }
+  /* "Search all photos" after an empty result (0.11.0). */
+  .note .link {
+    margin-left: 6px;
+    padding: 4px 0;
+    color: var(--accent);
+    font-weight: 600;
   }
   /* Shown only if loading takes a while: a folder that loads in a blink
      shows nothing in between, rather than a flash of "Loading...". The

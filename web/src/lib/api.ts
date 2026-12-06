@@ -73,6 +73,9 @@ export interface Photo extends Decision {
   seq?: number | null;
   /** When its edit last changed (edit mode), if it has one. */
   edited?: number | null;
+  /** The camera and lens, for the Find sheet (0.11.0): "FUJIFILM X100V". */
+  camera?: string | null;
+  lens?: string | null;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -158,6 +161,12 @@ export const renameKeyword = (from: string, to: string) => postKeywords('/api/ke
 /** Take a keyword, and those under it, off every photo. */
 export const deleteKeyword = (path: string) => postKeywords('/api/keywords/delete', { path });
 
+/** The Find sheet's words (0.11.0): the photos in a folder (or in it and
+ *  every folder below it) whose names, texts, keywords, camera or lens
+ *  match, by id. */
+export const searchPhotos = (q: string, folder: number, below: boolean) =>
+  getJson<number[]>(`/api/search?q=${encodeURIComponent(q)}&folder=${folder}&below=${below}`);
+
 /** The photos with a keyword or one under it (the filter). */
 export const keywordPhotos = (path: string) =>
   getJson<number[]>(`/api/keywords/photos?path=${encodeURIComponent(path)}`);
@@ -179,7 +188,9 @@ export async function keywordsOf(ids: number[]): Promise<KeywordHolders[]> {
   return res.json();
 }
 
-/** One photo of /below, as sent: id, name, kind, flag, rating, color, folder id. */
+/** One photo of /below, as sent: id, name, kind, flag, rating, color,
+ *  folder id, capture time, burst frame, edit time, camera and lens
+ *  numbers (absent from an older server). */
 type BelowRow = [
   number,
   string,
@@ -191,6 +202,8 @@ type BelowRow = [
   string | null,
   number | null,
   number | null,
+  (number | null)?,
+  (number | null)?,
 ];
 
 /** Every photo in a folder and the folders below it, in `order` (D-39).
@@ -206,12 +219,21 @@ export async function streamBelow(
   if (!res.ok || !res.body) throw new Error(`photos below: ${res.status} ${await res.text()}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const names = new Map<number, string>(); // folder paths, sent once each
+  const cameras = new Map<number, string>(); // and cameras and lenses
+  const lenses = new Map<number, string>();
   const take = (line: string) => {
     if (!line) return;
-    const chunk = JSON.parse(line) as { folders: Record<string, string>; photos: BelowRow[] };
+    const chunk = JSON.parse(line) as {
+      folders: Record<string, string>;
+      cameras?: Record<string, string>;
+      lenses?: Record<string, string>;
+      photos: BelowRow[];
+    };
     for (const [id, path] of Object.entries(chunk.folders)) names.set(Number(id), path);
+    for (const [n, name] of Object.entries(chunk.cameras ?? {})) cameras.set(Number(n), name);
+    for (const [n, name] of Object.entries(chunk.lenses ?? {})) lenses.set(Number(n), name);
     onchunk(
-      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited]) => ({
+      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited, cam, lens]) => ({
         id,
         name,
         kind,
@@ -222,6 +244,8 @@ export async function streamBelow(
         taken_at,
         seq,
         edited,
+        camera: cam ? (cameras.get(cam) ?? null) : null,
+        lens: lens ? (lenses.get(lens) ?? null) : null,
       })),
     );
   };

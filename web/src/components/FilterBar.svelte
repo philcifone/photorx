@@ -12,10 +12,10 @@
      chosen flag option and the chosen colors are pressed in. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CircleSlash, Download, Flag, FlagOff, Star, Tag } from '@lucide/svelte';
+  import { CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
-  import { isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
+  import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
   import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
@@ -24,6 +24,7 @@
     onchange,
     onrefresh,
     onkeywords,
+    onfind,
     cell = null,
     oncell = () => {},
     order,
@@ -39,11 +40,13 @@
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
      *  filter they contradict. */
-    stale: { count: number; flag: boolean; color: boolean; stars: boolean; keyword: boolean };
+    stale: { count: number; flag: boolean; color: boolean; stars: boolean; keyword: boolean; find: boolean };
     onchange: (f: Filter) => void;
     onrefresh: () => void;
     /** The Keyword key: the keyword list, to filter by one (D-66). */
     onkeywords: () => void;
+    /** The search key: the Find sheet (0.11.0, D-68). */
+    onfind: () => void;
     /** The grid's chosen cell width, or null for the usual rule. */
     cell?: number | null;
     /** The size slider moved (a number), or was reset (null). */
@@ -211,6 +214,21 @@
     <Tag size={17} strokeWidth={1.75} />
     {#if filter.keyword}<span class="kwname">{filter.keyword.split('/').at(-1)}</span>{/if}
   </button>
+  <!-- Find (0.11.0, D-68): words, file types, cameras, lenses and dates,
+       in a sheet; set, the key says what it finds and stays pressed in,
+       as the keyword key does. -->
+  <button
+    class="key kwkey findkey"
+    class:on={finds(filter)}
+    class:contradicted={stale.find}
+    aria-pressed={finds(filter)}
+    title={finds(filter) ? `Finding: ${findSummary(filter)}. Tap to change (/)` : 'Find by words, file type, camera, lens or date (/)'}
+    aria-label={finds(filter) ? `Find: ${findSummary(filter)}. Change` : 'Find'}
+    onclick={onfind}
+  >
+    <Search size={17} strokeWidth={1.75} />
+    {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
+  </button>
   <span class="end">
     <!-- On a phone, the filter's Clear sits here, where there is room, so
          the filter row stays one row. -->
@@ -326,6 +344,9 @@
     border-radius: 9px;
     font-size: 0.85rem;
   }
+  .findkey {
+    max-width: 14em;
+  }
   .kwname {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -436,6 +457,24 @@
     .dot {
       width: 30px;
       height: 32px;
+    }
+    /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
+    .stars {
+      gap: 2px;
+    }
+    .star {
+      width: 28px;
+    }
+    .sortkey {
+      min-width: 0;
+      padding: 0 9px;
+    }
+    .kwkey {
+      padding: 0 7px;
+    }
+    .end,
+    .narrow-only {
+      gap: 8px;
     }
   }
 </style>

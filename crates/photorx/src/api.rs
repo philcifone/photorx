@@ -135,6 +135,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/keywords/rename", post(rename_keyword))
         .route("/api/keywords/of", post(keywords_of))
         .route("/api/keywords/photos", get(keyword_photos))
+        .route("/api/search", get(search_photos))
         .route("/api/keywords/delete", post(delete_keyword))
         .route("/api/photos/{id}", get(photo_detail).patch(update_photo))
         .route(
@@ -549,6 +550,11 @@ struct Photo {
     /// the browser's cached copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     edited: Option<i64>,
+    /// The camera and lens, for the Find sheet's lists (0.11.0).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    camera: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lens: Option<String>,
 }
 
 use crate::settings::Order;
@@ -572,7 +578,7 @@ async fn folder_photos(
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
-                e.updated_at
+                e.updated_at, p.make, p.model, p.lens
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -594,6 +600,11 @@ async fn folder_photos(
                 taken_at: r.get(6)?,
                 seq: r.get(7)?,
                 edited: r.get(8)?,
+                camera: crate::find::camera_name(
+                    r.get::<_, Option<String>>(9)?.as_deref(),
+                    r.get::<_, Option<String>>(10)?.as_deref(),
+                ),
+                lens: r.get(11)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -613,12 +624,14 @@ const BELOW_CHUNK: usize = 2_000;
 /// array rather than an object (a third of the size):
 ///
 /// ```text
-/// {"folders":{"812":"000/0010APPLE"},"photos":[[id,name,kind,flag,rating,color,folder],...]}
+/// {"folders":{"812":"000/0010APPLE"},"cameras":{"1":"FUJIFILM X100V"},"lenses":{},
+///  "photos":[[id,name,kind,flag,rating,color,folder,taken_at,seq,edited,camera,lens],...]}
 /// ```
 ///
 /// `folders` names each folder the first time one of its photos appears,
 /// relative to the folder asked about, so the loupe can say where a photo
-/// is from.
+/// is from. `cameras` and `lenses` (0.11.0, for the Find sheet) name each
+/// the same way, once, a photo giving its number or null.
 ///
 /// Sent gzipped when the browser accepts it (they all do): the list is
 /// repetitive text and shrinks several times over, which matters on a
@@ -661,7 +674,7 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at
+        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at, p.make, p.model, p.lens
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
@@ -676,7 +689,8 @@ fn below_sql(order: Order) -> String {
 }
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color,
-/// folder, capture time, burst frame number, when its edit changed.
+/// folder, capture time, burst frame number, when its edit changed, and
+/// its camera's and lens's numbers.
 type Row = (
     i64,
     String,
@@ -688,7 +702,30 @@ type Row = (
     Option<String>,
     Option<i64>,
     Option<i64>,
+    Option<usize>,
+    Option<usize>,
 );
+
+/// Names sent once each and then by number (`photos_below`'s cameras and
+/// lenses): each new one goes in the next line's map.
+#[derive(Default)]
+struct Numbered {
+    known: std::collections::HashMap<String, usize>,
+    new: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Numbered {
+    fn number(&mut self, name: Option<String>) -> Option<usize> {
+        let name = name?;
+        if let Some(&n) = self.known.get(&name) {
+            return Some(n);
+        }
+        let n = self.known.len() + 1;
+        self.new.insert(n.to_string(), name.clone().into());
+        self.known.insert(name, n);
+        Some(n)
+    }
+}
 
 fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
     let ix = folder_index(st)?;
@@ -704,16 +741,26 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
     let mut named = std::collections::HashSet::new();
     let mut folders = serde_json::Map::new();
     let mut photos: Vec<Row> = Vec::with_capacity(BELOW_CHUNK);
+    let (mut cameras, mut lenses) = (Numbered::default(), Numbered::default());
     /// Write one line, and start the next chunk.
     fn line(
         out: &mut Vec<u8>,
         folders: &mut serde_json::Map<String, serde_json::Value>,
+        cameras: &mut Numbered,
+        lenses: &mut Numbered,
         photos: &mut Vec<Row>,
     ) -> ApiResult<()> {
-        let json = serde_json::json!({ "folders": folders, "photos": photos });
+        let json = serde_json::json!({
+            "folders": folders,
+            "cameras": cameras.new,
+            "lenses": lenses.new,
+            "photos": photos,
+        });
         serde_json::to_writer(&mut *out, &json).map_err(|e| anyhow::anyhow!(e))?;
         out.push(b'\n');
         folders.clear();
+        cameras.new.clear();
+        lenses.new.clear();
         photos.clear();
         Ok(())
     }
@@ -729,6 +776,11 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
             r.get(7)?,
             r.get(8)?,
             r.get(9)?,
+            cameras.number(crate::find::camera_name(
+                r.get::<_, Option<String>>(10)?.as_deref(),
+                r.get::<_, Option<String>>(11)?.as_deref(),
+            )),
+            lenses.number(r.get(12)?),
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -742,11 +794,23 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
         }
         photos.push(row);
         if photos.len() == BELOW_CHUNK {
-            line(&mut out, &mut folders, &mut photos)?;
+            line(
+                &mut out,
+                &mut folders,
+                &mut cameras,
+                &mut lenses,
+                &mut photos,
+            )?;
         }
     }
     if !photos.is_empty() || out.is_empty() {
-        line(&mut out, &mut folders, &mut photos)?;
+        line(
+            &mut out,
+            &mut folders,
+            &mut cameras,
+            &mut lenses,
+            &mut photos,
+        )?;
     }
     Ok(out)
 }
@@ -1479,6 +1543,39 @@ async fn keyword_photos(
         .ok_or_else(|| bad(format!("{:?} is not a keyword", q.path)))?;
     let conn = st.db.lock().unwrap();
     Ok(Json(db::photos_with_keyword(&conn, &path)?))
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    /// The folder shown...
+    folder: i64,
+    /// ...and whether with every folder below it (All photos below; the
+    /// root's is the whole library).
+    #[serde(default)]
+    below: bool,
+}
+
+/// The Find sheet's words (0.11.0, `find.rs`): the photos in view whose
+/// names, texts, keywords, camera or lens match, by id. The page keeps
+/// the grid's own order and filters it by these.
+async fn search_photos(
+    State(st): State<Shared>,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<Json<Vec<i64>>> {
+    let terms = crate::find::Terms::parse(&q.q);
+    if terms.is_empty() {
+        return Err(bad("nothing to search for"));
+    }
+    let ix = folder_index(&st)?;
+    let path = ix.get(q.folder).ok_or_else(not_found)?.path.clone();
+    let scope = crate::find::Scope {
+        folder_id: q.folder,
+        folder_path: &path,
+        below: q.below,
+    };
+    let conn = st.db.lock().unwrap();
+    Ok(Json(crate::find::search(&conn, db::OWNER, &scope, &terms)?))
 }
 
 #[derive(Deserialize)]

@@ -37,6 +37,7 @@
     opening = null,
     onchoose = (i) => onopen(i),
     onhold,
+    onsweep,
   }: {
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
@@ -76,6 +77,12 @@
     onchoose?: (index: number, how: Choose) => void;
     /** A cell was held down by a finger: start select mode on it. */
     onhold?: (index: number) => void;
+    /** A drag across the grid (0.11.0): select the run of cells from
+     *  `from` to `to`, added to what was selected when it began if `add`.
+     *  `phase` says whether it is starting (note the selection), moving,
+     *  or done (only then may the highlight move: moved while sweeping,
+     *  keeping it in view would scroll the grid under the pointer). */
+    onsweep?: (from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') => void;
   } = $props();
 
   // Whether the last press was a finger (or pen) rather than a mouse: a
@@ -83,9 +90,10 @@
   // pointerdown, since not every browser's click says what made it.
   let touched = false;
   function chosen(i: number, e: MouseEvent) {
-    // The click a long press ends with is not a tap.
-    if (held) {
+    // The click a long press or a sweep ends with is not a tap.
+    if (held || swept) {
       held = false;
+      swept = false;
       return;
     }
     // Enter or Space on a focused cell (a click with no pointer): open it.
@@ -105,7 +113,21 @@
   function pressed(i: number, e: PointerEvent) {
     touched = e.pointerType !== 'mouse';
     held = false;
+    swept = false;
     letGo();
+    if (!touched && e.button === 0 && onsweep) {
+      // A mouse press may become a sweep once it moves to another cell.
+      sweep = {
+        from: i,
+        to: i,
+        x: e.clientX,
+        y: e.clientY,
+        add: e.ctrlKey || e.metaKey || e.shiftKey || selecting,
+        on: false,
+        touch: false,
+      };
+      return;
+    }
     if (!touched || !onhold) return;
     holding = i;
     const timer = setTimeout(() => {
@@ -114,6 +136,9 @@
       held = true;
       navigator.vibrate?.(10);
       onhold(i);
+      // Keep the finger down and slide: the run it crosses is selected
+      // too (Google Photos' gesture), and the page does not scroll.
+      if (onsweep) sweep = { from: i, to: i, x: 0, y: 0, add: true, on: true, touch: true };
     }, HOLD_MS);
     hold = { x: e.clientX, y: e.clientY, timer };
   }
@@ -126,6 +151,118 @@
     if (hold) clearTimeout(hold.timer);
     hold = null;
     holding = null;
+  }
+
+  // --- sweeping: selecting a run by dragging across it (0.11.0) ---------
+  //
+  // A mouse drag from one cell to another, or a finger held until select
+  // mode starts and then slid, selects every cell between where it began
+  // and where it is, in the grid's order (a run, as Shift-click makes, not
+  // a rectangle). Near the top or bottom edge the grid scrolls by itself,
+  // faster the closer the pointer is. The cell under the pointer is found
+  // by its `data-i`, so it works however the grid is laid out.
+  const SWEEP_START = 6; // px a mouse moves before a press is a sweep
+  const EDGE = 56; // px from an edge where scrolling starts
+  let sweep: {
+    from: number;
+    to: number;
+    x: number;
+    y: number;
+    add: boolean;
+    /** Sweeping (the mouse has moved far enough, or the hold fired). */
+    on: boolean;
+    touch: boolean;
+  } | null = null;
+  let swept = false;
+  let pointer = { x: 0, y: 0 }; // where the pointer is, for scrolling
+  let scrolling = 0; // the edge-scroll frame, if running
+
+  /** The cell under a point, if any. */
+  function cellAt(x: number, y: number): number | null {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-i]');
+    const i = el ? Number(el.dataset.i) : NaN;
+    return Number.isInteger(i) ? i : null;
+  }
+
+  /** The pointer moved: follow it with the run. */
+  function sweepTo(x: number, y: number) {
+    if (!sweep) return;
+    pointer = { x, y };
+    if (!sweep.on) {
+      if (Math.hypot(x - sweep.x, y - sweep.y) < SWEEP_START) return;
+      sweep.on = true;
+      onsweep?.(sweep.from, sweep.from, sweep.add, 'start');
+    }
+    const i = cellAt(x, y);
+    if (i !== null && i !== sweep.to) {
+      sweep.to = i;
+      onsweep?.(sweep.from, i, sweep.add, 'move');
+    }
+    edgeScroll();
+  }
+
+  /** Scroll while the pointer is near the top or bottom edge. */
+  function edgeScroll() {
+    if (scrolling || !scroller) return;
+    const step = () => {
+      scrolling = 0;
+      if (!sweep?.on || !scroller) return;
+      const r = scroller.getBoundingClientRect();
+      const top = r.top + topInset;
+      const y = pointer.y;
+      const d = y < top + EDGE ? -(top + EDGE - y) : y > r.bottom - EDGE ? y - (r.bottom - EDGE) : 0;
+      if (!d) return;
+      scroller.scrollTop += Math.max(-24, Math.min(24, d / 3));
+      // The grid moved under a still pointer: the run follows it.
+      const i = cellAt(pointer.x, Math.max(top + 1, Math.min(r.bottom - 1, y)));
+      if (i !== null && i !== sweep.to) {
+        sweep.to = i;
+        onsweep?.(sweep.from, i, sweep.add, 'move');
+      }
+      scrolling = requestAnimationFrame(step);
+    };
+    scrolling = requestAnimationFrame(step);
+  }
+
+  function endSweep() {
+    if (sweep?.on) {
+      swept = !sweep.touch; // the click a mouse sweep ends with
+      onsweep?.(sweep.from, sweep.to, sweep.add, 'end');
+    }
+    sweep = null;
+    cancelAnimationFrame(scrolling);
+    scrolling = 0;
+  }
+
+  // The mouse's sweep is followed on the window, so it carries on over the
+  // filter row and past the grid's edges.
+  $effect(() => {
+    const move = (e: PointerEvent) => {
+      if (sweep && !sweep.touch && e.pointerType === 'mouse') sweepTo(e.clientX, e.clientY);
+    };
+    const up = (e: PointerEvent) => {
+      if (sweep && !sweep.touch && e.pointerType === 'mouse') endSweep();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  });
+
+  // A finger's sweep: from the touch events, which the page can stop from
+  // scrolling (the finger held still for the hold, so no scroll has begun).
+  function touchSweep(e: TouchEvent) {
+    if (!sweep?.touch || e.touches.length !== 1) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    sweepTo(t.clientX, t.clientY);
+  }
+  function touchSweepEnd() {
+    if (sweep?.touch) endSweep();
   }
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
@@ -251,11 +388,18 @@
     el.addEventListener('touchmove', touchmove, opts);
     el.addEventListener('touchend', touchend, opts);
     el.addEventListener('touchcancel', touchend, opts);
+    // Not passive: a sweep stops the page scrolling under the finger.
+    el.addEventListener('touchmove', touchSweep, { passive: false });
+    el.addEventListener('touchend', touchSweepEnd, opts);
+    el.addEventListener('touchcancel', touchSweepEnd, opts);
     return () => {
       el.removeEventListener('touchstart', touchstart);
       el.removeEventListener('touchmove', touchmove);
       el.removeEventListener('touchend', touchend);
       el.removeEventListener('touchcancel', touchend);
+      el.removeEventListener('touchmove', touchSweep);
+      el.removeEventListener('touchend', touchSweepEnd);
+      el.removeEventListener('touchcancel', touchSweepEnd);
     };
   });
 
@@ -328,6 +472,7 @@
           class:selecting
           style:--ring={selecting && photo.color ? `var(--label-${photo.color})` : null}
           aria-pressed={selected.has(photo.id)}
+          data-i={i}
           title={photo.name}
           class:holding={holding === i || opening === i}
           onpointerdown={(e) => pressed(i, e)}
@@ -345,6 +490,7 @@
                    look was tried and dropped (Phil, 2026-12-03). -->
               <span class="pile">
                 <img
+                  draggable="false"
                   src={thumbUrl(photo, 'g')}
                   alt={photo.name}
                   decoding="async"

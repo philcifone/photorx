@@ -8,6 +8,32 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Find: the magnifier in the filter row (or the / key) opens a sheet to
+  search and narrow the photos open. Type words to find them in file and
+  folder names, titles, captions, notes, keywords, cameras and lenses;
+  every word must match, "quotes" keep words together, and -word leaves
+  one out. Below, tap a file type (RAW for every camera raw), a camera, a
+  lens or a year, each with how many photos it holds, or set a date
+  range. The grid follows as you type, the key then says what it finds,
+  and the address keeps it, so a bookmark or reload does too.
+- All photos at the top of the folder list: the whole library in one
+  grid, where a search covers everything. A search in a folder that
+  finds nothing offers to search all photos instead.
+- Select by dragging: on a computer, drag from one photo to another to
+  select everything between them (hold Ctrl or Cmd to add to what is
+  selected); on a phone, hold a photo and slide. The grid scrolls by
+  itself near its top and bottom. Then a flag, stars or a color applies
+  to them all, as with any selection.
+- Ctrl+A (Cmd+A) selects every photo shown, as does Select all in select
+  mode; Shift with the arrow keys grows the selection.
+
+### Changed
+
+- In select mode, holding a photo adds it to the selection instead of
+  starting a new one.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added
