@@ -506,14 +506,18 @@
   }
 
   const folder = $derived(current?.folder.id === folderId ? current.folder : null);
+  /** The whole library is open (All photos, 0.11.0). */
+  const allOpen = $derived(below && root !== null && folderId === root.id);
   const folderLabel = $derived(
     // Not a slash: the phone's bar shows what follows the last one.
-    folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
+    allOpen ? 'All photos' : folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
   );
   // The phone's back arrow goes up one folder. From a top-level folder (or
   // the root) it goes to the folder list.
   const upHref = $derived(
-    below && folder
+    allOpen
+      ? '#/' // All photos is reached from the folder list
+      : below && folder
       ? `#/f/${folder.id}` // back to the folder itself
       : folder?.parent != null && folder.parent !== root?.id
         ? `#/f/${folder.parent}`
@@ -716,6 +720,15 @@
 
   function openFolder(id: number) {
     location.hash = `#/f/${id}`;
+  }
+
+  /** All photos (0.11.0): every photo below the library's root in one
+   *  grid. `keepFilter`: carry the filter there (a search that found
+   *  nothing in a folder, tried on everything). */
+  function openAll(keepFilter = false) {
+    if (!root) return;
+    const q = keepFilter ? toQuery(filter) : '';
+    location.hash = `#/f/${root.id}/all${q ? `?${q}` : ''}`;
   }
 
   function openPhoto(i: number) {
@@ -1203,6 +1216,8 @@
         onselect={openFolder}
         ontoggle={toggleFolder}
         onexclude={(f) => excludeDialog?.show(f)}
+        {allOpen}
+        onall={() => openAll()}
       />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
@@ -1282,7 +1297,12 @@
           />
         {/if}
       {:else if photos.length}
-        <p class="note">No photos here match this filter.</p>
+        <p class="note">
+          No photos here match this filter.
+          {#if !allOpen}
+            <button class="link" onclick={() => openAll(true)}>Search all photos</button>
+          {/if}
+        </p>
       {:else if subfolders.length}
         <!-- Subfolders only: nothing more to say. -->
       {:else if scanning}
@@ -1426,6 +1446,13 @@
   .stage .note {
     color: var(--stage-fg);
     opacity: 0.7;
+  }
+  /* "Search all photos" after an empty result (0.11.0). */
+  .note .link {
+    margin-left: 6px;
+    padding: 4px 0;
+    color: var(--accent);
+    font-weight: 600;
   }
   /* Shown only if loading takes a while: a folder that loads in a blink
      shows nothing in between, rather than a flash of "Loading...". The

@@ -4,9 +4,13 @@
      library of 100,000 folders costs no more than one of ten.
 
      Excluding a folder (D-38) is asked for from its row: the eye key that
-     shows on hover, a right click, or press and hold on a phone. -->
+     shows on hover, a right click, or press and hold on a phone.
+
+     All photos heads the list (0.11.0): the whole library in one grid,
+     "All photos below" the root (D-39), where a search covers
+     everything. -->
 <script lang="ts">
-  import { ChevronRight, EyeOff } from '@lucide/svelte';
+  import { ChevronRight, EyeOff, Images } from '@lucide/svelte';
   import type { Folder } from '../lib/api';
   import { nameOf } from '../lib/tree';
 
@@ -19,6 +23,8 @@
     onselect,
     ontoggle,
     onexclude,
+    allOpen = false,
+    onall,
   }: {
     root: Folder;
     /** Subfolders of each folder fetched so far, in order. */
@@ -30,6 +36,10 @@
     onselect: (id: number) => void;
     ontoggle: (id: number) => void;
     onexclude: (folder: Folder) => void;
+    /** All photos is what the grid shows. */
+    allOpen?: boolean;
+    /** Open All photos. */
+    onall: () => void;
   } = $props();
 
   // Press and hold, for touch (iOS raises no context menu for it).
@@ -84,7 +94,7 @@
   {@const isOpen = open.has(id)}
   {@const children = levels.get(id) ?? []}
   <li>
-    <div class="row" class:selected={selected === id} style:--depth={depth}>
+    <div class="row" class:selected={selected === id && !(depth === 0 && allOpen)} style:--depth={depth}>
       {#if folder.subfolders > 0}
         <button
           class="chev"
@@ -132,7 +142,18 @@
 {/snippet}
 
 <nav aria-label="Folders">
-  <ul>{@render row(root, 0)}</ul>
+  <ul>
+    <li>
+      <div class="row all" class:selected={allOpen} style:--depth={0}>
+        <span class="chev"><Images size={17} strokeWidth={1.75} /></span>
+        <button class="name" onclick={onall} aria-current={allOpen ? 'page' : undefined}>
+          <span class="label">All photos</span>
+          <span class="count">{root.total.toLocaleString()}</span>
+        </button>
+      </div>
+    </li>
+    {@render row(root, 0)}
+  </ul>
 </nav>
 
 <style>
@@ -153,6 +174,11 @@
   }
   .row.selected {
     background: var(--accent-soft);
+  }
+  /* All photos: set off from the tree below it by a hairline. */
+  .row.all {
+    margin-bottom: 4px;
+    box-shadow: 0 4px 0 -3px var(--line);
   }
   .chev {
     flex: none;
