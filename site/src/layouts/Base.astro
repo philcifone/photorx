@@ -1,0 +1,343 @@
+---
+// Every page: the head, the top bar and the footer. Copied from glitchRx's
+// site (site/src/layouts/Base.astro), the family's look (SPEC D-9); keep
+// the two in step. The top bar is a
+// frosted negative of what lies under it: pictures pass beneath it
+// inverted and blurred, and over the page itself it reads as the page's
+// opposite (pale in dark mode, dark in light mode). Its text takes the
+// page's own background color, which always contrasts with that.
+import '../styles/site.css';
+import { VERSION } from '../lib/version';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const { title, description = 'Cull, sort and develop your photo library from any device on your network.' } = Astro.props;
+const full = title ? `${title} · photoRx` : 'photoRx';
+// On a docs page, Docs is underlined in the bar; on the front page, the
+// script at the foot underlines the part in view instead.
+const inDocs = Astro.url.pathname.startsWith('/docs/');
+
+// The name's tab: the app's edge tab (docs: ~/.claude/patterns/edge-tab.md)
+// turned to hang from the top of the screen, without the slide. It sits
+// flush against the screen's left edge, so only its right end curves: one
+// cubic Bezier from the tab's foot up to the screen's top edge, both
+// control points level with the foot and the edge, so the curve leaves the
+// foot tangent to it and meets the edge tangent too: no corner, which is
+// what makes it look grown out of the edge. Sizes in px.
+// The curve's corners bend exactly as the app's add tab's do (Phil,
+// 2026-11-30): the add tab's S runs 46 px for 34 px of depth with its
+// control points 0.55 of the way along, which bends its ends at a radius
+// of about 28 px (3 k^2 s^2 / 2d; web/src/lib/edgetab.ts has the working).
+// This tab is deeper, so its control points sit further along (k 0.7) to
+// bend as roundly over a run of about the same length.
+const ADD_TAB_BEND = (3 * 0.55 * 0.55 * 46 * 46) / (2 * 34);
+const TAB = { width: 140, depth: 48 }; // as wide as the app's name tab; 4 px below the 44 px bar (was 56/62 until 2026-12-01)
+const CURVE_K = 0.7;
+const flare = Math.sqrt((2 * TAB.depth * ADD_TAB_BEND) / (3 * CURVE_K * CURVE_K)); // about 49 px
+// Each tab is a flat block and, at its inner end, this curve, drawn on
+// its own at a fixed size so it keeps its shape whatever the tab's width
+// (the Host it tab narrows on phones). The box is one pixel wider than
+// the curve, overlapping the flat part so no seam shows; the right tab
+// mirrors it. As in the app (hangingPath in web/src/lib/edgetab.ts).
+const curvePath = (s: number, h: number, k: number) => {
+  const n = (v: number) => +v.toFixed(2);
+  return `M 0 0 L 0 ${h} L 1 ${h} C ${n(1 + k * s)} ${h} ${n(1 + (1 - k) * s)} 0 ${n(s + 1)} 0 Z`;
+};
+const curve = { box: `0 0 ${(flare + 1).toFixed(2)} ${TAB.depth}`, path: curvePath(flare, TAB.depth, CURVE_K) };
+// Phones under 360 px wide (the iPhone SE) have room only for narrower
+// tabs, so a shorter curve, its control points as far along as they go
+// (k 0.9): as the app's top bar does at that width.
+const SMALL = { flare: 28, k: 0.9 };
+const curveSmall = { box: `0 0 ${SMALL.flare + 1} ${TAB.depth}`, path: curvePath(SMALL.flare, TAB.depth, SMALL.k) };
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <header class="top" style={`--tab-w: ${TAB.width}px; --tab-h: ${TAB.depth}px; --flare: ${flare.toFixed(2)}px`}>
+      <a class="tab mark" href="/">
+        <svg class="big" viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"><path d={curve.path} /></svg>
+        <svg class="small" viewBox={curveSmall.box} preserveAspectRatio="none" aria-hidden="true"><path d={curveSmall.path} /></svg>
+        <span>photoRx</span>
+      </a>
+      <nav aria-label="Site">
+        <!-- In the order the front page has them. -->
+        <a href="/#docs" data-spy="docs" class:list={{ on: inDocs }} aria-current={inDocs ? 'page' : undefined}>Docs</a>
+        <a href="/#tour" data-spy="tour">Tour</a>
+      </nav>
+      <!-- The name tab's mirror image, green, as the app's Export tab. -->
+      <a class="tab host" href="/#host" data-spy="host">
+        <svg class="big" viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"><path d={curve.path} /></svg>
+        <svg class="small" viewBox={curveSmall.box} preserveAspectRatio="none" aria-hidden="true"><path d={curveSmall.path} /></svg>
+        <span>Host it</span>
+      </a>
+    </header>
+    <slot />
+    <footer class="site">
+      <span>photoRx {VERSION}</span>
+      <span>Free and open source (GPL-3.0)</span>
+      <a href="https://github.com/philcifone/photorx">Source on GitHub</a>
+      <a href="https://glitchrx.app">Its sister app, glitchRx</a>
+    </footer>
+    <script>
+      // Which part of the front page is in view, underlined in the bar
+      // (Phil, 2026-12-01). The parts are marked data-section; a part is
+      // current from when its top passes the middle of the screen until
+      // the next one's does, so the gaps between parts keep the last one.
+      // At the very bottom the last part wins, even if it is too short to
+      // reach the middle. Pages without parts (the docs) are left alone.
+      const parts = [...document.querySelectorAll<HTMLElement>('[data-section]')];
+      const links = [...document.querySelectorAll<HTMLElement>('.top [data-spy]')];
+      let queued = false;
+
+      function update() {
+        queued = false;
+        const middle = innerHeight / 2;
+        let current: string | undefined;
+        for (const part of parts) {
+          if (part.getBoundingClientRect().top <= middle) current = part.dataset.section;
+        }
+        if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) current = parts.at(-1)?.dataset.section;
+        for (const link of links) link.classList.toggle('on', link.dataset.spy === current);
+      }
+
+      // At most once a frame, however fast the scroll events come.
+      function queue() {
+        if (!queued) {
+          queued = true;
+          requestAnimationFrame(update);
+        }
+      }
+
+      if (parts.length) {
+        addEventListener('scroll', queue, { passive: true });
+        addEventListener('resize', queue);
+        update();
+      }
+    </script>
+  </body>
+</html>
+
+<style>
+  .top {
+    /* The Host it tab: close around its words, narrower than the name
+       tab (Phil, 2026-11-30), and closer still on phones. */
+    --name-w: var(--tab-w);
+    --host-w: 116px;
+    --curve: var(--flare);
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    height: var(--bar);
+    padding: env(safe-area-inset-top) calc(var(--host-w) + env(safe-area-inset-right) + 14px) 0 max(16px, env(safe-area-inset-left));
+    font-size: 0.92rem;
+    color: var(--fg);
+  }
+
+  .top a {
+    color: inherit;
+  }
+
+  /* The bar itself: the cards' color, frosted, on a layer behind the
+     header's contents. It runs from the middle of one tab to the middle
+     of the other, so none of it shows beyond them. */
+  .top::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(env(safe-area-inset-right) + var(--host-w) / 2) 0 calc(env(safe-area-inset-left) + var(--name-w) / 2);
+    z-index: -1;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--card) 78%, transparent);
+    /* Only the standard property: the build adds Safari's -webkit- copy
+       (cssTarget in astro.config.mjs). */
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  /* Without backdrop filters, the cards' color, solid. */
+  @supports not (backdrop-filter: blur(1px)) {
+    .top::before {
+      background: var(--card);
+    }
+  }
+
+  /* ---- The tabs: the name at the left, Host it at the right. Each hangs
+     from the top edge against its side, on top of the bar and reaching
+     4 px below it, and stretches over the safe area (home-screen mode).
+     Its words are centered on its visible body: from the screen edge to
+     the middle of its curve, about where the curve crosses the line the
+     text sits on (as in the app). */
+  .top .tab {
+    position: absolute;
+    top: 0;
+    height: calc(var(--tab-h) + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The flat part, up to where the curve starts... */
+  .tab::before {
+    content: '';
+    position: absolute;
+    inset: 0 var(--curve) 0 0;
+    background: var(--fill);
+  }
+
+  /* ...and the curve, its own fixed size. */
+  .tab svg {
+    position: absolute;
+    top: 0;
+    left: calc(100% - var(--curve) - 1px);
+    width: calc(var(--curve) + 1px);
+    height: 100%;
+    fill: var(--fill);
+  }
+
+  .tab span {
+    position: relative;
+    white-space: nowrap;
+    /* Level with the nav's text, in the bar's middle. */
+    margin-bottom: calc(var(--tab-h) - var(--bar) + env(safe-area-inset-top));
+  }
+
+  /* The name: the dark page background and a light grey, the same in
+     light and dark mode. */
+  .top .mark {
+    --fill: #1d2021;
+    left: 0;
+    width: calc(var(--name-w) + env(safe-area-inset-left));
+    padding-left: env(safe-area-inset-left);
+    padding-right: calc(var(--curve) / 2);
+    font-family: var(--head);
+    font-size: 1.15rem;
+    color: #d5c4a1;
+  }
+
+  /* Host it: the mirror image, in the accent, as the app's Export tab. */
+  .top .host {
+    --fill: var(--accent);
+    right: 0;
+    width: calc(var(--host-w) + env(safe-area-inset-right));
+    padding-right: env(safe-area-inset-right);
+    padding-left: calc(var(--curve) / 2);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+
+  .host::before {
+    inset: 0 0 0 var(--curve);
+  }
+
+  .host svg {
+    left: 0;
+    transform: scaleX(-1);
+  }
+
+  .tab .small {
+    display: none;
+  }
+
+  @media (max-width: 599px) {
+    .top {
+      --host-w: 104px;
+    }
+  }
+
+  /* The smallest phones: narrower tabs, the shorter curve, a smaller
+     name, as in the app. */
+  @media (max-width: 359px) {
+    .top {
+      --name-w: 98px;
+      --host-w: 86px;
+      --curve: 28px;
+    }
+    .tab .big {
+      display: none;
+    }
+    .tab .small {
+      display: block;
+    }
+    .top .mark {
+      font-size: 0.98rem;
+    }
+  }
+
+  /* Gallery and Docs, centered on phones on the bar as it shows: from the
+     middle of one tab's curve to the middle of the other's, as the app's
+     tools. On wider screens they sit at the right, by Host it (Phil,
+     2026-11-30). */
+  nav {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    bottom: 0;
+    left: calc(env(safe-area-inset-left) + var(--name-w) - var(--curve) / 2);
+    right: calc(env(safe-area-inset-right) + var(--host-w) - var(--curve) / 2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+  }
+
+  @media (min-width: 600px) {
+    nav {
+      justify-content: flex-end;
+      /* Clear of where the curve starts at the top. */
+      padding-right: calc(var(--curve) / 2 + 14px);
+    }
+  }
+
+  /* Where you are, or what you are looking at (Phil, 2026-12-01): Gallery
+     and Docs underlined in the accent, Host it in its own text color
+     (cream in light mode, near-black in dark). The underline is always
+     there, clear, so it fades in and out. */
+  nav a,
+  .host span {
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: transparent;
+    text-underline-offset: 6px;
+    transition: text-decoration-color 0.2s;
+  }
+
+  nav a.on {
+    text-decoration-color: var(--accent);
+  }
+
+  .host.on span {
+    text-decoration-color: currentColor;
+  }
+
+  footer.site {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+    border-top: 1px solid var(--line);
+    margin-top: 40px;
+    padding: 28px 16px max(40px, env(safe-area-inset-bottom));
+    color: var(--fg-dim);
+    font-size: 0.85rem;
+  }
+
+  footer.site a {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+</style>

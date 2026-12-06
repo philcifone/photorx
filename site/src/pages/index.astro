@@ -1,0 +1,426 @@
+---
+// The front page (docs/briefs/site.md, decision 3): the name across a
+// picture, what photoRx is, the docs, a tour of what it does with a
+// screenshot each, then "Host it yourself". Laid out as glitchRx's front
+// page, whose styles these are.
+//
+// Every picture here is generated (scripts/demo-library.py) and every
+// screenshot is photoRx running on that generated library
+// (scripts/screenshots.mjs): no real photos are published.
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import DocList, { type Doc } from '../components/DocList.astro';
+import Icon from '../components/Icon.astro';
+import { VERSION } from '../lib/version';
+import band from '../assets/band.jpg';
+import end from '../assets/end.jpg';
+// Screenshots of the app, shared with the repo's README (docs/images/).
+import shotGrid from '../../../docs/images/app-grid.webp';
+import shotFind from '../../../docs/images/app-find.webp';
+import shotLoupe from '../../../docs/images/app-loupe.webp';
+import shotEdit from '../../../docs/images/app-edit.webp';
+import shotSelect from '../../../docs/images/phone-select.webp';
+import shotPhone from '../../../docs/images/phone-loupe.webp';
+
+const START: Doc[] = [
+  { title: 'Install', line: 'Build it, run it, open it', icon: 'download', href: '/docs/install/' },
+  { title: 'Your first cull', line: 'Pick, reject, stars and colors', icon: 'flag', href: '/docs/first-cull/' },
+  { title: 'Keys and gestures', line: 'Every key, every tap', icon: 'keyboard', href: '/docs/keys/' },
+  { title: 'Hosting', line: 'On your LAN, as a service', icon: 'server', href: '/docs/hosting/' },
+];
+
+const REFERENCE: Doc[] = [
+  { title: 'Finding photos', line: 'Words, cameras, dates, All photos', icon: 'search', href: '/docs/finding/' },
+  { title: 'Editing', line: 'Steps, tools, crop and masks', icon: 'pencil-sparkles', href: '/docs/editing/' },
+  { title: 'Raw photos', line: 'The Raw toolbox, DNG export', icon: 'aperture', href: '/docs/raw/' },
+  { title: 'Keywords and captions', line: 'Titles, captions, notes, tags', icon: 'tags', href: '/docs/keywords/' },
+  { title: 'Export', line: 'Copies, edits and projects', icon: 'image-down', href: '/docs/export/' },
+  { title: 'Glossary', line: 'Picks, stacks, steps and the rest', icon: 'book-open', href: '/docs/glossary/' },
+  { title: "What's new", line: 'Every release, newest first', icon: 'asterisk', href: '/docs/whats-new/' },
+  { title: 'FAQ', line: 'Short answers', icon: 'circle-question-mark', href: '/docs/faq/' },
+];
+
+// The tour: what photoRx does, one screenshot each.
+const TOUR = [
+  {
+    id: 'cull',
+    title: 'Cull',
+    shot: shotGrid,
+    alt: 'photoRx on a computer: a grid of landscape photos with flags and stars under them, five selected by dragging across them',
+    text: 'Go through a shoot with one hand on the keyboard: P to pick, X to reject, 1 to 5 for stars, 6 to 9 for a color. Drag across a run of misfires and reject them all at once. A RAW and its JPEG are one photo; a burst is one cell until you open it.',
+    more: { href: '/docs/first-cull/', label: 'Your first cull' },
+  },
+  {
+    id: 'find',
+    title: 'Find',
+    shot: shotFind,
+    alt: 'The Find sheet: the word "places" typed, and the cameras, lenses and years in view with how many photos each holds',
+    text: 'Type a word and photoRx looks in file and folder names, titles, captions, keywords, cameras and lenses. Then narrow by file type, camera, lens or year, each with its count. All photos puts the whole library in one grid.',
+    more: { href: '/docs/finding/', label: 'Finding photos' },
+  },
+  {
+    id: 'look',
+    title: 'Look closely',
+    shot: shotLoupe,
+    alt: 'One photo filling the screen, with its title, keywords, camera, lens and exposure in a panel at the right',
+    text: 'One photo at a time, as large as the screen allows, or two side by side to choose the better. Zoom to 100% to check focus. The info panel holds the camera details, and the title, caption and keywords you give it.',
+    more: { href: '/docs/keywords/', label: 'Keywords and captions' },
+  },
+  {
+    id: 'develop',
+    title: 'Develop',
+    shot: shotEdit,
+    alt: 'Edit mode: the photo at the left, and at the right a list of steps (Exposure, Vibrance, Zone EQ) with their sliders',
+    text: 'Edit as a list of steps, each working on the one before: exposure, white balance, curves, Zone EQ, Detail EQ, Hue EQ, dehaze, sharpening and more, each with a mask if you want one. Raws develop from the sensor itself, at 16 bits. Your originals are never touched.',
+    more: { href: '/docs/editing/', label: 'Editing' },
+  },
+];
+---
+
+<Base>
+  <section class="band">
+    <Image src={band} alt="" widths={[800, 1400, 2000]} sizes="100vw" format="avif" quality={72} loading="eager" />
+    <h1 class="inv">photoRx</h1>
+  </section>
+
+  <main class="wrap">
+    <section class="intro">
+      <div class="pitch">
+        <p class="lead">Cull, sort and develop your photo library from any device on your network.</p>
+        <p>
+          photoRx runs on the computer that holds your photos and opens in any browser: the desktop, a laptop, a phone on the couch. It
+          reads your folders as they are, with no import, and never changes a file in them.
+        </p>
+        <a class="btn primary" href="#host">Host it</a>
+        <a class="btn" href="/docs/whats-new/">What's new</a>
+        <p class="note">Version {VERSION}. Free and open source, in early development.</p>
+      </div>
+      <div class="lists" id="docs" data-section="docs">
+        <DocList label="Start here" docs={START} />
+        <DocList label="Reference" docs={REFERENCE} />
+      </div>
+    </section>
+
+    <h2 class="inv tour-head" id="tour" data-section="tour">Tour</h2>
+    <div class="tour" data-section="tour">
+      {
+        TOUR.map((t, i) => (
+          <section class:list={['stop', { flip: i % 2 === 1 }]} id={t.id}>
+            <a class="shot" href={t.shot.src} data-title={t.title}>
+              <Image src={t.shot} alt={t.alt} widths={[700, 1100, 1600]} sizes="(max-width: 860px) 100vw, 62vw" format="avif" quality={78} />
+            </a>
+            <div class="words">
+              <h3>{t.title}</h3>
+              <p>{t.text}</p>
+              <a href={t.more.href}>{t.more.label} ›</a>
+            </div>
+          </section>
+        ))
+      }
+    </div>
+  </main>
+
+  <section class="end" id="host" data-section="host">
+    <div class="pic">
+      <Image src={end} alt="" widths={[800, 1400, 2000]} sizes="100vw" format="avif" quality={72} />
+      <h2 class="inv">Host it yourself</h2>
+    </div>
+    <div class="wrap">
+      <div class="host">
+        <div>
+          <p>
+            One program on your own machine: a home server, a NAS, the desktop under your desk. Point it at your photos, open its address on
+            any device in the house. No accounts, no cloud, no tracking; nothing leaves your network.
+          </p>
+          <ul class="facts">
+            <li><Icon name="eye-off" /> Your photos are opened read-only. Decisions, edits and thumbnails live in photoRx's own folder.</li>
+            <li><Icon name="house" /> On your LAN, or over a VPN such as WireGuard, behind a token.</li>
+            <li><Icon name="download" /> One binary for Linux, built from source in a few minutes.</li>
+          </ul>
+          <a class="btn primary" href="/docs/install/">Install</a>
+          <a class="btn" href="/docs/hosting/">Hosting</a>
+          <a class="btn" href="https://github.com/philcifone/photorx">Source</a>
+        </div>
+        <!-- On a phone: selecting a run by holding and sliding, and one photo. -->
+        <div class="phones">
+          <Image src={shotSelect} alt="photoRx on a phone: six photos selected, with the keys to flag, star or label them all at once" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
+          <Image src={shotPhone} alt="photoRx on a phone: one photo, with the culling keys under it" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- The full-screen view: a tap on a tour screenshot opens it large. -->
+  <dialog class="viewer" aria-label="Screenshot">
+    <img alt="" />
+    <p></p>
+  </dialog>
+</Base>
+
+<script>
+  // Open tour screenshots in the full-screen view rather than following
+  // the link (which still works without scripts). A tap, or Escape, closes
+  // it. As glitchRx's gallery.
+  const viewer = document.querySelector<HTMLDialogElement>('dialog.viewer')!;
+  const img = viewer.querySelector('img')!;
+  const caption = viewer.querySelector('p')!;
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a.shot')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const small = a.querySelector('img')!;
+      // The largest of the sizes the page already has.
+      img.src = small.currentSrc || a.href;
+      img.alt = small.alt;
+      caption.textContent = a.dataset.title ?? '';
+      viewer.showModal();
+    });
+  }
+  viewer.addEventListener('click', () => viewer.close());
+</script>
+
+<style>
+  /* The name across the bottom edge of a picture, half on it, half off. */
+  .band {
+    position: relative;
+    margin-top: var(--bar);
+    height: clamp(220px, 40svh, 420px);
+  }
+
+  .band img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .band h1 {
+    --size: clamp(3.6rem, 15vw, 10rem);
+    position: absolute;
+    left: 16px;
+    bottom: calc(-0.38 * var(--size));
+    font-size: var(--size);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 28px;
+    padding-top: clamp(56px, 8vw, 96px);
+  }
+
+  .pitch .lead {
+    font-family: var(--head);
+    font-size: clamp(1.4rem, 3vw, 1.8rem);
+    line-height: 1.25;
+    margin: 0 0 12px;
+    max-width: 18em;
+  }
+
+  .pitch > p:not(.lead) {
+    color: var(--fg-dim);
+    font-size: 1.02rem;
+    margin: 0 0 18px;
+    max-width: 26em;
+  }
+
+  .pitch .note {
+    margin: 16px 0 0;
+    font-size: 0.9rem;
+  }
+
+  .lists {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  /* "Tour" hangs over the first screenshot, as glitchRx's "Gallery". */
+  .tour-head {
+    --size: clamp(3rem, 11vw, 7rem);
+    position: relative;
+    z-index: 1;
+    font-size: var(--size);
+    line-height: 1;
+    margin: 96px 0 calc(var(--size) * -0.3) 12px;
+  }
+
+  .tour {
+    display: grid;
+    gap: clamp(40px, 6vw, 72px);
+  }
+
+  /* One stop: the screenshot and its words side by side, sides swapping
+     from one to the next. */
+  .stop {
+    display: grid;
+    grid-template-columns: 1.7fr 1fr;
+    gap: 28px;
+    align-items: center;
+  }
+
+  .stop.flip {
+    grid-template-columns: 1fr 1.7fr;
+  }
+
+  .stop.flip .shot {
+    order: 2;
+  }
+
+  .shot img {
+    width: 100%;
+    height: auto;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+  }
+
+  .words h3 {
+    font-size: clamp(1.8rem, 4vw, 2.4rem);
+    line-height: 1.1;
+    margin-bottom: 10px;
+  }
+
+  .words p {
+    color: var(--fg-dim);
+    margin: 0 0 12px;
+    max-width: 30em;
+  }
+
+  .words a {
+    font-weight: 500;
+  }
+
+  /* "Host it yourself" across the top edge of the last picture. */
+  .end {
+    --head-size: clamp(2.4rem, 9vw, 5.5rem);
+    margin-top: 96px;
+    scroll-margin-top: calc(var(--bar) + 16px + 0.62 * var(--head-size));
+  }
+
+  @media (max-width: 359px) {
+    .end {
+      --head-size: 2.2rem;
+    }
+  }
+
+  .end .pic {
+    position: relative;
+  }
+
+  .end img {
+    width: 100%;
+    height: clamp(200px, 36svh, 380px);
+    object-fit: cover;
+  }
+
+  .end h2 {
+    position: absolute;
+    top: 0;
+    left: 16px;
+    translate: 0 -62%;
+    font-size: var(--head-size);
+    line-height: 1;
+  }
+
+  .end .wrap {
+    padding-top: 28px;
+  }
+
+  .host {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 32px;
+    align-items: start;
+  }
+
+  .host p {
+    color: var(--fg-dim);
+    max-width: 34em;
+    margin: 0 0 16px;
+  }
+
+  .facts {
+    list-style: none;
+    margin: 0 0 22px;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+
+  .facts li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    max-width: 34em;
+  }
+
+  .phones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  /* The phones' own picture: not stretched by the band's rule above. */
+  .end .phones img {
+    height: auto;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+  }
+
+  .viewer {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    max-width: 96vw;
+    max-height: 96svh;
+  }
+
+  .viewer::backdrop {
+    background: rgb(0 0 0 / 0.88);
+  }
+
+  .viewer img {
+    max-width: 96vw;
+    max-height: 88svh;
+  }
+
+  .viewer p {
+    margin: 10px 0 0;
+    color: #ebdbb2;
+    text-align: center;
+    font-family: var(--head);
+  }
+
+  @media (max-width: 860px) {
+    .intro,
+    .stop,
+    .stop.flip,
+    .host {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .stop.flip .shot {
+      order: 0;
+    }
+
+    .phones {
+      max-width: 440px;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .lists {
+      grid-template-columns: 1fr;
+    }
+
+    .tour-head {
+      margin-top: 72px;
+    }
+
+    .btn + .btn {
+      margin-left: 8px;
+    }
+  }
+</style>
