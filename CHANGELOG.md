@@ -38,6 +38,8 @@ version always opens in a later one.
   color alike, down to black and white. Neither changes brightness or
   hue, and a color pushed past what the picture holds is eased back
   rather than clipped.
+- Sharpen in the Raw sensor settings, beside noise reduction: brings
+  out fine detail on the developed raw, as the Sharpen step does.
 - Dehaze, in the Raw sensor settings and as a new step: works out how
   much haze lies over each part of the photo and takes it away, so
   distant hills and skies get their contrast and color back. Minus adds
@@ -67,6 +69,13 @@ version always opens in a later one.
 - The Raw sensor settings are plain sliders, like every other setting,
   instead of tick-mark dials. Temperature spreads by ratio, so daylight
   sits near the middle.
+- The Raw sensor settings are all in one place: noise reduction sits
+  with the other sliders, and Rebuild highlights and Show clipped under
+  them, with no Detail key to open. The aperture key at the top, the
+  Raw card's own icon, closes the settings, as Done and Escape do, and
+  there is no Cancel any more: what you set is always kept when you
+  leave. Reset still goes back to the raw as shot, and Undo afterwards
+  takes the whole visit back in one step.
 
 - Highlights and Shadows in the Raw sensor now run from -100 to 100, plus
   brighter and minus darker, like Whites and Blacks. Highlights used to

@@ -281,6 +281,8 @@ export interface Develop {
   vibrance?: number;
   /** -100 to 100: more or less color everywhere alike. */
   saturation?: number;
+  /** 0 to 100: fine detail brought out, last of all. */
+  sharpen?: number;
 }
 
 export type RawSetting =
@@ -295,7 +297,8 @@ export type RawSetting =
   | 'color_noise'
   | 'dehaze'
   | 'vibrance'
-  | 'saturation';
+  | 'saturation'
+  | 'sharpen';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

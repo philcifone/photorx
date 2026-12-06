@@ -66,6 +66,7 @@ pub const VERSION: u32 = 2;
 /// dehaze = 40          # -100 to 100, haze taken away (minus adds it)
 /// vibrance = 30        # -100 to 100, muted colors first
 /// saturation = -10     # -100 to 100, every color alike
+/// sharpen = 40         # 0 to 100, fine detail brought out
 /// ```
 ///
 /// Zeros are left out when written, and so is a white balance as shot;
@@ -131,6 +132,10 @@ pub struct Develop {
     /// -100 to 100: more or less color everywhere alike.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub saturation: f64,
+    /// 0 to 100 (D-67): fine detail brought out, rx-develop's Sharpen at
+    /// twice this percent and a radius of one sensor pixel, last of all.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub sharpen: f64,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -169,6 +174,7 @@ impl Develop {
         dehaze: 0.0,
         vibrance: 0.0,
         saturation: 0.0,
+        sharpen: 0.0,
     };
 }
 
@@ -194,6 +200,7 @@ impl Develop {
             && self.dehaze == 0.0
             && self.vibrance == 0.0
             && self.saturation == 0.0
+            && self.sharpen == 0.0
             && self.temperature.is_none()
             && self.tint.is_none()
     }
@@ -238,6 +245,9 @@ impl Develop {
         }
         if !(0.0..=100.0).contains(&self.color_noise) {
             return Err(Error("color noise is 0 to 100".into()));
+        }
+        if !(0.0..=100.0).contains(&self.sharpen) {
+            return Err(Error("sharpen is 0 to 100".into()));
         }
         for (v, name) in [
             (self.dehaze, "dehaze"),
@@ -535,6 +545,20 @@ impl Sensor {
                     }
                 }),
         }
+        // 6. Sharpening (D-67), on the finished picture: rx-develop's
+        // Sharpen step, its radius in sensor pixels, so a preview drawn
+        // `f` times smaller is sharpened as the export will look at that
+        // size.
+        if settings.sharpen > 0.0 {
+            let given = [
+                ("sharpen".to_string(), (settings.sharpen * 2.0).to_string()),
+                ("radius".to_string(), "1".to_string()),
+            ]
+            .into();
+            if let Ok(sharpen) = rx_develop::prepare("sharpen", &given) {
+                sharpen.apply(&mut samples, w, h, 1.0 / f as f64);
+            }
+        }
         Picture {
             width: w,
             height: h,
@@ -825,6 +849,49 @@ mod tests {
         assert!(
             Develop {
                 dehaze: 101.0,
+                ..Develop::DEFAULT
+            }
+            .check()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn sharpening_raises_an_edge_s_contrast() {
+        // A soft step from dark to light: sharpened, the dark side dips
+        // and the light side peaks beside it.
+        let (w, h) = (32, 4);
+        let mut data = Vec::with_capacity(w * h * 3);
+        for _ in 0..h {
+            for x in 0..w {
+                let v = 0.05 + 0.15 * ((x as f32 - 15.5) / 1.5).tanh().mul_add(0.5, 0.5);
+                data.extend([v; 3].map(|v| (v * SCALE).round() as u16));
+            }
+        }
+        let s = Sensor::from_parts(w, h, data, [1.0; 3]);
+        let row = |d: &Develop| -> Vec<u16> {
+            s.render(d, None)
+                .unwrap()
+                .samples
+                .chunks(3)
+                .take(w)
+                .map(|p| p[1])
+                .collect()
+        };
+        let plain = row(&Develop::default());
+        let sharp = row(&Develop {
+            sharpen: 60.0,
+            ..Develop::DEFAULT
+        });
+        assert!(
+            sharp[13] < plain[13] && sharp[18] > plain[18],
+            "{plain:?}\n{sharp:?}"
+        );
+        // Flat areas far from the edge stay put.
+        assert!((sharp[2] as i32 - plain[2] as i32).abs() < 50);
+        assert!(
+            Develop {
+                sharpen: -1.0,
                 ..Develop::DEFAULT
             }
             .check()

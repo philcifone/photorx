@@ -5,8 +5,11 @@
   // steps included (Phil: a later step may lose highlights that only the
   // raw can bring back; switching steps off shows the raw alone), sharp,
   // zoomable, and held for the original as ever. Every move re-renders it.
-  // Done keeps the settings as one undo step; Cancel puts them back;
-  // Reset is the raw as the camera shot it.
+  // Leaving always keeps the settings, as one undo step (Phil, 2026-12-05:
+  // no Cancel; what is set here is never thrown away on the way out): the
+  // aperture key at the top (the Raw card's own icon, so it opens and
+  // closes the same screen), Done at the foot, or Escape. Reset is the raw
+  // as the camera shot it; Undo after leaving takes the whole visit back.
   //
   // The pipette arms the gray-point picker: a loupe over the picture
   // (Loupe.svelte), dragged onto something neutral grey and confirmed with
@@ -16,12 +19,11 @@
   // the dials: a tone curve last in the raw's tone, at full precision,
   // drawn over the raw's histogram before the curve.
   //
-  // The Detail key (D-67, option B of the second brief) opens the sensor's
-  // repairs: rebuilt highlights and the clipped areas shown, with noise
-  // reduction to come, and lens corrections' place when they do.
+  // Every slider is in one grid (Phil, 2026-12-05: no Detail key), the
+  // sensor's repairs (rebuilt highlights, the clipped areas shown) as
+  // switches under it.
   import Aperture from '@lucide/svelte/icons/aperture';
   import Pipette from '@lucide/svelte/icons/pipette';
-  import X from '@lucide/svelte/icons/x';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
   import RawSlider from './RawSlider.svelte';
@@ -48,23 +50,14 @@
   /** Whether the curve editor is open: at first, if there is a curve. */
   let curveOpen = $state(!!app.recipe.develop?.curve);
 
-  /** Whether any of the Detail section's settings is set. */
-  const detailSet = $derived.by(() => {
-    const d = app.recipe.develop;
-    return !!(d?.rebuild_highlights || d?.noise || d?.color_noise);
-  });
-  /** Whether the Detail section is open: at first, if something in it is set. */
-  let detailOpen = $state(
-    !!(app.recipe.develop?.rebuild_highlights || app.recipe.develop?.noise || app.recipe.develop?.color_noise),
-  );
-
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Escape puts the loupe away first, then leaves.
+      // Escape puts the loupe away first, then leaves, keeping the
+      // settings as Done does.
       if (picking) app.togglePicker();
-      else app.cancelRaw();
+      else app.applyRaw();
     } else if (e.key === 'Enter' && !picking && !(e.target as HTMLElement | null)?.closest('button')) {
       e.preventDefault();
       app.applyRaw();
@@ -99,16 +92,10 @@
       <CurvesIcon size={20} strokeWidth={1.75} />
       {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
-    <button
-      class="icon"
-      class:on={detailOpen}
-      onclick={() => (detailOpen = !detailOpen)}
-      title="Detail: highlights and noise"
-      aria-label="Detail"
-      aria-expanded={detailOpen}
-    >
+    <!-- The Raw card's icon, lit while the screen is open: it closes it,
+         keeping the settings, as Done does. -->
+    <button class="icon on" onclick={() => app.applyRaw()} title="Close, keeping the settings" aria-label="Close raw settings">
       <Aperture size={20} strokeWidth={1.75} />
-      {#if (detailSet || app.clipped.show) && !detailOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
   </div>
   <div class="dials">
@@ -232,6 +219,40 @@
       format={(v) => signed(v)}
       onchange={(v) => app.setRaw('saturation', v)}
     />
+    <!-- Sharpen and noise reduction (D-67): most visible zoomed in, as
+         the preview's pixels already average several. -->
+    <div class="wide">
+      <Dial
+        label="Sharpen"
+        value={app.rawValue('sharpen')}
+        min={0}
+        max={100}
+        step={1}
+        tick={5}
+        major={4}
+        onchange={(v) => app.setRaw('sharpen', v)}
+      />
+    </div>
+    <Dial
+      label="Noise"
+      value={app.rawValue('noise')}
+      min={0}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      onchange={(v) => app.setRaw('noise', v)}
+    />
+    <Dial
+      label="Color noise"
+      value={app.rawValue('color_noise')}
+      min={0}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      onchange={(v) => app.setRaw('color_noise', v)}
+    />
   </div>
   {#if curveOpen}
     <div class="curve">
@@ -244,55 +265,28 @@
       />
     </div>
   {/if}
-  {#if detailOpen}
-    <div class="detail" role="group" aria-label="Detail">
-      <!-- Noise reduction (D-67), cleaned before the tone; most visible
-           zoomed in, as the preview's pixels already average several. -->
-      <div class="dials">
-        <Dial
-          label="Noise"
-          value={app.rawValue('noise')}
-          min={0}
-          max={100}
-          step={1}
-          tick={5}
-          major={4}
-          onchange={(v) => app.setRaw('noise', v)}
-        />
-        <Dial
-          label="Color noise"
-          value={app.rawValue('color_noise')}
-          min={0}
-          max={100}
-          step={1}
-          tick={5}
-          major={4}
-          onchange={(v) => app.setRaw('color_noise', v)}
-        />
-      </div>
-      <label class="option">
-        <span class="text">
-          <span>Rebuild highlights</span>
-          <span class="dim small">Clipped color from the channels that held</span>
-        </span>
-        <input
-          type="checkbox"
-          class="switch"
-          checked={!!app.recipe.develop?.rebuild_highlights}
-          onchange={(e) => app.setRebuild(e.currentTarget.checked)}
-        />
-      </label>
-      <label class="option">
-        <span class="text">
-          <span>Show clipped</span>
-          <span class="dim small">Stripes where the sensor ran out</span>
-        </span>
-        <input type="checkbox" class="switch" checked={app.clipped.show} onchange={() => app.toggleClipped()} />
-      </label>
-    </div>
-  {/if}
+  <div class="detail" role="group" aria-label="Highlights">
+    <label class="option">
+      <span class="text">
+        <span>Rebuild highlights</span>
+        <span class="dim small">Clipped color from the channels that held</span>
+      </span>
+      <input
+        type="checkbox"
+        class="switch"
+        checked={!!app.recipe.develop?.rebuild_highlights}
+        onchange={(e) => app.setRebuild(e.currentTarget.checked)}
+      />
+    </label>
+    <label class="option">
+      <span class="text">
+        <span>Show clipped</span>
+        <span class="dim small">Stripes where the sensor ran out</span>
+      </span>
+      <input type="checkbox" class="switch" checked={app.clipped.show} onchange={() => app.toggleClipped()} />
+    </label>
+  </div>
   <div class="row">
-    <button class="icon" onclick={() => app.cancelRaw()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
     <button class="plain" onclick={() => app.resetRaw()}>Reset</button>
     <span class="grow"></span>
     <button class="primary" onclick={() => app.applyRaw()}>Done</button>
@@ -359,7 +353,7 @@
     background: var(--accent);
   }
 
-  /* The Detail section: settings rows, as in Settings, under a hairline. */
+  /* The sensor's repairs: settings rows, as in Settings, under a hairline. */
   .detail {
     display: flex;
     flex-direction: column;

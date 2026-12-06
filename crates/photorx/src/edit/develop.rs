@@ -82,6 +82,7 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
         ("dehaze", d.dehaze),
         ("vibrance", d.vibrance),
         ("saturation", d.saturation),
+        ("sharpen", d.sharpen),
     ] {
         if v != 0.0 {
             p.insert(k.into(), v.to_string());
@@ -129,6 +130,7 @@ fn from_step(s: &Step) -> Result<Develop> {
         dehaze: num("dehaze")?,
         vibrance: num("vibrance")?,
         saturation: num("saturation")?,
+        sharpen: num("sharpen")?,
     };
     d.check()?;
     Ok(d.upgraded())

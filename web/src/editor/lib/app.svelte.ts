@@ -1902,24 +1902,16 @@ export class App {
     this.render();
   }
 
-  cancelRaw(): void {
-    const r = this.rawing;
-    this.endRaw();
-    if (r && this.snapshot() !== r.before) {
-      this.recipe = JSON.parse(r.before) as RecipeState;
-      this.revision++;
-      this.render();
-    }
-  }
-
-  /** Keep the settings: one undo step, nothing if nothing changed. */
+  /** Leave the Raw screen, keeping the settings (Phil, 2026-12-05: there
+   *  is no Cancel): one undo step, nothing if nothing changed. */
   applyRaw(): void {
     const r = this.rawing;
     this.endRaw();
     if (r && this.snapshot() !== r.before) this.changed();
   }
 
-  /** Back to the raw as shot (still undoable with Cancel). */
+  /** Back to the raw as shot (undoable, with the rest of the visit, once
+   *  the screen is left). */
   resetRaw(): void {
     if (!this.recipe.develop) return;
     delete this.recipe.develop;

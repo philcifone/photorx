@@ -63,7 +63,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
-| Aperture | The Raw bar's Detail key (provisional, D-67) |
+| Aperture | The Raw card, and in the Raw bar the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling

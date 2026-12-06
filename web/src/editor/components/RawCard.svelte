@@ -24,6 +24,7 @@
     if (d.saturation) parts.push(`sat ${signed(Math.round(d.saturation))}`);
     if (d.curve) parts.push('curve');
     if (d.rebuild_highlights) parts.push('rebuilt');
+    if (d.sharpen) parts.push(`sharpen ${Math.round(d.sharpen)}`);
     if (d.noise || d.color_noise) parts.push('NR');
     return parts.length ? parts.join(' · ') : 'As shot';
   });
@@ -37,7 +38,7 @@
       class:on={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping}
-      title="Raw: the sensor's white balance, exposure, highlights, shadows, whites, blacks and a curve"
+      title="Raw: the sensor's white balance, tone, color, sharpening and noise"
       aria-label="Raw settings: {summary}"
     >
       <Aperture size={18} strokeWidth={1.75} />
