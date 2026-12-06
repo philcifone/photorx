@@ -132,6 +132,24 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// A rectangle of a picture in whole pixels: left, top, width, height.
+pub type Rect = (usize, usize, usize, usize);
+
+/// How far a tool reaches for each pixel it makes (photoRx's zoomed view,
+/// 2026-12-05): a part of a picture can be run alone, with the same
+/// result there as the whole picture would give, if its input holds this
+/// much more around it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Each pixel from itself alone (curves, colour).
+    Pixel,
+    /// From pixels up to this far away, in the picture's pixels.
+    Margin(usize),
+    /// From the whole picture (a measurement of it, or a map smoothed
+    /// across it): only the whole picture will do.
+    Whole,
+}
+
 /// A tool with its settings read and checked, ready to run.
 #[derive(Debug, Clone)]
 pub enum Prepared {
@@ -196,6 +214,43 @@ impl Prepared {
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
+        }
+    }
+
+    /// How far the tool reaches (see [`Reach`]) on a picture `full` in
+    /// size at `scale` (as `apply`'s). Straighten and perspective move
+    /// pixels rather than reach for them: see `geometry::Warp`'s
+    /// `source_rect` and `apply_part`; here they count as `Whole`.
+    pub fn reach(&self, full: (usize, usize), scale: f64) -> Reach {
+        match self {
+            Prepared::Gains { .. } | Prepared::Vibrance(_) | Prepared::Hue(_) => Reach::Pixel,
+            Prepared::Detail {
+                amount,
+                radius,
+                noise,
+            } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise)),
+            Prepared::DetailEq(d) => Reach::Margin(d.reach(full.0.max(full.1))),
+            Prepared::Dehaze { .. } | Prepared::Zones(_) | Prepared::Warp(_) => Reach::Whole,
+        }
+    }
+
+    /// Run the tool on a part of a picture (`rgb`, `width` x `height`)
+    /// whose whole is `full` in size; the part's pixels further than the
+    /// tool's [`Reach`] from its edges come out exactly as the whole
+    /// picture's would there. Not for a tool whose reach is `Whole`:
+    /// that one runs as if the part were the whole picture.
+    pub fn apply_part<S: Sample>(
+        &self,
+        rgb: &mut [S],
+        width: usize,
+        height: usize,
+        full: (usize, usize),
+        scale: f64,
+    ) {
+        match self {
+            // Detail EQ's levels are sized by the whole picture's long side.
+            Prepared::DetailEq(d) => d.apply_sized(rgb, width, height, full.0.max(full.1)),
+            _ => self.apply(rgb, width, height, scale),
         }
     }
 
@@ -429,5 +484,101 @@ mod tests {
         let mut levels: Vec<u16> = fine.iter().step_by(3).copied().collect();
         levels.dedup();
         assert!(levels.len() > 500, "{} levels", levels.len());
+    }
+
+    /// A 16-bit picture with texture at every size: two crossed ripples
+    /// and a hard-edged block.
+    fn textured(w: usize, h: usize) -> Vec<u16> {
+        (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = ((i % w) as f64, (i / w) as f64);
+                let block = if (60.0..140.0).contains(&x) && (40.0..110.0).contains(&y) {
+                    0.3
+                } else {
+                    0.0
+                };
+                let v = |k: f64| {
+                    let r = 0.35
+                        + 0.15 * (x * 0.37 * k).sin() * (y * 0.23).cos()
+                        + 0.1 * ((x + y) * 0.05 * k).sin()
+                        + block;
+                    (r.clamp(0.0, 1.0) * 65535.0) as u16
+                };
+                [v(1.0), v(1.3), v(0.7)]
+            })
+            .collect()
+    }
+
+    /// Cut `r` from a `w`-wide picture.
+    fn cut(px: &[u16], w: usize, r: Rect) -> Vec<u16> {
+        let (x0, y0, rw, rh) = r;
+        (y0..y0 + rh)
+            .flat_map(|y| px[(y * w + x0) * 3..(y * w + x0 + rw) * 3].to_vec())
+            .collect()
+    }
+
+    /// Grow `r` by `m` within a `w` x `h` picture.
+    fn grow(r: Rect, m: usize, w: usize, h: usize) -> Rect {
+        let (x0, y0) = (r.0.saturating_sub(m), r.1.saturating_sub(m));
+        let (x1, y1) = ((r.0 + r.2 + m).min(w), (r.1 + r.3 + m).min(h));
+        (x0, y0, x1 - x0, y1 - y0)
+    }
+
+    #[test]
+    fn a_part_run_alone_matches_the_same_part_of_the_whole() {
+        let (w, h) = (240, 160);
+        let full = textured(w, h);
+        let cases: &[(&str, &[(&str, &str)])] = &[
+            ("exposure", &[("exposure", "0.6")]),
+            ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("sharpen", &[("sharpen", "150"), ("radius", "2.5")]),
+            ("detaileq", &[("detail", "0:128/120:220/255:160")]),
+            ("detaileq", &[("detail", "0:128/180:128/255:230")]),
+            ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
+            ("huecurves", &[("saturation", "0:128/60:200/255:128")]),
+        ];
+        // Inside, and touching two edges.
+        for part in [(70, 50, 60, 40), (0, 100, 80, 60)] {
+            for (id, given) in cases {
+                let given = given
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect();
+                let tool = prepare(id, &given).unwrap();
+                let mut whole = full.clone();
+                tool.apply(&mut whole, w, h, 1.0);
+                let want = cut(&whole, w, part);
+                let Reach::Margin(m) = tool.reach((w, h), 1.0) else {
+                    assert_eq!(tool.reach((w, h), 1.0), Reach::Pixel, "{id}");
+                    let mut got = cut(&full, w, part);
+                    tool.apply_part(&mut got, part.2, part.3, (w, h), 1.0);
+                    assert_eq!(got, want, "{id}");
+                    continue;
+                };
+                let g = grow(part, m, w, h);
+                let mut buf = cut(&full, w, g);
+                tool.apply_part(&mut buf, g.2, g.3, (w, h), 1.0);
+                let got = cut(&buf, g.2, (part.0 - g.0, part.1 - g.1, part.2, part.3));
+                assert_eq!(got, want, "{id} {given:?} at {part:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_warped_part_matches_the_same_part_of_the_whole_warp() {
+        let (w, h) = (240, 160);
+        let full = textured(w, h);
+        let warp = geometry::Warp {
+            angle: 4.0,
+            vertical: 0.3,
+            horizontal: -0.2,
+        };
+        let mut whole = full.clone();
+        warp.apply(&mut whole, w, h);
+        for out in [(70, 50, 60, 40), (0, 0, 50, 30), (200, 130, 40, 30)] {
+            let from = warp.source_rect(out, (w, h));
+            let got = warp.apply_part(&cut(&full, w, from), from, out, (w, h));
+            assert_eq!(got, cut(&whole, w, out), "{out:?} from {from:?}");
+        }
     }
 }

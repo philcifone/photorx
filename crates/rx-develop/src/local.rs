@@ -147,10 +147,26 @@ impl DetailEq {
 
     /// Run it on an RGB picture (see the module documentation).
     pub(crate) fn apply<S: Sample>(&self, rgb: &mut [S], w: usize, h: usize) {
+        self.apply_sized(rgb, w, h, w.max(h));
+    }
+
+    /// How far the levels the curve moves reach, for a picture `long` on
+    /// its long side: each à trous step reads 2 steps either way, and
+    /// each level smooths the last.
+    pub(crate) fn reach(&self, long: usize) -> usize {
+        match self.gains(long).iter().rposition(|&g| g != 1.0) {
+            Some(last) => 2 * ((2usize << last) - 1),
+            None => 0,
+        }
+    }
+
+    /// As `apply`, its levels sized for a picture `long` on its long side
+    /// (a part of a larger picture runs with the whole one's).
+    pub(crate) fn apply_sized<S: Sample>(&self, rgb: &mut [S], w: usize, h: usize, long: usize) {
         if w == 0 || h == 0 || self.is_identity() {
             return;
         }
-        let gains = self.gains(w.max(h));
+        let gains = self.gains(long);
         // The coarsest level the curve moves: none past it is needed.
         let Some(last) = gains.iter().rposition(|&g| g != 1.0) else {
             return;
