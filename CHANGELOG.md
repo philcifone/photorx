@@ -25,10 +25,13 @@ version always opens in a later one.
 - A tone curve in the Raw sensor settings: the Curve key opens the same
   curve editor as the Curves step, drawn over the raw's own histogram,
   and the curve works on the raw at full precision.
-- Local contrast, a new step (often called clarity): brings out texture
-  and shape, or with a minus softens them, without the glowing halos
-  along strong edges such tools often leave. Size runs from fine texture
-  to large shapes; Midtones only spares the darkest and brightest tones.
+- Detail EQ, a new step (what other apps call clarity and texture): a
+  curve across the size of detail, large shapes at the left and fine
+  texture at the right. Up brings that size out, down softens it (skin,
+  haze), without the glowing halos along strong edges such tools often
+  leave. Midtones only spares the darkest and brightest tones.
+- An EQ group in the tool list, for the three curve tools: Zone EQ,
+  Detail EQ and Hue curves.
 - Hue curves, a new step: change one color at a time. Three curves
   across every hue, in tabs: turn a color toward its neighbors, make it
   more or less colorful, or lighter or darker. Grays, whites and blacks

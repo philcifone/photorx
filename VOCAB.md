@@ -54,10 +54,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
-| Chart with a spline | The EQ shelf: Zone EQ, Local contrast, Hue curves (Phil, 2026-12-05; glitchRx's EQ icon) |
+| Chart with a spline | The EQ shelf: Zone EQ, Detail EQ, Hue curves (Phil, 2026-12-05; glitchRx's EQ icon) |
 | Toolbox | A step card's Toolbox: opacity and mask, folded (Phil, 2026-12-05) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
-| Square in a square | Local contrast (D-67) |
+| Square in a square | Detail EQ (D-67; Local contrast's, Phil's pick) |
 | Rainbow | Hue curves (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
@@ -145,7 +145,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Shelf vs group.** A tool's **group** is the server's (Light, Color,
   Pixel), which decides how the page treats it (photo tools take no
   encoding); its **shelf** is where the add tab shows it. The EQ shelf
-  shows Zone EQ, Local contrast and Hue curves, whose groups stay
+  shows Zone EQ, Detail EQ and Hue curves, whose groups stay
   Light and Color.
 - **Mask** (layer mask). Where a step's result shows: white shows it,
   black hides it, grey shows it partly, as a layer mask in Photoshop. In
@@ -211,7 +211,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   curve, Levels) gives every pixel of one value the same new value: it
   can add or remove contrast inside a region (steep or flat), and a
   steep part flattens what is outside it. A **local** one (Zone EQ,
-  Local contrast) moves a pixel by its neighborhood, so a region moves
+  Detail EQ) moves a pixel by its neighborhood, so a region moves
   as one and keeps its inner contrast; it cannot by itself make a
   region punchier. The two complement each other, so neither replaces
   the other.
@@ -509,10 +509,24 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   edge-preserving blur (the guided filter) it does not. Lightroom splits
   it by size into Texture (fine) and Clarity (coarse); darktable calls it
   local contrast. Phil's word: "clarity", "mid tone contrast". photoRx's
-  step is **Local contrast** (D-67). Its **base layer** is the smooth
-  part the guided filter leaves; the **detail layer** is the picture
-  minus it. The **fast guided filter** works the base out on a reduced
-  copy, so a large Size costs no more than a small one.
+  first step for it was Local contrast, one size on a slider; it became
+  **Detail EQ** before shipping (below). Its **base layer** is the smooth
+  part an edge-aware blur leaves; the **detail layer** is the picture
+  minus it. The **fast guided filter** works a base out on a reduced
+  copy, so a large reach costs no more than a small one (Zone EQ's map
+  uses it).
+- **Contrast equalizer / Detail EQ.** Contrast changed by the **size**
+  of detail along a curve, large shapes to fine texture: darktable's
+  contrast equalizer, photoRx's **Detail EQ** (D-67, Phil's name). Yes,
+  it is contrast: local contrast, split by size. The picture is taken
+  apart into **levels** (a **multi-scale decomposition**), each twice
+  the size of the last, by **edge-avoiding à trous wavelets** (Hanika
+  2011): a smoothing whose neighbors weigh by how alike they are, so it
+  stops at edges. A **halo** is a glowing or dark rim beside a strong
+  edge where a boosted level held some of the edge; a guided filter at
+  large reaches leaves a little, these wavelets almost none. The tool's
+  shown name is a label and can change any time; its id, `detaileq`,
+  is what edits store.
 - **Tone equalizer / Zone EQ.** darktable's tone equalizer: brightness
   changed by **zone** (a band of brightness, in **stops**: each stop
   doubles or halves the light) rather than pixel by pixel, read from a
@@ -525,8 +539,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   **map** is photoRx's word for the luminance mask; **Size** its reach.
   Phil asked whether Local contrast could be an equalizer too: that one
   is the **contrast equalizer** (darktable's name), detail changed by
-  its size, a different axis; on the pending-beta list as the Detail
-  equalizer.
+  its size, a different axis: built as Detail EQ.
 - **Hue curves.** Curves whose horizontal axis is the hue circle, red
   around to red: one shifts each hue, one its saturation, one its
   brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat

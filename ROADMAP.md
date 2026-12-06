@@ -253,8 +253,10 @@ up or not.
 - ● **Zone EQ** as a step: brightness by zone, edge-aware (Phil,
   2026-12-05, layout C; darktable's tone equalizer), with the map key
   and the pipette.
-- ● **Local contrast** (Phil's "clarity") as a step: Amount, Size, midtones;
-  edge-aware, no halos (slice 2).
+- ● **Detail EQ** (Phil's "clarity"), a curve across the size of detail
+  (2026-12-05, option B), replacing slice 2's Local contrast slider;
+  edge-avoiding wavelets, no halos. The three curve tools under an EQ
+  group.
 - ● **Hue curves**, the engine and the card: hue, saturation and
   brightness curves across the hue circle in OKLCh, in tabs (slice 3).
 - ● **Hue curves: picked on the photo**, and the photo's own colors
@@ -341,8 +343,7 @@ matter.
 - ○ **Lens corrections** (moved from 0.7.0's raw settings): need lens
   data (the camera's own corrections in a RAF, a DNG's, or the lensfun
   database), and distortion moves pixels under crops and masks.
-- ○ **A detail equalizer**: contrast by size, darktable's contrast
-  equalizer (Local contrast as a curve).
+- ● ~~A detail equalizer~~: built in 0.10.0 as Detail EQ.
 
 ## Later, in no set order
 
