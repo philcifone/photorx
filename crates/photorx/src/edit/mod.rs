@@ -16,6 +16,7 @@ pub mod downloads;
 pub mod dto;
 pub mod frame;
 pub mod jobs;
+pub mod lens;
 pub mod part;
 pub mod phrx;
 pub mod save;
@@ -55,6 +56,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("vignette", "Vignette", "light"),
     ("sharpen", "Sharpen and noise", "pixel"),
     ("grain", "Grain", "pixel"),
+    ("lens", "Lens", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio

@@ -1874,7 +1874,11 @@ async fn zone_view(
     Path(id): Path<i64>,
     Json(req): Json<ZoneRequest>,
 ) -> ApiResult<Response> {
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let recipe = with_lens(
+        &st,
+        id,
+        crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?,
+    );
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
@@ -2279,8 +2283,19 @@ fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::
     let mut recipe = crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?;
     if let Ok((path, kind, _)) = photo_file(st, id) {
         recipe.depth = media::depth_of(&path, &kind);
+        // The Lens step's camera correction, read from the photo.
+        crate::edit::lens::attach(&mut recipe, &path, &kind);
     }
     Ok(recipe)
+}
+
+/// The recipe with the photo's lens correction in its Lens steps (see
+/// `edit::lens`), for renders that keep the recipe's own depth.
+fn with_lens(st: &AppState, id: i64, mut recipe: glitchrx_core::Recipe) -> glitchrx_core::Recipe {
+    if let Ok((path, kind, _)) = photo_file(st, id) {
+        crate::edit::lens::attach(&mut recipe, &path, &kind);
+    }
+    recipe
 }
 
 /// glitchRx's preview request: the recipe, the room it has, and whether
@@ -2580,7 +2595,11 @@ async fn preview(
     let recipe = if req.original && dto.crop.is_none() {
         None
     } else {
-        Some(crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?)
+        Some(with_lens(
+            &st,
+            id,
+            crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?,
+        ))
     };
     if let Some(c) = req.crop {
         return zoom_patch(st, id, recipe, c, req.max_w, req.max_h).await;

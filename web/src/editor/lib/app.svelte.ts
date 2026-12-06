@@ -168,6 +168,9 @@ function exportId(): string {
   return Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 }
 
+
+/** photoRx: steps added at the top of the list rather than the end. */
+const FIRST_STEPS = new Set(['lens']);
 export class App {
   /** photoRx: what glitchRx's server config says that the editor reads. */
   config = $state<{ presets: boolean } | null>(null);
@@ -1036,7 +1039,11 @@ export class App {
 
   addStep(effect: string): void {
     const uid = newUid();
-    this.recipe.steps.push({ uid, effect, seed: randomSeed(), params: {}, enabled: true });
+    const step = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
+    // photoRx: lens corrections belong before every other step (0.13.0),
+    // so the Lens step goes to the top; the rest go to the end.
+    if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
+    else this.recipe.steps.push(step);
     this.changed();
   }
 

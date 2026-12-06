@@ -22,6 +22,7 @@ mod finish;
 pub mod geometry;
 mod haze;
 mod hue;
+mod lens;
 mod light;
 mod local;
 mod sample;
@@ -31,6 +32,7 @@ mod zones;
 pub use finish::{Grain, Vignette};
 pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
 pub use hue::{Place, place, spread};
+pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use sample::Sample;
 pub use vibrance::Vibrance;
@@ -145,6 +147,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &detail::SHARPEN,
     &finish::VIGNETTE,
     &finish::GRAIN,
+    &lens::LENS,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
 ];
@@ -219,6 +222,7 @@ pub enum Prepared {
     Warp(geometry::Warp),
     Vignette(finish::Vignette),
     Grain(finish::Grain),
+    Lens(Box<lens::Lens>),
 }
 
 impl Prepared {
@@ -258,6 +262,7 @@ impl Prepared {
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             // The photo's long side, from this raster's and its scale.
+            Prepared::Lens(l) => l.apply(rgb, width, height),
             Prepared::Grain(g) => g.apply(
                 rgb,
                 width,
@@ -285,7 +290,8 @@ impl Prepared {
             | Prepared::Zones(_)
             | Prepared::Warp(_)
             | Prepared::Vignette(_)
-            | Prepared::Grain(_) => Reach::Whole,
+            | Prepared::Grain(_)
+            | Prepared::Lens(_) => Reach::Whole,
         }
     }
 
@@ -329,6 +335,7 @@ impl Prepared {
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Grain(g) => g.is_identity(),
+            Prepared::Lens(l) => l.is_identity(),
         }
     }
 }
@@ -492,6 +499,23 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "perspective" => geometry::perspective(v[0], v[1]),
         "vignette" => finish::vignette(v[0], v[1], v[2], v[3]),
         "grain" => finish::grain(v[0], v[1], v[2]),
+        "lens" => {
+            let c = choices(tool, given)?;
+            let profile = texts(tool, given)?[0];
+            let mut l = lens::lens(c[0] == 0, v[0], v[1], v[2], v[3]);
+            if let Prepared::Lens(l) = &mut l
+                && !profile.is_empty()
+            {
+                let p = LensProfile::from_text(profile).ok_or_else(|| {
+                    Error(format!(
+                        "{}: the profile is not one photoRx wrote",
+                        tool.name
+                    ))
+                })?;
+                l.with_profile(Some(p));
+            }
+            l
+        }
         _ => unreachable!("every listed tool is prepared here"),
     })
 }

@@ -389,16 +389,22 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
                 help: c.help,
                 placement: false,
             }))
-            .chain(t.texts.iter().map(|x| ParamDto {
-                name: x.name,
-                kind: x.kind,
-                min: None,
-                max: None,
-                choices: None,
-                default: "".into(),
-                help: x.help,
-                placement: false,
-            }))
+            // A hidden text (Lens's profile) is the server's own: not shown.
+            .chain(
+                t.texts
+                    .iter()
+                    .filter(|x| x.kind != "hidden")
+                    .map(|x| ParamDto {
+                        name: x.name,
+                        kind: x.kind,
+                        min: None,
+                        max: None,
+                        choices: None,
+                        default: "".into(),
+                        help: x.help,
+                        placement: false,
+                    }),
+            )
             .collect(),
         upgrades: Vec::new(),
     }
