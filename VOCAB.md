@@ -54,11 +54,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
-| Chart with a spline | The EQ shelf: Zone EQ, Detail EQ, Hue curves (Phil, 2026-12-05; glitchRx's EQ icon) |
+| Chart with a spline | The EQ shelf: Zone EQ, Detail EQ, Hue EQ, Neutrals EQ (Phil, 2026-12-05; glitchRx's EQ icon); also Neutrals EQ's own, for now |
 | Toolbox | A step card's Toolbox: opacity and mask, folded (Phil, 2026-12-05) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Square in a square | Detail EQ (D-67; Local contrast's, Phil's pick) |
-| Rainbow | Hue curves (provisional, D-67) |
+| Rainbow | Hue EQ (Phil kept it at the rename, D-67) |
 | Droplets | Vibrance (provisional, D-67) |
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
@@ -147,8 +147,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Shelf vs group.** A tool's **group** is the server's (Light, Color,
   Pixel), which decides how the page treats it (photo tools take no
   encoding); its **shelf** is where the add tab shows it. The EQ shelf
-  shows Zone EQ, Detail EQ and Hue curves, whose groups stay
-  Light and Color.
+  shows Zone EQ, Detail EQ, Hue EQ and Neutrals EQ, whose groups
+  stay Light and Color.
 - **Mask** (layer mask). Where a step's result shows: white shows it,
   black hides it, grey shows it partly, as a layer mask in Photoshop. In
   photoRx and glitchRx a mask is a list of **parts** (components: brush,
@@ -220,11 +220,19 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Split toning / color grading by brightness.** Tinting the shadows
   one way and the highlights another (cool shadows, warm highlights).
   photoRx has it twice: Color balance tints every pixel by its
-  brightness band; Hue curves' Neutrals tab tints only the grays, along
-  a curve, leaving colors alone.
-- **Blacks and Whites (raw).** The two ends of the tone curve:
-  how deep the darkest tones go and where the brightest land. Lightroom's
-  names; in Levels the same idea is the black and white points.
+  brightness band; **Neutrals EQ** tints only the grays, along a curve
+  from black to white, leaving colors alone (a tab of Hue EQ until Phil
+  made it a step of its own, 2026-12-05).
+- **White point and Black point (raw).** The two ends of the tone
+  curve: where the brightest tones land and how deep the darkest go.
+  Lightroom calls these sliders **Whites** and **Blacks**, which is
+  what the raw's file keys stay (`whites`, `blacks`); photoRx labels
+  them White point and Black point (Phil, 2026-12-05: "Whites and
+  blacks feels wrong"). Strictly, a **Levels** white point stretches
+  every tone toward it; these bend only the top or bottom of the curve
+  and leave the middle, which is why Lightroom avoided the term. Not to
+  be confused with the **white point of a color space** (the color
+  counted as white, such as D65), which is white balance's business.
 - **Raw curve (the raw's tone curve).** Points drawn in the Curves
   editor, opened by the Curve key in the Raw bar, applied last in the
   raw's own tone, before anything is rounded: the Curves step's work,
@@ -581,8 +589,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Hue curves.** Curves whose horizontal axis is the hue circle, red
   around to red: one shifts each hue, one its saturation, one its
   brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat
-  / Lum are this kind of tool. photoRx's is the **Hue curves** step
-  (D-67). A curve that wraps round, its last point running on to its
+  / Lum are this kind of tool. photoRx's is the **Hue EQ** step
+  (`hueeq`, D-67; named Hue curves while it was built, renamed by Phil
+  to sit with the other EQs). Its companion **Neutrals EQ**
+  (`neutralseq`) runs the same engine along brightness instead of hue. A curve that wraps round, its last point running on to its
   first, is **periodic**; its smoothness comes from **Steffen's
   tangents**, each point's slope set by its two neighbors alone, which
   never overshoot a point. **Chroma weighting**: each change scaled by

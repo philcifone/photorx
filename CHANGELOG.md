@@ -10,8 +10,8 @@ version always opens in a later one.
 
 ### Added
 
-- Whites and Blacks in the Raw sensor settings: where the brightest tones
-  land, and how deep the darkest go (down for punch, up for a faded
+- White point and Black point in the Raw sensor settings: where the
+  brightest tones land, and how deep the darkest go (down for punch, up for a faded
   look). They work before anything is clipped.
 - Noise reduction in the Raw sensor settings (the Detail key): Noise
   for grain, Color noise for color blotches, cleaned on the raw before
@@ -30,8 +30,8 @@ version always opens in a later one.
   texture at the right. Up brings that size out, down softens it (skin,
   haze), without the glowing halos along strong edges such tools often
   leave. Midtones only spares the darkest and brightest tones.
-- An EQ group in the tool list, for the three curve tools: Zone EQ,
-  Detail EQ and Hue curves.
+- An EQ group in the tool list, for the four curve tools: Zone EQ,
+  Detail EQ, Hue EQ and Neutrals EQ.
 - Vibrance and Saturation, in the Raw sensor settings and as a new
   Vibrance step for any photo. Vibrance brings out muted colors and
   leaves strong ones and skin tones mostly alone; Saturation moves every
@@ -44,14 +44,18 @@ version always opens in a later one.
   much haze lies over each part of the photo and takes it away, so
   distant hills and skies get their contrast and color back. Minus adds
   haze for a softer, misty look.
-- Hue curves, a new step: change one color at a time. Three curves
-  across every hue, in tabs: turn a color toward its neighbors, make it
-  more or less colorful, or lighter or darker. Grays, whites and blacks
-  never change. A fourth tab, Neutrals, does the opposite: it tints only
-  the grays, warmer or cooler, magenta or green, by how bright they are
-  (cool shadows and warm highlights, say). Behind each curve the photo's
-  own colors show where they sit, and the pipette picks a color on the
-  photo and puts a point on the curve right where it is.
+- Hue EQ, a new step: change one color at a time. Three curves across
+  every hue, in tabs: turn a color toward its neighbors, make it more or
+  less colorful, or lighter or darker. Grays, whites and blacks never
+  change. Behind each curve the photo's own colors show where they sit,
+  and the pipette picks a color on the photo and puts a point on the
+  curve right where it is.
+- Neutrals EQ, a new step: split toning for the grays. Two curves from
+  black to white tint only the grays and near-grays at each brightness,
+  warmer or cooler, magenta or green: cool shadows and warm highlights,
+  a cast taken out of the whites alone, or a faded green in the blacks.
+  Skin, skies and foliage keep their color. The photo's grays show
+  behind the curve, and the pipette puts a point at a gray you pick.
 - Zone EQ, a new step: brighten or darken the photo zone by zone, from
   deep shadow to white, up to two stops either way, after Ansel Adams'
   Zone System. Each region moves as one, so its texture stays and the
@@ -85,7 +89,7 @@ version always opens in a later one.
   takes the whole visit back in one step.
 
 - Highlights and Shadows in the Raw sensor now run from -100 to 100, plus
-  brighter and minus darker, like Whites and Blacks. Highlights used to
+  brighter and minus darker, like White point and Black point. Highlights used to
   run the other way (up pulled the bright tones down): edits made before
   open with the number's sign changed and look exactly as they did. Plus
   Highlights (brighter bright tones) and minus Shadows (deeper dark
@@ -100,7 +104,7 @@ version always opens in a later one.
   smaller keys, and its Edit tab the same size as the grid's.
 - Pinch zoom on phones no longer jumps around or refuses to zoom out.
   (The stage's gestures are glitchRx's: the same fix is due there.)
-- Hue curves' pipette read the wrong spot on a cropped photo.
+- Hue EQ's pipette read the wrong spot on a cropped photo.
 - The sharp, full-resolution picture in a zoomed view no longer stays
   hidden (leaving the view soft) after a change that ends where it began,
   such as a slider let go on its old value. glitchRx has the same code

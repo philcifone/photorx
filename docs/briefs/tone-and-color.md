@@ -2,7 +2,10 @@
 
 **Decided** (Phil, 2026-12-05, on the questions below; SPEC D-67):
 1. Clarity is named **Local contrast**.
-2. The color tool is **Hue curves** ("as long as that's what it does").
+2. The color tool is **Hue curves** ("as long as that's what it does"). Renamed
+   **Hue EQ** before release, its Neutrals tab made a step of its own,
+   **Neutrals EQ**, and Blacks and Whites labeled Black point and White
+   point (Phil, 2026-12-05; SPEC D-67).
 3. Raw sensor: **option B**, Blacks and Whites plus a tone curve.
 4. Hue curves gets **a Neutrals tab** as well, so it is all in one
    ("I'd like that tool to kind of be all in one"); **Color balance
