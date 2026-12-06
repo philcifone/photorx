@@ -1,0 +1,149 @@
+# Brief: 0.14.0, exports, open folders, packages, deploys
+
+Phil, 2026-12-06: "work on 0.14.0. Stop after each slice." The scope is
+ROADMAP's 0.14.0. The exports were decided in the 0.13.0 brief
+(`export-and-corrections.md`, decisions 5 and 6) and moved here; this
+brief settles what that left open, puts everything in slices, and marks
+the questions only Phil can answer. Those wait for their slice.
+
+## Size
+
+A big feature in parts: exports (a file-format change: two list formats
+and a sidecar format, kept forever), a joint change with glitchRx
+(folders), packaging, and infrastructure (prod and CI/CD). Each slice
+stands alone and stops for review.
+
+## Slices
+
+| # | Slice | Who decides what is open |
+|---|---|---|
+| 1 | XMP sidecars and CSV / JSON lists, from Export | Decided below; names for Phil's veto |
+| 2 | Contact sheet PDF | Decided (0.13.0 brief, 6); layout for Phil's veto |
+| 3 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
+| 4 | Folders the browser may open, both apps | **Phil**: options round (below) |
+| 5 | The desktop app (Tauri), from glitchRx's | Mostly copied; the icon is Phil's |
+| 6 | The AUR package | Package name and what it installs: proposed, Phil's veto |
+| 7 | macOS: `docs/macos.md`, then a walk on a real Mac | The walk is Phil's (needs the Mac) |
+| 8 | Production on the desktop, and CI/CD for both apps | **Phil**: a brief of its own first |
+
+Slices 1 to 3 are photoRx's alone and go first. Slice 4 touches
+glitchRx, so it waits for the options round. Slice 8 changes the house's
+machines and needs Phil at the keyboard for the `sudo` parts.
+
+## Slice 1: sidecars and lists
+
+**Problem.** The decisions made in photoRx (flags, stars, colors,
+titles, captions, keywords) live only in its database. Another program
+cannot read them, and there is no way to get a list of the photos out.
+
+**Done looks like.** From Export, with the photos in view: write their
+XMP sidecars into the data folder, and copy them beside the photos with
+one `rsync` line; or download the photos as a CSV or JSON list.
+
+**Decided (Claude, for Phil's veto):**
+
+1. Export's sheet gets **What** at the top, a segmented control:
+   **Photos** (today's copy, unchanged), **XMP**, **List**. Slice 2
+   adds **Contact sheet**. The rest of the sheet changes with the choice;
+   the title says what it does ("Write 120 sidecars", "Download a list of
+   120 photos").
+2. **XMP**: into `<data>/xmp/`, mirroring the library, named
+   `<file name>.xmp` (D-4, D-13). Each sidecar: `xmp:Rating`, `xmp:Label`,
+   `photorx:Flag`, `dc:title`, `dc:description`, `dc:subject`,
+   `lr:hierarchicalSubject`, `photorx:Version` 1.
+   - **Notes stay out**, although SPEC 9's table lists them: D-66
+     (later) says notes are never exported, and these files are meant to
+     sit beside the photos. SPEC 9's table is corrected.
+   - Written only for a photo with something to say. One that has
+     nothing now, but has an old sidecar of ours in `<data>/xmp/`, gets
+     it removed: that folder is photoRx's own, so it always matches.
+   - Photos whose file is missing are skipped and counted.
+   - Each file is written whole and renamed into place, so a reader never
+     sees half of one.
+   - The sheet says where they went, and gives the line to put them
+     beside the photos, which never replaces a sidecar already there
+     (darktable keeps its edit history in one):
+     `rsync -av --ignore-existing <data>/xmp/ <library>/`.
+     Because of `--ignore-existing`, a sidecar copied once is not updated
+     by the next run; the sheet says so, and gives the line without it
+     for files photoRx wrote.
+3. **List**: CSV or JSON (a segmented choice, remembered), downloaded
+   through the same download links as the editor's exports. One row per
+   photo, in the order shown. Fields, fixed and documented in SPEC 9:
+   `path`, `name`, `flag` (`pick`, `reject` or empty), `stars`, `color`,
+   `title`, `caption`, `keywords`, `taken`, `camera`, `lens`, `shutter`,
+   `aperture`, `iso`, `focal_mm`, `width`, `height` (as shown, after the
+   orientation), `edited`, `missing`. Notes stay out (D-66).
+   - JSON: `{"photorx_list": 1, "exported": "...", "photos": [...]}`,
+     keywords as an array, empty fields as `null`.
+   - CSV: RFC 4180, UTF-8, a header row, keywords joined by `; `. A CSV
+     has nowhere to carry a version, so its header row is the contract:
+     columns are read by name, and a later version only adds columns at
+     the end (SPEC 9 records which version added which).
+   - File name: the folder's name or `photos`, plus the date:
+     `Trips-2026-12-06.csv`.
+
+**Must keep.** Library files never change (sidecars go to the data
+folder). Export's Photos mode works as now.
+
+**Out of scope.** Reading our sidecars back in (keywords were read in once,
+D-66); sidecars written beside the copies a Photos export makes (the
+Sidecars switch copies the library's own, as now).
+
+**Names for Phil's veto:** What, Photos / XMP / List, `photorx_list`,
+`photorx:Flag`, `photorx:Version`, the CSV and JSON field names above.
+
+## Slice 2: contact sheet
+
+As the 0.13.0 brief, decision 6: a PDF written by photoRx itself (no
+library, no system tools); columns and rows per page, page size (Letter
+or A4, portrait or landscape), the margin, file names under each photo
+(on or off), and a heading (the folder's name and the date by default,
+your own text, or none). Each photo is its grid preview as a JPEG inside
+the PDF. Phil, 2026-12-05, also asked for the cell size set by hand and
+"default or custom branding": the heading carries the branding, and the
+cell size follows from the page, margin, columns and rows (setting both
+would conflict), shown as a number while you choose.
+
+## Slice 3: Vignette and Grain on a part
+
+When zoomed, an edit with Vignette or Grain renders only the part on
+screen, as the Pixel steps do. Each needs only a pixel's place in the
+whole picture. Lens and Retouch still render the whole photo (they move
+pixels). Checked by a test that a part and the same part of the whole
+agree exactly.
+
+## Slice 4: folders the browser may open (options round)
+
+Today the folder browser (choosing the library, the export folder, Save
+in) stops at the home folder. In production the photos are elsewhere
+(`/gamehenge/photography`). The question for Phil is where the list is
+set, since it is the line between what someone with the token may browse
+and what they may not:
+
+- **A.** In `config.toml` only (`browse = ["~", "/gamehenge/photography"]`),
+  read at start. Changing it means editing a file on the server and
+  restarting. Nothing in the page can widen it. *Recommended*: the
+  token's reach is set by whoever runs the server, not whoever has
+  the token.
+- **B.** In Settings, as a list you can add to. Easier, but anyone with
+  the token can open the whole disk to the browser.
+- **C.** A command-line flag (`--browse /gamehenge/photography`, any
+  number of times), like `--root`. The same as A, set where the service
+  is defined (the systemd unit), visible in `ps`.
+
+The same in glitchRx: the code is small, so each app gets its own copy,
+with a note in both CHANGELOGs, until a shared crate exists (D-9).
+
+## Slice 8: production and CI/CD
+
+A brief of its own, with Phil, before any of it: where the library and the
+data folder live on the desktop, how prod's data folder moves, and which
+CI/CD option (ROADMAP lists three). Nothing on another machine changes
+before then.
+
+## Reversibility
+
+Hard to undo once released: the sidecar fields and `photorx:Version`, the
+list fields and `photorx_list`, the CSV file-name version, and the
+config key or flag for slice 4. Everything else is screen layout.
