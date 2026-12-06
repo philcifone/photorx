@@ -62,6 +62,8 @@ version always opens in a later one.
 
 ### Fixed
 
+- Pinch zoom on phones no longer jumps around or refuses to zoom out.
+  (The stage's gestures are glitchRx's: the same fix is due there.)
 - Hue curves' pipette read the wrong spot on a cropped photo.
 - The sharp, full-resolution picture in a zoomed view no longer stays
   hidden (leaving the view soft) after a change that ends where it began,
