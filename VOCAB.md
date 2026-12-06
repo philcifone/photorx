@@ -30,6 +30,7 @@ other tools.
 | "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
 | "picker" | **loupe** | The one-photo view. (A **picker** elsewhere is a small chooser, like a color picker or a file picker.) |
 | "batch mode" | **select mode** (Google Photos, iOS Photos) | The grid's state where taps select instead of open; entered with a **long press**, left with Done or by deselecting the last photo. The row of buttons that appears is an **action bar**. |
+| "options decision page" | **options round**; the page is a **decision record** (an ADR, architecture decision record, is the text-only kind) | A page of choices drawn as mockups, the recommended one outlined, sent before building. Each round is kept as plain HTML in `docs/options/`, named by date and release, beside the brief it settled (`docs/briefs/`). |
 | "straighten as part of the crop" | **frame** (Lightroom: Crop & Straighten; Photos: Crop) | The edit's turn and tilts, kept with the crop as `[frame]` in the setlist rather than as steps in the list (D-59). |
 
 ## Icons (approved 2026-11-30)

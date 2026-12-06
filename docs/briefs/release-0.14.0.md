@@ -32,7 +32,8 @@ stands alone and stops for review.
 | 6 | Production on the desktop (the desktop app as the server), and CI/CD | Decided in part (options page 7, C); the rest in a brief of its own |
 
 Slices 7 to 12 came from Phil's options round of 2026-12-06 (the options
-page, https://claude.ai/artifact/AXejXJJ4GeWZerbtgY3AYr): "Your recs ...
+page, kept as `docs/options/2026-12-06-release-0.14.0.html`; it was shared
+as https://claude.ai/artifact/AXejXJJ4GeWZerbtgY3AYr): "Your recs ...
 Literally all your other recs", with these notes, and "wrap this into this
 version's release".
 
