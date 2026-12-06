@@ -8,6 +8,14 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- Step cards are shorter: no Settings heading over a step's settings,
+  and its opacity and mask fold away under Toolbox, closed until you
+  open it (it opens by itself while you edit the mask). The card's
+  header still shows a mask's badge and an opacity under 100%. (glitchRx
+  shares these cards and will take the same change.)
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
