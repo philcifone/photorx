@@ -2,7 +2,9 @@
 // The step keeps them as text (rx-develop's `retouch.rs` reads the same
 // format): `h 0.4123 0.5521 0.0210 0.4502 0.5521; c ...`, each Heal (h)
 // or Clone (c), its centre as shares of the photo's width and height, its
-// radius as a share of the long edge, its source's centre.
+// radius as a share of the long edge, its source's centre; then, when not
+// the defaults, its feather (the soft edge, a share of the radius) and
+// opacity, 0 to 1.
 
 export interface Spot {
   heal: boolean;
@@ -11,6 +13,8 @@ export interface Spot {
   r: number;
   sx: number;
   sy: number;
+  feather: number;
+  opacity: number;
 }
 
 /** The largest radius, as a share of the long edge (as the engine). */
@@ -19,6 +23,8 @@ export const MAX_RADIUS = 0.25;
 export const MIN_RADIUS = 0.002;
 /** A new spot's radius, until one is sized. */
 export const DEFAULT_RADIUS = 0.015;
+/** The soft edge, as a share of the radius, unless set (as the engine). */
+export const DEFAULT_FEATHER = 0.3;
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
@@ -27,10 +33,10 @@ export function readSpots(text: string | undefined): Spot[] {
   const out: Spot[] = [];
   for (const part of (text ?? '').split(';')) {
     const f = part.trim().split(/\s+/);
-    if (f.length !== 6 || (f[0] !== 'h' && f[0] !== 'c')) continue;
-    const [x, y, r, sx, sy] = f.slice(1).map(Number);
-    if (![x, y, r, sx, sy].every(Number.isFinite) || r <= 0) continue;
-    out.push({ heal: f[0] === 'h', x, y, r, sx, sy });
+    if ((f.length !== 6 && f.length !== 8) || (f[0] !== 'h' && f[0] !== 'c')) continue;
+    const [x, y, r, sx, sy, feather = DEFAULT_FEATHER, opacity = 1] = f.slice(1).map(Number);
+    if (![x, y, r, sx, sy, feather, opacity].every(Number.isFinite) || r <= 0) continue;
+    out.push({ heal: f[0] === 'h', x, y, r, sx, sy, feather, opacity });
   }
   return out;
 }
@@ -38,13 +44,29 @@ export function readSpots(text: string | undefined): Spot[] {
 /** Spots as the step's text, to four places. */
 export function writeSpots(spots: Spot[]): string {
   const n = (v: number) => round(v).toFixed(4);
-  return spots.map((s) => `${s.heal ? 'h' : 'c'} ${n(s.x)} ${n(s.y)} ${n(s.r)} ${n(s.sx)} ${n(s.sy)}`).join('; ');
+  return spots
+    .map((s) => {
+      const base = `${s.heal ? 'h' : 'c'} ${n(s.x)} ${n(s.y)} ${n(s.r)} ${n(s.sx)} ${n(s.sy)}`;
+      const plain = s.feather === DEFAULT_FEATHER && s.opacity === 1;
+      return plain ? base : `${base} ${s.feather.toFixed(2)} ${s.opacity.toFixed(2)}`;
+    })
+    .join('; ');
 }
 
 /** A spot kept to the photo and the radius's range. */
 export function tidy(s: Spot): Spot {
   const c = (v: number) => round(Math.min(1, Math.max(0, v)));
-  return { heal: s.heal, x: c(s.x), y: c(s.y), r: round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, s.r))), sx: c(s.sx), sy: c(s.sy) };
+  const hundredth = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+  return {
+    heal: s.heal,
+    x: c(s.x),
+    y: c(s.y),
+    r: round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, s.r))),
+    sx: c(s.sx),
+    sy: c(s.sy),
+    feather: hundredth(s.feather ?? DEFAULT_FEATHER),
+    opacity: hundredth(s.opacity ?? 1),
+  };
 }
 
 /** What a press on the stage lands on. */

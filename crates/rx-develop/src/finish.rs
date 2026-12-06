@@ -315,8 +315,15 @@ impl Grain {
             let py = (y as f64 + 0.5) / scale / cell;
             for (x, px) in row.chunks_exact_mut(3).enumerate() {
                 let pxx = (x as f64 + 0.5) / scale / cell;
-                let n = noise(pxx, py, 0) * (1.0 - rough * 0.5)
-                    + noise(pxx * 2.3, py * 2.3, 1) * rough * 0.7;
+                // The grain itself: two octaves, the finer one for texture.
+                let g = noise(pxx, py, 0) * 0.85 + noise(pxx * 2.3, py * 2.3, 1) * 0.35;
+                // Roughness is unevenness: harder grains (the curve
+                // `|g|^(1 - r/2)` lifts the small ones toward the large),
+                // gathered into clumps (a slow noise about eight grains
+                // across raising and lowering it). At 0 the grain is even.
+                let hard = g.signum() * g.abs().powf(1.0 - rough * 0.5);
+                let clump = (1.0 + rough * 1.3 * noise(pxx * 0.12, py * 0.12, 2)).max(0.0);
+                let n = hard * clump;
                 // Strongest in the midtones, as film's: 4 L (1 - L).
                 let l = (px[0].get() as f64 * 0.2126
                     + px[1].get() as f64 * 0.7152
@@ -334,6 +341,35 @@ impl Grain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How much the grain's strength varies from patch to patch: the
+    /// spread of the 8 x 8 blocks' own spreads.
+    fn unevenness(roughness: f64) -> f64 {
+        let (w, h) = (256, 256);
+        let mut px = gray(w, h, 128);
+        let Prepared::Grain(g) = grain(100.0, 0.0, roughness) else {
+            unreachable!()
+        };
+        g.apply(&mut px, w, 1.0, 6000.0);
+        let mut spreads = Vec::new();
+        for by in (0..h).step_by(8) {
+            for bx in (0..w).step_by(8) {
+                let v: Vec<f64> = (0..64)
+                    .map(|i| px[((by + i / 8) * w + bx + i % 8) * 3] as f64)
+                    .collect();
+                let m = v.iter().sum::<f64>() / 64.0;
+                spreads.push((v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / 64.0).sqrt());
+            }
+        }
+        let m = spreads.iter().sum::<f64>() / spreads.len() as f64;
+        (spreads.iter().map(|x| (x - m).powi(2)).sum::<f64>() / spreads.len() as f64).sqrt() / m
+    }
+
+    #[test]
+    fn rougher_grain_is_more_uneven() {
+        let (even, rough) = (unevenness(0.0), unevenness(100.0));
+        assert!(rough > even * 1.5, "even {even}, rough {rough}");
+    }
 
     fn gray(w: usize, h: usize, v: u8) -> Vec<u8> {
         vec![v; w * h * 3]

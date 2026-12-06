@@ -20,8 +20,10 @@
 //! Spots are stored as text, as shares of the picture, so they keep their
 //! place at any size: `h 0.4123 0.5521 0.0210 0.4502 0.5521; c ...` (Heal
 //! or Clone; the spot's centre as shares of the width and height; its
-//! radius as a share of the long edge; the source's centre). They run in
-//! order, each on the picture the ones before it left.
+//! radius as a share of the long edge; the source's centre), then, when
+//! not the defaults, its feather (the soft edge, a share of the radius,
+//! default 0.3) and opacity (0 to 1, default 1). They run in order, each
+//! on the picture the ones before it left.
 
 use crate::{ParamInfo, Prepared, Sample, TextInfo, ToolInfo};
 
@@ -61,7 +63,14 @@ pub struct Spot {
     pub r: f64,
     pub sx: f64,
     pub sy: f64,
+    /// The soft edge, as a share of the radius.
+    pub feather: f64,
+    /// How much of the result shows, 0 to 1.
+    pub opacity: f64,
 }
+
+/// A spot's soft edge unless set.
+pub const DEFAULT_FEATHER: f64 = 0.3;
 
 /// Read a step's `spots` text. An empty text is no spots.
 pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
@@ -72,7 +81,7 @@ pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
         .filter(|p| !p.is_empty())
         .enumerate()
     {
-        let bad = || format!("spot {}: expected h or c and five numbers", i + 1);
+        let bad = || format!("spot {}: expected h or c and five or seven numbers", i + 1);
         let mut f = part.split_whitespace();
         let heal = match f.next() {
             Some("h") => true,
@@ -82,9 +91,14 @@ pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
         let n: Vec<f64> = f
             .map(|v| v.parse::<f64>().map_err(|_| bad()))
             .collect::<Result<_, _>>()?;
-        let [x, y, r, sx, sy] = n[..] else {
-            return Err(bad());
+        let (x, y, r, sx, sy, feather, opacity) = match n[..] {
+            [x, y, r, sx, sy] => (x, y, r, sx, sy, DEFAULT_FEATHER, 1.0),
+            [x, y, r, sx, sy, f, o] => (x, y, r, sx, sy, f, o),
+            _ => return Err(bad()),
         };
+        if !((0.0..=1.0).contains(&feather) && (0.0..=1.0).contains(&opacity)) {
+            return Err(format!("spot {}: feather and opacity run 0 to 1", i + 1));
+        }
         let share = |v: f64| v.is_finite() && (-0.5..=1.5).contains(&v);
         if !(share(x)
             && share(y)
@@ -103,6 +117,8 @@ pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
             r,
             sx,
             sy,
+            feather,
+            opacity,
         });
     }
     if out.len() > MAX_SPOTS {
@@ -117,7 +133,7 @@ pub fn write_spots(spots: &[Spot]) -> String {
     spots
         .iter()
         .map(|s| {
-            format!(
+            let base = format!(
                 "{} {:.4} {:.4} {:.4} {:.4} {:.4}",
                 if s.heal { "h" } else { "c" },
                 s.x,
@@ -125,7 +141,13 @@ pub fn write_spots(spots: &[Spot]) -> String {
                 s.r,
                 s.sx,
                 s.sy
-            )
+            );
+            // Feather and opacity only when not the defaults.
+            if s.feather == DEFAULT_FEATHER && s.opacity == 1.0 {
+                base
+            } else {
+                format!("{base} {:.2} {:.2}", s.feather, s.opacity)
+            }
         })
         .collect::<Vec<_>>()
         .join("; ")
@@ -157,9 +179,11 @@ fn bilinear<S: Sample>(src: &[S], w: usize, h: usize, c: usize, x: f64, y: f64) 
 }
 
 /// How much of the result shows at `d`, a share of the radius: all of it
-/// inside 70 %, fading to none at the edge (smoothstep).
-fn feather(d: f64) -> f64 {
-    let t = ((1.0 - d) / 0.3).clamp(0.0, 1.0);
+/// inside `1 - soft`, fading to none at the edge (smoothstep). A soft
+/// edge of 0 is still a pixel or so wide, so no hard seam shows.
+fn feather(d: f64, soft: f64, r: f64) -> f64 {
+    let soft = soft.max(1.5 / r.max(1.0));
+    let t = ((1.0 - d) / soft).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
@@ -232,7 +256,7 @@ impl Retouch {
                 for x in x0..=x1 {
                     let (ox, oy) = (x as f64 - cx, y as f64 - cy);
                     let rho = (ox * ox + oy * oy).sqrt();
-                    let w = feather(rho / r);
+                    let w = feather(rho / r, s.feather, r) * s.opacity;
                     let i = (y - y0) * bw + (x - x0);
                     weight[i] = w;
                     if w <= 0.0 {
@@ -386,6 +410,12 @@ mod tests {
         assert!(spots[0].heal && !spots[1].heal);
         assert_eq!(write_spots(&spots), text);
         assert!(read_spots("").unwrap().is_empty());
+        // Feather and opacity, written only when not the defaults.
+        let soft = "c 0.1000 0.2000 0.0100 0.1500 0.2000 0.60 0.50";
+        let s = read_spots(soft).unwrap();
+        assert_eq!((s[0].feather, s[0].opacity), (0.6, 0.5));
+        assert_eq!(write_spots(&s), soft);
+        assert!(read_spots("h 0.1 0.1 0.01 0.2 0.2 2 1").is_err());
         for bad in [
             "x 1 1 1 1 1",
             "h 0.1 0.1 0.01 0.2",
@@ -426,6 +456,8 @@ mod tests {
             r: 6.0 / w as f64,
             sx: (x as f64 + 30.5) / w as f64,
             sy: (y as f64 + 0.5) / h as f64,
+            feather: DEFAULT_FEATHER,
+            opacity: 1.0,
         };
         Retouch { spots: vec![spot] }.apply(&mut px, w, h);
         let at = px[(y * w + x) * 3] as i32;
@@ -469,6 +501,8 @@ mod tests {
                 r: 0.05,
                 sx: 0.2,
                 sy: 0.5,
+                feather: DEFAULT_FEATHER,
+                opacity: 1.0,
             };
             // Mark the source darker.
             for y in 0..h {

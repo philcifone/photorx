@@ -45,7 +45,7 @@ import {
 import { toggleSmooth } from './shapes';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
-import { DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
+import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
@@ -324,7 +324,11 @@ export class App {
 
   toggleCollapsed(uid: string): void {
     if (this.collapsed[uid]) delete this.collapsed[uid];
-    else this.collapsed[uid] = true;
+    else {
+      this.collapsed[uid] = true;
+      // photoRx: folding Retouch's card ends placing spots.
+      if (this.retouching === uid) this.stopRetouching();
+    }
   }
 
   /** Step cards whose Toolbox (opacity and mask) is open, by step uid:
@@ -345,6 +349,7 @@ export class App {
   /** Fold every card shut, or open them all. */
   setAllCollapsed(shut: boolean): void {
     this.collapsed = shut ? Object.fromEntries(this.recipe.steps.map((s) => [s.uid, true])) : {};
+    if (shut) this.stopRetouching();
   }
 
   /**
@@ -434,6 +439,9 @@ export class App {
   activeSpot = $state<number | null>(null);
   /** A new spot's radius: the last one sized (a share of the long edge). */
   spotRadius = DEFAULT_RADIUS;
+  /** A new spot's feather and opacity: the last ones set. */
+  spotFeather = DEFAULT_FEATHER;
+  spotOpacity = 1;
   /** A note under the spots (a source that could not be found). */
   spotNote = $state<string | null>(null);
   /**
@@ -489,6 +497,13 @@ export class App {
 
   startRetouching(uid: string): void {
     if (this.cropping || this.rawing || this.retouching === uid) return;
+    // Placing spots needs the card open and the step on.
+    delete this.collapsed[uid];
+    const s = this.step(uid);
+    if (s && !s.enabled) {
+      s.enabled = true;
+      this.changed();
+    }
     this.stopMasking();
     const was = this.unframed;
     this.retouching = uid;
@@ -524,7 +539,16 @@ export class App {
     const index = this.stepIndex(uid);
     if (!doc || index === null) return;
     const r = this.spotRadius;
-    const placed = tidy({ heal, x, y, r, sx: x + (x < 0.5 ? 3 : -3) * r, sy: y });
+    const placed = tidy({
+      heal,
+      x,
+      y,
+      r,
+      sx: x + (x < 0.5 ? 3 : -3) * r,
+      sy: y,
+      feather: this.spotFeather,
+      opacity: this.spotOpacity,
+    });
     const spots = [...this.spots(uid), placed];
     const at = spots.length - 1;
     this.setSpots(uid, spots, false);
@@ -552,6 +576,8 @@ export class App {
     if (!spots[index]) return;
     spots[index] = tidy({ ...spots[index], ...change });
     if (change.r !== undefined) this.spotRadius = spots[index].r;
+    if (change.feather !== undefined) this.spotFeather = spots[index].feather;
+    if (change.opacity !== undefined) this.spotOpacity = spots[index].opacity;
     this.setSpots(uid, spots, commit);
   }
 
@@ -1218,6 +1244,8 @@ export class App {
     const s = this.step(uid);
     if (!s) return;
     s.enabled = !s.enabled;
+    // photoRx: switching Retouch off ends placing spots.
+    if (!s.enabled && this.retouching === uid) this.stopRetouching();
     this.changed();
   }
 
