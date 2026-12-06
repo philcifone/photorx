@@ -1,0 +1,71 @@
+# Your first cull
+
+**Culling** is going through a shoot and deciding what to keep. photoRx
+gives every photo three kinds of decision, all independent of each other:
+
+- a **flag**: pick, reject, or neither;
+- a **rating**: none to five stars;
+- a **color label**: red, yellow, green, blue or purple, meaning whatever
+  you want them to mean.
+
+None of them changes your photos. They live in photoRx's own database, and
+a reject is a mark, never a delete.
+
+## Open a folder
+
+The folder tree at the left (on a phone, the first screen) is your library
+as it sits on disk. Choose a folder and its photos fill the grid, oldest
+first. **All photos**, at the top of the list, is the whole library in one
+grid.
+
+A RAW and the JPEG the camera saved beside it show as one photo, a
+**stack**, and a decision on it applies to both. Frames shot in a quick
+run show as one cell, a **burst**, marked with how many frames it holds;
+open it to see each frame.
+
+## Decide
+
+In the grid, a green ring is the **highlight**: the photo the keys act on.
+Move it with the arrow keys.
+
+| Key | |
+| --- | --- |
+| P / X / U | Pick / reject / clear the flag |
+| 1 to 5, 0 | Stars, or none |
+| 6, 7, 8, 9, Shift+6 | Red, yellow, green, blue, purple |
+| Ctrl+Z | Undo |
+
+Hold Shift with a flag or star key to move on to the next photo as well.
+
+Press Space or Enter to open the photo full screen (the **loupe**), and
+the same keys work there, with Left and Right to go through the shoot.
+Press Z to zoom to 100% and check focus, and C to compare the photo with
+the next, side by side: Left or Right keeps the better one, and the next
+photo takes the other side, until one is left.
+
+## Many at once
+
+Drag across a run of photos to select them all (hold Ctrl or Cmd to add to
+what is selected), or click one and Shift-click another. Ctrl+A selects
+everything shown. Then a flag, stars or a color applies to the whole
+selection.
+
+On a phone, hold a photo to start selecting, and keep your finger down and
+slide to take in a run. Taps then add or remove photos, and the bar at the
+bottom flags, stars or labels them all.
+
+## Narrow it down
+
+The filter rows above the grid show only picks, rejects or unflagged
+photos, a color, a minimum number of stars, or a keyword. The magnifier
+opens [Find](/docs/finding/).
+
+A photo you change so it no longer matches the filter stays in view,
+outlined, until you refresh the filter, so it does not vanish while you
+are looking at it.
+
+## Then what
+
+[Export](/docs/export/) copies the photos in view to a folder, for
+another app or to share. [Edit](/docs/editing/) develops one, without
+touching the original.

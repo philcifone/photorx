@@ -295,34 +295,20 @@ to try it.
 - ● **All photos**: one grid of the whole library, at the head of the
   folder list (D-39 built the view in 0.2.0).
 
-### 0.12.0: the site, and releases that deploy themselves
+### 0.12.0: the site
 
 Phil, 2026-12-05: the site moves up, and "I don't want to worry about
 pulling either of these sites or app from prod or deploying the site
 anymore after successful tests and push to main. I want it to
 automatically deploy after I tag and push." For photoRx and glitchRx
-alike.
+alike. Phil, 2026-12-06: CI/CD waits for 0.14.0; 0.12.0 and 0.13.0 are
+built back to back, briefs and calls by Claude ("Just go off king. I
+trust you."): `docs/briefs/site.md`.
 
-- ○ **A photoRx site** mirroring glitchRx's (`site/`: Astro, docs and a
+- ● **A photoRx site** mirroring glitchRx's (built 2026-12-06, D-69;
+  waiting for Phil's notes; where it is hosted is his call) (`site/`: Astro, docs and a
   showcase gallery, plain static files, nothing loaded from elsewhere)
   (Phil, 2026-12-05: "soon"; moved here from "Alongside").
-- ○ **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
-  when it passes, prod and the site update themselves; no more pulling,
-  building and restarting by hand, nor `just site-deploy`. Covers, for
-  each app: personal prod (photoRx and glitchRx in their LXC, today
-  `git pull --ff-only && just build-all && systemctl restart`), the site,
-  and **glitchRx's beta server** (its `docs/hosting.md` section 10, today
-  updated by checking out the tag). A brief first: it is the first CI
-  for either, the servers sit on the LAN behind no open ports, and a
-  deploy must never reach the read-only library or a tester's data. The
-  options to weigh: GitHub Actions with a self-hosted runner on the LAN
-  (`gh` is installed and signed in here), a small timer on each server
-  that watches for new tags and deploys itself (nothing on GitHub holds
-  a key to the house), or Actions building release binaries that the
-  servers fetch (this folds in "Release builds", moved here from Later).
-  Each deploy keeps the previous build to roll back to, and a failed
-  build leaves the old one running.
-
 ### 0.13.0: export and corrections
 
 Export as planned for 0.12.0, minus the print work (Phil, 2026-12-05:
@@ -349,9 +335,28 @@ beta feedback".
   straightened to them, rather than dragging four corners or the
   Perspective step's sliders.
 
-### 0.14.0: packages
+### 0.14.0: packages, and releases that deploy themselves
 
-Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
+CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0").
+
+- ○ **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
+  when it passes, prod and the site update themselves; no more pulling,
+  building and restarting by hand, nor `just site-deploy`. Covers, for
+  each app: personal prod (photoRx and glitchRx in their LXC, today
+  `git pull --ff-only && just build-all && systemctl restart`), the site,
+  and **glitchRx's beta server** (its `docs/hosting.md` section 10, today
+  updated by checking out the tag). A brief first: it is the first CI
+  for either, the servers sit on the LAN behind no open ports, and a
+  deploy must never reach the read-only library or a tester's data. The
+  options to weigh: GitHub Actions with a self-hosted runner on the LAN
+  (`gh` is installed and signed in here), a small timer on each server
+  that watches for new tags and deploys itself (nothing on GitHub holds
+  a key to the house), or Actions building release binaries that the
+  servers fetch (this folds in "Release builds", moved here from Later).
+  Each deploy keeps the previous build to roll back to, and a failed
+  build leaves the old one running.
+
+Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
 
 - ○ **A desktop app (Tauri)**, following glitchRx's (`glitchrx-desktop`,
   its D-35): the server started in-process on `127.0.0.1:0` with a

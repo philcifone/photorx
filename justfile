@@ -6,6 +6,7 @@ check:
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
     if [ -d web/node_modules ]; then cd web && npm run check && npm test; fi
+    if [ -d site/node_modules ]; then cd site && npm run check; fi
 
 # Build the web GUI (web/dist), which the next cargo build embeds.
 web:
@@ -28,6 +29,41 @@ serve library="~/Pictures": build-all
 # Frontend hot-reload server on :5174 (0.0.0.0); needs `photorx serve` on :7979.
 web-dev:
     cd web && npm run dev
+
+# Install and build the docs and tour site (site/dist, plain static files;
+# docs/briefs/site.md). As glitchRx's.
+site:
+    cd site && npm ci && npm run build
+
+# Build the site and copy it to the server that hosts it. The destination
+# comes from SITE_DEST, for example
+# `export SITE_DEST=deploy@photorx-site:/srv/photorx-site/`.
+site-deploy: site
+    test -n "${SITE_DEST:-}" || { echo "set SITE_DEST (user@host:/path/)"; exit 1; }
+    rsync -a --delete --info=stats1 site/dist/ "$SITE_DEST"
+
+# The site's dev server with hot reload, on :4341 (0.0.0.0; glitchRx's
+# site takes 4340).
+site-dev:
+    cd site && npm run dev
+
+# Remake the site's screenshots: the demo library (generated pictures, no
+# real photos), a photoRx on it on :7981 with its own data, then a headless
+# browser (CHROME=path to a Chromium). See site/README.md.
+site-shots: build-all
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -n "${CHROME:-}" ] || { echo "set CHROME to a Chromium or Chrome binary"; exit 1; }
+    python3 site/scripts/demo-library.py site/demo/library
+    rm -rf site/demo/data && mkdir -p site/demo/data
+    export PHOTORX_TOKEN="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    target/release/photorx serve --root site/demo/library --data site/demo/data --host 127.0.0.1 --port 7981 &
+    server=$!
+    trap 'kill $server' EXIT
+    until curl -fsS -o /dev/null -b "photorx_token=$PHOTORX_TOKEN" http://127.0.0.1:7981/api/status; do sleep 0.3; done
+    # The first scan, done before marking.
+    until curl -fsS -b "photorx_token=$PHOTORX_TOKEN" http://127.0.0.1:7981/api/status | grep -q '"scanning":false'; do sleep 0.3; done
+    cd site && node scripts/screenshots.mjs
 
 # A big test library in target/big-library (~170k folders, ~590k photos,
 # about 0.7 GB: the photos are hard links to a few tiny images).

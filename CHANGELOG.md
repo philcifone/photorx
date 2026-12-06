@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- The photoRx site (`site/`): what photoRx is, a tour with screenshots,
+  and docs written for people using it: installing, a first cull, every
+  key and gesture, finding photos, editing, raws, keywords, export,
+  hosting, a glossary and a FAQ, with this changelog as What's new. Built
+  as plain files (`just site`), like glitchRx's, whose look it shares. Its
+  pictures are placeholders for now.
+
 ## [0.11.0] - 2026-12-06
 
 ### Added

@@ -111,6 +111,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   Library Filter do); each count is worked out with the other choices
   applied but not its own, so choosing a camera narrows the years but
   not the other cameras.
+- **Static site, static site generator (SSG).** A website that is only
+  files (HTML, CSS, pictures), made ahead of time by a program (Astro,
+  Hugo) and served by any web server, with no code running per visit.
+  photoRx's site (D-69) is one, as glitchRx's.
+- **Demo library, synthetic images.** Pictures made by a program instead
+  of a camera (`site/scripts/demo-library.py`: **procedural** landscapes
+  from gradients and noise), so screenshots never publish real photos.
+  **Fractal noise**: random wiggles added at several scales, each smaller
+  and fainter, which is why the ridges look like mountains.
+- **Headless browser.** A browser with no window, driven by a script
+  (playwright-core here), for tests and screenshots.
 - **All photos.** The whole library as one grid (D-39, D-68), at the
   head of the folder list. Search and filters cover what is open, so
   searching everything means opening All photos first, as Lightroom
