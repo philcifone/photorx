@@ -380,12 +380,70 @@ impl Sensor {
 
     #[doc(hidden)]
     pub fn render_look(&self, settings: &Develop, min_side: Option<usize>, look: Look) -> Picture {
+        self.render_rect(settings, min_side, look, None)
+    }
+
+    /// Develop only the part `part` (left, top, width, height) of the
+    /// full-size picture: the same pixels as developing all of it and
+    /// cutting that part out (photoRx's zoomed view, 2026-12-05). The
+    /// whole photo's measurements (rebuilt highlights, Dehaze, the noise's
+    /// level) are taken from the whole sensor as ever; only the pixels are
+    /// limited to the part and, for noise reduction and sharpening, the
+    /// margin they reach into.
+    pub fn render_part(
+        &self,
+        settings: &Develop,
+        part: (usize, usize, usize, usize),
+    ) -> Result<Picture> {
+        settings.check()?;
+        let (x, y, w, h) = part;
+        if w == 0 || h == 0 || x + w > self.width || y + h > self.height {
+            return Err(Error(format!(
+                "a part {w}x{h} at {x},{y} is not inside a {}x{} photo",
+                self.width, self.height
+            )));
+        }
+        Ok(self.render_rect(&settings.upgraded(), None, self.look, Some(part)))
+    }
+
+    /// `render_look`, of all the picture or of a part of it at the size
+    /// drawn.
+    fn render_rect(
+        &self,
+        settings: &Develop,
+        min_side: Option<usize>,
+        look: Look,
+        part: Option<(usize, usize, usize, usize)>,
+    ) -> Picture {
         let long = self.width.max(self.height);
         let f = match min_side {
             Some(m) if m > 0 => (long / m).max(1),
             _ => 1,
         };
         let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
+        // What is wanted, and what is drawn: that and the margin the
+        // sharpening reaches into (the noise reduction's tiles have their
+        // own).
+        let want = part.unwrap_or((0, 0, w, h));
+        let sharpen = (settings.sharpen > 0.0)
+            .then(|| {
+                let given = [
+                    ("sharpen".to_string(), (settings.sharpen * 2.0).to_string()),
+                    ("radius".to_string(), "1".to_string()),
+                ]
+                .into();
+                rx_develop::prepare("sharpen", &given).ok()
+            })
+            .flatten();
+        let margin = match sharpen.as_ref().map(|s| s.reach((w, h), 1.0 / f as f64)) {
+            Some(rx_develop::Reach::Margin(m)) => m,
+            _ => 0,
+        };
+        let (dx, dy) = (want.0.saturating_sub(margin), want.1.saturating_sub(margin));
+        let (dw, dh) = (
+            (want.0 + want.2 + margin).min(w) - dx,
+            (want.1 + want.3 + margin).min(h) - dy,
+        );
         let gain = math::pow(2.0, look.baseline + settings.exposure) as f32;
         // 1. The chosen white balance's multipliers; each channel clips at
         // its own multiplier, as the camera's did.
@@ -503,7 +561,7 @@ impl Sensor {
                 out[c] = (o * 65535.0 + 0.5) as u16;
             }
         };
-        let mut samples = vec![0u16; w * h * 3];
+        let mut samples = vec![0u16; dw * dh * 3];
         // 1b. Noise reduction (`denoise.rs`), when set: on the white-
         // balanced pixels before anything else, in tiles a band of rows at
         // a time, the tiles of a band side by side on the threads.
@@ -514,54 +572,64 @@ impl Sensor {
             (settings.noise / 100.0) as f32,
             (settings.color_noise / 100.0) as f32,
         );
+        // Rows (and, for noise reduction, tiles) of the drawn rectangle,
+        // which is the whole picture unless a part was asked for.
         match &denoise {
             None => samples
-                .par_chunks_exact_mut(w * 3)
+                .par_chunks_exact_mut(dw * 3)
                 .enumerate()
-                .for_each(|(oy, row)| {
-                    for ox in 0..w {
-                        finish(average(ox, oy), (ox, oy), &mut row[ox * 3..ox * 3 + 3]);
+                .for_each(|(r, row)| {
+                    let oy = dy + r;
+                    for c in 0..dw {
+                        let ox = dx + c;
+                        finish(average(ox, oy), (ox, oy), &mut row[c * 3..c * 3 + 3]);
                     }
                 }),
-            Some(d) => samples
-                .par_chunks_mut(w * 3 * TILE)
-                .enumerate()
-                .for_each(|(band, rows)| {
-                    let (y0, th) = (band * TILE, rows.len() / (w * 3));
-                    let tiles: Vec<(usize, usize, Vec<[f32; 3]>)> = (0..w.div_ceil(TILE))
-                        .into_par_iter()
-                        .map(|k| {
-                            let (x0, tw) = (k * TILE, TILE.min(w - k * TILE));
-                            (x0, tw, d.tile(&average, (w, h), (x0, y0), (tw, th)))
-                        })
-                        .collect();
-                    for (x0, tw, t) in tiles {
-                        for y in 0..th {
-                            for x in 0..tw {
-                                let i = (y * w + x0 + x) * 3;
-                                finish(t[y * tw + x], (x0 + x, y0 + y), &mut rows[i..i + 3]);
+            Some(d) => {
+                samples
+                    .par_chunks_mut(dw * 3 * TILE)
+                    .enumerate()
+                    .for_each(|(band, rows)| {
+                        let (y0, th) = (dy + band * TILE, rows.len() / (dw * 3));
+                        let tiles: Vec<(usize, usize, Vec<[f32; 3]>)> = (0..dw.div_ceil(TILE))
+                            .into_par_iter()
+                            .map(|k| {
+                                let (x0, tw) = (dx + k * TILE, TILE.min(dw - k * TILE));
+                                (x0, tw, d.tile(&average, (w, h), (x0, y0), (tw, th)))
+                            })
+                            .collect();
+                        for (x0, tw, t) in tiles {
+                            for y in 0..th {
+                                for x in 0..tw {
+                                    let i = (y * dw + x0 - dx + x) * 3;
+                                    finish(t[y * tw + x], (x0 + x, y0 + y), &mut rows[i..i + 3]);
+                                }
                             }
                         }
-                    }
-                }),
+                    })
+            }
         }
         // 6. Sharpening (D-67), on the finished picture: rx-develop's
         // Sharpen step, its radius in sensor pixels, so a preview drawn
         // `f` times smaller is sharpened as the export will look at that
-        // size.
-        if settings.sharpen > 0.0 {
-            let given = [
-                ("sharpen".to_string(), (settings.sharpen * 2.0).to_string()),
-                ("radius".to_string(), "1".to_string()),
-            ]
-            .into();
-            if let Ok(sharpen) = rx_develop::prepare("sharpen", &given) {
-                sharpen.apply(&mut samples, w, h, 1.0 / f as f64);
-            }
+        // size. On a part, the margin drawn around it holds what it
+        // reaches for.
+        if let Some(sharpen) = &sharpen {
+            sharpen.apply_part(&mut samples, dw, dh, (w, h), 1.0 / f as f64);
+        }
+        // The part wanted, cut from what was drawn.
+        if (dx, dy, dw, dh) != want {
+            let (ox, oy) = (want.0 - dx, want.1 - dy);
+            samples = (0..want.3)
+                .flat_map(|r| {
+                    let i = ((oy + r) * dw + ox) * 3;
+                    samples[i..i + want.2 * 3].to_vec()
+                })
+                .collect();
         }
         Picture {
-            width: w,
-            height: h,
+            width: want.2,
+            height: want.3,
             samples,
         }
     }
@@ -896,6 +964,79 @@ mod tests {
             }
             .check()
             .is_err()
+        );
+    }
+
+    #[test]
+    fn a_part_develops_as_the_same_part_of_the_whole() {
+        // Texture at several sizes, a clipped patch, noise; every setting
+        // that reaches across pixels or measures the whole photo.
+        let (w, h) = (300, 200);
+        let mut seed = 99u32;
+        let mut data = Vec::with_capacity(w * h * 3);
+        for y in 0..h {
+            for x in 0..w {
+                let base = 0.2 + 0.15 * ((x as f32) * 0.21).sin() * ((y as f32) * 0.13).cos();
+                let hot = if (120..170).contains(&x) && (60..100).contains(&y) {
+                    0.9
+                } else {
+                    0.0
+                };
+                for k in [1.0f32, 0.8, 0.6] {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    let n = (seed as f32 / u32::MAX as f32 - 0.5) * 0.04;
+                    data.push((((base * k + hot + n).clamp(0.0, 1.2)) * SCALE) as u16);
+                }
+            }
+        }
+        let s = Sensor::from_parts(w, h, data, [1.8, 1.0, 1.4]);
+        let settings = [
+            Develop::default(),
+            Develop {
+                exposure: 0.4,
+                shadows: 30.0,
+                curve: Some(Points::parse("0:0/128:150/255:255").unwrap()),
+                ..Develop::DEFAULT
+            },
+            Develop {
+                sharpen: 70.0,
+                ..Develop::DEFAULT
+            },
+            Develop {
+                noise: 50.0,
+                color_noise: 40.0,
+                sharpen: 30.0,
+                ..Develop::DEFAULT
+            },
+            Develop {
+                rebuild_highlights: true,
+                dehaze: 40.0,
+                vibrance: 50.0,
+                ..Develop::DEFAULT
+            },
+        ];
+        for d in &settings {
+            let whole = s.render(d, None).unwrap();
+            for part in [
+                (37, 41, 90, 70),
+                (0, 0, 64, 50),
+                (250, 150, 50, 50),
+                (0, 0, w, h),
+            ] {
+                let got = s.render_part(d, part).unwrap();
+                let (x0, y0, pw, ph) = part;
+                let want: Vec<u16> = (y0..y0 + ph)
+                    .flat_map(|y| whole.samples[(y * w + x0) * 3..(y * w + x0 + pw) * 3].to_vec())
+                    .collect();
+                assert_eq!((got.width, got.height), (pw, ph));
+                assert!(got.samples == want, "{d:?} at {part:?}");
+            }
+        }
+        assert!(
+            s.render_part(&Develop::default(), (280, 0, 40, 10))
+                .is_err()
         );
     }
 }
