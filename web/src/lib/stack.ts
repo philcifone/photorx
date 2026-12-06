@@ -1,9 +1,15 @@
 // Stacks (D-22, D-46): the files of one shot shown as one cell.
 //
-// A stack is worked out, never stored: files in the same folder whose
-// names differ only in their extension (any case), DSCF0007.RAF with
-// DSCF0007.JPG, or a JPG, TIF and PSD of one picture. Decisions stay per
-// file; deciding a stack decides every file in it. The cover, the file
+// A stack is worked out, never stored: a camera raw and the JPEG the
+// camera saved with it, in the same folder, named alike but for the
+// extension (any case): DSCF0007.RAF with DSCF0007.JPG. Decisions stay per
+// file; deciding a stack decides every file in it.
+//
+// Only that pair (Phil, 2026-12-06: "It should only be like the RAW file
+// plus the JPEG"). Until then any files named alike stacked, so a scan's
+// TIF, the PSD worked from it and a JPEG of it folded into one cell; they
+// are separate pictures and now stand alone, as does anything else that
+// shares a raw's name (an edited TIF beside DSCF0007.RAF). The cover, the file
 // whose thumbnail the cell shows, is the most widely readable one: a JPEG
 // before a PNG before a RAW.
 //
@@ -13,6 +19,7 @@
 // together and Edit would open the picture.
 
 import type { Decision, Photo } from './api';
+import { RAW_KINDS } from './filter';
 
 /** One stack: its files, cover first. */
 export interface Stack {
@@ -71,7 +78,10 @@ export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
     else groups.set(k, [p]);
   }
   const stackOf = new Map<number, Stack>();
-  for (const [key, files] of groups) {
+  for (const [key, named] of groups) {
+    // A raw and its JPEGs; no raw, no stack.
+    if (!named.some((f) => RAW_KINDS.has(f.kind))) continue;
+    const files = named.filter((f) => RAW_KINDS.has(f.kind) || f.kind === 'jpeg');
     if (files.length < 2) continue;
     // Stable: equal ranks keep the list's order.
     const sorted = [...files].sort((a, b) => coverRank(a) - coverRank(b));

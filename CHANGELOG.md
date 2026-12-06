@@ -8,6 +8,12 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- Stacks are only a camera raw and the JPEG saved with it. Other files
+  with the same name (a scan's TIF, the PSD made from it, a JPEG of it)
+  now each show as a photo of their own.
+
 ### Added
 
 - Export's sheet has **What** at the top: Photos (the files, as before),

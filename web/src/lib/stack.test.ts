@@ -35,6 +35,24 @@ describe('stack', () => {
     expect(stackOf.size).toBe(0);
   });
 
+  it('stacks only a raw with its JPEG (Phil, 2026-12-06)', () => {
+    // A scan's TIF, its PSD and a JPEG of it: three pictures, no raw.
+    const tif = ph('MC1010-1-2.tif', 'tiff');
+    const psd = ph('MC1010-1-2.psd', 'psd');
+    const jpg = ph('MC1010-1-2.jpg', 'jpeg');
+    const scan = stack([tif, psd, jpg], new Set());
+    expect(scan.cells).toHaveLength(3);
+    expect(scan.stackOf.size).toBe(0);
+    // A raw, its JPEG and an edited TIF of the same name: the TIF stands alone.
+    const raf = ph('DSCF0009.RAF', 'raf');
+    const cam = ph('DSCF0009.JPG', 'jpeg');
+    const edit = ph('DSCF0009.tif', 'tiff');
+    const shot = stack([raf, cam, edit], new Set());
+    expect(shot.cells.map((c) => c.name)).toEqual(['DSCF0009.JPG', 'DSCF0009.tif']);
+    expect(formats(shot.stackOf.get(raf.id)!)).toBe('JPG+RAF');
+    expect(shot.stackOf.has(edit.id)).toBe(false);
+  });
+
   it('keeps folders apart in "All photos below"', () => {
     const a = ph('x.jpg', 'jpeg', { folder: 'a' });
     const b = ph('x.raf', 'raf', { folder: 'b' });
