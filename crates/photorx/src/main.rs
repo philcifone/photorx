@@ -35,6 +35,7 @@ mod psd;
 mod restart;
 mod scan;
 mod settings;
+mod sheet;
 mod watch;
 mod xmp;
 

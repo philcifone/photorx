@@ -1734,6 +1734,31 @@ async fn thumb(
     Path((id, tier)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let tier = Tier::parse(&tier).ok_or_else(not_found)?;
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || thumb_of(&st2, id, tier))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
+        .ok_or_else(not_found)?;
+
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            // An hour: long enough for scrolling back and forth, short
+            // enough that an edited file shows its new thumbnail soon. The
+            // fingerprint-keyed URLs that allow "forever" come later.
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// Photo `id`'s thumbnail or preview as a JPEG, as the grid shows it (its
+/// edit included); None for a photo not in the library (or missing).
+/// Blocking: it may render.
+fn thumb_of(st: &AppState, id: i64, tier: Tier) -> anyhow::Result<Option<Vec<u8>>> {
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>, Option<String>)> = st
         .db
@@ -1747,28 +1772,10 @@ async fn thumb(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let (rel, kind, fp, edit) = row.ok_or_else(not_found)?;
-
-    let _permit = st.renders.acquire().await.expect("semaphore never closes");
-    let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || {
-        cached_thumb(&st2, id, &rel, &kind, fp, tier, edit.as_deref())
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
-
-    Ok((
-        [
-            (header::CONTENT_TYPE, "image/jpeg"),
-            // An hour: long enough for scrolling back and forth, short
-            // enough that an edited file shows its new thumbnail soon. The
-            // fingerprint-keyed URLs that allow "forever" come later.
-            (header::CACHE_CONTROL, "private, max-age=3600"),
-        ],
-        bytes,
-    )
-        .into_response())
+    let Some((rel, kind, fp, edit)) = row else {
+        return Ok(None);
+    };
+    cached_thumb(st, id, &rel, &kind, fp, tier, edit.as_deref()).map(Some)
 }
 
 /// Look in `cache/thumbs/` under the photo's fingerprint, or render and
