@@ -43,7 +43,7 @@ describe('groupEffects', () => {
     const server: Record<string, EffectGroupId> = {
       exposure: 'light',
       curves: 'light',
-      localcontrast: 'light',
+      detaileq: 'light',
       zoneeq: 'light',
       whitebalance: 'color',
       huecurves: 'color',
@@ -53,7 +53,7 @@ describe('groupEffects', () => {
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
       ['Light', ['exposure', 'curves']],
       ['Color', ['whitebalance']],
-      ['EQ', ['zoneeq', 'localcontrast', 'huecurves']],
+      ['EQ', ['zoneeq', 'detaileq', 'huecurves']],
       ['Pixel', ['sharpen']],
     ]);
     // Still photo tools: no encoding.

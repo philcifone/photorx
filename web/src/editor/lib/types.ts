@@ -1,6 +1,6 @@
 // Shapes shared with the server (see crates/glitchrx-serve/src/dto.rs).
 
-export type ParamKind = 'int' | 'float' | 'size' | 'region' | 'choice' | 'set' | 'curve' | 'eq-curve' | 'hue-curve' | 'brightness-curve' | 'zone-curve';
+export type ParamKind = 'int' | 'float' | 'size' | 'region' | 'choice' | 'set' | 'curve' | 'eq-curve' | 'hue-curve' | 'brightness-curve' | 'zone-curve' | 'detail-curve';
 
 export interface ParamInfo {
   name: string;

@@ -44,6 +44,7 @@
     zoneGray,
     zoneStops,
     zoneUnder,
+    detailShare,
     parseCurve,
     periodicFn,
     withPoint,
@@ -146,7 +147,10 @@
     // curve shows the photo's colors instead (D-67).
     if (eq) return;
     histTimer = setTimeout(async () => {
-      hist = await (histogram ? histogram() : app.histogram(uid, !!hue && hue !== 'zones', hue === 'zones'));
+      // The photo's colors for the hue and Neutrals curves, its zones for
+      // Zone EQ; Detail EQ has only the brightness behind it.
+      const colors = !!hue && hue !== 'zones' && hue !== 'detail';
+      hist = await (histogram ? histogram() : app.histogram(uid, colors, hue === 'zones'));
     }, 250);
     return () => clearTimeout(histTimer);
   });
@@ -344,6 +348,12 @@
     temperature: 'Up warms the grays there, down cools them.',
     tint: 'Up turns the grays there magenta, down green.',
     zones: 'Up brightens that zone, down darkens it.',
+    detail: 'Up brings that size out, down softens it.',
+  };
+  /** Detail EQ: a size across, in pixels of the photo as cropped. */
+  const detailPx = (x: number) => {
+    const c = app.canvasSize;
+    return c ? Math.max(1, Math.round(detailShare(x) * Math.max(c.w, c.h))) : null;
   };
 
   /** Points that may go: any, but for eq and hue not the ends. */
@@ -377,6 +387,8 @@
       ? 'Gain by size of detail'
       : hue === 'zones'
         ? 'Brightness by zone'
+        : hue === 'detail'
+          ? 'Contrast by size of detail'
         : hue
           ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
           : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
@@ -457,7 +469,12 @@
       <div class="handle" data-i={i} style:left="{left(x)}%" style:top="{top(y)}%"></div>
     {/each}
   </div>
-  {#if hue}
+  {#if hue === 'detail'}
+    <!-- Detail EQ: which end is which, in words (sizes have no color). -->
+    <div class="ends" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
+      <span>Large shapes</span><span>Fine texture</span>
+    </div>
+  {:else if hue}
     <!-- Which color is where: the hues across, as the curve reads them. -->
     <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
       <div
@@ -469,6 +486,10 @@
     {#if marks.length}
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
+    {:else if sel && hue === 'detail'}
+      {@const px = detailPx(sel[0])}
+      {#if px}<span class="dim">About {px.toLocaleString('en-US')} px</span>{/if}
+      <span class="v">{hueChange(hue, sel[1])}</span>
     {:else if sel && hue === 'zones'}
       <span class="swatch" style:background={zoneGray(sel[0], zoneStops(sel[1]))}></span>
       <span class="dim">{zoneUnder(sel[0]).toFixed(1)} stops under white</span>
@@ -493,7 +514,9 @@
           ? 'Tap the line where a color sits, then drag.'
           : hue === 'zones'
             ? 'Tap the line at a zone, then drag.'
-            : 'Tap the line at a brightness, then drag.'}
+            : hue === 'detail'
+              ? 'Large shapes at the left, fine texture at the right.'
+              : 'Tap the line at a brightness, then drag.'}
         {HINT[hue]}</span
       >
     {:else}
@@ -661,6 +684,14 @@
     width: 100%;
     align-self: center;
     margin-top: -4px;
+  }
+
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    margin: -4px var(--pad) 0;
+    font-size: 0.75rem;
+    color: var(--fg-dim);
   }
 
   .ramp div {

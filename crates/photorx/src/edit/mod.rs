@@ -41,7 +41,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("exposure", "Exposure", "light"),
     ("levels", "Levels", "light"),
     ("curves", "Curves", "light"),
-    ("localcontrast", "Local contrast", "light"),
+    ("detaileq", "Detail EQ", "light"),
     ("zoneeq", "Zone EQ", "light"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),

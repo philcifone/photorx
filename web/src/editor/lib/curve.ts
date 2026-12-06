@@ -139,7 +139,7 @@ export function withoutPoints(pts: CurvePoint[], idxs: number[]): CurvePoint[] |
 
 /** Which of the Hue curves step's curves: three round the hue circle, and
  *  the Neutrals tab's two along the brightness, which tint only grays. */
-export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint' | 'zones';
+export type HueCurve = 'hue' | 'saturation' | 'brightness' | 'temperature' | 'tint' | 'zones' | 'detail';
 
 /** Zone EQ (D-67): the stops across its curve, from its left end to white,
  *  and the most a zone moves (as rx-develop's `zones.rs`). */
@@ -157,6 +157,20 @@ export function zoneGray(x: number, stops = 0): string {
   const c = Math.round(v * 255);
   return `rgb(${c} ${c} ${c})`;
 }
+
+/** Detail EQ (D-67): the finest size across its curve, as a share of the
+ *  picture's long side, and how many doublings to the largest (as
+ *  rx-develop's `local.rs`). */
+export const DETAIL_FINEST = 0.0008;
+export const DETAIL_DOUBLINGS = 7;
+
+/** The size of detail at a place across Detail EQ's curve, as a share of
+ *  the long side: the largest at 0, the finest at 255. */
+export const detailShare = (x: number) => DETAIL_FINEST * 2 ** ((1 - x / 255) * DETAIL_DOUBLINGS);
+
+/** A Detail EQ curve's height as a change in that size's contrast, in
+ *  percent: up to +300 at the top, -100 (gone) at the bottom. */
+export const detailChange = (y: number) => (y >= 128 ? ((y - 128) / 127) * 300 : ((y - 128) / 128) * 100);
 
 /** A Zone EQ curve's height as stops, as the server reads it. */
 export const zoneStops = (y: number) => Math.max(-ZONE_SPAN, Math.min(ZONE_SPAN, ((y - 128) / 127) * ZONE_SPAN));
@@ -182,6 +196,11 @@ export function hueChange(curve: HueCurve, y: number): string {
     if (v === 0) return 'No change';
     const [up, down] = curve === 'temperature' ? ['Warmer', 'Cooler'] : ['Magenta', 'Green'];
     return `${d > 0 ? up : down} ${v}%`;
+  }
+  if (curve === 'detail') {
+    const c = Math.round(detailChange(y));
+    if (c === 0) return 'No change';
+    return c <= -100 ? 'Smoothed away' : `${c > 0 ? '+' : '−'}${Math.abs(c)}%`;
   }
   if (curve === 'zones') {
     const s = Math.round(zoneStops(y) * 10) / 10;

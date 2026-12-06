@@ -26,6 +26,7 @@ mod sample;
 mod zones;
 
 pub use hue::{Place, place, spread};
+pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use sample::Sample;
 pub use zones::{STOPS as ZONE_STOPS, zone_map};
 
@@ -86,6 +87,9 @@ pub enum Across {
     /// Zones of light (D-67, Zone EQ): stops under white, from 8 under
     /// (`ZONE_STOPS`) to white, evenly.
     Zones,
+    /// The size of detail (D-67, Detail EQ): the largest at the left,
+    /// `DETAIL_DOUBLINGS` doublings down to `DETAIL_FINEST` of the long side.
+    Detail,
 }
 
 /// A curve that changes nothing: flat along the middle.
@@ -98,7 +102,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
     &hue::HUE_CURVES,
-    &local::LOCAL_CONTRAST,
+    &local::DETAIL_EQ,
     &zones::ZONE_EQ,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
@@ -137,13 +141,8 @@ pub enum Prepared {
         radius: f64,
         noise: f64,
     },
-    /// Local contrast (D-67): the amount (-1 to 1), the reach as a share
-    /// of the picture's long side, and how much the ends are spared (0 to 1).
-    Local {
-        amount: f64,
-        reach: f64,
-        midtones: f64,
-    },
+    /// Detail EQ (D-67): a gain per level of detail, and Midtones.
+    DetailEq(Box<local::DetailEq>),
     /// Hue curves (D-67): three tables round the hue circle.
     Hue(Box<hue::HueCurves>),
     /// Zone EQ (D-67): a gain per zone, the map's reach.
@@ -177,11 +176,7 @@ impl Prepared {
                 radius,
                 noise,
             } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
-            Prepared::Local {
-                amount,
-                reach,
-                midtones,
-            } => local::apply(rgb, width, height, *amount, *reach, *midtones),
+            Prepared::DetailEq(d) => d.apply(rgb, width, height),
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
@@ -200,7 +195,7 @@ impl Prepared {
                     .all(|(i, &v)| i == v as usize)
             }),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
-            Prepared::Local { amount, .. } => *amount == 0.0,
+            Prepared::DetailEq(d) => d.is_identity(),
             Prepared::Hue(h) => h.is_identity(),
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
@@ -316,7 +311,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         "huecurves" => hue::hue_curves(&curves(tool, given)?),
-        "localcontrast" => local::local_contrast(v[0], v[1], v[2]),
+        "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
@@ -381,7 +376,7 @@ mod tests {
             ("exposure", &[("exposure", "0.6")]),
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
-            ("localcontrast", &[("amount", "60"), ("size", "20")]),
+            ("detaileq", &[("detail", "0:128/120:220/255:160")]),
             (
                 "zoneeq",
                 &[("zones", "0:128/90:200/255:128"), ("size", "20")],

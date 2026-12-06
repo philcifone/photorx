@@ -137,9 +137,9 @@ const ICONS: Record<string, IconComponent> = {
   exposure: Aperture,
   whitebalance: Thermometer,
   sharpen: Focus,
-  // Local contrast (D-67), Phil's pick (2026-12-05): a square in a square,
-  // an area set against its surround.
-  localcontrast: SquareSquare,
+  // Detail EQ (D-67), Local contrast's icon, Phil's pick for it
+  // (2026-12-05): a square in a square, an area set against its surround.
+  detaileq: SquareSquare,
   // Hue curves (D-67), provisional too: a rainbow, every hue across.
   huecurves: Rainbow,
   // Zone EQ (D-67), provisional: a graphic equalizer's sliders.

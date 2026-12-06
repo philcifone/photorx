@@ -5,7 +5,7 @@
 //! **The map.** Each pixel's brightness is measured in stops below white
 //! (linear light, Rec. 709 weights), from 8 stops under white (and
 //! anything darker) to white, and smoothed with an edge-aware blur
-//! (Local contrast's guided filter, `local.rs`): regions get one zone
+//! (Detail EQ's guided filter, `local.rs`): regions get one zone
 //! each, and the borders between them stay sharp. **Size** sets how far
 //! the blur reaches, as a share of the picture, so the preview and the
 //! export agree.

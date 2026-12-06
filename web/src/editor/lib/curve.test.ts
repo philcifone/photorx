@@ -3,6 +3,8 @@ import {
   MAX_POINTS,
   curveFn,
   curveWithPick,
+  detailChange,
+  detailShare,
   zoneGray,
   zoneStops,
   zoneUnder,
@@ -182,5 +184,18 @@ describe('Zone EQ', () => {
     // Middle gray (about 2.5 stops under) is near sRGB 118.
     const v = Number(zoneGray(255 * (1 - 2.47 / 8)).match(/\d+/)![0]);
     expect(Math.abs(v - 118)).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('Detail EQ', () => {
+  it('runs from the largest size at the left to the finest at the right', () => {
+    expect(detailShare(255)).toBeCloseTo(0.0008, 9);
+    expect(detailShare(0)).toBeCloseTo(0.0008 * 128, 9);
+    expect(detailChange(128)).toBe(0);
+    expect(detailChange(255)).toBe(300);
+    expect(detailChange(0)).toBe(-100);
+    expect(hueChange('detail', 128)).toBe('No change');
+    expect(hueChange('detail', 0)).toBe('Smoothed away');
+    expect(hueChange('detail', 255)).toBe('+300%');
   });
 });
