@@ -65,6 +65,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
 | Aperture | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
+| Magnifier | Find: the Find sheet, key / (D-68) |
+| Stacked pictures | All photos, at the head of the folder list (D-68), and "View all pictures in this folder" |
 
 ## Culling
 
@@ -88,12 +90,31 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   name (`DSCF0007.RAF` + `DSCF0007.JPG`). The **cover** is the file shown.
   **Expanding** a stack shows its files as separate cells again.
 - **Filter row.** The strip above the grid that narrows what shows: flag and
-  color. A photo that **no longer matches** after you change it stays until the
+  color, then (the view row) stars, a keyword and Find. A photo that **no longer matches** after you change it stays until the
   filter is **refreshed** (applied again).
 - **Smart collection.** A saved filter: "picked, green label, X100V, 2026". It
   updates itself as decisions change.
 - **Hierarchical keyword.** A tag with a path, `places/philly`. Matching
   `places` finds everything under it.
+- **Sweep (drag-select).** Selecting by dragging across the grid (D-68):
+  the run of photos between where the drag began and where it is, in the
+  grid's order. A **marquee** (rubber band, Finder's) selects a
+  rectangle instead; photoRx's follows the time line, as Shift-click
+  does. On a phone it is Google Photos' **long press and slide**.
+  **Edge scrolling** (autoscroll): the grid moving by itself while the
+  pointer is near its edge.
+- **Find sheet, search, facets.** The sheet the magnifier opens (D-68).
+  Its **search** is free text: every **term** must match (an **AND**
+  search); a **quoted phrase** matches its words together; a minus makes
+  an **exclusion** (`-blur`). Its lists are **facets**, values to filter
+  by with a count each (**faceted search**, as shops and Lightroom's
+  Library Filter do); each count is worked out with the other choices
+  applied but not its own, so choosing a camera narrows the years but
+  not the other cameras.
+- **All photos.** The whole library as one grid (D-39, D-68), at the
+  head of the folder list. Search and filters cover what is open, so
+  searching everything means opening All photos first, as Lightroom
+  searches its current source (a folder, or All Photographs).
 
 - **Fit, 100% (1:1).** Fitted: the whole photo as large as the screen
   allows. 100%: one pixel of the photo on one pixel of the screen, the
