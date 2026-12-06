@@ -44,13 +44,15 @@ photoRx, and What's new from the CHANGELOG.
    city lights, made from noise and gradients, with camera data in their
    EXIF so Find has something to show), and the screenshots are of
    photoRx running on that library (`site/scripts/screenshots.mjs`, by a
-   headless browser). A **showcase** of real photos is left for Phil to
-   fill or not: `site/src/content/showcase/`, empty but for a README; the
-   front page shows the section only when it holds something.
+   headless browser). A showcase of real photos is left out: Phil's photos
+   are never published unless he says so, and an empty section would
+   only be scaffolding. Adding one later is a section on the front page.
 3. **What the front page says**, in this order: the name over a picture;
    one line ("Cull, sort and develop your photo library from any device on
-   your network"); four things it does, each with a screenshot (cull,
-   find, develop, raw); the docs; "Host it yourself" (one binary, your
+   your network"); the docs; a tour of four things it does, each with a
+   screenshot (Cull, Find, Look closely, Develop; raws are covered in
+   Develop's words and their own doc page, since a raw's toolbox looks
+   like any other edit in a screenshot); "Host it yourself" (one binary, your
    own machine, nothing leaves it).
 4. **Docs for readers, not developers**: Install, Your first cull, Keys
    and gestures, Finding photos, Editing (the tools, in plain words), The

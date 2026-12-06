@@ -10,6 +10,14 @@ version always opens in a later one.
 
 ### Added
 
+- The photoRx site (`site/`): what photoRx is, a tour with screenshots,
+  and docs written for people using it: installing, a first cull, every
+  key and gesture, finding photos, editing, raws, keywords, export,
+  hosting, a glossary and a FAQ, with this changelog as What's new. Built
+  as plain files (`just site`), like glitchRx's, whose look it shares. The
+  pictures and screenshots are of a generated demo library, not anyone's
+  photos.
+
 - Find: the magnifier in the filter row (or the / key) opens a sheet to
   search and narrow the photos open. Type words to find them in file and
   folder names, titles, captions, notes, keywords, cameras and lenses;

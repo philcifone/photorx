@@ -10,7 +10,7 @@
   <img alt="Runs on Linux, and in the browser on any device" src="https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20any%20browser-a89984?style=flat-square&labelColor=1d2021">
 </p>
 
-**[What's new](CHANGELOG.md)** · **[Hosting](docs/hosting.md)** · **[glitchRx](https://github.com/philcifone/glitchrx)**
+**[What's new](CHANGELOG.md)** · **[Docs](site/src/content/guide/)** · **[Hosting](docs/hosting.md)** · **[glitchRx](https://github.com/philcifone/glitchrx)**
 
 <!-- Phil: an introduction in your own words goes here, as in glitchRx's README. -->
 
@@ -21,6 +21,10 @@ decision in its own data folder. Your photos are never moved, renamed or
 changed. It is the culling half of a family with
 [glitchRx](https://github.com/philcifone/glitchrx), and the two run side by
 side.
+
+![photoRx on a computer: a grid of landscape photos, flags and stars under them, five selected](docs/images/app-grid.webp)
+
+<sub>Screenshots show photoRx on a generated demo library (`site/scripts/demo-library.py`).</sub>
 
 ## Contents
 
@@ -51,7 +55,19 @@ side.
   together; frames shot in a quick run show as one, opened to compare.
 - **Compare** two photos side by side, keeping the better one until one
   is left, and **zoom** to 100% to check focus, on both at once.
-- **Filter** the grid by flag, stars and color label.
+- **Select many** by dragging across them (holding and sliding on a
+  phone), Shift-click or Ctrl+A, and decide on all of them at once.
+- **Filter** the grid by flag, stars, color label and keyword, and
+  **Find** by words (names, titles, captions, keywords, camera, lens),
+  file type, camera, lens and date. **All photos** shows the whole
+  library in one grid.
+- **Keywords, titles, captions and notes**, one photo at a time or for a
+  selection.
+- **Edit** as a list of steps: exposure, white balance, levels, curves,
+  HSL, vibrance, dehaze, Zone EQ, Detail EQ, Hue EQ, Neutrals EQ,
+  sharpening and more, with masks, crop, straighten and perspective. Raws
+  (RAF, CR2, DNG) develop from the sensor data at 16 bits. Edits live in
+  photoRx's data folder; the originals are never touched.
 - **Export** the photos in view, with their sidecars, to a folder you
   choose. Nothing is ever overwritten.
 - **Daily database backups,** and settings kept on the server, so they
@@ -220,13 +236,15 @@ just check        # fmt, clippy (warnings denied), all tests, then svelte-check 
 just web          # install web deps and build the web app into web/dist
 just serve        # build everything and serve ~/Pictures on the LAN, token in ./data/token
 just web-dev      # the web app with hot reload on :5174, proxying /api to photorx serve on :7979
+just site-dev     # the docs and tour site with hot reload on :4341
 ```
 
 Layout:
 
 - `crates/photorx`: the server and the `photorx` command
 - `web/`: the Svelte web app, embedded into the program at build time
-- `docs/`: hosting
+- `docs/`: hosting, briefs, and the screenshots (`docs/images/`)
+- `site/`: the docs and tour site (Astro, static; see `site/README.md`)
 
 `SPEC.md` describes how everything behaves and why, with every design
 decision dated; `VOCAB.md` defines the terms; `ROADMAP.md` holds the plan.

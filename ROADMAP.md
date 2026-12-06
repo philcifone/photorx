@@ -305,7 +305,8 @@ alike. Phil, 2026-12-06: CI/CD waits for 0.14.0; 0.12.0 and 0.13.0 are
 built back to back, briefs and calls by Claude ("Just go off king. I
 trust you."): `docs/briefs/site.md`.
 
-- ○ **A photoRx site** mirroring glitchRx's (`site/`: Astro, docs and a
+- ● **A photoRx site** mirroring glitchRx's (built 2026-12-06, D-69;
+  waiting for Phil's notes; where it is hosted is his call) (`site/`: Astro, docs and a
   showcase gallery, plain static files, nothing loaded from elsewhere)
   (Phil, 2026-12-05: "soon"; moved here from "Alongside").
 ### 0.13.0: export and corrections
