@@ -71,7 +71,7 @@
         ? app.zoomed
           ? app.originalPatch
           : null
-        : app.patch && app.patch.rev >= app.imageRevision
+        : app.patch && (app.patch.rev >= app.imageRevision || app.patch.live)
           ? app.patch
           : null,
   );
@@ -91,7 +91,7 @@
     | { kind: 'pan'; last: Point }
     | { kind: 'hold' } // showing the original
     | { kind: 'paint' } // the mask painter has it
-    | { kind: 'pinch'; start: View; from: Spread }
+    | { kind: 'pinch'; last: Spread } // the fingers at the last move
     | { kind: 'spent' }; // fingers still down after a pinch: ignored until all lift
   let gesture: Gesture | null = null;
   /** Fingers (or the mouse) down on the stage, in stage pixels. */
@@ -119,12 +119,22 @@
   function down(e: PointerEvent) {
     if (!g || (e.target as HTMLElement).closest('button')) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    // The first finger of a new touch (or the mouse): no other pointer can
+    // be down, so any still listed lost their lift on the way (a lift
+    // outside the page, a browser gesture). Left in, a stale finger would
+    // turn every later touch into a pinch against it.
+    if (e.isPrimary && points.size) {
+      stopOne();
+      points.clear();
+      gesture = null;
+      panning = false;
+    }
     box.setPointerCapture(e.pointerId);
     const p = onStage(e);
     points.set(e.pointerId, p);
     if (points.size === 2) {
       stopOne();
-      gesture = { kind: 'pinch', start: app.view, from: twoFingers() };
+      gesture = { kind: 'pinch', last: twoFingers() };
       return;
     }
     if (points.size > 2) return;
@@ -156,7 +166,15 @@
     if (!gesture || !g) return;
     switch (gesture.kind) {
       case 'pinch':
-        if (points.size >= 2) app.setView(pinch(gesture.start, gesture.from, twoFingers(), g));
+        // Step by step from the last move, not from where the pinch began:
+        // past the zoom's limits a pinch reverses at once instead of
+        // waiting for the fingers to come back, and a stage resized
+        // meanwhile cannot make the picture jump.
+        if (points.size >= 2) {
+          const now = twoFingers();
+          app.setView(pinch(app.view, gesture.last, now, g));
+          gesture = { kind: 'pinch', last: now };
+        }
         break;
       case 'paint':
         painter?.move(e);
@@ -194,7 +212,9 @@
     } else if (was?.kind === 'pinch') {
       gesture = { kind: 'spent' }; // one finger left: wait for it to lift
     }
-    const cancelled = e.type === 'pointercancel';
+    // Cancelled by the browser, or the capture lost with the finger still
+    // down: no tap, and a stroke is dropped.
+    const cancelled = e.type !== 'pointerup';
     if (was?.kind === 'paint') {
       if (cancelled) painter?.cancel();
       else painter?.up(e);
@@ -251,6 +271,7 @@
   onpointermove={move}
   onpointerup={up}
   onpointercancel={up}
+  onlostpointercapture={up}
   onpointerleave={() => painter?.leave()}
   oncontextmenu={(e) => e.preventDefault()}
   role="img"
@@ -282,6 +303,34 @@
         style:height="{patch.rect.h * rect.h}px"
       />
     {/if}
+    {#if app.rawing && app.clipped.show && app.clipped.url && !app.comparing}
+      <!-- photoRx (D-67): the raw's clipped areas, striped. The stripes are
+           the page's, so they stay the same size at any zoom; the server's
+           map only says where. -->
+      <div
+        class="clipped"
+        aria-hidden="true"
+        style:left="{rect.x}px"
+        style:top="{rect.y}px"
+        style:width="{rect.w}px"
+        style:height="{rect.h}px"
+        style:--map="url({app.clipped.url})"
+      ></div>
+    {/if}
+    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking}
+      <!-- photoRx (D-67): Zone EQ's map in place of the picture, so Size
+           can be judged: regions should be even, borders sharp. -->
+      <img
+        class="zone-map"
+        src={app.zoneMap.url}
+        alt=""
+        draggable="false"
+        style:left="{rect.x}px"
+        style:top="{rect.y}px"
+        style:width="{rect.w}px"
+        style:height="{rect.h}px"
+      />
+    {/if}
     {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
            a crop: masks are shares of the photo. -->
@@ -295,6 +344,28 @@
 </div>
 
 <style>
+  /* Show clipped (D-67): diagonal stripes, video's "zebras", black and
+     white so they read on any photo and are not mistaken for a red in it
+     or the masks' red overlay. */
+  .zone-map {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .clipped {
+    position: absolute;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.9) 0 4px,
+      rgb(0 0 0 / 0.75) 4px 8px
+    );
+    mask-image: var(--map);
+    mask-size: 100% 100%;
+    -webkit-mask-image: var(--map);
+    -webkit-mask-size: 100% 100%;
+  }
+
   .box {
     position: absolute;
     inset: 0;

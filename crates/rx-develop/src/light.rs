@@ -20,6 +20,7 @@ pub static EXPOSURE: ToolInfo = ToolInfo {
         default: 0.0,
         help: "stops of light: +1 doubles it, -1 halves it",
     }],
+    curves: &[],
 };
 
 pub static WHITE_BALANCE: ToolInfo = ToolInfo {
@@ -49,6 +50,7 @@ pub static WHITE_BALANCE: ToolInfo = ToolInfo {
             help: "green (-) to magenta (+)",
         },
     ],
+    curves: &[],
 };
 
 /// How far white balance reaches at either end, in stops: at 100, red and

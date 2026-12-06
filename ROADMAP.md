@@ -198,12 +198,12 @@ six questions for Phil).
   at hand; D-12).
 - ○ **More raw settings** (Phil, 2026-12-04: after the DNG export), only
   the ones that belong before the steps:
-  - ○ **Noise reduction**, on the sensor data before the tone curve;
+  - → **Noise reduction** (moved to 0.10.0), on the sensor data before the tone curve;
     matters most at high ISO.
-  - ○ **Lens corrections**: vignetting, distortion and color fringing,
+  - ⏸ **Lens corrections**: vignetting, distortion and color fringing,
     from lens profiles or a DNG's own corrections (phone DNGs' dark
-    corners).
-  - ○ **Highlight reconstruction**: clip blown areas to white, or rebuild
+    corners). Waits on beta feedback (below).
+  - → **Highlight reconstruction** (moved to 0.10.0): clip blown areas to white, or rebuild
     their color from the channels that did not clip.
 
 ### 0.8.0: masks (D-64) ✓ released 2026-12-05
@@ -239,7 +239,46 @@ especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
 - ✓ **Exports carry them:** keywords, title and caption in an XMP packet
   inside exported edits (JPEG, PNG, TIFF, DNG).
 
-### 0.10.0: finding things
+### 0.10.0: tone and color (D-67) ✓ released 2026-12-05
+
+Phil, 2026-12-05. Brief: `docs/briefs/tone-and-color.md` (decided, D-67). In the shared crates (D-48), for glitchRx to take
+up or not.
+
+- ● **Raw toolbox: White point and Black point** (slice 1; named Blacks
+  and Whites until the release).
+- ● **Raw sensor: a tone curve** (slice 5): the Curve key in the Raw bar.
+- ● **Rebuilt highlights**, and the raw's clipped areas shown (Phil,
+  2026-12-05; `docs/briefs/tone-eq-noise-highlights.md`), first behind a
+  Detail key, later in the one Raw toolbox; the bar's dials became plain
+  sliders.
+- ● **Raw noise reduction**: luminance and color (same brief).
+- ● **Zone EQ** as a step: brightness by zone, edge-aware (Phil,
+  2026-12-05, layout C; darktable's tone equalizer), with the map key
+  and the pipette.
+- ● **Detail EQ** (Phil's "clarity"), a curve across the size of detail
+  (2026-12-05, option B), replacing slice 2's Local contrast slider;
+  edge-avoiding wavelets, no halos. The three curve tools under an EQ
+  group.
+- ● **Vibrance and Saturation** (Phil, 2026-12-05, option C): in the Raw
+  bar and as a step, one engine.
+- ● **Dehaze** (same day, option C): in the Raw bar and as a step.
+- ● **Raw Sharpen** beside noise reduction; the Raw toolbox in one grid,
+  no Cancel (same day).
+- ● **Zoomed view speed** (same day, `docs/briefs/zoomed-speed.md`): the
+  part on screen rendered alone, live while a slider moves.
+- ● **Hue EQ** (named Hue curves until the release), the engine and the card: hue, saturation and
+  brightness curves across the hue circle in OKLCh, in tabs (slice 3).
+- ● **Hue EQ: picked on the photo**, and the photo's own colors
+  behind the curve (slice 4).
+- ● **Neutrals EQ**, tinting grays by brightness, with a color guide up
+  its side: a tab of Hue EQ at first, a step of its own at the release
+  (Phil, 2026-12-05: it works and feels unlike the hue tabs).
+- ● **Raw Highlights and Shadows signed**, plus brighter (developing
+  version 2, old edits upgraded as they are read).
+- ● Fixed on the way: the sharp zoomed picture stayed hidden after a
+  change that ended where it began (glitchRx has the same bug).
+
+### 0.11.0: finding things
 
 - ○ **Batch culling**: select several photos (Shift/Ctrl-click, drag) and
   apply a decision to all.
@@ -249,7 +288,39 @@ especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
   "View all pictures in this folder" (D-39, 0.2.0); left: a way to it from
   the library itself.
 
-### 0.11.0: export and print
+### 0.12.0: the site, and releases that deploy themselves
+
+Phil, 2026-12-05: the site moves up, and "I don't want to worry about
+pulling either of these sites or app from prod or deploying the site
+anymore after successful tests and push to main. I want it to
+automatically deploy after I tag and push." For photoRx and glitchRx
+alike.
+
+- ○ **A photoRx site** mirroring glitchRx's (`site/`: Astro, docs and a
+  showcase gallery, plain static files, nothing loaded from elsewhere)
+  (Phil, 2026-12-05: "soon"; moved here from "Alongside").
+- ○ **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
+  when it passes, prod and the site update themselves; no more pulling,
+  building and restarting by hand, nor `just site-deploy`. Covers, for
+  each app: personal prod (photoRx and glitchRx in their LXC, today
+  `git pull --ff-only && just build-all && systemctl restart`), the site,
+  and **glitchRx's beta server** (its `docs/hosting.md` section 10, today
+  updated by checking out the tag). A brief first: it is the first CI
+  for either, the servers sit on the LAN behind no open ports, and a
+  deploy must never reach the read-only library or a tester's data. The
+  options to weigh: GitHub Actions with a self-hosted runner on the LAN
+  (`gh` is installed and signed in here), a small timer on each server
+  that watches for new tags and deploys itself (nothing on GitHub holds
+  a key to the house), or Actions building release binaries that the
+  servers fetch (this folds in "Release builds", moved here from Later).
+  Each deploy keeps the previous build to roll back to, and a failed
+  build leaves the old one running.
+
+### 0.13.0: export and corrections
+
+Export as planned for 0.12.0, minus the print work (Phil, 2026-12-05:
+print postponed), plus the photo-nerd corrections moved up from "Pending
+beta feedback".
 
 - ○ **XMP sidecars** into the data folder (SPEC 9).
 - ○ **CSV and JSON lists** of the current filter.
@@ -257,18 +328,32 @@ especially." Brief: `docs/briefs/keywords.md` (D-66). Built 2026-12-05.
   as a PDF, a grid of [columns] x [rows] per page, with the cell size and
   the margin set by hand; page size, file names under each cell, and
   default or custom branding. Pure Rust (no system tools), the photos'
-  previews embedded as JPEG.
-- ○ **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
-  prints): an export at the paper's size and resolution, the crop held to
-  the print's ratio (4:5 is a crop ratio already; 5:7 joins it; 4x6 is
-  most cameras' own 3:2), a border if wanted, and optionally converted to
-  a paper profile (ICC) for the printer and paper used. Printed from the
-  phone or a desktop as any file is.
-- ○ **Printing straight to a network printer,** if the print-size export
-  leaves a real gap. Needs a decision of its own: it is photoRx's first
-  network call (SPEC 2 forbids runtime network calls today), and whether
-  a paper profile can be honored depends on the printer. A brief of its
-  own when its turn comes.
+  previews embedded as JPEG. (Kept here as an export; moves to the
+  postponed print work if Phil counts it as print.)
+- ○ **Spot healing and cloning**, for dust and blemishes: a spot copied
+  from elsewhere in the photo, blended in (healing) or as is (cloning).
+- ○ **Vignette and grain.**
+- ○ **Lens corrections, by hand and automatic**: distortion, vignetting
+  and color fringes. Automatic needs lens data (the camera's own
+  corrections in a RAF, a DNG's, or the lensfun database); by hand needs
+  none. Distortion moves pixels under crops and masks.
+- ○ **Perspective by drawn lines** (guided upright): draw lines along
+  edges that should be vertical or horizontal, and the photo is
+  straightened to them, rather than dragging four corners or the
+  Perspective step's sliders.
+
+### 0.14.0: packages
+
+Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
+
+- ○ **A desktop app (Tauri)**, following glitchRx's (`glitchrx-desktop`,
+  its D-35): the server started in-process on `127.0.0.1:0` with a
+  random per-launch token and a native window on it, native dialogs
+  served from the server side, a user-local install script for Linux,
+  deb and AppImage bundling. Reuse what can be reused, not re-invent.
+- ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
+  binary, its systemd unit and the desktop app; one for glitchRx too
+  once it is proven.
 
 ### Alongside, any time: in step with glitchRx
 
@@ -289,12 +374,43 @@ other's files (D-65).
 
 - ⏸ **A histogram** in the photo view: not for culling (Phil, 2026-12-01);
   perhaps in edit mode.
+- ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
+  - **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
+    prints): an export at the paper's size and resolution, the crop held
+    to the print's ratio (4:5 is a crop ratio already; 5:7 joins it; 4x6
+    is most cameras' own 3:2), a border if wanted, and optionally
+    converted to a paper profile (ICC) for the printer and paper used.
+    Printed from the phone or a desktop as any file is.
+  - **Printing straight to a network printer,** if the print-size export
+    leaves a real gap. Needs a decision of its own: it is photoRx's first
+    network call (SPEC 2 forbids runtime network calls today), and
+    whether a paper profile can be honored depends on the printer. A
+    brief of its own when its turn comes.
+- ⏸ **Local Highlights and Shadows** (local tone mapping: regions moved
+  by an edge-aware brightness map, so the sliders can go further than one
+  curve allows). On hold, Phil, 2026-12-05: "I like how it is currently."
+
+## Pending beta feedback
+
+Phil, 2026-12-05: the photo-nerd gaps, held until testers say which
+matter.
+
+- ○ **A histogram with clipping warnings** in edit mode (the raw's
+  clipped areas come with rebuilt highlights, 0.10.0).
+- ○ **Copy edits to many photos** (see "Copy and paste steps" below).
+- ○ **Wider color**: export in Display P3 or a wider space, profile
+  embedded.
+- ○ **Soft proofing** with a paper's profile (with the print work, postponed).
+- ○ **A black and white mixer**: how bright each color becomes in gray.
+- ○ **LUTs** (`.cube` files) as a step.
+- → **Vignette and grain, spot healing and lens corrections**: moved up
+  to 0.13.0 (Phil, 2026-12-05).
+- ● ~~A detail equalizer~~: built in 0.10.0 as Detail EQ.
 
 ## Later, in no set order
 
 - ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions or a view-only mode first.
-- ○ **Release builds** made by GitHub Actions, so a server downloads a release instead of building; for both apps.
-- ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: an Arch (AUR) package, Debian and Fedora packages, and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
+- ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: Debian and Fedora packages (the AUR package and the Tauri app come first, in 0.14.0), and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
 - ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
@@ -308,5 +424,5 @@ other's files (D-65).
 - ○ **Correcting the capture date and adding a location** (film scans, a
   camera with a wrong clock): overrides what the camera wrote, so it
   changes sorting and stacks; a brief of its own.
-- ○ Duplicates, multi-user, a desktop app (Tauri), a command-line tool,
+- ○ Duplicates, multi-user, a command-line tool,
   reading existing XMP sidecars into the index.

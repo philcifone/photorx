@@ -54,6 +54,7 @@ pub static SHARPEN: ToolInfo = ToolInfo {
             help: "how much grain is smoothed away; edges are spared",
         },
     ],
+    curves: &[],
 };
 
 /// The guided filter's window reach, in the photo's pixels.
@@ -68,6 +69,21 @@ pub(crate) fn sharpen(amount: f64, radius: f64, noise: f64) -> Prepared {
         radius,
         noise: noise / 100.0,
     }
+}
+
+/// How far sharpen and noise reach, in the picture's pixels (see
+/// `Reach`): the noise's guided filter takes two box means, then the
+/// sharpening's Gaussian.
+pub(crate) fn reach(scale: f64, amount: f64, radius: f64, noise: f64) -> usize {
+    let mut r = 0;
+    if noise > 0.0 {
+        r += 2 * ((NOISE_REACH * scale).round() as usize).max(1);
+    }
+    let sigma = radius * scale;
+    if amount > 0.0 && sigma >= 0.25 {
+        r += (3.0 * sigma).ceil() as usize;
+    }
+    r
 }
 
 /// Run sharpen and noise on an RGB picture (see the module documentation).
@@ -138,13 +154,27 @@ fn unsharp<S: Sample>(rgb: &mut [S], w: usize, h: usize, sigma: f64, amount: f32
 /// Every value replaced by the mean of the (2 * reach + 1)-square around
 /// it, the edges extended: along each row by a running sum, then down the
 /// columns by adding up the rows around (the reach is small).
-fn box_mean(buf: &mut [f32], w: usize, h: usize, reach: usize) {
+/// Up to this reach, a box mean adds each pixel's neighbours directly
+/// rather than keeping a running sum along the row.
+const DIRECT: usize = 8;
+
+pub(crate) fn box_mean(buf: &mut [f32], w: usize, h: usize, reach: usize) {
     let n = (2 * reach + 1) as f32;
     let mut line = vec![0.0; w];
     for row in buf.chunks_exact_mut(w) {
         line.copy_from_slice(row);
         let at = |i: isize| line[i.clamp(0, w as isize - 1) as usize];
         let r = reach as isize;
+        if reach <= DIRECT {
+            // Each pixel's own sum, in the same order wherever the row
+            // starts, so a part of a picture run alone (the zoomed view)
+            // rounds exactly as the whole does.
+            for (i, out) in row.iter_mut().enumerate() {
+                let i = i as isize;
+                *out = (i - r..=i + r).map(at).sum::<f32>() / n;
+            }
+            continue;
+        }
         let mut sum: f32 = (-r..=r).map(at).sum();
         for (i, out) in row.iter_mut().enumerate() {
             *out = sum / n;

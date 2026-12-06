@@ -8,10 +8,14 @@
 //!
 //! ```toml
 //! [develop]
-//! version = 1
+//! version = 2
 //! exposure = 0.7
-//! highlights = 60
+//! highlights = -60
 //! ```
+//!
+//! A table of an older developing (version 1, whose Highlights ran the
+//! other way) is upgraded as it is read (`Develop::upgraded`), with the
+//! same picture, so everything past here sees the current version.
 //!
 //! In memory they ride in the recipe as one step of photoRx's, last, which
 //! the step runner skips (a raw's settings shape the picture the steps
@@ -25,6 +29,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use glitchrx_core::recipe::{Recipe, Step};
 pub use rx_raw::Develop;
+use rx_raw::Points;
 
 /// The table's name in a setlist, and the step that carries it in memory.
 pub const TABLE: &str = "develop";
@@ -55,6 +60,34 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.shadows != 0.0 {
         p.insert("shadows".into(), d.shadows.to_string());
     }
+    if d.whites != 0.0 {
+        p.insert("whites".into(), d.whites.to_string());
+    }
+    if d.blacks != 0.0 {
+        p.insert("blacks".into(), d.blacks.to_string());
+    }
+    if let Some(c) = d.curve.filter(|c| !c.is_identity()) {
+        p.insert("curve".into(), c.to_string());
+    }
+    if d.rebuild_highlights {
+        p.insert("rebuild_highlights".into(), "true".into());
+    }
+    if d.noise != 0.0 {
+        p.insert("noise".into(), d.noise.to_string());
+    }
+    if d.color_noise != 0.0 {
+        p.insert("color_noise".into(), d.color_noise.to_string());
+    }
+    for (k, v) in [
+        ("dehaze", d.dehaze),
+        ("vibrance", d.vibrance),
+        ("saturation", d.saturation),
+        ("sharpen", d.sharpen),
+    ] {
+        if v != 0.0 {
+            p.insert(k.into(), v.to_string());
+        }
+    }
     p
 }
 
@@ -76,9 +109,31 @@ fn from_step(s: &Step) -> Result<Develop> {
         exposure: num("exposure")?,
         highlights: num("highlights")?,
         shadows: num("shadows")?,
+        whites: num("whites")?,
+        blacks: num("blacks")?,
+        curve: s
+            .params
+            .get("curve")
+            .map(|c| Points::parse(c))
+            .transpose()?,
+        rebuild_highlights: s
+            .params
+            .get("rebuild_highlights")
+            .map(|v| {
+                v.parse::<bool>()
+                    .context("develop: rebuild_highlights is true or false")
+            })
+            .transpose()?
+            .unwrap_or(false),
+        noise: num("noise")?,
+        color_noise: num("color_noise")?,
+        dehaze: num("dehaze")?,
+        vibrance: num("vibrance")?,
+        saturation: num("saturation")?,
+        sharpen: num("sharpen")?,
     };
     d.check()?;
-    Ok(d)
+    Ok(d.upgraded())
 }
 
 /// The raw settings a recipe carries, untouched; as shot if none.
@@ -126,13 +181,19 @@ pub fn check_step(s: &Step) -> Result<()> {
 pub fn from_value(v: toml::Value) -> Result<Develop> {
     let d: Develop = v.try_into().context("the raw settings ([develop])")?;
     d.check()?;
-    Ok(d)
+    Ok(d.upgraded())
+}
+
+/// Whether the settings are the raw as shot by version 1's look (both
+/// versions so far), which needs no table: a missing one reads as that.
+pub fn is_plain(d: &Develop) -> bool {
+    d.is_as_shot() && d.version <= 2
 }
 
 /// The `[develop]` table as setlist text: nothing for a raw as shot by
 /// the first developing (a missing table reads as exactly that).
 pub fn to_text(d: &Develop) -> Result<String> {
-    if d.is_as_shot() && d.version == 1 {
+    if is_plain(d) {
         return Ok(String::new());
     }
     Ok(format!("\n[{TABLE}]\n{}", toml::to_string(d)?))
@@ -156,12 +217,14 @@ mod tests {
         let text = setlist_of(&d).unwrap();
         assert!(
             text.contains(
-                "[develop]\nversion = 1\ntemperature = 4800.0\ntint = -3.0\nexposure = 0.7\nhighlights = 60.0\n"
+                "[develop]\nversion = 2\ntemperature = 4800.0\ntint = -3.0\nexposure = 0.7\nhighlights = 60.0\n"
             ),
             "{text}"
         );
         assert!(!text.contains("effect = \"develop\""), "{text}");
         let back = dto_of(&text).unwrap();
+        // The page sent no version: read as the current one.
+        assert_eq!(back.develop.unwrap().version, rx_raw::VERSION);
         assert_eq!(back.develop, d.develop);
         assert_eq!(back.steps.len(), 1);
         // In memory, last, and skipped by the runner.
@@ -169,6 +232,99 @@ mod tests {
         assert_eq!(r.steps.last().unwrap().effect, EFFECT);
         assert_eq!(of(&r).unwrap().highlights, 60.0);
         steps::validate(&r).unwrap();
+    }
+
+    #[test]
+    fn the_raw_curve_is_kept_as_its_text_and_a_diagonal_is_left_out() {
+        let d: RecipeDto = serde_json::from_str(
+            r#"{"develop": {"curve": "0:0/64:52/192:204/255:255"}, "steps": []}"#,
+        )
+        .unwrap();
+        let text = setlist_of(&d).unwrap();
+        assert!(
+            text.contains("[develop]\nversion = 2\ncurve = \"0:0/64:52/192:204/255:255\"\n"),
+            "{text}"
+        );
+        let r = steps::read(&text).unwrap();
+        assert_eq!(
+            of(&r).unwrap().curve.unwrap().to_string(),
+            "0:0/64:52/192:204/255:255"
+        );
+        assert_eq!(dto_of(&text).unwrap().develop, d.develop);
+        // A curve that changes nothing: the raw as shot, no table at all.
+        let flat: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"curve": "0:0/255:255"}, "steps": []}"#).unwrap();
+        assert!(!setlist_of(&flat).unwrap().contains("[develop]"));
+        // Rebuilt highlights: one line, through the step form too.
+        let on: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"rebuild_highlights": true}, "steps": []}"#)
+                .unwrap();
+        let text = setlist_of(&on).unwrap();
+        assert!(
+            text.contains("[develop]\nversion = 2\nrebuild_highlights = true\n"),
+            "{text}"
+        );
+        assert!(of(&steps::read(&text).unwrap()).unwrap().rebuild_highlights);
+        // Noise reduction: two numbers, the same way.
+        let nr: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"noise": 30, "color_noise": 25}, "steps": []}"#)
+                .unwrap();
+        let text = setlist_of(&nr).unwrap();
+        assert!(
+            text.contains("noise = 30.0\ncolor_noise = 25.0\n"),
+            "{text}"
+        );
+        let back = of(&steps::read(&text).unwrap()).unwrap();
+        assert_eq!((back.noise, back.color_noise), (30.0, 25.0));
+        // One point is no curve: refused as it arrives.
+        assert!(
+            serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn dehaze_vibrance_and_saturation_round_trip() {
+        let d: RecipeDto = serde_json::from_str(
+            r#"{"develop": {"dehaze": 40, "vibrance": 30, "saturation": -10}, "steps": []}"#,
+        )
+        .unwrap();
+        let text = setlist_of(&d).unwrap();
+        assert!(
+            text.contains("dehaze = 40.0\nvibrance = 30.0\nsaturation = -10.0\n"),
+            "{text}"
+        );
+        let back = of(&steps::read(&text).unwrap()).unwrap();
+        assert_eq!(
+            (back.dehaze, back.vibrance, back.saturation),
+            (40.0, 30.0, -10.0)
+        );
+        let over: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"vibrance": 140}, "steps": []}"#).unwrap();
+        assert!(setlist_of(&over).is_err());
+    }
+
+    #[test]
+    fn version_1_settings_read_as_version_2_with_the_same_picture() {
+        // Version 1's Highlights 60 pulled the bright tones down: version
+        // 2's -60. Shadows ran the same way in both.
+        let old = format!("{HEAD}\n[develop]\nversion = 1\nhighlights = 60\nshadows = 20\n");
+        let d = of(&steps::read(&old).unwrap()).unwrap();
+        assert_eq!((d.version, d.highlights, d.shadows), (2, -60.0, 20.0));
+        // A table without a version is version 1's, too.
+        let bare = format!("{HEAD}\n[develop]\nhighlights = 30\n");
+        assert_eq!(of(&steps::read(&bare).unwrap()).unwrap().highlights, -30.0);
+        // And written back as version 2.
+        let back = steps::write(&steps::read(&old).unwrap());
+        assert!(
+            back.contains("version = 2\nhighlights = -60.0\nshadows = 20.0"),
+            "{back}"
+        );
+        // The page may send version 1's settings it held: upgraded too.
+        let page: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"version": 1, "highlights": 40}, "steps": []}"#)
+                .unwrap();
+        assert!(setlist_of(&page).unwrap().contains("highlights = -40.0"));
     }
 
     #[test]

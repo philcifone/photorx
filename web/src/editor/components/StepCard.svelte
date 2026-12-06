@@ -20,6 +20,9 @@
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';
   import LevelsField from './LevelsField.svelte';
+  import HueCurvesField from './HueCurvesField.svelte';
+  import ZoneEqField from './ZoneEqField.svelte';
+  import DetailEqField from './DetailEqField.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from './MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
@@ -33,11 +36,18 @@
   // Photoshop); its other settings (channel) stay ordinary fields.
   const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
   const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
+  // photoRx: Hue EQ's and Neutrals EQ's curves share one editor, with tabs (D-67).
+  const isCurveOfHue = (p: { kind: string }) => p.kind === 'hue-curve' || p.kind === 'brightness-curve';
+  const hueCurves = $derived(own.filter(isCurveOfHue));
+  // photoRx: Zone EQ's curve has its own editor, with the map key (D-67).
+  const zoneCurve = $derived(own.find((p) => p.kind === 'zone-curve'));
+  // And Detail EQ's (D-67, option B).
+  const detailCurve = $derived(own.find((p) => p.kind === 'detail-curve'));
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
-    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter((p) =>
-      paramShown(info!, p.name, step.params),
+    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter(
+      (p) => !isCurveOfHue(p) && p.kind !== 'zone-curve' && p.kind !== 'detail-curve' && paramShown(info!, p.name, step.params),
     ),
   );
   /** The notes for the values picked (invert: its mode's), for More info. */
@@ -89,20 +99,29 @@
     <div class="body">
       {#if info}
         <section class="group">
-          <!-- Inside the card, not on its header, where it was easy to bump. -->
-          {#if own.length}<div class="shake-row">
-            <h3 class="section-label">Settings</h3>
-            {#if shakes(info)}
-              <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
-                <Shuffle size={16} strokeWidth={1.75} /> Shake
-              </button>
-            {/if}
+          <!-- Inside the card, not on its header, where it was easy to bump.
+               No "Settings" heading (Phil, 2026-12-05: "it's obvious what
+               these are"); Shake sits alone at the right. -->
+          {#if own.length && shakes(info)}<div class="shake-row">
+            <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
+              <Shuffle size={16} strokeWidth={1.75} /> Shake
+            </button>
           </div>{/if}
+          {#if zoneCurve}
+            <!-- Zone EQ: the curve first, Size under it (layout C). -->
+            <ZoneEqField uid={step.uid} spec={zoneCurve} params={step.params} />
+          {/if}
+          {#if detailCurve}
+            <DetailEqField uid={step.uid} spec={detailCurve} params={step.params} />
+          {/if}
           {#each fields as spec (spec.name)}
             <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
           {/each}
           {#if levels.length}
             <LevelsField uid={step.uid} specs={levels} params={step.params} />
+          {/if}
+          {#if hueCurves.length}
+            <HueCurvesField uid={step.uid} specs={hueCurves} params={step.params} />
           {/if}
           <!-- What the effect does and how its settings play (2026-11-27):
                the same write-up as docs/effects.md, folded away. -->
@@ -149,7 +168,7 @@
   .shake-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin: -4px 0 2px;
   }
 

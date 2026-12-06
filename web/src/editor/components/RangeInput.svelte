@@ -13,6 +13,8 @@
     oninput,
     onchange,
     onreset,
+    valuetext,
+    onkeydown,
   }: {
     /** Where the thumb is, 0..SLIDER_STEPS. */
     pos: number;
@@ -25,6 +27,10 @@
     onchange: () => void;
     /** Double tap: back to the default. */
     onreset: () => void;
+    /** What a screen reader says for the value, if not the position. */
+    valuetext?: string;
+    /** Keys of the parent's own (the Raw sliders step by their unit). */
+    onkeydown?: (e: KeyboardEvent) => void;
   } = $props();
 
   /** How close counts as "on" the default: 1.2% of the track. */
@@ -92,6 +98,8 @@
     onpointerup={release}
     onpointercancel={release}
     aria-label={label}
+    aria-valuetext={valuetext}
+    {onkeydown}
     title="Double tap for the default"
   />
   {#if defaultPos !== null}

@@ -43,6 +43,7 @@ import {
   type ToolState,
 } from './mask';
 import { toggleSmooth } from './shapes';
+import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
 
@@ -155,6 +156,11 @@ export interface Patch {
   url: string;
   rect: Rect;
   rev: number;
+  /** photoRx (2026-12-05): rendered as the part on screen alone, quickly
+   *  (the server's `edit::part`). While a slider moves, such a patch is
+   *  asked for at once on every change, and one a change or two behind
+   *  the soft picture still shows: sharp and a moment late beats soft. */
+  live?: boolean;
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
@@ -205,17 +211,108 @@ export class App {
    * curves editors. Measured on the preview, so it is quick; null if it
    * cannot be had.
    */
-  async histogram(uid: string): Promise<api.Histogram | null> {
+  async histogram(uid: string, colors = false, zones = false): Promise<api.Histogram | null> {
     const doc = this.doc;
-    const at = this.recipe.steps.findIndex((s) => s.uid === uid);
-    if (!doc || at < 0) return null;
-    // The request holds the enabled steps only; count those before it.
-    const index = this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+    const index = this.stepIndex(uid);
+    if (!doc || index === null) return null;
     try {
-      return await api.histogram(doc.id, this.dto(), index);
+      return await api.histogram(doc.id, this.dto(), index, colors, zones);
     } catch {
       return null; // the photo went away: no histogram
     }
+  }
+
+  /** photoRx (D-67): the raw as developed but before its own curve, for
+   *  the Raw screen's curve editor: what the curve is drawn over. */
+  async rawHistogram(): Promise<api.Histogram | null> {
+    const doc = this.doc;
+    if (!doc) return null;
+    const r = this.dto();
+    if (r.develop) {
+      const { curve: _, ...rest } = r.develop;
+      r.develop = rest;
+    }
+    try {
+      return await api.histogram(doc.id, { ...r, steps: [] }, 0);
+    } catch {
+      return null;
+    }
+  }
+
+  /** A step's place among the steps the server sees (the enabled ones),
+   *  or null if it is gone. */
+  private stepIndex(uid: string): number | null {
+    const at = this.recipe.steps.findIndex((s) => s.uid === uid);
+    if (at < 0) return null;
+    return this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+  }
+
+  // -------------------------------------------------------------------------
+  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The gray-point picker's loupe,
+  // over the picture; its spot is read as it reaches the step (before the
+  // step's own change), and a point lands on the open curve at that color.
+
+  /** The picker, armed for a step's curve, with a line on why the last
+   *  pick did nothing. */
+  colorPick = $state<{ uid: string; curve: HueCurve; note: string | null } | null>(null);
+  /** The last color picked, for the curve to mark where it sits. */
+  colorPicked = $state<{ uid: string; curve: HueCurve; x: number; rgb: [number, number, number] } | null>(null);
+
+  /** Arm the picker for a curve, or disarm it if armed for that curve. */
+  toggleColorPick(uid: string, curve: HueCurve): void {
+    const c = this.colorPick;
+    if (c && c.uid === uid && c.curve === curve && !c.note) {
+      this.colorPick = null;
+      return;
+    }
+    if (this.rawing) this.rawing.picking = false;
+    this.colorPick = { uid, curve, note: null };
+  }
+
+  /** The loupe's spot, at (x, y) in shares of the picture as shown. */
+  async pickColor(x: number, y: number): Promise<void> {
+    const doc = this.doc;
+    const pick = this.colorPick;
+    if (!doc || !pick) return;
+    const index = this.stepIndex(pick.uid);
+    const step = this.step(pick.uid);
+    const spec = this.effect(step?.effect ?? '')?.params.find((p) => p.name === pick.curve);
+    if (index === null || !step || !spec) return;
+    let c: api.ColorAt;
+    try {
+      c = await api.colorAt(doc.id, this.dto(), index, x, y);
+    } catch (e) {
+      if (this.colorPick) this.colorPick.note = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    if (this.doc?.id !== doc.id || this.colorPick !== pick) return;
+    // Zone EQ: the spot's zone, as the step's map has it (its region's,
+    // not the pixel's own); any spot has one.
+    if (pick.curve === 'zones') {
+      if (c.zone === undefined) return;
+      const at = Math.round(c.zone);
+      const text = step.params.zones ?? spec.default;
+      const next = curveWithPick(text, at, false);
+      if (next && next !== text) this.setParam(pick.uid, 'zones', next, true);
+      this.colorPick = null;
+      this.colorPicked = { uid: pick.uid, curve: 'zones', x: at, rgb: c.rgb };
+      return;
+    }
+    // Neutrals EQ's curves run along the brightness and tint grays; the
+    // others run round the hues and move colors.
+    const neutral = pick.curve === 'temperature' || pick.curve === 'tint';
+    if (neutral ? c.gray < 0.25 : c.color < 0.25) {
+      pick.note = neutral
+        ? 'That spot is a color: Neutrals EQ tints only grays. Pick a gray, or use Hue EQ.'
+        : 'That spot is too gray to have a hue. Pick a color, or use Neutrals EQ.';
+      return;
+    }
+    const at = Math.round(neutral ? c.brightness : c.hue) % (neutral ? 256 : 255);
+    const text = step.params[pick.curve] ?? spec.default;
+    const next = curveWithPick(text, at, !neutral);
+    if (next && next !== text) this.setParam(pick.uid, pick.curve, next, true);
+    this.colorPick = null;
+    this.colorPicked = { uid: pick.uid, curve: pick.curve, x: at, rgb: c.rgb };
   }
 
   /** Step cards folded shut, by step uid (view state: not in history). */
@@ -224,6 +321,15 @@ export class App {
   toggleCollapsed(uid: string): void {
     if (this.collapsed[uid]) delete this.collapsed[uid];
     else this.collapsed[uid] = true;
+  }
+
+  /** Step cards whose Toolbox (opacity and mask) is open, by step uid:
+   *  closed unless opened (Phil, 2026-12-05), view state, not in history. */
+  toolboxOpen = $state<Record<string, boolean>>({});
+
+  toggleToolbox(uid: string): void {
+    if (this.toolboxOpen[uid]) delete this.toolboxOpen[uid];
+    else this.toolboxOpen[uid] = true;
   }
 
   /** Every step's card is folded shut. */
@@ -1187,11 +1293,16 @@ export class App {
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
     if (this.masking) this.refreshMask();
+    if (this.rawing) this.refreshClipped();
+    if (this.zoneMap.uid) this.refreshZoneMap();
     if (this.comparing) void this.loadOriginal();
-    // Zoomed in, the sharp patch follows the change once it settles.
+    // Zoomed in, the sharp patch follows the change once it settles; at
+    // once when the last one was quick (rendered as the part alone), so it
+    // keeps up with a slider.
     if (this.zoomed) {
       clearTimeout(this.viewTimer);
-      this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
+      if (this.patch?.live) this.requestPatch();
+      else this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
     }
   }
 
@@ -1371,25 +1482,50 @@ export class App {
     if (this.comparing) void this.loadOriginalPatch();
     const recipe = this.stageDto();
     const key = JSON.stringify([doc.id, t, recipe]);
-    if (key === this.patchKey) return;
+    if (key === this.patchKey) {
+      // photoRx: the same picture was asked for already (a change that
+      // ended where it began, a dial let go on the value it had). A new
+      // revision still came, and the stage hides a patch older than the
+      // picture, so the one on hand is marked current again; one still on
+      // its way is marked when it lands (runPatch). Before, the picture
+      // stayed soft until the next real change.
+      if (this.patch && this.shownPatchKey === key && this.patch.rev < this.revision) {
+        this.patch = { ...this.patch, rev: this.revision };
+      }
+      return;
+    }
     this.patchKey = key;
     const rev = this.revision;
     this.busy = true;
-    this.patchQueue.request(() => this.runPatch(doc.id, recipe, t, rev));
+    this.patchQueue.request(() => this.runPatch(doc.id, recipe, t, rev, key));
   }
 
-  private async runPatch(id: number, recipe: RecipeDto, t: { crop: Rect; w: number; h: number }, rev: number): Promise<void> {
+  /** photoRx: the request the patch on screen answers (see requestPatch). */
+  private shownPatchKey = '';
+
+  private async runPatch(
+    id: number,
+    recipe: RecipeDto,
+    t: { crop: Rect; w: number; h: number },
+    rev: number,
+    key: string,
+  ): Promise<void> {
     try {
       const res = await api.patch(id, recipe, t.crop, t.w, t.h);
       if (this.doc?.id !== id) return;
       const url = URL.createObjectURL(res.blob);
       await preload(url);
-      // Zoomed out meanwhile, or a newer change is already on screen.
-      if (!(this.zoomed || this.softAtFit) || rev < this.imageRevision || this.doc?.id !== id) {
+      // The edit is still exactly what this patch shows (changes since, if
+      // any, came back to it): it stands for the newest revision.
+      if (JSON.stringify(this.stageDto()) === JSON.stringify(recipe)) rev = Math.max(rev, this.revision);
+      // Zoomed out meanwhile, or a newer change is already on screen (a
+      // live patch shows anyway: see Patch).
+      if (!(this.zoomed || this.softAtFit) || (rev < this.imageRevision && !res.part) || this.doc?.id !== id) {
         URL.revokeObjectURL(url);
         return;
       }
-      this.setPatch('patch', { url, rect: res.rect, rev });
+      this.shownPatchKey = key;
+      this.setPatch('patch', { url, rect: res.rect, rev, live: res.part });
       this.renderMs = res.ms;
     } catch (e) {
       this.patchKey = '';
@@ -1650,31 +1786,141 @@ export class App {
   startRaw(): void {
     if (!this.rawWhite || this.cropping || this.rawing) return;
     this.stopMasking();
+    // photoRx: on a phone the settings are in the sheet, so bring it up.
+    this.fullView = false;
     this.rawing = { before: this.snapshot(), picking: false, note: null };
   }
 
   private endRaw(): void {
     this.rawing = null;
+    this.setClippedUrl(null);
   }
 
-  cancelRaw(): void {
-    const r = this.rawing;
-    this.endRaw();
-    if (r && this.snapshot() !== r.before) {
-      this.recipe = JSON.parse(r.before) as RecipeState;
-      this.revision++;
-      this.render();
+  /** photoRx (D-67): Show clipped, on the Raw screen. Whether it is on
+   *  (kept while the app is open, as the brush's overlay switch is) and
+   *  the map's blob URL. The map depends on the photo, its frame and its
+   *  crop only, not on the raw's settings, so a dial's move asks for
+   *  nothing. */
+  clipped = $state<{ show: boolean; url: string | null }>({ show: false, url: null });
+  private clipKey = '';
+  private clipQueue = new LatestOnly();
+
+  toggleClipped(): void {
+    this.clipped.show = !this.clipped.show;
+    if (this.clipped.show) this.refreshClipped();
+  }
+
+  private refreshClipped(): void {
+    const doc = this.doc;
+    if (!doc || !this.rawing || !this.clipped.show) return;
+    const recipe = this.stageDto();
+    const key = JSON.stringify([doc.id, recipe.crop ?? null, recipe.frame ?? null]);
+    if (key === this.clipKey && this.clipped.url) return;
+    this.clipKey = key;
+    this.clipQueue.request(async () => {
+      try {
+        const blob = await api.rawClipped(doc.id, recipe);
+        if (this.doc?.id !== doc.id || !this.rawing) return;
+        const url = URL.createObjectURL(blob);
+        await preload(url);
+        this.setClippedUrl(url);
+      } catch (e) {
+        this.clipKey = '';
+        this.fail(e);
+      }
+    });
+  }
+
+  /** photoRx (D-67): Zone EQ's map on the stage, for the step whose
+   *  "show map" key is on (one at a time), with the PNG once it came. */
+  zoneMap = $state<{ uid: string | null; url: string | null }>({ uid: null, url: null });
+  private zoneKey = '';
+  private zoneQueue = new LatestOnly();
+
+  /** The map key of a Zone EQ step: on, or off if it was on. */
+  toggleZoneMap(uid: string): void {
+    if (this.zoneMap.uid === uid) {
+      this.hideZoneMap(uid);
+      return;
     }
+    this.zoneMap.uid = uid;
+    this.zoneKey = '';
+    this.setZoneUrl(null);
+    this.refreshZoneMap();
   }
 
-  /** Keep the settings: one undo step, nothing if nothing changed. */
+  /** The map off, if it is this step's (its card closed or went). */
+  hideZoneMap(uid: string): void {
+    if (this.zoneMap.uid !== uid) return;
+    this.zoneMap.uid = null;
+    this.zoneKey = '';
+    this.setZoneUrl(null);
+  }
+
+  private refreshZoneMap(): void {
+    const doc = this.doc;
+    const uid = this.zoneMap.uid;
+    const index = uid ? this.stepIndex(uid) : null;
+    if (!doc || !uid || index === null || !this.step(uid)?.enabled) {
+      if (uid) this.hideZoneMap(uid);
+      return;
+    }
+    const recipe = this.stageDto();
+    // The map depends on the steps before and Size, not the curve: a
+    // curve dragged does not fetch it again.
+    const upTo = recipe.steps.slice(0, index + 1).map((s, i) => {
+      if (i < index) return s;
+      const { zones: _, ...rest } = s.params;
+      return { ...s, params: rest };
+    });
+    const key = JSON.stringify([doc.id, index, { ...recipe, steps: upTo }]);
+    if (key === this.zoneKey && this.zoneMap.url) return;
+    this.zoneKey = key;
+    this.zoneQueue.request(async () => {
+      try {
+        const blob = await api.zoneView(doc.id, recipe, index);
+        if (this.doc?.id !== doc.id || this.zoneMap.uid !== uid) return;
+        const url = URL.createObjectURL(blob);
+        await preload(url);
+        this.setZoneUrl(url);
+      } catch (e) {
+        this.zoneKey = '';
+        this.fail(e);
+      }
+    });
+  }
+
+  private setZoneUrl(url: string | null): void {
+    if (this.zoneMap.url) URL.revokeObjectURL(this.zoneMap.url);
+    this.zoneMap.url = url;
+  }
+
+  private setClippedUrl(url: string | null): void {
+    if (this.clipped.url) URL.revokeObjectURL(this.clipped.url);
+    this.clipped.url = url;
+  }
+
+  /** Rebuilt highlights on or off (D-67); renders at once, as a dial. */
+  setRebuild(on: boolean): void {
+    const d = { ...(this.recipe.develop ?? {}) };
+    if (on) d.rebuild_highlights = true;
+    else delete d.rebuild_highlights;
+    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
+    else delete this.recipe.develop;
+    this.revision++;
+    this.render();
+  }
+
+  /** Leave the Raw screen, keeping the settings (Phil, 2026-12-05: there
+   *  is no Cancel): one undo step, nothing if nothing changed. */
   applyRaw(): void {
     const r = this.rawing;
     this.endRaw();
     if (r && this.snapshot() !== r.before) this.changed();
   }
 
-  /** Back to the raw as shot (still undoable with Cancel). */
+  /** Back to the raw as shot (undoable, with the rest of the visit, once
+   *  the screen is left). */
   resetRaw(): void {
     if (!this.recipe.develop) return;
     delete this.recipe.develop;
@@ -1696,6 +1942,21 @@ export class App {
     const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
     if (Math.abs(v - home) < 1e-6) delete d[k];
     else d[k] = v;
+    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
+    else delete this.recipe.develop;
+    this.revision++;
+    this.render();
+  }
+
+  /** The raw's tone curve (D-67), as the Curves step's text; a diagonal
+   *  is left out, as a 0 is. It renders at once, as a dial does; Done
+   *  keeps it with the rest. */
+  setRawCurve(text: string | null): void {
+    const pts = text ? parseCurve(text) : null;
+    const plain = !pts || (pts.every(([x, y]) => x === y) && pts[0][0] === 0 && pts[pts.length - 1][0] === 255);
+    const d = { ...(this.recipe.develop ?? {}) };
+    if (plain) delete d.curve;
+    else d.curve = text!;
     if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
     else delete this.recipe.develop;
     this.revision++;

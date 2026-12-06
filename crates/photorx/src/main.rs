@@ -264,6 +264,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         edit_names: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),
+        prefixes: Default::default(),
         sensors: Default::default(),
         full_sources: Default::default(),
     });

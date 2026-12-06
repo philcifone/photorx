@@ -21,6 +21,15 @@
   // with other axes: across, the size of detail (broad at the left, fine at
   // the right); up, gain, with no change along the middle. Its ends stay at
   // the edges and move only up and down, and there is no histogram.
+  //
+  // With `hue` (photoRx D-67) it edits one of Hue EQ's three
+  // curves: across, the hue circle (a ramp of the hues runs under it); up,
+  // the change, none along the middle. The two ends are the same color, so
+  // they move together, and the line wraps round from the last point to
+  // the first. Neutrals EQ's curves (temperature, tint) run across the
+  // brightness instead, black to white, without wrapping. Either way the
+  // box is wide (the card's full width, about half as tall), so the colors
+  // across have room (Phil, 2026-12-05: "the color fields are too narrow").
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import {
     curveFn,
@@ -29,10 +38,19 @@
     formatCurve,
     formatDb,
     formatSize,
+    hueChange,
+    hueSwatch,
+    neutralSwatch,
+    zoneGray,
+    zoneStops,
+    zoneUnder,
+    detailShare,
     parseCurve,
+    periodicFn,
     withPoint,
     withoutPoints,
     type CurvePoint,
+    type HueCurve,
   } from '../lib/curve';
   import { app } from '../lib/app.svelte';
   import type { Histogram } from '../lib/api';
@@ -42,6 +60,8 @@
     uid,
     text,
     eq = false,
+    hue,
+    histogram,
     oninput,
     onchange,
   }: {
@@ -50,15 +70,32 @@
     text: string;
     /** The `eq` effect's gain curve rather than a tone curve. */
     eq?: boolean;
+    /** One of the hue curves rather than a tone curve. */
+    hue?: HueCurve;
+    /** Where the histogram comes from, if not the step's input (the Raw
+     *  screen's curve: the raw before its curve). */
+    histogram?: () => Promise<Histogram | null>;
     /** Live change while dragging. */
     oninput: (v: string) => void;
     /** A finished change, recorded in history. */
     onchange: (v: string) => void;
   } = $props();
 
-  /** The curve that changes nothing: a diagonal, or for eq a flat middle. */
+  /** Flat along the middle when nothing changes (eq, hue), with ends
+   *  that stay at the edges; a diagonal otherwise. */
+  const flat = $derived(eq || !!hue);
+  /** Round the hue circle (hue, saturation, brightness), not along the
+   *  brightness (Neutrals EQ's curves). */
+  const round = $derived(hue === 'hue' || hue === 'saturation' || hue === 'brightness');
+  /** How the line runs through the points: one round the circle wraps. */
+  const draw = $derived(round ? periodicFn : curveFn);
+  /** The box's height in curve units: a hue curve's box is wide and low. */
+  const VH = $derived(hue ? 120 : 255);
+  /** A height on the curve (0..255, up) as drawn (down from the top). */
+  const sy = (v: number) => ((255 - v) * VH) / 255;
+  /** The curve that changes nothing: a diagonal, or a flat middle. */
   const IDENTITY: CurvePoint[] = $derived(
-    eq
+    flat
       ? [
           [0, 128],
           [255, 128],
@@ -73,7 +110,7 @@
    * (32 steps), stronger every 12. */
   const VGRID = [1, 2, 3, 4, 5, 6, 7].map((k) => ({ at: (k * 255) / 8, major: k % 2 === 0 }));
   const HGRID = $derived(
-    eq ? [1, 2, 3, 5, 6, 7].map((k) => ({ at: k * 32, major: k % 2 === 0 })) : VGRID,
+    flat ? [1, 2, 3, 5, 6, 7].map((k) => ({ at: k * 32, major: k % 2 === 0 })) : VGRID,
   );
 
   /** The current point: filled, its numbers shown. */
@@ -88,11 +125,11 @@
 
   /** The curve as an SVG path, sampled every two input steps. */
   const path = $derived.by(() => {
-    const f = curveFn(points);
+    const f = draw(points);
     let d = '';
     for (let x = 0; x <= 256; x += 2) {
       const xi = Math.min(x, 255);
-      d += `${d ? 'L' : 'M'}${xi},${(255 - f(xi)).toFixed(2)}`;
+      d += `${d ? 'L' : 'M'}${xi},${sy(f(xi)).toFixed(2)}`;
     }
     return d;
   });
@@ -106,17 +143,66 @@
     void app.imageRevision;
     void app.doc?.id;
     clearTimeout(histTimer);
-    // A gain against size has nothing for a histogram to show.
+    // A gain against size has nothing for a histogram to show; a hue
+    // curve shows the photo's colors instead (D-67).
     if (eq) return;
     histTimer = setTimeout(async () => {
-      hist = await app.histogram(uid);
+      // The photo's colors for the Hue EQ and Neutrals EQ curves, its zones for
+      // Zone EQ; Detail EQ has only the brightness behind it.
+      const colors = !!hue && hue !== 'zones' && hue !== 'detail';
+      hist = await (histogram ? histogram() : app.histogram(uid, colors, hue === 'zones'));
     }, 250);
     return () => clearTimeout(histTimer);
   });
 
   const channel = $derived(app.step(uid)?.params.channel ?? 'rgb');
   /** The histogram as a filled shape under a 255 x 255 box. */
-  const histPath = $derived(hist ? histogramPath(countsFor(hist, channel), 255) : '');
+  const histPath = $derived(hist && !flat ? histogramPath(countsFor(hist, channel), 255) : '');
+
+  // photoRx, Hue EQ and Neutrals EQ (D-67): the photo's own colors behind the curve, a
+  // soft hill at each hue (or, for Neutrals EQ, each brightness of its grays)
+  // filled with the colors themselves, so the curve says where the photo's
+  // greens actually sit. Square roots, so a little of a color still shows
+  // beside a lot of another.
+  const spreadPath = $derived.by(() => {
+    const v = hue ? (round ? hist?.hues : hue === 'zones' ? hist?.zones : hist?.grays) : undefined;
+    if (!v?.length) return '';
+    const n = v.length;
+    const at = (i: number) => (round ? v[(i + n) % n] : v[Math.min(n - 1, Math.max(0, i))]);
+    // A little smoothing over neighbors, round the circle for hues.
+    const soft = v.map((_, i) => Math.sqrt((at(i - 1) + 2 * at(i) + at(i + 1)) / 4));
+    const top = Math.max(...soft);
+    if (!top) return '';
+    const yOf = (k: number) => VH - (k / top) * VH * 0.85;
+    // Each bin at its middle; the ends meet the edges (wrapping for hues).
+    const edge = round ? (soft[0] + soft[n - 1]) / 2 : null;
+    let d = `M0,${VH}L0,${yOf(edge ?? soft[0]).toFixed(1)}`;
+    soft.forEach((k, i) => (d += `L${(((i + 0.5) * 255) / n).toFixed(1)},${yOf(k).toFixed(1)}`));
+    return `${d}L255,${yOf(edge ?? soft[n - 1]).toFixed(1)}L255,${VH}Z`;
+  });
+  /** An id for this editor's gradients (several may be on the page). */
+  const gid = $derived(`cf-${uid}-${hue ?? 'tone'}`);
+  /** Up the left side of a Neutrals EQ curve, what up and down mean. */
+  const GUIDE: Record<'temperature' | 'tint' | 'zones', [string, string]> = {
+    temperature: ['oklch(0.68 0.13 250)', 'oklch(0.78 0.13 70)'],
+    tint: ['oklch(0.7 0.14 150)', 'oklch(0.68 0.15 330)'],
+    // Zone EQ: darker below, brighter above.
+    zones: ['oklch(0.3 0 0)', 'oklch(0.97 0 0)'],
+  };
+  /** The curve has a guide up its side (Neutrals EQ, Zone EQ). */
+  const guide = $derived(hue === 'temperature' || hue === 'tint' || hue === 'zones' ? GUIDE[hue] : null);
+
+  // Where the color last picked on the photo sits, marked, with its point
+  // chosen so its numbers show.
+  const marker = $derived(
+    app.colorPicked && app.colorPicked.uid === uid && app.colorPicked.curve === hue ? app.colorPicked : null,
+  );
+  $effect(() => {
+    const m = marker;
+    if (!m) return;
+    const i = points.findIndex(([x]) => Math.abs(x - m.x) <= 3);
+    if (i >= 0) selected = i;
+  });
 
   let box: HTMLDivElement;
   let svg: SVGSVGElement;
@@ -124,8 +210,9 @@
   // The view box has a margin, so points at the edges are not cut off.
   const PAD = 6;
   const SPAN = 255 + 2 * PAD;
-  /** A point's place in the box, in percent each way, for its handle. */
-  const place = (v: number) => ((v + PAD) / SPAN) * 100;
+  /** A point's place in the box, in percent across and down, for its handle. */
+  const left = (x: number) => ((x + PAD) / SPAN) * 100;
+  const top = (y: number) => ((sy(y) + PAD) / (VH + 2 * PAD)) * 100;
 
   /** How far a press may wander, in screen pixels, and still be a tap. */
   const SLOP = 6;
@@ -149,7 +236,7 @@
   function at(e: PointerEvent): CurvePoint {
     const m = svg.getScreenCTM();
     const q = m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : { x: 0, y: 255 };
-    return [Math.min(255, Math.max(0, q.x)), Math.min(255, Math.max(0, 255 - q.y))];
+    return [Math.min(255, Math.max(0, q.x)), Math.min(255, Math.max(0, 255 - (q.y * 255) / VH))];
   }
 
   function down(e: PointerEvent) {
@@ -183,11 +270,16 @@
     const i = press.i;
     const pts = points.map((q) => [...q] as CurvePoint);
     // Inputs keep rising: a point stays strictly between its neighbors.
-    // An eq curve's ends stay at the edges.
-    const end = eq && (i === 0 || i === pts.length - 1);
+    // An eq or hue curve's ends stay at the edges.
+    const last = pts.length - 1;
+    const end = flat && (i === 0 || i === last);
     const lo = end ? pts[i][0] : i > 0 ? pts[i - 1][0] + 1 : 0;
-    const hi = end ? pts[i][0] : i < pts.length - 1 ? pts[i + 1][0] - 1 : 255;
+    const hi = end ? pts[i][0] : i < last ? pts[i + 1][0] - 1 : 255;
     pts[i] = [Math.min(hi, Math.max(lo, Math.round(x))), Math.round(y)];
+    // A hue curve's ends are one color: they move together.
+    if (round && end && pts[0][0] === 0 && pts[last][0] === 255) {
+      pts[0][1] = pts[last][1] = Math.round(y);
+    }
     const v = formatCurve(pts);
     if (v !== text) {
       press.changed = true;
@@ -216,7 +308,7 @@
       marked = [];
       return;
     }
-    const r = withPoint(points, p);
+    const r = withPoint(points, p, 14, draw);
     if (!r) return;
     selected = r.index;
     onchange(formatCurve(r.pts));
@@ -241,8 +333,31 @@
     marked = marks.includes(i) ? marks.filter((m) => m !== i) : [...marks, i];
   }
 
-  /** Points that may go: any, but for eq not the ends. */
-  const removable = (idxs: number[]) => (eq ? idxs.filter((i) => i > 0 && i < points.length - 1) : idxs);
+  /** The same ramp as SVG gradient stops, for the photo's colors. */
+  const RAMP_STOPS = Array.from({ length: 13 }, (_, k) => ({ at: k / 12, color: hueSwatch((k * 255) / 12) }));
+  /** Zone EQ's ramp: the gray of each zone, a stop every stop. */
+  const ZONE_RAMP = Array.from({ length: 9 }, (_, k) => ({ at: k / 8, color: zoneGray((k * 255) / 8) }));
+  const ZONE_CSS = ZONE_RAMP.map((s) => `${s.color} ${(s.at * 100).toFixed(1)}%`).join(', ');
+  /** The hue ramp under a hue curve: a stop every 30 degrees. */
+  const RAMP = Array.from({ length: 13 }, (_, k) => `${hueSwatch((k * 255) / 12)} ${((k / 12) * 100).toFixed(2)}%`).join(', ');
+  /** What up and down do, for the line under a hue curve. */
+  const HINT: Record<HueCurve, string> = {
+    hue: 'Up turns it one way round, down the other.',
+    saturation: 'Up is more colorful, down less.',
+    brightness: 'Up is lighter, down darker.',
+    temperature: 'Up warms the grays there, down cools them.',
+    tint: 'Up turns the grays there magenta, down green.',
+    zones: 'Up brightens that zone, down darkens it.',
+    detail: 'Up brings that size out, down softens it.',
+  };
+  /** Detail EQ: a size across, in pixels of the photo as cropped. */
+  const detailPx = (x: number) => {
+    const c = app.canvasSize;
+    return c ? Math.max(1, Math.round(detailShare(x) * Math.max(c.w, c.h))) : null;
+  };
+
+  /** Points that may go: any, but for eq and hue not the ends. */
+  const removable = (idxs: number[]) => (flat ? idxs.filter((i) => i > 0 && i < points.length - 1) : idxs);
 
   /** Remove points, keeping two at least. */
   function remove(idxs: number[]) {
@@ -263,42 +378,87 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     class="box"
+    class:wide={!!hue}
+    style:aspect-ratio={hue ? `${SPAN} / ${VH + 2 * PAD}` : undefined}
     class:grabbing={pressed >= 0}
     bind:this={box}
     role="application"
     aria-label="{eq
       ? 'Gain by size of detail'
-      : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
+      : hue === 'zones'
+        ? 'Brightness by zone'
+        : hue === 'detail'
+          ? 'Contrast by size of detail'
+        : hue
+          ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
+          : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
     onpointerdown={down}
     onpointermove={move}
     onpointerup={end}
     onpointercancel={() => end(null)}
     oncontextmenu={(e) => e.preventDefault()}
   >
-    <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {SPAN}" aria-hidden="true">
-      <rect class="bg" x="0" y="0" width="255" height="255" rx="6" />
+    <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {VH + 2 * PAD}" aria-hidden="true">
+      <rect class="bg" x="0" y="0" width="255" height={VH} rx="6" />
       {#if histPath}<path class="hist {channel}" d={histPath} />{/if}
+      {#if hue}
+        <defs>
+          <linearGradient id="{gid}-across" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="255" y2="0">
+            {#if round}
+              {#each RAMP_STOPS as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
+            {:else if hue === 'zones'}
+              {#each ZONE_RAMP as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
+            {:else}
+              <stop offset="0" style:stop-color="oklab(0.08 0 0)" />
+              <stop offset="1" style:stop-color="oklab(1 0 0)" />
+            {/if}
+          </linearGradient>
+          {#if guide}
+            <linearGradient id="{gid}-up" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0" style:stop-color={guide[0]} />
+              <stop offset="0.5" style:stop-color="oklch(0.72 0 0)" />
+              <stop offset="1" style:stop-color={guide[1]} />
+            </linearGradient>
+          {/if}
+        </defs>
+        {#if spreadPath}<path class="spread" d={spreadPath} fill="url(#{gid}-across)" />{/if}
+        {#if guide}
+          <!-- In the left margin: cooler or greener below, warmer or more
+               magenta above (Phil, 2026-12-05: "a color guide"). -->
+          <rect class="guide" x={-PAD + 0.5} y="0" width="4" height={VH} rx="2" fill="url(#{gid}-up)" />
+        {/if}
+        {#if marker}
+          <line
+            class="marker"
+            x1={marker.x}
+            y1="0"
+            x2={marker.x}
+            y2={VH}
+            style:stroke="rgb({marker.rgb.join(' ')})"
+          />
+        {/if}
+      {/if}
       <!-- A grid to read the curve by, in eighths with stronger quarters.
            Only to look at: points do not snap to it. -->
       {#each VGRID as g (g.at)}
-        <line class="grid" class:major={g.major} x1={g.at} y1="0" x2={g.at} y2="255" />
+        <line class="grid" class:major={g.major} x1={g.at} y1="0" x2={g.at} y2={VH} />
       {/each}
       {#each HGRID as g (g.at)}
-        <line class="grid" class:major={g.major} x1="0" y1={255 - g.at} x2="255" y2={255 - g.at} />
+        <line class="grid" class:major={g.major} x1="0" y1={sy(g.at)} x2="255" y2={sy(g.at)} />
       {/each}
-      {#if eq}
-        <line class="diag" x1="0" y1="127" x2="255" y2="127" />
+      {#if flat}
+        <line class="diag" x1="0" y1={sy(128)} x2="255" y2={sy(128)} />
       {:else}
         <line class="diag" x1="0" y1="255" x2="255" y2="0" />
       {/if}
       <path class="line" d={path} />
       {#each points as [x, y], i (i)}
-        {#if marks.includes(i)}<circle class="ring" cx={x} cy={255 - y} r="11" />{/if}
+        {#if marks.includes(i)}<circle class="ring" cx={x} cy={sy(y)} r="11" />{/if}
         <circle
           class="pt"
           class:on={i === selected}
           cx={x}
-          cy={255 - y}
+          cy={sy(y)}
           r={i === pressed ? 7.5 : i === selected ? 7 : 5.5}
         />
       {/each}
@@ -306,13 +466,40 @@
     <!-- A fingertip-sized handle over each point: the only places that keep
          the touch from scrolling. -->
     {#each points as [x, y], i (i)}
-      <div class="handle" data-i={i} style:left="{place(x)}%" style:top="{100 - place(y)}%"></div>
+      <div class="handle" data-i={i} style:left="{left(x)}%" style:top="{top(y)}%"></div>
     {/each}
   </div>
+  {#if hue === 'detail'}
+    <!-- Detail EQ: which end is which, in words (sizes have no color). -->
+    <div class="ends" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
+      <span>Large shapes</span><span>Fine texture</span>
+    </div>
+  {:else if hue}
+    <!-- Which color is where: the hues across, as the curve reads them. -->
+    <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
+      <div
+        style:background="linear-gradient(to right, {round ? RAMP : hue === 'zones' ? ZONE_CSS : 'oklab(0 0 0), oklab(1 0 0)'})"
+      ></div>
+    </div>
+  {/if}
   <div class="info">
     {#if marks.length}
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
+    {:else if sel && hue === 'detail'}
+      {@const px = detailPx(sel[0])}
+      {#if px}<span class="dim">About {px.toLocaleString('en-US')} px</span>{/if}
+      <span class="v">{hueChange(hue, sel[1])}</span>
+    {:else if sel && hue === 'zones'}
+      <span class="swatch" style:background={zoneGray(sel[0], zoneStops(sel[1]))}></span>
+      <span class="dim">{zoneUnder(sel[0]).toFixed(1)} stops under white</span>
+      <span class="v">{hueChange(hue, sel[1])}</span>
+    {:else if sel && hue}
+      <span
+        class="swatch"
+        style:background={hue === 'temperature' || hue === 'tint' ? neutralSwatch(hue, sel[0], sel[1]) : hueSwatch(sel[0])}
+      ></span>
+      <span class="v">{hueChange(hue, sel[1])}</span>
     {:else if sel && eq}
       <span class="dim">Size</span> <span class="v">{formatSize(eqSize(sel[0]))} px</span>
       <span class="dim">Gain</span> <span class="v">{formatDb(eqDb(sel[1]))} dB</span>
@@ -321,6 +508,17 @@
       <span class="dim">Out</span> <span class="v">{sel[1]}</span>
     {:else if eq}
       <span class="dim">Broad at the left, fine at the right. Up boosts, down cuts.</span>
+    {:else if hue}
+      <span class="dim"
+        >{round
+          ? 'Tap the line where a color sits, then drag.'
+          : hue === 'zones'
+            ? 'Tap the line at a zone, then drag.'
+            : hue === 'detail'
+              ? 'Large shapes at the left, fine texture at the right.'
+              : 'Tap the line at a brightness, then drag.'}
+        {HINT[hue]}</span
+      >
     {:else}
       <span class="dim">Tap to add a point. Double-tap one to remove it; hold to mark several.</span>
     {/if}
@@ -417,6 +615,27 @@
     fill: #458588;
   }
 
+  /* The photo's colors (D-67), quiet behind the grid and the line. */
+  .spread {
+    opacity: 0.5;
+    stroke: var(--fg-dim);
+    stroke-width: 0.5;
+    stroke-opacity: 0.5;
+  }
+
+  .guide {
+    opacity: 0.9;
+  }
+
+  /* Where the color picked on the photo sits: its own color, outlined so
+     it shows on any background. */
+  .marker {
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    paint-order: stroke;
+    filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.6));
+  }
+
   .diag {
     stroke: var(--fg-dim);
     stroke-width: 0.75;
@@ -453,6 +672,39 @@
     from {
       opacity: 0;
     }
+  }
+
+  /* A hue curve's box: the card's full width, its aspect set inline. */
+  .box.wide {
+    width: 100%;
+  }
+
+  /* The ramp spans the curve's own width, inside the box's margin. */
+  .ramp {
+    width: 100%;
+    align-self: center;
+    margin-top: -4px;
+  }
+
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    margin: -4px var(--pad) 0;
+    font-size: 0.75rem;
+    color: var(--fg-dim);
+  }
+
+  .ramp div {
+    height: 10px;
+    margin: 0 var(--pad);
+    border-radius: 5px;
+  }
+
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
   }
 
   .info {

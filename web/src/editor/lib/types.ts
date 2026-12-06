@@ -1,6 +1,6 @@
 // Shapes shared with the server (see crates/glitchrx-serve/src/dto.rs).
 
-export type ParamKind = 'int' | 'float' | 'size' | 'region' | 'choice' | 'set' | 'curve' | 'eq-curve';
+export type ParamKind = 'int' | 'float' | 'size' | 'region' | 'choice' | 'set' | 'curve' | 'eq-curve' | 'hue-curve' | 'brightness-curve' | 'zone-curve' | 'detail-curve';
 
 export interface ParamInfo {
   name: string;
@@ -249,8 +249,10 @@ export interface Frame {
 export type FrameSetting = keyof Frame;
 
 /** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in
- *  stops (-5 to 5) and highlights recovered (0 to 100). `version` is the
- *  developing that made them; a setting at zero is left out. */
+ *  stops (-5 to 5); highlights, shadows, whites and blacks -100 to 100,
+ *  plus brighter (developing version 2; version 1's highlights ran the
+ *  other way, and the server upgrades it). `version` is the developing
+ *  that made them; a setting at zero is left out. */
 export interface Develop {
   version?: number;
   /** Kelvin, 2000 to 15000; left out for the camera's own. */
@@ -260,9 +262,43 @@ export interface Develop {
   exposure?: number;
   highlights?: number;
   shadows?: number;
+  /** -100 to 100 (D-67): where the brightest tones land. */
+  whites?: number;
+  /** -100 to 100: how deep the darkest tones go. */
+  blacks?: number;
+  /** A tone curve (D-67), the Curves step's text, last in the raw's tone;
+   *  left out when it changes nothing. */
+  curve?: string;
+  /** Rebuild clipped channels from the ones that did not clip (D-67). */
+  rebuild_highlights?: boolean;
+  /** 0 to 100 (D-67): brightness noise (grain) cleaned. */
+  noise?: number;
+  /** 0 to 100: color noise (blotches) cleaned. */
+  color_noise?: number;
+  /** -100 to 100 (D-67): haze taken away, or with a minus added. */
+  dehaze?: number;
+  /** -100 to 100: more color in muted colors, sparing strong ones and skin. */
+  vibrance?: number;
+  /** -100 to 100: more or less color everywhere alike. */
+  saturation?: number;
+  /** 0 to 100: fine detail brought out, last of all. */
+  sharpen?: number;
 }
 
-export type RawSetting = 'temperature' | 'tint' | 'exposure' | 'highlights' | 'shadows';
+export type RawSetting =
+  | 'temperature'
+  | 'tint'
+  | 'exposure'
+  | 'highlights'
+  | 'shadows'
+  | 'whites'
+  | 'blacks'
+  | 'noise'
+  | 'color_noise'
+  | 'dehaze'
+  | 'vibrance'
+  | 'saturation'
+  | 'sharpen';
 
 /** A raw's white balance: kelvin and tint. */
 export interface RawWhite {

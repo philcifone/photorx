@@ -8,6 +8,110 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+- White point and Black point in the Raw sensor settings: where the
+  brightest tones land, and how deep the darkest go (down for punch, up for a faded
+  look). They work before anything is clipped.
+- Noise reduction in the Raw sensor settings (the Detail key): Noise
+  for grain, Color noise for color blotches, cleaned on the raw before
+  anything else. Measured from each photo, so no camera profiles; most
+  visible zoomed in.
+- Rebuilt highlights in the Raw sensor settings (the new Detail key):
+  where the sensor clipped one or two colors, the color and shape are
+  rebuilt from the ones that held, so a blown sky or cloud keeps its
+  color and gradient instead of going flat white. Show clipped marks
+  what the sensor clipped with stripes.
+- A tone curve in the Raw sensor settings: the Curve key opens the same
+  curve editor as the Curves step, drawn over the raw's own histogram,
+  and the curve works on the raw at full precision.
+- Detail EQ, a new step (what other apps call clarity and texture): a
+  curve across the size of detail, large shapes at the left and fine
+  texture at the right. Up brings that size out, down softens it (skin,
+  haze), without the glowing halos along strong edges such tools often
+  leave. Midtones only spares the darkest and brightest tones.
+- An EQ group in the tool list, for the four curve tools: Zone EQ,
+  Detail EQ, Hue EQ and Neutrals EQ.
+- Vibrance and Saturation, in the Raw sensor settings and as a new
+  Vibrance step for any photo. Vibrance brings out muted colors and
+  leaves strong ones and skin tones mostly alone; Saturation moves every
+  color alike, down to black and white. Neither changes brightness or
+  hue, and a color pushed past what the picture holds is eased back
+  rather than clipped.
+- Sharpen in the Raw sensor settings, beside noise reduction: brings
+  out fine detail on the developed raw, as the Sharpen step does.
+- Dehaze, in the Raw sensor settings and as a new step: works out how
+  much haze lies over each part of the photo and takes it away, so
+  distant hills and skies get their contrast and color back. Minus adds
+  haze for a softer, misty look.
+- Hue EQ, a new step: change one color at a time. Three curves across
+  every hue, in tabs: turn a color toward its neighbors, make it more or
+  less colorful, or lighter or darker. Grays, whites and blacks never
+  change. Behind each curve the photo's own colors show where they sit,
+  and the pipette picks a color on the photo and puts a point on the
+  curve right where it is.
+- Neutrals EQ, a new step: split toning for the grays. Two curves from
+  black to white tint only the grays and near-grays at each brightness,
+  warmer or cooler, magenta or green: cool shadows and warm highlights,
+  a cast taken out of the whites alone, or a faded green in the blacks.
+  Skin, skies and foliage keep their color. The photo's grays show
+  behind the curve, and the pipette puts a point at a gray you pick.
+- Zone EQ, a new step: brighten or darken the photo zone by zone, from
+  deep shadow to white, up to two stops either way, after Ansel Adams'
+  Zone System. Each region moves as one, so its texture stays and the
+  borders between regions stay sharp. Size sets how large a region is;
+  the map key shows the zones on the photo as the step sees them, and
+  the pipette puts a point at the zone of a spot you pick.
+
+### Changed
+
+- Zoomed in, the sharp picture follows the sliders as they move, for
+  every setting and step that allows it: only the part on screen is
+  rendered at full resolution, instead of the whole photo. On a 26 MP
+  raw, sharpening and noise reduction went from close to a second per
+  look to a few hundredths. Masked steps, Zone EQ, Dehaze and glitch
+  steps still render the whole photo, though steps after them do not.
+- Step cards are shorter: no Settings heading over a step's settings,
+  and its opacity and mask fold away under Toolbox, closed until you
+  open it (it opens by itself while you edit the mask). The card's
+  header still shows a mask's badge and an opacity under 100%. (glitchRx
+  shares these cards and will take the same change.)
+- The Raw sensor settings are plain sliders, like every other setting,
+  instead of tick-mark dials. Temperature spreads by ratio, so daylight
+  sits near the middle.
+- The Raw sensor settings are now the Raw toolbox, on the card and in
+  the bar it opens. Everything is in one place:
+  noise reduction sits with the other sliders, and Rebuild highlights
+  and Show clipped under them, with no Detail key to open. The aperture
+  key at the top, the card's own icon, closes it, as Done and Escape do, and
+  there is no Cancel any more: what you set is always kept when you
+  leave. Reset still goes back to the raw as shot, and Undo afterwards
+  takes the whole visit back in one step.
+
+- Highlights and Shadows in the Raw sensor now run from -100 to 100, plus
+  brighter and minus darker, like White point and Black point. Highlights used to
+  run the other way (up pulled the bright tones down): edits made before
+  open with the number's sign changed and look exactly as they did. Plus
+  Highlights (brighter bright tones) and minus Shadows (deeper dark
+  tones) are new.
+- On a phone, the Raw sensor settings sit in the bottom sheet, so the
+  handle drags them up or down, or out of the way for the photo full
+  screen, zoomable.
+
+### Fixed
+
+- The photo view's top bar is the same height as the grid's, with
+  smaller keys, and its Edit tab the same size as the grid's.
+- Pinch zoom on phones no longer jumps around or refuses to zoom out.
+  (The stage's gestures are glitchRx's: the same fix is due there.)
+- Hue EQ's pipette read the wrong spot on a cropped photo.
+- The sharp, full-resolution picture in a zoomed view no longer stays
+  hidden (leaving the view soft) after a change that ends where it began,
+  such as a slider let go on its old value. glitchRx has the same code
+  and will take the same fix.
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
@@ -423,7 +527,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/philcifone/photorx/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/philcifone/photorx/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/philcifone/photorx/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/philcifone/photorx/compare/v0.6.0...v0.7.0

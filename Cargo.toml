@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.88"
@@ -14,6 +14,11 @@ publish = false
 [profile.dev.package."*"]
 # Dependencies optimized even in debug builds: image decoding and resizing
 # are unusably slow unoptimized.
+opt-level = 2
+
+[profile.dev.package.rx-develop]
+# rx-raw runs its Dehaze and Vibrance on every pixel of a raw: as slow
+# unoptimized as rx-raw itself would be. No fast-math either.
 opt-level = 2
 
 [profile.dev.package.rx-raw]

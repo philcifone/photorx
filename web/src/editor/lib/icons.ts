@@ -29,6 +29,8 @@ import Waves from '@lucide/svelte/icons/waves';
 import ChartSpline from '@lucide/svelte/icons/chart-spline';
 import KeyboardMusic from '@lucide/svelte/icons/keyboard-music';
 import CloudFog from '@lucide/svelte/icons/cloud-fog';
+import Haze from '@lucide/svelte/icons/haze';
+import Droplets from '@lucide/svelte/icons/droplets';
 import Metronome from '@lucide/svelte/icons/metronome';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import BrushCleaning from '@lucide/svelte/icons/brush-cleaning';
@@ -63,6 +65,8 @@ import Sun from '@lucide/svelte/icons/sun';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
+import SquareSquare from '@lucide/svelte/icons/square-square';
+import Rainbow from '@lucide/svelte/icons/rainbow';
 
 export type IconComponent = typeof Mountain;
 
@@ -93,6 +97,8 @@ const ICONS: Record<string, IconComponent> = {
   // A photo editor's S curve on chart axes (Phil, 2026-11-28).
   curves: CurvesIcon as IconComponent,
   hsl: Palette,
+  vibrance: Droplets,
+  dehaze: Haze,
   balance: SunMoon,
   // The filters (D-71), provisional until Phil picks: soft waves for
   // low-pass, a spiky trace for high-pass, one waveform picked out for
@@ -135,6 +141,15 @@ const ICONS: Record<string, IconComponent> = {
   exposure: Aperture,
   whitebalance: Thermometer,
   sharpen: Focus,
+  // Detail EQ (D-67), Local contrast's icon, Phil's pick for it
+  // (2026-12-05): a square in a square, an area set against its surround.
+  detaileq: SquareSquare,
+  // Hue EQ (D-67), provisional too: a rainbow, every hue across.
+  hueeq: Rainbow,
+  // Neutrals EQ (D-67), for now the EQ group's spline (Phil, 2026-12-05).
+  neutralseq: ChartSpline,
+  // Zone EQ (D-67), provisional: a graphic equalizer's sliders.
+  zoneeq: SlidersVertical,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */
@@ -154,6 +169,8 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   modulation: ChartBellCurve,
   data: Binary,
   eq: ChartSpline,
+  // photoRx's EQ shelf (Phil, 2026-12-05): the same drawn curve.
+  curves: ChartSpline,
   filter: Blend,
   tempo: Metronome,
   spectral: Ghost,

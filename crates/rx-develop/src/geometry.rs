@@ -45,6 +45,7 @@ pub static STRAIGHTEN: ToolInfo = ToolInfo {
         default: 0.0,
         help: "the turn, in degrees, clockwise above zero",
     }],
+    curves: &[],
 };
 
 pub static PERSPECTIVE: ToolInfo = ToolInfo {
@@ -75,6 +76,7 @@ pub static PERSPECTIVE: ToolInfo = ToolInfo {
             help: "tilt sideways; above zero the right side widens",
         },
     ],
+    curves: &[],
 };
 
 /// Straighten, ready to run.
@@ -222,6 +224,74 @@ impl Warp {
         mul(&from_centre, &mul(&inv, &to_centre))
     }
 
+    /// The part of a `full` picture that the part `out` of the warped one
+    /// reads from: its corners mapped back (a straight edge stays straight
+    /// through the matrix), with the bicubic's taps around them.
+    pub fn source_rect(&self, out: crate::Rect, full: (usize, usize)) -> crate::Rect {
+        let (w, h) = full;
+        if self.is_identity() || w < 2 || h < 2 {
+            return out;
+        }
+        let m = self.sampling(w, h);
+        let (x0, y0, ow, oh) = out;
+        let corners = [
+            (x0 as f64 + 0.5, y0 as f64 + 0.5),
+            ((x0 + ow) as f64 - 0.5, y0 as f64 + 0.5),
+            (x0 as f64 + 0.5, (y0 + oh) as f64 - 0.5),
+            ((x0 + ow) as f64 - 0.5, (y0 + oh) as f64 - 0.5),
+        ]
+        .map(|(x, y)| map(&m, x, y));
+        let lo = |v: f64| ((v - 0.5).floor() - 2.0).max(0.0) as usize;
+        let hi = |v: f64, n: usize| (((v - 0.5).floor() + 3.0).max(0.0) as usize).min(n);
+        let sx0 = lo(corners.iter().map(|c| c.0).fold(f64::MAX, f64::min)).min(w - 1);
+        let sy0 = lo(corners.iter().map(|c| c.1).fold(f64::MAX, f64::min)).min(h - 1);
+        let sx1 = hi(corners.iter().map(|c| c.0).fold(f64::MIN, f64::max), w).max(sx0 + 1);
+        let sy1 = hi(corners.iter().map(|c| c.1).fold(f64::MIN, f64::max), h).max(sy0 + 1);
+        (sx0, sy0, sx1 - sx0, sy1 - sy0)
+    }
+
+    /// The part `out` of the warped picture, from `src`, the part `from`
+    /// of the `full` picture before (at least `source_rect(out, full)`).
+    /// The same pixels as warping the whole and cutting `out` from it.
+    pub fn apply_part<S: Sample>(
+        &self,
+        src: &[S],
+        from: crate::Rect,
+        out: crate::Rect,
+        full: (usize, usize),
+    ) -> Vec<S> {
+        let (w, h) = full;
+        let (fx, fy, fw, _) = from;
+        let (x0, y0, ow, oh) = out;
+        if self.is_identity() || w < 2 || h < 2 {
+            // Nothing moves: the part as it is.
+            let mut v = Vec::with_capacity(ow * oh * 3);
+            for y in y0..y0 + oh {
+                let row = ((y - fy) * fw + (x0 - fx)) * 3;
+                v.extend_from_slice(&src[row..row + ow * 3]);
+            }
+            return v;
+        }
+        let m = self.sampling(w, h);
+        let mut res = vec![S::put(0.0); ow * oh * 3];
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let rows_each = oh.div_ceil(threads).max(1);
+        std::thread::scope(|s| {
+            for (band, rows) in res.chunks_mut(rows_each * ow * 3).enumerate() {
+                s.spawn(move || {
+                    for (r, row) in rows.chunks_exact_mut(ow * 3).enumerate() {
+                        let y = (y0 + band * rows_each + r) as f64 + 0.5;
+                        for (x, px) in row.chunks_exact_mut(3).enumerate() {
+                            let (sx, sy) = map(&m, (x0 + x) as f64 + 0.5, y);
+                            bicubic_in(src, from, (w, h), sx - 0.5, sy - 0.5, px);
+                        }
+                    }
+                });
+            }
+        });
+        res
+    }
+
     /// Warp an RGB picture in place (see the module documentation).
     pub fn apply<S: Sample>(&self, rgb: &mut [S], w: usize, h: usize) {
         if self.is_identity() || w < 2 || h < 2 {
@@ -292,14 +362,32 @@ fn weights(f: f64) -> [f64; 4] {
 /// The colour at `(x, y)` in pixel units (0 is the first pixel's centre),
 /// from the 4 x 4 pixels around it, the edges extended.
 fn bicubic<S: Sample>(src: &[S], w: usize, h: usize, x: f64, y: f64, out: &mut [S]) {
+    bicubic_in(src, (0, 0, w, h), (w, h), x, y, out);
+}
+
+/// As `bicubic`, from `src` holding only the part `from` of a `full`
+/// picture: taps are clamped to the whole picture's edges, then read from
+/// the part.
+fn bicubic_in<S: Sample>(
+    src: &[S],
+    from: crate::Rect,
+    full: (usize, usize),
+    x: f64,
+    y: f64,
+    out: &mut [S],
+) {
+    let (fx, fy, fw, fh) = from;
+    let (w, h) = full;
     let (x0, y0) = (x.floor(), y.floor());
     let (wx, wy) = (weights(x - x0), weights(y - y0));
     let clamp = |v: f64, n: usize| (v.max(0.0) as usize).min(n - 1);
     let mut acc = [0.0f64; 3];
     for (j, wyj) in wy.iter().enumerate() {
-        let row = clamp(y0 + j as f64 - 1.0, h) * w;
+        let sy = clamp(y0 + j as f64 - 1.0, h).clamp(fy, fy + fh - 1);
+        let row = (sy - fy) * fw;
         for (i, wxi) in wx.iter().enumerate() {
-            let p = (row + clamp(x0 + i as f64 - 1.0, w)) * 3;
+            let sx = clamp(x0 + i as f64 - 1.0, w).clamp(fx, fx + fw - 1);
+            let p = (row + sx - fx) * 3;
             let wt = wxi * wyj;
             for c in 0..3 {
                 acc[c] += wt * src[p + c].get() as f64;

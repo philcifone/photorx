@@ -24,7 +24,7 @@
 import type { EffectGroup, EffectInfo } from './types';
 
 /** A group in the picker: the server's groups, and the picker's own. */
-export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral';
+export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves';
 
 export interface Group {
   id: Shelf;
@@ -46,6 +46,11 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   // photoRx: its tool groups (D-52), set by the server's tool list.
   { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
+  // photoRx (Phil, 2026-12-05): its curves drawn across something other
+  // than brightness in and out, after Light and Color. A shelf of its own,
+  // so glitchRx's EQ (bass and treble, its drawn EQ) keeps its place among
+  // the audio groups; the same name and icon.
+  { id: 'curves', label: 'EQ', about: 'Curves you draw across the zones, the hues, or the size of detail' },
   { id: 'pixel', label: 'Pixel', about: 'Sharpening and noise reduction' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
@@ -70,6 +75,12 @@ const SHELF: Record<string, Shelf> = {
   bitcrush: 'distortion',
   basstreble: 'eq',
   eq: 'eq',
+  // photoRx: its curve tools, shown under EQ; the server keeps them in
+  // Light and Color, so they stay photo tools (no encoding, no Shake).
+  zoneeq: 'curves',
+  hueeq: 'curves',
+  neutralseq: 'curves',
+  detaileq: 'curves',
   speed: 'tempo',
   tempo: 'tempo',
   pitch: 'tempo',
@@ -99,7 +110,8 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'exposure', 'levels', 'curves', 'whitebalance', 'hsl', 'balance', 'invert', 'sharpen',
+  'exposure', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'invert',
+  'zoneeq', 'detaileq', 'hueeq', 'neutralseq', 'sharpen',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

@@ -45,11 +45,36 @@ pub struct RecipeDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::Frame>,
     /// photoRx: a raw's development settings (edit::develop); none for a
-    /// raw as shot, and for every other photo.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// raw as shot, and for every other photo. Settings the page sends
+    /// without a version are the current developing's (a setlist's table
+    /// without one is version 1's).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "current_develop"
+    )]
     pub develop: Option<super::develop::Develop>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
+}
+
+/// The page's raw settings, a missing version read as the current one: the
+/// page starts a raw's settings from nothing, without a version, and
+/// version 1's Highlights ran the other way.
+fn current_develop<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> std::result::Result<Option<super::develop::Develop>, D::Error> {
+    let Some(mut v) = Option::<serde_json::Value>::deserialize(de)? else {
+        return Ok(None);
+    };
+    if let Some(table) = v.as_object_mut() {
+        table
+            .entry("version")
+            .or_insert_with(|| rx_raw::VERSION.into());
+    }
+    serde_json::from_value(v)
+        .map(Some)
+        .map_err(serde::de::Error::custom)
 }
 
 fn one() -> usize {
@@ -274,7 +299,9 @@ pub struct UpgradeDto {
 #[derive(Debug, Serialize)]
 pub struct ParamDto {
     pub name: &'static str,
-    /// `int`, `float`, `size`, `region` or `choice`.
+    /// `int`, `float`, `size`, `region` or `choice`; photoRx's own add
+    /// `hue-curve` and `brightness-curve` (rx-develop's curves: across the
+    /// hue circle or the brightness, 128 no change).
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
@@ -335,6 +362,21 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
                 help: p.help,
                 placement: false,
             })
+            .chain(t.curves.iter().map(|c| ParamDto {
+                name: c.name,
+                kind: match c.across {
+                    rx_develop::Across::Hue => "hue-curve",
+                    rx_develop::Across::Brightness => "brightness-curve",
+                    rx_develop::Across::Zones => "zone-curve",
+                    rx_develop::Across::Detail => "detail-curve",
+                },
+                min: None,
+                max: None,
+                choices: None,
+                default: rx_develop::FLAT_CURVE.into(),
+                help: c.help,
+                placement: false,
+            }))
             .collect(),
         upgrades: Vec::new(),
     }

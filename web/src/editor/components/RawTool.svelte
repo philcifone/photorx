@@ -5,16 +5,33 @@
   // steps included (Phil: a later step may lose highlights that only the
   // raw can bring back; switching steps off shows the raw alone), sharp,
   // zoomable, and held for the original as ever. Every move re-renders it.
-  // Done keeps the settings as one undo step; Cancel puts them back;
-  // Reset is the raw as the camera shot it.
+  // Leaving always keeps the settings, as one undo step (Phil, 2026-12-05:
+  // no Cancel; what is set here is never thrown away on the way out): the
+  // aperture key at the top (the Raw toolbox card's own icon, so it opens and
+  // closes the same screen), Done at the foot, or Escape. Reset is the raw
+  // as the camera shot it; Undo after leaving takes the whole visit back.
   //
   // The pipette arms the gray-point picker: a loupe over the picture
   // (Loupe.svelte), dragged onto something neutral grey and confirmed with
   // its check.
+  //
+  // The Curve key (D-67, option B) opens the Curves step's editor under
+  // the dials: a tone curve last in the raw's tone, at full precision,
+  // drawn over the raw's histogram before the curve.
+  //
+  // Every slider is in one grid (Phil, 2026-12-05: no Detail key), the
+  // sensor's repairs (rebuilt highlights, the clipped areas shown) as
+  // switches under it.
+  import Aperture from '@lucide/svelte/icons/aperture';
   import Pipette from '@lucide/svelte/icons/pipette';
-  import X from '@lucide/svelte/icons/x';
-  import Ruler from './Ruler.svelte';
+  import CurveField from './CurveField.svelte';
+  import CurvesIcon from './CurvesIcon.svelte';
+  import RawSlider from './RawSlider.svelte';
   import { app } from '../lib/app.svelte';
+
+  /** photoRx: in a phone's bottom sheet rather than under the stage
+   *  (Editor.svelte): the sheet is the panel, and it scrolls. */
+  let { sheet = false }: { sheet?: boolean } = $props();
 
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
   /** A camera's tint may have a tenth; a dialled one is whole. */
@@ -23,13 +40,24 @@
   const white = $derived(app.rawWhite ?? { temperature: 5500, tint: 0 });
   const picking = $derived(!!app.rawing?.picking);
 
+  /** The settings' control: plain sliders (Phil, 2026-12-05). The
+   *  tick-mark dials are kept (Ruler.svelte, same settings): import Ruler
+   *  and set `Dial = Ruler` to have them back. */
+  const Dial = RawSlider;
+
+  /** The raw's curve, if it has one. */
+  const curve = $derived(app.recipe.develop?.curve);
+  /** Whether the curve editor is open: at first, if there is a curve. */
+  let curveOpen = $state(!!app.recipe.develop?.curve);
+
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Escape puts the loupe away first, then leaves.
+      // Escape puts the loupe away first, then leaves, keeping the
+      // settings as Done does.
       if (picking) app.togglePicker();
-      else app.cancelRaw();
+      else app.applyRaw();
     } else if (e.key === 'Enter' && !picking && !(e.target as HTMLElement | null)?.closest('button')) {
       e.preventDefault();
       app.applyRaw();
@@ -39,9 +67,9 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="bar" role="group" aria-label="Raw sensor">
+<div class="bar" class:sheet role="group" aria-label="Raw toolbox">
   <div class="row head">
-    <h3 class="section-label">Raw sensor</h3>
+    <h3 class="section-label">Raw toolbox</h3>
     {#if app.rawing?.note}<span class="note" role="status">{app.rawing.note}</span>{/if}
     <button
       class="icon"
@@ -53,9 +81,25 @@
     >
       <Pipette size={20} strokeWidth={1.75} />
     </button>
+    <button
+      class="icon"
+      class:on={curveOpen}
+      onclick={() => (curveOpen = !curveOpen)}
+      title="Tone curve"
+      aria-label="Tone curve"
+      aria-expanded={curveOpen}
+    >
+      <CurvesIcon size={20} strokeWidth={1.75} />
+      {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
+    </button>
+    <!-- The Raw toolbox card's icon (aperture), lit while the screen is open: it closes it,
+         keeping the settings, as Done does. -->
+    <button class="icon on" onclick={() => app.applyRaw()} title="Close, keeping the settings" aria-label="Close the raw toolbox">
+      <Aperture size={20} strokeWidth={1.75} />
+    </button>
   </div>
   <div class="dials">
-    <Ruler
+    <Dial
       label="Temperature"
       value={app.rawValue('temperature')}
       min={2000}
@@ -64,10 +108,11 @@
       tick={100}
       major={10}
       home={white.temperature}
+      log
       format={(v) => `${Math.round(v)} K`}
       onchange={(v) => app.setRaw('temperature', v)}
     />
-    <Ruler
+    <Dial
       label="Tint"
       value={app.rawValue('tint')}
       min={-100}
@@ -80,7 +125,7 @@
       onchange={(v) => app.setRaw('tint', v)}
     />
     <div class="wide">
-      <Ruler
+      <Dial
         label="Exposure"
         value={app.rawValue('exposure')}
         min={-5}
@@ -92,29 +137,156 @@
         onchange={(v) => app.setRaw('exposure', v)}
       />
     </div>
-    <Ruler
+    <Dial
       label="Highlights"
       value={app.rawValue('highlights')}
-      min={0}
+      min={-100}
       max={100}
       step={1}
       tick={5}
       major={4}
+      format={(v) => signed(v)}
       onchange={(v) => app.setRaw('highlights', v)}
     />
-    <Ruler
+    <Dial
       label="Shadows"
       value={app.rawValue('shadows')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('shadows', v)}
+    />
+    <Dial
+      label="White point"
+      value={app.rawValue('whites')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('whites', v)}
+    />
+    <Dial
+      label="Black point"
+      value={app.rawValue('blacks')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('blacks', v)}
+    />
+    <!-- Dehaze, Vibrance and Saturation (D-67): the same engines as the
+         steps of those names, run before the tone. Dehaze takes the full
+         row so the color pair stays side by side. -->
+    <div class="wide">
+      <Dial
+        label="Dehaze"
+        value={app.rawValue('dehaze')}
+        min={-100}
+        max={100}
+        step={1}
+        tick={5}
+        major={4}
+        format={(v) => signed(v)}
+        onchange={(v) => app.setRaw('dehaze', v)}
+      />
+    </div>
+    <Dial
+      label="Vibrance"
+      value={app.rawValue('vibrance')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('vibrance', v)}
+    />
+    <Dial
+      label="Saturation"
+      value={app.rawValue('saturation')}
+      min={-100}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      format={(v) => signed(v)}
+      onchange={(v) => app.setRaw('saturation', v)}
+    />
+    <!-- Sharpen and noise reduction (D-67): most visible zoomed in, as
+         the preview's pixels already average several. -->
+    <div class="wide">
+      <Dial
+        label="Sharpen"
+        value={app.rawValue('sharpen')}
+        min={0}
+        max={100}
+        step={1}
+        tick={5}
+        major={4}
+        onchange={(v) => app.setRaw('sharpen', v)}
+      />
+    </div>
+    <Dial
+      label="Noise"
+      value={app.rawValue('noise')}
       min={0}
       max={100}
       step={1}
       tick={5}
       major={4}
-      onchange={(v) => app.setRaw('shadows', v)}
+      onchange={(v) => app.setRaw('noise', v)}
+    />
+    <Dial
+      label="Color noise"
+      value={app.rawValue('color_noise')}
+      min={0}
+      max={100}
+      step={1}
+      tick={5}
+      major={4}
+      onchange={(v) => app.setRaw('color_noise', v)}
     />
   </div>
+  {#if curveOpen}
+    <div class="curve">
+      <CurveField
+        uid="raw"
+        text={curve ?? '0:0/255:255'}
+        histogram={() => app.rawHistogram()}
+        oninput={(v) => app.setRawCurve(v)}
+        onchange={(v) => app.setRawCurve(v)}
+      />
+    </div>
+  {/if}
+  <div class="detail" role="group" aria-label="Highlights">
+    <label class="option">
+      <span class="text">
+        <span>Rebuild highlights</span>
+        <span class="dim small">Clipped color from the channels that held</span>
+      </span>
+      <input
+        type="checkbox"
+        class="switch"
+        checked={!!app.recipe.develop?.rebuild_highlights}
+        onchange={(e) => app.setRebuild(e.currentTarget.checked)}
+      />
+    </label>
+    <label class="option">
+      <span class="text">
+        <span>Show clipped</span>
+        <span class="dim small">Stripes where the sensor ran out</span>
+      </span>
+      <input type="checkbox" class="switch" checked={app.clipped.show} onchange={() => app.toggleClipped()} />
+    </label>
+  </div>
   <div class="row">
-    <button class="icon" onclick={() => app.cancelRaw()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
     <button class="plain" onclick={() => app.resetRaw()}>Reset</button>
     <span class="grow"></span>
     <button class="primary" onclick={() => app.applyRaw()}>Done</button>
@@ -132,6 +304,17 @@
     backdrop-filter: saturate(180%) blur(16px);
     border-top: var(--hairline);
     z-index: 3;
+  }
+
+  /* In the sheet: its background, and scrolling when it is pulled low. */
+  .bar.sheet {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: none;
+    backdrop-filter: none;
+    border-top: none;
+    padding-top: 0;
   }
 
   .row {
@@ -155,11 +338,61 @@
     color: var(--accent);
   }
 
+  /* A curve set while its editor is closed (as Hue EQ's tabs). */
+  .icon {
+    position: relative;
+  }
+
+  .dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* The sensor's repairs: settings rows, as in Settings, under a hairline. */
+  .detail {
+    display: flex;
+    flex-direction: column;
+    border-top: var(--hairline);
+    padding-top: 4px;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 2px 4px;
+  }
+
+  .option .text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .small {
+    font-size: 0.8rem;
+  }
+
+  /* The editor keeps its own square size, centered under the dials. */
+  .curve {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0;
+  }
+
   .grow {
     flex: 1;
   }
 
-  /* White balance a pair, exposure across, then highlights and shadows;
+  /* White balance a pair, exposure across, then highlights and shadows,
+     the white and black points;
      one a row on a narrow phone. */
   .dials {
     display: grid;

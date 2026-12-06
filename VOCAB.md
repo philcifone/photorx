@@ -54,7 +54,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Pencil with sparkles | Edit: the green tab in the top bar and in the photo view, key E (Phil, 2026-12-04; was the sliders) |
 | Bar chart, S curve, palette, sun and moon, eclipse | Edit mode's tools: levels, curves, HSL, color balance, invert (glitchRx's icons) |
 | Sun, palette, grid | Edit mode's tool groups: Light, Color, Pixel (D-55; Phil, 2026-12-04) |
+| Chart with a spline | The EQ shelf: Zone EQ, Detail EQ, Hue EQ, Neutrals EQ (Phil, 2026-12-05; glitchRx's EQ icon); also Neutrals EQ's own, for now |
+| Toolbox | A step card's Toolbox: opacity and mask, folded (Phil, 2026-12-05) |
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
+| Square in a square | Detail EQ (D-67; Local contrast's, Phil's pick) |
+| Rainbow | Hue EQ (Phil kept it at the rename, D-67) |
+| Droplets | Vibrance (provisional, D-67) |
+| Haze (sun over lines) | Dehaze (provisional, D-67) |
+| Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
+| Half-filled circle | Zone EQ's map key (provisional, D-67) |
+| Aperture | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
 
 ## Culling
@@ -131,6 +140,15 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   nothing and backups deduplicate.
 - **Step.** One edit in a recipe: a tool, its settings, and optionally a mask
   and an opacity. Steps run in order.
+- **Toolbox (a step card's).** The folding section under a step's
+  settings that holds its opacity and mask; called Blend until
+  2026-12-05. Closed unless opened (a **disclosure**, the chevron its
+  **disclosure indicator**), open while the mask is edited.
+- **Shelf vs group.** A tool's **group** is the server's (Light, Color,
+  Pixel), which decides how the page treats it (photo tools take no
+  encoding); its **shelf** is where the add tab shows it. The EQ shelf
+  shows Zone EQ, Detail EQ, Hue EQ and Neutrals EQ, whose groups
+  stay Light and Color.
 - **Mask** (layer mask). Where a step's result shows: white shows it,
   black hides it, grey shows it partly, as a layer mask in Photoshop. In
   photoRx and glitchRx a mask is a list of **parts** (components: brush,
@@ -175,10 +193,87 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   that makes it so is set.
 - **Loupe.** The gray-point picker's round magnifier: crosshairs, a drag
   handle, a check to confirm.
-- **Shadows (raw).** Lifts the dark tones on the raw's tone curve, the
-  mirror of Highlights; works on the 16-bit data before any step.
-- **Raw card / Raw screen.** The card left of Canvas on raws, and the
-  screen it opens (D-62). Its bar is headed "Raw sensor".
+- **Highlights and Shadows (raw).** Move the bright or the dark tones
+  on the raw's tone curve, plus brighter and minus darker (-100 to 100
+  since developing version 2). Minus Highlights is **highlight
+  recovery**: it steepens the curve just below white so detail there
+  comes back. Work on the 16-bit data before any step.
+- **Developing version.** The number a raw's `[develop]` table carries
+  so it renders the same later. An older version is **upgraded** as it
+  is read: rewritten in the current version's terms, the picture the
+  same (version 1's Highlights ran the other way).
+- **Monotonic curve** (never turning back). Brighter in, brighter out.
+  A curve that dips would turn a gradient's light end darker than its
+  dark end; it is what limits how far one curve can push.
+- **Local tone mapping.** Moving shadows and highlights by a blurred,
+  edge-aware brightness map rather than by each pixel's own value, so
+  the regions move while their detail stays: how Lightroom's sliders go
+  further than a single curve can. Zone EQ is photoRx's.
+- **Global vs local tone.** A **global** tone tool (Curves, the raw
+  curve, Levels) gives every pixel of one value the same new value: it
+  can add or remove contrast inside a region (steep or flat), and a
+  steep part flattens what is outside it. A **local** one (Zone EQ,
+  Detail EQ) moves a pixel by its neighborhood, so a region moves
+  as one and keeps its inner contrast; it cannot by itself make a
+  region punchier. The two complement each other, so neither replaces
+  the other.
+- **Split toning / color grading by brightness.** Tinting the shadows
+  one way and the highlights another (cool shadows, warm highlights).
+  photoRx has it twice: Color balance tints every pixel by its
+  brightness band; **Neutrals EQ** tints only the grays, along a curve
+  from black to white, leaving colors alone (a tab of Hue EQ until Phil
+  made it a step of its own, 2026-12-05).
+- **White point and Black point (raw).** The two ends of the tone
+  curve: where the brightest tones land and how deep the darkest go.
+  Lightroom calls these sliders **Whites** and **Blacks**, which is
+  what the raw's file keys stay (`whites`, `blacks`); photoRx labels
+  them White point and Black point (Phil, 2026-12-05: "Whites and
+  blacks feels wrong"). Strictly, a **Levels** white point stretches
+  every tone toward it; these bend only the top or bottom of the curve
+  and leave the middle, which is why Lightroom avoided the term. Not to
+  be confused with the **white point of a color space** (the color
+  counted as white, such as D65), which is white balance's business.
+- **Raw curve (the raw's tone curve).** Points drawn in the Curves
+  editor, opened by the Curve key in the Raw bar, applied last in the
+  raw's own tone, before anything is rounded: the Curves step's work,
+  done where it has the raw's full precision. Lightroom calls its own
+  the Tone Curve.
+- **Clipped (sensor).** A channel that reached the sensor's white: its
+  true value is unknown. Distinct from clipping on screen (a value past
+  display white), which a stop less exposure undoes; a sensor's clip
+  cannot be undone, only rebuilt.
+- **Rebuilt highlights (highlight reconstruction).** A clipped channel
+  estimated from the two that held, using the color measured along the
+  clipped area's edge. photoRx's is after darktable's **inpaint
+  opposed**, by ratio rather than difference. It helps most where
+  green, the channel a white balance amplifies least, clipped first.
+- **Show clipped (zebras).** Diagonal stripes over what the sensor
+  clipped. "Zebras" is video's name for them.
+- **Noise reduction: luminance and color.** Luminance noise is grain;
+  color noise is blotches of false color, worst in shadows at high ISO.
+  photoRx cleans them apart (the Noise and Color noise sliders).
+- **Variance-stabilizing transform.** A square root (Anscombe's, in its
+  exact form) that makes a sensor's noise the same size in shadows and
+  highlights, so one threshold fits all. Undone afterward.
+- **A trous wavelet ("with holes").** Detail split by size with one small
+  blur repeated at doubling spacing (the holes): the differences between
+  blurs are the detail at 1, 2, 4, 8 and 16 pixels.
+- **Soft thresholding.** Each detail value moved toward zero by a fixed
+  amount: small (noise) vanishes, large (edges) loses only that amount.
+- **Detail key / Detail section.** The Raw bar's third key: the
+  sensor's repairs (rebuilt highlights, Show clipped, noise reduction).
+- **Plain slider vs tick-mark dial.** The editor's slider
+  (`RangeInput`, the Raw bar's `RawSlider`) vs the ruler dial
+  (`Ruler`, a strip of ticks under a needle, still on the crop screen).
+- **Ratio scale (log scale).** Slider positions spread by ratio, so
+  2000 to 3000 K takes as much travel as 10000 to 15000 K. The Raw
+  temperature uses it.
+- **Raw toolbox.** Phil's name (2026-12-05) for the card left of Canvas
+  on raws and the bar it opens (D-62, the "Raw card" and "Raw screen" in
+  older notes; the bar was headed "Raw sensor" until then). The raw's
+  own settings: white balance, tone, color, sharpening and noise, under
+  the aperture icon. Not to be confused with a step card's **Toolbox**
+  (opacity and mask).
 - **Area average (box filter).** Shrinking a picture by averaging every
   source pixel each output pixel covers: fast and free of aliasing.
   photoRx uses glitchRx's (`Raster::resize`) for the pictures it sends to
@@ -421,6 +516,97 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   the picture is fitted as a straight line of itself. Flat grain fits a
   constant and is averaged away; an edge varies far more than grain, so
   it passes through. Built from box averages, so it is fast.
+- **Clarity / local contrast.** Contrast between neighboring areas
+  rather than across the whole tone range: the picture's detail (it
+  minus a blur of it) boosted, mostly in the midtones. Done with a plain
+  blur it leaves **halos**, glowing rims along strong edges; done with an
+  edge-preserving blur (the guided filter) it does not. Lightroom splits
+  it by size into Texture (fine) and Clarity (coarse); darktable calls it
+  local contrast. Phil's word: "clarity", "mid tone contrast". photoRx's
+  first step for it was Local contrast, one size on a slider; it became
+  **Detail EQ** before shipping (below). Its **base layer** is the smooth
+  part an edge-aware blur leaves; the **detail layer** is the picture
+  minus it. The **fast guided filter** works a base out on a reduced
+  copy, so a large reach costs no more than a small one (Zone EQ's map
+  uses it).
+- **Contrast equalizer / Detail EQ.** Contrast changed by the **size**
+  of detail along a curve, large shapes to fine texture: darktable's
+  contrast equalizer, photoRx's **Detail EQ** (D-67, Phil's name). Yes,
+  it is contrast: local contrast, split by size. The picture is taken
+  apart into **levels** (a **multi-scale decomposition**), each twice
+  the size of the last, by **edge-avoiding à trous wavelets** (Hanika
+  2011): a smoothing whose neighbors weigh by how alike they are, so it
+  stops at edges. A **halo** is a glowing or dark rim beside a strong
+  edge where a boosted level held some of the edge; a guided filter at
+  large reaches leaves a little, these wavelets almost none. The tool's
+  shown name is a label and can change any time; its id, `detaileq`,
+  is what edits store.
+- **Saturation / vibrance / chroma.** **Chroma** is how far a color
+  sits from the gray of the same lightness (OKLCh's C); **saturation**
+  is colorfulness relative to brightness, and in editors the word means
+  "scale every color's chroma alike". **Vibrance** scales muted colors
+  more than strong ones and protects **skin tones** (orange hues), so it
+  can go further before faces or a red shirt look garish. photoRx's
+  Vibrance step holds both (D-67). **Gamut**: the colors a space (sRGB)
+  can hold; a color pushed outside is **out of gamut**, and **gamut
+  mapping** brings it back, here by easing its chroma rather than
+  **clipping** each channel, which shifts hue.
+- **Dehaze / dark channel prior.** **Haze** (or **atmospheric
+  scattering**) mixes a scene with the **airlight**, the haze's own
+  color, more so with distance; how much of the scene gets through is
+  the **transmission** (`t`), and the airlight times `1 - t` is the
+  **veil**. The **dark channel prior** (He, Sun and Tang, 2009): in a
+  clear outdoor photo most patches have a pixel near black in some
+  channel, so a lifted **dark channel** (the lowest channel, at its
+  lowest over a patch) measures haze. photoRx's **Dehaze** (D-67)
+  undoes it; minus adds a veil. **Guided upsampling**: the map's
+  smoothing is worked out on a small copy and applied at full size with
+  each pixel's own brightness, so edges stay sharp.
+- **Region rendering / prefix / reach.** Rendering only a **region**
+  (the part on screen, a **patch**) of an edit at full resolution, the
+  same pixels as the whole render there. Each tool's **reach** (also its
+  **support** or **footprint**) says how far it reads around a pixel:
+  **pointwise** (a pixel alone), a **margin** (a filter's radius:
+  sharpening, noise, Detail EQ), or **global** (it measures or smooths
+  the whole picture). The region grows by each margin, working back from
+  the output (a **halo** or **apron** of extra pixels, cut off at the
+  end). The steps up to the last global one are rendered whole once and
+  cached: the **prefix** (a **memoized** intermediate). Phil's "only
+  doing that section".
+- **Tone equalizer / Zone EQ.** darktable's tone equalizer: brightness
+  changed by **zone** (a band of brightness, in **stops**: each stop
+  doubles or halves the light) rather than pixel by pixel, read from a
+  **luminance mask**, an edge-aware blur of the brightness, so a region
+  moves as one and its texture rides along. Phil named photoRx's step
+  **Zone EQ** (D-67) after Ansel Adams' **Zone System**, which divides a
+  scene into eleven zones a stop apart, 0 black to X white, and places
+  each part of a scene on one by exposure and development. photoRx's
+  curve spans 8 stops under white to white, not Adams' numbers. The
+  **map** is photoRx's word for the luminance mask; **Size** its reach.
+  Phil asked whether Local contrast could be an equalizer too: that one
+  is the **contrast equalizer** (darktable's name), detail changed by
+  its size, a different axis: built as Detail EQ.
+- **Hue curves.** Curves whose horizontal axis is the hue circle, red
+  around to red: one shifts each hue, one its saturation, one its
+  brightness. darktable's color equalizer and Resolve's Hue vs Hue / Sat
+  / Lum are this kind of tool. photoRx's is the **Hue EQ** step
+  (`hueeq`, D-67; named Hue curves while it was built, renamed by Phil
+  to sit with the other EQs). Its companion **Neutrals EQ**
+  (`neutralseq`) runs the same engine along brightness instead of hue. A curve that wraps round, its last point running on to its
+  first, is **periodic**; its smoothness comes from **Steffen's
+  tangents**, each point's slope set by its two neighbors alone, which
+  never overshoot a point. **Chroma weighting**: each change scaled by
+  how colorful the pixel is, so grays stay put.
+- **Selective Color.** Photoshop's adjustment that adds or removes cyan,
+  magenta, yellow and black ink within one color family (Reds, Yellows,
+  ..., Whites, Neutrals, Blacks); Relative scales by the ink already
+  there, Absolute adds a flat amount. A print-trade model: cyan is
+  minus red, magenta minus green, yellow minus blue.
+- **OKLab / OKLCh.** A perceptual color space (Bjorn Ottosson, 2020):
+  equal steps look equal, and changing lightness keeps the hue. OKLCh is
+  the same in lightness, chroma (colorfulness) and hue angle. HSL is
+  simpler but not perceptual: its "lightness" treats blue and yellow very
+  differently.
 - **Homography.** A 3 x 3 matrix that moves every point of a picture
   so straight lines stay straight: what a camera turning on the spot
   does to what it sees. Straighten and Perspective are each one

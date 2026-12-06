@@ -19,10 +19,20 @@ use std::fmt;
 
 mod detail;
 pub mod geometry;
+mod haze;
+mod hue;
 mod light;
+mod local;
 mod sample;
+mod vibrance;
+mod zones;
 
+pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
+pub use hue::{Place, place, spread};
+pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use sample::Sample;
+pub use vibrance::Vibrance;
+pub use zones::{STOPS as ZONE_STOPS, zone_map};
 
 /// A tool's setting: always a number, shown as a slider.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -53,12 +63,54 @@ pub struct ToolInfo {
     pub summary: &'static str,
     pub details: &'static str,
     pub params: &'static [ParamInfo],
+    /// Settings drawn as curves (hue curves), after the numbers.
+    pub curves: &'static [CurveInfo],
 }
+
+/// A setting drawn as a curve: points `IN:OUT` from 0 to 255, inputs
+/// rising, joined by `/` (the text of glitchRx's Curves step). Flat along
+/// the middle (128) is no change, and that is every curve's default
+/// ([`FLAT_CURVE`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurveInfo {
+    pub name: &'static str,
+    /// What runs across the curve.
+    pub across: Across,
+    /// One line on what it does, for the GUI's help.
+    pub help: &'static str,
+}
+
+/// What runs across a curve, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Across {
+    /// The hue circle, once round; the ends are the same hue, so the
+    /// curve wraps.
+    Hue,
+    /// The brightness, black to white.
+    Brightness,
+    /// Zones of light (D-67, Zone EQ): stops under white, from 8 under
+    /// (`ZONE_STOPS`) to white, evenly.
+    Zones,
+    /// The size of detail (D-67, Detail EQ): the largest at the left,
+    /// `DETAIL_DOUBLINGS` doublings down to `DETAIL_FINEST` of the long side.
+    Detail,
+}
+
+/// A curve that changes nothing: flat along the middle.
+pub const FLAT_CURVE: &str = "0:128/255:128";
+/// The most points a curve may have (as glitchRx's Curves).
+pub const MAX_CURVE_POINTS: usize = 16;
 
 /// Every tool, in the order the rail lists them.
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &light::WHITE_BALANCE,
+    &hue::HUE_EQ,
+    &hue::NEUTRALS_EQ,
+    &vibrance::VIBRANCE,
+    &haze::DEHAZE,
+    &local::DETAIL_EQ,
+    &zones::ZONE_EQ,
     &detail::SHARPEN,
     &geometry::STRAIGHTEN,
     &geometry::PERSPECTIVE,
@@ -81,6 +133,24 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// A rectangle of a picture in whole pixels: left, top, width, height.
+pub type Rect = (usize, usize, usize, usize);
+
+/// How far a tool reaches for each pixel it makes (photoRx's zoomed view,
+/// 2026-12-05): a part of a picture can be run alone, with the same
+/// result there as the whole picture would give, if its input holds this
+/// much more around it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Each pixel from itself alone (curves, colour).
+    Pixel,
+    /// From pixels up to this far away, in the picture's pixels.
+    Margin(usize),
+    /// From the whole picture (a measurement of it, or a map smoothed
+    /// across it): only the whole picture will do.
+    Whole,
+}
+
 /// A tool with its settings read and checked, ready to run.
 #[derive(Debug, Clone)]
 pub enum Prepared {
@@ -96,6 +166,17 @@ pub enum Prepared {
         radius: f64,
         noise: f64,
     },
+    /// Detail EQ (D-67): a gain per level of detail, and Midtones.
+    DetailEq(Box<local::DetailEq>),
+    /// Vibrance and Saturation (D-67); None changes nothing.
+    Vibrance(Option<vibrance::Vibrance>),
+    /// Dehaze (D-67): the amount, -100 to 100, measured on each picture.
+    Dehaze { amount: f64 },
+    /// Hue EQ and Neutrals EQ (D-67): tables round the hue circle and
+    /// along the grays' brightness.
+    Hue(Box<hue::HueCurves>),
+    /// Zone EQ (D-67): a gain per zone, the map's reach.
+    Zones(Box<zones::ZoneEq>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
 }
@@ -125,7 +206,53 @@ impl Prepared {
                 radius,
                 noise,
             } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
+            Prepared::DetailEq(d) => d.apply(rgb, width, height),
+            Prepared::Vibrance(v) => {
+                if let Some(v) = v {
+                    v.apply(rgb)
+                }
+            }
+            Prepared::Dehaze { amount } => haze::apply(rgb, width, height, *amount),
+            Prepared::Hue(h) => h.apply(rgb),
+            Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
+        }
+    }
+
+    /// How far the tool reaches (see [`Reach`]) on a picture `full` in
+    /// size at `scale` (as `apply`'s). Straighten and perspective move
+    /// pixels rather than reach for them: see `geometry::Warp`'s
+    /// `source_rect` and `apply_part`; here they count as `Whole`.
+    pub fn reach(&self, full: (usize, usize), scale: f64) -> Reach {
+        match self {
+            Prepared::Gains { .. } | Prepared::Vibrance(_) | Prepared::Hue(_) => Reach::Pixel,
+            Prepared::Detail {
+                amount,
+                radius,
+                noise,
+            } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise)),
+            Prepared::DetailEq(d) => Reach::Margin(d.reach(full.0.max(full.1))),
+            Prepared::Dehaze { .. } | Prepared::Zones(_) | Prepared::Warp(_) => Reach::Whole,
+        }
+    }
+
+    /// Run the tool on a part of a picture (`rgb`, `width` x `height`)
+    /// whose whole is `full` in size; the part's pixels further than the
+    /// tool's [`Reach`] from its edges come out exactly as the whole
+    /// picture's would there. Not for a tool whose reach is `Whole`:
+    /// that one runs as if the part were the whole picture.
+    pub fn apply_part<S: Sample>(
+        &self,
+        rgb: &mut [S],
+        width: usize,
+        height: usize,
+        full: (usize, usize),
+        scale: f64,
+    ) {
+        match self {
+            // Detail EQ's levels are sized by the whole picture's long side.
+            Prepared::DetailEq(d) => d.apply_sized(rgb, width, height, full.0.max(full.1)),
+            _ => self.apply(rgb, width, height, scale),
         }
     }
 
@@ -141,6 +268,11 @@ impl Prepared {
                     .all(|(i, &v)| i == v as usize)
             }),
             Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
+            Prepared::DetailEq(d) => d.is_identity(),
+            Prepared::Vibrance(v) => v.is_none(),
+            Prepared::Dehaze { amount } => *amount == 0.0,
+            Prepared::Hue(h) => h.is_identity(),
+            Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
         }
     }
@@ -150,10 +282,10 @@ impl Prepared {
 /// unknown names, text that is not a number, and values out of range are
 /// refused, naming the tool. A missing setting takes its default.
 pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec<f64>, Error> {
-    if let Some(k) = given
-        .keys()
-        .find(|k| !tool.params.iter().any(|p| p.name == k.as_str()))
-    {
+    if let Some(k) = given.keys().find(|k| {
+        !tool.params.iter().any(|p| p.name == k.as_str())
+            && !tool.curves.iter().any(|c| c.name == k.as_str())
+    }) {
         return Err(Error(format!("{} has no setting `{k}`", tool.name)));
     }
     tool.params
@@ -190,6 +322,61 @@ pub fn settings(tool: &ToolInfo, given: &BTreeMap<String, String>) -> Result<Vec
         .collect()
 }
 
+/// A tool's curves as given, read and checked (see [`CurveInfo`]): at
+/// least two points, at most [`MAX_CURVE_POINTS`], each from 0 to 255,
+/// inputs rising. A missing curve is flat.
+pub fn curves(
+    tool: &ToolInfo,
+    given: &BTreeMap<String, String>,
+) -> Result<Vec<Vec<(f64, f64)>>, Error> {
+    tool.curves
+        .iter()
+        .map(|c| {
+            let text = given.get(c.name).map_or(FLAT_CURVE, String::as_str);
+            let bad = || {
+                Error(format!(
+                    "{}: {} must be IN:OUT points from 0 to 255, inputs rising, joined by /, \
+                     not `{text}`",
+                    tool.name, c.name
+                ))
+            };
+            let mut pts: Vec<(f64, f64)> = Vec::new();
+            for part in text.split('/') {
+                let (x, y) = part.split_once(':').ok_or_else(bad)?;
+                let x: u8 = x.trim().parse().map_err(|_| bad())?;
+                let y: u8 = y.trim().parse().map_err(|_| bad())?;
+                if pts.last().is_some_and(|&(px, _)| f64::from(x) <= px) {
+                    return Err(bad());
+                }
+                pts.push((x.into(), y.into()));
+            }
+            if !(2..=MAX_CURVE_POINTS).contains(&pts.len()) {
+                return Err(bad());
+            }
+            Ok(pts)
+        })
+        .collect()
+}
+
+/// Run `f` on bands of whole pixels of an RGB picture, one band per
+/// processor at once. For tools where each pixel is its own, so the
+/// result is the same however the picture is cut.
+pub(crate) fn bands<S: Sample>(rgb: &mut [S], f: impl Fn(&mut [S]) + Sync) {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Small pictures (previews) are not worth the threads.
+    let per = (rgb.len() / 3).div_ceil(threads).max(1 << 16) * 3;
+    if per >= rgb.len() {
+        f(rgb);
+        return;
+    }
+    std::thread::scope(|s| {
+        for band in rgb.chunks_mut(per) {
+            let f = &f;
+            s.spawn(move || f(band));
+        }
+    });
+}
+
 /// Read a tool's settings and make it ready to run.
 pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, Error> {
     let tool = lookup(id).ok_or_else(|| Error(format!("no tool `{id}`")))?;
@@ -198,6 +385,12 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
+        "hueeq" => hue::hue_eq(&curves(tool, given)?),
+        "neutralseq" => hue::neutrals_eq(&curves(tool, given)?),
+        "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
+        "vibrance" => vibrance::vibrance(v[0], v[1]),
+        "dehaze" => haze::dehaze(v[0]),
+        "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
         _ => unreachable!("every listed tool is prepared here"),
@@ -261,6 +454,21 @@ mod tests {
             ("exposure", &[("exposure", "0.6")]),
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("detaileq", &[("detail", "0:128/120:220/255:160")]),
+            ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
+            ("dehaze", &[("amount", "60")]),
+            (
+                "zoneeq",
+                &[("zones", "0:128/90:200/255:128"), ("size", "20")],
+            ),
+            ("neutralseq", &[("temperature", "0:90/255:180")]),
+            (
+                "hueeq",
+                &[
+                    ("saturation", "0:128/60:200/255:128"),
+                    ("hue", "0:128/120:60/255:128"),
+                ],
+            ),
             ("straighten", &[("angle", "3")]),
         ];
         for (id, settings) in cases {
@@ -280,5 +488,102 @@ mod tests {
         let mut levels: Vec<u16> = fine.iter().step_by(3).copied().collect();
         levels.dedup();
         assert!(levels.len() > 500, "{} levels", levels.len());
+    }
+
+    /// A 16-bit picture with texture at every size: two crossed ripples
+    /// and a hard-edged block.
+    fn textured(w: usize, h: usize) -> Vec<u16> {
+        (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = ((i % w) as f64, (i / w) as f64);
+                let block = if (60.0..140.0).contains(&x) && (40.0..110.0).contains(&y) {
+                    0.3
+                } else {
+                    0.0
+                };
+                let v = |k: f64| {
+                    let r = 0.35
+                        + 0.15 * (x * 0.37 * k).sin() * (y * 0.23).cos()
+                        + 0.1 * ((x + y) * 0.05 * k).sin()
+                        + block;
+                    (r.clamp(0.0, 1.0) * 65535.0) as u16
+                };
+                [v(1.0), v(1.3), v(0.7)]
+            })
+            .collect()
+    }
+
+    /// Cut `r` from a `w`-wide picture.
+    fn cut(px: &[u16], w: usize, r: Rect) -> Vec<u16> {
+        let (x0, y0, rw, rh) = r;
+        (y0..y0 + rh)
+            .flat_map(|y| px[(y * w + x0) * 3..(y * w + x0 + rw) * 3].to_vec())
+            .collect()
+    }
+
+    /// Grow `r` by `m` within a `w` x `h` picture.
+    fn grow(r: Rect, m: usize, w: usize, h: usize) -> Rect {
+        let (x0, y0) = (r.0.saturating_sub(m), r.1.saturating_sub(m));
+        let (x1, y1) = ((r.0 + r.2 + m).min(w), (r.1 + r.3 + m).min(h));
+        (x0, y0, x1 - x0, y1 - y0)
+    }
+
+    #[test]
+    fn a_part_run_alone_matches_the_same_part_of_the_whole() {
+        let (w, h) = (240, 160);
+        let full = textured(w, h);
+        let cases: &[(&str, &[(&str, &str)])] = &[
+            ("exposure", &[("exposure", "0.6")]),
+            ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("sharpen", &[("sharpen", "150"), ("radius", "2.5")]),
+            ("detaileq", &[("detail", "0:128/120:220/255:160")]),
+            ("detaileq", &[("detail", "0:128/180:128/255:230")]),
+            ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
+            ("hueeq", &[("saturation", "0:128/60:200/255:128")]),
+            ("neutralseq", &[("tint", "0:160/255:100")]),
+        ];
+        // Inside, and touching two edges.
+        for part in [(70, 50, 60, 40), (0, 100, 80, 60)] {
+            for (id, given) in cases {
+                let given = given
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect();
+                let tool = prepare(id, &given).unwrap();
+                let mut whole = full.clone();
+                tool.apply(&mut whole, w, h, 1.0);
+                let want = cut(&whole, w, part);
+                let Reach::Margin(m) = tool.reach((w, h), 1.0) else {
+                    assert_eq!(tool.reach((w, h), 1.0), Reach::Pixel, "{id}");
+                    let mut got = cut(&full, w, part);
+                    tool.apply_part(&mut got, part.2, part.3, (w, h), 1.0);
+                    assert_eq!(got, want, "{id}");
+                    continue;
+                };
+                let g = grow(part, m, w, h);
+                let mut buf = cut(&full, w, g);
+                tool.apply_part(&mut buf, g.2, g.3, (w, h), 1.0);
+                let got = cut(&buf, g.2, (part.0 - g.0, part.1 - g.1, part.2, part.3));
+                assert_eq!(got, want, "{id} {given:?} at {part:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_warped_part_matches_the_same_part_of_the_whole_warp() {
+        let (w, h) = (240, 160);
+        let full = textured(w, h);
+        let warp = geometry::Warp {
+            angle: 4.0,
+            vertical: 0.3,
+            horizontal: -0.2,
+        };
+        let mut whole = full.clone();
+        warp.apply(&mut whole, w, h);
+        for out in [(70, 50, 60, 40), (0, 0, 50, 30), (200, 130, 40, 30)] {
+            let from = warp.source_rect(out, (w, h));
+            let got = warp.apply_part(&cut(&full, w, from), from, out, (w, h));
+            assert_eq!(got, cut(&whole, w, out), "{out:?} from {from:?}");
+        }
     }
 }

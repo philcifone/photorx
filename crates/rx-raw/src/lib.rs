@@ -31,10 +31,13 @@
 //! rawler is pinned to an exact version for the same reason.
 
 mod curve;
+mod denoise;
 mod develop;
 pub mod dng;
 mod math;
 mod orient;
+mod points;
+mod rebuild;
 mod sensor;
 pub mod wb;
 
@@ -43,6 +46,7 @@ pub use curve::Shape;
 pub use develop::{Develop, VERSION};
 #[doc(hidden)]
 pub use develop::{LOOK_1, Look};
+pub use points::Points;
 pub use sensor::{Info, Sensor, probe};
 
 use rawler::decoders::RawDecodeParams;

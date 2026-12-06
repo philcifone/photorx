@@ -98,6 +98,11 @@ pub struct AppState {
     /// D-42): the photo, the setlist they show, the picture. The newest
     /// last; two at most (the edit and the original, for comparing).
     pub full_renders: Mutex<Vec<FullRender>>,
+    /// The zoomed view's prefix (`edit::part`): a photo's steps up to the
+    /// last one that needs the whole picture, at full resolution, kept so
+    /// a later step's patches render only the part on screen. One at most
+    /// (about 150 MB for a 26 MP raw); keyed by the photo and those steps.
+    pub prefixes: Mutex<Vec<(i64, String, Arc<glitchrx_core::raster::Picture>)>>,
     /// Raws decoded and demosaiced for editing (rx-raw's slow half, D-60),
     /// the two newest photos' (about 150 MB each at 26 MP); `None` for a
     /// project whose original is not a raw.
@@ -139,8 +144,11 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/preview", post(preview))
         .route("/api/photos/{id}/raw", get(raw_info))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
+        .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
+        .route("/api/photos/{id}/zones", post(zone_view))
         .route("/api/warp", post(warp))
         .route("/api/photos/{id}/histogram", post(histogram))
+        .route("/api/photos/{id}/color", post(color_at))
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
@@ -1754,6 +1762,85 @@ struct NeutralRequest {
 /// The white balance that makes the clicked spot neutral grey. The spot is
 /// followed back through the crop and the frame to the photo's own pixels,
 /// where the raw's sensor data is read.
+/// What `zone_view` is asked: the edit and its Zone EQ step, from 0.
+#[derive(Deserialize)]
+struct ZoneRequest {
+    recipe: RecipeDto,
+    step: usize,
+}
+
+/// Zone EQ's map (D-67, layout C's map key): a gray PNG at the preview's
+/// size, black for the deepest zone and white for white, lying on the
+/// stage's picture (its frame and crop applied).
+async fn zone_view(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ZoneRequest>,
+) -> ApiResult<Response> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        crate::edit::zone_png(&recipe, req.step, &pic, photo_long_edge(&st2, id))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
+}
+
+/// What `raw_clipped` is asked: the edit, for its frame and crop.
+#[derive(Deserialize)]
+struct ClippedRequest {
+    recipe: RecipeDto,
+}
+
+/// The raw's clipped areas (D-67, Show clipped): a white PNG with how much
+/// each pixel clipped as its alpha, at the preview's size and lying on the
+/// stage's picture as the mask view does (its frame and crop applied).
+/// The page draws its stripes through it. Refused for a photo that is not
+/// a raw.
+async fn raw_clipped(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ClippedRequest>,
+) -> ApiResult<Response> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let (path, kind, _) = photo_file(&st, id)?;
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let Some(s) = sensor(&st2, id, &path, &kind)? else {
+            anyhow::bail!("not a raw photo");
+        };
+        let map = s.clipped(Some(Tier::Preview.long_edge() as usize));
+        let pic = glitchrx_core::raster::Picture::Sixteen(glitchrx_core::raster::Raster::new16(
+            map.width,
+            map.height,
+            map.samples,
+        ));
+        let (w, h, coverage) = crate::edit::clip_view(&recipe, &pic, photo_long_edge(&st2, id))?;
+        crate::edit::mask_png(w, h, &coverage, [255, 255, 255])
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
+}
+
 async fn raw_neutral(
     State(st): State<Shared>,
     Path(id): Path<i64>,
@@ -2126,6 +2213,149 @@ pub struct FullRender {
     icc: Option<Arc<Vec<u8>>>,
 }
 
+/// The full-resolution render kept for this photo and recipe, if any.
+fn cached_full(
+    st: &AppState,
+    id: i64,
+    recipe: Option<&glitchrx_core::Recipe>,
+) -> Option<FullRender> {
+    let key = recipe.map(crate::edit::steps::write).unwrap_or_default();
+    st.full_renders
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|r| r.id == id && r.key == key)
+        .cloned()
+}
+
+/// A patch: the picture, the pixels it covers, the finished picture's size
+/// and the color profile.
+type PartPatch = (
+    image::RgbImage,
+    (u32, u32, u32, u32),
+    (u32, u32),
+    Option<Arc<Vec<u8>>>,
+);
+
+/// A zoomed view's patch rendered alone (`edit::part`, Phil 2026-12-05):
+/// only the part on screen at full resolution, from the raw's sensor or
+/// the photo's pixels, or from the kept prefix. None when the edit needs
+/// the whole render (a crop before the steps, a work size).
+fn part_patch(
+    st: &AppState,
+    id: i64,
+    recipe: &glitchrx_core::Recipe,
+    c: &glitchrx_core::recipe::Crop,
+    max_w: u32,
+    max_h: u32,
+) -> anyhow::Result<Option<PartPatch>> {
+    use crate::edit::part;
+    use glitchrx_core::raster::Picture;
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    let raw = sensor(st, id, &path, &kind)?;
+    let source = match &raw {
+        Some(_) => None,
+        None => Some(full_source(st, id, &path, &kind, Some(recipe))?),
+    };
+    let full = match (&raw, &source) {
+        (Some(s), _) => (s.width(), s.height()),
+        (None, Some(src)) => src.0.size(),
+        (None, None) => return Ok(None),
+    };
+    let size = recipe.output_size(full.0, full.1);
+    let rect = patch_rect(c, size.0 as u32, size.1 as u32);
+    let want = (
+        rect.0 as usize,
+        rect.1 as usize,
+        rect.2 as usize,
+        rect.3 as usize,
+    );
+    let runs = crate::edit::steps::prepare_for(recipe, full)?;
+    let Some(plan) = part::plan(recipe, &runs, full, want) else {
+        return Ok(None);
+    };
+    let (x, y, w, h) = plan.start();
+    let cut = |p: &Picture| match p {
+        Picture::Eight(r) => Picture::Eight(r.crop(x, y, w, h)),
+        Picture::Sixteen(r) => Picture::Sixteen(r.crop(x, y, w, h)),
+    };
+    let start = match (plan.prefix, &raw, &source) {
+        // Nothing before needs the whole picture: the part from the
+        // sensor, or from the photo.
+        (None, Some(s), _) => {
+            let d = crate::edit::develop::of(recipe)?;
+            let p = s.render_part(&d, plan.start())?;
+            Picture::Sixteen(glitchrx_core::raster::Raster::new16(
+                p.width, p.height, p.samples,
+            ))
+        }
+        (None, None, Some(src)) => cut(&src.0),
+        (Some(k), _, _) => cut(&*prefix_picture(
+            st,
+            id,
+            recipe,
+            &runs,
+            &plan,
+            k,
+            raw.as_deref(),
+            source.as_deref(),
+        )?),
+        (None, None, None) => return Ok(None),
+    };
+    let done = match start {
+        Picture::Eight(r) => Picture::Eight(part::finish(&runs, &plan, r, full)?),
+        Picture::Sixteen(r) => Picture::Sixteen(part::finish(&runs, &plan, r, full)?),
+    };
+    let img = shrink_patch(crate::edit::to_rgb8(done)?, max_w, max_h);
+    let icc = source.and_then(|s| s.1.clone()).map(Arc::new);
+    Ok(Some((img, rect, (size.0 as u32, size.1 as u32), icc)))
+}
+
+/// The steps up to `k` on the whole photo at full resolution, kept (see
+/// `AppState::prefixes`).
+#[allow(clippy::too_many_arguments)]
+fn prefix_picture(
+    st: &AppState,
+    id: i64,
+    recipe: &glitchrx_core::Recipe,
+    runs: &[crate::edit::steps::Run],
+    plan: &crate::edit::part::Plan,
+    k: usize,
+    raw: Option<&rx_raw::Sensor>,
+    source: Option<&FullSource>,
+) -> anyhow::Result<Arc<glitchrx_core::raster::Picture>> {
+    use glitchrx_core::raster::Picture;
+    // The steps up to k, and the raw's settings, which shape what they
+    // start from.
+    let mut upto = recipe.clone();
+    upto.steps.truncate(k + 1);
+    let key = format!(
+        "{}\n{:?}",
+        crate::edit::steps::write(&upto),
+        crate::edit::develop::of(recipe).ok()
+    );
+    if let Some((_, _, p)) = st
+        .prefixes
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(i, k, _)| *i == id && *k == key)
+    {
+        return Ok(p.clone());
+    }
+    let whole = match (raw, source) {
+        (Some(s), _) => develop_raw(s, Some(recipe), None)?,
+        (None, Some(src)) => src.0.clone(),
+        (None, None) => anyhow::bail!("nothing to render"),
+    };
+    let made = Arc::new(match whole {
+        Picture::Eight(r) => Picture::Eight(crate::edit::part::prefix(runs, plan, &r)?),
+        Picture::Sixteen(r) => Picture::Sixteen(crate::edit::part::prefix(runs, plan, &r)?),
+    });
+    *st.prefixes.lock().unwrap() = vec![(id, key, made.clone())];
+    Ok(made)
+}
+
 /// The edit (or with no recipe, the original) at full resolution, kept for
 /// the next patch: rendered once, so panning a zoomed view only cuts and
 /// encodes (glitchRx D-42 keeps its full-resolution rasters the same way).
@@ -2193,6 +2423,14 @@ fn cut_patch(
     max_h: u32,
 ) -> (image::RgbImage, (u32, u32, u32, u32)) {
     let (w, h) = img.dimensions();
+    let (x, y, cw, ch) = patch_rect(c, w, h);
+    let part = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
+    (shrink_patch(part, max_w, max_h), (x, y, cw, ch))
+}
+
+/// The pixels a patch covers of a `w` x `h` picture: the crop's edges
+/// rounded outward, at least one pixel.
+fn patch_rect(c: &glitchrx_core::recipe::Crop, w: u32, h: u32) -> (u32, u32, u32, u32) {
     let span = |a: f64, len: f64, n: u32| {
         let lo = ((a.clamp(0.0, 1.0) * n as f64).floor() as u32).min(n - 1);
         let hi = (((a + len).clamp(0.0, 1.0) * n as f64).ceil() as u32).clamp(lo + 1, n);
@@ -2200,9 +2438,14 @@ fn cut_patch(
     };
     let (x, cw) = span(c.x, c.w, w);
     let (y, ch) = span(c.y, c.h, h);
-    let part = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
+    (x, y, cw, ch)
+}
+
+/// A patch shrunk to fit `max_w` x `max_h` if larger.
+fn shrink_patch(part: image::RgbImage, max_w: u32, max_h: u32) -> image::RgbImage {
+    let (cw, ch) = part.dimensions();
     let (mw, mh) = (max_w.max(16), max_h.max(16));
-    let part = if cw > mw || ch > mh {
+    if cw > mw || ch > mh {
         let s = (mw as f64 / cw as f64).min(mh as f64 / ch as f64);
         let (tw, th) = (
             ((cw as f64 * s).round() as u32).max(1),
@@ -2218,8 +2461,7 @@ fn cut_patch(
             .expect("a raster's size matches its bytes")
     } else {
         part
-    };
-    (part, (x, y, cw, ch))
+    }
 }
 
 /// The live preview while settings move: the recipe (not saved) on the
@@ -2315,20 +2557,43 @@ async fn zoom_patch(
 ) -> ApiResult<Response> {
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let (bytes, rect, size, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let t0 = Instant::now();
-        let full = full_render(&st2, id, recipe.as_ref())?;
-        let (part, rect) = cut_patch(&full.img, &c, max_w.unwrap_or(4096), max_h.unwrap_or(4096));
-        let jpeg = media::encode(
-            &part,
-            full.icc.as_deref().map(|v| v.as_slice()),
-            Tier::Preview,
-        )?;
-        Ok((jpeg, rect, full.img.dimensions(), t0.elapsed().as_millis()))
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| bad(format!("{e:#}")))?;
+    let (bytes, rect, size, ms, part) =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let t0 = Instant::now();
+            let (mw, mh) = (max_w.unwrap_or(4096), max_h.unwrap_or(4096));
+            // An edit already rendered whole (a pan, or the original): cut
+            // from it. Otherwise only the part on screen, when the edit
+            // allows (`edit::part`), else the whole as before.
+            let kept = cached_full(&st2, id, recipe.as_ref());
+            if kept.is_none()
+                && let Some(r) = &recipe
+                && let Some((part, rect, size, icc)) = part_patch(&st2, id, r, &c, mw, mh)?
+            {
+                let jpeg =
+                    media::encode(&part, icc.as_deref().map(|v| v.as_slice()), Tier::Preview)?;
+                return Ok((jpeg, rect, size, t0.elapsed().as_millis(), true));
+            }
+            let full = match kept {
+                Some(f) => f,
+                None => full_render(&st2, id, recipe.as_ref())?,
+            };
+            let (part, rect) = cut_patch(&full.img, &c, mw, mh);
+            let jpeg = media::encode(
+                &part,
+                full.icc.as_deref().map(|v| v.as_slice()),
+                Tier::Preview,
+            )?;
+            Ok((
+                jpeg,
+                rect,
+                full.img.dimensions(),
+                t0.elapsed().as_millis(),
+                false,
+            ))
+        })
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| bad(format!("{e:#}")))?;
     let header = |name: &'static str, v: String| (header::HeaderName::from_static(name), v);
     Ok((
         [
@@ -2341,6 +2606,9 @@ async fn zoom_patch(
             header("x-canvas-width", size.0.to_string()),
             header("x-canvas-height", size.1.to_string()),
             header("x-render-ms", ms.to_string()),
+            // Rendered as the part alone (`edit::part`): quick enough for
+            // the page to ask again while a slider moves.
+            header("x-render-part", u8::from(part).to_string()),
         ],
         bytes,
     )
@@ -2352,6 +2620,41 @@ struct HistogramRequest {
     recipe: RecipeDto,
     /// The step whose input is measured, from 0.
     step: usize,
+    /// Also the photo's colors as Hue EQ and Neutrals EQ see them (D-67).
+    #[serde(default)]
+    colors: bool,
+    /// Also the photo's zones as the Zone EQ step at `step` sees them.
+    #[serde(default)]
+    zones: bool,
+}
+
+/// The Hue EQ and Neutrals EQ picker (D-67): a spot on the picture as shown (shares of
+/// the edit's result), and the step whose input is read.
+#[derive(Deserialize)]
+struct ColorRequest {
+    recipe: RecipeDto,
+    step: usize,
+    x: f64,
+    y: f64,
+}
+
+/// The color reaching a step at a spot, and where it sits on Hue EQ's
+/// curves (rx-develop's `Place`).
+#[derive(Serialize)]
+struct ColorAt {
+    rgb: [u8; 3],
+    /// 0 to 255 round the hue circle.
+    hue: f64,
+    /// 0 (black) to 255 (white).
+    brightness: f64,
+    /// How much the hue curves move it, 0 to 1.
+    color: f64,
+    /// How much Neutrals EQ's curves tint it, 0 to 1.
+    gray: f64,
+    /// For a Zone EQ step: where the spot sits across its zones, 0 to
+    /// 255 (the map's value there, not the pixel's own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zone: Option<f64>,
 }
 
 /// glitchRx's mask view request (its `MaskRequest`): photoRx's preview is
@@ -2376,6 +2679,18 @@ struct Histogram {
     green: Vec<u32>,
     blue: Vec<u32>,
     luma: Vec<u32>,
+    /// With `colors`: how much color sits at each of 128 places round the
+    /// hue circle, and how much gray at each of 128 brightnesses, weighted
+    /// as Hue EQ and Neutrals EQ weigh them (rx-develop's `spread`), in hundredths of
+    /// a pixel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hues: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grays: Option<Vec<u32>>,
+    /// With `zones`: how many pixels sit at each of 128 places across
+    /// Zone EQ's zones, deep shadow to white.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zones: Option<Vec<u32>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3309,18 +3624,74 @@ async fn histogram(
 ) -> ApiResult<Json<Histogram>> {
     let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
     let st2 = st.clone();
-    let [red, green, blue, luma] = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
-        crate::edit::histogram(&recipe, req.step, &pic, photo_long_edge(&st2, id))
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| bad(format!("{e:#}")))?;
+    let ([red, green, blue, luma], colors, zones) =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+            let input =
+                crate::edit::step_input(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+            let colors = req.colors.then(|| {
+                let (hues, grays) = rx_develop::spread(input.as_raw(), 128);
+                let whole = |v: Vec<f64>| v.into_iter().map(|c| (c * 100.0) as u32).collect();
+                (whole(hues), whole(grays))
+            });
+            let zones = if req.zones {
+                let (_, _, map) =
+                    crate::edit::zone_map(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+                Some(crate::edit::zone_spread(&map, 128))
+            } else {
+                None
+            };
+            Ok((crate::edit::histogram_of(&input), colors, zones))
+        })
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| bad(format!("{e:#}")))?;
+    let (hues, grays) = colors.unzip();
     Ok(Json(Histogram {
         red,
         green,
         blue,
         luma,
+        hues,
+        grays,
+        zones,
+    }))
+}
+
+/// The Hue EQ and Neutrals EQ picker (D-67): the color reaching a step at a spot on the
+/// picture as shown, read from the preview, and where it sits on the
+/// step's curves.
+async fn color_at(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<ColorRequest>,
+) -> ApiResult<Json<ColorAt>> {
+    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
+    let st2 = st.clone();
+    let (rgb, zone) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let long = photo_long_edge(&st2, id);
+        let spot = (req.x, req.y);
+        let rgb = crate::edit::color_at(&recipe, req.step, &pic, long, spot)?;
+        let zone = match recipe.steps.get(req.step) {
+            Some(s) if s.effect == "zoneeq" => {
+                Some(crate::edit::zone_at(&recipe, req.step, &pic, long, spot)?)
+            }
+            _ => None,
+        };
+        Ok((rgb, zone))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let p = rx_develop::place(rgb);
+    Ok(Json(ColorAt {
+        rgb,
+        hue: p.hue,
+        brightness: p.brightness,
+        color: p.color,
+        gray: p.gray,
+        zone,
     }))
 }
 

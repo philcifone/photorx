@@ -16,6 +16,7 @@ pub mod downloads;
 pub mod dto;
 pub mod frame;
 pub mod jobs;
+pub mod part;
 pub mod phrx;
 pub mod save;
 pub mod steps;
@@ -41,8 +42,14 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("exposure", "Exposure", "light"),
     ("levels", "Levels", "light"),
     ("curves", "Curves", "light"),
+    ("detaileq", "Detail EQ", "light"),
+    ("dehaze", "Dehaze", "light"),
+    ("zoneeq", "Zone EQ", "light"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
+    ("hueeq", "Hue EQ", "color"),
+    ("neutralseq", "Neutrals EQ", "color"),
+    ("vibrance", "Vibrance", "color"),
     ("balance", "Color balance", "color"),
     ("invert", "Invert", "color"),
     ("sharpen", "Sharpen and noise", "pixel"),
@@ -96,7 +103,7 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     develop::take(&mut recipe)?;
     if let Some(d) = &dto.develop {
         d.check()?;
-        develop::put(&mut recipe, d);
+        develop::put(&mut recipe, &d.upgraded());
     }
     steps::mark_own(&mut recipe);
     // The page leaves out a setting at its default, and photoRx's default
@@ -125,7 +132,7 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
     let f = frame::take(&mut recipe);
     let mut dto = RecipeDto::from_recipe(&recipe);
     dto.frame = (!f.is_level()).then_some(f);
-    dto.develop = d.filter(|d| !d.is_as_shot() || d.version != 1);
+    dto.develop = d.filter(|d| !develop::is_plain(d));
     Ok(dto)
 }
 
@@ -240,16 +247,15 @@ pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::ge
     invert(&m).context("the geometry flattens the photo")
 }
 
-/// Counts per level (256 each) for red, green, blue and brightness of the
-/// picture as it reaches step `index` (0 is the photo itself), for the
-/// levels and curves editors. As glitchRx measures it (its docs.rs):
-/// brightness is Rec. 709 in integer weights.
-pub fn histogram(
+/// The picture as it reaches step `index` (the steps before it run), at
+/// `pic`'s size, as 8-bit RGB: what a step's histogram and color picker
+/// read.
+pub fn step_input(
     recipe: &Recipe,
     index: usize,
     pic: &Picture,
     photo_long: Option<u32>,
-) -> Result<[Vec<u32>; 4]> {
+) -> Result<RgbImage> {
     if index > recipe.steps.len() {
         bail!("there is no step {}", index + 1);
     }
@@ -257,7 +263,155 @@ pub fn histogram(
         steps: recipe.steps[..index].to_vec(),
         ..recipe.clone()
     };
-    let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
+    to_rgb8(run_picture(&before, pic, photo_long)?)
+}
+
+/// The picture as step `index` really receives it: the steps before it
+/// on the whole photo, uncropped (photoRx crops the finished picture,
+/// D-56) and without the frame, whose steps run last. What a spot on the
+/// picture as shown is followed back into (`color_at`), and what a step
+/// that measures the picture (Zone EQ's map) measures.
+pub fn whole_input(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<RgbImage> {
+    let whole = Recipe {
+        crop: None,
+        crop_result: false,
+        ..recipe.clone()
+    };
+    step_input(&whole, index, pic, photo_long)
+}
+
+/// A spot on the picture as shown (shares of the edit's result, after the
+/// frame and the crop) followed back to a pixel of the whole photo, `w` x
+/// `h`, as a step receives it (`whole_input`).
+fn spot_in(recipe: &Recipe, w: usize, h: usize, (x, y): (f64, f64)) -> Result<(usize, usize)> {
+    let c = recipe.crop.unwrap_or(glitchrx_core::recipe::Crop {
+        x: 0.0,
+        y: 0.0,
+        w: 1.0,
+        h: 1.0,
+    });
+    let rx = (c.x + x.clamp(0.0, 1.0) * c.w) * w as f64;
+    let ry = (c.y + y.clamp(0.0, 1.0) * c.h) * h as f64;
+    let m = rx_develop::geometry::invert(&warp_matrix(recipe, w, h)?)
+        .ok_or_else(|| anyhow::anyhow!("the frame flattens the photo"))?;
+    let z = m[2][0] * rx + m[2][1] * ry + m[2][2];
+    let px = (m[0][0] * rx + m[0][1] * ry + m[0][2]) / z;
+    let py = (m[1][0] * rx + m[1][1] * ry + m[1][2]) / z;
+    if !(0.0..w as f64).contains(&px) || !(0.0..h as f64).contains(&py) {
+        bail!("that spot is outside the photo");
+    }
+    Ok((px as usize, py as usize))
+}
+
+/// Zone EQ's map (D-67) for step `index`, which must be a Zone EQ step:
+/// where each pixel of the whole photo sits across its zones, 0 to 1, as
+/// the step itself measures it.
+pub fn zone_map(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<(usize, usize, Vec<f32>)> {
+    let step = recipe
+        .steps
+        .get(index)
+        .filter(|s| s.effect == "zoneeq")
+        .ok_or_else(|| anyhow::anyhow!("step {} is not a Zone EQ", index + 1))?;
+    let input = whole_input(recipe, index, pic, photo_long)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let map = rx_develop::zone_map(input.as_raw(), w, h, &steps::tool_settings(step))
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok((w, h, map))
+}
+
+/// Where a spot on the picture as shown sits across Zone EQ's zones, in
+/// its curve's units (0 to 255), for the pipette.
+pub fn zone_at(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+    spot: (f64, f64),
+) -> Result<f64> {
+    let (w, h, map) = zone_map(recipe, index, pic, photo_long)?;
+    let (x, y) = spot_in(recipe, w, h, spot)?;
+    Ok(map[y * w + x] as f64 * 255.0)
+}
+
+/// How much of the photo sits in each of `bins` places across the zones:
+/// the photo's own zones, drawn behind Zone EQ's curve.
+pub fn zone_spread(map: &[f32], bins: usize) -> Vec<u32> {
+    let mut counts = vec![0u32; bins];
+    for &z in map {
+        counts[((z.clamp(0.0, 1.0) * bins as f32) as usize).min(bins - 1)] += 1;
+    }
+    counts
+}
+
+/// Zone EQ's map as it lies on the stage's picture, a gray PNG (black for
+/// the deepest zone, white for white), the frame and crop applied as Show
+/// clipped's are (`clip_view`).
+pub fn zone_png(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+) -> Result<Vec<u8>> {
+    let (w, h, map) = zone_map(recipe, index, pic, photo_long)?;
+    let gray: Vec<u8> = map
+        .iter()
+        .flat_map(|&z| {
+            let v = (z.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            [v, v, v]
+        })
+        .collect();
+    let (vw, vh, view) = clip_view(recipe, &Picture::Eight(Raster::new(w, h, gray)), photo_long)?;
+    let bytes: Vec<u8> = view.iter().map(|&v| (v * 255.0 + 0.5) as u8).collect();
+    let img = image::GrayImage::from_raw(vw as u32, vh as u32, bytes).context("map size")?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+/// The color reaching step `index` at a spot on the picture as shown
+/// (shares of the edit's result, after the frame and the crop), for Hue
+/// curves' picker (D-67): the spot followed back through the crop and the
+/// frame, as the gray-point picker does, and a 5 x 5 square of `pic`'s
+/// pixels around it averaged.
+pub fn color_at(
+    recipe: &Recipe,
+    index: usize,
+    pic: &Picture,
+    photo_long: Option<u32>,
+    (x, y): (f64, f64),
+) -> Result<[u8; 3]> {
+    let input = whole_input(recipe, index, pic, photo_long)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    let (cx, cy) = spot_in(recipe, w, h, (x, y))?;
+    let mut sum = [0u32; 3];
+    let mut n = 0;
+    for yy in cy.saturating_sub(2)..=(cy + 2).min(h - 1) {
+        for xx in cx.saturating_sub(2)..=(cx + 2).min(w - 1) {
+            let p = input.get_pixel(xx as u32, yy as u32).0;
+            for (s, v) in sum.iter_mut().zip(p) {
+                *s += v as u32;
+            }
+            n += 1;
+        }
+    }
+    Ok(sum.map(|s| ((s + n / 2) / n) as u8))
+}
+
+/// Counts per level (256 each) for red, green, blue and brightness of an
+/// 8-bit picture (a step's input, `step_input`), for the levels and curves
+/// editors. As glitchRx measures it (its docs.rs): brightness is Rec. 709
+/// in integer weights.
+pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
     let mut h: [Vec<u32>; 4] = std::array::from_fn(|_| vec![0; 256]);
     for p in input.as_raw().chunks_exact(3) {
         h[0][p[0] as usize] += 1;
@@ -266,7 +420,7 @@ pub fn histogram(
         let l = (2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32 + 5000) / 10000;
         h[3][l as usize] += 1;
     }
-    Ok(h)
+    h
 }
 
 /// A step's mask as it shows while it is painted (glitchRx's mask view,
@@ -313,6 +467,34 @@ pub fn mask_view(
         }
         None => (w, h, coverage),
     })
+}
+
+/// The raw's clipped areas as they lie on the stage's picture (D-67, Show
+/// clipped): `clipped` (rx-raw's map, at the preview's size) moved by the
+/// frame's steps and cut by the crop as the finished picture is, the
+/// other steps left out. How much each pixel is clipped, 0 to 1.
+pub fn clip_view(
+    recipe: &Recipe,
+    clipped: &Picture,
+    photo_long: Option<u32>,
+) -> Result<(usize, usize, Vec<f32>)> {
+    let frame = Recipe {
+        steps: recipe
+            .steps
+            .iter()
+            .filter(|s| frame::is_frame(&s.effect))
+            .cloned()
+            .collect(),
+        ..recipe.clone()
+    };
+    let img = to_rgb8(run_picture(&frame, clipped, photo_long)?)?;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let coverage = img
+        .as_raw()
+        .chunks_exact(3)
+        .map(|p| p[0] as f32 / 255.0)
+        .collect();
+    Ok((w, h, coverage))
 }
 
 /// A mask view as a PNG to lay over the picture: `tint` everywhere, the
@@ -731,8 +913,114 @@ mod tests {
         let img = RgbImage::from_raw(2, 1, vec![0, 0, 0, 0, 0, 0]).unwrap();
         // Before the invert: two black pixels; after it: two white ones.
         let pic = Picture::Eight(raster_of(img));
-        assert_eq!(histogram(&r, 0, &pic, None).unwrap()[3][0], 2);
-        assert_eq!(histogram(&r, 1, &pic, None).unwrap()[3][255], 2);
-        assert!(histogram(&r, 2, &pic, None).is_err());
+        let histogram = |i| step_input(&r, i, &pic, None).map(|img| histogram_of(&img));
+        assert_eq!(histogram(0).unwrap()[3][0], 2);
+        assert_eq!(histogram(1).unwrap()[3][255], 2);
+        assert!(histogram(2).is_err());
+    }
+
+    #[test]
+    fn the_clipped_view_takes_the_crop_but_not_the_steps() {
+        // Clipped on the right half; an invert step must not flip it, and
+        // a crop to the right half leaves only clipped.
+        let img = RgbImage::from_fn(20, 10, |x, _| {
+            image::Rgb(if x < 10 { [0; 3] } else { [255; 3] })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true,
+                "steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        let (w, h, c) = clip_view(&r, &pic, None).unwrap();
+        assert_eq!((w, h), (10, 10));
+        assert!(c.iter().all(|&v| v == 1.0));
+    }
+
+    #[test]
+    fn zone_eq_s_map_is_read_where_the_spot_is_and_shown_through_the_crop() {
+        // Dark left half, light right half; Zone EQ, cropped to the right
+        // three quarters.
+        let img = RgbImage::from_fn(40, 20, |x, _| {
+            image::Rgb(if x < 20 { [40; 3] } else { [200; 3] })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.25, "y": 0, "w": 0.75, "h": 1}, "crop_result": true,
+                "steps": [{"effect": "zoneeq", "seed": "0", "params": {"zones": "0:128/255:128"}}]}"#,
+        ))
+        .unwrap();
+        // A sixth across what is shown is the original's 3/8: dark; five
+        // sixths across, light.
+        let dark = zone_at(&r, 0, &pic, None, (1.0 / 6.0, 0.5)).unwrap();
+        let light = zone_at(&r, 0, &pic, None, (5.0 / 6.0, 0.5)).unwrap();
+        assert!(dark < 100.0 && light > 200.0, "{dark} {light}");
+        // The map as shown has the crop's size.
+        let png = zone_png(&r, 0, &pic, None).unwrap();
+        let shown = image::load_from_memory(&png).unwrap();
+        assert_eq!((shown.width(), shown.height()), (30, 20));
+        // Not a Zone EQ: refused.
+        assert!(zone_map(&recipe_of(&dto(r#"{"steps": []}"#)).unwrap(), 0, &pic, None).is_err());
+    }
+
+    #[test]
+    fn a_color_is_read_at_the_right_place_in_a_cropped_photo() {
+        // Four bands, 10 px each: red, green, blue, white. The crop shows
+        // the right half (blue, white); a quarter of the way across what
+        // is shown is blue, not white.
+        let bands = [[200, 0, 0], [0, 200, 0], [0, 0, 200], [250, 250, 250]];
+        let img = RgbImage::from_fn(40, 10, |x, _| image::Rgb(bands[x as usize / 10]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true, "steps": []}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.25, 0.5)).unwrap(),
+            [0, 0, 200]
+        );
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.75, 0.5)).unwrap(),
+            [250, 250, 250]
+        );
+    }
+
+    #[test]
+    fn a_color_is_read_where_it_reaches_the_step() {
+        let r = recipe_of(&dto(
+            r#"{"steps": [{"effect": "invert", "seed": "1", "params": {"mode": "negative"}}]}"#,
+        ))
+        .unwrap();
+        // Left half blue, right half orange, 20 x 10.
+        let img = RgbImage::from_fn(20, 10, |x, _| {
+            image::Rgb(if x < 10 {
+                [30, 60, 200]
+            } else {
+                [230, 120, 20]
+            })
+        });
+        let pic = Picture::Eight(raster_of(img));
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.2, 0.5)).unwrap(),
+            [30, 60, 200]
+        );
+        assert_eq!(
+            color_at(&r, 0, &pic, None, (0.8, 0.5)).unwrap(),
+            [230, 120, 20]
+        );
+        // After the invert, the left is the blue's negative.
+        assert_eq!(
+            color_at(&r, 1, &pic, None, (0.2, 0.5)).unwrap(),
+            [225, 195, 55]
+        );
+        // A crop to the right half: its middle is orange.
+        let cropped = recipe_of(&dto(
+            r#"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "steps": []}"#,
+        ))
+        .unwrap();
+        assert_eq!(
+            color_at(&cropped, 0, &pic, None, (0.5, 0.5)).unwrap(),
+            [230, 120, 20]
+        );
     }
 }
