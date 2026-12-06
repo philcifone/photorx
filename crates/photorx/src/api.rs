@@ -170,6 +170,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/library", post(switch_library).delete(delete_library))
         .route("/api/dirs", get(list_dirs).post(new_dir))
         .route("/api/export", get(export_progress).post(start_export))
+        .route("/api/sidecars", post(write_sidecars))
+        .route("/api/list", post(download_list))
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -1324,6 +1326,95 @@ async fn start_export(
     let sidecars = req.sidecars;
     tokio::task::spawn_blocking(move || runner.run(photos, sidecars));
     Ok(Json(job.progress()))
+}
+
+// ---------------------------------------------------------------------------
+// Sidecars and lists (0.14.0, SPEC 9)
+
+#[derive(Deserialize)]
+struct IdsRequest {
+    /// The photos, in the order they show.
+    ids: Vec<i64>,
+}
+
+/// What writing sidecars did, and how to put them beside the photos.
+#[derive(Serialize)]
+struct SidecarsDone {
+    #[serde(flatten)]
+    counts: crate::lists::SidecarCounts,
+    /// Where they are (`<data>/xmp`).
+    dir: String,
+    /// The library, where the `rsync` lines put them.
+    library: String,
+}
+
+/// Write the XMP sidecars of the photos into `<data>/xmp/` (D-4, D-13).
+async fn write_sidecars(
+    State(st): State<Shared>,
+    Json(req): Json<IdsRequest>,
+) -> ApiResult<Json<SidecarsDone>> {
+    if req.ids.is_empty() || req.ids.len() > 1_000_000 {
+        return Err(bad("no photos to write sidecars for"));
+    }
+    let root = st.data.join("xmp");
+    let st2 = st.clone();
+    let counts = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        // Read under the lock, written without it: the files take longest.
+        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        Ok(crate::lists::write_sidecars(&root, &photos))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    Ok(Json(SidecarsDone {
+        counts,
+        dir: st.data.join("xmp").to_string_lossy().into_owned(),
+        library: st.library.to_string_lossy().into_owned(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct ListRequest {
+    ids: Vec<i64>,
+    /// `csv` or `json`.
+    format: String,
+    /// The file name to download as, ending in `.csv` or `.json`.
+    name: String,
+}
+
+/// The photos as a CSV or JSON list, behind a download link (SPEC 9).
+async fn download_list(
+    State(st): State<Shared>,
+    Json(req): Json<ListRequest>,
+) -> ApiResult<Json<Link>> {
+    if req.ids.is_empty() || req.ids.len() > 1_000_000 {
+        return Err(bad("no photos to list"));
+    }
+    let (ext, mime) = match req.format.as_str() {
+        "csv" => ("csv", "text/csv; charset=utf-8"),
+        "json" => ("json", "application/json"),
+        _ => return Err(bad("a list is csv or json")),
+    };
+    let name = crate::edit::save::sanitize_name(&req.name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(&format!(".{ext}")) {
+        return Err(bad(format!("a file name ending in .{ext}")));
+    }
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        Ok(match ext {
+            "csv" => crate::lists::csv(&photos),
+            _ => crate::lists::json(&photos, &crate::lists::utc_stamp(crate::scan::now_ms())),
+        }
+        .into_bytes())
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    // A list is held in memory behind its link like any download; 64 MB is
+    // some 200,000 photos as CSV.
+    if bytes.len() > 64 << 20 {
+        return Err(bad("too many photos for one list; narrow the view"));
+    }
+    Ok(Json(link_to(&st, name, mime.to_string(), bytes)))
 }
 
 /// The running or last export, if any.

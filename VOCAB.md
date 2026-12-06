@@ -454,7 +454,19 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   pixel picture.
 - **Mirror tree.** A folder that copies the library's folder structure, holding
   only sidecars. Photoraxia writes sidecars there, never into the library.
-- **Manifest.** A CSV or JSON list of photos and their decisions.
+- **Manifest.** A CSV or JSON list of photos and their decisions. In
+  photoRx's Export sheet it is called a **List** (0.14.0).
+- **XMP namespace.** The URI that says whose field a name is:
+  `xmp:Rating` is Adobe's standard one, `photorx:Flag` is photoRx's own
+  (`https://github.com/philcifone/photorx/xmp/1.0/`). It is a name, not a
+  page anyone fetches.
+- **rsync `--ignore-existing`.** Copy only files the destination does not
+  have yet; nothing already there is replaced (or updated).
+- **RFC 4180.** The usual CSV rules: commas between fields, a field with a
+  comma, quote or line break in double quotes, a quote inside doubled.
+- **Atomic write (write and rename).** Write a file under a temporary name,
+  then rename it over the old one: the rename is one step, so a reader
+  sees the old file or the new one, never half of either.
 
 ## Look
 

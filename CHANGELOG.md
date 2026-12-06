@@ -8,6 +8,19 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Export's sheet has **What** at the top: Photos (the files, as before),
+  XMP or List.
+  - **XMP** writes each photo's flag, stars, color, title, caption and
+    keywords as an `.xmp` sidecar other programs read, into photoRx's
+    data folder (`xmp/`, laid out like the library), never beside the
+    photos. The sheet gives the `rsync` line that copies them beside the
+    photos without replacing any sidecar already there.
+  - **List** downloads the photos in view as a CSV or JSON file: path,
+    decisions, title, caption, keywords, date, camera, lens and exposure.
+  - Notes stay private: they are in neither.
+
 ## [0.13.0] - 2026-12-06
 
 ### Added

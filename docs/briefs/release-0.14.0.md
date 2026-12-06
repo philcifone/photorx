@@ -65,8 +65,8 @@ one `rsync` line; or download the photos as a CSV or JSON list.
      (darktable keeps its edit history in one):
      `rsync -av --ignore-existing <data>/xmp/ <library>/`.
      Because of `--ignore-existing`, a sidecar copied once is not updated
-     by the next run; the sheet says so, and gives the line without it
-     for files photoRx wrote.
+     by the next run; the sheet says so. (A line without it would replace
+     darktable's sidecars too, which share the name, so none is offered.)
 3. **List**: CSV or JSON (a segmented choice, remembered), downloaded
    through the same download links as the editor's exports. One row per
    photo, in the order shown. Fields, fixed and documented in SPEC 9:

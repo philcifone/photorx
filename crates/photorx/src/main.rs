@@ -28,6 +28,7 @@ mod folders;
 mod glrx;
 mod headers;
 mod keywords;
+mod lists;
 mod media;
 mod meta;
 mod psd;

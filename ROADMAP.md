@@ -328,12 +328,15 @@ the exports work").
 
 ### 0.14.0: exports, open folders, packages, and releases that deploy themselves
 
+Brief and slices: `docs/briefs/release-0.14.0.md` (Phil, 2026-12-06:
+"Stop after each slice").
+
 Exports moved here from 0.13.0 (Phil, 2026-12-06), as the 0.13.0 brief
 planned them (`docs/briefs/export-and-corrections.md`, decisions 5 and 6):
 
-- ○ **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
-  line to put them beside the photos.
-- ○ **CSV and JSON lists** of the photos in view, versioned.
+- ● **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
+  line to put them beside the photos (D-71).
+- ● **CSV and JSON lists** of the photos in view, versioned (D-71).
 - ○ **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
   as a PDF, a grid of [columns] x [rows] per page, with the cell size and
   the margin set by hand; page size, file names under each cell, and

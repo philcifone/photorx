@@ -455,3 +455,29 @@ export const startExport = (ids: number[], subfolder: string, sidecars: boolean)
   sendJson<ExportProgress>('/api/export', { ids, subfolder, sidecars });
 export const exportProgress = () => getJson<ExportProgress | null>('/api/export');
 export const cancelExport = () => sendJson<ExportProgress | null>('/api/export/cancel', {});
+
+// --- sidecars and lists (0.14.0, SPEC 9) -----------------------------------
+
+export interface SidecarsDone {
+  /** Written, or already up to date. */
+  written: number;
+  /** Old sidecars of ours removed: the photo has nothing to say now. */
+  removed: number;
+  /** Nothing to say, and no sidecar. */
+  empty: number;
+  /** The photo's file is missing: left alone. */
+  missing: number;
+  errors: string[];
+  /** Where they are (`<data>/xmp`). */
+  dir: string;
+  library: string;
+}
+
+export interface ListLink {
+  url: string;
+  name: string;
+}
+
+export const writeSidecars = (ids: number[]) => sendJson<SidecarsDone>('/api/sidecars', { ids });
+export const listLink = (ids: number[], format: 'csv' | 'json', name: string) =>
+  sendJson<ListLink>('/api/list', { ids, format, name });
