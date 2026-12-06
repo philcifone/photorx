@@ -327,7 +327,13 @@ mod tests {
     /// Write `bytes` to a scratch file and read its keywords back with
     /// photoRx's own reader.
     fn read_back(bytes: &[u8], ext: &str, kind: &str) -> Vec<String> {
-        let dir = std::env::temp_dir().join(format!("photorx-xmp-{}-{ext}", std::process::id()));
+        // A folder of its own per call: tests run side by side, and two
+        // reading back the same kind of file once shared one, so one
+        // could delete it under the other.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("photorx-xmp-{}-{n}-{ext}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join(format!("a.{ext}"));
         std::fs::write(&p, bytes).unwrap();
