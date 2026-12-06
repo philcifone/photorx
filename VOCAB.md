@@ -464,6 +464,20 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   have yet; nothing already there is replaced (or updated).
 - **RFC 4180.** The usual CSV rules: commas between fields, a field with a
   comma, quote or line break in double quotes, a quote inside doubled.
+- **Tauri.** A Rust framework for desktop apps that draw their window
+  with the system's own web view (WebKitGTK on Linux, WebKit on macOS)
+  instead of shipping a browser, as Electron does.
+- **Child process.** A program started by another. The desktop app starts
+  `photorx serve` as its child and stops it on the way out.
+- **`PR_SET_PDEATHSIG`.** A Linux setting a child takes on: "send me this
+  signal when my parent dies". The catch: "parent" is the thread that
+  started the child, not the whole program, so that thread must live as
+  long as the child should.
+- **Zombie (`<defunct>`).** A process that has ended but whose parent has
+  not yet collected its exit status.
+- **Launcher entry (`.desktop` file).** The file in
+  `~/.local/share/applications` that puts an app in the desktop's
+  application menu, with its name, icon and command.
 - **Atomic write (write and rename).** Write a file under a temporary name,
   then rename it over the old one: the rename is one step, so a reader
   sees the old file or the new one, never half of either.

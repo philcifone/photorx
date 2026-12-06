@@ -20,6 +20,11 @@ version always opens in a later one.
   - **List** downloads the photos in view as a CSV or JSON file: path,
     decisions, title, caption, keywords, date, camera, lens and exposure.
   - Notes stay private: they are in neither.
+- The desktop app for Linux: photoRx in a window of its own, from the
+  application launcher. `just install-desktop` builds and installs it for
+  your user (`~/.local`), `just uninstall-desktop` removes it. The first
+  time, it asks where your photos are. Downloads go to your Downloads
+  folder.
 
 ## [0.13.0] - 2026-12-06
 

@@ -384,7 +384,7 @@ Phil, 2026-12-06: the Linux desktop app first, installed on this desktop;
 the AUR package and macOS move to 0.15.0 ("I need to be at a desktop for
 that").
 
-- ○ **A desktop app (Tauri)**, following glitchRx's (`glitchrx-desktop`,
+- ● **A desktop app (Tauri)**, Linux, installed with `just install-desktop` (D-72), following glitchRx's (`glitchrx-desktop`,
   its D-35): the server started in-process on `127.0.0.1:0` with a
   random per-launch token and a native window on it, native dialogs
   served from the server side, a user-local install script for Linux,

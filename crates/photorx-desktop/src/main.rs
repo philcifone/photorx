@@ -1,0 +1,409 @@
+//! photoRx desktop: the web GUI in a native window (0.14.0, brief
+//! `docs/briefs/release-0.14.0.md`, slice 2), after glitchRx's desktop app
+//! (its D-35).
+//!
+//! The window shows the same server as `photorx serve`, on `127.0.0.1` at a
+//! free port with a fresh random token, so the desktop app and the LAN GUI
+//! are one code path. Where glitchRx runs its server inside the app, photoRx
+//! runs `photorx serve` as a child process: photoRx restarts itself in place
+//! when the library is switched (`restart.rs`, an `exec` of the same
+//! program), which would otherwise replace the whole app. The child keeps
+//! its process id and port through that, so the window simply carries on.
+//!
+//! - The `photorx` binary is found beside this one (where the install
+//!   script puts both), else on the `PATH`; `PHOTORX_BIN` overrides.
+//! - The data folder is photoRx's usual one (`~/.local/share/photorx`), so
+//!   the app sees the same library and decisions as `photorx serve` run
+//!   without `--data`. `photorx-desktop --data DIR` uses another.
+//! - The first time, with no library chosen yet, the app asks for one with
+//!   the system's folder dialog.
+//! - The child dies with the app: it is stopped when the app exits, and the
+//!   kernel stops it if the app is killed (`PR_SET_PDEATHSIG`).
+//! - Downloads (an edit's export, a list) go to the Downloads folder, under
+//!   a free name: the system web view has no download bar of its own.
+
+// Release builds on Windows should not open a console; harmless elsewhere.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Read};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+/// Label of the one window.
+const MAIN: &str = "main";
+/// How long the server may take to answer before the app gives up. It
+/// listens before its first scan, so this is only ever reached on a fault.
+const READY_WITHIN: Duration = Duration::from_secs(30);
+/// The server's last lines kept, to show if it fails to start.
+const KEPT_LINES: usize = 12;
+
+/// The running server, and what it last said.
+#[derive(Default)]
+struct Server {
+    child: Mutex<Option<Child>>,
+    said: Arc<Mutex<VecDeque<String>>>,
+}
+
+impl Server {
+    /// Stop it (the app is closing).
+    fn stop(&self) {
+        if let Some(mut c) = self.child.lock().unwrap().take() {
+            // SIGTERM first, so it stops as Ctrl-C would; then make sure.
+            // SAFETY: kill only sends a signal to the pid we started.
+            unsafe { libc::kill(c.id() as libc::pid_t, libc::SIGTERM) };
+            let until = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < until {
+                if matches!(c.try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+/// The `photorx` program to run.
+fn photorx_bin() -> PathBuf {
+    if let Some(p) = std::env::var_os("PHOTORX_BIN") {
+        return p.into();
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|me| Some(me.parent()?.join("photorx")))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("photorx"))
+}
+
+/// `--data DIR` from this app's arguments, if given.
+fn data_arg() -> Option<OsString> {
+    let mut args = std::env::args_os().skip(1);
+    while let Some(a) = args.next() {
+        if a == "--data" {
+            return args.next();
+        }
+        if let Some(d) = a.to_str().and_then(|a| a.strip_prefix("--data=")) {
+            return Some(d.into());
+        }
+    }
+    None
+}
+
+/// The library chosen in photoRx's settings, if any (`photorx library`).
+fn chosen_library(bin: &Path, data: Option<&OsString>) -> Result<Option<PathBuf>, String> {
+    let mut cmd = Command::new(bin);
+    cmd.arg("library");
+    if let Some(d) = data {
+        cmd.arg("--data").arg(d);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok((!line.is_empty()).then(|| PathBuf::from(line)))
+}
+
+/// A free port on 127.0.0.1. Asked of the kernel and let go at once, for
+/// the server to take; the moment between is the one place two programs
+/// could want the same port, and then the server says so and stops.
+fn free_port() -> std::io::Result<u16> {
+    Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
+        .local_addr()?
+        .port())
+}
+
+/// 16 random bytes from the kernel, as hex: this launch's token. Other
+/// users on this machine can reach 127.0.0.1 too; the token keeps them out.
+fn token() -> std::io::Result<String> {
+    let mut buf = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut buf)?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Start `photorx serve` on `port`; `root` only the first time.
+fn start_server(
+    bin: &Path,
+    data: Option<&OsString>,
+    root: Option<&Path>,
+    port: u16,
+    token: &str,
+    server: &Server,
+) -> Result<(), String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(["serve", "--host", "127.0.0.1", "--port"])
+        .arg(port.to_string())
+        // Through the environment, not the arguments, so it is not in `ps`.
+        .arg("--token")
+        .env("PHOTORX_TOKEN", token)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    if let Some(d) = data {
+        cmd.arg("--data").arg(d);
+    }
+    if let Some(r) = root {
+        cmd.arg("--root").arg(r);
+    }
+    // SAFETY: prctl is async-signal-safe, and all this child does between
+    // fork and exec. The kernel then stops the server if the app dies
+    // without stopping it. It holds across photoRx's own restart (an exec).
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
+    // Pass its messages on, and keep the last few for an error dialog.
+    if let Some(err) = child.stderr.take() {
+        let said = server.said.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(err).lines().map_while(Result::ok) {
+                eprintln!("{line}");
+                let mut s = said.lock().unwrap();
+                if s.len() == KEPT_LINES {
+                    s.pop_front();
+                }
+                s.push_back(line);
+            }
+        });
+    }
+    *server.child.lock().unwrap() = Some(child);
+    Ok(())
+}
+
+/// Wait until the server answers on `port`, or say why it never will.
+fn wait_ready(port: u16, server: &Server) -> Result<(), String> {
+    let until = Instant::now() + READY_WITHIN;
+    while Instant::now() < until {
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
+            return Ok(());
+        }
+        if let Some(c) = server.child.lock().unwrap().as_mut()
+            && let Ok(Some(status)) = c.try_wait()
+        {
+            // Give the reader a moment to catch its last words.
+            std::thread::sleep(Duration::from_millis(100));
+            let said: Vec<String> = server.said.lock().unwrap().iter().cloned().collect();
+            return Err(format!("photoRx stopped ({status}):\n{}", said.join("\n")));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("photoRx did not answer in time".into())
+}
+
+/// `name` in `dir`, or `name-2.ext` and on if taken: a download never
+/// replaces a file.
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|n| dir.join(format!("{stem}-{n}{ext}")))
+        .find(|p| !p.exists())
+        .expect("some name is free")
+}
+
+/// The name a download link ends in (`/api/downloads/ID/NAME`), decoded.
+fn link_name(url: &tauri::Url) -> String {
+    let last = url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .unwrap_or("download");
+    // Percent-decoding by hand: two hex digits after each %.
+    let b = last.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2]))
+        {
+            out.push((h * 16 + l) as u8);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    let name = String::from_utf8_lossy(&out).replace(['/', '\\'], "-");
+    if name.is_empty() || name.starts_with('.') {
+        "download".into()
+    } else {
+        name
+    }
+}
+
+/// Open the window on the server.
+fn open_window(app: &AppHandle, port: u16, token: &str) -> tauri::Result<()> {
+    // `?token=` sets the cookie and redirects to the clean URL.
+    let url = format!("http://127.0.0.1:{port}/?token={token}");
+    if cfg!(debug_assertions) {
+        // So the same session can be opened in a browser with its tools.
+        eprintln!("photorx desktop: serving {url}");
+    }
+    let downloads = app.path().download_dir().ok();
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url.parse().unwrap()))
+        .title("photoRx")
+        .inner_size(1280.0, 840.0)
+        .min_inner_size(640.0, 480.0)
+        .on_download(move |_, event| {
+            if let tauri::webview::DownloadEvent::Requested { url, destination } = event
+                && let Some(dir) = &downloads
+            {
+                *destination = free_name(dir, &link_name(&url));
+            }
+            true
+        })
+        .build()?;
+    Ok(())
+}
+
+/// Tell the person what went wrong, then quit.
+fn fail(app: &AppHandle, message: String) {
+    eprintln!("photorx desktop: {message}");
+    let handle = app.clone();
+    app.dialog()
+        .message(message)
+        .title("photoRx could not start")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| handle.exit(1));
+}
+
+/// Start the server (with `root` the first time) and open the window,
+/// off the UI thread: the wait would freeze it.
+///
+/// The thread then stays, watching the server, for two reasons. The
+/// kernel's "stop it when I die" (`PR_SET_PDEATHSIG`) is tied to the
+/// thread that started the child, not the whole program: were this thread
+/// to end, the server would be stopped with it. And a server that stops
+/// on its own while the window is open is said, rather than leaving a
+/// window that no longer answers.
+fn launch(app: AppHandle, root: Option<PathBuf>) {
+    std::thread::spawn(move || {
+        let server = app.state::<Server>();
+        let bin = photorx_bin();
+        let data = data_arg();
+        let started = (|| -> Result<(u16, String), String> {
+            let port = free_port().map_err(|e| format!("no free port: {e}"))?;
+            let token = token().map_err(|e| format!("no random token: {e}"))?;
+            start_server(&bin, data.as_ref(), root.as_deref(), port, &token, &server)?;
+            wait_ready(port, &server)?;
+            Ok((port, token))
+        })();
+        if let Err(e) = started.and_then(|(port, token)| {
+            open_window(&app, port, &token).map_err(|e| format!("cannot open the window: {e}"))
+        }) {
+            server.stop();
+            fail(&app, e);
+            return;
+        }
+        // Watch. `stop` takes the child out when the app closes, which
+        // ends this loop.
+        loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let mut guard = server.child.lock().unwrap();
+            let Some(c) = guard.as_mut() else { return };
+            if let Ok(Some(status)) = c.try_wait() {
+                guard.take();
+                drop(guard);
+                std::thread::sleep(Duration::from_millis(100));
+                let said: Vec<String> = server.said.lock().unwrap().iter().cloned().collect();
+                fail(
+                    &app,
+                    format!("photoRx stopped ({status}):\n{}", said.join("\n")),
+                );
+                return;
+            }
+        }
+    });
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Server::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            match chosen_library(&photorx_bin(), data_arg().as_ref()) {
+                Ok(Some(_)) => launch(handle, None),
+                // The first time: ask where the photos are.
+                Ok(None) => {
+                    let h = handle.clone();
+                    handle
+                        .dialog()
+                        .file()
+                        .set_title("Choose your photo library (photoRx only reads it)")
+                        .pick_folder(
+                            move |folder| match folder.and_then(|f| f.into_path().ok()) {
+                                Some(root) => launch(h, Some(root)),
+                                None => h.exit(0),
+                            },
+                        );
+                }
+                Err(e) => fail(&handle, e),
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("photorx desktop failed to start")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<Server>().stop();
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downloads_never_replace_a_file() {
+        let dir = std::env::temp_dir().join(format!("photorx-desktop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(free_name(&dir, "a.csv"), dir.join("a.csv"));
+        std::fs::write(dir.join("a.csv"), "").unwrap();
+        std::fs::write(dir.join("a-2.csv"), "").unwrap();
+        assert_eq!(free_name(&dir, "a.csv"), dir.join("a-3.csv"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_link_names_its_file() {
+        let u = |s: &str| tauri::Url::parse(s).unwrap();
+        assert_eq!(
+            link_name(&u("http://127.0.0.1:1/api/downloads/abc/Trips%202026.csv")),
+            "Trips 2026.csv"
+        );
+        assert_eq!(
+            link_name(&u("http://127.0.0.1:1/api/downloads/abc/%2E%2Ex")),
+            "download"
+        );
+        assert_eq!(
+            link_name(&u("http://127.0.0.1:1/api/downloads/abc/a%2Fb.jpg")),
+            "a-b.jpg"
+        );
+    }
+}

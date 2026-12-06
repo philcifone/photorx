@@ -50,7 +50,8 @@ develop in parallel).
   `refactor:`, `test:`, `style:`). No AI attribution lines.
 - **Releases** follow glitchRx's. Versions are Semantic Versioning: before
   1.0, a new feature raises the middle number and a fix the last. One
-  version for the workspace (`Cargo.toml`) and `web/package.json`. On a
+  version for the workspace (`Cargo.toml`), `web/package.json` and the desktop app's
+  `crates/photorx-desktop/tauri.conf.json`. On a
   `release-X.Y.Z` branch: move `CHANGELOG.md`'s Unreleased section under
   the new version and date, bump both versions, commit
   `chore(release): X.Y.Z`, and when Phil asks, merge into `main` as

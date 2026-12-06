@@ -94,6 +94,36 @@ Sidecars switch copies the library's own, as now).
 **Names for Phil's veto:** What, Photos / XMP / List, `photorx_list`,
 `photorx:Flag`, `photorx:Version`, the CSV and JSON field names above.
 
+## Slice 2: the Linux desktop app
+
+**Done looks like.** photoRx in the application launcher, with its icon,
+opening in a window of its own on this desktop; no terminal, no browser.
+
+**As built (Claude; screen and names for Phil's veto):**
+
+- `crates/photorx-desktop`, after glitchRx's (Tauri 2, the system's web
+  view), with one difference: the app runs `photorx serve` as a child
+  process instead of inside itself, because photoRx restarts itself in
+  place when the library is switched (`restart.rs`), which would replace
+  the whole app. The child keeps its process id and port through that.
+- The server listens on `127.0.0.1` at a free port, with a new random
+  token each launch, passed in the environment (not visible in `ps`).
+- It uses photoRx's usual data folder (`~/.local/share/photorx`), or
+  `--data DIR`. The first time, with no library chosen, the system's
+  folder dialog asks for one.
+- The server stops with the app, and the kernel stops it if the app is
+  killed (`PR_SET_PDEATHSIG`). If the server stops on its own, the app
+  says why (its last lines) and quits.
+- Downloads (an edit's export, a list) are saved to the Downloads folder
+  under a free name: the web view has no download bar.
+- `just install-desktop` installs `photorx` and `photorx-desktop` into
+  `~/.local/bin`, the icons and a launcher entry; `just uninstall-desktop`
+  removes them (the data folder stays). `just desktop` runs a debug build
+  on `./data`.
+- The icon is photoRx's web app icon for now (Phil's call).
+- Not yet: deb and AppImage bundles (the AUR package, 0.15.0, comes
+  first), native Save dialogs.
+
 ## Slice 3: contact sheet
 
 As the 0.13.0 brief, decision 6: a PDF written by photoRx itself (no

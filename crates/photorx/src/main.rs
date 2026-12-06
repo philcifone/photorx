@@ -73,6 +73,16 @@ enum Cmd {
     /// runs. Without --out: today's file in <data>/backups/, as the daily
     /// backup does.
     Backup(BackupArgs),
+    /// Print the library chosen in Settings (nothing if none is yet). The
+    /// desktop app asks this to know whether to ask for one.
+    Library(LibraryArgs),
+}
+
+#[derive(clap::Args)]
+struct LibraryArgs {
+    /// The data folder. Default: $XDG_DATA_HOME/photorx.
+    #[arg(long)]
+    data: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -116,6 +126,7 @@ fn main() -> ExitCode {
     let result = match cli.cmd {
         Cmd::Serve(args) => serve(args),
         Cmd::Backup(args) => backup_cmd(args),
+        Cmd::Library(args) => library_cmd(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -124,6 +135,22 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+fn library_cmd(args: LibraryArgs) -> Result<()> {
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    // No data folder yet: no library either. Nothing is created here.
+    if !data.join(config::CONFIG_FILE).is_file() {
+        return Ok(());
+    }
+    let (store, _) = config::Store::open(&data)?;
+    if let Some(l) = store.get().library {
+        println!("{}", l.display());
+    }
+    Ok(())
 }
 
 fn backup_cmd(args: BackupArgs) -> Result<()> {
