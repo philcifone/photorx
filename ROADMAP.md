@@ -257,6 +257,9 @@ up or not.
   (2026-12-05, option B), replacing slice 2's Local contrast slider;
   edge-avoiding wavelets, no halos. The three curve tools under an EQ
   group.
+- ● **Vibrance and Saturation** (Phil, 2026-12-05, option C): in the Raw
+  bar and as a step, one engine.
+- ● **Dehaze** (same day, option C): in the Raw bar and as a step.
 - ● **Hue curves**, the engine and the card: hue, saturation and
   brightness curves across the hue circle in OKLCh, in tabs (slice 3).
 - ● **Hue curves: picked on the photo**, and the photo's own colors

@@ -32,6 +32,16 @@ version always opens in a later one.
   leave. Midtones only spares the darkest and brightest tones.
 - An EQ group in the tool list, for the three curve tools: Zone EQ,
   Detail EQ and Hue curves.
+- Vibrance and Saturation, in the Raw sensor settings and as a new
+  Vibrance step for any photo. Vibrance brings out muted colors and
+  leaves strong ones and skin tones mostly alone; Saturation moves every
+  color alike, down to black and white. Neither changes brightness or
+  hue, and a color pushed past what the picture holds is eased back
+  rather than clipped.
+- Dehaze, in the Raw sensor settings and as a new step: works out how
+  much haze lies over each part of the photo and takes it away, so
+  distant hills and skies get their contrast and color back. Minus adds
+  haze for a softer, misty look.
 - Hue curves, a new step: change one color at a time. Three curves
   across every hue, in tabs: turn a color toward its neighbors, make it
   more or less colorful, or lighter or darker. Grays, whites and blacks

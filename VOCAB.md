@@ -59,6 +59,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Aperture, thermometer, focus | Edit mode's own tools: exposure, white balance, sharpen and noise (provisional) |
 | Square in a square | Detail EQ (D-67; Local contrast's, Phil's pick) |
 | Rainbow | Hue curves (provisional, D-67) |
+| Droplets | Vibrance (provisional, D-67) |
+| Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
 | Aperture | The Raw bar's Detail key (provisional, D-67) |
@@ -527,6 +529,27 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   large reaches leaves a little, these wavelets almost none. The tool's
   shown name is a label and can change any time; its id, `detaileq`,
   is what edits store.
+- **Saturation / vibrance / chroma.** **Chroma** is how far a color
+  sits from the gray of the same lightness (OKLCh's C); **saturation**
+  is colorfulness relative to brightness, and in editors the word means
+  "scale every color's chroma alike". **Vibrance** scales muted colors
+  more than strong ones and protects **skin tones** (orange hues), so it
+  can go further before faces or a red shirt look garish. photoRx's
+  Vibrance step holds both (D-67). **Gamut**: the colors a space (sRGB)
+  can hold; a color pushed outside is **out of gamut**, and **gamut
+  mapping** brings it back, here by easing its chroma rather than
+  **clipping** each channel, which shifts hue.
+- **Dehaze / dark channel prior.** **Haze** (or **atmospheric
+  scattering**) mixes a scene with the **airlight**, the haze's own
+  color, more so with distance; how much of the scene gets through is
+  the **transmission** (`t`), and the airlight times `1 - t` is the
+  **veil**. The **dark channel prior** (He, Sun and Tang, 2009): in a
+  clear outdoor photo most patches have a pixel near black in some
+  channel, so a lifted **dark channel** (the lowest channel, at its
+  lowest over a patch) measures haze. photoRx's **Dehaze** (D-67)
+  undoes it; minus adds a veil. **Guided upsampling**: the map's
+  smoothing is worked out on a small copy and applied at full size with
+  each pixel's own brightness, so edges stay sharp.
 - **Tone equalizer / Zone EQ.** darktable's tone equalizer: brightness
   changed by **zone** (a band of brightness, in **stops**: each stop
   doubles or halves the light) rather than pixel by pixel, read from a
