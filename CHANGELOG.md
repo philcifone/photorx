@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Fixed
+
+- Pinch zoom on phones no longer jumps around or refuses to zoom out.
+  (The stage's gestures are glitchRx's: the same fix is due there.)
+
 ## [0.9.0] - 2026-12-05
 
 ### Added
