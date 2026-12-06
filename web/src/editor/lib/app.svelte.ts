@@ -156,6 +156,11 @@ export interface Patch {
   url: string;
   rect: Rect;
   rev: number;
+  /** photoRx (2026-12-05): rendered as the part on screen alone, quickly
+   *  (the server's `edit::part`). While a slider moves, such a patch is
+   *  asked for at once on every change, and one a change or two behind
+   *  the soft picture still shows: sharp and a moment late beats soft. */
+  live?: boolean;
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
@@ -1291,10 +1296,13 @@ export class App {
     if (this.rawing) this.refreshClipped();
     if (this.zoneMap.uid) this.refreshZoneMap();
     if (this.comparing) void this.loadOriginal();
-    // Zoomed in, the sharp patch follows the change once it settles.
+    // Zoomed in, the sharp patch follows the change once it settles; at
+    // once when the last one was quick (rendered as the part alone), so it
+    // keeps up with a slider.
     if (this.zoomed) {
       clearTimeout(this.viewTimer);
-      this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
+      if (this.patch?.live) this.requestPatch();
+      else this.viewTimer = setTimeout(() => this.requestPatch(), VIEW_SETTLE_MS);
     }
   }
 
@@ -1510,13 +1518,14 @@ export class App {
       // The edit is still exactly what this patch shows (changes since, if
       // any, came back to it): it stands for the newest revision.
       if (JSON.stringify(this.stageDto()) === JSON.stringify(recipe)) rev = Math.max(rev, this.revision);
-      // Zoomed out meanwhile, or a newer change is already on screen.
-      if (!(this.zoomed || this.softAtFit) || rev < this.imageRevision || this.doc?.id !== id) {
+      // Zoomed out meanwhile, or a newer change is already on screen (a
+      // live patch shows anyway: see Patch).
+      if (!(this.zoomed || this.softAtFit) || (rev < this.imageRevision && !res.part) || this.doc?.id !== id) {
         URL.revokeObjectURL(url);
         return;
       }
       this.shownPatchKey = key;
-      this.setPatch('patch', { url, rect: res.rect, rev });
+      this.setPatch('patch', { url, rect: res.rect, rev, live: res.part });
       this.renderMs = res.ms;
     } catch (e) {
       this.patchKey = '';

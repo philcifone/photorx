@@ -129,6 +129,39 @@ impl Run {
     }
 }
 
+impl Run {
+    /// Run the step on a part of the canvas (`width` x `height` of a canvas
+    /// `full` in size, at full resolution), for `edit::part`: only for a
+    /// step that reaches no further than a margin and has no mask.
+    pub fn apply_part<S: super::Bits>(
+        &self,
+        bytes: &mut [S],
+        width: usize,
+        height: usize,
+        full: (usize, usize),
+    ) -> Result<()> {
+        match self {
+            Run::Nothing => {}
+            // glitchRx's tone tools, whole-picture windows: the part is a
+            // picture of its own to them.
+            Run::Core(p) => p.apply(bytes, &Units::full(width, height), &|| false)?,
+            Run::Own { tool, opacity, .. } => {
+                if tool.is_identity() {
+                    return Ok(());
+                }
+                if *opacity >= 1.0 {
+                    tool.apply_part(bytes, width, height, full, 1.0);
+                    return Ok(());
+                }
+                let before = bytes.to_vec();
+                tool.apply_part(bytes, width, height, full, 1.0);
+                glitchrx_core::mask::composite_at(&before, bytes, None, *opacity);
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A photoRx step's tool settings: without the settings every step has
 /// (whose it is, its opacity).
 pub(crate) fn tool_settings(step: &Step) -> BTreeMap<String, String> {

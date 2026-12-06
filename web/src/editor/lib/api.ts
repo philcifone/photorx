@@ -135,7 +135,7 @@ export async function patch(
   maxW: number,
   maxH: number,
   original = false,
-): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number }> {
+): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number; part: boolean }> {
   const res = await fetch(`/api/photos/${id}/preview`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -148,6 +148,8 @@ export async function patch(
     blob: await res.blob(),
     rect: { x: x / cw, y: y / ch, w: w / cw, h: h / ch },
     ms: Number(res.headers.get('x-render-ms')),
+    // photoRx: rendered as the part on screen alone, so quick to ask again.
+    part: res.headers.get('x-render-part') === '1',
   };
 }
 

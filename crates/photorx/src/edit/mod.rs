@@ -16,6 +16,7 @@ pub mod downloads;
 pub mod dto;
 pub mod frame;
 pub mod jobs;
+pub mod part;
 pub mod phrx;
 pub mod save;
 pub mod steps;

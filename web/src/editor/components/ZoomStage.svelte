@@ -71,7 +71,7 @@
         ? app.zoomed
           ? app.originalPatch
           : null
-        : app.patch && app.patch.rev >= app.imageRevision
+        : app.patch && (app.patch.rev >= app.imageRevision || app.patch.live)
           ? app.patch
           : null,
   );
