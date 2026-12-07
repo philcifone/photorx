@@ -1,10 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Favicon: the app icon (icon.svg) with rounded corners, since browser
-       tabs do not round them. PLACEHOLDER: the real icon is Phil's call. -->
+       tabs do not round them, and the aperture larger (radius 180), as a
+       tab has no mask to keep clear of. -->
   <rect width="512" height="512" rx="110" fill="#1d2021"/>
-  <rect x="96" y="136" width="320" height="240" rx="18" fill="none" stroke="#ebdbb2" stroke-width="28"/>
-  <g transform="translate(166 166) scale(7.5)" stroke="#b8bb26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M4 15s1-1 4-1 3 2 6 2 4-1 4-1V3s-1 1-4 1-3-2-6-2-4 1-4 1z" fill="#b8bb26"/>
-    <path d="M4 22v-7" fill="none"/>
+  <g transform="translate(40 40) scale(18)" fill="none" stroke="#ebdbb2" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+    <polygon points="14.31,8.00 16.62,12.00 14.31,16.00 9.69,16.00 7.38,12.00 9.69,8.00" fill="#1d2021"/>
+    <path d="M14.31 8.00L20.05 17.94M16.62 12.00L10.88 21.94M14.31 16.00L2.83 16.00M9.69 16.00L3.95 6.06M7.38 12.00L13.12 2.06M9.69 8.00L21.17 8.00"/>
+    <circle cx="12" cy="12" r="10"/>
   </g>
 </svg>

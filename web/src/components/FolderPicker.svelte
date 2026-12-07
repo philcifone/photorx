@@ -1,7 +1,11 @@
-<!-- Pick a folder on the server, inside its home folder: for the export
-     folder (SPEC D-30). Copied from glitchRx's FolderPicker.svelte (SPEC
-     D-9), folders only. `pick` resolves with the chosen folder (relative to
-     home, "" for home itself), or null if cancelled.
+<!-- Pick a folder on the server, inside a place it may open: home, and
+     the folders in config's `browse` (D-76). Copied from glitchRx's
+     FolderPicker.svelte (SPEC D-9), folders only. `pick` resolves with the
+     chosen folder (relative to home, "" for home itself, or in full in
+     another place), or null if cancelled.
+
+     In the desktop app, `pick` opens the system's folder dialog instead,
+     which goes anywhere, and resolves with the folder in full.
 
      New folder makes one inside the folder shown and opens it; only when
      asked, the app never makes folders by itself. -->
@@ -9,6 +13,7 @@
   import { FolderPlus, X } from '@lucide/svelte';
   import DirList from './DirList.svelte';
   import { listDirs, newDir, type DirListing } from '../lib/api';
+  import { nativeFolders, pickFolderNatively } from '../lib/desktop';
 
   let dialog: HTMLDialogElement;
   let title = $state('Choose a folder');
@@ -20,8 +25,10 @@
   let newError = $state<string | null>(null);
   let nameInput = $state<HTMLInputElement>();
 
-  /** Show the picker at `start` (or home). */
-  export function pick(heading: string, start: string | null): Promise<string | null> {
+  /** Show the picker at `start` (or home); in the desktop app, the
+   *  system's dialog at `full`, the same folder in full, when known. */
+  export function pick(heading: string, start: string | null, full?: string | null): Promise<string | null> {
+    if (nativeFolders()) return pickFolderNatively(heading, full);
     title = heading;
     listing = null;
     error = null;
@@ -66,11 +73,22 @@
     dialog.close();
   }
 
+  /** The way down from the top of this place to the folder shown. */
   const crumbs = $derived.by(() => {
     if (!listing) return [];
-    const parts = listing.path ? listing.path.split('/') : [];
-    return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
+    const root = listing.root;
+    const below = listing.path.slice(root.length).replace(/^\//, '');
+    const parts = below ? below.split('/') : [];
+    const join = (n: number) => {
+      const tail = parts.slice(0, n).join('/');
+      return root ? `${root}/${tail}` : tail;
+    };
+    return parts.map((name, i) => ({ name, path: join(i + 1) }));
   });
+  /** The place shown: its name for the first crumb. */
+  const place = $derived(listing?.places.find((p) => p.path === listing?.root));
+  /** The folder as a person reads it. */
+  const shown = $derived(listing ? (listing.path.startsWith('/') ? listing.path : `~/${listing.path}`) : '');
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="folder-title" onclose={() => finish(null)}>
@@ -84,8 +102,16 @@
     >
   </div>
   <div class="body">
+    {#if listing && listing.places.length > 1}
+      <!-- Home and the folders listed in config's browse (D-76). -->
+      <div class="segmented places" role="radiogroup" aria-label="Place">
+        {#each listing.places as p (p.path)}
+          <button role="radio" aria-checked={p.path === listing.root} class:on={p.path === listing.root} onclick={() => go(p.path)}>{p.name}</button>
+        {/each}
+      </div>
+    {/if}
     <nav class="crumbs" aria-label="Folder">
-      <button class="link" onclick={() => go('')}>Home</button>
+      <button class="link" onclick={() => go(listing?.root ?? '')}>{place?.name ?? 'Home'}</button>
       {#each crumbs as c (c.path)}
         <span class="dim">/</span>
         <button class="link" onclick={() => go(c.path)}>{c.name}</button>
@@ -121,7 +147,7 @@
         </form>
         {#if newError}<p class="err small">{newError}</p>{/if}
       {/if}
-      <p class="dim small">Choose takes the folder you are in: ~/{listing.path}</p>
+      <p class="dim small">Choose takes the folder you are in: {shown}</p>
     {/if}
   </div>
 </dialog>
@@ -156,6 +182,11 @@
     overflow-y: auto;
     max-height: calc(100dvh - 120px);
     background: var(--bg);
+  }
+  .places {
+    margin-bottom: 8px;
+    max-width: 100%;
+    overflow-x: auto;
   }
   .crumbs {
     display: flex;

@@ -27,6 +27,7 @@ mod light;
 mod local;
 mod retouch;
 mod sample;
+pub mod tone;
 pub mod upright;
 mod vibrance;
 mod zones;
@@ -142,6 +143,7 @@ pub const MAX_CURVE_POINTS: usize = 16;
 /// Every tool, in the order the rail lists them.
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
+    &tone::LIGHTING,
     &light::WHITE_BALANCE,
     &hue::HUE_EQ,
     &hue::NEUTRALS_EQ,
@@ -226,6 +228,8 @@ pub enum Prepared {
     Zones(Box<zones::ZoneEq>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
+    /// Lighting (D-78): highlights, shadows, white and black point.
+    Lighting(tone::Lighting),
     Vignette(finish::Vignette),
     Grain(finish::Grain),
     Lens(Box<lens::Lens>),
@@ -268,6 +272,7 @@ impl Prepared {
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
+            Prepared::Lighting(l) => l.apply(rgb),
             // The photo's long side, from this raster's and its scale.
             Prepared::Lens(l) => l.apply(rgb, width, height),
             Prepared::Retouch(r) => r.apply(rgb, width, height),
@@ -286,7 +291,13 @@ impl Prepared {
     /// `source_rect` and `apply_part`; here they count as `Whole`.
     pub fn reach(&self, full: (usize, usize), scale: f64) -> Reach {
         match self {
-            Prepared::Gains { .. } | Prepared::Vibrance(_) | Prepared::Hue(_) => Reach::Pixel,
+            Prepared::Gains { .. }
+            | Prepared::Vibrance(_)
+            | Prepared::Hue(_)
+            | Prepared::Lighting(_) => Reach::Pixel,
+            // Each pixel from itself and where it sits in the whole
+            // picture, which `apply_part` is told (0.14.0, slice 4).
+            Prepared::Vignette(_) | Prepared::Grain(_) => Reach::Pixel,
             Prepared::Detail {
                 amount,
                 radius,
@@ -297,27 +308,37 @@ impl Prepared {
             Prepared::Dehaze { .. }
             | Prepared::Zones(_)
             | Prepared::Warp(_)
-            | Prepared::Vignette(_)
-            | Prepared::Grain(_)
             | Prepared::Lens(_)
             | Prepared::Retouch(_) => Reach::Whole,
         }
     }
 
-    /// Run the tool on a part of a picture (`rgb`, `width` x `height`)
-    /// whose whole is `full` in size; the part's pixels further than the
-    /// tool's [`Reach`] from its edges come out exactly as the whole
-    /// picture's would there. Not for a tool whose reach is `Whole`:
-    /// that one runs as if the part were the whole picture.
+    /// Run the tool on a part of a picture (`rgb`, `width` x `height`,
+    /// its top-left corner at `at` in the whole) whose whole is `full` in
+    /// size; the part's pixels further than the tool's [`Reach`] from its
+    /// edges come out exactly as the whole picture's would there. Not for
+    /// a tool whose reach is `Whole`: that one runs as if the part were
+    /// the whole picture.
+    #[allow(clippy::too_many_arguments)]
     pub fn apply_part<S: Sample>(
         &self,
         rgb: &mut [S],
         width: usize,
         height: usize,
+        at: (usize, usize),
         full: (usize, usize),
         scale: f64,
     ) {
         match self {
+            // Both work from where a pixel sits in the whole picture.
+            Prepared::Vignette(v) => v.apply_at(rgb, width, at, full),
+            Prepared::Grain(g) => g.apply_at(
+                rgb,
+                width,
+                at,
+                scale,
+                full.0.max(full.1) as f64 / scale.max(1e-6),
+            ),
             // Detail EQ's levels are sized by the whole picture's long side.
             Prepared::DetailEq(d) => d.apply_sized(rgb, width, height, full.0.max(full.1)),
             _ => self.apply(rgb, width, height, scale),
@@ -343,6 +364,7 @@ impl Prepared {
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
+            Prepared::Lighting(l) => l.is_identity(),
             Prepared::Grain(g) => g.is_identity(),
             Prepared::Lens(l) => l.is_identity(),
             Prepared::Retouch(r) => r.is_identity(),
@@ -497,6 +519,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
     let v = settings(tool, given)?;
     Ok(match id {
         "exposure" => light::exposure(v[0]),
+        "lighting" => tone::lighting(v[0], v[1], v[2], v[3]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         "hueeq" => hue::hue_eq(&curves(tool, given)?),
@@ -676,6 +699,17 @@ mod tests {
             ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
             ("hueeq", &[("saturation", "0:128/60:200/255:128")]),
             ("neutralseq", &[("tint", "0:160/255:100")]),
+            // Slice 4: where the pixel sits matters to these two.
+            (
+                "vignette",
+                &[("amount", "-60"), ("midpoint", "30"), ("roundness", "-40")],
+            ),
+            ("vignette", &[("amount", "45"), ("feather", "80")]),
+            (
+                "grain",
+                &[("amount", "70"), ("size", "60"), ("roughness", "80")],
+            ),
+            ("lighting", &[("highlights", "-50"), ("blacks", "30")]),
         ];
         // Inside, and touching two edges.
         for part in [(70, 50, 60, 40), (0, 100, 80, 60)] {
@@ -691,13 +725,13 @@ mod tests {
                 let Reach::Margin(m) = tool.reach((w, h), 1.0) else {
                     assert_eq!(tool.reach((w, h), 1.0), Reach::Pixel, "{id}");
                     let mut got = cut(&full, w, part);
-                    tool.apply_part(&mut got, part.2, part.3, (w, h), 1.0);
+                    tool.apply_part(&mut got, part.2, part.3, (part.0, part.1), (w, h), 1.0);
                     assert_eq!(got, want, "{id}");
                     continue;
                 };
                 let g = grow(part, m, w, h);
                 let mut buf = cut(&full, w, g);
-                tool.apply_part(&mut buf, g.2, g.3, (w, h), 1.0);
+                tool.apply_part(&mut buf, g.2, g.3, (g.0, g.1), (w, h), 1.0);
                 let got = cut(&buf, g.2, (part.0 - g.0, part.1 - g.1, part.2, part.3));
                 assert_eq!(got, want, "{id} {given:?} at {part:?}");
             }

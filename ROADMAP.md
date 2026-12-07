@@ -17,7 +17,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
   top bar, light/dark toggle. Merged into `main` 2026-12-01.
 - ✓ **Phase 2** (2026-12-01): backups, settings, culling in the grid, filter,
   export, soft keys, phone gestures, undo. Released as **0.1.0**.
-  - ○ The real app icon (Phil's call; a placeholder until then).
+  - ✓ The real app icon: an aperture (0.14.0, D-79).
 - ✓ **Big libraries** (2026-12-01): scans that never block, rescans of
   changed folders only, the tree a level at a time, excluded folders,
   View all pictures in this folder. Released as **0.2.0**, running on
@@ -326,40 +326,44 @@ the exports work").
   crop screen's Perspective mode, and the dials are set to make them
   straight.
 
-### 0.14.0: exports, open folders, packages, and releases that deploy themselves
+### 0.14.0: exports, open folders, the desktop app, and releases that deploy themselves
+
+Brief and slices: `docs/briefs/release-0.14.0.md` (Phil, 2026-12-06:
+"Stop after each slice").
 
 Exports moved here from 0.13.0 (Phil, 2026-12-06), as the 0.13.0 brief
 planned them (`docs/briefs/export-and-corrections.md`, decisions 5 and 6):
 
-- ○ **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
-  line to put them beside the photos.
-- ○ **CSV and JSON lists** of the photos in view, versioned.
-- ○ **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
-  as a PDF, a grid of [columns] x [rows] per page, with the cell size and
-  the margin set by hand; page size, file names under each cell, and
-  default or custom branding. Pure Rust (no system tools), the photos'
-  previews embedded as JPEG.
+- ● **XMP sidecars** into the data folder (SPEC 9), with the `rsync`
+  line to put them beside the photos (D-71).
+- ● **CSV and JSON lists** of the photos in view, versioned (D-71).
+- ● **Contact sheet** (Phil, 2026-12-05): the selected or filtered photos
+  as a PDF, a grid of [columns] x [rows] per page, the margin in mm or
+  inches, Letter or A4, file names under each cell, and a heading (the
+  folder and date, your own, or none); the cell size follows and is
+  shown. Pure Rust (no system tools), the grid thumbnails embedded as
+  JPEG (D-73).
 
 Phil, 2026-12-06, with production moving to the desktop:
 
-- ○ **Folders the browser may open, for both apps**: today the folder
+- ● (photoRx, D-76; glitchRx at the next handoff) **Folders the browser may open, for both apps**: today the folder
   browser (library and export folder) stops at the home folder; a
   configurable list of allowed folders (say `/gamehenge/photography`)
   instead, built the same way in photoRx and glitchRx. Until then, a
   read-only bind mount into the home folder works.
-- ○ **Production on the desktop**: revisit where prod runs (the LXC has
+- → 0.15.0 **Production on the desktop**: revisit where prod runs (the LXC has
   6 cores, the desktop 16; rendering scales with cores). The likely
   plan: the USB mirror `/gamehenge/photography`, read-only, as the
   library (local ZFS; NFS is slower and gets no change events), the
   data folder on local SSD, prod's data folder copied over. Decided
   then, with CI/CD below.
-- ○ **Vignette and Grain render only the part on screen** when zoomed:
+- ● (D-81) **Vignette and Grain render only the part on screen** when zoomed:
   they need only each pixel's place, not the whole picture (today they,
   Lens and Retouch make a zoomed view render the whole photo).
 
 CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0").
 
-- ○ **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
+- → 0.15.0 (rescoped: prod is photoRx from the AUR on the desktop) **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
   when it passes, prod and the site update themselves; no more pulling,
   building and restarting by hand, nor `just site-deploy`. Covers, for
   each app: personal prod (photoRx and glitchRx in their LXC, today
@@ -376,16 +380,42 @@ CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0")
   Each deploy keeps the previous build to roll back to, and a failed
   build leaves the old one running.
 
-Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
+Also in 0.14.0, from Phil's options round of 2026-12-06 (brief, slices
+7 to 12): Save as names and the Downloads folder, contact sheet fonts
+(D-75), the Raw toolbox as cards in the step pane (D-77), the Lighting
+step (D-78), the aperture icon (D-79), the waiting signals and the
+desktop opening (D-80); and raws in edit mode developed on the first
+touch of a tool.
 
-- ○ **A desktop app (Tauri)**, following glitchRx's (`glitchrx-desktop`,
+Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
+Phil, 2026-12-06: the Linux desktop app first, installed on this desktop;
+the AUR package and macOS move to 0.15.0 ("I need to be at a desktop for
+that").
+
+- ● **A desktop app (Tauri)**, Linux, installed with `just install-desktop` (D-72), following glitchRx's (`glitchrx-desktop`,
   its D-35): the server started in-process on `127.0.0.1:0` with a
   random per-launch token and a native window on it, native dialogs
   served from the server side, a user-local install script for Linux,
   deb and AppImage bundling. Reuse what can be reused, not re-invent.
+### 0.15.0: packages
+
+Moved out of 0.14.0 (Phil, 2026-12-06), after the Linux desktop app.
+
 - ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
   binary, its systemd unit and the desktop app; one for glitchRx too
   once it is proven.
+- ○ **macOS: the desktop app built and tested on a real Mac** (Phil,
+  2026-12-06: "like glitchrx has"), following glitchRx's `docs/macos.md`
+  and its roadmap's "macOS build for friends": a `docs/macos.md` of
+  photoRx's own (one-time setup, build check, icon, building the app,
+  Gatekeeper and signing, a static libjpeg-turbo so a sent build runs
+  without Homebrew), walked top to bottom on a Mac. The app draws with
+  WebKit there, not Chromium, so the grid's pinch and sweep, the editor's
+  stage gestures (masks, Retouch's spots, Draw lines) and the crop
+  screen get a pass in Safari's engine. Sending a build to a friend
+  without the Apple Developer Program: the first-open warning, Open
+  Anyway or `xattr -dr com.apple.quarantine`. Signing and notarization
+  only for a wider release.
 
 ### Alongside, any time: in step with glitchRx
 

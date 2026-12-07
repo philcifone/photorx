@@ -617,7 +617,7 @@ impl Sensor {
         // size. On a part, the margin drawn around it holds what it
         // reaches for.
         if let Some(sharpen) = &sharpen {
-            sharpen.apply_part(&mut samples, dw, dh, (w, h), 1.0 / f as f64);
+            sharpen.apply_part(&mut samples, dw, dh, (dx, dy), (w, h), 1.0 / f as f64);
         }
         // The part wanted, cut from what was drawn.
         if (dx, dy, dw, dh) != want {

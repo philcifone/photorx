@@ -26,6 +26,8 @@
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
+  import { work } from '../lib/work.svelte';
+  import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
   import { app } from '../editor/lib/app.svelte';
@@ -75,7 +77,7 @@
     };
   });
   $effect(() => {
-    void app.open({ id: photo.id, name: photo.name });
+    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind) });
   });
 
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */
@@ -103,15 +105,24 @@
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
   });
-  // photoRx: on a phone the Raw screen's settings take the sheet's place
-  // of the steps (Phil, 2026-12-05: "drag up/down the raw sensor pane with
-  // that handle like I can the step pane"), so the grabber drags them up,
-  // down, or away for the photo full screen; on a desktop they stay the
-  // bar under the stage (D-62).
+  // photoRx: the Raw toolbox takes the steps' place in the panel. On a
+  // phone that is the sheet (Phil, 2026-12-05: "drag up/down the raw
+  // sensor pane with that handle like I can the step pane"), so the
+  // grabber drags it up, down, or away for the photo full screen; on a
+  // desktop it is the step pane, in cards (0.14.0 slice 9; it was a bar
+  // under the stage, D-62), and the photo keeps the whole stage.
   const rawInSheet = $derived(!!app.rawing && phone);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
-  const full = $derived(!!app.cropping || (!!app.rawing && !phone) || app.fullView);
+  const full = $derived(!!app.cropping || app.fullView);
+  // Opening a photo shows the app's working line (D-80).
+  $effect(() => {
+    if (app.working) return work.begin();
+  });
+  // The tool rail steps aside while steps are edited or the Raw toolbox is
+  // open (nothing to add then); on a desktop the panel widens into its
+  // column rather than leaving it empty (Phil, 2026-12-06).
+  const railAway = $derived(app.editingSteps || !!app.rawing);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -312,6 +323,7 @@
   class="editor"
   class:expanded={sheetExpanded}
   class:full
+  class:rail-away={railAway}
   class:grabbing={dragShare !== null}
   style:grid-template-rows={dragRows}
   aria-label="Edit {photo.name}"
@@ -342,9 +354,6 @@
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
     {#if app.cropping}<GeometryTool />{/if}
-    <!-- photoRx: the Raw screen's bar (D-62), under the stage, which stays
-         live: sharp, zoomable, held for the original. -->
-    {#if app.rawing && !rawInSheet}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
@@ -378,9 +387,8 @@
         <span class="what">{app.exportNote}</span>
       </div>
     {:else if app.working}
-      <!-- Opening a photo (glitchRx's loading screen): a line sliding
-           along the stage's top and what it is waiting on. -->
-      <div class="progress" aria-hidden="true"></div>
+      <!-- Opening a photo (glitchRx's loading screen): what it is waiting
+           on. photoRx: the moving line is the app's working line (D-80). -->
       <div class="working" role="status">{app.working}</div>
     {/if}
 
@@ -438,16 +446,16 @@
     </button>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body">
-      {#if rawInSheet}<RawTool sheet />{/if}
+      {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
-      <div class="steps" class:away={rawInSheet}>
+      <div class="steps" class:away={!!app.rawing}>
         <StepStack bind:this={stepStack} />
       </div>
     </div>
   </aside>
 
   <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
-  <EffectRail away={app.editingSteps} onpick={(e) => stepStack?.add(e)} />
+  <EffectRail away={railAway} onpick={(e) => stepStack?.add(e)} />
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
@@ -497,6 +505,15 @@
     transition:
       grid-template-rows 0.38s var(--ease),
       grid-template-columns 0.38s var(--ease);
+  }
+
+  /* The rail stepped aside: the panel takes its column, sliding over as
+     the columns change (the transition above). Desktops only; a phone has
+     one column. */
+  @media (min-width: 761px) {
+    .editor.rail-away {
+      grid-template-columns: minmax(0, 1fr) 452px 0px;
+    }
   }
 
   /* The finger leads while dragging. */
@@ -775,36 +792,6 @@
       height: 5px;
       border-radius: 3px;
       background: var(--fill-strong);
-    }
-  }
-
-  /* ---- Opening: glitchRx's progress line (Preview.svelte), copied ---- */
-
-  .progress {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 2px;
-    width: 30%;
-    background: var(--accent);
-    animation: slide 0.9s linear infinite;
-    z-index: 2;
-  }
-
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(340%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .progress {
-      animation: none;
-      width: 100%;
-      opacity: 0.6;
     }
   }
 

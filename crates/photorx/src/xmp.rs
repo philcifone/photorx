@@ -35,7 +35,7 @@ const JPEG_MAX: usize = 65_535 - 2 - JPEG_NS.len();
 const JPEG_NS: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
 /// `s` made safe inside XML text and attributes.
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -53,7 +53,7 @@ fn escape(s: &str) -> String {
 /// The fields as XMP properties (inside an `rdf:Description`), each only
 /// if there is something to say and `has` (what a packet already holds)
 /// does not say it already.
-fn properties(d: &Described, has: &dyn Fn(&str) -> bool) -> String {
+pub(crate) fn properties(d: &Described, has: &dyn Fn(&str) -> bool) -> String {
     let mut out = String::new();
     let alt = |out: &mut String, name: &str, text: &str| {
         let _ = writeln!(

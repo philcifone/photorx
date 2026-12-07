@@ -8,6 +8,97 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching to a new library no longer shows a "not found" error while
+  it is first scanned.
+- A point can be added to the Raw toolbox's curve while it is still
+  straight.
+- Moving through raws in edit mode costs nothing: a raw shows its preview
+  picture and is developed only when you first use a tool on it. The Raw
+  toolbox shows a turning aperture while the raw is read.
+- The desktop app's opening shows for its full length, timed from when the
+  window is drawn.
+
+### Changed
+
+- Zoomed in, an edit with Vignette or Grain renders only the part on
+  screen, so it sharpens sooner.
+- On a desktop, the Raw toolbox opens in the step pane instead of under
+  the photo, so the photo keeps its full size. Its settings are in four
+  cards, Light, Color, Detail and Highlights, each folding to a line
+  that says what it changed. Phones are unchanged.
+- On a desktop, while steps are being edited or the Raw toolbox is open,
+  the panel widens into the tool rail's space instead of leaving it
+  empty.
+- A name already taken now gets `-2` (then `-3`) everywhere, Save in the
+  editor included, which started at `-1`.
+- Dialogs dim the page behind them without blurring it: on a phone, the
+  blurred top bar above a sheet looked broken.
+- The loupe's top bar has plain icons, like the grid's, and no longer
+  shows the photo's number (the line under the bar shows where you are).
+- Clicking the grid's empty space clears the selection.
+
+- Stacks are only a camera raw and the JPEG saved with it. Other files
+  with the same name (a scan's TIF, the PSD made from it, a JPEG of it)
+  now each show as a photo of their own.
+
+### Added
+
+- photoRx shows when it is working: a short green line glides under the
+  top bar while a raw develops, a render or a sheet is made, and the
+  like; a picture still coming shows softly and sharpens as it arrives;
+  thumbnails being made for the first time shimmer; Export's buttons
+  show a moving line while they work. Quick actions show nothing.
+- The desktop app's window opens at once, its aperture opening while
+  photoRx starts, and says why if it cannot start.
+- photoRx has its own icon: an aperture, in the app's green and cream,
+  on the home screen, in browser tabs and in the desktop app's launcher.
+- A **Lighting** step, in Light after Exposure: highlights, shadows,
+  white point and black point for any photo, JPEG included, and maskable
+  like every step. It is the same math as the Raw toolbox's four, so a
+  raw looks the same with either.
+- Export's sheet has **What** at the top: Photos (the files, as before),
+  XMP, List or Sheet.
+  - **XMP** writes each photo's flag, stars, color, title, caption and
+    keywords as an `.xmp` sidecar other programs read, into photoRx's
+    data folder (`xmp/`, laid out like the library), never beside the
+    photos. The sheet gives the `rsync` line that copies them beside the
+    photos without replacing any sidecar already there.
+  - **List** downloads the photos in view as a CSV or JSON file: path,
+    decisions, title, caption, keywords, date, camera, lens and exposure.
+  - **Sheet** downloads a contact sheet: a PDF of the photos as the grid
+    shows them, with their names, a heading and subheading, and page
+    numbers. Letter or A4, portrait or landscape, the margin in mm or
+    inches, and as many columns and rows as you like; the size each photo
+    comes out is shown as you choose. The heading and subheading each
+    take a font from ten built in (Young Serif and Outfit to start, with
+    serifs, sans and a typewriter face) or Helvetica, previewed as you
+    pick. The fonts travel inside the PDF, so the sheet looks the same on
+    any computer, accented letters print, and its text can be searched
+    and copied.
+  - Notes stay private: they are in none of these.
+- Lists and contact sheets have **Save as** at the top of Export: the
+  name starts as `photorx-` and today's date, and is yours to change.
+- The desktop app saves downloads into a **Downloads folder** you choose
+  in Settings (your Downloads folder until then), and says where each one
+  went, with **Show in folder**. In a browser, a notice says the download
+  started.
+- The desktop app for Linux: photoRx in a window of its own, from the
+  application launcher. `just install-desktop` builds and installs it for
+  your user (`~/.local`), `just uninstall-desktop` removes it. The first
+  time, it asks where your photos are. Downloads go to your Downloads
+  folder.
+- Folders beyond your home folder can be opened when choosing a library
+  or an export folder: list them as `browse` in `config.toml`
+  (`browse = ["/gamehenge/photography"]`). A phone or browser can then
+  choose folders there too; with the token alone it cannot add to the
+  list.
+- In the desktop app, every folder is chosen with your system's own folder
+  dialog, which goes anywhere, and Settings has **Other devices**: the
+  folders beyond home that phones and browsers may open, to add to or
+  remove from.
+
 ## [0.13.0] - 2026-12-06
 
 ### Added

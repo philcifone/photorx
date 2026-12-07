@@ -28,6 +28,7 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
+  import { work, DELAY_MS } from '../lib/work.svelte';
   import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
   import { hangingCurve, hangingPath } from '../lib/edgetab';
   import { tick } from 'svelte';
@@ -191,6 +192,13 @@
     }
   }
   let sharp = $state(false); // the preview tier has loaded
+  // Sharpen-in (D-80, options page 8 B): when the better picture takes
+  // longer than 200 ms, the one under it goes slightly soft and the better
+  // one fades in over it, so the swap reads as sharpening, not a jump.
+  // Quick loads (cached) never go soft. `soft` is the grid thumbnail while
+  // the preview comes; `softZoom` the preview while the full size does.
+  let soft = $state(false);
+  let softZoom = $state(false);
 
   // --- zoom (D-46) -----------------------------------------------------------
 
@@ -286,6 +294,21 @@
     return () => el.removeEventListener('wheel', wheel);
   });
 
+  // The full size on the first zoom: soft, and the working line, if it
+  // takes a while (a raw develops first).
+  $effect(() => {
+    if (!wantFull || fullShown) {
+      softZoom = false;
+      return;
+    }
+    const end = work.begin();
+    const t = setTimeout(() => (softZoom = true), DELAY_MS);
+    return () => {
+      clearTimeout(t);
+      end();
+    };
+  });
+
   // A zoomed photo stays inside its bounds when the window changes.
   $effect(() => {
     const z = zoom;
@@ -300,6 +323,7 @@
   $effect(() => {
     void photo.id;
     sharp = false;
+    soft = false;
     pic = null;
     full = null;
     wantFull = false;
@@ -309,6 +333,10 @@
     for (const n of [index + 1, index - 1]) {
       if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
     }
+    const t = setTimeout(() => {
+      if (!sharp) soft = true;
+    }, DELAY_MS);
+    return () => clearTimeout(t);
   });
 
   function go(delta: number) {
@@ -513,6 +541,7 @@
         <img
           class="photo"
           class:placed
+          class:soft={soft && !sharp}
           style={place(placed)}
           src={thumbUrl(photo, 'g')}
           alt=""
@@ -527,6 +556,7 @@
           class="photo sharp"
           class:placed
           class:shown={sharp}
+          class:soft={softZoom}
           style={place(placed)}
           src={thumbUrl(photo, 'p')}
           alt={photo.name}
@@ -571,7 +601,7 @@
 
   <header>
     <button
-      class="key"
+      class="icon-btn"
       class:pressing={header.pressing === 'close'}
       aria-label="Back to the grid (Escape)"
       title="Back to the grid (Escape)"
@@ -582,7 +612,6 @@
     <div class="title">
       <div class="line">
         <span class="name">{photo.name}</span>
-        <span class="pos">{index + 1} / {photos.length}</span>
       </div>
       {#if photo.folder}
         <!-- In "All photos below" (D-39): where this one is from. -->
@@ -590,7 +619,7 @@
       {/if}
     </div>
     <button
-      class="key"
+      class="icon-btn"
       class:pressing={header.pressing === 'compare'}
       disabled={index + 1 >= photos.length}
       aria-label="Compare with the next (C)"
@@ -600,7 +629,7 @@
       <Columns2 size={19} strokeWidth={1.75} />
     </button>
     <button
-      class="key"
+      class="icon-btn"
       class:on={info}
       class:pressing={header.pressing === 'info'}
       aria-pressed={info}
@@ -784,6 +813,22 @@
   .sharp {
     opacity: 0;
   }
+  /* One rule for both, so neither transition overrides the other. */
+  .photo {
+    transition:
+      filter 0.3s ease-out,
+      opacity 0.26s ease-out;
+  }
+  /* Slightly soft while the better picture comes (see `soft`). */
+  .photo.soft {
+    filter: blur(3px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sharp,
+    .photo {
+      transition: none;
+    }
+  }
   .sharp.shown {
     opacity: 1;
   }
@@ -811,11 +856,11 @@
       background: var(--card);
     }
   }
-  /* Smaller keys, so the bar keeps its 44 px (they were 38 px). */
-  header .key {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
+  /* Plain icons, as the grid's top bar (Phil, 2026-12-06); a little
+     under the touch size, so the bar keeps its 44 px. */
+  header .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
   }
   /* Room at the right end for the Edit tab, so no key sits under it. */
   header {
@@ -928,15 +973,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pos {
-    opacity: 0.65;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
+  /* Info, when open, sits on the accent's soft fill (it shows its state). */
+  header .icon-btn.on {
+    background: var(--accent-soft);
   }
-  /* Info, when open, stays half down in the accent tint (the key shows
-     its state). */
-  header .key.on {
-    color: var(--key-pick);
+  header .icon-btn.pressing {
+    background: var(--fill-strong);
   }
   .info {
     position: absolute;

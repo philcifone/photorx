@@ -620,6 +620,38 @@
     display: grid;
     place-items: center;
   }
+  /* A thumbnail still being made (lib/fade.ts): a soft band of light
+     sweeps across the empty square every 1.6 s, on the neutral surround.
+     With reduced motion, a still, faint fill instead. */
+  .frame:global(.coming) {
+    overflow: hidden;
+    background: rgb(128 128 128 / 0.1);
+  }
+  .frame:global(.coming)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 30%,
+      rgb(255 255 255 / 0.14) 50%,
+      transparent 70%
+    );
+    transform: translateX(-100%);
+    animation: sheen 1.6s ease-in-out infinite;
+  }
+  @keyframes sheen {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .frame:global(.coming)::after {
+      animation: none;
+      transform: none;
+      background: rgb(255 255 255 / 0.05);
+    }
+  }
   .marks {
     height: 22px;
     display: flex;

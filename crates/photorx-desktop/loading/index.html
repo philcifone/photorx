@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- The desktop app's opening (0.14.0, D-80; options page 8 D, motion M2,
+     Phil, 2026-12-06): the window opens at once on this page, bundled in
+     the app, while photoRx's server starts; then the app navigates the
+     window to the server (src/main.rs) and this page is gone. The app
+     icon's aperture (D-79) opens as a real one does: the blades turn
+     about 30 degrees as the opening grows. If the wait runs on, the
+     blades breathe a little. If the server cannot start, the app calls
+     photorxFailed() with what it said. With reduced motion, the aperture
+     stands open. The two fonts are copies of the app's own (OFL). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>photoRx</title>
+<style>
+  @font-face { font-family: 'Young Serif'; src: url(fonts/YoungSerif-Regular.ttf) format('truetype'); }
+  @font-face { font-family: 'Outfit'; src: url(fonts/Outfit-Regular.ttf) format('truetype'); }
+  :root { --bg: #1d2021; --fg: #ebdbb2; --dim: #a89984; --red: #fb4934; color-scheme: dark; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font-family: 'Outfit', system-ui, sans-serif;
+    display: grid; place-items: center;
+    user-select: none; -webkit-user-select: none; cursor: default;
+  }
+  main { display: grid; justify-items: center; gap: 14px; padding: 24px; max-width: 640px; }
+  svg { width: 128px; height: 128px; }
+  h1 { font-family: 'Young Serif', Georgia, serif; font-weight: 400; font-size: 1.6rem; margin: 6px 0 0; }
+  p { margin: 0; color: var(--dim); }
+  pre {
+    margin: 4px 0 0; padding: 12px 14px; max-width: 100%; max-height: 40vh; overflow: auto;
+    background: #282828; border-radius: 10px; color: var(--fg);
+    font: 0.8rem/1.45 ui-monospace, monospace; white-space: pre-wrap; user-select: text; -webkit-user-select: text;
+  }
+  .failed h1 { color: var(--red); }
+</style>
+</head>
+<body>
+<main id="main">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <g fill="none" stroke="#ebdbb2" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+      <polygon id="hole" fill="#1d2021"/>
+      <path id="edges"/>
+      <circle cx="12" cy="12" r="10"/>
+    </g>
+  </svg>
+  <h1 id="title">photoRx</h1>
+  <p id="what">Opening your library</p>
+</main>
+<script>
+  // Each frame redraws the icon (web/public/icon.svg) with the opening's
+  // size k (1 is the icon as drawn) and turn rot, in degrees: a hexagon of
+  // radius 4.62k, each blade edge run from a vertex along the hexagon's
+  // side until it meets the rim, as Lucide's aperture is drawn.
+  const hole = document.getElementById('hole');
+  const edges = document.getElementById('edges');
+  function draw(k, rot) {
+    const r = 4.6188 * k, V = [];
+    for (let i = 0; i < 6; i++) {
+      const a = ((60 * i - 60 + rot) * Math.PI) / 180;
+      V.push([12 + r * Math.cos(a), 12 + r * Math.sin(a)]);
+    }
+    let d = '';
+    for (let i = 0; i < 6; i++) {
+      const [ax, ay] = V[i], [bx, by] = V[(i + 1) % 6];
+      const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L;
+      const px = ax - 12, py = ay - 12, b = px * dx + py * dy, t = -b + Math.sqrt(b * b - (px * px + py * py - 100));
+      d += `M${ax.toFixed(3)} ${ay.toFixed(3)}L${(ax + t * dx).toFixed(3)} ${(ay + t * dy).toFixed(3)}`;
+    }
+    hole.setAttribute('points', V.map((v) => v.map((n) => n.toFixed(3)).join(',')).join(' '));
+    edges.setAttribute('d', d);
+  }
+  // Open: 0 nearly shut, 1 as drawn. Shut, the opening is 12% and turned
+  // back 30 degrees; it turns forward as it opens (M2).
+  const at = (o) => draw(0.12 + 0.88 * o, -30 * (1 - o));
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const OPEN_MS = 1100, BREATHE_AFTER = 2400, BREATHE_MS = 2400;
+  let stopped = false;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) at(1);
+  else {
+    const start = performance.now();
+    const frame = (now) => {
+      if (stopped) return;
+      const t = now - start;
+      if (t < OPEN_MS) at(ease(t / OPEN_MS));
+      else if (t < BREATHE_AFTER) at(1);
+      else {
+        // A slow, shallow close and open while the wait runs on.
+        const b = ((t - BREATHE_AFTER) % BREATHE_MS) / BREATHE_MS;
+        at(1 - 0.18 * Math.sin(Math.PI * b) ** 2);
+      }
+      requestAnimationFrame(frame);
+    };
+    at(0);
+    requestAnimationFrame(frame);
+  }
+
+  // Called by the app when the server could not start.
+  window.photorxFailed = (message) => {
+    stopped = true;
+    at(0.35);
+    document.getElementById('main').classList.add('failed');
+    document.getElementById('title').textContent = 'photoRx could not start';
+    const what = document.getElementById('what');
+    what.textContent = 'What it said is below. Close this window to quit.';
+    const pre = document.createElement('pre');
+    pre.textContent = message;
+    what.after(pre);
+  };
+</script>
+</body>
+</html>

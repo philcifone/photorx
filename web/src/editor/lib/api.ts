@@ -3,6 +3,8 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
+import { working } from '../../lib/work.svelte';
+import { delivery } from '../../lib/saved.svelte';
 import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState, RawWhite } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
@@ -77,7 +79,7 @@ export async function rawInfo(id: number): Promise<RawWhite | null> {
 /** photoRx: the gray-point picker. The white balance that makes the spot
  *  at (x, y), shares of the picture as shown, neutral grey. */
 export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number): Promise<RawWhite> =>
-  post(`/api/photos/${id}/raw/neutral`, { recipe, x, y }).then((r) => r.json());
+  working(post(`/api/photos/${id}/raw/neutral`, { recipe, x, y })).then((r) => r.json());
 
 /** Save a photo's edit. An empty recipe with no list takes the photo back
  *  to its original. */
@@ -106,12 +108,15 @@ export async function preview(
   fit?: { w: number; h: number },
 ): Promise<Rendered> {
   const box = fit ? { max_w: Math.round(fit.w), max_h: Math.round(fit.h) } : {};
-  const res = await fetch(`/api/photos/${id}/preview`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipe, original, ...box }),
-    signal,
-  }).then(check);
+  // photoRx: the working line shows while a slow render runs (D-80).
+  const res = await working(
+    fetch(`/api/photos/${id}/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipe, original, ...box }),
+      signal,
+    }).then(check),
+  );
   return {
     blob: await res.blob(),
     width: Number(res.headers.get('x-width')),
@@ -136,11 +141,13 @@ export async function patch(
   maxH: number,
   original = false,
 ): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number; part: boolean }> {
-  const res = await fetch(`/api/photos/${id}/preview`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
-  }).then(check);
+  const res = await working(
+    fetch(`/api/photos/${id}/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
+    }).then(check),
+  );
   const [x, y, w, h] = (res.headers.get('x-crop') ?? '0,0,1,1').split(',').map(Number);
   const cw = Number(res.headers.get('x-canvas-width')) || 1;
   const ch = Number(res.headers.get('x-canvas-height')) || 1;
@@ -286,7 +293,7 @@ export interface DownloadLink {
 
 /** The edited photo at full size, held behind a download link. */
 export async function exportLink(id: number, recipe: RecipeDto, opts: ExportOptions, job?: string): Promise<DownloadLink> {
-  return json<DownloadLink>(await postJson(`/api/photos/${id}/export`, { recipe, ...opts, job }));
+  return json<DownloadLink>(await working(postJson(`/api/photos/${id}/export`, { recipe, ...opts, job })));
 }
 
 /** How far export `id` has got; null when it is not (or no longer) under way. */
@@ -412,10 +419,7 @@ export function touch(): boolean {
 
 /** Start downloading a link: a plain GET the browser saves under the server's name. */
 export function follow(link: DownloadLink): void {
-  const a = document.createElement('a');
-  a.href = link.url;
-  a.download = link.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  // The browser's download, or the desktop app's save with its notice
+  // (lib/saved.svelte.ts, D-74).
+  void delivery.deliver(link);
 }

@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The options round for photoRx 0.14.0, 2026-12-06 (docs/briefs/release-0.14.0.md).
+     A record of what was offered and decided; open it in any browser. -->
+<title>photoRx Options, December 6</title>
+<style>
+/* Fonts: self-hosted, the copies built into photoRx for contact sheets
+   (crates/photorx/fonts, linked here as fonts/), so this page needs no network. One weight each;
+   bolder text is synthesized. */
+@font-face { font-family: 'Young Serif'; src: url('fonts/YoungSerif-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/Outfit-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url('fonts/CourierPrime-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('fonts/Inter-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Source Serif 4'; src: url('fonts/SourceSerif4-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'EB Garamond'; src: url('fonts/EBGaramond-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Libre Baskerville'; src: url('fonts/LibreBaskerville-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('fonts/IBMPlexSans-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Fraunces'; src: url('fonts/Fraunces72pt-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Work Sans'; src: url('fonts/WorkSans-Regular.ttf') format('truetype'); font-display: swap; }
+</style>
+<style>
+/* Layout: one reading column of decisions; each holds side-by-side mockups
+   that wrap to one column on a phone. Page in photoRx's own Gruvbox tokens;
+   the mockups are always the app's dark theme, as Phil runs it. */
+:root {
+  --bg: #f4efe0;
+  --card: #fbf7ec;
+  --fg: #3c3836;
+  --fg-dim: #7c6f64;
+  --line: rgb(60 56 54 / 0.14);
+  --accent: #79740e;
+  --accent-soft: rgb(121 116 14 / 0.14);
+  --rec: #79740e;
+  /* The app, dark, inside every mockup. */
+  --m-bg: #1d2021;
+  --m-card: #282828;
+  --m-bar: #232323;
+  --m-fg: #ebdbb2;
+  --m-dim: #a89984;
+  --m-line: rgb(235 219 178 / 0.12);
+  --m-fill: rgb(235 219 178 / 0.08);
+  --m-accent: #b8bb26;
+  --m-accent2: #98971a;
+  --m-surround: #3a3a3a;
+  --m-track: #504945;
+  --font-head: "Young Serif", Georgia, serif;
+  --font: "Outfit", system-ui, sans-serif;
+  --mono: "Courier Prime", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1d2021; --card: #282828; --fg: #ebdbb2; --fg-dim: #a89984;
+    --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1d2021; --card: #282828; --fg: #ebdbb2; --fg-dim: #a89984;
+  --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 16px/1.55 var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+main { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; text-wrap: balance; margin: 0; }
+h1 { font-size: 2.1rem; }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--fg-dim); }
+section { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); font-weight: 500; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.choice { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; border: 1px solid transparent; }
+.choice.rec { border-color: var(--rec); }
+.choice h3 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tag { font-family: var(--font); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.choice p, .note { font-size: 0.92rem; }
+.note { color: var(--fg-dim); }
+ul.plain { margin: 0; padding-left: 18px; font-size: 0.92rem; display: flex; flex-direction: column; gap: 4px; max-width: 68ch; }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+table { border-collapse: collapse; font-size: 0.92rem; width: 100%; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 0.8rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.scroll { overflow-x: auto; }
+
+/* ---------- the app, in miniature ---------- */
+.win { background: var(--m-bg); color: var(--m-fg); border-radius: 10px; overflow: hidden; font-size: 11px; line-height: 1.3; border: 1px solid var(--m-line); }
+.win .top { height: 26px; background: var(--m-bar); border-bottom: 1px solid var(--m-line); display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+.win .logo { font-family: var(--font-head); font-size: 11px; }
+.win .crumb { color: var(--m-dim); font-size: 10px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win .tab { background: var(--m-accent); color: var(--m-bg); font-weight: 600; font-size: 10px; padding: 0 10px; height: 26px; display: grid; place-items: center; border-bottom-left-radius: 10px; margin-right: -8px; }
+.win .body { display: flex; height: 230px; }
+.win .stage { flex: 1; background: var(--m-surround); display: grid; place-items: center; position: relative; min-width: 0; }
+.photo { background: linear-gradient(160deg, #6b7b5a 0%, #3f4a33 45%, #2b2f24 70%, #6f5a3c 100%); border-radius: 1px; }
+.win .pane { width: 38%; max-width: 170px; background: var(--m-bg); border-left: 1px solid var(--m-line); padding: 6px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.pane-head { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--m-dim); text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 2px 4px; }
+.pane-head .done { color: var(--m-bg); background: var(--m-accent); border-radius: 6px; padding: 1px 6px; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.mcard { background: var(--m-card); border-radius: 8px; padding: 5px 7px; display: flex; flex-direction: column; gap: 4px; }
+.mcard .hd { display: flex; align-items: center; gap: 5px; font-size: 10.5px; }
+.mcard .hd .n { color: var(--m-dim); font-size: 9px; width: 10px; }
+.mcard .hd .sw { margin-left: auto; width: 18px; height: 10px; border-radius: 6px; background: var(--m-accent); position: relative; }
+.mcard .hd .sw::after { content: ""; position: absolute; right: 1px; top: 1px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.mcard .hd .chev { color: var(--m-dim); font-size: 9px; }
+.sl { display: flex; flex-direction: column; gap: 2px; }
+.sl .lb { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--m-fg); }
+.sl .lb span:last-child { color: var(--m-dim); font-variant-numeric: tabular-nums; }
+.sl .tr { height: 3px; border-radius: 2px; background: var(--m-track); position: relative; }
+.sl .tr i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--m-accent); border-radius: 2px; }
+.sl .tr b { position: absolute; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: #fff; transform: translateX(-50%); }
+.grp { font-size: 8.5px; color: var(--m-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
+.ghost { background: var(--m-card); border-radius: 8px; height: 22px; opacity: 0.55; display: flex; align-items: center; gap: 5px; padding: 0 7px; font-size: 10px; }
+.strip { height: 26px; background: var(--m-bar); border-top: 1px solid var(--m-line); display: flex; gap: 3px; padding: 3px 8px; }
+.strip i { flex: 0 0 26px; border-radius: 2px; background: linear-gradient(160deg, #6b7b5a, #2b2f24); }
+.strip i.cur { outline: 1.5px solid var(--m-accent); }
+.hud { position: absolute; right: 8px; top: 8px; width: 140px; background: rgb(40 40 40 / 0.92); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
+.hud .grip { height: 3px; width: 24px; border-radius: 2px; background: var(--m-dim); align-self: center; opacity: 0.6; }
+
+/* Loupe bar */
+.bar { background: var(--m-bar); color: var(--m-fg); display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 0 0 8px; border-radius: 10px; overflow: hidden; position: relative; font-size: 13px; }
+.bar .key { width: 30px; height: 30px; border-radius: 8px; background: #504945; display: grid; place-items: center; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 0 #1d2021; }
+.bar .ic { width: 34px; height: 34px; display: grid; place-items: center; color: var(--m-accent); border-radius: 8px; }
+.bar .ic.on { background: rgb(184 187 38 / 0.18); }
+.bar .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bar .ttl b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .ttl small { color: var(--m-dim); font-size: 10.5px; }
+.bar .pos { color: var(--m-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.bar .edit { align-self: stretch; background: var(--m-accent); color: var(--m-bg); display: grid; place-items: center; padding: 0 16px 0 20px; border-bottom-left-radius: 18px; font-weight: 600; font-size: 12px; }
+.bar .ln { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--m-line); }
+.bar .ln i { position: absolute; left: 80%; width: 26px; height: 2px; background: var(--m-accent); }
+.bar svg, .ic svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Export sheet */
+.sheet { background: var(--m-bg); color: var(--m-fg); border-radius: 12px; font-size: 12px; overflow: hidden; border: 1px solid var(--m-line); }
+.sheet .h { padding: 10px 12px; border-bottom: 1px solid var(--m-line); font-family: var(--font-head); font-size: 14px; }
+.sheet .b { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.seg { display: flex; background: var(--m-fill); border-radius: 8px; padding: 2px; }
+.seg span { flex: 1; text-align: center; padding: 4px 0; border-radius: 6px; font-size: 11px; color: var(--m-dim); }
+.seg span.on { background: var(--m-card); color: var(--m-fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3); }
+.namebox { background: var(--m-card); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.namebox .lbl { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--m-dim); }
+.namebox .field { display: flex; align-items: center; border: 1.5px solid var(--m-accent); border-radius: 7px; padding: 5px 8px; font-family: var(--mono); font-size: 13px; }
+.namebox .field .ext { color: var(--m-dim); }
+.namebox .where { font-size: 10px; color: var(--m-dim); }
+.sheet .f { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--m-line); }
+.btn { padding: 5px 12px; border-radius: 8px; background: var(--m-fill); font-size: 11.5px; }
+.btn.p { background: var(--m-accent); color: var(--m-bg); font-weight: 600; }
+.toast { background: #3c3836; color: var(--m-fg); border-radius: 12px; padding: 9px 12px; display: flex; gap: 10px; align-items: center; font-size: 12px; box-shadow: 0 8px 22px rgb(0 0 0 / 0.35); }
+.toast .t { flex: 1; min-width: 0; }
+.toast .t b { font-family: var(--mono); font-weight: 400; overflow-wrap: anywhere; }
+.toast .t small { display: block; color: var(--m-dim); font-size: 10.5px; }
+.toast .a { color: var(--m-accent); font-weight: 600; white-space: nowrap; }
+.notif { background: #f2f2f2; color: #222; border-radius: 10px; padding: 8px 10px; font: 12px/1.3 system-ui, sans-serif; display: flex; gap: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); }
+.notif .ap { width: 26px; height: 26px; border-radius: 6px; flex: none; }
+.dlg { background: #2e2e2e; color: #ddd; border-radius: 10px; font: 11.5px system-ui, sans-serif; padding: 10px; display: flex; flex-direction: column; gap: 6px; border: 1px solid #444; }
+.dlg .r { display: flex; gap: 6px; align-items: center; }
+.dlg .in { flex: 1; background: #1e1e1e; border: 1px solid #555; border-radius: 5px; padding: 4px 6px; font-family: var(--mono); }
+.dlg .tree { background: #1e1e1e; border-radius: 5px; height: 54px; padding: 5px 7px; color: #aaa; }
+.stage-row { display: flex; flex-direction: column; gap: 10px; }
+
+/* Contact sheet fonts */
+.fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.paper { background: #fdfdfb; color: #1a1a1a; border-radius: 6px; padding: 14px 14px 10px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.paper .hd1 { font-size: 21px; line-height: 1.15; }
+.paper .hd2 { font-size: 11.5px; color: #555; }
+.paper .cells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
+.paper .cells i { aspect-ratio: 3 / 2; background: linear-gradient(160deg, #8b9a74, #3f4a33 60%, #7a6446); }
+.paper .meta { display: flex; justify-content: space-between; font: 10.5px var(--font); color: #777; margin-top: 6px; border-top: 1px solid #e6e6e6; padding-top: 5px; }
+.paper .meta b { color: #1a1a1a; font-weight: 600; }
+.paper.pick { outline: 2px solid var(--rec); outline-offset: 2px; }
+
+/* Icons */
+.icons { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.icon-card { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; border: 1px solid transparent; }
+.icon-card.rec { border-color: var(--rec); }
+.icon-card .big { width: 150px; height: 150px; }
+.icon-card .smalls { display: flex; gap: 14px; align-items: flex-end; }
+.icon-card .smalls div { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--fg-dim); }
+.dock { display: flex; gap: 8px; padding: 6px 8px; border-radius: 10px; background: #e8e3d4; }
+.dock.dark { background: #111; }
+.icon-card svg { display: block; }
+
+.qr { width: 64px; height: 64px; background:
+  conic-gradient(from 90deg at 30% 30%, #1d2021 25%, transparent 0) 0 0 / 12px 12px,
+  #ebdbb2; border-radius: 4px; flex: none; }
+.set { background: var(--m-bg); color: var(--m-fg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; border: 1px solid var(--m-line); }
+.set .grp2 { background: var(--m-card); border-radius: 10px; padding: 2px 10px; }
+.set .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.set .row + .row { border-top: 1px solid var(--m-line); }
+.set .row small { display: block; color: var(--m-dim); font-size: 10px; }
+.tg { width: 30px; height: 18px; border-radius: 10px; background: var(--m-accent); position: relative; flex: none; }
+.tg::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.tg.off { background: var(--m-track); }
+.tg.off::after { right: auto; left: 2px; }
+.url { font-family: var(--mono); color: var(--m-accent); font-size: 12px; }
+@media (prefers-reduced-motion: no-preference) { .choice, .icon-card { transition: border-color 0.2s; } }
+
+/* 8: motion while waiting. Every loop pauses at rest, and stops for
+   people who ask for less motion. */
+.splash { background: var(--m-bg); border-radius: 10px; height: 200px; display: grid; place-items: center; border: 1px solid var(--m-line); }
+.splash .wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--m-dim); font-size: 11px; }
+.splash .name { font-family: var(--font-head); color: var(--m-fg); font-size: 15px; }
+.ap-open .hex { transform-box: fill-box; transform-origin: center; animation: hexopen 3.2s ease-in-out infinite; }
+.ap-open .turn { transform-box: fill-box; transform-origin: center; animation: turn 3.2s ease-in-out infinite; }
+@keyframes hexopen { 0% { transform: rotate(-50deg) scale(0.15); } 55%, 100% { transform: rotate(0) scale(1); } }
+@keyframes turn { 0% { transform: rotate(-30deg); } 55%, 100% { transform: rotate(0); } }
+.wbar { position: relative; height: 40px; background: var(--m-bar); border-radius: 10px; overflow: hidden; display: flex; align-items: center; padding: 0 10px; color: var(--m-fg); font-size: 12px; gap: 8px; }
+.wbar .ln { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--m-line); overflow: hidden; }
+.wbar .ln i { position: absolute; top: 0; bottom: 0; width: 22%; background: var(--m-accent); animation: slide 1.6s cubic-bezier(.45,0,.35,1) infinite; }
+@keyframes slide { from { transform: translateX(-110%); } to { transform: translateX(560%); } }
+.blurup { width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: linear-gradient(160deg, #8b9a74 0%, #3f4a33 45%, #2b2f24 70%, #7a6446 100%); animation: sharpen 3.6s ease-out infinite; }
+@keyframes sharpen { 0%, 12% { filter: blur(7px) saturate(0.85); } 50%, 100% { filter: blur(0) saturate(1); } }
+.cellgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--m-surround); padding: 6px; border-radius: 8px; }
+.cellgrid i { aspect-ratio: 1; border-radius: 2px; background: linear-gradient(100deg, #444 40%, #555 50%, #444 60%) 0 0 / 300% 100%; animation: sheen 1.8s linear infinite; }
+.cellgrid i.done { background: linear-gradient(160deg, #6b7b5a, #2b2f24); animation: none; }
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.btnwork { position: relative; overflow: hidden; }
+.btnwork::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 30%; background: var(--m-bg); opacity: 0.55; animation: slide 1.6s cubic-bezier(.45,0,.35,1) infinite; }
+.timeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 0.85rem; }
+.timeline div { background: var(--card); border-radius: 10px; padding: 10px; }
+.timeline b { display: block; font-family: var(--mono); font-weight: 400; color: var(--accent); }
+@media (max-width: 560px) { .timeline { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .ap-open .hex, .ap-open .turn, .wbar .ln i, .blurup, .cellgrid i, .btnwork::after { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <span class="eyebrow">photoRx · options round · 6 December 2026</span>
+    <h1>Desktop toolbox, file names, fonts and the icon</h1>
+    <p class="lede">Static mockups for each open question from today. My pick is outlined and tagged. Reply with letters (for example "1A, 2S2, 3A, -2, dashes, fonts as picked, icon B in cream"), or change anything.</p>
+    <div class="choice rec" style="gap:6px">
+      <h3>Decided, 6 December <span class="tag">Phil</span></h3>
+      <ul class="plain">
+        <li>All the recommendations, with these changes:</li>
+        <li><b>3:</b> plus a Downloads folder setting (built: slice 7).</li>
+        <li><b>6:</b> the step is called <b>Lighting</b>. "Tone" suggests sepia, and Lighting keeps its distance from other apps.</li>
+        <li><b>8D:</b> no moving inner opening. Either the main blades move and open, or the icon spins.</li>
+        <li>glitchRx gets the server switches and the waiting signals, in its own look, at the next handoff.</li>
+        <li>Everything goes into 0.14.0.</li>
+      </ul>
+    </div>
+  </header>
+
+  <!-- 1 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">1 · Raw toolbox on the desktop: where it goes</span>
+    <h2>Give the photo the room</h2>
+    <p class="lede">Today the toolbox opens under the photo and shrinks it to a thumbnail, while the step pane on the right sits empty. On a phone it stays as it is: a sheet from the bottom.</p>
+    <div class="choices">
+      <div class="choice rec">
+        <h3>A. In the step pane <span class="tag">Recommended</span></h3>
+        <div class="win">
+          <div class="top"><span class="logo">photoRx</span><span class="crumb">2026 · DSCF0047.RAF</span><span class="tab">Export</span></div>
+          <div class="body">
+            <div class="stage"><div class="photo" style="width:82%;aspect-ratio:3/2"></div></div>
+            <div class="pane">
+              <div class="pane-head"><span>Raw toolbox</span><span class="done">Done</span></div>
+              <div class="grp">Light</div>
+              <div class="sl"><div class="lb"><span>Exposure</span><span>+0.30 EV</span></div><div class="tr"><i style="width:56%"></i><b style="left:56%"></b></div></div>
+              <div class="sl"><div class="lb"><span>Highlights</span><span>−24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+              <div class="sl"><div class="lb"><span>Shadows</span><span>+18</span></div><div class="tr"><i style="width:59%"></i><b style="left:59%"></b></div></div>
+              <div class="grp">Color</div>
+              <div class="sl"><div class="lb"><span>Temperature</span><span>4491 K</span></div><div class="tr"><i style="width:40%"></i><b style="left:40%"></b></div></div>
+              <div class="sl"><div class="lb"><span>Tint</span><span>−10</span></div><div class="tr"><i style="width:45%"></i><b style="left:45%"></b></div></div>
+            </div>
+          </div>
+          <div class="strip"><i></i><i></i><i class="cur"></i><i></i><i></i><i></i></div>
+        </div>
+        <p>The toolbox takes the step pane's place while it is open, as Crop takes the stage. Done (or Escape) brings the steps back. The photo keeps the whole stage, and the sliders sit in one column at the pane's width.</p>
+      </div>
+      <div class="choice">
+        <h3>B. Always at the top of the steps</h3>
+        <div class="win">
+          <div class="top"><span class="logo">photoRx</span><span class="crumb">2026 · DSCF0047.RAF</span><span class="tab">Export</span></div>
+          <div class="body">
+            <div class="stage"><div class="photo" style="width:82%;aspect-ratio:3/2"></div></div>
+            <div class="pane">
+              <div class="mcard"><div class="hd"><span class="n"></span>Raw toolbox<span class="chev" style="margin-left:auto">▾</span></div>
+                <div class="sl"><div class="lb"><span>Exposure</span><span>+0.30</span></div><div class="tr"><i style="width:56%"></i><b style="left:56%"></b></div></div>
+                <div class="sl"><div class="lb"><span>Highlights</span><span>−24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+              </div>
+              <div class="ghost">1 · Zone EQ</div>
+              <div class="ghost">2 · Grain</div>
+            </div>
+          </div>
+          <div class="strip"><i></i><i></i><i class="cur"></i><i></i><i></i><i></i></div>
+        </div>
+        <p>No separate mode: on a raw, the toolbox is the first card in the pane, folded or open, and scrolls with the steps. Everything is in one place, but a long toolbox pushes the steps down.</p>
+      </div>
+      <div class="choice">
+        <h3>C. Floating over the photo</h3>
+        <div class="win">
+          <div class="top"><span class="logo">photoRx</span><span class="crumb">2026 · DSCF0047.RAF</span><span class="tab">Export</span></div>
+          <div class="body">
+            <div class="stage"><div class="photo" style="width:92%;aspect-ratio:3/2"></div>
+              <div class="hud"><div class="grip"></div>
+                <div class="sl"><div class="lb"><span>Exposure</span><span>+0.30</span></div><div class="tr"><i style="width:56%"></i><b style="left:56%"></b></div></div>
+                <div class="sl"><div class="lb"><span>Highlights</span><span>−24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+                <div class="sl"><div class="lb"><span>Temperature</span><span>4491 K</span></div><div class="tr"><i style="width:40%"></i><b style="left:40%"></b></div></div>
+              </div>
+            </div>
+            <div class="pane" style="max-width:120px"><div class="ghost">1 · Zone EQ</div><div class="ghost">2 · Grain</div></div>
+          </div>
+          <div class="strip"><i></i><i></i><i class="cur"></i><i></i><i></i><i></i></div>
+        </div>
+        <p>A panel you can drag around the stage, as in some photo apps. The steps stay visible, but the panel always covers part of the photo you are judging.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">1 · Raw toolbox: how it looks</span>
+    <h2>Make it read like the steps</h2>
+    <p class="lede">Shown at the step pane's width. All three use the same sliders as a step: the name on the left, the value on the right, the track below.</p>
+    <div class="choices">
+      <div class="choice">
+        <h3>S1. One card</h3>
+        <div class="win"><div class="body" style="height:auto"><div class="pane" style="width:100%;max-width:none;padding:8px">
+          <div class="mcard"><div class="hd">
+            <svg viewBox="0 0 24 24" width="11" height="11" stroke="currentColor" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m14.31 8 5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16 3.95 6.06M14.31 16H2.83m13.79-4-5.74 9.94"/></svg>
+            Raw toolbox</div>
+            <div class="sl"><div class="lb"><span>Temperature</span><span>4491 K</span></div><div class="tr"><i style="width:40%"></i><b style="left:40%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Tint</span><span>−10</span></div><div class="tr"><i style="width:45%"></i><b style="left:45%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Exposure</span><span>+0.30 EV</span></div><div class="tr"><i style="width:56%"></i><b style="left:56%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Highlights</span><span>−24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Shadows</span><span>+18</span></div><div class="tr"><i style="width:59%"></i><b style="left:59%"></b></div></div>
+            <div class="sl"><div class="lb"><span>…eleven more</span><span></span></div></div>
+          </div>
+        </div></div></div>
+        <p>Every slider in one long card. The simplest, but on a laptop screen it scrolls.</p>
+      </div>
+      <div class="choice rec">
+        <h3>S2. A card per group, folding <span class="tag">Recommended</span></h3>
+        <div class="win"><div class="body" style="height:auto"><div class="pane" style="width:100%;max-width:none;padding:8px">
+          <div class="mcard"><div class="hd">Light<span class="chev" style="margin-left:auto">▾</span></div>
+            <div class="sl"><div class="lb"><span>Exposure</span><span>+0.30 EV</span></div><div class="tr"><i style="width:56%"></i><b style="left:56%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Highlights</span><span>−24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Shadows</span><span>+18</span></div><div class="tr"><i style="width:59%"></i><b style="left:59%"></b></div></div>
+            <div class="sl"><div class="lb"><span>White point · Black point</span><span>0 · 0</span></div><div class="tr"><i style="width:50%"></i><b style="left:50%"></b></div></div>
+          </div>
+          <div class="mcard"><div class="hd">Color<span style="margin-left:auto;color:var(--m-dim);font-size:9px">4491 K · tint −10</span><span class="chev">▸</span></div></div>
+          <div class="mcard"><div class="hd">Detail<span style="margin-left:auto;color:var(--m-dim);font-size:9px">As shot</span><span class="chev">▸</span></div></div>
+          <div class="mcard"><div class="hd">Highlights<span style="margin-left:auto;color:var(--m-dim);font-size:9px">Rebuild off</span><span class="chev">▸</span></div></div>
+        </div></div></div>
+        <p>Light, Color, Detail and Highlights as step-style cards, each folding to a one-line summary of what it changed. You open the one you are working on, and it all fits on a laptop screen.</p>
+      </div>
+      <div class="choice">
+        <h3>S3. As now, narrower</h3>
+        <div class="win"><div class="body" style="height:auto"><div class="pane" style="width:100%;max-width:none;padding:8px">
+          <div class="pane-head"><span>Raw toolbox</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <div class="sl"><div class="lb"><span>Temp 4491</span></div><div class="tr"><i style="width:40%"></i><b style="left:40%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Tint −10</span></div><div class="tr"><i style="width:45%"></i><b style="left:45%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Highl. −24</span></div><div class="tr"><i style="width:38%"></i><b style="left:38%"></b></div></div>
+            <div class="sl"><div class="lb"><span>Shad. +18</span></div><div class="tr"><i style="width:59%"></i><b style="left:59%"></b></div></div>
+          </div>
+        </div></div></div>
+        <p>Today's two-column layout squeezed into the pane. It is the least work, but the names have to be shortened and the sliders get short.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">2 · Loupe top bar</span>
+    <h2>Plain icons, X kept, no count</h2>
+    <p class="lede">Already made on the branch, since you asked for it. The bar uses plain icons like the grid's top bar, and the "1967 / 2446" count is gone; the line under the bar still shows where you are. I kept the X because the loupe sits over the grid like a sheet: X (or Escape) closes it, and Back would suggest a page you navigated to. Compare keeps its count, since it has no position line.</p>
+    <div class="stage-row">
+      <div class="bar"><span class="key"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ttl"><b>IMG_3026-glitch-2.png</b><small>glitch</small></span><span class="pos">1967 / 2446</span><span class="key"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></span><span class="key"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></span><span class="edit">Edit</span><span class="ln"><i></i></span></div>
+      <p class="note">Before: soft keys and the count.</p>
+      <div class="bar"><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ttl"><b>IMG_3026-glitch-2.png</b><small>glitch</small></span><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg></span><span class="ic on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></span><span class="edit">Edit</span><span class="ln"><i></i></span></div>
+      <p class="note">After (built): plain icons. Info shows a soft green fill while its panel is open.</p>
+    </div>
+  </section>
+
+  <!-- 3 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">3 · Downloads: the name, and knowing where it went</span>
+    <h2>A name you can see and change, then a notice</h2>
+    <p class="lede">For lists, sheets and an edit's download. The name field goes at the top of the form, outlined, so it is the first thing you read. The default is <code>photorx-</code> and the date. Today a list is named after the open folder, like <code>Trips-2026-12-06.csv</code>, and an edit after its photo.</p>
+    <div class="choices">
+      <div class="choice rec">
+        <h3>The name field <span class="tag">Recommended</span></h3>
+        <div class="sheet">
+          <div class="h">A list of 1,043 photos</div>
+          <div class="b">
+            <div class="seg"><span>Photos</span><span>XMP</span><span class="on">List</span><span>Sheet</span></div>
+            <div class="namebox"><span class="lbl">Save as</span><div class="field"><span>photorx-2026-12-06</span><span class="ext">.csv</span></div><span class="where">Into Downloads</span></div>
+            <div class="seg" style="width:60%"><span class="on">CSV</span><span>JSON</span></div>
+          </div>
+          <div class="f"><span class="btn">Cancel</span><span class="btn p">Download</span></div>
+        </div>
+        <p>The extension follows the format and can't be typed over. Whatever name you last typed isn't kept: each export starts again from <code>photorx-</code> and today's date.</p>
+      </div>
+      <div class="choice">
+        <h3>The date in the name</h3>
+        <div class="scroll"><table>
+          <tr><th></th><th>Looks like</th></tr>
+          <tr><td><b>Dashes</b> (recommended)</td><td class="mono">photorx-2026-12-06.csv</td></tr>
+          <tr><td>Digits only</td><td class="mono">photorx-20261206.csv</td></tr>
+        </table></div>
+        <p>Both sort by date. The dashed form (ISO 8601) is easier to read at a glance and matches the rest of photoRx.</p>
+        <h3 style="margin-top:8px">When the name is taken</h3>
+        <div class="scroll"><table>
+          <tr><th></th><th>Second copy</th><th>Where else</th></tr>
+          <tr><td><b>-2</b> (recommended)</td><td class="mono">photorx-2026-12-06-2.csv</td><td>photoRx's export today, macOS</td></tr>
+          <tr><td>-1</td><td class="mono">photorx-2026-12-06-1.csv</td><td>Your ask</td></tr>
+          <tr><td>(1)</td><td class="mono">photorx-2026-12-06 (1).csv</td><td>Browsers, Windows</td></tr>
+        </table></div>
+        <p class="note">My reason for -2: the file without a number counts as the first, and Export's copies and the desktop app already use -2, so one rule applies everywhere. In a browser, the browser numbers duplicate downloads its own way, and photoRx can't change that.</p>
+      </div>
+    </div>
+
+    <h3>After it saves</h3>
+    <div class="choices">
+      <div class="choice rec">
+        <h3>A. A notice in photoRx <span class="tag">Recommended</span></h3>
+        <div class="toast"><span class="t">Saved <b>photorx-2026-12-06.csv</b><small>~/Downloads</small></span><span class="a">Show in folder</span></div>
+        <p>A notice at the bottom of the window for a few seconds, with the name and folder. In the desktop app, Show in folder opens your file manager with the file selected. In a browser it says "Downloading …" and leaves the rest to the browser's own download list.</p>
+      </div>
+      <div class="choice">
+        <h3>B. A notice and a desktop notification</h3>
+        <div class="notif"><svg class="ap" viewBox="0 0 512 512"><use href="#icon-b"/></svg><span><b>photoRx</b><br>Saved photorx-2026-12-06.csv to Downloads</span></div>
+        <p>A, plus the system's notification (Plasma's, here). Linux needs no permission for it; macOS asks once. Since you are looking at the window when you download, it mostly repeats what A already showed.</p>
+      </div>
+      <div class="choice">
+        <h3>C. A Save dialog every time</h3>
+        <div class="dlg"><div class="r">Name <span class="in">photorx-2026-12-06.csv</span></div><div class="tree">▸ Downloads<br>▸ Pictures<br>▸ Documents</div><div class="r" style="justify-content:flex-end"><span class="btn" style="background:#444">Cancel</span><span class="btn" style="background:#3d6fb6;color:#fff">Save</span></div></div>
+        <p>The system's Save dialog in the desktop app: you pick the folder and the name, and you always know where the file went. It is one more step for every download. Could be a setting later.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">4 · Contact sheet: heading fonts</span>
+    <h2>A heading and a subheading, in fonts you choose</h2>
+    <p class="lede">Two lines: the heading (for example your studio's name) and a smaller subheading (the shoot). Each gets its own font from a list. All of these are open-source (SIL Open Font License), would ship inside photoRx, and are embedded in the PDF, so nothing is fetched and the sheet looks the same on any computer. A side benefit: an embedded font can print accented and non-Latin letters that the built-in Helvetica turns into <code>?</code>.</p>
+    <div class="fonts">
+      <div class="paper pick"><div class="hd1" style="font-family:'Young Serif',serif">Trips</div><div class="hd2" style="font-family:'Outfit',sans-serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Young Serif</b> + Outfit</span><span>Default</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'Source Serif 4',serif">Trips</div><div class="hd2" style="font-family:'Source Serif 4',serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Source Serif 4</b></span><span>Book serif</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'EB Garamond',serif">Trips</div><div class="hd2" style="font-family:'EB Garamond',serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>EB Garamond</b></span><span>Classic</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'Libre Baskerville',serif">Trips</div><div class="hd2" style="font-family:'Libre Baskerville',serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Libre Baskerville</b></span><span>Formal</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'Fraunces',serif">Trips</div><div class="hd2" style="font-family:'Work Sans',sans-serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Fraunces</b> + Work Sans</span><span>Display</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'Inter',sans-serif;font-weight:600">Trips</div><div class="hd2" style="font-family:'Inter',sans-serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Inter</b></span><span>Neutral sans</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'IBM Plex Sans',sans-serif;font-weight:600">Trips</div><div class="hd2" style="font-family:'IBM Plex Sans',sans-serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>IBM Plex Sans</b></span><span>Technical</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:'Courier Prime',monospace">Trips</div><div class="hd2" style="font-family:'Courier Prime',monospace">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Courier Prime</b></span><span>Typewriter</span></div></div>
+      <div class="paper"><div class="hd1" style="font-family:Helvetica,Arial,sans-serif;font-weight:700">Trips</div><div class="hd2" style="font-family:Helvetica,Arial,sans-serif">Pennsylvania · April 2022</div><div class="cells"><i></i><i></i><i></i><i></i></div><div class="meta"><span><b>Helvetica</b></span><span>Today, built in</span></div></div>
+    </div>
+    <ul class="plain">
+      <li><b>Recommended set:</b> the nine above, Young Serif heading and Outfit subheading by default. Each font is about 100 to 300 KB in the program, roughly 2 MB for all nine. Each PDF carries only the fonts its sheet uses.</li>
+      <li>File names under the photos stay in a plain sans (Outfit, or Helvetica), small, so they read at 7 points.</li>
+      <li>Easy to add later: Playfair Display, Cormorant, Montserrat, IBM Plex Serif and Mono. Tell me any you want now.</li>
+      <li>The fonts are a new part of 0.14.0's sheet. It needs a TrueType reader for the PDF; I would use the <code>ttf-parser</code> crate (pure Rust, no dependencies, widely used) rather than write one.</li>
+    </ul>
+  </section>
+
+  <!-- 5 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">5 · The icon</span>
+    <h2>An aperture instead of the flag</h2>
+    <p class="lede">The Lucide aperture you already know from the Raw toolbox card, drawn as an app icon. Each is shown large, at launcher size and at favicon size, on light and dark panels. The outline and blade edges are in Gruvbox cream, the same as today's frame; pure white is an option for any of them.</p>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <clipPath id="disc"><circle cx="12" cy="12" r="10"/></clipPath>
+        <!-- One blade, between two edges; the others are it turned by 60 degrees. -->
+        <polygon id="blade" points="14.31,8 30,8 30,28 25.79,27.88 16.62,12"/>
+        <g id="edges" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="m14.31 8 5.74 9.94M9.69 8h11.48M7.38 12l5.74-9.94M9.69 16 3.95 6.06M14.31 16H2.83m13.79-4-5.74 9.94"/>
+        </g>
+        <symbol id="icon-a" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#1d2021"/>
+          <g transform="translate(76 76) scale(15)">
+            <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+            <use href="#edges" stroke="#ffffff" stroke-width="1.35"/>
+          </g>
+        </symbol>
+        <symbol id="icon-b" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#1d2021"/>
+          <g transform="translate(76 76) scale(15)">
+            <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+            <polygon points="14.31,8 9.69,8 7.38,12 9.69,16 14.31,16 16.62,12" fill="#1d2021"/>
+            <use href="#edges" stroke="#ebdbb2" stroke-width="1.35"/>
+          </g>
+        </symbol>
+        <symbol id="icon-c" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#1d2021"/>
+          <g transform="translate(76 76) scale(15)">
+            <g clip-path="url(#disc)">
+              <use href="#blade" fill="#b8bb26"/>
+              <use href="#blade" fill="#98971a" transform="rotate(60 12 12)"/>
+              <use href="#blade" fill="#b8bb26" transform="rotate(120 12 12)"/>
+              <use href="#blade" fill="#98971a" transform="rotate(180 12 12)"/>
+              <use href="#blade" fill="#b8bb26" transform="rotate(240 12 12)"/>
+              <use href="#blade" fill="#98971a" transform="rotate(300 12 12)"/>
+            </g>
+            <polygon points="14.31,8 9.69,8 7.38,12 9.69,16 14.31,16 16.62,12" fill="#1d2021"/>
+            <use href="#edges" stroke="#ebdbb2" stroke-width="1.1"/>
+          </g>
+        </symbol>
+        <symbol id="icon-d" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#1d2021"/>
+          <rect x="128" y="158" width="256" height="196" rx="26" fill="none" stroke="#ebdbb2" stroke-width="20"/>
+          <g transform="translate(178 178) scale(6.5)">
+            <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+            <polygon points="14.31,8 9.69,8 7.38,12 9.69,16 14.31,16 16.62,12" fill="#1d2021"/>
+            <use href="#edges" stroke="#ebdbb2" stroke-width="1.6"/>
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <div class="icons">
+      <div class="icon-card">
+        <h3>A. Green disc, white lines</h3>
+        <svg class="big" viewBox="0 0 512 512"><use href="#icon-a"/></svg>
+        <div class="smalls"><div class="dock"><svg width="48" height="48"><use href="#icon-a"/></svg><svg width="24" height="24"><use href="#icon-a"/></svg></div><div class="dock dark"><svg width="48" height="48"><use href="#icon-a"/></svg><svg width="16" height="16"><use href="#icon-a"/></svg></div></div>
+        <p>What you described: an all-green fill with white edges. At 16 px the center merges, so it reads as a green ball.</p>
+      </div>
+      <div class="icon-card rec">
+        <h3>B. Open aperture <span class="tag">Recommended</span></h3>
+        <svg class="big" viewBox="0 0 512 512"><use href="#icon-b"/></svg>
+        <div class="smalls"><div class="dock"><svg width="48" height="48"><use href="#icon-b"/></svg><svg width="24" height="24"><use href="#icon-b"/></svg></div><div class="dock dark"><svg width="48" height="48"><use href="#icon-b"/></svg><svg width="16" height="16"><use href="#icon-b"/></svg></div></div>
+        <p>The same disc with the opening left dark, so it reads as an aperture down to favicon size. Cream lines.</p>
+      </div>
+      <div class="icon-card">
+        <h3>C. Shaded blades</h3>
+        <svg class="big" viewBox="0 0 512 512"><use href="#icon-c"/></svg>
+        <div class="smalls"><div class="dock"><svg width="48" height="48"><use href="#icon-c"/></svg><svg width="24" height="24"><use href="#icon-c"/></svg></div><div class="dock dark"><svg width="48" height="48"><use href="#icon-c"/></svg><svg width="16" height="16"><use href="#icon-c"/></svg></div></div>
+        <p>Blades in two Gruvbox greens, like light falling across them. Richer when large; at small sizes it turns into texture.</p>
+      </div>
+      <div class="icon-card">
+        <h3>D. In today's frame</h3>
+        <svg class="big" viewBox="0 0 512 512"><use href="#icon-d"/></svg>
+        <div class="smalls"><div class="dock"><svg width="48" height="48"><use href="#icon-d"/></svg><svg width="24" height="24"><use href="#icon-d"/></svg></div><div class="dock dark"><svg width="48" height="48"><use href="#icon-d"/></svg><svg width="16" height="16"><use href="#icon-d"/></svg></div></div>
+        <p>B, placed in the current icon's rounded frame where the flag was, so it stays recognisable to anyone who knows the old icon. Too small to read at favicon size.</p>
+      </div>
+    </div>
+    <p class="note">These are drafts to react to. Once you pick one I'll draw it at each size it is used: 512, 192, the maskable PWA icon with its safe zone, the desktop's 32 to 512 PNGs, and the favicon SVG.</p>
+  </section>
+
+  <!-- 6 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">6 · A new step: highlights, shadows, white and black point</span>
+    <h2>What to call it</h2>
+    <p class="lede">The same four sliders as the Raw toolbox, built from the same curve, so a raw looks the same whichever one you use. As a step it works on any photo, JPEG included, and can be masked. glitchRx has Levels (black and white point) but nothing for highlights and shadows, so this would be the first step written once and shared by both apps; I'll cue you when it is glitchRx's turn.</p>
+    <div class="scroll"><table>
+      <tr><th>Name</th><th>For</th><th>Against</th></tr>
+      <tr><td><b>Tone</b> (recommended)</td><td>Short, and the usual photographic word for the lightness of areas</td><td>Close to Zone EQ, which also works on tone</td></tr>
+      <tr><td>Highlights &amp; Shadows</td><td>Says exactly what it does</td><td>Long on a phone, and leaves out white and black point</td></tr>
+      <tr><td>Basic</td><td>Lightroom users will recognise it</td><td>Says nothing about what it does</td></tr>
+      <tr><td>Tones</td><td>Reads as the four tone ranges</td><td>Close to Tone, without a clear gain</td></tr>
+    </table></div>
+    <p class="note">It would sit in the Light group, next to Exposure. Size: small to medium. The math already exists in the raw developer, so the work is making it a step, its tests and its icon.</p>
+  </section>
+
+  <!-- 7 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">7 · The desktop as the server</span>
+    <h2>Your desktop app, reachable from the phone</h2>
+    <p class="lede">You're right that the app already is a photoRx server: it starts one in the background, but only this computer can reach it, it uses a fresh token each launch, and it stops when the window closes. Other apps solve this in one of two ways. calibre puts a "Start the content server" switch in the app. Plex, Jellyfin and Syncthing run a background service, and the window just shows it.</p>
+    <div class="choices">
+      <div class="choice">
+        <h3>A. A switch, while the window is open</h3>
+        <div class="set"><div class="grp2">
+          <div class="row"><span>Open to other devices<small>Your phone can use photoRx while this window is open</small></span><span class="tg"></span></div>
+          <div class="row"><span><span class="url">http://192.168.1.239:7979</span><small>Sign in with your token · Show token</small></span><span class="qr"></span></div>
+        </div></div>
+        <p>calibre's way. Quick to build. But production stops whenever you close the window, log out or reboot.</p>
+      </div>
+      <div class="choice">
+        <h3>B. A background service</h3>
+        <div class="set"><div class="grp2">
+          <div class="row"><span>Keep photoRx running<small>Starts with the computer, before you log in; closing the window leaves it on</small></span><span class="tg"></span></div>
+        </div></div>
+        <p>The Plex and Syncthing way: a systemd user service (<code>photorx.service</code>) set to start at boot. The app's window shows that server instead of starting its own, so there is never a second server on the same library. This is what production needs.</p>
+      </div>
+      <div class="choice rec">
+        <h3>C. Both switches <span class="tag">Recommended</span></h3>
+        <div class="set"><div class="grp2">
+          <div class="row"><span>Keep photoRx running<small>Starts with the computer; closing the window leaves it on</small></span><span class="tg"></span></div>
+          <div class="row"><span>Open to other devices<small>Phones and other computers on your network</small></span><span class="tg"></span></div>
+          <div class="row"><span><span class="url">http://192.168.1.239:7979</span><small>Scan with the phone · Copy · Show token</small></span><span class="qr"></span></div>
+        </div></div>
+        <p>B's service, plus A's switch for whether other devices can reach it, with the address and a QR code shown. Turn both on and your desktop is production. Turn the second off and it is private to this computer.</p>
+      </div>
+    </div>
+    <ul class="plain">
+      <li>The app gets a token that stays the same between launches (saved in the data folder, as <code>data/token</code> works today), so your phone stays signed in.</li>
+      <li>Starting before login needs <code>loginctl enable-linger</code> once. That is the one step that may need you at the keyboard, which is why this belongs in slice 6 (production) and its brief, with your answers here.</li>
+      <li>The address uses plain HTTP on your LAN, protected by the token, as production is today. The QR code is drawn by photoRx itself, so nothing is fetched.</li>
+    </ul>
+  </section>
+  <!-- 8 ------------------------------------------------------------- -->
+  <section>
+    <span class="eyebrow">8 · While you wait</span>
+    <h2>Show that it is working, quietly</h2>
+    <p class="lede">The aim is not to make anything faster but to make every wait visibly busy, with one consistent signal instead of a different one per screen. Two rules keep it calm. Nothing appears for the first 200 ms, so quick actions never flicker. Once something shows, it stays at least 400 ms, so it never blinks on and off. Anyone who asks their system for less motion gets the same signals standing still.</p>
+    <div class="timeline">
+      <div><b>0 to 200 ms</b>Nothing. Most actions finish here.</div>
+      <div><b>200 ms on</b>The working signal, and stand-in pictures.</div>
+      <div><b>Done</b>The real picture fades or sharpens in; the signal leaves.</div>
+    </div>
+    <div class="choices">
+      <div class="choice rec">
+        <h3>A. The working line <span class="tag">Recommended</span></h3>
+        <div class="wbar"><span style="flex:1">DSCF0047.RAF</span><span style="color:var(--m-dim);font-size:11px">Developing</span><span class="ln"><i></i></span></div>
+        <p>The green line under the top bar, which already shows your place in the photos, gets a moving segment whenever photoRx is working on something you are waiting for: developing a raw, re-rendering after a slider, making a sheet. It's one signal for the whole app, and it never covers the photo.</p>
+      </div>
+      <div class="choice rec">
+        <h3>B. Pictures sharpen in <span class="tag">Recommended</span></h3>
+        <div class="win" style="padding:10px;background:var(--m-surround)"><div class="blurup"></div></div>
+        <p>Whatever smaller picture is ready shows at once, slightly soft, and sharpens as the real one arrives: in the loupe, on zoom, and when the editor opens a raw (its thumbnail first, while the raw develops). The loupe already swaps pictures; this makes the swap a soft change instead of a jump.</p>
+      </div>
+      <div class="choice">
+        <h3>C. A sheen on empty cells</h3>
+        <div class="cellgrid"><i class="done"></i><i class="done"></i><i></i><i></i><i class="done"></i><i></i><i></i><i></i></div>
+        <p>Only for grid thumbnails that have never been made, on a new folder's first visit. A slow light sweep says "coming", where today they are blank. Cached thumbnails stay as they are and just fade in. My pick if you want a third.</p>
+      </div>
+    </div>
+    <div class="choices">
+      <div class="choice rec">
+        <h3>D. The desktop opens at once <span class="tag">Recommended</span></h3>
+        <div class="splash"><div class="wrap">
+          <svg class="ap-open" width="72" height="72" viewBox="0 0 24 24" aria-hidden="true">
+            <g class="turn">
+              <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+              <polygon class="hex" points="14.31,8 9.69,8 7.38,12 9.69,16 14.31,16 16.62,12" fill="#1d2021"/>
+              <use href="#edges" stroke="#ebdbb2" stroke-width="1.35"/>
+            </g>
+          </svg>
+          <span class="name">photoRx</span><span>Opening your library</span>
+        </div></div>
+        <p>Today you click the launcher and nothing appears until the server is ready. Instead the window opens immediately with the icon, whose aperture opens while the server starts. It then becomes the library. If the server can't start, the error appears in that window. The opening aperture is used only here, once per launch.</p>
+      </div>
+      <div class="choice">
+        <h3>E. Buttons that are working</h3>
+        <div class="sheet"><div class="f" style="border-top:none"><span class="btn">Cancel</span><span class="btn p btnwork">Making…</span></div></div>
+        <p>Make, Download and Write buttons get a small moving line along their bottom edge while busy, instead of only changing their text. Small, but it shows the click registered. It goes with A.</p>
+      </div>
+    </div>
+    <p class="note">I'd skip spinners over the photo, progress percentages that are guesses, and an animated splash in the browser version: a browser tab shows its own loading, and a decoration there only adds delay.</p>
+  </section>
+</main>
+
+</body>
+</html>

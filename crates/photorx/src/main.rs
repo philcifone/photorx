@@ -28,12 +28,14 @@ mod folders;
 mod glrx;
 mod headers;
 mod keywords;
+mod lists;
 mod media;
 mod meta;
 mod psd;
 mod restart;
 mod scan;
 mod settings;
+mod sheet;
 mod watch;
 mod xmp;
 
@@ -52,6 +54,12 @@ const DEFAULT_PORT: u16 = 7979;
 
 /// The environment variable that carries the token.
 pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";
+/// Set to 1 by the desktop app, which runs the server (D-74).
+pub(crate) const DESKTOP_ENV: &str = "PHOTORX_DESKTOP";
+/// The desktop app's own secret (D-76), set beside `PHOTORX_DESKTOP`: the
+/// app's window sends it, so the server knows a request comes from the
+/// person at this computer rather than from a page with only the token.
+pub(crate) const DESKTOP_KEY_ENV: &str = "PHOTORX_DESKTOP_KEY";
 
 #[derive(Parser)]
 #[command(
@@ -72,6 +80,16 @@ enum Cmd {
     /// runs. Without --out: today's file in <data>/backups/, as the daily
     /// backup does.
     Backup(BackupArgs),
+    /// Print the library chosen in Settings (nothing if none is yet). The
+    /// desktop app asks this to know whether to ask for one.
+    Library(LibraryArgs),
+}
+
+#[derive(clap::Args)]
+struct LibraryArgs {
+    /// The data folder. Default: $XDG_DATA_HOME/photorx.
+    #[arg(long)]
+    data: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -115,6 +133,7 @@ fn main() -> ExitCode {
     let result = match cli.cmd {
         Cmd::Serve(args) => serve(args),
         Cmd::Backup(args) => backup_cmd(args),
+        Cmd::Library(args) => library_cmd(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -123,6 +142,22 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+fn library_cmd(args: LibraryArgs) -> Result<()> {
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    // No data folder yet: no library either. Nothing is created here.
+    if !data.join(config::CONFIG_FILE).is_file() {
+        return Ok(());
+    }
+    let (store, _) = config::Store::open(&data)?;
+    if let Some(l) = store.get().library {
+        println!("{}", l.display());
+    }
+    Ok(())
 }
 
 fn backup_cmd(args: BackupArgs) -> Result<()> {
@@ -219,6 +254,11 @@ fn serve(args: ServeArgs) -> Result<()> {
     let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
 
     let conn = db::open(&library_data.join(db::DB_FILE))?;
+    // The library's top folder, before the server answers: on a new
+    // library the page asks for it at once, and the first scan writes it
+    // only with its first batch (a 404 after switching libraries, Phil,
+    // 2026-12-06). The scan fills in the rest as before.
+    db::ensure_root_folder(&conn)?;
     if created {
         // A 0.2 data folder: its settings were all in the database.
         store
@@ -233,6 +273,8 @@ fn serve(args: ServeArgs) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
     let (watch, events) = watch::Watch::new();
+    // Where the folder browser may go (D-76): home and config's `browse`.
+    let places = browse::Places::new(browse::home_dir(), &store.get().browse);
     let state = Arc::new(api::AppState {
         library: library.clone(),
         data: data.clone(),
@@ -259,9 +301,15 @@ fn serve(args: ServeArgs) -> Result<()> {
         generation: AtomicU64::new(0),
         tree_generation: AtomicU64::new(0),
         home: browse::home_dir(),
+        places: std::sync::RwLock::new(places),
         export: Mutex::new(None),
         edit_exports: Default::default(),
         downloads: Default::default(),
+        desktop: std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1"),
+        desktop_key: std::env::var(DESKTOP_KEY_ENV)
+            .ok()
+            .filter(|k| k.len() >= 32 && std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1")),
+        saved: Default::default(),
         edit_names: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),

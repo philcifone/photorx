@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nativeFolders } from '../../lib/desktop';
   // photoRx: glitchRx's Export sheet, copied from ec60229 (D-53), cut to
   // what an edit of a library photo needs. Cut, each for a reason:
   // - Save over and Replace (glitchRx D-96, D-93) are kept, but write only
@@ -77,7 +78,7 @@
     try {
       const s = await getSettings();
       exportFolder = s.export.rel !== null ? `~/${s.export.rel}` : s.export.dir;
-      canBrowse = s.export.can_browse;
+      canBrowse = s.export.can_browse || nativeFolders();
     } catch {
       // Saving still goes to the export folder; it just is not named here.
     }
@@ -127,7 +128,7 @@
   }
 
   async function changeFolder() {
-    const f = await picker.pick('Save in', folder);
+    const f = await picker.pick('Save in', folder, folder?.startsWith('/') ? folder : null);
     if (f === null) return;
     folder = f;
     void suggest();
@@ -155,7 +156,9 @@
   const fmt = $derived<ExportFormat>(project ? 'phrx' : prefs.format);
   /** The extension a save adds. */
   const ext = $derived(fmt === 'jpeg' ? 'jpg' : fmt === 'tiff' ? 'tif' : fmt);
-  const shownFolder = $derived(folder === null ? exportFolder : `~/${folder}`);
+  const shownFolder = $derived(
+    folder === null ? exportFolder : folder.startsWith('/') ? folder : `~/${folder}`,
+  );
 
   async function run(action: () => Promise<void>) {
     dialog.close();

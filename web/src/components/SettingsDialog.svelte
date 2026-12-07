@@ -7,13 +7,15 @@
      browser). Culling, export and backups are stored on the server and
      follow you between devices. -->
 <script lang="ts">
-  import { Check, ChevronRight, Trash2 } from '@lucide/svelte';
+  import { nativeFolders, pickFolderNatively } from '../lib/desktop';
+  import { Check, ChevronRight, Trash2, X } from '@lucide/svelte';
   import {
     backupNow,
     deleteLibrary,
     getSettings,
     switchLibrary,
     updateSettings,
+    setBrowse,
     KINDS,
     type Settings,
     type SettingsView,
@@ -36,8 +38,38 @@
   /** Choose the export folder in the folder browser (SPEC D-30). */
   async function chooseExportFolder() {
     if (!view || !picker) return;
-    const rel = await picker.pick('Export folder', view.export.rel);
+    const rel = await picker.pick('Export folder', view.export.rel, view.export.dir);
     if (rel !== null) await change('export_dir', rel);
+  }
+
+  // The folders beyond home other devices may browse (D-76): the desktop
+  // app only, where the system's dialog picks them.
+  async function addPlace() {
+    if (!view?.browse) return;
+    const f = await pickFolderNatively('A folder other devices may browse');
+    if (f === null || view.browse.folders.includes(f)) return;
+    await savePlaces([...view.browse.folders, f]);
+  }
+
+  async function removePlace(f: string) {
+    if (!view?.browse) return;
+    await savePlaces(view.browse.folders.filter((x) => x !== f));
+  }
+
+  async function savePlaces(folders: string[]) {
+    error = '';
+    try {
+      view = await setBrowse(folders);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  /** Choose the desktop app's Downloads folder (D-74). */
+  async function chooseDownloads() {
+    if (!view?.downloads || !picker) return;
+    const rel = await picker.pick('Downloads folder', view.downloads.rel, view.downloads.dir);
+    if (rel !== null) await change('downloads_dir', rel);
   }
 
   // Switching the library (D-41): photoRx starts again with it, so the
@@ -56,7 +88,7 @@
 
   async function chooseLibrary() {
     if (!view || !picker) return;
-    const rel = await picker.pick('Library', view.library.rel);
+    const rel = await picker.pick('Library', view.library.rel, view.library.path);
     if (rel !== null) await switchTo({ path: rel });
   }
 
@@ -175,7 +207,7 @@
             <span>{view.library.name}</span>
             <span class="dim small mono">{view.library.path}</span>
           </span>
-          {#if !view.library.pinned && view.export.can_browse}
+          {#if !view.library.pinned && (view.export.can_browse || nativeFolders())}
             <button class="action" onclick={chooseLibrary} disabled={switching !== null}
               >Change</button
             >
@@ -350,7 +382,7 @@
             <span>Export folder</span>
             <span class="dim small mono">{view.export.dir}</span>
           </span>
-          {#if view.export.can_browse}
+          {#if view.export.can_browse || nativeFolders()}
             <button class="action" onclick={chooseExportFolder}>Change</button>
           {/if}
         </div>
@@ -365,6 +397,56 @@
         Where Export copies photos: any folder in the server's home folder. Inside the library,
         copies show up as photos of their own, unless you exclude the folder.
       </p>
+      {#if view.downloads}
+        {@const d = view.downloads}
+        <h3 class="section-label">Downloads</h3>
+        <section class="group">
+          <div class="row">
+            <span class="text">
+              <span>Downloads folder</span>
+              <span class="dim small mono">{d.dir}</span>
+            </span>
+            <button class="action" onclick={chooseDownloads}>Change</button>
+          </div>
+          {#if !d.default}
+            <div class="row">
+              <span class="dim small">The default is your Downloads folder.</span>
+              <button class="action" onclick={() => change('downloads_dir', null)}>Use default</button>
+            </div>
+          {/if}
+        </section>
+        <p class="dim small note">
+          Where the desktop app saves lists, contact sheets and edited photos. A file with the same
+          name already there is kept; the new one gets -2.
+        </p>
+      {/if}
+
+      {#if view.browse && nativeFolders()}
+        <h3 class="section-label">Other devices</h3>
+        <section class="group">
+          <div class="row">
+            <span class="text">
+              <span>Home folder</span>
+              <span class="dim small">Always</span>
+            </span>
+          </div>
+          {#each view.browse.folders as f (f)}
+            <div class="row">
+              <span class="mono small path">{f}</span>
+              <button class="icon-btn" onclick={() => removePlace(f)} title="Remove" aria-label={`Remove ${f}`}
+                ><X size={18} strokeWidth={1.75} /></button
+              >
+            </div>
+          {/each}
+          <div class="row">
+            <button class="action" onclick={addPlace}>Add folder</button>
+          </div>
+        </section>
+        <p class="dim small note">
+          The folders a phone or browser can open when choosing a library or an export folder. Here
+          in the app you can choose any folder; only this app (or config.toml) changes this list.
+        </p>
+      {/if}
 
       <h3 class="section-label">Database backups</h3>
       <section class="group">

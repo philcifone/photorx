@@ -252,3 +252,6 @@ decision dated; `VOCAB.md` defines the terms; `ROADMAP.md` holds the plan.
 ## License
 
 GPL-3.0-or-later. See `LICENSE`.
+
+The fonts built in for contact sheets (`crates/photorx/fonts`) are their
+authors', under the SIL Open Font License 1.1; see that folder's README.

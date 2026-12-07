@@ -53,7 +53,7 @@ export interface Findable {
 }
 
 /** Camera raws: one file type, RAW, in the Find sheet. */
-const RAW_KINDS = new Set(['raf', 'cr2', 'cr3', 'dng', 'nef', 'arw', 'orf', 'rw2', 'pef', 'srw']);
+export const RAW_KINDS: ReadonlySet<string> = new Set(['raf', 'cr2', 'cr3', 'dng', 'nef', 'arw', 'orf', 'rw2', 'pef', 'srw']);
 
 /** A file's type in the Find sheet: RAW for any camera raw, else its kind. */
 export const typeOf = (kind: string | undefined): string => (kind && RAW_KINDS.has(kind) ? 'raw' : (kind ?? ''));

@@ -62,8 +62,11 @@
   import SelectBar from './components/SelectBar.svelte';
   import { Check } from '@lucide/svelte';
   import PositionLine from './components/PositionLine.svelte';
+  import WorkingLine from './components/WorkingLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
+  import SavedNotice from './components/SavedNotice.svelte';
+  import { delivery } from './lib/saved.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
   import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
   import KeywordList from './components/KeywordList.svelte';
@@ -106,6 +109,7 @@
     auto_advance: false,
     backups: true,
     export_dir: null,
+    downloads_dir: null,
     double_tap: 'pick',
     excluded: [],
     order: 'oldest',
@@ -394,6 +398,23 @@
     cursor = null;
   }
 
+  // A click on the grid's empty space (between or below the photos)
+  // clears the selection, as in a file manager (Phil, 2026-12-06). Only
+  // a mouse click that started there too: a sweep from a photo that ends
+  // in a gap is not one, nor is a finger's tap while scrolling.
+  let downOnEmpty = false;
+  const empty = (t: EventTarget | null) =>
+    t instanceof Element && !t.closest('button, a, input, select, textarea, label, [role="button"]');
+  function stageDown(e: PointerEvent) {
+    downOnEmpty = e.pointerType === 'mouse' && e.button === 0 && empty(e.target);
+  }
+  function stageClick(e: MouseEvent) {
+    if (downOnEmpty && empty(e.target) && !e.shiftKey && !e.metaKey && !e.ctrlKey && selected.size > 0) {
+      clearSelection();
+    }
+    downOnEmpty = false;
+  }
+
   /** What every selected photo shares, for the select bar's keys: a flag,
    *  rating or color shows lit only when all have it. */
   const sharedDecision = $derived.by((): Decision => {
@@ -525,6 +546,9 @@
       // A stack exports all its files (D-25).
       ids: cells.flatMap(filesOf).map((p) => p.id),
       stale: members ? cells.filter((p) => mismatch(p, filter, judge)).flatMap(filesOf).map((p) => p.id) : [],
+      // A contact sheet shows the cells: a stack once, by its cover.
+      cells: cells.map((p) => p.id),
+      staleCells: members ? cells.filter((p) => mismatch(p, filter, judge)).map((p) => p.id) : [],
       subfolder: name,
     });
   }
@@ -1185,7 +1209,11 @@
 
   onMount(() => {
     getSettings()
-      .then((v) => (settings = v.settings))
+      .then((v) => {
+        settings = v.settings;
+        // Run by the desktop app: photoRx saves downloads itself (D-74).
+        delivery.desktop = v.downloads !== null;
+      })
       .catch(() => {
         /* defaults until the next load */
       });
@@ -1275,7 +1303,8 @@
     {/if}
   </aside>
 
-  <main class="stage" bind:this={gridEl}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
+  <main class="stage" bind:this={gridEl} onpointerdown={stageDown} onclick={stageClick}>
     {#if error}
       <p class="note">{error}</p>
     {:else if folderId === null}
@@ -1406,6 +1435,7 @@
 {/if}
 
 <PositionLine at={position} />
+<WorkingLine />
 
 <svelte:window onkeydown={onGridKey} />
 
@@ -1419,6 +1449,7 @@
   }}
 />
 <ExportDialog bind:this={exportDialog} />
+<SavedNotice />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
 <FindSheet

@@ -38,6 +38,8 @@ toml = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync", "time"] }
 turbojpeg = { version = "1", default-features = false, features = ["pkg-config", "image"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
+subsetter = { version = "0.2", default-features = false }
+rustybuzz = "0.20"
 
 [dev-dependencies]
 tempfile = "3"

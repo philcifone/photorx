@@ -30,6 +30,7 @@ other tools.
 | "keyboard highlight" | **cursor** (in the grid), **focus** | The outline the arrow keys move. With selection (D-51), the arrow keys move the selection itself, as in Finder, so there is no second highlight. |
 | "picker" | **loupe** | The one-photo view. (A **picker** elsewhere is a small chooser, like a color picker or a file picker.) |
 | "batch mode" | **select mode** (Google Photos, iOS Photos) | The grid's state where taps select instead of open; entered with a **long press**, left with Done or by deselecting the last photo. The row of buttons that appears is an **action bar**. |
+| "options decision page" | **options round**; the page is a **decision record** (an ADR, architecture decision record, is the text-only kind) | A page of choices drawn as mockups, the recommended one outlined, sent before building. Each round is kept as plain HTML in `docs/options/`, named by date and release, beside the brief it settled (`docs/briefs/`). |
 | "straighten as part of the crop" | **frame** (Lightroom: Crop & Straighten; Photos: Crop) | The edit's turn and tilts, kept with the crop as `[frame]` in the setlist rather than as steps in the list (D-59). |
 
 ## Icons (approved 2026-11-30)
@@ -63,6 +64,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
 | Half-filled circle | Zone EQ's map key (provisional, D-67) |
+| Lightbulb | The Lighting step (D-78; Phil, 2026-12-06) |
+| Aperture (green disc, cream lines) | photoRx's app icon (D-79; Phil, 2026-12-06) |
 | Aperture | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
 | Magnifier | Find: the Find sheet, key / (D-68) |
@@ -265,6 +268,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   and leave the middle, which is why Lightroom avoided the term. Not to
   be confused with the **white point of a color space** (the color
   counted as white, such as D65), which is white balance's business.
+- **Lighting (the step, D-78).** Highlights, shadows, White point and
+  Black point as a step for any photo: the raw's four, the same code
+  (rx-develop's `tone.rs`). Phil's name: **Tone** reads as sepia, and
+  Lightroom's equivalent panel is called **Basic**. Highlights and
+  shadows are **tone-range adjustments** (they bend part of a **tone
+  curve**); a **global** adjustment like this one changes every pixel
+  of the same value the same way, unlike a **local** one (Zone EQ's
+  brightness map), which is why there is a limit to how far it can go
+  before the curve would turn back (**monotonic**: brighter in, brighter
+  out).
 - **Raw curve (the raw's tone curve).** Points drawn in the Curves
   editor, opened by the Curve key in the Raw bar, applied last in the
   raw's own tone, before anything is rounded: the Curves step's work,
@@ -439,8 +452,75 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   remove it, typed into a field that suggests existing keywords.
 - **Sidecar.** A small `.xmp` file next to a photo carrying its metadata.
   photoRx names them after the whole file name: `DSCF5390.RAF.xmp`.
+- **Save as.** The name a download is saved under, typed in Export's
+  sheet (0.14.0, D-74). photoRx's default is `photorx-` and the date.
+- **Show in folder (reveal).** Opening the file manager with a file
+  selected. On Linux it is a D-Bus call, `org.freedesktop.FileManager1`
+  `ShowItems`, which Dolphin, Nautilus and Nemo answer. **D-Bus** is the
+  desktop's message bus: how programs ask each other for things.
+- **XDG user directories.** The desktop's named folders (Downloads,
+  Pictures...), listed in `~/.config/user-dirs.dirs` so each can be
+  renamed or translated (`XDG_DOWNLOAD_DIR`).
+- **Toast (notice).** A short message that appears at the edge of the
+  window and leaves by itself; photoRx calls it a notice.
 - **Contact sheet.** A page of small prints of many photos in a grid, from
   film days (the negatives laid on paper and contact-printed); now a PDF.
+  In photoRx, Export's **Sheet** (0.14.0, D-73).
+- **Point (pt).** PDF's unit of length: 1/72 inch (about 0.35 mm). Letter
+  is 612 x 792 points, A4 595 x 842.
+- **Cross-reference table (xref).** The index at the end of a PDF giving
+  each object's byte offset, so a reader can jump to any page without
+  reading the whole file. Every offset counts bytes, which is why the
+  writer works in bytes, not text.
+- **DCTDecode.** The PDF filter for JPEG data: a JPEG goes into a PDF as it
+  is, with no re-encoding (DCT, the discrete cosine transform, is how JPEG
+  compresses).
+- **Standard 14 fonts.** Fonts every PDF reader has (Helvetica, Times,
+  Courier and their bold and italic, Symbol, ZapfDingbats), so a PDF can
+  use them without embedding them. **WinAnsi** is the one-byte encoding
+  they use here: Latin-1 letters only.
+- **Places (folder browser).** The folders the in-page folder browser may
+  open: home, plus the **allow-list** in `config.toml` (`browse`). An
+  allow-list names what is permitted and refuses the rest (the opposite,
+  a **deny-list**, names what is refused).
+- **IPC (inter-process communication), Tauri capability.** How a page in a
+  Tauri window calls the app's Rust side (`window.__TAURI_INTERNALS__.invoke`).
+  A **capability** says which window, from which address (a **remote**
+  URL, matched as a URLPattern), may call which commands; photoRx's window
+  may call one, the folder dialog.
+- **Desktop key.** A random secret the desktop app makes at each launch and
+  gives to both the server and its own window, so the server can tell the
+  person at the computer from a page holding only the token. A request
+  carries it in a header (`X-PhotoRx-Desktop`).
+- **Initialization script.** JavaScript a web view runs at the start of
+  every page it loads, before the page's own; how the app hands its window
+  the key.
+- **Native dialog (system dialog).** The operating system's own window for
+  choosing a file or folder (GTK's on this desktop), as opposed to one
+  drawn by the page.
+- **Glyph.** One drawn shape in a font, found by its number (glyph id).
+  A letter is usually one glyph, but "fi" can be one (a **ligature**) and
+  "e" with an accent can be two.
+- **Shaping.** Turning text into the glyphs to draw and where each goes:
+  which glyph for each letter, ligatures, and **kerning** (pairs moved
+  closer or apart, as V tucks under A). photoRx uses **rustybuzz**, a Rust
+  port of **HarfBuzz**, the shaper in Firefox, Chrome and most Linux apps.
+- **Font embedding / subsetting.** Putting a font inside a PDF so it shows
+  the same on any computer; a **subset** carries only the glyphs used
+  (a few KB instead of hundreds), its name starting with six letters and
+  `+` (`XDFOGB+Outfit-Regular`). photoRx uses the **subsetter** crate.
+- **CID font, Identity-H, ToUnicode.** How a PDF uses an embedded TrueType
+  font with more than 256 glyphs: the page's text is two bytes per glyph
+  (a CID, here the glyph's number, the **Identity-H** encoding), and a
+  **ToUnicode** map says which letters each glyph stands for, so text can
+  be searched and copied. A **Type0** font wraps the CID font.
+- **Static vs variable font.** A **static** font file is one weight and
+  style (Outfit-Regular.ttf); a **variable** font holds a range of them
+  along axes such as weight (`Outfit[wght].ttf`). The sheet embeds static
+  files, which every PDF reader draws the same.
+- **OFL (SIL Open Font License).** The license of most open fonts: free to
+  use, embed and bundle; a changed version may not keep a **Reserved Font
+  Name**. Embedding a subset in a document is not a change in its sense.
 - **Paper profile (printer ICC profile).** An ICC profile measured for one
   printer, one paper and one ink set. Converting a photo to it before
   printing makes the print match the screen as closely as that paper can.
@@ -454,7 +534,33 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   pixel picture.
 - **Mirror tree.** A folder that copies the library's folder structure, holding
   only sidecars. Photoraxia writes sidecars there, never into the library.
-- **Manifest.** A CSV or JSON list of photos and their decisions.
+- **Manifest.** A CSV or JSON list of photos and their decisions. In
+  photoRx's Export sheet it is called a **List** (0.14.0).
+- **XMP namespace.** The URI that says whose field a name is:
+  `xmp:Rating` is Adobe's standard one, `photorx:Flag` is photoRx's own
+  (`https://github.com/philcifone/photorx/xmp/1.0/`). It is a name, not a
+  page anyone fetches.
+- **rsync `--ignore-existing`.** Copy only files the destination does not
+  have yet; nothing already there is replaced (or updated).
+- **RFC 4180.** The usual CSV rules: commas between fields, a field with a
+  comma, quote or line break in double quotes, a quote inside doubled.
+- **Tauri.** A Rust framework for desktop apps that draw their window
+  with the system's own web view (WebKitGTK on Linux, WebKit on macOS)
+  instead of shipping a browser, as Electron does.
+- **Child process.** A program started by another. The desktop app starts
+  `photorx serve` as its child and stops it on the way out.
+- **`PR_SET_PDEATHSIG`.** A Linux setting a child takes on: "send me this
+  signal when my parent dies". The catch: "parent" is the thread that
+  started the child, not the whole program, so that thread must live as
+  long as the child should.
+- **Zombie (`<defunct>`).** A process that has ended but whose parent has
+  not yet collected its exit status.
+- **Launcher entry (`.desktop` file).** The file in
+  `~/.local/share/applications` that puts an app in the desktop's
+  application menu, with its name, icon and command.
+- **Atomic write (write and rename).** Write a file under a temporary name,
+  then rename it over the old one: the rename is one step, so a reader
+  sees the old file or the new one, never half of either.
 
 ## Look
 
@@ -475,6 +581,22 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   toolbar** (how: sort order, thumbnail size; stars to come).
 - **Disclosure row.** A row with a chevron that opens the rows under it
   (Settings > Grid > File labels), so a long list stays out of the way.
+- **Working line** (D-80). The moving segment under the top bar while
+  photoRx works. Standard name: an **indeterminate progress indicator**
+  (it says "busy", not "how far"; a bar that fills is **determinate**).
+  The 200 ms before it shows is a **show delay**, the 400 ms it then
+  stays a **minimum display time**: together they stop **flicker**.
+- **Sharpen-in** (D-80). A soft stand-in sharpening into the real
+  picture; the web's name for the stand-in is a **low-quality image
+  placeholder** (LQIP), and the swap **progressive loading**.
+- **Sheen** (D-80). The light sweeping across a cell still being made.
+  The usual names are **shimmer** and **skeleton screen** (gray shapes
+  standing in for content).
+- **Opening page** (D-80). What the desktop window shows while the
+  server starts: a **splash screen**. **SameSite** is a cookie's rule
+  for which sites' trips carry it; photoRx's is **Strict** (only trips
+  started from its own pages), which is why the desktop app loads the
+  library twice from the opening page.
 - **Position line.** Phil's "progress bar": a short marker on a faint track
   across the top, showing where you are in the photos shown. Not a
   progress bar in the usual sense (how much is done), nor a scrollbar

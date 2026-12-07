@@ -7,12 +7,22 @@
 const CACHED_MS = 60;
 const FADE = 'opacity 180ms ease-out';
 
-/** Svelte action for a grid thumbnail. */
+/** Before a thumbnail still on its way gets the sheen (D-80, options page
+ *  8 C): the same 200 ms as the working line, so cached ones never do. */
+const SHEEN_MS = 200;
+
+/** Svelte action for a grid thumbnail. One that has not arrived after
+ *  200 ms (never made: a new folder's first visit) marks its cell's frame
+ *  `coming`, which the grid draws as a slow sheen until it arrives. */
 export function fadeIn(img: HTMLImageElement) {
   if (img.complete && img.naturalWidth > 0) return; // already here
   const started = performance.now();
   img.style.opacity = '0';
+  const frame = img.closest('.frame');
+  const sheen = setTimeout(() => frame?.classList.add('coming'), SHEEN_MS);
   const show = () => {
+    clearTimeout(sheen);
+    frame?.classList.remove('coming');
     const arrived = performance.now() - started > CACHED_MS;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (arrived && !still) img.style.transition = FADE;
@@ -20,4 +30,10 @@ export function fadeIn(img: HTMLImageElement) {
   };
   img.addEventListener('load', show, { once: true });
   img.addEventListener('error', show, { once: true });
+  return {
+    destroy() {
+      clearTimeout(sheen);
+      frame?.classList.remove('coming');
+    },
+  };
 }

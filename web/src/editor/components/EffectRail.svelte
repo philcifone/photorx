@@ -169,6 +169,12 @@
     min-height: 0;
   }
 
+  /* photoRx: stepped aside, its column shrinks to nothing (the panel
+     widens into it), so nothing of it may stick out. */
+  .rail.hidden {
+    overflow: hidden;
+  }
+
   @media (max-width: 760px) {
     .rail {
       display: none;
@@ -344,9 +350,12 @@
     color: var(--accent);
   }
 
+  /* photoRx: the tool's name in the heading face, as on its step card
+     (Phil, 2026-12-06); the line under it stays in Outfit. */
   .nm {
-    font-size: 0.92rem;
-    font-weight: 500;
+    font-family: var(--font-head);
+    font-size: 0.95rem;
+    font-weight: 400;
   }
 
   .sm {

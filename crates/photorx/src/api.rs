@@ -79,8 +79,10 @@ pub struct AppState {
     /// grown, but no folder's photos changed (each folder's photos commit
     /// together). Pages reload the tree, not the open folder.
     pub tree_generation: AtomicU64,
-    /// The server user's home folder: where the folder browser may go.
+    /// The server user's home folder.
     pub home: Option<PathBuf>,
+    /// Where the folder browser may go: home and config's `browse` (D-76).
+    pub places: std::sync::RwLock<browse::Places>,
     /// The running or last export (one at a time).
     pub export: Mutex<Option<Arc<export::Job>>>,
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
@@ -88,6 +90,17 @@ pub struct AppState {
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
     /// Finished edit exports waiting behind a download link.
     pub downloads: crate::edit::downloads::Downloads,
+    /// Run by the desktop app (`PHOTORX_DESKTOP=1`, D-74): downloads are
+    /// saved by photoRx itself into the Downloads folder setting, and Show
+    /// in folder works. The page asks the server, as the web view has no
+    /// download bar.
+    pub desktop: bool,
+    /// The desktop app's secret (`PHOTORX_DESKTOP_KEY`, D-76): a request
+    /// carrying it comes from the app's own window, at this computer.
+    pub desktop_key: Option<String>,
+    /// Files saved that way, the newest last: the only paths Show in
+    /// folder will open.
+    pub saved: Mutex<Vec<PathBuf>>,
     /// The name each photo's edit was last exported under (its stem), for
     /// the next export to suggest (glitchRx's D-93). Kept while the server
     /// runs.
@@ -169,7 +182,14 @@ pub fn router(state: Shared) -> Router {
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
         .route("/api/dirs", get(list_dirs).post(new_dir))
+        .route("/api/browse", axum::routing::put(set_browse))
         .route("/api/export", get(export_progress).post(start_export))
+        .route("/api/sidecars", post(write_sidecars))
+        .route("/api/list", post(download_list))
+        .route("/api/sheet", post(download_sheet))
+        .route("/api/sheet/fonts/{id}", get(sheet_font))
+        .route("/api/save-download", post(save_download))
+        .route("/api/reveal", post(reveal))
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -375,7 +395,10 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
     let mut cached = st.folder_index.lock().unwrap();
     if let Some(ix) = cached.as_ref() {
         let scanning = st.scans.lock().unwrap().running;
-        if ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING) {
+        // One built before the top folder existed is never kept.
+        let fresh =
+            ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING);
+        if fresh && ix.root().is_some() {
             return Ok(ix.clone());
         }
     }
@@ -824,6 +847,22 @@ struct SettingsView {
     library: LibraryView,
     backups: BackupsView,
     export: ExportView,
+    /// The Downloads folder, in the desktop app only (D-74).
+    downloads: Option<DownloadsView>,
+    /// Desktop app only: the folders beyond home other devices may browse
+    /// (D-76).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    browse: Option<BrowseView>,
+}
+
+#[derive(Serialize)]
+struct DownloadsView {
+    /// The folder in effect, as a full path.
+    dir: String,
+    /// It is the system's Downloads folder.
+    default: bool,
+    /// Relative to home, where the folder browser starts.
+    rel: Option<String>,
 }
 
 /// The library card (D-41).
@@ -861,11 +900,16 @@ struct ExportView {
     dir: String,
     /// It is the default, `<data>/exports`.
     default: bool,
-    /// The same folder relative to home, where the folder browser starts
-    /// (None when it lies outside home).
+    /// The same folder as the folder browser writes it, where it starts
+    /// (None when it lies outside every place it may open).
     rel: Option<String>,
-    /// Whether there is a home folder to browse at all.
+    /// Whether there is anywhere to browse at all.
     can_browse: bool,
+}
+
+#[derive(Serialize)]
+struct BrowseView {
+    folders: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -884,11 +928,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
         path: st.library.to_string_lossy().into_owned(),
         name: folder_name(&st.library),
         pinned: st.pinned,
-        rel: st
-            .home
-            .as_deref()
-            .filter(|h| st.library.starts_with(h))
-            .map(|h| browse::relative(h, &st.library)),
+        rel: st.places.read().unwrap().wire(&st.library),
         others: st
             .config
             .get()
@@ -903,19 +943,35 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
             .collect(),
     };
     let out = export_dir(st, &settings);
-    let rel = st
-        .home
-        .as_deref()
-        .filter(|h| out.starts_with(h))
-        .map(|h| browse::relative(h, &out));
+    let places = st.places.read().unwrap();
     let export = ExportView {
         dir: out.to_string_lossy().into_owned(),
         default: settings.export_dir.is_none(),
-        rel,
-        can_browse: st.home.is_some(),
+        rel: out.canonicalize().ok().and_then(|p| places.wire(&p)),
+        can_browse: places.any(),
     };
+    let downloads = st.desktop.then(|| {
+        let dir = downloads_dir(st, &settings);
+        DownloadsView {
+            default: settings.downloads_dir.is_none(),
+            rel: dir.canonicalize().ok().and_then(|p| places.wire(&p)),
+            dir: dir.to_string_lossy().into_owned(),
+        }
+    });
+    // The desktop app shows the list (and only its own window may change
+    // it); elsewhere it stays the server's business.
+    let browse = st.desktop.then(|| BrowseView {
+        folders: places
+            .extra
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+    });
+    drop(places);
     SettingsView {
         export,
+        downloads,
+        browse,
         library,
         settings,
         backups: BackupsView {
@@ -940,6 +996,41 @@ fn export_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
         .unwrap_or_else(|| st.data.join("exports"))
 }
 
+/// Where the desktop app saves downloads: the setting, or the system's
+/// Downloads folder (`XDG_DOWNLOAD_DIR` in `user-dirs.dirs`, else
+/// `~/Downloads`).
+fn downloads_dir(st: &AppState, settings: &crate::settings::Settings) -> PathBuf {
+    if let Some(d) = &settings.downloads_dir {
+        return PathBuf::from(d);
+    }
+    let home = st.home.clone().unwrap_or_else(|| st.data.clone());
+    xdg_download_dir(&home).unwrap_or_else(|| home.join("Downloads"))
+}
+
+/// The desktop's Downloads folder, from `~/.config/user-dirs.dirs`
+/// (`XDG_DOWNLOAD_DIR="$HOME/Downloads"`), as `xdg-user-dir` reads it.
+fn xdg_download_dir(home: &std::path::Path) -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    let text = std::fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
+    parse_download_dir(&text, home)
+}
+
+/// `XDG_DOWNLOAD_DIR` from a `user-dirs.dirs` file's text.
+fn parse_download_dir(text: &str, home: &std::path::Path) -> Option<PathBuf> {
+    let line = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR="))?;
+    let value = line.trim().trim_matches('"');
+    let path = match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(value),
+    };
+    // `$HOME/` alone means "no Downloads folder": use the fallback.
+    (path.is_absolute() && path != home).then_some(path)
+}
+
 /// May photoRx export here? Anywhere but its own data folder's top level
 /// (SPEC 2.1, D-36). A folder inside the library is fine: exports only ever
 /// add new files, never overwriting, and show up as photos of their own,
@@ -953,24 +1044,53 @@ fn writable_target(st: &AppState, path: &std::path::Path) -> Result<(), ApiError
     Ok(())
 }
 
-/// Change some settings: `{"auto_advance": true}`. `export_dir` arrives
-/// as a folder from the browser (relative to home), or null for the
-/// default, and is stored as a full path.
+/// Does this request come from the desktop app's own window (D-76)? It
+/// carries the app's secret in `X-PhotoRx-Desktop`.
+fn from_app(st: &AppState, headers: &HeaderMap) -> bool {
+    match (&st.desktop_key, headers.get(DESKTOP_HEADER)) {
+        (Some(key), Some(v)) => v.to_str().is_ok_and(|v| same_secret(v, key)),
+        _ => false,
+    }
+}
+
+const DESKTOP_HEADER: &str = "x-photorx-desktop";
+
+/// A folder chosen for a setting, the library or a save: from the folder
+/// browser, inside a place it may open; or, from the desktop app's own
+/// window, any folder in full (its system folder dialog goes anywhere the
+/// person at the computer can). Canonical, and a folder.
+fn chosen_folder(st: &AppState, headers: &HeaderMap, path: &str) -> Result<PathBuf, ApiError> {
+    let found = if path.starts_with('/') && from_app(st, headers) {
+        std::path::Path::new(path).canonicalize().ok()
+    } else {
+        st.places.read().unwrap().resolve(path)
+    };
+    found
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| bad(format!("{path}: not a folder photoRx may open")))
+}
+
+/// Change some settings: `{"auto_advance": true}`. `export_dir` and
+/// `downloads_dir` arrive as a folder from the browser (or, from the
+/// desktop app, in full), or null for the default, and are stored in full.
 async fn patch_settings(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(mut patch): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<SettingsView>> {
     if let Some(serde_json::Value::String(rel)) = patch.get("export_dir") {
-        let home = st
-            .home
-            .as_deref()
-            .ok_or_else(|| bad("the server has no home folder"))?;
-        let dir = browse::resolve(home, rel)
-            .filter(|p| p.is_dir())
-            .ok_or_else(|| bad("no such folder in your home folder"))?;
+        let dir = chosen_folder(&st, &headers, rel)?;
         writable_target(&st, &dir)?;
         patch.insert(
             "export_dir".into(),
+            serde_json::Value::String(dir.to_string_lossy().into_owned()),
+        );
+    }
+    if let Some(serde_json::Value::String(rel)) = patch.get("downloads_dir") {
+        let dir = chosen_folder(&st, &headers, rel)?;
+        writable_target(&st, &dir)?;
+        patch.insert(
+            "downloads_dir".into(),
             serde_json::Value::String(dir.to_string_lossy().into_owned()),
         );
     }
@@ -1011,7 +1131,7 @@ fn apply_exclusions(st: &Shared, list: &[String]) {
 
 #[derive(Deserialize)]
 struct SwitchLibrary {
-    /// A folder from the folder browser, relative to home.
+    /// A folder from the folder browser (or the desktop app's dialog).
     #[serde(default)]
     path: Option<String>,
     /// Or one of the libraries photoRx knows, as its full path.
@@ -1024,6 +1144,7 @@ struct SwitchLibrary {
 /// own database, so nothing is lost either way.
 async fn switch_library(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(req): Json<SwitchLibrary>,
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     if st.pinned {
@@ -1046,12 +1167,7 @@ async fn switch_library(
         ));
     }
     let target = match (req.path, req.known) {
-        (Some(rel), None) => {
-            let home = home(&st)?;
-            browse::resolve(&home, &rel)
-                .filter(|p| p.is_dir())
-                .ok_or_else(|| bad("no such folder in your home folder"))?
-        }
+        (Some(rel), None) => chosen_folder(&st, &headers, &rel)?,
         (None, Some(full)) => {
             let p = PathBuf::from(full);
             if st.config.get().find(&p).is_none() || !p.is_dir() {
@@ -1155,6 +1271,55 @@ async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
     Ok(Json(settings_view(&st, settings)))
 }
 
+#[derive(Deserialize)]
+struct BrowseList {
+    /// Folders in full, beyond home.
+    folders: Vec<String>,
+}
+
+/// Change the folders beyond home that the folder browser may open
+/// (config's `browse`, D-76). Only from the desktop app's own window: a page
+/// with only the token cannot widen what the token reaches.
+async fn set_browse(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<BrowseList>,
+) -> ApiResult<Json<SettingsView>> {
+    if !from_app(&st, &headers) {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "only the desktop app, or config.toml on the server, can change this".into(),
+        ));
+    }
+    let mut list: Vec<PathBuf> = Vec::new();
+    for f in &req.folders {
+        let p = std::path::Path::new(f);
+        let real = p
+            .canonicalize()
+            .ok()
+            .filter(|r| p.is_absolute() && r.is_dir())
+            .ok_or_else(|| bad(format!("{f}: not a folder")))?;
+        // The whole disk is not a place; neither is photoRx's data folder.
+        if real.parent().is_none() || real.starts_with(&st.data) {
+            return Err(bad(format!(
+                "{f}: choose a folder, not the whole disk or photoRx's data"
+            )));
+        }
+        if !list.contains(&real) {
+            list.push(real);
+        }
+    }
+    st.config
+        .update(|cfg| -> Result<(), String> {
+            cfg.browse = list.clone();
+            Ok(())
+        })
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    *st.places.write().unwrap() = browse::Places::new(st.home.clone(), &list);
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    Ok(Json(settings_view(&st, settings)))
+}
+
 // ---------------------------------------------------------------------------
 // Choosing a folder (copied from glitchRx, SPEC D-9)
 
@@ -1164,22 +1329,14 @@ struct DirQuery {
     path: String,
 }
 
-fn home(st: &AppState) -> Result<PathBuf, ApiError> {
-    st.home.clone().ok_or_else(|| {
-        ApiError(
-            StatusCode::NOT_FOUND,
-            "the server has no home folder".into(),
-        )
-    })
-}
-
-/// The folders inside a folder under home.
+/// The folders inside a folder in a place (home, or one listed in
+/// config's `browse`).
 async fn list_dirs(
     State(st): State<Shared>,
     Query(q): Query<DirQuery>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let home = home(&st)?;
-    tokio::task::spawn_blocking(move || browse::list(&home, &q.path))
+    let places = st.places.read().unwrap().clone();
+    tokio::task::spawn_blocking(move || places.list(&q.path))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map(Json)
@@ -1188,7 +1345,7 @@ async fn list_dirs(
 
 #[derive(Deserialize)]
 struct NewDir {
-    /// The folder to make it in, relative to home.
+    /// The folder to make it in, as the browser writes it.
     path: String,
     name: String,
 }
@@ -1199,14 +1356,14 @@ async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let home = home(&st)?;
+    let places = st.places.read().unwrap().clone();
     let name = req.name.trim().to_owned();
     if !browse::plain_name(&name) {
         return Err(bad(
             "a folder name, without slashes, not starting with a dot",
         ));
     }
-    let parent = browse::resolve(&home, &req.path).ok_or_else(not_found)?;
+    let parent = places.resolve(&req.path).ok_or_else(not_found)?;
     writable_target(&st, &parent.join(&name))?;
     let dir = parent.join(&name);
     std::fs::create_dir(&dir).map_err(|e| match e.kind() {
@@ -1215,14 +1372,19 @@ async fn new_dir(
         }
         std::io::ErrorKind::PermissionDenied => ApiError(
             StatusCode::FORBIDDEN,
-            format!("no permission to make a folder in ~/{}", req.path),
+            format!(
+                "no permission to make a folder in {}",
+                shown_path(&st, &parent)
+            ),
         ),
         _ => ApiError(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("cannot make {name}: {e}"),
         ),
     })?;
-    browse::list(&home, &browse::relative(&home, &dir))
+    places
+        .wire(&dir)
+        .and_then(|p| places.list(&p))
         .map(Json)
         .ok_or_else(not_found)
 }
@@ -1324,6 +1486,242 @@ async fn start_export(
     let sidecars = req.sidecars;
     tokio::task::spawn_blocking(move || runner.run(photos, sidecars));
     Ok(Json(job.progress()))
+}
+
+// ---------------------------------------------------------------------------
+// Sidecars and lists (0.14.0, SPEC 9)
+
+#[derive(Deserialize)]
+struct IdsRequest {
+    /// The photos, in the order they show.
+    ids: Vec<i64>,
+}
+
+/// What writing sidecars did, and how to put them beside the photos.
+#[derive(Serialize)]
+struct SidecarsDone {
+    #[serde(flatten)]
+    counts: crate::lists::SidecarCounts,
+    /// Where they are (`<data>/xmp`).
+    dir: String,
+    /// The library, where the `rsync` lines put them.
+    library: String,
+}
+
+/// Write the XMP sidecars of the photos into `<data>/xmp/` (D-4, D-13).
+async fn write_sidecars(
+    State(st): State<Shared>,
+    Json(req): Json<IdsRequest>,
+) -> ApiResult<Json<SidecarsDone>> {
+    if req.ids.is_empty() || req.ids.len() > 1_000_000 {
+        return Err(bad("no photos to write sidecars for"));
+    }
+    let root = st.data.join("xmp");
+    let st2 = st.clone();
+    let counts = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+        // Read under the lock, written without it: the files take longest.
+        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        Ok(crate::lists::write_sidecars(&root, &photos))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    Ok(Json(SidecarsDone {
+        counts,
+        dir: st.data.join("xmp").to_string_lossy().into_owned(),
+        library: st.library.to_string_lossy().into_owned(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct ListRequest {
+    ids: Vec<i64>,
+    /// `csv` or `json`.
+    format: String,
+    /// The file name to download as, ending in `.csv` or `.json`.
+    name: String,
+}
+
+/// The photos as a CSV or JSON list, behind a download link (SPEC 9).
+async fn download_list(
+    State(st): State<Shared>,
+    Json(req): Json<ListRequest>,
+) -> ApiResult<Json<Link>> {
+    if req.ids.is_empty() || req.ids.len() > 1_000_000 {
+        return Err(bad("no photos to list"));
+    }
+    let (ext, mime) = match req.format.as_str() {
+        "csv" => ("csv", "text/csv; charset=utf-8"),
+        "json" => ("json", "application/json"),
+        _ => return Err(bad("a list is csv or json")),
+    };
+    let name = crate::edit::save::sanitize_name(&req.name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(&format!(".{ext}")) {
+        return Err(bad(format!("a file name ending in .{ext}")));
+    }
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        Ok(match ext {
+            "csv" => crate::lists::csv(&photos),
+            _ => crate::lists::json(&photos, &crate::lists::utc_stamp(crate::scan::now_ms())),
+        }
+        .into_bytes())
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    // A list is held in memory behind its link like any download; 64 MB is
+    // some 200,000 photos as CSV.
+    if bytes.len() > 64 << 20 {
+        return Err(bad("too many photos for one list; narrow the view"));
+    }
+    Ok(Json(link_to(&st, name, mime.to_string(), bytes)))
+}
+
+#[derive(Deserialize)]
+struct SheetRequest {
+    /// The grid's cells in order: a stack once, by the photo on top.
+    ids: Vec<i64>,
+    /// `letter` or `a4`.
+    paper: String,
+    landscape: bool,
+    columns: usize,
+    rows: usize,
+    /// In points (1/72 inch); the page converts from mm or inches.
+    margin: f64,
+    names: bool,
+    /// Printed at the top of each page; empty for none.
+    heading: String,
+    /// A smaller line under the heading; empty for none.
+    #[serde(default)]
+    subheading: String,
+    /// Their fonts (`sheet::Font`'s names); Young Serif and Outfit when
+    /// not given.
+    #[serde(default = "default_heading_font")]
+    heading_font: crate::sheet::Font,
+    #[serde(default = "default_subheading_font")]
+    subheading_font: crate::sheet::Font,
+    /// The file name to download as, ending in `.pdf`.
+    name: String,
+}
+
+fn default_heading_font() -> crate::sheet::Font {
+    crate::sheet::Font::YoungSerif
+}
+
+fn default_subheading_font() -> crate::sheet::Font {
+    crate::sheet::Font::Outfit
+}
+
+/// The most photos one sheet takes: at some 60 KB a thumbnail, about
+/// 120 MB of PDF held in memory behind its link.
+const SHEET_MAX: usize = 2000;
+
+/// One of the sheet's fonts, for the Export sheet to show the heading in
+/// it while you choose. The files never change within a version.
+async fn sheet_font(Path(id): Path<String>) -> Response {
+    let Some(data) =
+        crate::sheet::Font::from_id(id.trim_end_matches(".ttf")).and_then(|f| f.data())
+    else {
+        return not_found().into_response();
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "font/ttf"),
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        data,
+    )
+        .into_response()
+}
+
+/// The photos as a contact sheet PDF, behind a download link (SPEC 9, D-73).
+async fn download_sheet(
+    State(st): State<Shared>,
+    Json(req): Json<SheetRequest>,
+) -> ApiResult<Json<Link>> {
+    if req.ids.is_empty() {
+        return Err(bad("no photos for a sheet"));
+    }
+    if req.ids.len() > SHEET_MAX {
+        return Err(bad(format!(
+            "a sheet takes up to {SHEET_MAX} photos; narrow the view"
+        )));
+    }
+    let paper = match req.paper.as_str() {
+        "letter" => crate::sheet::Paper::Letter,
+        "a4" => crate::sheet::Paper::A4,
+        _ => return Err(bad("the paper is letter or a4")),
+    };
+    if !(1..=12).contains(&req.columns) || !(1..=16).contains(&req.rows) {
+        return Err(bad("1 to 12 columns and 1 to 16 rows"));
+    }
+    // Up to two inches.
+    if !(0.0..=144.0).contains(&req.margin) {
+        return Err(bad("a margin of 0 to 2 inches"));
+    }
+    let name = crate::edit::save::sanitize_name(&req.name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
+        return Err(bad("a file name ending in .pdf"));
+    }
+    let layout = crate::sheet::Layout {
+        paper,
+        landscape: req.landscape,
+        columns: req.columns,
+        rows: req.rows,
+        margin: req.margin,
+        names: req.names,
+        heading: req.heading.chars().take(200).collect(),
+        subheading: req.subheading.chars().take(200).collect(),
+        heading_font: req.heading_font,
+        subheading_font: req.subheading_font,
+    };
+    // Refused before any thumbnail is made.
+    layout.grid().map_err(bad)?;
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        // One name per id, in order (an id not in the index prints blank).
+        let names: Vec<String> = {
+            let conn = st2.db.lock().unwrap();
+            let mut q = conn.prepare_cached("SELECT name FROM photos WHERE id = ?1")?;
+            let mut names = Vec::with_capacity(req.ids.len());
+            for id in &req.ids {
+                names.push(
+                    q.query_row([id], |r| r.get(0))
+                        .optional()?
+                        .unwrap_or_default(),
+                );
+            }
+            names
+        };
+        // The grid's thumbnails, from the cache, or made now (an edited
+        // photo's may render), a few at a time. A photo that cannot be
+        // read is a gray box: one bad file does not spoil the sheet.
+        let mut jpegs: Vec<Option<Vec<u8>>> = vec![None; req.ids.len()];
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .min(8);
+        let chunk = req.ids.len().div_ceil(threads);
+        std::thread::scope(|s| {
+            for (ids, out) in req.ids.chunks(chunk).zip(jpegs.chunks_mut(chunk)) {
+                let st = &st2;
+                s.spawn(move || {
+                    for (id, slot) in ids.iter().zip(out.iter_mut()) {
+                        *slot = thumb_of(st, *id, Tier::Grid).ok().flatten();
+                    }
+                });
+            }
+        });
+        let cells: Vec<crate::sheet::Cell> = jpegs
+            .into_iter()
+            .zip(names)
+            .map(|(jpeg, name)| crate::sheet::Cell { jpeg, name })
+            .collect();
+        crate::sheet::render(&layout, &cells).map_err(|e| anyhow::anyhow!(e))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    Ok(Json(link_to(&st, name, "application/pdf".into(), bytes)))
 }
 
 /// The running or last export, if any.
@@ -1643,6 +2041,31 @@ async fn thumb(
     Path((id, tier)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let tier = Tier::parse(&tier).ok_or_else(not_found)?;
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || thumb_of(&st2, id, tier))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
+        .ok_or_else(not_found)?;
+
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            // An hour: long enough for scrolling back and forth, short
+            // enough that an edited file shows its new thumbnail soon. The
+            // fingerprint-keyed URLs that allow "forever" come later.
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// Photo `id`'s thumbnail or preview as a JPEG, as the grid shows it (its
+/// edit included); None for a photo not in the library (or missing).
+/// Blocking: it may render.
+fn thumb_of(st: &AppState, id: i64, tier: Tier) -> anyhow::Result<Option<Vec<u8>>> {
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>, Option<String>)> = st
         .db
@@ -1656,28 +2079,10 @@ async fn thumb(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    let (rel, kind, fp, edit) = row.ok_or_else(not_found)?;
-
-    let _permit = st.renders.acquire().await.expect("semaphore never closes");
-    let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || {
-        cached_thumb(&st2, id, &rel, &kind, fp, tier, edit.as_deref())
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
-
-    Ok((
-        [
-            (header::CONTENT_TYPE, "image/jpeg"),
-            // An hour: long enough for scrolling back and forth, short
-            // enough that an edited file shows its new thumbnail soon. The
-            // fingerprint-keyed URLs that allow "forever" come later.
-            (header::CACHE_CONTROL, "private, max-age=3600"),
-        ],
-        bytes,
-    )
-        .into_response())
+    let Some((rel, kind, fp, edit)) = row else {
+        return Ok(None);
+    };
+    cached_thumb(st, id, &rel, &kind, fp, tier, edit.as_deref()).map(Some)
 }
 
 /// Look in `cache/thumbs/` under the photo's fingerprint, or render and
@@ -3226,6 +3631,143 @@ struct Link {
     name: String,
 }
 
+#[derive(Deserialize)]
+struct SaveDownload {
+    /// The link's url, as the page has it (`/api/downloads/ID/NAME`).
+    url: String,
+}
+
+#[derive(Serialize)]
+struct SavedFile {
+    path: String,
+    dir: String,
+    name: String,
+}
+
+/// The desktop app's download (D-74): the file behind a link, saved into
+/// the Downloads folder setting under a free name (`-2`, `-3`). Only when
+/// run by the desktop app: a browser saves its own downloads.
+async fn save_download(
+    State(st): State<Shared>,
+    Json(req): Json<SaveDownload>,
+) -> ApiResult<Json<SavedFile>> {
+    if !st.desktop {
+        return Err(not_found());
+    }
+    let id = req
+        .url
+        .strip_prefix(DOWNLOAD_PREFIX)
+        .and_then(|rest| rest.split('/').next())
+        .ok_or_else(|| bad("not a download link"))?;
+    let file = st
+        .downloads
+        .get(id)
+        .ok_or_else(|| bad("the download has expired; export it again"))?;
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let dir = downloads_dir(&st, &settings);
+    let st2 = st.clone();
+    let path = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+        // The system's folder may not exist yet; a chosen one must.
+        if settings.downloads_dir.is_none() {
+            std::fs::create_dir_all(&dir)?;
+        }
+        // Two saves at once could pick the same free name: the loser of
+        // the race (AlreadyExists) tries the next.
+        loop {
+            let path = crate::edit::save::free_name(&dir, &file.name, false);
+            match crate::edit::save::write_new(&path, &file.bytes) {
+                Ok(()) => break Ok(path),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => break Err(anyhow::anyhow!("cannot save into {}: {e}", dir.display())),
+            }
+        }
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))??;
+    {
+        let mut saved = st2.saved.lock().unwrap();
+        saved.push(path.clone());
+        let over = saved.len().saturating_sub(64);
+        saved.drain(..over);
+    }
+    Ok(Json(SavedFile {
+        name: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        dir: path
+            .parent()
+            .map(|d| d.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct Reveal {
+    path: String,
+}
+
+/// Show in folder (D-74): open the file manager on a file the desktop app
+/// just saved, with the file selected where the file manager can (the
+/// freedesktop `FileManager1.ShowItems` call, which Dolphin, Nautilus and
+/// Nemo answer), else the folder itself. Only paths saved this session.
+async fn reveal(
+    State(st): State<Shared>,
+    Json(req): Json<Reveal>,
+) -> ApiResult<axum::http::StatusCode> {
+    if !st.desktop {
+        return Err(not_found());
+    }
+    let path = PathBuf::from(&req.path);
+    if !st.saved.lock().unwrap().contains(&path) {
+        return Err(bad("only a file photoRx just saved"));
+    }
+    tokio::task::spawn_blocking(move || {
+        use std::process::{Command, Stdio};
+        let uri = format!("file://{}", percent_encode_path(&path));
+        let shown = Command::new("dbus-send")
+            .args([
+                "--session",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &format!("array:string:{uri}"),
+                "string:",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !shown && let Some(dir) = path.parent() {
+            let _ = Command::new("xdg-open")
+                .arg(dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+        }
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// A path as a `file://` URI's path: each byte outside the unreserved set
+/// and `/` written as `%XX`.
+fn percent_encode_path(p: &std::path::Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut out = String::new();
+    for &b in p.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Hold a finished file behind a download link.
 fn link_to(st: &AppState, name: String, mime: String, bytes: Vec<u8>) -> Link {
     let id = st.downloads.put(name.clone(), mime, bytes);
@@ -3351,18 +3893,16 @@ async fn fetch_download(
         .into_response())
 }
 
-/// The folder a save goes into: one chosen in the folder picker (relative
-/// to home), or the export folder in Settings. Never photoRx's data folder.
-fn save_folder(st: &AppState, folder: Option<&str>) -> Result<PathBuf, ApiError> {
+/// The folder a save goes into: one chosen in the folder picker (or the
+/// desktop app's dialog), or the export folder in Settings. Never photoRx's
+/// data folder.
+fn save_folder(
+    st: &AppState,
+    headers: &HeaderMap,
+    folder: Option<&str>,
+) -> Result<PathBuf, ApiError> {
     let dir = match folder {
-        Some(rel) => {
-            let home = st
-                .home
-                .as_deref()
-                .ok_or_else(|| bad("this server has no home folder to choose from"))?;
-            browse::resolve(home, rel)
-                .ok_or_else(|| bad(format!("{rel}: not a folder in your home folder")))?
-        }
+        Some(rel) => chosen_folder(st, headers, rel)?,
         None => {
             let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
             let d = export_dir(st, &settings);
@@ -3567,13 +4107,14 @@ fn now_secs() -> i64 {
 async fn save_edit_to(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(req): Json<SaveToRequest>,
 ) -> ApiResult<Response> {
     use crate::edit::save;
     let export = req.export;
     let recipe = recipe_for(&st, id, &export.recipe)?;
     let settings = export.settings()?;
-    let dir = save_folder(&st, req.folder.as_deref())?;
+    let dir = save_folder(&st, &headers, req.folder.as_deref())?;
     let name =
         save::file_name(&req.name, export.format.extension()).map_err(|e| bad(e.to_string()))?;
     let with_setlist = export.with_recipe;
@@ -3788,6 +4329,7 @@ struct Suggested {
 async fn suggest_name(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(req): Json<SuggestRequest>,
 ) -> ApiResult<Json<Suggested>> {
     use crate::edit::save;
@@ -3803,7 +4345,7 @@ async fn suggest_name(
         Some(stem) => format!("{stem}.{ext}"),
         None => save::export_name(&photo, ext),
     };
-    let dir = save_folder(&st, req.folder.as_deref()).ok();
+    let dir = save_folder(&st, &headers, req.folder.as_deref()).ok();
     let own = |d: &std::path::Path| d.join(&name).canonicalize().ok() == path.canonicalize().ok();
     let name = match &dir {
         Some(d) if own(d) => save::free_name(d, &name, false)
@@ -4156,6 +4698,31 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_downloads_folder_comes_from_user_dirs() {
+        let home = std::path::Path::new("/home/me");
+        let text =
+            "# comment\nXDG_DESKTOP_DIR=\"$HOME/Desktop\"\nXDG_DOWNLOAD_DIR=\"$HOME/Hämtningar\"\n";
+        assert_eq!(
+            parse_download_dir(text, home),
+            Some(home.join("Hämtningar"))
+        );
+        assert_eq!(
+            parse_download_dir("XDG_DOWNLOAD_DIR=\"/data/dl\"", home),
+            Some("/data/dl".into())
+        );
+        // `$HOME/` alone means none; so does a file without the line.
+        assert_eq!(
+            parse_download_dir("XDG_DOWNLOAD_DIR=\"$HOME/\"", home),
+            None
+        );
+        assert_eq!(parse_download_dir("", home), None);
+        assert_eq!(
+            percent_encode_path(std::path::Path::new("/a b/é.csv")),
+            "/a%20b/%C3%A9.csv"
+        );
+    }
 
     #[test]
     fn a_patch_is_cut_in_whole_pixels_and_shrunk_to_fit() {

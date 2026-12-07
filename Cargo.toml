@@ -2,7 +2,11 @@
 resolver = "3"
 # Phase 0 is one crate; it splits into photorx-core / -serve / -cli when the
 # CLI's batch commands arrive (SPEC 3.2).
-members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw"]
+members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw", "crates/photorx-desktop"]
+# A plain `cargo build` leaves the desktop app out: it needs WebKitGTK and
+# takes a while. `just desktop` and `just install-desktop` build it; the
+# gate (`--workspace`) checks it.
+default-members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw"]
 
 [workspace.package]
 version = "0.13.0"

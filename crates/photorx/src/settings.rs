@@ -37,6 +37,10 @@ pub struct Settings {
     /// Where exports go (SPEC D-30): an absolute path inside the server
     /// user's home, outside the library. None: `<data>/exports`.
     pub export_dir: Option<String>,
+    /// Where the desktop app saves downloads (0.14.0, D-74): an absolute
+    /// path inside the home folder. None: the system's Downloads folder.
+    /// A browser keeps its own download folder and never reads this.
+    pub downloads_dir: Option<String>,
     /// What a double tap does in the loupe (D-34).
     pub double_tap: DoubleTap,
     /// Folders left out of the library (D-38), relative to it: never
@@ -107,6 +111,7 @@ impl Default for Settings {
             auto_advance: false,
             backups: true,
             export_dir: None,
+            downloads_dir: None,
             double_tap: DoubleTap::Pick,
             excluded: Vec::new(),
             order: Order::Oldest,

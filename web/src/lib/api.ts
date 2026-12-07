@@ -1,5 +1,7 @@
 // Typed calls to the photorx server (crates/photorx/src/api.rs).
 
+import { working } from './work.svelte';
+
 export interface Status {
   library: string;
   library_read_only: boolean;
@@ -288,6 +290,8 @@ export interface Settings {
   backups: boolean;
   /** Full path of the chosen export folder; null for <data>/exports. */
   export_dir: string | null;
+  /** The desktop app's Downloads folder (D-74); null for the system's. */
+  downloads_dir: string | null;
   /** Folders left out of the library (D-38), relative to it. */
   excluded: string[];
   /** The grid's order (0.4.0). */
@@ -349,7 +353,22 @@ export interface SettingsView {
     rel: string | null;
     can_browse: boolean;
   };
+  /** The Downloads folder: in the desktop app only (D-74). */
+  downloads: { dir: string; default: boolean; rel: string | null } | null;
+  /** Desktop app only: folders beyond home other devices may browse (D-76). */
+  browse?: { folders: string[] };
 }
+
+/** Desktop app only: set the folders beyond home other devices may browse. */
+export const setBrowse = (folders: string[]) =>
+  fetch('/api/browse', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folders }),
+  }).then(async (res) => {
+    if (!res.ok) throw new Error((await res.text()) || res.statusText);
+    return (await res.json()) as SettingsView;
+  });
 
 export const getSettings = () => getJson<SettingsView>('/api/settings');
 
@@ -411,10 +430,14 @@ export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 
 
 /** The folders inside a folder under the server user's home. */
 export interface DirListing {
-  /** Relative to home; '' is home itself. */
+  /** Relative to home ('' is home itself), or in full in another place. */
   path: string;
   parent: string | null;
+  /** The top of the place it is in ('' for home). */
+  root: string;
   dirs: { name: string; path: string }[];
+  /** Every place the browser may open, home first (D-76). */
+  places: { name: string; path: string }[];
 }
 
 async function sendJson<T>(url: string, body: unknown): Promise<T> {
@@ -455,3 +478,79 @@ export const startExport = (ids: number[], subfolder: string, sidecars: boolean)
   sendJson<ExportProgress>('/api/export', { ids, subfolder, sidecars });
 export const exportProgress = () => getJson<ExportProgress | null>('/api/export');
 export const cancelExport = () => sendJson<ExportProgress | null>('/api/export/cancel', {});
+
+// --- sidecars and lists (0.14.0, SPEC 9) -----------------------------------
+
+export interface SidecarsDone {
+  /** Written, or already up to date. */
+  written: number;
+  /** Old sidecars of ours removed: the photo has nothing to say now. */
+  removed: number;
+  /** Nothing to say, and no sidecar. */
+  empty: number;
+  /** The photo's file is missing: left alone. */
+  missing: number;
+  errors: string[];
+  /** Where they are (`<data>/xmp`). */
+  dir: string;
+  library: string;
+}
+
+export interface ListLink {
+  url: string;
+  name: string;
+}
+
+// The waits you sit through show the working line (D-80).
+export const writeSidecars = (ids: number[]) => working(sendJson<SidecarsDone>('/api/sidecars', { ids }));
+export const listLink = (ids: number[], format: 'csv' | 'json', name: string) =>
+  working(sendJson<ListLink>('/api/list', { ids, format, name }));
+
+/** The contact sheet's layout as the server takes it (margin in points). */
+export interface SheetRequest {
+  ids: number[];
+  paper: 'letter' | 'a4';
+  landscape: boolean;
+  columns: number;
+  rows: number;
+  margin: number;
+  names: boolean;
+  heading: string;
+  subheading: string;
+  heading_font: string;
+  subheading_font: string;
+  name: string;
+}
+
+export const sheetLink = (req: SheetRequest) => working(sendJson<ListLink>('/api/sheet', req));
+
+/** A file the desktop app saved (D-74). */
+export interface SavedFile {
+  path: string;
+  dir: string;
+  name: string;
+}
+/** Desktop app: save a download link's file into the Downloads folder. */
+export const saveDownload = (url: string) => sendJson<SavedFile>('/api/save-download', { url });
+/** Desktop app: open the file manager on a file just saved. */
+export async function reveal(path: string): Promise<void> {
+  const res = await fetch('/api/reveal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+/** A download's default name: `photorx-` and today's date (D-74). */
+export function defaultName(d = new Date()): string {
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `photorx-${day}`;
+}
+
+/** A typed file name made safe, as the server does it: no slashes, no
+ *  leading dot, trimmed; empty gives the default. */
+export function cleanStem(typed: string): string {
+  const s = typed.trim().replace(/[/\\]/g, '-').replace(/^\.+/, '');
+  return s || defaultName();
+}

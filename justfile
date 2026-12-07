@@ -26,6 +26,24 @@ serve library="~/Pictures": build-all
     [ -s data/token ] || (head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > data/token && chmod 600 data/token)
     target/release/photorx serve --root {{library}} --data ./data --host 0.0.0.0 --token-file data/token
 
+# Run the desktop app (debug build) on a data folder; prints its internal
+# server URL. Default: ./data, as `just serve`.
+desktop data="./data": web
+    cargo build -p photorx -p photorx-desktop
+    PHOTORX_BIN=target/debug/photorx target/debug/photorx-desktop --data {{data}}
+
+# Build the desktop app and install it for this user (~/.local);
+# `just uninstall-desktop` removes it. As glitchRx's.
+# Remake the icon PNGs from web/public/icon.svg and favicon.svg.
+icons:
+    scripts/icons.sh
+
+install-desktop:
+    scripts/install-desktop.sh
+
+uninstall-desktop:
+    scripts/install-desktop.sh --remove
+
 # Frontend hot-reload server on :5174 (0.0.0.0); needs `photorx serve` on :7979.
 web-dev:
     cd web && npm run dev
