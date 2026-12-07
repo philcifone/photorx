@@ -33,6 +33,13 @@ refresh() {
 }
 
 if [[ "${1:-}" == "--remove" ]]; then
+  # Keep running's service, if the app wrote one here (0.15.0).
+  UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/photorx.service"
+  if [[ -f "$UNIT" ]]; then
+    systemctl --user disable --now photorx.service 2>/dev/null || true
+    rm -f "$UNIT"
+    systemctl --user daemon-reload 2>/dev/null || true
+  fi
   rm -f "$BIN_DIR/photorx" "$BIN_DIR/photorx-desktop" "$APPS/$ENTRY"
   for s in "${SIZES[@]}"; do rm -f "$ICONS/$s/apps/$ID.png"; done
   refresh

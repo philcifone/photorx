@@ -19,3 +19,4 @@ tauri-build = { version = "2.6", features = [] }
 tauri = { version = "2.11", features = [] }
 tauri-plugin-dialog = "2.7"
 libc = "0.2"
+serde = { version = "1.0.229", features = ["derive"] }
