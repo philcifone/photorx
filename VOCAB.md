@@ -63,7 +63,8 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Droplets | Vibrance (provisional, D-67) |
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
-| Half-filled circle | Zone EQ's map key (provisional, D-67); also the Lighting step's, for now (D-78) |
+| Half-filled circle | Zone EQ's map key (provisional, D-67) |
+| Lightbulb | The Lighting step (D-78; Phil, 2026-12-06) |
 | Aperture | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
 | Magnifier | Find: the Find sheet, key / (D-68) |
