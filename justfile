@@ -38,6 +38,10 @@ desktop data="./data": web
 icons:
     scripts/icons.sh
 
+# After a release: the AUR package set to it, ready to push (scripts/aur.sh).
+aur version:
+    scripts/aur.sh {{version}}
+
 install-desktop:
     scripts/install-desktop.sh
 
