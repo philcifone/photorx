@@ -16,6 +16,11 @@ version always opens in a later one.
   D-102). Its desktop key is a cookie, since its server runs inside the
   app; its Edit mode gives the rail's room to the photo, with a panel
   width set by dragging (its D-103, noted in the roadmap for photoRx).
+- glitchRx 0.7.1 took up three fixes from photoRx 0.10.0 in its own
+  copies of this code: the pinch zoom fix, the sharp zoomed picture after
+  a change that ends where it began, and the shorter step cards with the
+  folding Toolbox. It also develops raws with rx-raw and reads version 2
+  `[develop]` tables with every new key. Nothing changes in photoRx.
 
 ## [0.14.0] - 2026-12-06
 
