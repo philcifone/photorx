@@ -666,6 +666,9 @@
   /* The heading's preview: a strip of the page, white as paper in both
      themes, the sizes in proportion (18 and 10.5 points). */
   .paper {
+    /* The sheet's body is a scrolling column: keep the strip its own
+       height rather than letting the column squeeze it. */
+    flex-shrink: 0;
     margin: 0 4px;
     padding: 14px 16px;
     border-radius: 8px;
