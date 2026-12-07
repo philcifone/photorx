@@ -12,7 +12,7 @@ default-members = ["crates/photorx", "crates/rx-develop", "crates/rx-raw"]
 version = "0.15.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-rust-version = "1.88"
+rust-version = "1.89"
 publish = false
 
 [profile.dev.package."*"]

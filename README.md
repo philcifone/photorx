@@ -6,7 +6,7 @@
   <a href="https://github.com/philcifone/photorx/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/philcifone/photorx?label=version&style=flat-square&labelColor=1d2021&color=79740e"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-d79921?style=flat-square&labelColor=1d2021">
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-458588?style=flat-square&labelColor=1d2021"></a>
-  <img alt="Rust 1.88 or newer" src="https://img.shields.io/badge/rust-1.88%2B-a89984?style=flat-square&labelColor=1d2021&logo=rust&logoColor=d5c4a1">
+  <img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/rust-1.89%2B-a89984?style=flat-square&labelColor=1d2021&logo=rust&logoColor=d5c4a1">
   <img alt="Runs on Linux, and in the browser on any device" src="https://img.shields.io/badge/runs%20on-Linux%20%C2%B7%20any%20browser-a89984?style=flat-square&labelColor=1d2021">
 </p>
 
@@ -81,7 +81,7 @@ needs nothing else to run but libjpeg-turbo and dav1d.
 
 ### Requirements
 
-- **Rust**, stable, 1.88 or newer: your distribution's package if it is new
+- **Rust**, stable, 1.89 or newer: your distribution's package if it is new
   enough (Arch's is), otherwise [rustup](https://rustup.rs).
 - **Node.js and npm** (a current LTS), to build the web app.
 - **libjpeg-turbo** with its TurboJPEG headers.

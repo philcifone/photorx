@@ -992,6 +992,17 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 ### CI, releases and packages (0.15.0)
 
+- **Security advisory (RustSec).** A published notice that a version of a
+  crate has a flaw, with an ID like RUSTSEC-2026-0459 and the version that
+  fixes it. **`cargo audit`** checks `Cargo.lock` against the RustSec
+  database; part of the gate when installed. A **vulnerability** fails
+  it; an **unmaintained** warning (no one looks after the crate any more)
+  does not.
+- **`rust-version` (MSRV, minimum supported Rust version).** The oldest
+  Rust a crate says it builds with, in `Cargo.toml`. Cargo will not pick a
+  dependency needing newer; raising it is a deliberate commit (1.89 for
+  rusqlite 0.43). Not the same as `rust-toolchain.toml`, the exact Rust
+  this repository is checked with.
 - **CI** (continuous integration). Checking every push automatically,
   on a machine that is not yours. Here: **GitHub Actions**.
 - **Workflow.** One YAML file in `.github/workflows/` saying when to run
