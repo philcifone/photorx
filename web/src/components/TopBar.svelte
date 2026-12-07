@@ -279,6 +279,12 @@
   .end::before {
     inset: 0 0 0 var(--flare);
   }
+  /* The tab's word in the heading face, as glitchRx's (its D-104;
+     Phil, 2026-12-07). */
+  .end .label {
+    font-family: var(--font-head);
+    font-weight: 400;
+  }
   .end svg {
     left: 0;
     transform: scaleX(-1);
