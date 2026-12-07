@@ -56,12 +56,13 @@ const DEFAULT_PORT: u16 = 4242;
 
 /// The environment variable that carries the token.
 pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";
-/// Set to 1 by the desktop app, which runs the server (D-74).
-pub(crate) const DESKTOP_ENV: &str = "PHOTORX_DESKTOP";
-/// The desktop app's own secret (D-76), set beside `PHOTORX_DESKTOP`: the
-/// app's window sends it, so the server knows a request comes from the
-/// person at this computer rather than from a page with only the token.
-pub(crate) const DESKTOP_KEY_ENV: &str = "PHOTORX_DESKTOP_KEY";
+/// In the data folder, for `serve --desktop` (D-83): the token, kept so a
+/// phone stays signed in from one start to the next.
+pub(crate) const TOKEN_FILE: &str = "token";
+/// In the data folder, for `serve --desktop`: the desktop app's own secret
+/// (D-76). Its window sends it, so the server knows a request comes from
+/// the person at this computer rather than from a page with only the token.
+pub(crate) const DESKTOP_KEY_FILE: &str = "desktop-key";
 
 #[derive(Parser)]
 #[command(
@@ -117,8 +118,10 @@ struct ServeArgs {
     #[arg(long)]
     data: Option<PathBuf>,
     /// Address to listen on. 0.0.0.0 for the LAN or a VPN (use a token).
-    #[arg(long, default_value = "127.0.0.1")]
-    host: IpAddr,
+    /// Default 127.0.0.1, this computer only; with --desktop, as Settings'
+    /// Open to other devices says.
+    #[arg(long)]
+    host: Option<IpAddr>,
     #[arg(long, default_value_t = DEFAULT_PORT)]
     port: u16,
     /// Require an access token. Without a value it comes from --token-file
@@ -128,9 +131,18 @@ struct ServeArgs {
     /// Read the access token from a file (its first line).
     #[arg(long)]
     token_file: Option<PathBuf>,
+    /// Serve for the desktop app (D-83), as the app itself or its systemd
+    /// unit runs it: the token and the app's key from files in the data
+    /// folder (made the first time, readable by you alone), the address
+    /// from Settings' Open to other devices, and the app's own features
+    /// (saving downloads, the system folder dialog) for its window.
+    #[arg(long)]
+    desktop: bool,
 }
 
 fn main() -> ExitCode {
+    // Before any thread starts: only the main thread holds it.
+    restart::note_parent_death();
     let cli = Cli::parse();
     let result = match cli.cmd {
         Cmd::Serve(args) => serve(args),
@@ -248,12 +260,30 @@ fn serve(args: ServeArgs) -> Result<()> {
     std::fs::create_dir_all(&library_data)
         .with_context(|| format!("creating {}", library_data.display()))?;
 
-    let file_token = args
-        .token_file
-        .as_deref()
-        .map(read_token_file)
+    // The desktop app's server keeps its token and the app's key in the
+    // data folder (D-83); otherwise the token is as given.
+    let (token, generated) = if args.desktop && args.token.is_none() && args.token_file.is_none() {
+        (Some(secret_file(&data.join(TOKEN_FILE))?), false)
+    } else {
+        let file_token = args
+            .token_file
+            .as_deref()
+            .map(read_token_file)
+            .transpose()?;
+        resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?
+    };
+    let desktop_key = args
+        .desktop
+        .then(|| secret_file(&data.join(DESKTOP_KEY_FILE)))
         .transpose()?;
-    let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
+    // Where to listen: as given; else, for the desktop app, as Settings
+    // says; else this computer only.
+    let open = args.desktop && store.get().open_to_other_devices;
+    let host = args.host.unwrap_or(if open {
+        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
+    } else {
+        IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+    });
 
     let conn = db::open(&library_data.join(db::DB_FILE))?;
     // The library's top folder, before the server answers: on a new
@@ -307,10 +337,10 @@ fn serve(args: ServeArgs) -> Result<()> {
         export: Mutex::new(None),
         edit_exports: Default::default(),
         downloads: Default::default(),
-        desktop: std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1"),
-        desktop_key: std::env::var(DESKTOP_KEY_ENV)
-            .ok()
-            .filter(|k| k.len() >= 32 && std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1")),
+        desktop_key,
+        port: args.port,
+        open,
+        cookie: api::token_cookie(args.port),
         saved: Default::default(),
         edit_names: Default::default(),
         long_edges: Default::default(),
@@ -324,12 +354,12 @@ fn serve(args: ServeArgs) -> Result<()> {
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let addr = SocketAddr::new(args.host, args.port);
+        let addr = SocketAddr::new(host, args.port);
         let listener = tokio::net::TcpListener::bind(addr)
             .await
             .with_context(|| format!("cannot listen on {addr}"))?;
         announce(
-            args.host,
+            host,
             args.port,
             token.as_deref(),
             generated,
@@ -517,6 +547,38 @@ fn read_token_file(path: &Path) -> Result<String> {
     Ok(text.lines().next().unwrap_or("").trim().to_string())
 }
 
+/// A secret kept in a file in the data folder (D-83): its first line, or,
+/// if the file is missing or holds too short a line, a new one written
+/// there, readable by its owner alone. Written whole and renamed into
+/// place, so a reader never sees half of one.
+pub(crate) fn secret_file(path: &Path) -> Result<String> {
+    if let Ok(text) = std::fs::read_to_string(path) {
+        let line = text.lines().next().unwrap_or("").trim();
+        if line.len() >= 32 {
+            return Ok(line.to_string());
+        }
+    }
+    write_secret(path)
+}
+
+/// A new secret into `path` (mode 600), replacing any there.
+pub(crate) fn write_secret(path: &Path) -> Result<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let secret = random_hex(16)?;
+    let part = path.with_extension("part");
+    let _ = std::fs::remove_file(&part);
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&part)
+        .with_context(|| format!("writing {}", part.display()))?;
+    std::io::Write::write_all(&mut f, format!("{secret}\n").as_bytes())?;
+    f.sync_all()?;
+    std::fs::rename(&part, path).with_context(|| format!("writing {}", path.display()))?;
+    Ok(secret)
+}
+
 /// `n` random bytes from the kernel, as hex.
 pub(crate) fn random_hex(n: usize) -> Result<String> {
     let mut buf = vec![0u8; n];
@@ -527,6 +589,23 @@ pub(crate) fn random_hex(n: usize) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_file_is_made_once_and_kept_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("token");
+        let first = secret_file(&path).unwrap();
+        assert_eq!(first.len(), 32);
+        assert_eq!(secret_file(&path).unwrap(), first, "read back, not remade");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        // A new one replaces it.
+        assert_ne!(write_secret(&path).unwrap(), first);
+        // A damaged file is replaced rather than trusted.
+        std::fs::write(&path, "short\n").unwrap();
+        assert_eq!(secret_file(&path).unwrap().len(), 32);
+    }
 
     fn s(v: &str) -> Option<String> {
         Some(v.to_string())

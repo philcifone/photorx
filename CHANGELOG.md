@@ -8,8 +8,24 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- In the desktop app, Settings' Other devices starts with two switches.
+  **Keep running** lets photoRx serve with its window closed and from
+  login (a systemd user service; the window joins it when opened).
+  **Open to other devices** lets phones and browsers on your network in,
+  and shows the address, a QR code to scan, and the token, with Copy and
+  New.
+- The desktop app keeps its token from one start to the next, on port
+  4242, so a phone stays signed in.
+- The AUR package installs the user service, `photorx.service`; it also
+  runs without the app: `systemctl --user enable --now photorx`.
+
 ### Changed
 
+- Two photoRx servers on one computer (say, the app and one you started
+  yourself) no longer sign each other out in the same browser: the sign-in
+  cookie is now kept per port. Nobody is signed out by the update.
 - photoRx's default port is now **4242** (it was 7979). A server
   started with `--port` is unchanged; one started without it moves, so
   update bookmarks and home screen icons.
@@ -19,6 +35,11 @@ version always opens in a later one.
 - In Edit mode and the Raw toolbox, the room the tool rail leaves now
   goes to the photo, not the panel.
 - The green Export and Edit tab's word is in Young Serif.
+
+### Fixed
+
+- The desktop app's server could keep running after the app was closed
+  or killed, if the library had been switched while it ran.
 
 ### Shared with glitchRx
 

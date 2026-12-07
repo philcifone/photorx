@@ -55,6 +55,9 @@ package_photorx() {
   depends=(gcc-libs glibc libjpeg-turbo)
   cd "$pkgbase-$pkgver"
   install -Dm755 target/release/photorx "$pkgdir/usr/bin/photorx"
+  # The user service behind the desktop app's Keep running (0.15.0); the
+  # app enables it, or by hand: systemctl --user enable --now photorx
+  install -Dm644 packaging/systemd/photorx.service -t "$pkgdir/usr/lib/systemd/user"
   install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/photorx"
 }
 

@@ -6,8 +6,9 @@
 //   as `X-PhotoRx-Desktop` with every request to the server, it tells the
 //   server the request comes from the person at this computer, who may
 //   choose any folder and change the folders other devices may browse.
-// - Tauri's IPC (`window.__TAURI_INTERNALS__`), allowed to call one thing:
-//   the system's folder dialog (the dialog plugin's `open`).
+// - Tauri's IPC (`window.__TAURI_INTERNALS__`), allowed to call three
+//   things: the system's folder dialog (the dialog plugin's `open`), and
+//   the app's two Keep running commands (0.15.0, D-83).
 //
 // In a browser neither exists, and the page uses its own folder browser.
 
@@ -67,4 +68,24 @@ export function sendDesktopKey() {
     headers.set(HEADER, key);
     return plain(input, { ...init, headers });
   };
+}
+
+/** Keep running (D-83): whether this app offers it, and whether it is on. */
+export interface KeepRunning {
+  available: boolean;
+  on: boolean;
+}
+
+/** Keep running's state, or null outside the desktop app. */
+export async function keepRunning(): Promise<KeepRunning | null> {
+  if (!nativeFolders()) return null;
+  return (await window.__TAURI_INTERNALS__!.invoke('keep_running')) as KeepRunning;
+}
+
+/**
+ * Turn Keep running on or off. The app hands the server over to the
+ * systemd service, or back to itself; it resolves once the new one answers.
+ */
+export async function setKeepRunning(on: boolean): Promise<void> {
+  await window.__TAURI_INTERNALS__!.invoke('set_keep_running', { on });
 }

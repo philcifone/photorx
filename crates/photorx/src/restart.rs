@@ -19,8 +19,46 @@
 //! disposable. Every file photoRx opens is closed on exec (Rust and SQLite
 //! open them close-on-exec), the listening socket included.
 
+//!
+//! One thing does not carry over by itself: the desktop app asks Linux to
+//! stop its server when the app dies (`PR_SET_PDEATHSIG`). That request
+//! belongs to a thread, the one the app started, and the exec comes from a
+//! tokio worker, which the kernel makes the new main thread; threads start
+//! without it. So photoRx notes it at start ([`note_parent_death`]) and
+//! sets it again on the thread that runs the exec. Before 0.15.0 a library
+//! switch in the desktop app lost it, and the server outlived the app.
+
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::sync::atomic::{AtomicI32, Ordering};
+
+/// The signal asked for when the parent dies (0: none), as found at start.
+static PARENT_DEATH: AtomicI32 = AtomicI32::new(0);
+
+/// Note the parent-death signal, from the main thread before any other
+/// starts (only it has it). Linux only; elsewhere there is none.
+pub fn note_parent_death() {
+    #[cfg(target_os = "linux")]
+    {
+        let mut sig: libc::c_int = 0;
+        // SAFETY: PR_GET_PDEATHSIG writes one int through the pointer.
+        if unsafe { libc::prctl(libc::PR_GET_PDEATHSIG, &mut sig as *mut libc::c_int) } == 0 {
+            PARENT_DEATH.store(sig, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Ask for it again on this thread, the one about to exec.
+fn keep_parent_death() {
+    #[cfg(target_os = "linux")]
+    {
+        let sig = PARENT_DEATH.load(Ordering::Relaxed);
+        if sig != 0 {
+            // SAFETY: plain prctl call with an integer argument.
+            unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, sig as libc::c_ulong) };
+        }
+    }
+}
 
 /// Replace this process with a fresh photoRx, same arguments. The token
 /// travels in the environment, so a generated one (`--token` alone) stays
@@ -36,5 +74,6 @@ pub fn exec_self(token: Option<&str>) -> std::io::Error {
     if let Some(t) = token {
         cmd.env(crate::TOKEN_ENV, t);
     }
+    keep_parent_death();
     cmd.exec()
 }

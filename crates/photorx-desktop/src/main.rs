@@ -2,9 +2,13 @@
 //! `docs/briefs/release-0.14.0.md`, slice 2), after glitchRx's desktop app
 //! (its D-35).
 //!
-//! The window shows the same server as `photorx serve`, on `127.0.0.1` at a
-//! free port with a fresh random token, so the desktop app and the LAN GUI
-//! are one code path. Where glitchRx runs its server inside the app, photoRx
+//! The window shows the same server as `photorx serve`, so the desktop app
+//! and the LAN GUI are one code path. Since 0.15.0 (D-83) that server is
+//! `photorx serve --desktop` on photoRx's port (4242), with the token and
+//! the desktop key kept in the data folder, so a phone stays signed in from
+//! one start to the next. It is either the app's own child, or, with
+//! Settings' Keep running on, the systemd user service (`service.rs`),
+//! which the window joins. Where glitchRx runs its server inside the app, photoRx
 //! runs `photorx serve` as a child process: photoRx restarts itself in place
 //! when the library is switched (`restart.rs`, an `exec` of the same
 //! program), which would otherwise replace the whole app. The child keeps
@@ -18,16 +22,20 @@
 //! - The first time, with no library chosen yet, the app asks for one with
 //!   the system's folder dialog.
 //! - The child dies with the app: it is stopped when the app exits, and the
-//!   kernel stops it if the app is killed (`PR_SET_PDEATHSIG`).
+//!   kernel stops it if the app is killed (`PR_SET_PDEATHSIG`). A joined
+//!   service keeps running.
+//! - If something else holds the port, the app's own child takes a free
+//!   one, and Keep running is not offered.
 //! - Downloads (an edit's export, a list) go to the Downloads folder, under
 //!   a free name: the system web view has no download bar of its own.
 //! - Folders are chosen with the system's folder dialog (D-76), which goes
 //!   anywhere the person at the computer can. A second random secret, the
-//!   **desktop key**, goes to the server in its environment and to the
-//!   window's pages from the server's address only; the page sends it with
+//!   **desktop key** (`<data>/desktop-key`), is read by the server and given
+//!   to the window's pages from the server's address only; the page sends it with
 //!   a folder chosen that way, and the server accepts a folder outside its
 //!   places (home and config's `browse`) only with it. The window may call
-//!   the dialog plugin's `open` from that address and nothing else.
+//!   the dialog plugin's `open` and the two Keep running commands from that
+//!   address, and nothing else.
 //! - The window opens at once (D-80) on the bundled opening page
 //!   (`loading/index.html`), whose aperture opens while the server starts,
 //!   and then goes to the server. If the server cannot start, the page
@@ -46,11 +54,16 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod service;
+
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 /// Label of the one window.
 const MAIN: &str = "main";
+/// photoRx's port (the server's own default, D-15), where the app's server
+/// listens so other devices find it in the same place each time.
+const PORT: u16 = 4242;
 /// How long the server may take to answer before the app gives up. It
 /// listens before its first scan, so this is only ever reached on a fault.
 const READY_WITHIN: Duration = Duration::from_secs(30);
@@ -69,26 +82,99 @@ const OPENING_WAIT_AT_MOST: Duration = Duration::from_secs(3);
 #[derive(Default)]
 struct Opening(Mutex<Option<Instant>>);
 
-/// One launch's address and secrets, made before the window opens: the
-/// window's initialization script and its permission name the address.
+/// Where the window's server comes from.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Source {
+    /// The app starts `photorx serve` as its child.
+    Child,
+    /// A server already answers (the Keep running service, or another
+    /// window's); the window joins it.
+    Join,
+}
+
+/// The address and secrets, settled before the window opens: the window's
+/// initialization script and its permission name the address. Kept in the
+/// app's state for the Keep running commands.
+#[derive(Clone)]
 struct Session {
     port: u16,
     token: String,
     key: String,
+    source: Source,
+    /// Keep running can be offered: on Linux with systemd, the default data
+    /// folder (the unit's), and photoRx's own port.
+    keep_running: bool,
 }
 
 impl Session {
     fn new() -> Result<Session, String> {
+        let data = data_dir().ok_or("no HOME; pass --data")?;
+        std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
+        let token = secret_file(&data.join("token"))?;
+        let key = secret_file(&data.join("desktop-key"))?;
+        let default_data = data_arg().is_none();
+        let systemd = cfg!(target_os = "linux") && service::available();
+        // With Keep running on, the service is the server: start it if it
+        // is not running yet, and join it.
+        if default_data && systemd && service::enabled() {
+            service::start()?;
+            return Ok(Session {
+                port: PORT,
+                token,
+                key,
+                source: Source::Join,
+                keep_running: true,
+            });
+        }
+        // Otherwise photoRx's port: joined if this folder's server already
+        // answers there, else the app's own child's, unless something else
+        // holds it.
+        let (port, source) = if answers(PORT, &token, &key) {
+            (PORT, Source::Join)
+        } else if TcpStream::connect((Ipv4Addr::LOCALHOST, PORT)).is_err() {
+            (PORT, Source::Child)
+        } else {
+            (
+                free_port().map_err(|e| format!("no free port: {e}"))?,
+                Source::Child,
+            )
+        };
         Ok(Session {
-            port: free_port().map_err(|e| format!("no free port: {e}"))?,
-            key: token().map_err(|e| format!("no random key: {e}"))?,
-            token: token().map_err(|e| format!("no random token: {e}"))?,
+            port,
+            token,
+            key,
+            source,
+            keep_running: default_data && systemd && port == PORT,
         })
     }
 
     fn origin(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
     }
+}
+
+/// Does a `photorx serve --desktop` holding these secrets answer on
+/// `port`? Asks for Settings as the window would, by plain HTTP/1.0, and
+/// looks for the part only the window gets.
+fn answers(port: u16, token: &str, key: &str) -> bool {
+    use std::io::Write;
+    let Ok(mut s) = TcpStream::connect_timeout(
+        &(Ipv4Addr::LOCALHOST, port).into(),
+        Duration::from_millis(300),
+    ) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+    let ask = format!(
+        "GET /api/settings HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\
+         Cookie: photorx_token_{port}={token}\r\nX-PhotoRx-Desktop: {key}\r\n\r\n"
+    );
+    if s.write_all(ask.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = String::new();
+    let _ = s.take(1 << 20).read_to_string(&mut reply);
+    reply.split_whitespace().nth(1) == Some("200") && reply.contains("\"serving\"")
 }
 
 /// The running server, and what it last said.
@@ -128,6 +214,48 @@ fn photorx_bin() -> PathBuf {
         .and_then(|me| Some(me.parent()?.join("photorx")))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from("photorx"))
+}
+
+/// The data folder: `--data`, else photoRx's default (as the server's
+/// `default_data_dir`).
+fn data_dir() -> Option<PathBuf> {
+    if let Some(d) = data_arg() {
+        return Some(d.into());
+    }
+    if let Some(x) = std::env::var_os("XDG_DATA_HOME").filter(|x| !x.is_empty()) {
+        return Some(PathBuf::from(x).join("photorx"));
+    }
+    Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share/photorx"))
+}
+
+/// A secret in the data folder, as the server keeps it (its `secret_file`,
+/// D-83): the file's first line, or a new one written there, readable by
+/// its owner alone. The app makes them when it starts first, as the
+/// window's script needs the key before the server runs.
+fn secret_file(path: &Path) -> Result<String, String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if let Ok(text) = std::fs::read_to_string(path) {
+        let line = text.lines().next().unwrap_or("").trim();
+        if line.len() >= 32 {
+            return Ok(line.to_string());
+        }
+    }
+    let secret = token().map_err(|e| format!("no random secret: {e}"))?;
+    let part = path.with_extension("part");
+    let _ = std::fs::remove_file(&part);
+    let written = (|| {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&part)?;
+        f.write_all(format!("{secret}\n").as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&part, path)
+    })();
+    written.map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(secret)
 }
 
 /// `--data DIR` from this app's arguments, if given.
@@ -177,35 +305,27 @@ fn free_port() -> std::io::Result<u16> {
         .port())
 }
 
-/// 16 random bytes from the kernel, as hex: this launch's token. Other
-/// users on this machine can reach 127.0.0.1 too; the token keeps them out.
+/// 16 random bytes from the kernel, as hex: a token or key. Other users on
+/// this machine can reach 127.0.0.1 too; the token keeps them out.
 fn token() -> std::io::Result<String> {
     let mut buf = [0u8; 16];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut buf)?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Start `photorx serve` on `port`; `root` only the first time.
+/// Start `photorx serve --desktop` on `port`; `root` only the first time.
+/// The token and the key it reads from the data folder; where it listens
+/// (this computer, or the network) Settings says.
 fn start_server(
     bin: &Path,
     data: Option<&OsString>,
     root: Option<&Path>,
     port: u16,
-    token: &str,
-    key: &str,
     server: &Server,
 ) -> Result<(), String> {
     let mut cmd = Command::new(bin);
-    cmd.args(["serve", "--host", "127.0.0.1", "--port"])
+    cmd.args(["serve", "--desktop", "--port"])
         .arg(port.to_string())
-        // Through the environment, not the arguments, so it is not in `ps`.
-        .arg("--token")
-        .env("PHOTORX_TOKEN", token)
-        // photoRx saves downloads itself (into its Downloads folder
-        // setting) and can show them in the file manager (D-74).
-        .env("PHOTORX_DESKTOP", "1")
-        // The window's own secret (D-76), also kept out of `ps`.
-        .env("PHOTORX_DESKTOP_KEY", key)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -323,7 +443,9 @@ fn open_window(app: &AppHandle, session: &Session) -> tauri::Result<()> {
         tauri::ipc::CapabilityBuilder::new("server-pages")
             .remote(format!("{origin}/*"))
             .window(MAIN)
-            .permission("dialog:allow-open"),
+            .permission("dialog:allow-open")
+            .permission("allow-keep-running")
+            .permission("allow-set-keep-running"),
     )?;
     // The key, for pages from this server only: neither the opening page
     // nor a page from anywhere else that ended up in the window gets it.
@@ -442,8 +564,8 @@ fn fail(app: &AppHandle, message: String) {
         .show(move |_| handle.exit(1));
 }
 
-/// Start the server (with `root` the first time) and open the window,
-/// off the UI thread: the wait would freeze it.
+/// Start the app's own server, off the UI thread, and say on the returned
+/// channel when it answers or why it never will.
 ///
 /// The thread then stays, watching the server, for two reasons. The
 /// kernel's "stop it when I die" (`PR_SET_PDEATHSIG`) is tied to the
@@ -451,42 +573,32 @@ fn fail(app: &AppHandle, message: String) {
 /// to end, the server would be stopped with it. And a server that stops
 /// on its own while the window is open is said, rather than leaving a
 /// window that no longer answers.
-fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Instant) {
+fn serve_child(
+    app: AppHandle,
+    root: Option<PathBuf>,
+    port: u16,
+) -> std::sync::mpsc::Receiver<Result<(), String>> {
+    let (tell, told) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let server = app.state::<Server>();
-        let bin = photorx_bin();
-        let data = data_arg();
-        let started = (|| -> Result<(), String> {
-            start_server(
-                &bin,
-                data.as_ref(),
-                root.as_deref(),
-                session.port,
-                &session.token,
-                &session.key,
-                &server,
-            )?;
-            wait_ready(session.port, &server)?;
-            // Let the aperture finish opening: from when the page showed,
-            // or, if it never says, from when the window opened.
-            let mut shown = None;
-            while shown.is_none() && opened.elapsed() < OPENING_WAIT_AT_MOST {
-                shown = *app.state::<Opening>().0.lock().unwrap();
-                if shown.is_none() {
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            }
-            let since = shown.unwrap_or(opened);
-            std::thread::sleep(OPENING_AT_LEAST.saturating_sub(since.elapsed()));
-            show_library(&app, &session)
-        })();
-        if let Err(e) = started {
+        let ready = start_server(
+            &photorx_bin(),
+            data_arg().as_ref(),
+            root.as_deref(),
+            port,
+            &server,
+        )
+        .and_then(|()| wait_ready(port, &server));
+        let failed = ready.is_err();
+        if failed {
             server.stop();
-            fail_in_window(&app, e);
+        }
+        let _ = tell.send(ready);
+        if failed {
             return;
         }
-        // Watch. `stop` takes the child out when the app closes, which
-        // ends this loop.
+        // Watch. `stop` takes the child out when the app closes or Keep
+        // running hands over to the service, which ends this loop.
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let mut guard = server.child.lock().unwrap();
@@ -504,11 +616,113 @@ fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Insta
             }
         }
     });
+    told
+}
+
+/// Wait until this folder's server answers on the session's port (the
+/// service just started, or another window's).
+fn wait_joined(session: &Session) -> Result<(), String> {
+    let until = Instant::now() + READY_WITHIN;
+    while Instant::now() < until {
+        if answers(session.port, &session.token, &session.key) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(format!(
+        "photoRx's service did not answer on port {}. What it said: \
+         journalctl --user -u {}",
+        session.port,
+        service::UNIT
+    ))
+}
+
+/// Get the server going (with `root` the first time) and send the window
+/// to it, off the UI thread: the wait would freeze it.
+fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Instant) {
+    std::thread::spawn(move || {
+        let ready = match session.source {
+            Source::Child => serve_child(app.clone(), root, session.port)
+                .recv()
+                .unwrap_or_else(|_| Err("photoRx stopped".into())),
+            Source::Join => wait_joined(&session),
+        };
+        let shown = ready.and_then(|()| {
+            // Let the aperture finish opening: from when the page showed,
+            // or, if it never says, from when the window opened.
+            let mut shown = None;
+            while shown.is_none() && opened.elapsed() < OPENING_WAIT_AT_MOST {
+                shown = *app.state::<Opening>().0.lock().unwrap();
+                if shown.is_none() {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+            let since = shown.unwrap_or(opened);
+            std::thread::sleep(OPENING_AT_LEAST.saturating_sub(since.elapsed()));
+            show_library(&app, &session)
+        });
+        if let Err(e) = shown {
+            app.state::<Server>().stop();
+            fail_in_window(&app, e);
+        }
+    });
+}
+
+/// What Settings shows for Keep running (D-83).
+#[derive(serde::Serialize)]
+struct KeepRunning {
+    /// Offered here at all.
+    available: bool,
+    /// The service is enabled: it starts at login and runs with the window
+    /// closed.
+    on: bool,
+}
+
+/// Keep running's state, for the window's Settings.
+#[tauri::command]
+fn keep_running(session: tauri::State<'_, Session>) -> KeepRunning {
+    KeepRunning {
+        available: session.keep_running,
+        on: session.keep_running && service::enabled(),
+    }
+}
+
+/// Turn Keep running on or off (D-83). On: the app's own server stops and
+/// the service takes over, on the same port with the same secrets. Off:
+/// the service stops and the app serves again. The window reloads after.
+#[tauri::command]
+async fn set_keep_running(app: AppHandle, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let session = app.state::<Session>().inner().clone();
+        if !session.keep_running {
+            return Err("Keep running is not available here".to_string());
+        }
+        if on {
+            app.state::<Server>().stop();
+            let joined = service::enable(&photorx_bin()).and_then(|()| wait_joined(&session));
+            if let Err(e) = joined {
+                // The service did not take over: take it back out of login
+                // and serve from the app again, so the window keeps working.
+                let _ = service::disable();
+                let _ = serve_child(app.clone(), None, session.port).recv();
+                return Err(e);
+            }
+            Ok(())
+        } else {
+            service::disable()?;
+            serve_child(app.clone(), None, session.port)
+                .recv()
+                .unwrap_or_else(|_| Err("photoRx stopped".into()))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![keep_running, set_keep_running])
         .manage(Server::default())
         .manage(Opening::default())
         .setup(|app| {
@@ -522,6 +736,7 @@ fn main() {
                     return Ok(());
                 }
             };
+            handle.manage(session.clone());
             if let Err(e) = open_window(&handle, &session) {
                 fail(&handle, format!("cannot open the window: {e}"));
                 return Ok(());

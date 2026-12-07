@@ -32,8 +32,6 @@ desktop data="./data": web
     cargo build -p photorx -p photorx-desktop
     PHOTORX_BIN=target/debug/photorx target/debug/photorx-desktop --data {{data}}
 
-# Build the desktop app and install it for this user (~/.local);
-# `just uninstall-desktop` removes it. As glitchRx's.
 # Remake the icon PNGs from web/public/icon.svg and favicon.svg.
 icons:
     scripts/icons.sh
@@ -42,6 +40,8 @@ icons:
 aur version:
     scripts/aur.sh {{version}}
 
+# Build the desktop app and install it for this user (~/.local);
+# `just uninstall-desktop` removes it. As glitchRx's.
 install-desktop:
     scripts/install-desktop.sh
 
