@@ -8,6 +8,8 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-07
+
 ### Added
 
 - On a Mac, `just mac-app` builds `photoRx.app`, with its server inside,
@@ -30,7 +32,6 @@ version always opens in a later one.
 - serde_json 1.0.157, for two advisories against the version photoRx
   had (RUSTSEC-2026-0649 and -0650: a stack overflow on deeply nested
   input, and validation skipped for a raw value from a map).
-
 - SQLite 3.54.1 (rusqlite 0.43), for RUSTSEC-2026-0459: a flaw in the
   SQLite photoRx carries inside it. Existing data folders open as before.
 
@@ -768,7 +769,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/philcifone/photorx/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/philcifone/photorx/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/philcifone/photorx/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/philcifone/photorx/compare/v0.12.0...v0.13.0
