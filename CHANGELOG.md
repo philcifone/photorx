@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Fixed
+
+- Building photoRx on a Mac no longer fails in its folder watcher
+  (`notify`).
+
 ## [0.15.0] - 2026-12-07
 
 ### Added
