@@ -56,6 +56,9 @@ jobs:
 
       - name: The version
         # From the tag; by hand, from Cargo.toml, marked as a test build.
+        # As root: $GITHUB_ENV, where it is kept for the later steps, is
+        # the runner's file, which the build user may not write.
+        shell: bash
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             v="${GITHUB_REF_NAME#v}"
