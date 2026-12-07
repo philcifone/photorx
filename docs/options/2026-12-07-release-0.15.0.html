@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The options round for photoRx 0.15.0, 2026-12-07 (docs/briefs/release-0.15.0.md).
+     A record of what was offered and decided; open it in any browser. -->
+<title>photoRx Options, December 7</title>
+<style>
+/* Fonts: self-hosted, the copies built into photoRx for contact sheets
+   (crates/photorx/fonts, linked here as fonts/), so this page needs no network. One weight each;
+   bolder text is synthesized. */
+@font-face { font-family: 'Young Serif'; src: url('fonts/YoungSerif-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/Outfit-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url('fonts/CourierPrime-Regular.ttf') format('truetype'); font-display: swap; }
+</style>
+<style>
+/* Layout: one reading column of decisions; each holds side-by-side mockups
+   that wrap to one column on a phone. Page in photoRx's own Gruvbox tokens;
+   the mockups are always the app's dark theme, as Phil runs it. */
+:root {
+  --bg: #f4efe0;
+  --card: #fbf7ec;
+  --fg: #3c3836;
+  --fg-dim: #7c6f64;
+  --line: rgb(60 56 54 / 0.14);
+  --accent: #79740e;
+  --accent-soft: rgb(121 116 14 / 0.14);
+  --rec: #79740e;
+  /* The app, dark, inside every mockup. */
+  --m-bg: #1d2021;
+  --m-card: #282828;
+  --m-bar: #232323;
+  --m-fg: #ebdbb2;
+  --m-dim: #a89984;
+  --m-line: rgb(235 219 178 / 0.12);
+  --m-fill: rgb(235 219 178 / 0.08);
+  --m-accent: #b8bb26;
+  --m-accent2: #98971a;
+  --m-surround: #3a3a3a;
+  --m-track: #504945;
+  --font-head: "Young Serif", Georgia, serif;
+  --font: "Outfit", system-ui, sans-serif;
+  --mono: "Courier Prime", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1d2021; --card: #282828; --fg: #ebdbb2; --fg-dim: #a89984;
+    --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1d2021; --card: #282828; --fg: #ebdbb2; --fg-dim: #a89984;
+  --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 16px/1.55 var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+main { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; text-wrap: balance; margin: 0; }
+h1 { font-size: 2.1rem; }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--fg-dim); }
+section { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); font-weight: 500; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.choice { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; border: 1px solid transparent; }
+.choice.rec { border-color: var(--rec); }
+.choice h3 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tag { font-family: var(--font); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.choice p, .note { font-size: 0.92rem; }
+.note { color: var(--fg-dim); }
+ul.plain { margin: 0; padding-left: 18px; font-size: 0.92rem; display: flex; flex-direction: column; gap: 4px; max-width: 68ch; }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+table { border-collapse: collapse; font-size: 0.92rem; width: 100%; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: 0.8rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.scroll { overflow-x: auto; }
+
+/* Dependency sketches: boxes for repositories, arrows as text. */
+.deps { background: var(--m-bg); color: var(--m-fg); border-radius: 10px; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--m-line); }
+.repo { border: 1px solid var(--m-line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.repo b { font-family: var(--font-head); font-weight: 400; font-size: 13px; }
+.repo .cr { display: flex; flex-wrap: wrap; gap: 4px; }
+.repo .cr span { background: var(--m-fill); border-radius: 5px; padding: 1px 6px; font-family: var(--mono); font-size: 11px; }
+.repo .cr span.sh { background: rgb(184 187 38 / 0.18); color: var(--m-accent); }
+.arrow { color: var(--m-dim); font-family: var(--mono); font-size: 11px; padding-left: 6px; }
+
+/* A terminal. */
+.term { background: #141617; color: #d5c4a1; border-radius: 10px; padding: 10px 12px; font: 12px/1.5 var(--mono); border: 1px solid var(--m-line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .p { color: var(--m-accent); }
+.term .d { color: var(--m-dim); }
+
+/* Settings, in miniature: the app's dialog, dark. */
+.dlg { background: var(--m-bg); color: var(--m-fg); border-radius: 12px; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--m-line); }
+.dlg h4 { font-family: var(--font-head); font-weight: 400; font-size: 16px; margin: 0 0 4px; }
+.dlg .lbl { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-dim); margin-top: 6px; }
+.dlg .grp { background: var(--m-card); border-radius: 10px; display: flex; flex-direction: column; }
+.dlg .row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; min-height: 34px; }
+.dlg .row + .row { border-top: 1px solid var(--m-line); }
+.dlg .row .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dlg .row .t small { color: var(--m-dim); font-size: 10.5px; }
+.dlg .mono { font-family: var(--mono); font-size: 11px; }
+.dlg .act { color: var(--m-accent); font-weight: 500; }
+.dlg .note { color: var(--m-dim); font-size: 10.5px; padding: 0 4px; }
+.sw { flex: 0 0 auto; width: 30px; height: 18px; border-radius: 10px; background: var(--m-track); position: relative; }
+.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.sw.on { background: var(--m-accent); }
+.sw.on::after { left: auto; right: 2px; }
+.qr { flex: 0 0 auto; width: 54px; height: 54px; border-radius: 4px; background:
+  conic-gradient(from 90deg at 2px 2px, #1d2021 25%, transparent 0) 0 0 / 9px 9px,
+  #ebdbb2; position: relative; }
+.qr::before, .qr::after { content: ""; position: absolute; width: 14px; height: 14px; border: 3px solid #1d2021; background: #ebdbb2; }
+.qr::before { left: 3px; top: 3px; }
+.qr::after { right: 3px; top: 3px; }
+.dim { color: var(--m-dim); }
+
+/* The tray: a panel strip with a menu open over it. */
+.tray { background: var(--m-bg); color: var(--m-fg); border-radius: 10px; border: 1px solid var(--m-line); padding: 10px; font-size: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.menu { width: 220px; background: var(--m-card); border-radius: 10px; padding: 4px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); display: flex; flex-direction: column; }
+.menu div { padding: 6px 8px; border-radius: 6px; display: flex; gap: 8px; align-items: center; }
+.menu div .ck { width: 12px; color: var(--m-accent); }
+.menu hr { border: 0; border-top: 1px solid var(--m-line); margin: 3px 0; }
+.panel { align-self: stretch; height: 26px; border-radius: 6px; background: #141617; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 8px; color: var(--m-dim); }
+.panel .ap { width: 14px; height: 14px; border-radius: 50%; background: var(--m-accent); }
+.reply { background: var(--card); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:10px">
+  <div class="eyebrow">photoRx 0.15.0 · options round · December 7</div>
+  <h1>CI, releases and the AUR</h1>
+  <p class="lede">Four calls before the build, for photoRx and glitchRx alike. Everything else in the brief (<code>docs/briefs/release-0.15.0.md</code>) is decided unless you veto it: the same workflows and PKGBUILD in both repositories, <code>just aur</code>, the AUR pushed by hand at first, a stable token, and the dev server moving off 7979 so the installed app can have it.</p>
+</header>
+
+<section>
+  <div class="eyebrow">1 · The shared code (D-9)</div>
+  <h2>Where rx-raw, rx-develop and glitchrx-core live</h2>
+  <p>Today each app pins the other at a git tag: photoRx takes <code>glitchrx-core</code> from glitchRx v0.7.0, glitchRx takes <code>rx-raw</code> from photoRx v0.14.0. It works, and the AUR fetches the tag in <code>prepare()</code>. The cost is the order of releases: a shared change means tag one app, move the other's pin, tag that.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. Keep the tag pins <span class="tag">Recommended</span></h3>
+      <div class="deps">
+        <div class="repo"><b>photorx</b><div class="cr"><span>photorx</span><span class="sh">rx-raw</span><span class="sh">rx-develop</span></div></div>
+        <div class="arrow">↕ git tags, each way</div>
+        <div class="repo"><b>glitchrx</b><div class="cr"><span>glitchrx</span><span class="sh">glitchrx-core</span></div></div>
+      </div>
+      <p>Nothing moves now; the packages build as they are. The pins are already in place and tested, and <code>--locked</code> makes each build exact.</p>
+      <p class="note">Against: the back-and-forth order stays. Revisit when a shared UI package comes (D-9's second half).</p>
+    </div>
+    <div class="choice">
+      <h3>B. A third repository, <code>rx</code></h3>
+      <div class="deps">
+        <div class="repo"><b>rx</b><div class="cr"><span class="sh">rx-raw</span><span class="sh">rx-develop</span><span class="sh">rx-core</span></div></div>
+        <div class="arrow">↓ git tag &nbsp;&nbsp;&nbsp; ↓ git tag</div>
+        <div class="repo"><b>photorx</b> · <b>glitchrx</b><div class="cr"><span>photorx</span><span>glitchrx</span></div></div>
+      </div>
+      <p>The engine in one place, versioned on its own; both apps pin it. No circle.</p>
+      <p class="note">Against: a third repo, its own CI and tags, and moving glitchRx's core out of glitchRx: a week of plumbing before any package exists.</p>
+    </div>
+    <div class="choice">
+      <h3>C. One repository for both apps</h3>
+      <div class="deps">
+        <div class="repo"><b>rx (one workspace)</b><div class="cr"><span>photorx</span><span>glitchrx</span><span class="sh">rx-raw</span><span class="sh">rx-develop</span><span class="sh">glitchrx-core</span></div></div>
+      </div>
+      <p>One tag releases both; shared changes land once; one CI.</p>
+      <p class="note">Against: merges two public histories and two sets of issues, and ties the apps' versions together. Hardest to undo.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">2 · Where CI builds</div>
+  <h2>The machine that runs the gate and makes the release files</h2>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. GitHub's runners, in an Arch container <span class="tag">Recommended</span></h3>
+      <div class="term"><span class="d"># .github/workflows/check.yml</span>
+runs-on: ubuntu-latest
+container: archlinux:base-devel
+<span class="d"># pacman -S rust nodejs npm libjpeg-turbo webkit2gtk-4.1</span></div>
+      <p>Free for public repositories, nothing at the house is reachable, and the build sees the same libraries the AUR package will.</p>
+      <p class="note">Against: about a minute of <code>pacman</code> each run (cached after the first).</p>
+    </div>
+    <div class="choice">
+      <h3>B. GitHub's Ubuntu runners</h3>
+      <div class="term">runs-on: ubuntu-latest
+<span class="d"># apt-get install libturbojpeg0-dev libwebkit2gtk-4.1-dev</span></div>
+      <p>The most common setup, fastest to start.</p>
+      <p class="note">Against: older libraries than Arch's, so a build can pass there and fail in the AUR, or the other way.</p>
+    </div>
+    <div class="choice">
+      <h3>C. A runner on your desktop</h3>
+      <div class="term"><span class="d"># a service on the desktop polling GitHub</span>
+runs-on: [self-hosted, linux]</div>
+      <p>Your 16 cores; the real machine.</p>
+      <p class="note">Against: a public repository running jobs on a machine in the house: a pull request from anyone could run code there. Not worth it for public repos.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">3 · The package</div>
+  <h2>What <code>yay -S</code> installs</h2>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. Two packages from one PKGBUILD <span class="tag">Recommended</span></h3>
+      <div class="term"><span class="p">$</span> yay -S photorx-desktop
+<span class="d">:: photorx-desktop depends on photorx
+   photorx          the server, photorx serve
+   photorx-desktop  the window, the launcher entry</span></div>
+      <p>An AUR split package: one build, two packages. A headless box takes <code>photorx</code> alone, without webkit2gtk's hundred megabytes. glitchRx the same: <code>glitchrx</code>, <code>glitchrx-desktop</code>.</p>
+      <p class="note">Against: two names to learn; the desktop one is what most people want.</p>
+    </div>
+    <div class="choice">
+      <h3>B. One package with both</h3>
+      <div class="term"><span class="p">$</span> yay -S photorx
+<span class="d">   photorx  the server and the desktop app</span></div>
+      <p>One name, one install.</p>
+      <p class="note">Against: everyone gets webkit2gtk, servers included; splitting later renames what people have installed.</p>
+    </div>
+  </div>
+  <p class="note">Either way: the systemd user unit <code>photorx.service</code> ships in the server package, the license, icons and launcher entry go where Arch expects them, and <code>photorx-bin</code> (prebuilt) waits until the release files have proven themselves.</p>
+</section>
+
+<section>
+  <div class="eyebrow">4 · Keep running and Open to other devices</div>
+  <h2>Where the two switches live (option round C, decided 2026-12-06)</h2>
+  <p>Keep running enables the systemd user service: photoRx serves with the window closed and starts at login, and the window joins it when opened. Open to other devices listens on the network at 7979, with the address, a QR code and a token that stays the same.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. In Settings, at the top of Other devices <span class="tag">Recommended</span></h3>
+      <div class="dlg">
+        <h4>Settings</h4>
+        <div class="lbl">Other devices</div>
+        <div class="grp">
+          <div class="row"><span class="t"><span>Keep running</span><small>Serves with the window closed, and from login</small></span><span class="sw on"></span></div>
+          <div class="row"><span class="t"><span>Open to other devices</span><small>Phones and browsers on this network</small></span><span class="sw on"></span></div>
+          <div class="row"><span class="qr"></span><span class="t"><span class="mono">http://192.168.1.239:7979</span><small>Scan, or type it, then the token</small></span></div>
+          <div class="row"><span class="t"><span>Token</span><small class="mono">••••••••••••••••</small></span><span class="act">Copy</span>&nbsp;<span class="act">New</span></div>
+        </div>
+        <div class="grp" style="margin-top:6px">
+          <div class="row"><span class="t"><span>Home folder</span><small>Always</small></span></div>
+          <div class="row"><span class="act">Add folder</span></div>
+        </div>
+        <div class="note">The folders a phone or browser can open when choosing a library or an export folder.</div>
+      </div>
+      <p>Where the other-devices folder list already is: one place for everything about other devices. Reuses the iOS switch rows.</p>
+      <p class="note">Against: Settings grows a little longer on the desktop (the section shows only in the desktop app).</p>
+    </div>
+    <div class="choice">
+      <h3>B. A tray icon menu</h3>
+      <div class="tray">
+        <div class="menu">
+          <div><span class="ck">✓</span>Keep running</div>
+          <div><span class="ck">✓</span>Open to other devices</div>
+          <hr>
+          <div><span class="ck"></span>Copy the address</div>
+          <div><span class="ck"></span>Open photoRx</div>
+          <div><span class="ck"></span>Quit</div>
+        </div>
+        <div class="panel"><span>12:41</span><span class="ap"></span></div>
+      </div>
+      <p>Visible while the window is closed, which is when Keep running matters; the usual home for a background server.</p>
+      <p class="note">Against: a second place to build and keep in step in two apps; tray support varies outside KDE; no room for the QR code.</p>
+    </div>
+    <div class="choice">
+      <h3>C. A first-run question, then Settings</h3>
+      <div class="dlg">
+        <h4>Use photoRx from other devices?</h4>
+        <div class="note" style="padding:0">photoRx can keep running with the window closed and answer phones on this network.</div>
+        <div class="grp" style="margin-top:6px">
+          <div class="row"><span class="t">Keep running</span><span class="sw"></span></div>
+          <div class="row"><span class="t">Open to other devices</span><span class="sw"></span></div>
+        </div>
+        <div class="row" style="justify-content:flex-end;padding:6px 0 0"><span class="act">Not now</span>&nbsp;&nbsp;<span class="act">Done</span></div>
+      </div>
+      <p>A as well, plus one question the first time the installed app opens, so the switches are found.</p>
+      <p class="note">Against: a dialog before the first photo; most people only need it once, if ever.</p>
+    </div>
+  </div>
+  <p class="note">The names Keep running and Open to other devices are from the 0.14.0 round; say if they should change. With A, the window's close button still closes the window; with Keep running on, the server stays.</p>
+</section>
+
+<section class="reply">
+  <h3>How to reply</h3>
+  <p>Letters per question, e.g. <span class="mono">1A 2A 3A 4A</span>, plus any notes or vetoes on the brief's decided list.</p>
+</section>
+
+</main>
+</body>
+</html>
