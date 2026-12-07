@@ -62,8 +62,8 @@
   {#if !editing && app.doc}
     <!-- photoRx: on a raw, the Raw card (D-62) where glitchRx has its
          Encoding card, left of Canvas. -->
-    <div class="top" class:two={!!app.rawWhite}>
-      {#if app.rawWhite}<RawCard />{/if}
+    <div class="top" class:two={app.isRaw}>
+      {#if app.isRaw}<RawCard />{/if}
       <PhotoTools />
     </div>
   {/if}

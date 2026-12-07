@@ -14,8 +14,11 @@ version always opens in a later one.
   it is first scanned.
 - A point can be added to the Raw toolbox's curve while it is still
   straight.
-- Moving quickly through raws in edit mode no longer develops every raw
-  skipped past: a photo loads once you stay on it.
+- Moving through raws in edit mode costs nothing: a raw shows its preview
+  picture and is developed only when you first use a tool on it. The Raw
+  toolbox shows a turning aperture while the raw is read.
+- The desktop app's opening shows for its full length, timed from when the
+  window is drawn.
 
 ### Changed
 

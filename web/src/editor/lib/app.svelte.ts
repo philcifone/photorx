@@ -15,6 +15,7 @@
 // here instead of mutating state themselves, so every edit goes through one
 // place that schedules a re-render and records history.
 
+import { working } from '../../lib/work.svelte';
 import * as api from './api';
 import { History } from './history';
 import { LatestOnly } from './latest';
@@ -76,6 +77,8 @@ const emptyRecipe = (): RecipeState => ({ encoding: DEFAULT_ENCODING, channels: 
 export interface EditPhoto {
   id: number;
   name: string;
+  /** A camera raw: opened without developing it (see `dormant`). */
+  raw?: boolean;
 }
 
 /** The mask brush's settings (size, hardness, paint or erase, overlay shown). */
@@ -499,6 +502,7 @@ export class App {
   }
 
   startRetouching(uid: string): void {
+    this.wake();
     if (this.cropping || this.rawing || this.retouching === uid) return;
     // Placing spots needs the card open and the step on.
     delete this.collapsed[uid];
@@ -839,6 +843,7 @@ export class App {
    * (by default the last one, usually the newest).
    */
   startMasking(uid: string, index?: number): void {
+    this.wake();
     if (this.cropping || this.rawing) return;
     this.stopRetouching();
     const n = this.step(uid)?.mask?.op?.length ?? 0;
@@ -948,6 +953,8 @@ export class App {
     // started one (Phil, 2026-12-06). The first photo opens at once.
     const moving = this.doc !== null;
     void this.flush();
+    this.dormant = false;
+    this.rawFailed = false;
     this.endCrop();
     this.dropPatches();
     this.view = FIT;
@@ -971,7 +978,12 @@ export class App {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (this.doc?.id !== photo.id) return; // moved on meanwhile
     }
-    void this.loadRaw(photo.id);
+    // photoRx: a raw is not developed until a tool is touched (Phil,
+    // 2026-12-06): until then the stage shows its preview picture, as the
+    // photo view does, so moving through raws costs nothing. A JPEG
+    // renders in tens of milliseconds and opens as before.
+    if (photo.raw) this.dormant = true;
+    else void this.loadRaw(photo.id);
     try {
       await this.init();
       const saved = await api.getEdit(photo.id);
@@ -981,7 +993,8 @@ export class App {
       if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
       this.history = new History(this.snapshot());
       this.revision++;
-      this.render();
+      if (this.dormant) this.working = null;
+      else this.render();
     } catch (e) {
       if (this.doc?.id !== photo.id) return;
       // The saved edit could not be read (a setting this build does not
@@ -1445,9 +1458,26 @@ export class App {
   // preview picture (2048 px, cached), in a few tens of milliseconds, so
   // there is one quality, not glitchRx's fast, full and exact.
 
+  /**
+   * photoRx: a raw opened but not developed yet (`open`). The stage shows
+   * the preview picture as it is, with nothing soft about it; the first
+   * render, or anything that needs the developed picture, wakes it.
+   */
+  dormant = $state(false);
+
+  /** Develop a dormant raw: the first touch of a tool. */
+  wake(): void {
+    if (this.dormant) this.render();
+  }
+
   render(): void {
     const doc = this.doc;
     if (!doc) return;
+    if (this.dormant) {
+      this.dormant = false;
+      this.working = `Developing ${doc.name}`;
+      void this.loadRaw(doc.id);
+    }
     const recipe = this.stageDto();
     const rev = this.revision;
     this.busy = true;
@@ -1501,6 +1531,7 @@ export class App {
   private async loadOriginal(): Promise<void> {
     const doc = this.doc;
     if (!doc) return;
+    this.wake();
     // photoRx: the original comes framed by the crop, so it lines up.
     const key = JSON.stringify([doc.id, this.unframed ? null : (this.recipe.crop ?? null)]);
     if (key === this.originalKey) return;
@@ -1619,6 +1650,7 @@ export class App {
 
   /** The magnifier, a double tap or Z: fit to 100% and back, about `p` (default: the middle). */
   toggleZoom(p?: Point): void {
+    this.wake();
     const g = this.geometry;
     if (g) this.setView(toggle(this.view, p ?? { x: g.box.w / 2, y: g.box.h / 2 }, g));
   }
@@ -1762,6 +1794,7 @@ export class App {
   } | null>(null);
 
   async startCrop(): Promise<void> {
+    this.wake();
     if (this.rawing) return;
     this.stopMasking();
     this.stopRetouching();
@@ -1946,13 +1979,29 @@ export class App {
    *  whether the gray-point picker waits for a tap, and a message. */
   rawing = $state<{ before: string; picking: boolean; note: string | null } | null>(null);
 
+  /** The raw could not be read as one: no Raw card. */
+  rawFailed = $state(false);
+
+  /** Whether the photo has a Raw card: a raw, read or still to be. */
+  get isRaw(): boolean {
+    return !!this.rawWhite || (!!this.doc?.raw && !this.rawFailed);
+  }
+
   private async loadRaw(id: number): Promise<void> {
     try {
-      const w = await api.rawInfo(id);
-      if (this.doc?.id === id) this.rawWhite = w;
+      // Reading the raw develops it (about two seconds the first time):
+      // the working line shows meanwhile (D-80).
+      const w = await working(api.rawInfo(id));
+      if (this.doc?.id === id) {
+        this.rawWhite = w;
+        this.rawFailed = w === null;
+      }
     } catch {
       // Not readable as a raw: no Raw card; the photo still edits.
-      if (this.doc?.id === id) this.rawWhite = null;
+      if (this.doc?.id === id) {
+        this.rawWhite = null;
+        this.rawFailed = true;
+      }
     }
   }
 
@@ -1962,7 +2011,10 @@ export class App {
   }
 
   startRaw(): void {
-    if (!this.rawWhite || this.cropping || this.rawing) return;
+    // photoRx: it opens at once; its settings wait for the raw to be read
+    // (RawTool shows the aperture meanwhile).
+    this.wake();
+    if (!this.isRaw || this.cropping || this.rawing) return;
     this.stopMasking();
     this.stopRetouching();
     // photoRx: on a phone the settings are in the sheet, so bring it up.

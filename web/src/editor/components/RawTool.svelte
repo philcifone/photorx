@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ApertureMotion from '../../components/ApertureMotion.svelte';
   // The Raw screen's bar (D-62, Phil, 2026-12-04): the raw sensor's
   // settings, opened from the Raw card as Crop opens the crop screen. It
   // sits under the stage, which stays the editor's own: the whole edit,
@@ -267,7 +268,14 @@
     </label>
   {/snippet}
 
-  {#if sheet}
+  {#if !app.rawWhite}
+    <!-- The raw is being read (it develops on the first touch, about two
+         seconds): its settings start from the camera's, so they wait. -->
+    <div class="reading" role="status">
+      <ApertureMotion size={56} label="Reading the raw" />
+      <span class="dim small">Reading the raw</span>
+    </div>
+  {:else if sheet}
     <!-- A phone: one grid. White balance a pair, exposure across, the tone
          in pairs, Dehaze across so the color pair stays side by side,
          Sharpen across, then the noise pair. -->
@@ -369,6 +377,14 @@
   }
 
   /* In the heading face, as a step card's name (Phil, 2026-12-06). */
+  .reading {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 28px 0;
+    color: var(--fg);
+  }
+
   .card-name {
     font-family: var(--font-head);
     font-weight: 400;

@@ -70,7 +70,7 @@
   // that softness. `waitedLong` keeps a quick open from blurring at all.
   let waitedLong = $state(false);
   $effect(() => {
-    if (rect) return;
+    if (rect || app.dormant) return;
     waitedLong = false;
     const t = setTimeout(() => (waitedLong = true), DELAY_MS);
     return () => clearTimeout(t);
@@ -357,7 +357,9 @@
   {:else}
     <!-- photoRx: the picture's size is not known until the first preview:
          fitted by the browser meanwhile. -->
-    <img class="waiting" src={shown} alt="" draggable="false" />
+    <!-- A dormant raw (not developed until a tool is touched) shows its
+         preview picture plainly: nothing is on its way. -->
+    <img class="waiting" class:soft={!app.dormant} src={shown} alt="" draggable="false" />
   {/if}
 </div>
 
@@ -412,6 +414,8 @@
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+  }
+  .waiting.soft {
     animation: soften 0.3s ease-out 0.2s both;
   }
   @keyframes soften {
@@ -435,7 +439,7 @@
   }
   /* Reduced motion: soft while waiting, sharp at once after. */
   @media (prefers-reduced-motion: reduce) {
-    .waiting {
+    .waiting.soft {
       animation: none;
       filter: blur(3px);
     }

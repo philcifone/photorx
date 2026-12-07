@@ -27,6 +27,7 @@
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
   import { work } from '../lib/work.svelte';
+  import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
   import { app } from '../editor/lib/app.svelte';
@@ -76,7 +77,7 @@
     };
   });
   $effect(() => {
-    void app.open({ id: photo.id, name: photo.name });
+    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind) });
   });
 
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */

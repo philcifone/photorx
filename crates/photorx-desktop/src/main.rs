@@ -56,10 +56,18 @@ const MAIN: &str = "main";
 const READY_WITHIN: Duration = Duration::from_secs(30);
 /// The server's last lines kept, to show if it fails to start.
 const KEPT_LINES: usize = 12;
-/// The least time the opening page shows, so its aperture opens before
-/// the library replaces it (it opens in 1.1 s; the server is usually
-/// quicker).
-const OPENING_AT_LEAST: Duration = Duration::from_millis(1000);
+/// The least time the opening page shows once it is on screen, so its
+/// aperture opens before the library replaces it (it opens in 1.1 s; the
+/// server is usually quicker). Timed from the page's load, not the
+/// window's creation: the web view can take most of a second to draw its
+/// first frame, which hid the opening (Phil, 2026-12-06).
+const OPENING_AT_LEAST: Duration = Duration::from_millis(1300);
+/// The longest the app waits for the opening page to say it is showing.
+const OPENING_WAIT_AT_MOST: Duration = Duration::from_secs(3);
+
+/// When the opening page finished loading, once it has.
+#[derive(Default)]
+struct Opening(Mutex<Option<Instant>>);
 
 /// One launch's address and secrets, made before the window opens: the
 /// window's initialization script and its permission name the address.
@@ -345,6 +353,13 @@ fn open_window(app: &AppHandle, session: &Session) -> tauri::Result<()> {
             let again = std::sync::atomic::AtomicBool::new(true);
             move |w, load| {
                 use std::sync::atomic::Ordering;
+                // The opening page (the app's own, not the server's) is up.
+                if load.event() == tauri::webview::PageLoadEvent::Finished
+                    && !load.url().as_str().starts_with(&format!("{origin}/"))
+                {
+                    let opening = w.state::<Opening>();
+                    opening.0.lock().unwrap().get_or_insert_with(Instant::now);
+                }
                 if load.event() == tauri::webview::PageLoadEvent::Finished
                     && load.url().as_str().starts_with(&format!("{origin}/"))
                     && again.swap(false, Ordering::SeqCst)
@@ -452,8 +467,17 @@ fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Insta
                 &server,
             )?;
             wait_ready(session.port, &server)?;
-            // Let the aperture finish opening.
-            std::thread::sleep(OPENING_AT_LEAST.saturating_sub(opened.elapsed()));
+            // Let the aperture finish opening: from when the page showed,
+            // or, if it never says, from when the window opened.
+            let mut shown = None;
+            while shown.is_none() && opened.elapsed() < OPENING_WAIT_AT_MOST {
+                shown = *app.state::<Opening>().0.lock().unwrap();
+                if shown.is_none() {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+            let since = shown.unwrap_or(opened);
+            std::thread::sleep(OPENING_AT_LEAST.saturating_sub(since.elapsed()));
             show_library(&app, &session)
         })();
         if let Err(e) = started {
@@ -486,6 +510,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Server::default())
+        .manage(Opening::default())
         .setup(|app| {
             let handle = app.handle().clone();
             // The window first, at once (D-80): everything after happens
