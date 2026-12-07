@@ -48,6 +48,10 @@ install-desktop:
 uninstall-desktop:
     scripts/install-desktop.sh --remove
 
+# On a Mac: photoRx.app and its .dmg, server inside (setup: docs/macos.md).
+mac-app:
+    scripts/mac-app.sh
+
 # Frontend hot-reload server on :5174 (0.0.0.0); needs `photorx serve` on :7979.
 web-dev:
     cd web && npm run dev

@@ -15,3 +15,6 @@
 # Raw fixtures, downloaded by `just fixtures` (crates/rx-raw/fixtures/README.md)
 /crates/rx-raw/fixtures/*
 !/crates/rx-raw/fixtures/README.md
+
+# The server copied in for the Mac app build (scripts/mac-app.sh)
+/crates/photorx-desktop/binaries/
