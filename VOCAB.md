@@ -1051,6 +1051,27 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   it prevents: the same code passing one clippy and failing a newer one.
 - **Default port.** The port a server takes when not told: photoRx 4242,
   glitchRx 2323 (D-15). Development gives its own (7979, 7878).
+- **Keep running** (D-83). The desktop app's switch for the **systemd user
+  service** `photorx.service`: a unit run by your own systemd instance
+  (`systemctl --user`), not root's, from login; **enable** means start at
+  login, `--now` also starts it at once. **Linger** (`loginctl
+  enable-linger`) keeps your services running while you are logged out.
+- **Open to other devices** (D-83). Listening on every address
+  (`0.0.0.0`) instead of **loopback** (`127.0.0.1`, this computer only).
+  **Link-local** addresses (169.254.x.x) and **container bridges**
+  (`docker0`, `br-...`) are left out of the list; the **default route's**
+  interface (where traffic leaves the computer, usually the LAN) comes first.
+- **`serve --desktop`.** The desktop app's server mode: secrets from files
+  in the data folder, the address from Settings.
+- **Per-port cookie** (`photorx_token_4242`). Browsers scope cookies by
+  host, not port, so two servers on one computer need different names.
+- **Parent-death signal** (`PR_SET_PDEATHSIG`). Linux's "signal me when my
+  parent dies"; it is held per thread, and a new thread starts without it,
+  which is why photoRx sets it again before restarting itself.
+- **App manifest** (Tauri, `build.rs`). Declares the app's own commands so
+  each gets an `allow-NAME` permission; pages from a **remote origin** (the
+  server's `http://127.0.0.1:4242`) may call only what their capability
+  lists.
 
 ### Earlier
 

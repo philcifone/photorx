@@ -31,7 +31,28 @@ the same apart from the app's name.
   `glitchrx-desktop` from one PKGBUILD; `rx-raw` fetched from photoRx's
   tag in `prepare()`; libjpeg-turbo at runtime.
 - Slice 5, Keep running and Open to other devices, and the token cookie
-  named per port.
+  named per port: photoRx's D-83 has the whole design. For glitchRx, whose
+  server runs inside the app, it differs in these ways:
+  - The cookie: `glitchrx_token_PORT`, still reading the old name.
+  - The stable token: a file in the data folder (`token`, mode 600), read
+    by `glitchrx serve` when run for the app or its unit.
+  - The unit: `glitchrx.service` running `glitchrx serve` with a
+    `--desktop`-like mode on 2323. With Keep running on, the app does not
+    start its in-process server: it joins the service's (it must check the
+    service answers with its secrets, as photoRx's `answers()` does).
+    Off: the app serves in-process again. Its desktop key is a cookie, so
+    the window's requests carry it already; the switches' endpoints check
+    it the same way.
+  - Open to other devices restarts the server. In-process, that means
+    stopping the axum task and binding again on 0.0.0.0 (or 127.0.0.1), not
+    an exec.
+  - The app manifest in `build.rs` for its two commands (`keep_running`,
+    `set_keep_running`), and `allow-...` in the window's capability.
+  - Settings wording and layout as photoRx's (round C's mockup).
+  - The PKGBUILD installs `packaging/systemd/glitchrx.service` to
+    `/usr/lib/systemd/user`; `release.yml` puts it in the binary tarball;
+    `install-desktop.sh --remove` disables and removes a user copy.
+  - glitchRx has no `PR_SET_PDEATHSIG` problem (no child process).
 - The release steps in CLAUDE.md gain `just aur` after the tag.
 
 ## Its macOS guide (`docs/macos.md`)

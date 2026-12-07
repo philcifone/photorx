@@ -404,6 +404,11 @@ Moved out of 0.14.0 (Phil, 2026-12-06), after the Linux desktop app.
 - ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
   binary, its systemd unit and the desktop app; one for glitchRx too
   once it is proven.
+- ● (D-83) **Keep running and Open to other devices** in the desktop
+  app's Settings (brief slice 5, option 4A): the systemd user service, the
+  address with a QR code, the token kept between starts with Copy and
+  New, and the sign-in cookie named per port. glitchRx's half is in its
+  brief.
 - ○ **macOS: the desktop app built and tested on a real Mac** (Phil,
   2026-12-06: "like glitchrx has"), following glitchRx's `docs/macos.md`
   and its roadmap's "macOS build for friends": a `docs/macos.md` of
