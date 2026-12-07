@@ -200,6 +200,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   of the folder's photos. **Live preview:** while a slider moves, the
   server renders the unsaved steps on the photo's preview picture.
   **Hold for the original:** press and hold the photo, or hold \.
+- **Resizer** (a **splitter**; ARIA's role is `separator`). The steps
+  column's left edge on a desktop, dragged to make the panel wider or
+  narrower (D-82). Its width is a **per-device setting**, kept in the
+  browser's localStorage, not in the data folder.
 - **Setlist.** glitchRx's name for the recipe file: TOML, `[[step]]` entries
   (glitchRx calls them jams on screen), each with its effect, the effect's
   version and its settings. photoRx keeps the format and says "edit" and

@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Changed
+
+- On a desktop, the editor's panel can be made wider or narrower: drag
+  its left edge, or double-click it to reset. photoRx remembers the width
+  on each device.
+- In Edit mode and the Raw toolbox, the room the tool rail leaves now
+  goes to the photo, not the panel.
+- The green Export and Edit tab's word is in Young Serif.
+
 ### Shared with glitchRx
 
 - glitchRx took 0.14.0's waiting signals (D-80), folders beyond home
