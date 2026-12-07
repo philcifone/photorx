@@ -48,6 +48,8 @@ use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+// For pre_exec, used on Linux only (an unused import fails the gate on a Mac).
+#[cfg(target_os = "linux")]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -338,12 +340,18 @@ fn start_server(
     // SAFETY: prctl is async-signal-safe, and all this child does between
     // fork and exec. The kernel then stops the server if the app dies
     // without stopping it. It holds across photoRx's own restart (an exec).
+    // Linux only.
+    #[cfg(target_os = "linux")]
     unsafe {
         cmd.pre_exec(|| {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
             Ok(())
         });
     }
+    // Elsewhere (macOS) there is no such request: the server is told the
+    // app's process id and watches for it to go (`PARENT_ENV` there).
+    #[cfg(not(target_os = "linux"))]
+    cmd.env("PHOTORX_PARENT", std::process::id().to_string());
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
