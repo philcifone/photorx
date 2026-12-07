@@ -55,6 +55,15 @@ version always opens in a later one.
   your user (`~/.local`), `just uninstall-desktop` removes it. The first
   time, it asks where your photos are. Downloads go to your Downloads
   folder.
+- Folders beyond your home folder can be opened when choosing a library
+  or an export folder: list them as `browse` in `config.toml`
+  (`browse = ["/gamehenge/photography"]`). A phone or browser can then
+  choose folders there too; with the token alone it cannot add to the
+  list.
+- In the desktop app, every folder is chosen with your system's own folder
+  dialog, which goes anywhere, and Settings has **Other devices**: the
+  folders beyond home that phones and browsers may open, to add to or
+  remove from.
 
 ## [0.13.0] - 2026-12-06
 

@@ -5,6 +5,7 @@
 //! ```toml
 //! version = 1
 //! library = "/home/phil/Pictures"
+//! browse = ["/gamehenge/photography"]
 //!
 //! [settings]
 //! auto_advance = true
@@ -49,6 +50,12 @@ pub struct Config {
     /// without changing it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library: Option<PathBuf>,
+    /// Folders beyond home that the folder browser may open (D-76), in
+    /// full: `browse = ["/gamehenge/photography"]`. Set here, by whoever
+    /// runs the server, or from the desktop app's own window; never from a
+    /// page with only the token.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub browse: Vec<PathBuf>,
     /// Settings that follow the user (settings.rs), only those changed
     /// from their defaults. Before `libraries`: TOML wants plain tables
     /// before arrays of tables.

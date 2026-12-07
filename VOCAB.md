@@ -467,6 +467,25 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   Courier and their bold and italic, Symbol, ZapfDingbats), so a PDF can
   use them without embedding them. **WinAnsi** is the one-byte encoding
   they use here: Latin-1 letters only.
+- **Places (folder browser).** The folders the in-page folder browser may
+  open: home, plus the **allow-list** in `config.toml` (`browse`). An
+  allow-list names what is permitted and refuses the rest (the opposite,
+  a **deny-list**, names what is refused).
+- **IPC (inter-process communication), Tauri capability.** How a page in a
+  Tauri window calls the app's Rust side (`window.__TAURI_INTERNALS__.invoke`).
+  A **capability** says which window, from which address (a **remote**
+  URL, matched as a URLPattern), may call which commands; photoRx's window
+  may call one, the folder dialog.
+- **Desktop key.** A random secret the desktop app makes at each launch and
+  gives to both the server and its own window, so the server can tell the
+  person at the computer from a page holding only the token. A request
+  carries it in a header (`X-PhotoRx-Desktop`).
+- **Initialization script.** JavaScript a web view runs at the start of
+  every page it loads, before the page's own; how the app hands its window
+  the key.
+- **Native dialog (system dialog).** The operating system's own window for
+  choosing a file or folder (GTK's on this desktop), as opposed to one
+  drawn by the page.
 - **Glyph.** One drawn shape in a font, found by its number (glyph id).
   A letter is usually one glyph, but "fi" can be one (a **ligature**) and
   "e" with an accent can be two.

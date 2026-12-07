@@ -28,7 +28,7 @@ stands alone and stops for review.
 | 11 | The aperture icon | Decided (options page 5, B) |
 | 12 | While you wait: the working line, sharpen-in, sheen, busy buttons, the desktop opening at once | Decided (options page 8, A to E) |
 | 4 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
-| 5 | Folders the browser may open, both apps | **Phil**: options round (below) |
+| 5 | Folders the browser may open, both apps | Done in photoRx (D-76); glitchRx at the next handoff |
 | 6 | Production on the desktop (the desktop app as the server), and CI/CD | Decided in part (options page 7, C); the rest in a brief of its own |
 
 Slices 7 to 12 came from Phil's options round of 2026-12-06 (the options

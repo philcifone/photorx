@@ -11,6 +11,7 @@
      page) is closed; opening Export again while it runs shows its
      progress. Nothing is ever overwritten (export.rs). -->
 <script lang="ts">
+  import { nativeFolders } from '../lib/desktop';
   import { X } from '@lucide/svelte';
   import FolderPicker from './FolderPicker.svelte';
   import {
@@ -189,7 +190,7 @@
 
   async function changeFolder() {
     if (!view || !picker) return;
-    const rel = await picker.pick('Export folder', view.export.rel);
+    const rel = await picker.pick('Export folder', view.export.rel, view.export.dir);
     if (rel === null) return;
     try {
       view = await updateSettings({ export_dir: rel });
@@ -538,7 +539,7 @@
               <span>Export folder</span>
               <span class="dim small path">{view.export.dir}</span>
             </span>
-            {#if view.export.can_browse}
+            {#if view.export.can_browse || nativeFolders()}
               <button class="action" onclick={changeFolder}>Change</button>
             {/if}
           </div>

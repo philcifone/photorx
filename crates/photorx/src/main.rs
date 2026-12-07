@@ -56,6 +56,10 @@ const DEFAULT_PORT: u16 = 7979;
 pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";
 /// Set to 1 by the desktop app, which runs the server (D-74).
 pub(crate) const DESKTOP_ENV: &str = "PHOTORX_DESKTOP";
+/// The desktop app's own secret (D-76), set beside `PHOTORX_DESKTOP`: the
+/// app's window sends it, so the server knows a request comes from the
+/// person at this computer rather than from a page with only the token.
+pub(crate) const DESKTOP_KEY_ENV: &str = "PHOTORX_DESKTOP_KEY";
 
 #[derive(Parser)]
 #[command(
@@ -264,6 +268,8 @@ fn serve(args: ServeArgs) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
     let (watch, events) = watch::Watch::new();
+    // Where the folder browser may go (D-76): home and config's `browse`.
+    let places = browse::Places::new(browse::home_dir(), &store.get().browse);
     let state = Arc::new(api::AppState {
         library: library.clone(),
         data: data.clone(),
@@ -290,10 +296,14 @@ fn serve(args: ServeArgs) -> Result<()> {
         generation: AtomicU64::new(0),
         tree_generation: AtomicU64::new(0),
         home: browse::home_dir(),
+        places: std::sync::RwLock::new(places),
         export: Mutex::new(None),
         edit_exports: Default::default(),
         downloads: Default::default(),
         desktop: std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1"),
+        desktop_key: std::env::var(DESKTOP_KEY_ENV)
+            .ok()
+            .filter(|k| k.len() >= 32 && std::env::var_os(DESKTOP_ENV).is_some_and(|v| v == "1")),
         saved: Default::default(),
         edit_names: Default::default(),
         long_edges: Default::default(),

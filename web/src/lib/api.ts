@@ -353,7 +353,20 @@ export interface SettingsView {
   };
   /** The Downloads folder: in the desktop app only (D-74). */
   downloads: { dir: string; default: boolean; rel: string | null } | null;
+  /** Desktop app only: folders beyond home other devices may browse (D-76). */
+  browse?: { folders: string[] };
 }
+
+/** Desktop app only: set the folders beyond home other devices may browse. */
+export const setBrowse = (folders: string[]) =>
+  fetch('/api/browse', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folders }),
+  }).then(async (res) => {
+    if (!res.ok) throw new Error((await res.text()) || res.statusText);
+    return (await res.json()) as SettingsView;
+  });
 
 export const getSettings = () => getJson<SettingsView>('/api/settings');
 
@@ -415,10 +428,14 @@ export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 
 
 /** The folders inside a folder under the server user's home. */
 export interface DirListing {
-  /** Relative to home; '' is home itself. */
+  /** Relative to home ('' is home itself), or in full in another place. */
   path: string;
   parent: string | null;
+  /** The top of the place it is in ('' for home). */
+  root: string;
   dirs: { name: string; path: string }[];
+  /** Every place the browser may open, home first (D-76). */
+  places: { name: string; path: string }[];
 }
 
 async function sendJson<T>(url: string, body: unknown): Promise<T> {

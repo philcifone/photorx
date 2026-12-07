@@ -79,8 +79,10 @@ pub struct AppState {
     /// grown, but no folder's photos changed (each folder's photos commit
     /// together). Pages reload the tree, not the open folder.
     pub tree_generation: AtomicU64,
-    /// The server user's home folder: where the folder browser may go.
+    /// The server user's home folder.
     pub home: Option<PathBuf>,
+    /// Where the folder browser may go: home and config's `browse` (D-76).
+    pub places: std::sync::RwLock<browse::Places>,
     /// The running or last export (one at a time).
     pub export: Mutex<Option<Arc<export::Job>>>,
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
@@ -93,6 +95,9 @@ pub struct AppState {
     /// in folder works. The page asks the server, as the web view has no
     /// download bar.
     pub desktop: bool,
+    /// The desktop app's secret (`PHOTORX_DESKTOP_KEY`, D-76): a request
+    /// carrying it comes from the app's own window, at this computer.
+    pub desktop_key: Option<String>,
     /// Files saved that way, the newest last: the only paths Show in
     /// folder will open.
     pub saved: Mutex<Vec<PathBuf>>,
@@ -177,6 +182,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
         .route("/api/dirs", get(list_dirs).post(new_dir))
+        .route("/api/browse", axum::routing::put(set_browse))
         .route("/api/export", get(export_progress).post(start_export))
         .route("/api/sidecars", post(write_sidecars))
         .route("/api/list", post(download_list))
@@ -840,6 +846,10 @@ struct SettingsView {
     export: ExportView,
     /// The Downloads folder, in the desktop app only (D-74).
     downloads: Option<DownloadsView>,
+    /// Desktop app only: the folders beyond home other devices may browse
+    /// (D-76).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    browse: Option<BrowseView>,
 }
 
 #[derive(Serialize)]
@@ -887,11 +897,16 @@ struct ExportView {
     dir: String,
     /// It is the default, `<data>/exports`.
     default: bool,
-    /// The same folder relative to home, where the folder browser starts
-    /// (None when it lies outside home).
+    /// The same folder as the folder browser writes it, where it starts
+    /// (None when it lies outside every place it may open).
     rel: Option<String>,
-    /// Whether there is a home folder to browse at all.
+    /// Whether there is anywhere to browse at all.
     can_browse: bool,
+}
+
+#[derive(Serialize)]
+struct BrowseView {
+    folders: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -910,11 +925,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
         path: st.library.to_string_lossy().into_owned(),
         name: folder_name(&st.library),
         pinned: st.pinned,
-        rel: st
-            .home
-            .as_deref()
-            .filter(|h| st.library.starts_with(h))
-            .map(|h| browse::relative(h, &st.library)),
+        rel: st.places.read().unwrap().wire(&st.library),
         others: st
             .config
             .get()
@@ -929,32 +940,35 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
             .collect(),
     };
     let out = export_dir(st, &settings);
-    let rel = st
-        .home
-        .as_deref()
-        .filter(|h| out.starts_with(h))
-        .map(|h| browse::relative(h, &out));
+    let places = st.places.read().unwrap();
     let export = ExportView {
         dir: out.to_string_lossy().into_owned(),
         default: settings.export_dir.is_none(),
-        rel,
-        can_browse: st.home.is_some(),
+        rel: out.canonicalize().ok().and_then(|p| places.wire(&p)),
+        can_browse: places.any(),
     };
     let downloads = st.desktop.then(|| {
         let dir = downloads_dir(st, &settings);
         DownloadsView {
             default: settings.downloads_dir.is_none(),
-            rel: st
-                .home
-                .as_deref()
-                .filter(|h| dir.starts_with(h))
-                .map(|h| browse::relative(h, &dir)),
+            rel: dir.canonicalize().ok().and_then(|p| places.wire(&p)),
             dir: dir.to_string_lossy().into_owned(),
         }
     });
+    // The desktop app shows the list (and only its own window may change
+    // it); elsewhere it stays the server's business.
+    let browse = st.desktop.then(|| BrowseView {
+        folders: places
+            .extra
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+    });
+    drop(places);
     SettingsView {
         export,
         downloads,
+        browse,
         library,
         settings,
         backups: BackupsView {
@@ -1027,21 +1041,42 @@ fn writable_target(st: &AppState, path: &std::path::Path) -> Result<(), ApiError
     Ok(())
 }
 
-/// Change some settings: `{"auto_advance": true}`. `export_dir` arrives
-/// as a folder from the browser (relative to home), or null for the
-/// default, and is stored as a full path.
+/// Does this request come from the desktop app's own window (D-76)? It
+/// carries the app's secret in `X-PhotoRx-Desktop`.
+fn from_app(st: &AppState, headers: &HeaderMap) -> bool {
+    match (&st.desktop_key, headers.get(DESKTOP_HEADER)) {
+        (Some(key), Some(v)) => v.to_str().is_ok_and(|v| same_secret(v, key)),
+        _ => false,
+    }
+}
+
+const DESKTOP_HEADER: &str = "x-photorx-desktop";
+
+/// A folder chosen for a setting, the library or a save: from the folder
+/// browser, inside a place it may open; or, from the desktop app's own
+/// window, any folder in full (its system folder dialog goes anywhere the
+/// person at the computer can). Canonical, and a folder.
+fn chosen_folder(st: &AppState, headers: &HeaderMap, path: &str) -> Result<PathBuf, ApiError> {
+    let found = if path.starts_with('/') && from_app(st, headers) {
+        std::path::Path::new(path).canonicalize().ok()
+    } else {
+        st.places.read().unwrap().resolve(path)
+    };
+    found
+        .filter(|p| p.is_dir())
+        .ok_or_else(|| bad(format!("{path}: not a folder photoRx may open")))
+}
+
+/// Change some settings: `{"auto_advance": true}`. `export_dir` and
+/// `downloads_dir` arrive as a folder from the browser (or, from the
+/// desktop app, in full), or null for the default, and are stored in full.
 async fn patch_settings(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(mut patch): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<SettingsView>> {
     if let Some(serde_json::Value::String(rel)) = patch.get("export_dir") {
-        let home = st
-            .home
-            .as_deref()
-            .ok_or_else(|| bad("the server has no home folder"))?;
-        let dir = browse::resolve(home, rel)
-            .filter(|p| p.is_dir())
-            .ok_or_else(|| bad("no such folder in your home folder"))?;
+        let dir = chosen_folder(&st, &headers, rel)?;
         writable_target(&st, &dir)?;
         patch.insert(
             "export_dir".into(),
@@ -1049,13 +1084,7 @@ async fn patch_settings(
         );
     }
     if let Some(serde_json::Value::String(rel)) = patch.get("downloads_dir") {
-        let home = st
-            .home
-            .as_deref()
-            .ok_or_else(|| bad("the server has no home folder"))?;
-        let dir = browse::resolve(home, rel)
-            .filter(|p| p.is_dir())
-            .ok_or_else(|| bad("no such folder in your home folder"))?;
+        let dir = chosen_folder(&st, &headers, rel)?;
         writable_target(&st, &dir)?;
         patch.insert(
             "downloads_dir".into(),
@@ -1099,7 +1128,7 @@ fn apply_exclusions(st: &Shared, list: &[String]) {
 
 #[derive(Deserialize)]
 struct SwitchLibrary {
-    /// A folder from the folder browser, relative to home.
+    /// A folder from the folder browser (or the desktop app's dialog).
     #[serde(default)]
     path: Option<String>,
     /// Or one of the libraries photoRx knows, as its full path.
@@ -1112,6 +1141,7 @@ struct SwitchLibrary {
 /// own database, so nothing is lost either way.
 async fn switch_library(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(req): Json<SwitchLibrary>,
 ) -> ApiResult<(StatusCode, Json<serde_json::Value>)> {
     if st.pinned {
@@ -1134,12 +1164,7 @@ async fn switch_library(
         ));
     }
     let target = match (req.path, req.known) {
-        (Some(rel), None) => {
-            let home = home(&st)?;
-            browse::resolve(&home, &rel)
-                .filter(|p| p.is_dir())
-                .ok_or_else(|| bad("no such folder in your home folder"))?
-        }
+        (Some(rel), None) => chosen_folder(&st, &headers, &rel)?,
         (None, Some(full)) => {
             let p = PathBuf::from(full);
             if st.config.get().find(&p).is_none() || !p.is_dir() {
@@ -1243,6 +1268,55 @@ async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
     Ok(Json(settings_view(&st, settings)))
 }
 
+#[derive(Deserialize)]
+struct BrowseList {
+    /// Folders in full, beyond home.
+    folders: Vec<String>,
+}
+
+/// Change the folders beyond home that the folder browser may open
+/// (config's `browse`, D-76). Only from the desktop app's own window: a page
+/// with only the token cannot widen what the token reaches.
+async fn set_browse(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<BrowseList>,
+) -> ApiResult<Json<SettingsView>> {
+    if !from_app(&st, &headers) {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "only the desktop app, or config.toml on the server, can change this".into(),
+        ));
+    }
+    let mut list: Vec<PathBuf> = Vec::new();
+    for f in &req.folders {
+        let p = std::path::Path::new(f);
+        let real = p
+            .canonicalize()
+            .ok()
+            .filter(|r| p.is_absolute() && r.is_dir())
+            .ok_or_else(|| bad(format!("{f}: not a folder")))?;
+        // The whole disk is not a place; neither is photoRx's data folder.
+        if real.parent().is_none() || real.starts_with(&st.data) {
+            return Err(bad(format!(
+                "{f}: choose a folder, not the whole disk or photoRx's data"
+            )));
+        }
+        if !list.contains(&real) {
+            list.push(real);
+        }
+    }
+    st.config
+        .update(|cfg| -> Result<(), String> {
+            cfg.browse = list.clone();
+            Ok(())
+        })
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    *st.places.write().unwrap() = browse::Places::new(st.home.clone(), &list);
+    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    Ok(Json(settings_view(&st, settings)))
+}
+
 // ---------------------------------------------------------------------------
 // Choosing a folder (copied from glitchRx, SPEC D-9)
 
@@ -1252,22 +1326,14 @@ struct DirQuery {
     path: String,
 }
 
-fn home(st: &AppState) -> Result<PathBuf, ApiError> {
-    st.home.clone().ok_or_else(|| {
-        ApiError(
-            StatusCode::NOT_FOUND,
-            "the server has no home folder".into(),
-        )
-    })
-}
-
-/// The folders inside a folder under home.
+/// The folders inside a folder in a place (home, or one listed in
+/// config's `browse`).
 async fn list_dirs(
     State(st): State<Shared>,
     Query(q): Query<DirQuery>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let home = home(&st)?;
-    tokio::task::spawn_blocking(move || browse::list(&home, &q.path))
+    let places = st.places.read().unwrap().clone();
+    tokio::task::spawn_blocking(move || places.list(&q.path))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map(Json)
@@ -1276,7 +1342,7 @@ async fn list_dirs(
 
 #[derive(Deserialize)]
 struct NewDir {
-    /// The folder to make it in, relative to home.
+    /// The folder to make it in, as the browser writes it.
     path: String,
     name: String,
 }
@@ -1287,14 +1353,14 @@ async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let home = home(&st)?;
+    let places = st.places.read().unwrap().clone();
     let name = req.name.trim().to_owned();
     if !browse::plain_name(&name) {
         return Err(bad(
             "a folder name, without slashes, not starting with a dot",
         ));
     }
-    let parent = browse::resolve(&home, &req.path).ok_or_else(not_found)?;
+    let parent = places.resolve(&req.path).ok_or_else(not_found)?;
     writable_target(&st, &parent.join(&name))?;
     let dir = parent.join(&name);
     std::fs::create_dir(&dir).map_err(|e| match e.kind() {
@@ -1303,14 +1369,19 @@ async fn new_dir(
         }
         std::io::ErrorKind::PermissionDenied => ApiError(
             StatusCode::FORBIDDEN,
-            format!("no permission to make a folder in ~/{}", req.path),
+            format!(
+                "no permission to make a folder in {}",
+                shown_path(&st, &parent)
+            ),
         ),
         _ => ApiError(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("cannot make {name}: {e}"),
         ),
     })?;
-    browse::list(&home, &browse::relative(&home, &dir))
+    places
+        .wire(&dir)
+        .and_then(|p| places.list(&p))
         .map(Json)
         .ok_or_else(not_found)
 }
@@ -3819,18 +3890,16 @@ async fn fetch_download(
         .into_response())
 }
 
-/// The folder a save goes into: one chosen in the folder picker (relative
-/// to home), or the export folder in Settings. Never photoRx's data folder.
-fn save_folder(st: &AppState, folder: Option<&str>) -> Result<PathBuf, ApiError> {
+/// The folder a save goes into: one chosen in the folder picker (or the
+/// desktop app's dialog), or the export folder in Settings. Never photoRx's
+/// data folder.
+fn save_folder(
+    st: &AppState,
+    headers: &HeaderMap,
+    folder: Option<&str>,
+) -> Result<PathBuf, ApiError> {
     let dir = match folder {
-        Some(rel) => {
-            let home = st
-                .home
-                .as_deref()
-                .ok_or_else(|| bad("this server has no home folder to choose from"))?;
-            browse::resolve(home, rel)
-                .ok_or_else(|| bad(format!("{rel}: not a folder in your home folder")))?
-        }
+        Some(rel) => chosen_folder(st, headers, rel)?,
         None => {
             let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
             let d = export_dir(st, &settings);
@@ -4035,13 +4104,14 @@ fn now_secs() -> i64 {
 async fn save_edit_to(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(req): Json<SaveToRequest>,
 ) -> ApiResult<Response> {
     use crate::edit::save;
     let export = req.export;
     let recipe = recipe_for(&st, id, &export.recipe)?;
     let settings = export.settings()?;
-    let dir = save_folder(&st, req.folder.as_deref())?;
+    let dir = save_folder(&st, &headers, req.folder.as_deref())?;
     let name =
         save::file_name(&req.name, export.format.extension()).map_err(|e| bad(e.to_string()))?;
     let with_setlist = export.with_recipe;
@@ -4256,6 +4326,7 @@ struct Suggested {
 async fn suggest_name(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    headers: HeaderMap,
     Json(req): Json<SuggestRequest>,
 ) -> ApiResult<Json<Suggested>> {
     use crate::edit::save;
@@ -4271,7 +4342,7 @@ async fn suggest_name(
         Some(stem) => format!("{stem}.{ext}"),
         None => save::export_name(&photo, ext),
     };
-    let dir = save_folder(&st, req.folder.as_deref()).ok();
+    let dir = save_folder(&st, &headers, req.folder.as_deref()).ok();
     let own = |d: &std::path::Path| d.join(&name).canonicalize().ok() == path.canonicalize().ok();
     let name = match &dir {
         Some(d) if own(d) => save::free_name(d, &name, false)

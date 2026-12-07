@@ -1,11 +1,15 @@
 //! Browsing folders on the server, for choosing where exports go (SPEC
 //! D-30). Copied from glitchRx's `browse.rs` (SPEC D-9), folders only.
 //!
-//! Browsing is confined to the server user's home folder. Paths from the
-//! browser are relative to home and use `/`. They are resolved with
-//! `canonicalize`, which follows symlinks and removes `..`, and the result
-//! must still lie inside the (canonical) home. That one check covers
-//! `../../etc`, absolute paths and symlinks pointing outside.
+//! Browsing is confined to **places**: the server user's home folder, plus
+//! the folders listed as `browse` in `config.toml` (0.14.0 slice 5, D-76),
+//! which only someone at the server (or the desktop app's own window) can
+//! change. Paths from the browser use `/`: relative to home
+//! (`Pictures/2024`), or in full when they lie in another place
+//! (`/gamehenge/photography/2024`). They are resolved with `canonicalize`,
+//! which follows symlinks and removes `..`, and the result must still lie
+//! inside a (canonical) place. That one check covers `../../etc`, paths
+//! outside and symlinks pointing outside.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,18 +18,141 @@ use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct Listing {
-    /// This folder, relative to home (`""` for home itself).
+    /// This folder (`""` for home itself).
     pub path: String,
-    /// The folder above, or `None` at home.
+    /// The folder above, or `None` at the top of a place.
     pub parent: Option<String>,
+    /// The top of the place this folder is in (`""` for home).
+    pub root: String,
     pub dirs: Vec<Entry>,
+    /// Every place, to jump between them: home first.
+    pub places: Vec<Entry>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Entry {
     pub name: String,
-    /// Relative to home.
     pub path: String,
+}
+
+/// The folders the browser may open: home, and the `browse` list, each
+/// canonical.
+#[derive(Debug, Clone, Default)]
+pub struct Places {
+    pub home: Option<PathBuf>,
+    pub extra: Vec<PathBuf>,
+}
+
+impl Places {
+    /// Home and the folders listed (ones that are missing are left out).
+    pub fn new(home: Option<PathBuf>, listed: &[PathBuf]) -> Places {
+        let mut extra: Vec<PathBuf> = Vec::new();
+        for p in listed {
+            if let Ok(real) = p.canonicalize()
+                && real.is_dir()
+                && !extra.contains(&real)
+                && home.as_ref() != Some(&real)
+            {
+                extra.push(real);
+            }
+        }
+        Places { home, extra }
+    }
+
+    /// Any place to browse at all.
+    pub fn any(&self) -> bool {
+        self.home.is_some() || !self.extra.is_empty()
+    }
+
+    /// The place holding a canonical path: home when it is there (so paths
+    /// under home keep their short form), else the innermost listed one.
+    fn root_of(&self, real: &Path) -> Option<&Path> {
+        if let Some(h) = self.home.as_deref().filter(|h| real.starts_with(h)) {
+            return Some(h);
+        }
+        self.extra
+            .iter()
+            .filter(|r| real.starts_with(r))
+            .max_by_key(|r| r.components().count())
+            .map(|r| r.as_path())
+    }
+
+    /// A browser path to a canonical folder inside a place: `None` when it
+    /// is missing, unreadable or outside every place. The browser is not
+    /// told which, so it cannot probe for what lies outside.
+    pub fn resolve(&self, path: &str) -> Option<PathBuf> {
+        if path.starts_with('/') {
+            let real = Path::new(path).canonicalize().ok()?;
+            return self.root_of(&real).is_some().then_some(real);
+        }
+        resolve(self.home.as_deref()?, path)
+    }
+
+    /// The browser's form of a canonical path inside a place: relative to
+    /// home, or in full; `None` outside every place.
+    pub fn wire(&self, real: &Path) -> Option<String> {
+        let root = self.root_of(real)?;
+        Some(if Some(root) == self.home.as_deref() {
+            relative(root, real)
+        } else {
+            real.to_string_lossy().into_owned()
+        })
+    }
+
+    /// List the folders inside a folder in a place. Hidden ones (dot
+    /// names) are skipped, and so are links leading outside its place.
+    pub fn list(&self, path: &str) -> Option<Listing> {
+        let dir = self.resolve(path)?;
+        if !dir.is_dir() {
+            return None;
+        }
+        let root = self.root_of(&dir)?.to_path_buf();
+        let mut dirs = Vec::new();
+        for entry in fs::read_dir(&dir).ok()?.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(real) = entry.path().canonicalize() else {
+                continue;
+            };
+            if real.starts_with(&root)
+                && real.is_dir()
+                && let Some(path) = self.wire(&dir.join(&name))
+            {
+                dirs.push(Entry { path, name });
+            }
+        }
+        dirs.sort_by(|a, b| {
+            a.name
+                .to_lowercase()
+                .cmp(&b.name.to_lowercase())
+                .then(a.name.cmp(&b.name))
+        });
+        let parent = (dir != root)
+            .then(|| dir.parent().and_then(|p| self.wire(p)))
+            .flatten();
+        let mut places = Vec::new();
+        if self.home.is_some() {
+            places.push(Entry {
+                name: "Home".into(),
+                path: String::new(),
+            });
+        }
+        for r in &self.extra {
+            places.push(Entry {
+                name: r.to_string_lossy().into_owned(),
+                path: r.to_string_lossy().into_owned(),
+            });
+        }
+        Some(Listing {
+            path: self.wire(&dir)?,
+            parent,
+            root: self.wire(&root)?,
+            dirs,
+            places,
+        })
+    }
 }
 
 /// The server user's home folder, from `$HOME`, canonical.
@@ -69,43 +196,6 @@ pub fn plain_name(name: &str) -> bool {
         && name.trim() == name
 }
 
-/// List the folders inside a root-relative folder. Hidden ones (dot
-/// names) are skipped, and so are links leading outside the root.
-pub fn list(root: &Path, rel: &str) -> Option<Listing> {
-    let dir = resolve(root, rel)?;
-    if !dir.is_dir() {
-        return None;
-    }
-    let mut dirs = Vec::new();
-    for entry in fs::read_dir(&dir).ok()?.flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        let Ok(real) = entry.path().canonicalize() else {
-            continue;
-        };
-        if real.starts_with(root) && real.is_dir() {
-            dirs.push(Entry {
-                path: relative(root, &dir.join(&name)),
-                name,
-            });
-        }
-    }
-    dirs.sort_by(|a, b| {
-        a.name
-            .to_lowercase()
-            .cmp(&b.name.to_lowercase())
-            .then(a.name.cmp(&b.name))
-    });
-    let parent = (dir != root).then(|| relative(root, dir.parent().unwrap_or(root)));
-    Some(Listing {
-        path: relative(root, &dir),
-        parent,
-        dirs,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,6 +211,8 @@ mod tests {
         fs::write(root.join("file.txt"), b"x").unwrap();
         let root = root.canonicalize().unwrap();
 
+        let places = Places::new(Some(root.clone()), &[]);
+        let list = |_: &Path, p: &str| places.list(p);
         let top = list(&root, "").unwrap();
         assert_eq!(top.parent, None);
         let names: Vec<_> = top.dirs.iter().map(|d| d.name.as_str()).collect();
@@ -133,8 +225,12 @@ mod tests {
         assert!(resolve(&root, "../outside").is_none());
         assert!(resolve(&root, "Pictures/../../outside").is_none());
         assert!(
+            places.resolve("/Pictures").is_none(),
+            "a leading slash is a full path, and /Pictures is no place"
+        );
+        assert!(
             resolve(&root, "/Pictures").is_some(),
-            "a leading slash is relative"
+            "home-relative, as before"
         );
         assert!(resolve(&root, "missing").is_none());
 
@@ -149,6 +245,51 @@ mod tests {
         for bad in ["", ".hidden", "a/b", "..", " padded", "a\\b"] {
             assert!(!plain_name(bad), "{bad:?}");
         }
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn listed_places_open_and_nothing_else() {
+        let tmp = std::env::temp_dir().join(format!("photorx-places-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let home = tmp.join("home");
+        let photos = tmp.join("pool/photography");
+        fs::create_dir_all(home.join("Pictures")).unwrap();
+        fs::create_dir_all(photos.join("2024")).unwrap();
+        fs::create_dir_all(tmp.join("pool/private")).unwrap();
+        let home = home.canonicalize().unwrap();
+        let photos = photos.canonicalize().unwrap();
+        let places = Places::new(Some(home.clone()), &[photos.clone(), tmp.join("missing")]);
+        assert_eq!(
+            places.extra,
+            std::slice::from_ref(&photos),
+            "a missing folder is left out"
+        );
+
+        // The listed folder opens, in full, with home and itself as places.
+        let p = photos.to_string_lossy().into_owned();
+        let top = places.list(&p).unwrap();
+        assert_eq!(top.path, p);
+        assert_eq!(top.root, p);
+        assert_eq!(top.parent, None, "nothing above a place");
+        assert_eq!(top.dirs[0].path, format!("{p}/2024"));
+        let names: Vec<_> = top.places.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(names, ["", p.as_str()]);
+        let sub = places.list(&format!("{p}/2024")).unwrap();
+        assert_eq!(sub.parent.as_deref(), Some(p.as_str()));
+
+        // Beside it, above it and through `..`: refused.
+        let pool = photos.parent().unwrap().to_string_lossy().into_owned();
+        assert!(places.resolve(&format!("{pool}/private")).is_none());
+        assert!(places.resolve(&pool).is_none());
+        assert!(places.resolve(&format!("{p}/../private")).is_none());
+        assert!(places.resolve("/").is_none());
+        // Home keeps its short form, even written in full.
+        let full_home = format!("{}/Pictures", home.display());
+        assert_eq!(
+            places.wire(&places.resolve(&full_home).unwrap()).unwrap(),
+            "Pictures"
+        );
         fs::remove_dir_all(&tmp).unwrap();
     }
 }

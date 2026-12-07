@@ -18,9 +18,17 @@ examples use a user named `artist`; use your own.
 
 **1. Build it** (see the README's Install), for example in `~/photorx`.
 
-**2. Put your photos inside your home folder,** or mount them there. The
-export folder picker only reaches folders inside the home folder of the
-user running photoRx, and does not follow symlinks out of it. For example:
+**2. Put your photos inside your home folder,** or mount them there, or
+list where they are in the data folder's `config.toml`:
+
+    browse = ["/gamehenge/photography"]
+
+The folder browser (choosing the library or the export folder from a
+page) reaches the home folder of the user running photoRx and the folders
+listed there, and does not follow symlinks out of them. Only someone who
+can edit that file on the server, or the desktop app's own window, can
+widen it; a page with the token cannot. Restart photoRx after editing it.
+For example:
 
     ~/media/photography     your library, mounted read-only
     ~/media/photorx         where exports go, writable

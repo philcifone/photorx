@@ -21,6 +21,13 @@
 //!   kernel stops it if the app is killed (`PR_SET_PDEATHSIG`).
 //! - Downloads (an edit's export, a list) go to the Downloads folder, under
 //!   a free name: the system web view has no download bar of its own.
+//! - Folders are chosen with the system's folder dialog (D-76), which goes
+//!   anywhere the person at the computer can. A second random secret, the
+//!   **desktop key**, goes to the server in its environment and to the
+//!   window's pages from the server's address only; the page sends it with
+//!   a folder chosen that way, and the server accepts a folder outside its
+//!   places (home and config's `browse`) only with it. The window may call
+//!   the dialog plugin's `open` from that address and nothing else.
 
 // Release builds on Windows should not open a console; harmless elsewhere.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -140,6 +147,7 @@ fn start_server(
     root: Option<&Path>,
     port: u16,
     token: &str,
+    key: &str,
     server: &Server,
 ) -> Result<(), String> {
     let mut cmd = Command::new(bin);
@@ -151,6 +159,8 @@ fn start_server(
         // photoRx saves downloads itself (into its Downloads folder
         // setting) and can show them in the file manager (D-74).
         .env("PHOTORX_DESKTOP", "1")
+        // The window's own secret (D-76), also kept out of `ps`.
+        .env("PHOTORX_DESKTOP_KEY", key)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -259,9 +269,26 @@ fn link_name(url: &tauri::Url) -> String {
 }
 
 /// Open the window on the server.
-fn open_window(app: &AppHandle, port: u16, token: &str) -> tauri::Result<()> {
+fn open_window(app: &AppHandle, port: u16, token: &str, key: &str) -> tauri::Result<()> {
+    let origin = format!("http://127.0.0.1:{port}");
     // `?token=` sets the cookie and redirects to the clean URL.
-    let url = format!("http://127.0.0.1:{port}/?token={token}");
+    let url = format!("{origin}/?token={token}");
+    // The pages from this server, in this window, may open the system's
+    // folder dialog (and call nothing else in the app).
+    app.add_capability(
+        tauri::ipc::CapabilityBuilder::new("server-pages")
+            .remote(format!("{origin}/*"))
+            .window(MAIN)
+            .permission("dialog:allow-open"),
+    )?;
+    // The key, for pages from this server only: a page from anywhere else
+    // that ended up in the window would not get it. The key is hex, so it
+    // needs no escaping.
+    let script = format!(
+        "if (location.origin === '{origin}') {{ \
+           Object.defineProperty(window, '__PHOTORX_DESKTOP__', \
+             {{ value: Object.freeze({{ key: '{key}' }}) }}); }}"
+    );
     if cfg!(debug_assertions) {
         // So the same session can be opened in a browser with its tools.
         eprintln!("photorx desktop: serving {url}");
@@ -271,6 +298,7 @@ fn open_window(app: &AppHandle, port: u16, token: &str) -> tauri::Result<()> {
         .title("photoRx")
         .inner_size(1280.0, 840.0)
         .min_inner_size(640.0, 480.0)
+        .initialization_script(&script)
         .on_download(move |_, event| {
             if let tauri::webview::DownloadEvent::Requested { url, destination } = event
                 && let Some(dir) = &downloads
@@ -308,15 +336,25 @@ fn launch(app: AppHandle, root: Option<PathBuf>) {
         let server = app.state::<Server>();
         let bin = photorx_bin();
         let data = data_arg();
-        let started = (|| -> Result<(u16, String), String> {
+        let started = (|| -> Result<(u16, String, String), String> {
             let port = free_port().map_err(|e| format!("no free port: {e}"))?;
+            let key = token().map_err(|e| format!("no random key: {e}"))?;
             let token = token().map_err(|e| format!("no random token: {e}"))?;
-            start_server(&bin, data.as_ref(), root.as_deref(), port, &token, &server)?;
+            start_server(
+                &bin,
+                data.as_ref(),
+                root.as_deref(),
+                port,
+                &token,
+                &key,
+                &server,
+            )?;
             wait_ready(port, &server)?;
-            Ok((port, token))
+            Ok((port, token, key))
         })();
-        if let Err(e) = started.and_then(|(port, token)| {
-            open_window(&app, port, &token).map_err(|e| format!("cannot open the window: {e}"))
+        if let Err(e) = started.and_then(|(port, token, key)| {
+            open_window(&app, port, &token, &key)
+                .map_err(|e| format!("cannot open the window: {e}"))
         }) {
             server.stop();
             fail(&app, e);
