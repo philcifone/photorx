@@ -581,6 +581,22 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   toolbar** (how: sort order, thumbnail size; stars to come).
 - **Disclosure row.** A row with a chevron that opens the rows under it
   (Settings > Grid > File labels), so a long list stays out of the way.
+- **Working line** (D-80). The moving segment under the top bar while
+  photoRx works. Standard name: an **indeterminate progress indicator**
+  (it says "busy", not "how far"; a bar that fills is **determinate**).
+  The 200 ms before it shows is a **show delay**, the 400 ms it then
+  stays a **minimum display time**: together they stop **flicker**.
+- **Sharpen-in** (D-80). A soft stand-in sharpening into the real
+  picture; the web's name for the stand-in is a **low-quality image
+  placeholder** (LQIP), and the swap **progressive loading**.
+- **Sheen** (D-80). The light sweeping across a cell still being made.
+  The usual names are **shimmer** and **skeleton screen** (gray shapes
+  standing in for content).
+- **Opening page** (D-80). What the desktop window shows while the
+  server starts: a **splash screen**. **SameSite** is a cookie's rule
+  for which sites' trips carry it; photoRx's is **Strict** (only trips
+  started from its own pages), which is why the desktop app loads the
+  library twice from the opening page.
 - **Position line.** Phil's "progress bar": a short marker on a faint track
   across the top, showing where you are in the photos shown. Not a
   progress bar in the usual sense (how much is done), nor a scrollbar

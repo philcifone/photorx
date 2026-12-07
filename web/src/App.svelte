@@ -62,6 +62,7 @@
   import SelectBar from './components/SelectBar.svelte';
   import { Check } from '@lucide/svelte';
   import PositionLine from './components/PositionLine.svelte';
+  import WorkingLine from './components/WorkingLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import SavedNotice from './components/SavedNotice.svelte';
@@ -1434,6 +1435,7 @@
 {/if}
 
 <PositionLine at={position} />
+<WorkingLine />
 
 <svelte:window onkeydown={onGridKey} />
 

@@ -28,6 +28,10 @@
 //!   a folder chosen that way, and the server accepts a folder outside its
 //!   places (home and config's `browse`) only with it. The window may call
 //!   the dialog plugin's `open` from that address and nothing else.
+//! - The window opens at once (D-80) on the bundled opening page
+//!   (`loading/index.html`), whose aperture opens while the server starts,
+//!   and then goes to the server. If the server cannot start, the page
+//!   says why.
 
 // Release builds on Windows should not open a console; harmless elsewhere.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -52,6 +56,32 @@ const MAIN: &str = "main";
 const READY_WITHIN: Duration = Duration::from_secs(30);
 /// The server's last lines kept, to show if it fails to start.
 const KEPT_LINES: usize = 12;
+/// The least time the opening page shows, so its aperture opens before
+/// the library replaces it (it opens in 1.1 s; the server is usually
+/// quicker).
+const OPENING_AT_LEAST: Duration = Duration::from_millis(1000);
+
+/// One launch's address and secrets, made before the window opens: the
+/// window's initialization script and its permission name the address.
+struct Session {
+    port: u16,
+    token: String,
+    key: String,
+}
+
+impl Session {
+    fn new() -> Result<Session, String> {
+        Ok(Session {
+            port: free_port().map_err(|e| format!("no free port: {e}"))?,
+            key: token().map_err(|e| format!("no random key: {e}"))?,
+            token: token().map_err(|e| format!("no random token: {e}"))?,
+        })
+    }
+
+    fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+}
 
 /// The running server, and what it last said.
 #[derive(Default)]
@@ -117,7 +147,14 @@ fn chosen_library(bin: &Path, data: Option<&OsString>) -> Result<Option<PathBuf>
         .output()
         .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        // What it said, or at least that it failed and how.
+        let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!(
+            "{} library ({}){}{said}",
+            bin.display(),
+            out.status,
+            if said.is_empty() { "" } else { ":\n" }
+        ));
     }
     let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
     Ok((!line.is_empty()).then(|| PathBuf::from(line)))
@@ -268,11 +305,10 @@ fn link_name(url: &tauri::Url) -> String {
     }
 }
 
-/// Open the window on the server.
-fn open_window(app: &AppHandle, port: u16, token: &str, key: &str) -> tauri::Result<()> {
-    let origin = format!("http://127.0.0.1:{port}");
-    // `?token=` sets the cookie and redirects to the clean URL.
-    let url = format!("{origin}/?token={token}");
+/// Open the window at once, on the opening page; [`launch`] sends it to
+/// the server when the server answers.
+fn open_window(app: &AppHandle, session: &Session) -> tauri::Result<()> {
+    let origin = session.origin();
     // The pages from this server, in this window, may open the system's
     // folder dialog (and call nothing else in the app).
     app.add_capability(
@@ -281,24 +317,43 @@ fn open_window(app: &AppHandle, port: u16, token: &str, key: &str) -> tauri::Res
             .window(MAIN)
             .permission("dialog:allow-open"),
     )?;
-    // The key, for pages from this server only: a page from anywhere else
-    // that ended up in the window would not get it. The key is hex, so it
-    // needs no escaping.
+    // The key, for pages from this server only: neither the opening page
+    // nor a page from anywhere else that ended up in the window gets it.
+    // The key is hex, so it needs no escaping.
+    let key = &session.key;
     let script = format!(
         "if (location.origin === '{origin}') {{ \
            Object.defineProperty(window, '__PHOTORX_DESKTOP__', \
              {{ value: Object.freeze({{ key: '{key}' }}) }}); }}"
     );
-    if cfg!(debug_assertions) {
-        // So the same session can be opened in a browser with its tools.
-        eprintln!("photorx desktop: serving {url}");
-    }
     let downloads = app.path().download_dir().ok();
-    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(url.parse().unwrap()))
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("photoRx")
         .inner_size(1280.0, 840.0)
         .min_inner_size(640.0, 480.0)
+        // The page color, so nothing flashes white between the two pages.
+        .background_color(tauri::window::Color(0x1d, 0x20, 0x21, 0xff))
         .initialization_script(&script)
+        // The token's cookie is SameSite=Strict, and the first trip to
+        // the server starts from this app's own page, another site: the
+        // browser stores the cookie but leaves it off that trip's redirect
+        // to the library, which then asks for the token. So, once that
+        // first page has loaded, the app opens the library again, now
+        // from the server's own page, with the cookie. Once only.
+        .on_page_load({
+            let origin = origin.clone();
+            let again = std::sync::atomic::AtomicBool::new(true);
+            move |w, load| {
+                use std::sync::atomic::Ordering;
+                if load.event() == tauri::webview::PageLoadEvent::Finished
+                    && load.url().as_str().starts_with(&format!("{origin}/"))
+                    && again.swap(false, Ordering::SeqCst)
+                    && let Ok(url) = format!("{origin}/").parse()
+                {
+                    let _ = w.navigate(url);
+                }
+            }
+        })
         .on_download(move |_, event| {
             if let tauri::webview::DownloadEvent::Requested { url, destination } = event
                 && let Some(dir) = &downloads
@@ -309,6 +364,56 @@ fn open_window(app: &AppHandle, port: u16, token: &str, key: &str) -> tauri::Res
         })
         .build()?;
     Ok(())
+}
+
+/// Send the window to the server.
+fn show_library(app: &AppHandle, session: &Session) -> Result<(), String> {
+    // `?token=` sets the cookie and redirects to the clean URL.
+    let url = format!("{}/?token={}", session.origin(), session.token);
+    if cfg!(debug_assertions) {
+        // So the same session can be opened in a browser with its tools.
+        eprintln!("photorx desktop: serving {url}");
+    }
+    let window = app.get_webview_window(MAIN).ok_or("the window is gone")?;
+    window
+        .navigate(url.parse().map_err(|e| format!("bad address: {e}"))?)
+        .map_err(|e| format!("cannot open the library: {e}"))
+}
+
+/// `text` as a JavaScript string literal.
+fn js_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            // `<` too, so the text can never close a script.
+            '<' => out.push_str("\\u003c"),
+            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => {
+                out.push_str(&format!("\\u{:04x}", c as u32))
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Say on the opening page why photoRx could not start; closing the
+/// window quits. Without the window, the error dialog says it instead.
+fn fail_in_window(app: &AppHandle, message: String) {
+    eprintln!("photorx desktop: {message}");
+    match app.get_webview_window(MAIN) {
+        Some(w) => {
+            if w.eval(format!("window.photorxFailed({})", js_string(&message)))
+                .is_err()
+            {
+                fail(app, message);
+            }
+        }
+        None => fail(app, message),
+    }
 }
 
 /// Tell the person what went wrong, then quit.
@@ -331,33 +436,29 @@ fn fail(app: &AppHandle, message: String) {
 /// to end, the server would be stopped with it. And a server that stops
 /// on its own while the window is open is said, rather than leaving a
 /// window that no longer answers.
-fn launch(app: AppHandle, root: Option<PathBuf>) {
+fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Instant) {
     std::thread::spawn(move || {
         let server = app.state::<Server>();
         let bin = photorx_bin();
         let data = data_arg();
-        let started = (|| -> Result<(u16, String, String), String> {
-            let port = free_port().map_err(|e| format!("no free port: {e}"))?;
-            let key = token().map_err(|e| format!("no random key: {e}"))?;
-            let token = token().map_err(|e| format!("no random token: {e}"))?;
+        let started = (|| -> Result<(), String> {
             start_server(
                 &bin,
                 data.as_ref(),
                 root.as_deref(),
-                port,
-                &token,
-                &key,
+                session.port,
+                &session.token,
+                &session.key,
                 &server,
             )?;
-            wait_ready(port, &server)?;
-            Ok((port, token, key))
+            wait_ready(session.port, &server)?;
+            // Let the aperture finish opening.
+            std::thread::sleep(OPENING_AT_LEAST.saturating_sub(opened.elapsed()));
+            show_library(&app, &session)
         })();
-        if let Err(e) = started.and_then(|(port, token, key)| {
-            open_window(&app, port, &token, &key)
-                .map_err(|e| format!("cannot open the window: {e}"))
-        }) {
+        if let Err(e) = started {
             server.stop();
-            fail(&app, e);
+            fail_in_window(&app, e);
             return;
         }
         // Watch. `stop` takes the child out when the app closes, which
@@ -387,8 +488,22 @@ fn main() {
         .manage(Server::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            // The window first, at once (D-80): everything after happens
+            // in it.
+            let session = match Session::new() {
+                Ok(s) => s,
+                Err(e) => {
+                    fail(&handle, e);
+                    return Ok(());
+                }
+            };
+            if let Err(e) = open_window(&handle, &session) {
+                fail(&handle, format!("cannot open the window: {e}"));
+                return Ok(());
+            }
+            let opened = Instant::now();
             match chosen_library(&photorx_bin(), data_arg().as_ref()) {
-                Ok(Some(_)) => launch(handle, None),
+                Ok(Some(_)) => launch(handle, None, session, opened),
                 // The first time: ask where the photos are.
                 Ok(None) => {
                     let h = handle.clone();
@@ -398,12 +513,12 @@ fn main() {
                         .set_title("Choose your photo library (photoRx only reads it)")
                         .pick_folder(
                             move |folder| match folder.and_then(|f| f.into_path().ok()) {
-                                Some(root) => launch(h, Some(root)),
+                                Some(root) => launch(h, Some(root), session, Instant::now()),
                                 None => h.exit(0),
                             },
                         );
                 }
-                Err(e) => fail(&handle, e),
+                Err(e) => fail_in_window(&handle, e),
             }
             Ok(())
         })
@@ -419,6 +534,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_is_a_safe_javascript_string() {
+        assert_eq!(js_string("a \"b\"\n\\c"), r#""a \"b\"\n\\c""#);
+        assert_eq!(js_string("</script>"), r#""\u003c/script>""#);
+        assert_eq!(js_string("\t\u{2028}"), r#""\u0009\u2028""#);
+    }
 
     #[test]
     fn downloads_never_replace_a_file() {

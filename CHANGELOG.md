@@ -31,6 +31,13 @@ version always opens in a later one.
 
 ### Added
 
+- photoRx shows when it is working: a short green line glides under the
+  top bar while a raw develops, a render or a sheet is made, and the
+  like; a picture still coming shows softly and sharpens as it arrives;
+  thumbnails being made for the first time shimmer; Export's buttons
+  show a moving line while they work. Quick actions show nothing.
+- The desktop app's window opens at once, its aperture opening while
+  photoRx starts, and says why if it cannot start.
 - photoRx has its own icon: an aperture, in the app's green and cream,
   on the home screen, in browser tabs and in the desktop app's launcher.
 - A **Lighting** step, in Light after Exposure: highlights, shadows,

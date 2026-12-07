@@ -26,6 +26,7 @@
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
+  import { work } from '../lib/work.svelte';
   import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
   import { app } from '../editor/lib/app.svelte';
@@ -113,6 +114,10 @@
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
   const full = $derived(!!app.cropping || app.fullView);
+  // Opening a photo shows the app's working line (D-80).
+  $effect(() => {
+    if (app.working) return work.begin();
+  });
   // The tool rail steps aside while steps are edited or the Raw toolbox is
   // open (nothing to add then); on a desktop the panel widens into its
   // column rather than leaving it empty (Phil, 2026-12-06).
@@ -381,9 +386,8 @@
         <span class="what">{app.exportNote}</span>
       </div>
     {:else if app.working}
-      <!-- Opening a photo (glitchRx's loading screen): a line sliding
-           along the stage's top and what it is waiting on. -->
-      <div class="progress" aria-hidden="true"></div>
+      <!-- Opening a photo (glitchRx's loading screen): what it is waiting
+           on. photoRx: the moving line is the app's working line (D-80). -->
       <div class="working" role="status">{app.working}</div>
     {/if}
 
@@ -787,36 +791,6 @@
       height: 5px;
       border-radius: 3px;
       background: var(--fill-strong);
-    }
-  }
-
-  /* ---- Opening: glitchRx's progress line (Preview.svelte), copied ---- */
-
-  .progress {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 2px;
-    width: 30%;
-    background: var(--accent);
-    animation: slide 0.9s linear infinite;
-    z-index: 2;
-  }
-
-  @keyframes slide {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(340%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .progress {
-      animation: none;
-      width: 100%;
-      opacity: 0.6;
     }
   }
 

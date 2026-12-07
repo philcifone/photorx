@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DELAY_MS } from '../../lib/work.svelte';
   // The photo on the stage, at the current zoom, with the gestures on it.
   //
   // photoRx: copied from glitchRx 0.5.0's Preview.svelte (D-56): its zoom,
@@ -63,6 +64,17 @@
   const rect = $derived(g ? placement(app.view, g) : null);
   /** The whole photo's place on the stage, reaching past a crop: masks are shares of the photo. */
   const maskRect = $derived(rect && app.maskFrame ? photoRect(rect, app.maskFrame) : rect);
+  // Sharpen-in (D-80, options page 8 B): while the first render comes
+  // (a raw develops first), the stand-in goes slightly soft after 200 ms
+  // (a CSS delay, below), and the render, when it comes, sharpens out of
+  // that softness. `waitedLong` keeps a quick open from blurring at all.
+  let waitedLong = $state(false);
+  $effect(() => {
+    if (rect) return;
+    waitedLong = false;
+    const t = setTimeout(() => (waitedLong = true), DELAY_MS);
+    return () => clearTimeout(t);
+  });
   const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? fallback));
   /** The sharp patch to lay on top, if it is current. */
   // photoRx: at fit too, when the preview is soft (a tight crop).
@@ -282,6 +294,7 @@
   {#if rect}
     <img
       class="photo"
+      class:sharpen={waitedLong}
       src={shown}
       alt=""
       draggable="false"
@@ -399,5 +412,35 @@
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+    animation: soften 0.3s ease-out 0.2s both;
+  }
+  @keyframes soften {
+    from {
+      filter: blur(0);
+    }
+    to {
+      filter: blur(3px);
+    }
+  }
+  .photo.sharpen {
+    animation: sharpen 0.35s ease-out both;
+  }
+  @keyframes sharpen {
+    from {
+      filter: blur(3px);
+    }
+    to {
+      filter: blur(0);
+    }
+  }
+  /* Reduced motion: soft while waiting, sharp at once after. */
+  @media (prefers-reduced-motion: reduce) {
+    .waiting {
+      animation: none;
+      filter: blur(3px);
+    }
+    .photo.sharpen {
+      animation: none;
+    }
   }
 </style>

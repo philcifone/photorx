@@ -633,17 +633,17 @@
   <div class="foot">
     {#if step === 'form' && what === 'xmp'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" onclick={writeXmp} disabled={busy || !chosen.length}>
+      <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !chosen.length}>
         {busy ? 'Writing...' : `Write ${chosen.length.toLocaleString()}`}
       </button>
     {:else if step === 'form' && what === 'list'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" onclick={downloadList} disabled={busy || !chosen.length}>
+      <button class="button primary" class:busy onclick={downloadList} disabled={busy || !chosen.length}>
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form' && what === 'sheet'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" onclick={downloadSheet} disabled={busy || !chosenCells.length || !box}>
+      <button class="button primary" class:busy onclick={downloadSheet} disabled={busy || !chosenCells.length || !box}>
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form'}

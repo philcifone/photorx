@@ -1,5 +1,7 @@
 // Typed calls to the photorx server (crates/photorx/src/api.rs).
 
+import { working } from './work.svelte';
+
 export interface Status {
   library: string;
   library_read_only: boolean;
@@ -499,9 +501,10 @@ export interface ListLink {
   name: string;
 }
 
-export const writeSidecars = (ids: number[]) => sendJson<SidecarsDone>('/api/sidecars', { ids });
+// The waits you sit through show the working line (D-80).
+export const writeSidecars = (ids: number[]) => working(sendJson<SidecarsDone>('/api/sidecars', { ids }));
 export const listLink = (ids: number[], format: 'csv' | 'json', name: string) =>
-  sendJson<ListLink>('/api/list', { ids, format, name });
+  working(sendJson<ListLink>('/api/list', { ids, format, name }));
 
 /** The contact sheet's layout as the server takes it (margin in points). */
 export interface SheetRequest {
@@ -519,7 +522,7 @@ export interface SheetRequest {
   name: string;
 }
 
-export const sheetLink = (req: SheetRequest) => sendJson<ListLink>('/api/sheet', req);
+export const sheetLink = (req: SheetRequest) => working(sendJson<ListLink>('/api/sheet', req));
 
 /** A file the desktop app saved (D-74). */
 export interface SavedFile {
