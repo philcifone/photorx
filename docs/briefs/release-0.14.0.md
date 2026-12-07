@@ -25,7 +25,7 @@ stands alone and stops for review.
 | 8 | Contact sheet fonts: heading and subheading, ten embedded fonts and Helvetica | Done (D-75) |
 | 9 | Raw toolbox in the step pane on the desktop, grouped cards | Done (D-77) |
 | 10 | The Lighting step: highlights, shadows, white and black point | Done (D-78) |
-| 11 | The aperture icon | Decided (options page 5, B) |
+| 11 | The aperture icon | Done (D-79, B1 of the drafts) |
 | 12 | While you wait: the working line, sharpen-in, sheen, busy buttons, the desktop opening at once | Decided (options page 8, A to E) |
 | 4 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
 | 5 | Folders the browser may open, both apps | Done in photoRx (D-76); glitchRx at the next handoff |

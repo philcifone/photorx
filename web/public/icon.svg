@@ -1,13 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!-- photoRx app icon. PLACEHOLDER: the real icon is Phil's call.
-       Full bleed (the OS rounds the corners), and everything sits inside
-       the central circle of radius 205 that maskable icons keep, so one
-       drawing serves every size. A photo frame with a pick flag. -->
+  <!-- photoRx app icon: an aperture (Phil, 2026-12-06, option B1 of the
+       aperture drafts; D-79). Lucide's aperture, scaled 15 times: a green
+       disc, the opening left dark, cream lines. Full bleed (the OS rounds
+       the corners), and the disc (radius 150) sits inside the central
+       circle of radius 205 that maskable icons keep, so one drawing serves
+       every size. The PNGs are made from it by scripts/icons.sh. -->
   <rect width="512" height="512" fill="#1d2021"/>
-  <rect x="136" y="166" width="240" height="180" rx="14" fill="none" stroke="#ebdbb2" stroke-width="18"/>
-  <!-- Lucide "flag", scaled 5x and centered. -->
-  <g transform="translate(196 196) scale(5)" stroke="#b8bb26" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M4 15s1-1 4-1 3 2 6 2 4-1 4-1V3s-1 1-4 1-3-2-6-2-4 1-4 1z" fill="#b8bb26"/>
-    <path d="M4 22v-7" fill="none"/>
+  <g transform="translate(76 76) scale(15)" fill="none" stroke="#ebdbb2" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10" fill="#b8bb26"/>
+    <polygon points="14.31,8.00 16.62,12.00 14.31,16.00 9.69,16.00 7.38,12.00 9.69,8.00" fill="#1d2021"/>
+    <path d="M14.31 8.00L20.05 17.94M16.62 12.00L10.88 21.94M14.31 16.00L2.83 16.00M9.69 16.00L3.95 6.06M7.38 12.00L13.12 2.06M9.69 8.00L21.17 8.00"/>
+    <circle cx="12" cy="12" r="10"/>
   </g>
 </svg>

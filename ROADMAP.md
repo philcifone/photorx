@@ -17,7 +17,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
   top bar, light/dark toggle. Merged into `main` 2026-12-01.
 - ✓ **Phase 2** (2026-12-01): backups, settings, culling in the grid, filter,
   export, soft keys, phone gestures, undo. Released as **0.1.0**.
-  - ○ The real app icon (Phil's call; a placeholder until then).
+  - ✓ The real app icon: an aperture (0.14.0, D-79).
 - ✓ **Big libraries** (2026-12-01): scans that never block, rescans of
   changed folders only, the tree a level at a time, excluded folders,
   View all pictures in this folder. Released as **0.2.0**, running on

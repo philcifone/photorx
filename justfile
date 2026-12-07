@@ -34,6 +34,10 @@ desktop data="./data": web
 
 # Build the desktop app and install it for this user (~/.local);
 # `just uninstall-desktop` removes it. As glitchRx's.
+# Remake the icon PNGs from web/public/icon.svg and favicon.svg.
+icons:
+    scripts/icons.sh
+
 install-desktop:
     scripts/install-desktop.sh
 

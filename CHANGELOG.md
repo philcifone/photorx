@@ -31,6 +31,8 @@ version always opens in a later one.
 
 ### Added
 
+- photoRx has its own icon: an aperture, in the app's green and cream,
+  on the home screen, in browser tabs and in the desktop app's launcher.
 - A **Lighting** step, in Light after Exposure: highlights, shadows,
   white point and black point for any photo, JPEG included, and maskable
   like every step. It is the same math as the Raw toolbox's four, so a
