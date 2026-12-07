@@ -7,7 +7,13 @@
      browser). Culling, export and backups are stored on the server and
      follow you between devices. -->
 <script lang="ts">
-  import { nativeFolders, pickFolderNatively } from '../lib/desktop';
+  import {
+    keepRunning,
+    nativeFolders,
+    pickFolderNatively,
+    setKeepRunning,
+    type KeepRunning,
+  } from '../lib/desktop';
   import { Check, ChevronRight, Trash2, X } from '@lucide/svelte';
   import {
     backupNow,
@@ -16,6 +22,10 @@
     switchLibrary,
     updateSettings,
     setBrowse,
+    setOpen,
+    newToken,
+    addressQr,
+    waitForServer,
     KINDS,
     type Settings,
     type SettingsView,
@@ -119,13 +129,128 @@
     }
   }
 
+  // The desktop app's server switches (D-83): Keep running (the systemd
+  // service) and Open to other devices, with the address, its QR code and
+  // the token below them.
+  let keep = $state<KeepRunning | null>(null);
+  /** What the server is doing while a switch takes effect, if anything. */
+  let serverBusy = $state<string | null>(null);
+  /** The address whose QR code shows (the LAN's, unless another is tapped). */
+  let qrAddress = $state<string | null>(null);
+  let qrUrl = $state<string | null>(null);
+  let tokenCopied = $state(false);
+  let confirmNewToken = $state(false);
+
+  // The QR code for the address shown, fetched as the window (it needs the
+  // window's key); the old image's object URL let go.
+  $effect(() => {
+    const serving = view?.serving;
+    const address =
+      serving?.open && serving.addresses.length
+        ? serving.addresses.includes(qrAddress ?? '')
+          ? qrAddress!
+          : serving.addresses[0]
+        : null;
+    let url: string | null = null;
+    let gone = false;
+    if (address) {
+      addressQr(address)
+        .then((u) => {
+          if (gone) URL.revokeObjectURL(u);
+          else qrUrl = url = u;
+        })
+        .catch(() => (qrUrl = null));
+    } else {
+      qrUrl = null;
+    }
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  });
+
+  async function changeKeepRunning(on: boolean) {
+    error = '';
+    serverBusy = on ? 'Handing photoRx over to the service...' : 'Bringing photoRx back into the app...';
+    try {
+      await setKeepRunning(on);
+      keep = await keepRunning();
+    } catch (e) {
+      error = String(e);
+      keep = await keepRunning().catch(() => keep);
+    } finally {
+      serverBusy = null;
+    }
+  }
+
+  async function changeOpen(open: boolean) {
+    error = '';
+    try {
+      const r = await setOpen(open);
+      if (r.restarting) {
+        serverBusy = open ? 'Opening to other devices...' : 'Closing to other devices...';
+        if (!(await waitForServer())) {
+          error = 'photoRx did not come back. Check its log; the change applies at the next start.';
+        }
+      }
+      view = await getSettings();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      serverBusy = null;
+    }
+  }
+
+  async function copyToken() {
+    const token = view?.serving?.token;
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      tokenCopied = true;
+      setTimeout(() => (tokenCopied = false), 1500);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  /** A new token: the server starts again with it, and this window signs
+   *  itself back in with it (`?token=` sets the cookie). */
+  async function makeNewToken() {
+    confirmNewToken = false;
+    error = '';
+    try {
+      const { token } = await newToken();
+      serverBusy = 'Starting again with the new token...';
+      await new Promise((ok) => setTimeout(ok, 900)); // let it stop first
+      const until = Date.now() + 30_000;
+      while (Date.now() < until) {
+        try {
+          // Unauthenticated, so any answer means it is back.
+          await fetch('/favicon.svg', { cache: 'no-store' });
+          location.replace(`/?token=${encodeURIComponent(token)}`);
+          return;
+        } catch {
+          await new Promise((ok) => setTimeout(ok, 400));
+        }
+      }
+      error = 'photoRx did not come back. Check its log.';
+    } catch (e) {
+      error = String(e);
+    }
+    serverBusy = null;
+  }
+
   /** Open the dialog, with fresh settings and the current backup list. */
   export function show(): void {
     error = '';
+    confirmNewToken = false;
     dialog.showModal();
     getSettings()
       .then((v) => (view = v))
       .catch((e) => (error = String(e)));
+    keepRunning()
+      .then((k) => (keep = k))
+      .catch(() => (keep = null));
   }
 
   const THEMES: { id: ThemeChoice; label: string }[] = [
@@ -423,6 +548,93 @@
 
       {#if view.browse && nativeFolders()}
         <h3 class="section-label">Other devices</h3>
+        {#if view.serving}
+          {@const serving = view.serving}
+          <section class="group">
+            {#if keep?.available}
+              <label class="row">
+                <span class="text">
+                  <span>Keep running</span>
+                  <span class="dim small">Serves with the window closed, and from login</span>
+                </span>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  checked={keep.on}
+                  disabled={serverBusy !== null}
+                  onchange={(e) => changeKeepRunning(e.currentTarget.checked)}
+                />
+              </label>
+            {/if}
+            <label class="row">
+              <span class="text">
+                <span>Open to other devices</span>
+                <span class="dim small">Phones and browsers on this network</span>
+              </span>
+              <input
+                type="checkbox"
+                class="switch"
+                checked={serving.open}
+                disabled={serverBusy !== null}
+                onchange={(e) => changeOpen(e.currentTarget.checked)}
+              />
+            </label>
+            {#if serving.open}
+              {#each serving.addresses as address, i (address)}
+                {@const shown = qrAddress === address || (i === 0 && !serving.addresses.includes(qrAddress ?? ''))}
+                <button class="row address" onclick={() => (qrAddress = address)} aria-pressed={shown}>
+                  {#if shown}
+                    {#if qrUrl}
+                      <img class="qr" src={qrUrl} alt={`QR code for http://${address}:${serving.port}`} />
+                    {:else}
+                      <span class="qr"></span>
+                    {/if}
+                  {/if}
+                  <span class="text">
+                    <span class="mono">http://{address}:{serving.port}</span>
+                    {#if shown}
+                      <span class="dim small">Scan, or type it, then the token</span>
+                    {/if}
+                  </span>
+                </button>
+              {:else}
+                <div class="row">
+                  <span class="dim small">No network address on this computer.</span>
+                </div>
+              {/each}
+              {#if serving.token}
+                <div class="row">
+                  <span class="text">
+                    <span>Token</span>
+                    <span class="dim small mono">{'\u2022'.repeat(16)}</span>
+                  </span>
+                  <span class="actions">
+                    <button class="action" onclick={copyToken} disabled={serverBusy !== null}
+                      >{tokenCopied ? 'Copied' : 'Copy'}</button
+                    >
+                    <button
+                      class="action"
+                      onclick={() => (confirmNewToken = true)}
+                      disabled={serverBusy !== null || confirmNewToken}>New</button
+                    >
+                  </span>
+                </div>
+                {#if confirmNewToken}
+                  <div class="row">
+                    <span class="dim small">Every other device signs in again with the new token.</span>
+                    <span class="actions">
+                      <button class="action quiet" onclick={() => (confirmNewToken = false)}>Cancel</button>
+                      <button class="action" onclick={makeNewToken}>New token</button>
+                    </span>
+                  </div>
+                {/if}
+              {/if}
+            {/if}
+          </section>
+          {#if serverBusy}
+            <p class="small note" role="status">{serverBusy}</p>
+          {/if}
+        {/if}
         <section class="group">
           <div class="row">
             <span class="text">
@@ -577,6 +789,29 @@
   }
   .error {
     color: var(--danger);
+  }
+  /* Open to other devices: an address, with its QR code when chosen. */
+  .address {
+    justify-content: flex-start;
+    width: 100%;
+    text-align: left;
+    color: inherit;
+    padding: 8px 0;
+  }
+  .qr {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    border-radius: 6px;
+    background: var(--fill);
+  }
+  .actions {
+    flex: none;
+    display: flex;
+    gap: 16px;
+  }
+  .action.quiet {
+    color: var(--fg-dim);
   }
   .mono {
     font-family: var(--font-mono);

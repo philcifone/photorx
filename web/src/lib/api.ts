@@ -357,6 +357,62 @@ export interface SettingsView {
   downloads: { dir: string; default: boolean; rel: string | null } | null;
   /** Desktop app only: folders beyond home other devices may browse (D-76). */
   browse?: { folders: string[] };
+  /** Desktop app only: how other devices reach this server (D-83). */
+  serving?: ServingView;
+}
+
+/** How other devices reach the desktop app's server (D-83). */
+export interface ServingView {
+  /** Listening on the network (Open to other devices). */
+  open: boolean;
+  port: number;
+  /** This computer's addresses for other devices, the LAN's first; empty
+   *  while not open. */
+  addresses: string[];
+  token: string | null;
+}
+
+/** A POST to a desktop-only endpoint (only the app's window may). */
+async function desktopPost<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.json();
+}
+
+/** Open to other devices, on or off (D-83). The server starts again on the
+ *  network, or on this computer only, when it changes (`restarting`). */
+export const setOpen = (open: boolean) =>
+  desktopPost<{ restarting: boolean }>('/api/desktop/open', { open });
+
+/** A new token: other devices sign in again. The server restarts. */
+export const newToken = () => desktopPost<{ token: string }>('/api/desktop/token');
+
+/** The QR code that signs a phone in at `address`, as an object URL for an
+ *  image (fetched, as the request needs the window's key). */
+export async function addressQr(address: string): Promise<string> {
+  const res = await fetch(`/api/desktop/qr?address=${encodeURIComponent(address)}`);
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return URL.createObjectURL(await res.blob());
+}
+
+/** After a restart: wait until the server answers again (or give up). */
+export async function waitForServer(giveUpMs = 30_000): Promise<boolean> {
+  const until = Date.now() + giveUpMs;
+  await new Promise((ok) => setTimeout(ok, 600)); // let it stop first
+  while (Date.now() < until) {
+    try {
+      const res = await fetch('/api/settings');
+      if (res.ok) return true;
+    } catch {
+      // Not answering yet: it is starting.
+    }
+    await new Promise((ok) => setTimeout(ok, 400));
+  }
+  return false;
 }
 
 /** Desktop app only: set the folders beyond home other devices may browse. */
