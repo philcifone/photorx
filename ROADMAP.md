@@ -482,6 +482,12 @@ matter.
   didn't I think of the picture getting bigger". To read: glitchRx's
   `web/src/App.svelte` (the `.resizer` and `--panel-w`) and
   `web/src/lib/panelwidth.ts`.
+- ○ **Check: the rail over the Export tab** (glitchRx fix cff42df,
+  2026-12-07). glitchRx's effect rail is `z-index: 5` (its menu flies over
+  the panel), above the top bar's 2, so it hid the 4 px the Export tab
+  hangs below the bar; glitchRx lifted `.bar.top` to 6. photoRx's editor
+  rail (`editor/components/EffectRail.svelte`) is also 5: look for the
+  same overlap at the editor's top right.
 - ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions or a view-only mode first.
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: Debian and Fedora packages (the AUR package and the Tauri app come first, in 0.14.0), and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
