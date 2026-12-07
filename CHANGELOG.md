@@ -31,6 +31,9 @@ version always opens in a later one.
   had (RUSTSEC-2026-0649 and -0650: a stack overflow on deeply nested
   input, and validation skipped for a raw value from a map).
 
+- SQLite 3.54.1 (rusqlite 0.43), for RUSTSEC-2026-0459: a flaw in the
+  SQLite photoRx carries inside it. Existing data folders open as before.
+
 ### Decided
 
 - On a Mac, the data folder stays `~/.local/share/photorx`, as on Linux

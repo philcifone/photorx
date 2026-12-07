@@ -26,6 +26,8 @@ same commands by hand):
 - `cargo fmt --check`
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test --workspace`
+- `cargo audit` (known security advisories in dependencies), when
+  `cargo-audit` is installed; only vulnerabilities fail it
 - `svelte-check` and `vitest` in `web/`, when `web/node_modules` exists
 
 Report the real output. Never assume success.

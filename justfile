@@ -5,6 +5,9 @@ check:
     cargo fmt --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
+    # Known security advisories, when cargo-audit is installed; only
+    # vulnerabilities fail it ("unmaintained" warnings do not). As glitchRx's.
+    if command -v cargo-audit >/dev/null; then cargo audit; fi
     if [ -d web/node_modules ]; then cd web && npm run check && npm test; fi
     if [ -d site/node_modules ]; then cd site && npm run check; fi
 

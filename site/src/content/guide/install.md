@@ -9,7 +9,7 @@ downloads yet; building takes a few minutes and about 2 GB of memory.
 
 - **Linux.** photoRx is developed on Arch Linux; any current distribution
   works.
-- **Rust**, 1.88 or newer: your distribution's package if it is new enough,
+- **Rust**, 1.89 or newer: your distribution's package if it is new enough,
   otherwise [rustup](https://rustup.rs).
 - **Node.js and npm** (a current LTS), to build the web app.
 - **libjpeg-turbo** and **dav1d** (for AVIF photos).
