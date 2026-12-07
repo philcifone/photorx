@@ -471,7 +471,7 @@ matter.
 
 ## Later, in no set order
 
-- ○ **The editor's panel width, by hand, from glitchRx** (Phil,
+- ● (0.15.0, D-82) **The editor's panel width, by hand, from glitchRx** (Phil,
   2026-12-07: "make that sidebar bigger and smaller as needed"; glitchRx
   D-103). On a desktop, the panel's left edge is a resizer (an ARIA
   separator): drag, arrow keys (Shift for bigger steps, Home to reset),
@@ -482,13 +482,13 @@ matter.
   didn't I think of the picture getting bigger". To read: glitchRx's
   `web/src/App.svelte` (the `.resizer` and `--panel-w`) and
   `web/src/lib/panelwidth.ts`.
-- ○ **Check: the rail over the Export tab** (glitchRx fix cff42df,
+- ● (checked 2026-12-07: no overlap; photoRx's editor is its own layer under the top bar, z-index 1 below the bar's 2) **Check: the rail over the Export tab** (glitchRx fix cff42df,
   2026-12-07). glitchRx's effect rail is `z-index: 5` (its menu flies over
   the panel), above the top bar's 2, so it hid the 4 px the Export tab
   hangs below the bar; glitchRx lifted `.bar.top` to 6. photoRx's editor
   rail (`editor/components/EffectRail.svelte`) is also 5: look for the
   same overlap at the editor's top right.
-- ○ **Young Serif on the green tab** (Phil, 2026-12-07, glitchRx D-104:
+- ● (0.15.0, D-82) **Young Serif on the green tab** (Phil, 2026-12-07, glitchRx D-104:
   "Anything in that green accent tab to young serif"). glitchRx sets
   `--font-head` at weight 400 on the Export (or Done) tab's word
   (`.end .label` in `TopBar.svelte`). photoRx should do the same in its

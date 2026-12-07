@@ -26,6 +26,7 @@
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
+  import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
@@ -123,6 +124,42 @@
   // open (nothing to add then); on a desktop the panel widens into its
   // column rather than leaving it empty (Phil, 2026-12-06).
   const railAway = $derived(app.editingSteps || !!app.rawing);
+
+  // The steps panel's width on a desktop: drag its left edge (or use the
+  // arrow keys on it), double-click to reset. From glitchRx (its D-103).
+  let panelW = $state(clampWidth(savedWidth(), innerWidth));
+  let resizing = $state<{ x: number; w: number } | null>(null);
+
+  function setPanel(w: number) {
+    panelW = clampWidth(w, innerWidth);
+  }
+
+  function resizeDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    resizing = { x: e.clientX, w: panelW };
+  }
+
+  function resizeMove(e: PointerEvent) {
+    // Dragging left widens the panel.
+    if (resizing) setPanel(resizing.w + resizing.x - e.clientX);
+  }
+
+  function resizeUp() {
+    if (!resizing) return;
+    resizing = null;
+    saveWidth(panelW);
+  }
+
+  function resizeKey(e: KeyboardEvent) {
+    const step = e.shiftKey ? 64 : 16;
+    if (e.key === 'ArrowLeft') setPanel(panelW + step);
+    else if (e.key === 'ArrowRight') setPanel(panelW - step);
+    else if (e.key === 'Home') setPanel(DEFAULT_WIDTH);
+    else return;
+    e.preventDefault();
+    saveWidth(panelW);
+  }
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -317,14 +354,16 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={onkey} {onkeyup} />
+<!-- A smaller window keeps the panel inside its limits. -->
+<svelte:window onkeydowncapture={onkey} {onkeyup} onresize={() => setPanel(panelW)} />
 
 <section
   class="editor"
   class:expanded={sheetExpanded}
   class:full
   class:rail-away={railAway}
-  class:grabbing={dragShare !== null}
+  class:grabbing={dragShare !== null || resizing !== null}
+  style:--panel-w={`${panelW}px`}
   style:grid-template-rows={dragRows}
   aria-label="Edit {photo.name}"
   bind:this={editorEl}
@@ -420,6 +459,31 @@
   </div>
 
   <aside class="sheet" aria-label="Steps">
+    <!-- Desktops: drag to make the panel wider or narrower. A focusable
+         separator with a value is ARIA's resizable splitter, which the
+         checker does not count as interactive. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="resizer"
+      class:on={resizing !== null}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Panel width"
+      aria-valuenow={panelW}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      tabindex="0"
+      title="Drag to resize; double-click to reset"
+      onpointerdown={resizeDown}
+      onpointermove={resizeMove}
+      onpointerup={resizeUp}
+      onpointercancel={resizeUp}
+      ondblclick={() => {
+        setPanel(DEFAULT_WIDTH);
+        saveWidth(panelW);
+      }}
+      onkeydown={resizeKey}
+    ></div>
     <button
       class="handle"
       aria-label={full
@@ -496,7 +560,7 @@
     inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px 72px;
+    grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px) 72px;
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
       'stage sheet rail'
@@ -507,12 +571,14 @@
       grid-template-columns 0.38s var(--ease);
   }
 
-  /* The rail stepped aside: the panel takes its column, sliding over as
-     the columns change (the transition above). Desktops only; a phone has
-     one column. */
+  /* The rail stepped aside: the photo takes its column, sliding over as
+     the columns change (the transition above); the panel keeps the width
+     chosen. As glitchRx (its D-103; Phil, 2026-12-07: "why didn't I think
+     of the picture getting bigger"); 0.14.0 gave it to the panel.
+     Desktops only; a phone has one column. */
   @media (min-width: 761px) {
     .editor.rail-away {
-      grid-template-columns: minmax(0, 1fr) 452px 0px;
+      grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px) 0px;
     }
   }
 
@@ -627,6 +693,7 @@
 
   .sheet {
     grid-area: sheet;
+    position: relative;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
@@ -638,6 +705,48 @@
 
   .handle {
     display: none;
+  }
+
+  /* The panel's left edge: a wide grab area over the hairline, a green
+     line while held or focused. */
+  .resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 7px;
+    z-index: 5;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .resizer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .resizer.on::after,
+  .resizer:focus-visible::after {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .resizer:hover::after {
+      opacity: 0.5;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .resizer {
+      display: none;
+    }
   }
 
   .sheet-body {
