@@ -15,6 +15,13 @@ version always opens in a later one.
   built into photoRx there, so the app needs nothing from Homebrew to run
   (`docs/macos.md`).
 
+### Shared with glitchRx
+
+- glitchRx took up 0.15.0 (its D-105 and D-106): port 2323, CI, the AUR
+  package, Keep running and Open to other devices, and `just mac-app`.
+  What photoRx might take back is in `docs/briefs/glitchrx-0.15-back.md`
+  (serde_json's security update first).
+
 ### Fixed
 
 - Building photoRx on a Mac no longer fails in its folder watcher
