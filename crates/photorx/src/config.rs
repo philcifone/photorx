@@ -56,6 +56,11 @@ pub struct Config {
     /// page with only the token.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub browse: Vec<PathBuf>,
+    /// The desktop app's server listens on the network, not only on this
+    /// computer (0.15.0, D-83): Settings' Open to other devices, set only
+    /// from the app's own window. Read by `photorx serve --desktop`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub open_to_other_devices: bool,
     /// Settings that follow the user (settings.rs), only those changed
     /// from their defaults. Before `libraries`: TOML wants plain tables
     /// before arrays of tables.

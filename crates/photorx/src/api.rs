@@ -29,7 +29,16 @@ use crate::{assets, browse, export, scan, watch};
 const THUMB_VERSION: u32 = 2;
 
 /// Name of the cookie that carries the access token.
-const TOKEN_COOKIE: &str = "photorx_token";
+/// The token cookie's name before 0.15.0, still read so nobody is signed
+/// out by the update. Browsers keep cookies per host, not per port, so two
+/// photoRx servers on one computer (the installed app and a development
+/// server) shared it and signed each other out.
+const OLD_TOKEN_COOKIE: &str = "photorx_token";
+
+/// The token cookie's name for a server on `port` (D-83).
+pub fn token_cookie(port: u16) -> String {
+    format!("photorx_token_{port}")
+}
 
 /// Shared server state.
 pub struct AppState {
@@ -90,14 +99,20 @@ pub struct AppState {
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
     /// Finished edit exports waiting behind a download link.
     pub downloads: crate::edit::downloads::Downloads,
-    /// Run by the desktop app (`PHOTORX_DESKTOP=1`, D-74): downloads are
-    /// saved by photoRx itself into the Downloads folder setting, and Show
-    /// in folder works. The page asks the server, as the web view has no
-    /// download bar.
-    pub desktop: bool,
-    /// The desktop app's secret (`PHOTORX_DESKTOP_KEY`, D-76): a request
-    /// carrying it comes from the app's own window, at this computer.
+    /// The desktop app's secret (`serve --desktop`, D-76, D-83): a request
+    /// carrying it comes from the app's own window, at this computer. Only
+    /// such requests get the app's features: downloads saved by photoRx
+    /// itself into the Downloads folder setting (the web view has no
+    /// download bar, D-74), Show in folder, any folder from the system's
+    /// dialog, and the server's own switches. A phone using the same
+    /// server gets none of them.
     pub desktop_key: Option<String>,
+    /// The port this server listens on, and whether on the network (Open to
+    /// other devices, D-83).
+    pub port: u16,
+    pub open: bool,
+    /// The token cookie's name, which carries the port (D-83).
+    pub cookie: String,
     /// Files saved that way, the newest last: the only paths Show in
     /// folder will open.
     pub saved: Mutex<Vec<PathBuf>>,
@@ -190,6 +205,9 @@ pub fn router(state: Shared) -> Router {
         .route("/api/sheet/fonts/{id}", get(sheet_font))
         .route("/api/save-download", post(save_download))
         .route("/api/reveal", post(reveal))
+        .route("/api/desktop/open", post(set_open))
+        .route("/api/desktop/token", post(new_token))
+        .route("/api/desktop/qr", get(address_qr))
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -853,6 +871,78 @@ struct SettingsView {
     /// (D-76).
     #[serde(skip_serializing_if = "Option::is_none")]
     browse: Option<BrowseView>,
+    /// Desktop app only: how other devices reach this server (D-83).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    serving: Option<ServingView>,
+}
+
+#[derive(Serialize)]
+struct ServingView {
+    /// Listening on the network (Open to other devices).
+    open: bool,
+    port: u16,
+    /// This computer's addresses other devices can use (LAN, VPN), IPv4,
+    /// in a steady order; empty while not open.
+    addresses: Vec<String>,
+    /// The token, for the window to show and copy (it is the window's own
+    /// person asking).
+    token: Option<String>,
+}
+
+/// Interfaces other devices cannot reach this computer through: the
+/// bridges containers and virtual machines make for themselves.
+const INNER_INTERFACES: &[&str] = &[
+    "docker", "br-", "veth", "virbr", "lxcbr", "lxdbr", "podman", "cni",
+];
+
+/// This computer's IPv4 addresses another device might use: no loopback,
+/// no link-local, no container bridges; the one on `first` (the default
+/// route's interface, usually the LAN) before the rest (VPNs).
+fn reachable_addresses(first: &str) -> Vec<String> {
+    let mut ips: Vec<(bool, std::net::Ipv4Addr)> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| !INNER_INTERFACES.iter().any(|p| i.name.starts_with(p)))
+        .filter_map(|i| match i.ip() {
+            std::net::IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local() => {
+                Some((i.name != first, v4))
+            }
+            _ => None,
+        })
+        .collect();
+    ips.sort();
+    ips.dedup();
+    ips.into_iter().map(|(_, ip)| ip.to_string()).collect()
+}
+
+/// The interface of the default route (`/proc/net/route`'s line whose
+/// destination is 0), or "" if there is none.
+fn default_route_interface() -> String {
+    std::fs::read_to_string("/proc/net/route")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .skip(1)
+                .map(|l| l.split_whitespace().collect::<Vec<_>>())
+                .find(|f| f.get(1) == Some(&"00000000"))
+                .and_then(|f| f.first().map(|n| n.to_string()))
+        })
+        .unwrap_or_default()
+}
+
+/// How other devices reach this server, for the desktop app's Settings.
+fn serving_view(st: &AppState) -> ServingView {
+    let addresses = if st.open {
+        reachable_addresses(&default_route_interface())
+    } else {
+        Vec::new()
+    };
+    ServingView {
+        open: st.open,
+        port: st.port,
+        addresses,
+        token: st.token.clone(),
+    }
 }
 
 #[derive(Serialize)]
@@ -922,7 +1012,7 @@ struct BackupsView {
     files: Vec<crate::backup::BackupFile>,
 }
 
-fn settings_view(st: &AppState, settings: crate::settings::Settings) -> SettingsView {
+fn settings_view(st: &AppState, settings: crate::settings::Settings, window: bool) -> SettingsView {
     let dir = crate::backup::dir(&st.library_data);
     let library = LibraryView {
         path: st.library.to_string_lossy().into_owned(),
@@ -950,7 +1040,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
         rel: out.canonicalize().ok().and_then(|p| places.wire(&p)),
         can_browse: places.any(),
     };
-    let downloads = st.desktop.then(|| {
+    let downloads = window.then(|| {
         let dir = downloads_dir(st, &settings);
         DownloadsView {
             default: settings.downloads_dir.is_none(),
@@ -960,7 +1050,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
     });
     // The desktop app shows the list (and only its own window may change
     // it); elsewhere it stays the server's business.
-    let browse = st.desktop.then(|| BrowseView {
+    let browse = window.then(|| BrowseView {
         folders: places
             .extra
             .iter()
@@ -968,10 +1058,12 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
             .collect(),
     });
     drop(places);
+    let serving = window.then(|| serving_view(st));
     SettingsView {
         export,
         downloads,
         browse,
+        serving,
         library,
         settings,
         backups: BackupsView {
@@ -982,9 +1074,12 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings) -> Settings
     }
 }
 
-async fn get_settings(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
+async fn get_settings(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+) -> ApiResult<Json<SettingsView>> {
     let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
-    Ok(Json(settings_view(&st, settings)))
+    Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
 /// The export folder in effect: the setting, or `<data>/exports`.
@@ -1042,6 +1137,110 @@ fn writable_target(st: &AppState, path: &std::path::Path) -> Result<(), ApiError
         ));
     }
     Ok(())
+}
+
+/// The desktop app's own switches (D-83) may be changed from its window
+/// alone: a page with only the token may not open the server to the
+/// network, or take the token from the people using it.
+fn window_only(st: &AppState, headers: &HeaderMap) -> ApiResult<()> {
+    if from_app(st, headers) {
+        Ok(())
+    } else {
+        Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "only the photoRx app's own window can change this".into(),
+        ))
+    }
+}
+
+/// Answer, then start again in place (the library switch's way): the
+/// server comes back on the same port with what changed.
+fn restart_soon(st: &AppState, why: &str) {
+    eprintln!("photorx: {why}; starting again");
+    let token = st.token.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let e = crate::restart::exec_self(token.as_deref());
+        eprintln!("photorx: could not restart ({e}); the change applies at the next start");
+    });
+}
+
+#[derive(Deserialize)]
+struct SetOpen {
+    open: bool,
+}
+
+/// Settings' Open to other devices (D-83): listen on the network, or on
+/// this computer only. Saved, then the server starts again on the same
+/// port; the window reloads.
+async fn set_open(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<SetOpen>,
+) -> ApiResult<Json<serde_json::Value>> {
+    window_only(&st, &headers)?;
+    st.config
+        .update(|c| -> Result<(), String> {
+            c.open_to_other_devices = req.open;
+            Ok(())
+        })
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let restarting = req.open != st.open;
+    if restarting {
+        restart_soon(
+            &st,
+            if req.open {
+                "open to other devices"
+            } else {
+                "this computer only"
+            },
+        );
+    }
+    Ok(Json(serde_json::json!({ "restarting": restarting })))
+}
+
+/// A new token (D-83): every other device must sign in again. The window
+/// gets it in the answer, to sign itself back in after the restart.
+async fn new_token(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
+    window_only(&st, &headers)?;
+    let token = crate::write_secret(&st.data.join(crate::TOKEN_FILE))
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    restart_soon(&st, "a new token");
+    Ok(Json(serde_json::json!({ "token": token })))
+}
+
+#[derive(Deserialize)]
+struct QrQuery {
+    address: String,
+}
+
+/// A QR code of the address that signs a phone in (`?token=`), as SVG,
+/// for one of this computer's addresses (D-83).
+async fn address_qr(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Query(q): Query<QrQuery>,
+) -> ApiResult<Response> {
+    window_only(&st, &headers)?;
+    if !serving_view(&st).addresses.contains(&q.address) {
+        return Err(bad("not one of this computer's addresses"));
+    }
+    let mut url = format!("http://{}:{}/", q.address, st.port);
+    if let Some(t) = &st.token {
+        url.push_str(&format!("?token={t}"));
+    }
+    let code = qrcode::QrCode::new(url.as_bytes()).map_err(|e| bad(e.to_string()))?;
+    let svg = code
+        .render::<qrcode::render::svg::Color>()
+        .min_dimensions(160, 160)
+        .quiet_zone(true)
+        .dark_color(qrcode::render::svg::Color("#1d2021"))
+        .light_color(qrcode::render::svg::Color("#ebdbb2"))
+        .build();
+    Ok(([(header::CONTENT_TYPE, "image/svg+xml")], svg).into_response())
 }
 
 /// Does this request come from the desktop app's own window (D-76)? It
@@ -1109,7 +1308,7 @@ async fn patch_settings(
     if patch.contains_key("excluded") {
         apply_exclusions(&st, &settings.excluded);
     }
-    Ok(Json(settings_view(&st, settings)))
+    Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
 /// Put a new exclusion list into effect (D-38): rescan every folder that
@@ -1223,6 +1422,7 @@ struct DeleteLibrary {
 /// in use (switch away first). The thumbnail cache is shared, and stays.
 async fn delete_library(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(req): Json<DeleteLibrary>,
 ) -> ApiResult<Json<SettingsView>> {
     let target = PathBuf::from(&req.known);
@@ -1257,18 +1457,18 @@ async fn delete_library(
         target.display()
     );
     let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
-    Ok(Json(settings_view(&st, settings)))
+    Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
 /// Back up now (replacing today's backup), whatever the setting.
-async fn backup_now(State(st): State<Shared>) -> ApiResult<Json<SettingsView>> {
+async fn backup_now(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<Json<SettingsView>> {
     let data = st.library_data.clone();
     tokio::task::spawn_blocking(move || crate::backup::run(&data))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
     let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
-    Ok(Json(settings_view(&st, settings)))
+    Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
 #[derive(Deserialize)]
@@ -1317,7 +1517,7 @@ async fn set_browse(
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     *st.places.write().unwrap() = browse::Places::new(st.home.clone(), &list);
     let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
-    Ok(Json(settings_view(&st, settings)))
+    Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
 // ---------------------------------------------------------------------------
@@ -3649,9 +3849,10 @@ struct SavedFile {
 /// run by the desktop app: a browser saves its own downloads.
 async fn save_download(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(req): Json<SaveDownload>,
 ) -> ApiResult<Json<SavedFile>> {
-    if !st.desktop {
+    if !from_app(&st, &headers) {
         return Err(not_found());
     }
     let id = req
@@ -3714,9 +3915,10 @@ struct Reveal {
 /// Nemo answer), else the folder itself. Only paths saved this session.
 async fn reveal(
     State(st): State<Shared>,
+    headers: HeaderMap,
     Json(req): Json<Reveal>,
 ) -> ApiResult<axum::http::StatusCode> {
-    if !st.desktop {
+    if !from_app(&st, &headers) {
         return Err(not_found());
     }
     let path = PathBuf::from(&req.path);
@@ -4545,15 +4747,21 @@ pub(crate) fn same_secret(a: &str, b: &str) -> bool {
             == 0
 }
 
-fn cookie_token(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|kv| kv.trim().split_once('='))
-        .find(|(k, _)| *k == TOKEN_COOKIE)
-        .map(|(_, v)| v.to_string())
+/// The tokens the request's cookies carry for this server: its own
+/// cookie's, then the old shared name's.
+fn cookie_tokens<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Item = &'a str> {
+    let pairs = || {
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .filter_map(|kv| kv.trim().split_once('='))
+    };
+    pairs()
+        .filter(move |(k, _)| *k == name)
+        .chain(pairs().filter(|(k, _)| *k == OLD_TOKEN_COOKIE))
+        .map(|(_, v)| v)
 }
 
 fn query_token(req: &Request) -> Option<String> {
@@ -4650,7 +4858,7 @@ const PUBLIC: &[&str] = &[
 
 async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
     if let Some(token) = &st.token {
-        let from_cookie = cookie_token(req.headers()).is_some_and(|t| same_secret(&t, token));
+        let from_cookie = cookie_tokens(req.headers(), &st.cookie).any(|t| same_secret(t, token));
         // A download link needs no token: its id is the secret (as in
         // glitchRx; see edit/downloads.rs).
         let public = PUBLIC.contains(&req.uri().path())
@@ -4659,7 +4867,8 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
         if !from_cookie && !public {
             if query_token(&req).is_some_and(|t| same_secret(&t, token)) {
                 let cookie = format!(
-                    "{TOKEN_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
+                    "{}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000",
+                    st.cookie
                 );
                 let mut res = Response::new(Body::empty());
                 *res.status_mut() = StatusCode::SEE_OTHER;
