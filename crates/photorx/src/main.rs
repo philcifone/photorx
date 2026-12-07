@@ -63,6 +63,9 @@ pub(crate) const TOKEN_FILE: &str = "token";
 /// (D-76). Its window sends it, so the server knows a request comes from
 /// the person at this computer rather than from a page with only the token.
 pub(crate) const DESKTOP_KEY_FILE: &str = "desktop-key";
+/// Set by the desktop app where Linux's parent-death signal does not exist
+/// (macOS): the app's process id, which the server watches ([`watch_parent`]).
+pub(crate) const PARENT_ENV: &str = "PHOTORX_PARENT";
 
 #[derive(Parser)]
 #[command(
@@ -350,6 +353,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         full_sources: Default::default(),
     });
 
+    watch_parent();
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -401,6 +405,33 @@ fn serve(args: ServeArgs) -> Result<()> {
             .await?;
         Ok(())
     })
+}
+
+/// Stop when the desktop app that started this server is gone, where
+/// Linux's parent-death signal is not there to do it (macOS). The app puts
+/// its process id in `PHOTORX_PARENT`; once this process's parent is
+/// anything else, the app has died and the server was handed to launchd.
+/// Checked each second, which is soon enough for a server nobody can see.
+fn watch_parent() {
+    if cfg!(target_os = "linux") {
+        return;
+    }
+    let Some(app) = std::env::var(PARENT_ENV)
+        .ok()
+        .and_then(|p| p.parse::<libc::pid_t>().ok())
+    else {
+        return;
+    };
+    std::thread::spawn(move || {
+        loop {
+            // SAFETY: getppid has no arguments and cannot fail.
+            if unsafe { libc::getppid() } != app {
+                eprintln!("photorx: the desktop app is gone; stopping");
+                std::process::exit(0);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
 }
 
 fn default_data_dir() -> Result<PathBuf> {

@@ -30,9 +30,12 @@
 
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+#[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicI32, Ordering};
 
 /// The signal asked for when the parent dies (0: none), as found at start.
+/// Linux only, as is the whole idea (elsewhere, `watch_parent` in main.rs).
+#[cfg(target_os = "linux")]
 static PARENT_DEATH: AtomicI32 = AtomicI32::new(0);
 
 /// Note the parent-death signal, from the main thread before any other
