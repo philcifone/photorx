@@ -143,11 +143,11 @@ Proper signing only matters for giving the app to other people:
 
 ## 6. Decisions and checks for that session
 
-- **The data folder (photoRx).** The default is `~/.local/share/photorx`
-  (`$XDG_DATA_HOME`), on a Mac too. A Mac app would usually keep it in
-  `~/Library/Application Support/photoRx`. Changing the default there
-  means existing Mac users (none yet) would need `--data`; decide before
-  the first Mac build. Phil's call.
+- **The data folder: decided, stays as it is** (Phil, 2026-12-07; SPEC
+  D-84, glitchRx's D-107). `~/.local/share/photorx` (`$XDG_DATA_HOME`
+  when set) on a Mac too, not `~/Library/Application Support`: the Mac
+  app already runs that way, so nothing moves, and one set of paths serves
+  every system. `--data` still chooses another.
 - **C libraries linked in.** On a Mac (2026-12-07): libjpeg-turbo by the
   `cmake` feature in `crates/photorx/Cargo.toml`, dav1d by
   `SYSTEM_DEPS_DAV1D_BUILD_INTERNAL=always` in `scripts/mac-app.sh`, so
