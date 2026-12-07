@@ -29,6 +29,11 @@ TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
 SIDECAR=crates/photorx-desktop/binaries/photorx-$TRIPLE
 
 # 1. The web GUI, which the server embeds, then the server itself.
+#    dav1d (AVIF decoding, through the image crate) would otherwise link
+#    Homebrew's dylib; this builds it from its source and links it in
+#    (system-deps' "build internal"; needs meson and ninja, and fetches
+#    dav1d's source with git). libjpeg-turbo is built in by Cargo.toml.
+export SYSTEM_DEPS_DAV1D_BUILD_INTERNAL=always
 (cd web && npm ci && npm run build)
 cargo build --release -p photorx
 

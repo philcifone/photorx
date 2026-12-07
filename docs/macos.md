@@ -32,12 +32,13 @@ written when someone runs photoRx this way.
 
 2. **Homebrew** (https://brew.sh), then the tools:
 
-       brew install node just cmake
+       brew install node just cmake meson ninja
 
-   **photoRx:** on a Mac, libjpeg-turbo (the JPEG library) is built from
-   source with `cmake` and linked into photoRx, so the app needs nothing
-   from Homebrew to run, on your Mac or another. Linux keeps the system's
-   library. SQLite is built in the same way (`rusqlite`'s `bundled`).
+   **photoRx:** on a Mac, two C libraries are built from source and linked
+   into photoRx, so the app needs nothing from Homebrew to run, on your
+   Mac or another: libjpeg-turbo (JPEG, with `cmake`) and dav1d (AVIF,
+   with `meson` and `ninja`; `just mac-app` asks for it). Linux keeps the
+   system's libraries. SQLite is built in the same way (`rusqlite`'s `bundled`).
 
 3. **Rust** via rustup (https://rustup.rs). It reads
    `rust-toolchain.toml` and fetches the Rust version photoRx is checked
@@ -147,9 +148,10 @@ Proper signing only matters for giving the app to other people:
   `~/Library/Application Support/photoRx`. Changing the default there
   means existing Mac users (none yet) would need `--data`; decide before
   the first Mac build. Phil's call.
-- **libjpeg-turbo linking.** Built in on a Mac (2026-12-07, the
-  `cmake` feature in `crates/photorx/Cargo.toml`), so the app can be
-  handed to another Mac. `just mac-app` stops if any binary in the app
+- **C libraries linked in.** On a Mac (2026-12-07): libjpeg-turbo by the
+  `cmake` feature in `crates/photorx/Cargo.toml`, dav1d by
+  `SYSTEM_DEPS_DAV1D_BUILD_INTERNAL=always` in `scripts/mac-app.sh`, so
+  the app can be handed to another Mac. `just mac-app` stops if any binary in the app
   loads a library from outside macOS (`otool -L`).
 - **Intel Macs.** Only if someone needs it: `rustup target add
   x86_64-apple-darwin` and `--target universal-apple-darwin`, with a

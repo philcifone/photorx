@@ -11,8 +11,8 @@ version always opens in a later one.
 ### Added
 
 - On a Mac, `just mac-app` builds `photoRx.app`, with its server inside,
-  and a zip of it to send to another Mac. The JPEG library is built into
-  photoRx there, so the app needs nothing from Homebrew to run
+  and a zip of it to send to another Mac. The JPEG and AVIF libraries are
+  built into photoRx there, so the app needs nothing from Homebrew to run
   (`docs/macos.md`).
 
 ### Fixed
