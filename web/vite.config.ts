@@ -2,7 +2,7 @@
 //
 // `npm run build` writes dist/, which build.rs in crates/photorx embeds into
 // the binary. `npm run dev` serves the UI with hot reload on :5174 and
-// proxies /api to a running `photorx serve` (default port 7979).
+// proxies /api to the development server (`just serve`, port 7979).
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 

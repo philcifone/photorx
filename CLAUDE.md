@@ -87,7 +87,7 @@ develop in parallel).
 - Library for development: `~/Pictures` (about 2,400 files, 37 GB: JPEG, Fujifilm
   RAF, PNG, WebP, TIFF; some darktable `.xmp` sidecars). Read-only use only.
 - Data folder for development: `./data` (gitignored).
-- Server on port 7979, bound to 0.0.0.0 with a token (`PHOTORX_TOKEN`). glitchRx is often running
+- Dev server on port 7979 (`--port 7979`, as `just serve` gives it; the app's own default is 4242, D-15), bound to 0.0.0.0 with a token (`PHOTORX_TOKEN`). glitchRx is often running
   on 7878; do not touch it. Frontend dev server on 5174.
 - Check for a running photorx server before starting one. Report the port and
   the LAN URL when it starts.

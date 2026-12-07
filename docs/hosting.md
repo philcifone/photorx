@@ -5,7 +5,7 @@ network. Section 1 runs it around the clock as a service on Linux; section
 2 is a worked example, Phil's: an LXC container that also runs glitchRx,
 with his photography dataset mounted. Both follow glitchRx's own hosting
 guide, so the two services are set up the same way and sit side by side
-(glitchRx on 7878, photoRx on 7979).
+(glitchRx on 7878, photoRx on 4242).
 
 Sharing photoRx with other people is not covered: there are no accounts,
 so anyone with the token culls your library as you. A separate server for
@@ -61,7 +61,7 @@ Wants=network-online.target
 [Service]
 User=artist
 EnvironmentFile=/home/artist/.config/photorx/env
-ExecStart=/home/artist/photorx/target/release/photorx serve --host 0.0.0.0 --port 7979 --root /home/artist/media/photography
+ExecStart=/home/artist/photorx/target/release/photorx serve --host 0.0.0.0 --port 4242 --root /home/artist/media/photography
 Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -96,7 +96,7 @@ photoRx then says so, and changes beyond the limit show up at the next
 periodic full scan. Raise `fs.inotify.max_user_watches` to fix it (on the
 host, for a container).
 
-**5. Open it** at `http://SERVER-ADDRESS:7979/?token=YOUR-TOKEN` once on
+**5. Open it** at `http://SERVER-ADDRESS:4242/?token=YOUR-TOKEN` once on
 each device. `cat ~/.config/photorx/env` shows the token. Then, in
 Settings, choose the export folder (`~/media/photorx` above).
 
@@ -192,7 +192,7 @@ Wants=network-online.target
 [Service]
 User=phil
 EnvironmentFile=/home/phil/.config/photorx/env
-ExecStart=/home/phil/photorx/target/release/photorx serve --host 0.0.0.0 --port 7979 --root /home/phil/media/photography
+ExecStart=/home/phil/photorx/target/release/photorx serve --host 0.0.0.0 --port 4242 --root /home/phil/media/photography
 Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -211,7 +211,7 @@ journalctl -u photorx -n 12
 
 The first scan of the whole photography dataset reads every folder and,
 in the background, every photo's capture date; thumbnails are made as you
-browse. Then open `http://CONTAINER-IP:7979/?token=...` once on each
+browse. Then open `http://CONTAINER-IP:4242/?token=...` once on each
 device, and in Settings set the export folder to `~/media/photorx`.
 
 ### 2.4 Updating

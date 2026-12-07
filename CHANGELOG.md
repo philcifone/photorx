@@ -10,6 +10,9 @@ version always opens in a later one.
 
 ### Changed
 
+- photoRx's default port is now **4242** (it was 7979). A server
+  started with `--port` is unchanged; one started without it moves, so
+  update bookmarks and home screen icons.
 - On a desktop, the editor's panel can be made wider or narrower: drag
   its left edge, or double-click it to reset. photoRx remembers the width
   on each device.

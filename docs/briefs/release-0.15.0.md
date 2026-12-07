@@ -90,21 +90,31 @@ offline. `--locked` and the tag pins make the build reproducible.
   PKGBUILDs differ only in the app's name and its git dependency.
 - **Release steps** gain one line in each CLAUDE.md: after the tag's
   release appears, `just aur`, check, push.
-- **Port:** the installed app keeps 7979 (photoRx) and 7878 (glitchRx),
-  the defaults users see. Development moves off them: photoRx's dev
-  server to 7981 and its test server stays 7980 (CLAUDE.md and memory
-  updated). Otherwise Keep running on this desktop and the dev server
-  would fight over 7979.
+- **Ports (Phil, 2026-12-07):** the defaults become **4242** (photoRx)
+  and **2323** (glitchRx), so the installed apps and the dev servers
+  (7979 and 7980, 7878) never meet on one port (D-15). Development gives
+  its port by hand (`just serve`). 2323 is also the usual alternate
+  telnet port, which botnets scan on the open internet; it matters only
+  if a port is forwarded from outside, which neither app's hosting guide
+  does.
+- **One cookie per port** (slice 5): browsers keep cookies per host, not
+  per port, so the installed app on 4242 and a dev server on 7979 on the
+  same desktop would sign each other out (each has its own token). The
+  token cookie's name gains the port (`photorx_token_4242`), in both
+  apps.
 - **The token** for a kept-running server is stable: written once to the
   data folder (`token`, mode 0600), shown in Settings to copy, with a
   New token button. Today the desktop app makes a new one each launch.
 
-## Open, Phil's (the options page)
+## Decided in the options round (Phil, 2026-12-07: "Brief is good. Agree with your recs.")
 
-1. The shared code (D-9).
-2. Where CI builds.
-3. The package's shape and names.
-4. Keep running and Open to other devices: where, and how they read.
+1. **A**, the shared code keeps its git tag pins; a third `rx`
+   repository stays D-9's destination, later.
+2. **A**, GitHub's runners in an `archlinux:base-devel` container.
+3. **A**, a split package: `photorx` and `photorx-desktop` (and
+   `glitchrx`, `glitchrx-desktop`) from one PKGBUILD each.
+4. **A**, the two switches at the top of Settings' Other devices, with
+   the address, a QR code and the token below.
 
 ## Slices
 

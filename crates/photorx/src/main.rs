@@ -50,7 +50,9 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 
 /// Default port. glitchRx has 7878.
-const DEFAULT_PORT: u16 = 7979;
+/// photoRx's port unless `--port` says otherwise (D-15; Phil, 2026-12-07:
+/// 4242, was 7979). Development runs on 7979, given by hand (`just serve`).
+const DEFAULT_PORT: u16 = 4242;
 
 /// The environment variable that carries the token.
 pub(crate) const TOKEN_ENV: &str = "PHOTORX_TOKEN";

@@ -44,7 +44,7 @@ Wants=network-online.target
 [Service]
 User=artist
 EnvironmentFile=/home/artist/.config/photorx/env
-ExecStart=/home/artist/photorx/target/release/photorx serve --host 0.0.0.0 --port 7979 --root /home/artist/media/photography
+ExecStart=/home/artist/photorx/target/release/photorx serve --host 0.0.0.0 --port 4242 --root /home/artist/media/photography
 Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -62,7 +62,7 @@ sudo systemctl enable --now photorx
 journalctl -u photorx -n 12      # the addresses it listens on
 ```
 
-Then open `http://SERVER-ADDRESS:7979/?token=YOUR-TOKEN` once on each
+Then open `http://SERVER-ADDRESS:4242/?token=YOUR-TOKEN` once on each
 device, and choose the export folder in Settings.
 
 The export folder picker reaches only folders inside the home folder of
