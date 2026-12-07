@@ -10,6 +10,8 @@ version always opens in a later one.
 
 ### Changed
 
+- Zoomed in, an edit with Vignette or Grain renders only the part on
+  screen, so it sharpens sooner.
 - On a desktop, the Raw toolbox opens in the step pane instead of under
   the photo, so the photo keeps its full size. Its settings are in four
   cards, Light, Color, Detail and Highlights, each folding to a line

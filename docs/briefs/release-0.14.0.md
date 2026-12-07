@@ -27,9 +27,9 @@ stands alone and stops for review.
 | 10 | The Lighting step: highlights, shadows, white and black point | Done (D-78) |
 | 11 | The aperture icon | Done (D-79, B1 of the drafts) |
 | 12 | While you wait: the working line, sharpen-in, sheen, busy buttons, the desktop opening at once | Done (D-80; the opening is M2) |
-| 4 | Vignette and Grain render only the part on screen when zoomed | Engine only, no questions |
+| 4 | Vignette and Grain render only the part on screen when zoomed | Done (D-81) |
 | 5 | Folders the browser may open, both apps | Done in photoRx (D-76); glitchRx at the next handoff |
-| 6 | Production on the desktop (the desktop app as the server), and CI/CD | Decided in part (options page 7, C); the rest in a brief of its own |
+| 6 | Production on the desktop (the desktop app as the server), and CI/CD | Rescoped to 0.15.0 (below) |
 
 Slices 7 to 12 came from Phil's options round of 2026-12-06 (the options
 page, kept as `docs/options/2026-12-06-release-0.14.0.html`; it was shared
@@ -211,6 +211,18 @@ The same in glitchRx: the code is small, so each app gets its own copy,
 with a note in both CHANGELOGs, until a shared crate exists (D-9).
 
 ## Slice 6: production and CI/CD
+
+**Rescoped (Phil, 2026-12-06):** "my prod is ideally going to be the app
+itself broadcasting from my desktop ... I kind of want to just install
+from the aur myself and use its server". So production becomes photoRx
+installed from the AUR on the desktop, used as any user would, serving
+the LAN (option C's switches, or a systemd user unit). It moves to
+0.15.0, which opens with the pipeline: a check workflow on every push
+(`just check`), a release workflow on a tag (GitHub Release: source and
+prebuilt tarballs, checksums), and the AUR package (`photorx`, perhaps
+`photorx-bin`), pushed by hand for the first releases and by the release
+workflow once proven. The old LXC's data folder moves to the desktop;
+glitchRx gets the same pipeline. The text below is the earlier plan.
 
 A brief of its own, with Phil, before any of it: where the library and the
 data folder live on the desktop, how prod's data folder moves, and which

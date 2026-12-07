@@ -7,7 +7,8 @@
 //! **Plan.** Each step says how far it reaches (rx-develop's `Reach`):
 //!
 //! - a pixel at a time (exposure, curves, colour, glitchRx's tone tools
-//!   without a mask): the part needs only itself;
+//!   without a mask; Vignette and Grain, told where the part sits, since
+//!   0.14.0): the part needs only itself;
 //! - a margin (sharpening, noise, Detail EQ): the part grows by it;
 //! - a move (the frame's straighten and perspective): the part is mapped
 //!   back to where it reads from;
@@ -206,7 +207,13 @@ pub fn finish<S: Bits>(
                 };
             }
             Need::Pixel | Need::Margin(_) => {
-                run.apply_part(&mut part.bytes, part.width, part.height, full)?;
+                run.apply_part(
+                    &mut part.bytes,
+                    part.width,
+                    part.height,
+                    (from.0, from.1),
+                    full,
+                )?;
                 part = cut(part, from, to);
             }
             Need::Whole => bail!("a whole-picture step after the prefix"),
@@ -305,6 +312,17 @@ mod tests {
         });
         cropped.crop_result = true;
         agrees(&cropped, (10, 20, 40, 30), None);
+        // Vignette and Grain (0.14.0, slice 4): a pixel at a time, from
+        // where it sits; no prefix, and the vignette framing the crop.
+        let mut finish = read(format!(
+            "{HEAD}{}{}",
+            step("vignette", "amount = -70\nmidpoint = 20\n"),
+            step("grain", "amount = 80\nsize = 40\nroughness = 60\n"),
+        ));
+        agrees(&finish, out, None);
+        finish.crop = cropped.crop;
+        finish.crop_result = true;
+        agrees(&finish, (10, 20, 40, 30), None);
     }
 
     #[test]

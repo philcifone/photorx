@@ -219,12 +219,26 @@ impl Vignette {
     }
 
     pub(crate) fn apply<S: Sample>(&self, rgb: &mut [S], width: usize, height: usize) {
+        self.apply_at(rgb, width, (0, 0), (width, height));
+    }
+
+    /// On a part of a picture `full` in size, its corner at `at`: each
+    /// pixel weighed by where it sits in the whole, so the part comes out
+    /// as the same part of the whole would.
+    pub(crate) fn apply_at<S: Sample>(
+        &self,
+        rgb: &mut [S],
+        width: usize,
+        at: (usize, usize),
+        full: (usize, usize),
+    ) {
         let lin = linear_table::<S>();
         let max = S::MAX as f64;
-        let (w, h) = (width as f64, height as f64);
+        let (w, h) = (full.0 as f64, full.1 as f64);
+        let (ox, oy) = (at.0 as f64, at.1 as f64);
         rows(rgb, width, |y, row| {
             for (x, px) in row.chunks_exact_mut(3).enumerate() {
-                let t = self.weight(x as f64 + 0.5, y as f64 + 0.5, w, h);
+                let t = self.weight(ox + x as f64 + 0.5, oy + y as f64 + 0.5, w, h);
                 if t <= 0.0 {
                     continue;
                 }
@@ -301,7 +315,22 @@ impl Grain {
     /// `scale`: this raster's size beside the photo's (a preview is
     /// smaller); `full`: the photo's long side, in its own pixels.
     pub(crate) fn apply<S: Sample>(&self, rgb: &mut [S], width: usize, scale: f64, full: f64) {
+        self.apply_at(rgb, width, (0, 0), scale, full);
+    }
+
+    /// On a part of the picture, its corner at `at` (in this raster's
+    /// pixels): the grain is fixed to the photo's own pixels, so the part
+    /// gets the same grains the whole would have there.
+    pub(crate) fn apply_at<S: Sample>(
+        &self,
+        rgb: &mut [S],
+        width: usize,
+        at: (usize, usize),
+        scale: f64,
+        full: f64,
+    ) {
         let scale = scale.max(1e-6);
+        let (ox, oy) = (at.0 as f64, at.1 as f64);
         // A grain's size in the photo's pixels: from about one pixel to
         // five, for a 6000-pixel photo, and in proportion for others.
         let cell = (1.0 + self.size * 4.0) * (full / 6000.0).max(0.25);
@@ -312,9 +341,9 @@ impl Grain {
         let max = S::MAX as f64;
         rows(rgb, width, |y, row| {
             // Where this pixel's centre falls in the photo's own pixels.
-            let py = (y as f64 + 0.5) / scale / cell;
+            let py = (oy + y as f64 + 0.5) / scale / cell;
             for (x, px) in row.chunks_exact_mut(3).enumerate() {
-                let pxx = (x as f64 + 0.5) / scale / cell;
+                let pxx = (ox + x as f64 + 0.5) / scale / cell;
                 // The grain itself: two octaves, the finer one for texture.
                 let g = noise(pxx, py, 0) * 0.85 + noise(pxx * 2.3, py * 2.3, 1) * 0.35;
                 // Roughness is unevenness: harder grains (the curve
