@@ -422,6 +422,11 @@ Moved out of 0.14.0 (Phil, 2026-12-06), after the Linux desktop app.
   without the Apple Developer Program: the first-open warning, Open
   Anyway or `xattr -dr com.apple.quarantine`. Signing and notarization
   only for a wider release.
+  Kept in sight (Phil, 2026-12-07: "not park worthy"). First Mac
+  `just check`, 2026-12-07: `notify` failed to compile (its FSEvents
+  watcher's crates were off with its default features); fixed on
+  `macos-notify`. Next on a Mac: `just check` again, then the
+  desktop crate's `PR_SET_PDEATHSIG` guard (`docs/macos.md`, section 2).
 
 ### Alongside, any time: in step with glitchRx
 
