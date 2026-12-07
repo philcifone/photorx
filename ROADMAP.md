@@ -471,6 +471,17 @@ matter.
 
 ## Later, in no set order
 
+- ○ **The editor's panel width, by hand, from glitchRx** (Phil,
+  2026-12-07: "make that sidebar bigger and smaller as needed"; glitchRx
+  D-103). On a desktop, the panel's left edge is a resizer (an ARIA
+  separator): drag, arrow keys (Shift for bigger steps, Home to reset),
+  double-click to reset; 320 to 760 px, always leaving the photo 360 px;
+  kept per device in localStorage. With it, glitchRx gives the rail's
+  column to the photo in Edit mode (`.rail-away` at `1fr var(--panel-w)
+  0px`) rather than to the panel, as photoRx's 0.14.0 does: Phil, "why
+  didn't I think of the picture getting bigger". To read: glitchRx's
+  `web/src/App.svelte` (the `.resizer` and `--panel-w`) and
+  `web/src/lib/panelwidth.ts`.
 - ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions or a view-only mode first.
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: Debian and Fedora packages (the AUR package and the Tauri app come first, in 0.14.0), and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
