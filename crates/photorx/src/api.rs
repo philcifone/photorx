@@ -395,7 +395,10 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
     let mut cached = st.folder_index.lock().unwrap();
     if let Some(ix) = cached.as_ref() {
         let scanning = st.scans.lock().unwrap().running;
-        if ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING) {
+        // One built before the top folder existed is never kept.
+        let fresh =
+            ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING);
+        if fresh && ix.root().is_some() {
             return Ok(ix.clone());
         }
     }

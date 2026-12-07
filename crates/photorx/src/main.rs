@@ -254,6 +254,11 @@ fn serve(args: ServeArgs) -> Result<()> {
     let (token, generated) = resolve_token(args.token, file_token, std::env::var(TOKEN_ENV).ok())?;
 
     let conn = db::open(&library_data.join(db::DB_FILE))?;
+    // The library's top folder, before the server answers: on a new
+    // library the page asks for it at once, and the first scan writes it
+    // only with its first batch (a 404 after switching libraries, Phil,
+    // 2026-12-06). The scan fills in the rest as before.
+    db::ensure_root_folder(&conn)?;
     if created {
         // A 0.2 data folder: its settings were all in the database.
         store

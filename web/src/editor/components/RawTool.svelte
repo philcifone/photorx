@@ -368,8 +368,10 @@
     border-radius: 0;
   }
 
+  /* In the heading face, as a step card's name (Phil, 2026-12-06). */
   .card-name {
-    font-weight: 600;
+    font-family: var(--font-head);
+    font-weight: 400;
   }
 
   .card-sum {

@@ -139,6 +139,9 @@ export interface ExportRun {
 }
 
 /** A zoomed view that holds still this long asks for its sharp patch. */
+/** How long a photo must stay open, when moving through them, before
+ *  the editor asks the server for it (see `open`). */
+const OPEN_SETTLE_MS = 300;
 const VIEW_SETTLE_MS = 150;
 /** photoRx: a soft picture at fit waits this long after a change for its
  *  sharp one (Phil, 2026-12-04: 125, down from 400, to see the sharp
@@ -939,6 +942,11 @@ export class App {
    */
   async open(photo: EditPhoto): Promise<void> {
     if (this.doc?.id === photo.id) return;
+    // photoRx: moving from photo to photo (the strip, the arrow keys),
+    // nothing is asked of the server until one is settled on: a raw's
+    // first develop takes about two seconds, and every photo skipped past
+    // started one (Phil, 2026-12-06). The first photo opens at once.
+    const moving = this.doc !== null;
     void this.flush();
     this.endCrop();
     this.dropPatches();
@@ -949,7 +957,6 @@ export class App {
     this.working = `Opening ${photo.name}`;
     this.endRaw();
     this.rawWhite = null;
-    void this.loadRaw(photo.id);
     this.recipe = emptyRecipe();
     this.collapsed = {};
     this.editingSteps = false;
@@ -960,6 +967,11 @@ export class App {
     this.history = new History(this.snapshot());
     this.canUndo = this.canRedo = false;
     this.unreadable = null;
+    if (moving) {
+      await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
+      if (this.doc?.id !== photo.id) return; // moved on meanwhile
+    }
+    void this.loadRaw(photo.id);
     try {
       await this.init();
       const saved = await api.getEdit(photo.id);
@@ -2120,7 +2132,12 @@ export class App {
    *  keeps it with the rest. */
   setRawCurve(text: string | null): void {
     const pts = text ? parseCurve(text) : null;
-    const plain = !pts || (pts.every(([x, y]) => x === y) && pts[0][0] === 0 && pts[pts.length - 1][0] === 255);
+    // Only the bare diagonal (its two ends) is no curve. A point added on
+    // the straight line changes nothing yet, but it is the start of a
+    // bend: dropping it made a straight curve impossible to tap (Phil,
+    // 2026-12-06).
+    const plain =
+      !pts || (pts.length === 2 && pts.every(([x, y]) => x === y) && pts[0][0] === 0 && pts[1][0] === 255);
     const d = { ...(this.recipe.develop ?? {}) };
     if (plain) delete d.curve;
     else d.curve = text!;

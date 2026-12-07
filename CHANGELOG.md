@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching to a new library no longer shows a "not found" error while
+  it is first scanned.
+- A point can be added to the Raw toolbox's curve while it is still
+  straight.
+- Moving quickly through raws in edit mode no longer develops every raw
+  skipped past: a photo loads once you stay on it.
+
 ### Changed
 
 - Zoomed in, an edit with Vignette or Grain renders only the part on

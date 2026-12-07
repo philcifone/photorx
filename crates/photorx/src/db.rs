@@ -804,9 +804,32 @@ pub fn delete_keyword(conn: &mut Connection, path: &str) -> Result<usize> {
     Ok(tree.len())
 }
 
+/// The library's top folder (path `''`), written if it is not there yet.
+pub fn ensure_root_folder(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "INSERT INTO folders (path, parent_id, last_seen)
+         SELECT '', NULL, 0 WHERE NOT EXISTS (SELECT 1 FROM folders WHERE path = '')",
+        [],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_top_folder_is_written_once() {
+        let conn = open_in_memory().unwrap();
+        ensure_root_folder(&conn).unwrap();
+        ensure_root_folder(&conn).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT count(*) FROM folders WHERE path = ''", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(n, 1);
+    }
 
     /// A database with photos 1 to `n` in the root folder.
     fn with_photos(n: i64) -> Connection {

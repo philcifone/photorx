@@ -350,9 +350,12 @@
     color: var(--accent);
   }
 
+  /* photoRx: the tool's name in the heading face, as on its step card
+     (Phil, 2026-12-06); the line under it stays in Outfit. */
   .nm {
-    font-size: 0.92rem;
-    font-weight: 500;
+    font-family: var(--font-head);
+    font-size: 0.95rem;
+    font-weight: 400;
   }
 
   .sm {
