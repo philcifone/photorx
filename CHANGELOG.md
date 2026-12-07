@@ -31,6 +31,10 @@ version always opens in a later one.
 
 ### Added
 
+- A **Lighting** step, in Light after Exposure: highlights, shadows,
+  white point and black point for any photo, JPEG included, and maskable
+  like every step. It is the same math as the Raw toolbox's four, so a
+  raw looks the same with either.
 - Export's sheet has **What** at the top: Photos (the files, as before),
   XMP, List or Sheet.
   - **XMP** writes each photo's flag, stars, color, title, caption and

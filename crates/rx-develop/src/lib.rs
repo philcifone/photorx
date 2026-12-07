@@ -27,6 +27,7 @@ mod light;
 mod local;
 mod retouch;
 mod sample;
+pub mod tone;
 pub mod upright;
 mod vibrance;
 mod zones;
@@ -142,6 +143,7 @@ pub const MAX_CURVE_POINTS: usize = 16;
 /// Every tool, in the order the rail lists them.
 pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
+    &tone::LIGHTING,
     &light::WHITE_BALANCE,
     &hue::HUE_EQ,
     &hue::NEUTRALS_EQ,
@@ -226,6 +228,8 @@ pub enum Prepared {
     Zones(Box<zones::ZoneEq>),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
+    /// Lighting (D-78): highlights, shadows, white and black point.
+    Lighting(tone::Lighting),
     Vignette(finish::Vignette),
     Grain(finish::Grain),
     Lens(Box<lens::Lens>),
@@ -268,6 +272,7 @@ impl Prepared {
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
+            Prepared::Lighting(l) => l.apply(rgb),
             // The photo's long side, from this raster's and its scale.
             Prepared::Lens(l) => l.apply(rgb, width, height),
             Prepared::Retouch(r) => r.apply(rgb, width, height),
@@ -286,7 +291,10 @@ impl Prepared {
     /// `source_rect` and `apply_part`; here they count as `Whole`.
     pub fn reach(&self, full: (usize, usize), scale: f64) -> Reach {
         match self {
-            Prepared::Gains { .. } | Prepared::Vibrance(_) | Prepared::Hue(_) => Reach::Pixel,
+            Prepared::Gains { .. }
+            | Prepared::Vibrance(_)
+            | Prepared::Hue(_)
+            | Prepared::Lighting(_) => Reach::Pixel,
             Prepared::Detail {
                 amount,
                 radius,
@@ -343,6 +351,7 @@ impl Prepared {
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
+            Prepared::Lighting(l) => l.is_identity(),
             Prepared::Grain(g) => g.is_identity(),
             Prepared::Lens(l) => l.is_identity(),
             Prepared::Retouch(r) => r.is_identity(),
@@ -497,6 +506,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
     let v = settings(tool, given)?;
     Ok(match id {
         "exposure" => light::exposure(v[0]),
+        "lighting" => tone::lighting(v[0], v[1], v[2], v[3]),
         "whitebalance" => light::white_balance(v[0], v[1]),
         "sharpen" => detail::sharpen(v[0], v[1], v[2]),
         "hueeq" => hue::hue_eq(&curves(tool, given)?),

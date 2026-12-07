@@ -41,6 +41,7 @@ use dto::RecipeDto;
 /// own, in `rx-develop` (D-48).
 pub const TOOLS: &[(&str, &str, &str)] = &[
     ("exposure", "Exposure", "light"),
+    ("lighting", "Lighting", "light"),
     ("levels", "Levels", "light"),
     ("curves", "Curves", "light"),
     ("detaileq", "Detail EQ", "light"),

@@ -47,6 +47,9 @@
 
 use crate::math;
 use crate::points::Points;
+// Steps 4 to 7 live in rx-develop, where the Lighting step (D-78) runs
+// the same four on any photo: one copy, so both agree.
+use rx_develop::tone::{highlights, move_blacks, move_whites, shadows};
 
 /// The look's fixed numbers. One set is photoRx's default; others exist
 /// only to compare looks before one is chosen (`develop::Look`).
@@ -73,9 +76,6 @@ pub struct Tones {
     /// The tone curve's points; none (or a diagonal) changes nothing.
     pub curve: Option<Points>,
 }
-
-/// How far Whites and Blacks move the end they work on, at full strength.
-const END_REACH: f64 = 0.25;
 
 /// A built curve for one render.
 pub struct Curve {
@@ -125,28 +125,6 @@ fn tone(shape: Shape, white: f64, t: Tones, x: f64) -> f64 {
     move_blacks(move_whites(e, t.whites), t.blacks).clamp(0.0, 1.0)
 }
 
-/// Step 6: `e + R w u^2` above the middle, `u` running 0 to 1 from the
-/// middle to white. Its slope, `1 + 4 R w u`, stays at or above 0 for
-/// `w >= -1`, so the curve never turns back; at `w = -1` it is flat just
-/// at white.
-fn move_whites(e: f64, w: f64) -> f64 {
-    if w == 0.0 || e <= 0.5 {
-        return e;
-    }
-    let u = ((e - 0.5) * 2.0).min(1.0);
-    e + END_REACH * w * u * u
-}
-
-/// Step 7: `e + R b u^2` below the middle, `u` running 1 at black to 0 at
-/// the middle: whites' mirror, with the same slope argument for `b <= 1`.
-fn move_blacks(e: f64, b: f64) -> f64 {
-    if b == 0.0 || e >= 0.5 {
-        return e;
-    }
-    let u = (1.0 - e * 2.0).min(1.0);
-    e + END_REACH * b * u * u
-}
-
 /// Step 1. `white` maps to 1 when it is above 1; a darker picture (white
 /// below 1) is left straight, its white staying grey as exposure says.
 fn roll_off(x: f64, white: f64, knee: f64) -> f64 {
@@ -165,45 +143,6 @@ fn srgb(y: f64) -> f64 {
         12.92 * y
     } else {
         1.055 * math::pow(y, 1.0 / 2.4) - 0.055
-    }
-}
-
-/// How strong recovery and lifting are at full: `A` below. The slope stays
-/// positive while `A < 1.5`.
-const OPEN: f64 = 1.2;
-/// How strong brightening the highlights and deepening the shadows are at
-/// full: `B` below. The slope stays positive while `B < 2.6`.
-const CROWD: f64 = 2.4;
-
-/// Step 4, `u` running 0 to 1 from the middle to white. Down (recovery,
-/// version 1's Highlights): `e + A h u^2 (1 - u)`, at most about 0.18
-/// taken at 83%. Up: `e + B h u^2 (1 - u)^2`, flat where it meets the
-/// middle and white, at most about 0.15 added at 75%.
-fn highlights(e: f64, h: f64) -> f64 {
-    if h == 0.0 || e <= 0.5 {
-        return e;
-    }
-    let u = ((e - 0.5) * 2.0).min(1.0);
-    if h < 0.0 {
-        e + OPEN * h * u * u * (1.0 - u)
-    } else {
-        e + CROWD * h * u * u * (1.0 - u) * (1.0 - u)
-    }
-}
-
-/// Step 5, `u` running 0 to 1 from black to the middle: highlights'
-/// mirror. Up (version 1's Shadows): `e + A s u (1 - u)^2`, at most about
-/// 0.18 added at 17%. Down: `e + B s u^2 (1 - u)^2`, at most about 0.15
-/// taken at 25%.
-fn shadows(e: f64, s: f64) -> f64 {
-    if s == 0.0 || e >= 0.5 || e <= 0.0 {
-        return e;
-    }
-    let u = e * 2.0;
-    if s > 0.0 {
-        e + OPEN * s * u * (1.0 - u) * (1.0 - u)
-    } else {
-        e + CROWD * s * u * u * (1.0 - u) * (1.0 - u)
     }
 }
 

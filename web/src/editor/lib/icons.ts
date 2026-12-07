@@ -6,6 +6,7 @@
 // is a shell (Phil, 2026-11-22), for its spiralling warp.
 
 import Mountain from '@lucide/svelte/icons/mountain';
+import Contrast from '@lucide/svelte/icons/contrast';
 import Copy from '@lucide/svelte/icons/copy';
 import IterationCw from '@lucide/svelte/icons/iteration-cw';
 import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -144,6 +145,8 @@ const ICONS: Record<string, IconComponent> = {
   tone: BellRing,
   // photoRx's own tools.
   exposure: Aperture,
+  // Lighting (D-78), provisional: a circle half light, half dark.
+  lighting: Contrast,
   whitebalance: Thermometer,
   sharpen: Focus,
   // Detail EQ (D-67), Local contrast's icon, Phil's pick for it

@@ -63,7 +63,7 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 | Droplets | Vibrance (provisional, D-67) |
 | Haze (sun over lines) | Dehaze (provisional, D-67) |
 | Sliders up and down | Zone EQ (provisional, D-67; glitchRx's Bass/treble icon) |
-| Half-filled circle | Zone EQ's map key (provisional, D-67) |
+| Half-filled circle | Zone EQ's map key (provisional, D-67); also the Lighting step's, for now (D-78) |
 | Aperture | The Raw toolbox card, and in the Raw toolbox the key that closes it, keeping the settings (Phil, 2026-12-05) |
 | Folder plus | New folder (folder browser) |
 | Magnifier | Find: the Find sheet, key / (D-68) |
@@ -266,6 +266,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   and leave the middle, which is why Lightroom avoided the term. Not to
   be confused with the **white point of a color space** (the color
   counted as white, such as D65), which is white balance's business.
+- **Lighting (the step, D-78).** Highlights, shadows, White point and
+  Black point as a step for any photo: the raw's four, the same code
+  (rx-develop's `tone.rs`). Phil's name: **Tone** reads as sepia, and
+  Lightroom's equivalent panel is called **Basic**. Highlights and
+  shadows are **tone-range adjustments** (they bend part of a **tone
+  curve**); a **global** adjustment like this one changes every pixel
+  of the same value the same way, unlike a **local** one (Zone EQ's
+  brightness map), which is why there is a limit to how far it can go
+  before the curve would turn back (**monotonic**: brighter in, brighter
+  out).
 - **Raw curve (the raw's tone curve).** Points drawn in the Curves
   editor, opened by the Curve key in the Raw bar, applied last in the
   raw's own tone, before anything is rounded: the Curves step's work,
