@@ -24,7 +24,7 @@ build-all: web build
 serve library="~/Pictures": build-all
     mkdir -p data
     [ -s data/token ] || (head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > data/token && chmod 600 data/token)
-    target/release/photorx serve --root {{library}} --data ./data --host 0.0.0.0 --token-file data/token
+    target/release/photorx serve --root {{library}} --data ./data --host 0.0.0.0 --port 7979 --token-file data/token
 
 # Run the desktop app (debug build) on a data folder; prints its internal
 # server URL. Default: ./data, as `just serve`.
@@ -37,6 +37,10 @@ desktop data="./data": web
 # Remake the icon PNGs from web/public/icon.svg and favicon.svg.
 icons:
     scripts/icons.sh
+
+# After a release: the AUR package set to it, ready to push (scripts/aur.sh).
+aur version:
+    scripts/aur.sh {{version}}
 
 install-desktop:
     scripts/install-desktop.sh

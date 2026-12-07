@@ -58,6 +58,12 @@ develop in parallel).
   `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`. The tag goes on that
   merge commit, `git tag -a vX.Y.Z -m "photoRx X.Y.Z"`, made by Phil unless
   he asks.
+- **After the tag** (0.15.0; the same in glitchRx): pushing it runs
+  `.github/workflows/release.yml`, which makes the GitHub Release (source
+  and binary tarballs, `SHA256SUMS`). When it is up, `just aur X.Y.Z`
+  sets `packaging/aur/PKGBUILD` to it and readies the AUR clone
+  (`~/aur/photorx`); Phil checks and pushes the AUR, and the updated
+  PKGBUILD is committed here as `chore(aur): X.Y.Z`.
 - Keep `CHANGELOG.md`'s Unreleased section current as work merges: written
   for people using photoRx, not as a commit log.
 - At a release, or when a planned block of work ends, stop and summarize:
@@ -87,7 +93,7 @@ develop in parallel).
 - Library for development: `~/Pictures` (about 2,400 files, 37 GB: JPEG, Fujifilm
   RAF, PNG, WebP, TIFF; some darktable `.xmp` sidecars). Read-only use only.
 - Data folder for development: `./data` (gitignored).
-- Server on port 7979, bound to 0.0.0.0 with a token (`PHOTORX_TOKEN`). glitchRx is often running
+- Dev server on port 7979 (`--port 7979`, as `just serve` gives it; the app's own default is 4242, D-15), bound to 0.0.0.0 with a token (`PHOTORX_TOKEN`). glitchRx is often running
   on 7878; do not touch it. Frontend dev server on 5174.
 - Check for a running photorx server before starting one. Report the port and
   the LAN URL when it starts.

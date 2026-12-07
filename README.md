@@ -133,7 +133,7 @@ A data folder made by an older version always opens in a newer one.
 photorx serve --root ~/Pictures
 ```
 
-Open `http://127.0.0.1:7979` in a browser. The folder tree fills in as the
+Open `http://127.0.0.1:4242` in a browser. The folder tree fills in as the
 library is scanned; thumbnails are made as you scroll and kept for next
 time. Choose a folder, open a photo, and cull.
 
@@ -161,7 +161,7 @@ look around.
 ## Running it on a server or for a phone
 
 ```
-photorx serve --root ~/Pictures                                  # http://127.0.0.1:7979, this machine only
+photorx serve --root ~/Pictures                                  # http://127.0.0.1:4242, this machine only
 photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone over LAN or WireGuard
 ```
 

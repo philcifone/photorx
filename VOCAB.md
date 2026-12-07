@@ -990,6 +990,70 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 
 ## Infrastructure
 
+### CI, releases and packages (0.15.0)
+
+- **CI** (continuous integration). Checking every push automatically,
+  on a machine that is not yours. Here: **GitHub Actions**.
+- **Workflow.** One YAML file in `.github/workflows/` saying when to run
+  (`on:`) and what (`jobs:`, `steps:`). `check.yml` runs the gate on every
+  push; `release.yml` makes a release on every tag.
+- **Runner.** The machine a job runs on. **GitHub-hosted** (theirs, free
+  for public repositories, thrown away after each run) or **self-hosted**
+  (yours; risky for a public repository, since anyone's pull request
+  could run code on it).
+- **Container** (in a workflow). The job runs inside an image, here
+  `archlinux:base-devel`, so it sees Arch's libraries, as the AUR package
+  will.
+- **Cache** (`actions/cache`). Folders kept between runs (crates, builds,
+  npm, the raw fixtures) under a **key**, here the lockfiles' hash: a new
+  lockfile, a fresh cache.
+- **Artifact** (in GitHub Actions). Files a run keeps for download, here
+  a release's files from a test run started by hand. Not the same as a
+  claude.ai artifact.
+- **Release** (GitHub Release). A page on GitHub for a tag, with files
+  attached (**assets**) and notes. Ours: the source tarball, the binaries
+  tarball, `SHA256SUMS`.
+- **`workflow_dispatch`.** A workflow you can start by hand from the
+  Actions tab.
+- **`git archive`.** Packs the files of a commit as git has them, nothing
+  untracked. With `gzip -n` the bytes are the same every time, so a
+  checksum of it holds.
+- **Checksum** (`sha256sum`). A fingerprint of a file; the package
+  refuses a download whose fingerprint differs from the one it was given.
+- **AUR** (Arch User Repository). Arch's shared collection of build
+  recipes, one git repository per package at `aur.archlinux.org`. An
+  **AUR helper** (`yay`, `paru`) fetches the recipe and builds it on your
+  machine. No review before a package appears.
+- **PKGBUILD.** The recipe: where the source is (`source=`), its
+  checksums, and the functions **`prepare()`** (fetch crates and npm, the
+  only step allowed the network), **`build()`**, **`check()`** (tests)
+  and **`package()`** (copy into place).
+- **`.SRCINFO`.** A plain summary of the PKGBUILD the AUR's website reads;
+  made with `makepkg --printsrcinfo` and pushed with it.
+- **makepkg.** Arch's tool that runs a PKGBUILD and makes the package
+  file (`.pkg.tar.zst`) that `pacman -U` installs.
+- **Split package.** One PKGBUILD making several packages from one build:
+  ours, `photorx` (the server) and `photorx-desktop` (the window).
+- **Clean chroot.** A fresh, minimal Arch inside a folder
+  (`extra-x86_64-build`, from `devtools`), to prove the PKGBUILD lists
+  everything it needs.
+- **`-bin` package.** An AUR package that installs prebuilt binaries
+  instead of building; later, once the release files have proven
+  themselves.
+- **Sidecar** (Tauri's `externalBin`). A second program shipped inside
+  the app bundle beside the window's own; photoRx's server on a Mac.
+- **launchd, LaunchAgent.** macOS's service manager, and a per-user job
+  for it (a `.plist` in `~/Library/LaunchAgents`): the Mac counterpart of
+  a systemd user unit.
+- **Toolchain pin** (`rust-toolchain.toml`). Names the Rust version for
+  this folder; rustup fetches and uses it here and in CI, so a newer
+  clippy's lints arrive only when we move the pin. **Lint drift** is what
+  it prevents: the same code passing one clippy and failing a newer one.
+- **Default port.** The port a server takes when not told: photoRx 4242,
+  glitchRx 2323 (D-15). Development gives its own (7979, 7878).
+
+### Earlier
+
 - **Database backup.** A consistent copy of `photorx.db` taken while the server
   runs (SQLite's `VACUUM INTO`). Protects against a damaged database, not against
   losing the disk: that needs **off-machine** backups (your sanoid/syncoid).

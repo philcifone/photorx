@@ -1,0 +1,74 @@
+# Maintainer: Phil Cifone <phil at philcifone dot com>
+#
+# photoRx for the AUR: one build, two packages (0.15.0 brief, 3A).
+#   photorx          the server (photorx serve), for any machine
+#   photorx-desktop  the window and its launcher entry, on top of it
+# Kept the same as glitchRx's (packaging/aur/PKGBUILD there); only the
+# app's name and its git dependency differ. `just aur` sets pkgver and the
+# checksum from a release and copies this to the AUR clone.
+
+pkgbase=photorx
+pkgname=(photorx photorx-desktop)
+pkgver=0.14.0
+pkgrel=1
+pkgdesc='Cull and edit a photo library from any browser, without changing its files'
+arch=(x86_64)
+url='https://github.com/philcifone/photorx'
+license=('GPL-3.0-or-later')
+# cargo comes from rust or rustup; webkit2gtk-4.1 is for building the window.
+makedepends=(cargo nodejs npm libjpeg-turbo webkit2gtk-4.1)
+# No link-time optimization: makepkg's -flto makes the C inside (SQLite,
+# built by rusqlite) into GCC's intermediate code, which Rust's linker
+# cannot read ("undefined symbol: sqlite3_..."). Usual for Rust with C.
+options=(!lto)
+# The source tarball the release workflow makes with `git archive`.
+source=("$url/releases/download/v$pkgver/$pkgbase-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+# Fetching happens here, the one step allowed the network: the crates
+# (glitchRx's core comes from its git tag) and the web page's packages.
+prepare() {
+  cd "$pkgbase-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  cd web
+  npm ci --cache "$srcdir/npm-cache" --no-audit --no-fund
+}
+
+build() {
+  cd "$pkgbase-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  # The web page first: the server embeds it.
+  (cd web && npm run build)
+  cargo build --frozen --release -p photorx -p photorx-desktop
+}
+
+check() {
+  cd "$pkgbase-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release -p photorx -p rx-develop -p rx-raw
+}
+
+package_photorx() {
+  depends=(gcc-libs glibc libjpeg-turbo)
+  cd "$pkgbase-$pkgver"
+  install -Dm755 target/release/photorx "$pkgdir/usr/bin/photorx"
+  install -Dm644 README.md CHANGELOG.md -t "$pkgdir/usr/share/doc/photorx"
+}
+
+package_photorx-desktop() {
+  pkgdesc='photoRx in a window of its own, with its launcher entry'
+  depends=("photorx=$pkgver" gcc-libs glibc gtk3 webkit2gtk-4.1)
+  cd "$pkgbase-$pkgver"
+  install -Dm755 target/release/photorx-desktop "$pkgdir/usr/bin/photorx-desktop"
+  install -Dm644 packaging/photorx-desktop.desktop \
+    "$pkgdir/usr/share/applications/photorx-desktop.desktop"
+  # The icon at each size the app ships, named as the launcher entry says.
+  local icons=crates/photorx-desktop/icons
+  install -Dm644 $icons/32x32.png "$pkgdir/usr/share/icons/hicolor/32x32/apps/app.photorx.png"
+  install -Dm644 $icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/app.photorx.png"
+  install -Dm644 $icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/app.photorx.png"
+  install -Dm644 $icons/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/app.photorx.png"
+}

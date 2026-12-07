@@ -29,7 +29,7 @@ the prototype without that OK. As of v0.2 every entry is decided.
 | D-12 | Compatibility | **Its own thing** (Phil, 2026-11-30). No work goes into matching Lightroom, darktable or any other app's quirks. Exports use open formats (XMP, CSV, JSON) so the data is never locked in, but where a standard is ambiguous photoRx picks its own answer. | Phil, 2026-11-30 |
 | D-13 | Sidecar naming | The full file name plus `.xmp` (`DSCF5390.RAF.xmp`), so a RAW and a JPEG of the same shot never share a sidecar. Written only to the mirror tree in the data folder. | Phil, 2026-11-30 |
 | D-14 | Data folder | One folder holds everything: `photorx.db`, `cache/`, `xmp/`, `config.toml`. Back it up, or snapshot it, and you have everything that matters. `cache/` can be deleted at any time. | Phil, 2026-11-30 |
-| D-15 | Port | 7979 (glitchRx has 7878). Frontend dev server on 5174 (glitchRx's is 5173). | Phil, 2026-11-30 |
+| D-15 | Port | **4242** (glitchRx 2323) since 0.15.0 (Phil, 2026-12-07); it was 7979 (glitchRx 7878). Development keeps 7979 and 7980, given by hand, so the installed app and a dev server never meet on one port. Frontend dev server on 5174 (glitchRx's is 5173). | Phil, 2026-11-30; 2026-12-07 |
 | D-16 | Names | App and binary **photoRx** (`photorx`); project and repo **Photoraxia**. Crates `photorx-core`, `photorx-serve`, `photorx-cli`; env var `PHOTORX_TOKEN`. No software of that name found (2026-11-30); RxPhoto, a clinical photo app, is the nearest. | Phil, 2026-11-30 |
 | D-17 | License | GPL-3.0-or-later, matching glitchRx, so code can move between them freely. | Phil, 2026-11-30 |
 | D-18 | Style | The glitchRx "iOS app" preset with the family top bar (`~/.claude/patterns/top-bar.md`), Gruvbox chrome, green accent. | Phil, 2026-11-30 |
@@ -336,7 +336,7 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   2): his personal prod, in the LXC that runs glitchRx, set up exactly as
   glitchRx's (its `docs/hosting.md` section 8): runs as `phil`, the unit in
   the docs, cloned from GitHub and built there, LAN and WireGuard only, no
-  tunnel. Port 7979 beside glitchRx's 7878. `--root
+  tunnel. Port 4242 beside glitchRx's 2323 (D-15). `--root
   /home/phil/media/photography`, a read-only bind mount of
   `/samizdat/photography`; the export folder `/home/phil/media/photorx`, a
   writable bind mount of `/samizdat/photography/photorx` (D-36). Friends and

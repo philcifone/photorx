@@ -15,7 +15,7 @@ clap = { version = "4", features = ["derive", "env"] }
 # glitchRx's engine, for edit mode (D-45): its adjust steps, recipes and
 # rasters, pinned to a released tag and never changed for photoRx's sake.
 # Without "fs": photoRx has its own no-clobber writes.
-glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "v0.7.0", default-features = false }
+glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "v0.8.0", default-features = false }
 flate2 = "1"
 # photoRx's own tools (exposure, white balance, ...), written to be shared
 # with glitchRx (D-48).
