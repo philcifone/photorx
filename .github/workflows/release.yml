@@ -18,6 +18,7 @@ on:
 env:
   APP: photorx
   CARGO_HOME: ${{ github.workspace }}/.ci/cargo
+  RUSTUP_HOME: ${{ github.workspace }}/.ci/rustup
   npm_config_cache: ${{ github.workspace }}/.ci/npm
   CARGO_TERM_COLOR: always
 
@@ -37,7 +38,7 @@ jobs:
         # github-cli for `gh release`.
         run: |
           pacman -Syu --noconfirm --needed \
-            git rust nodejs npm just pkgconf libjpeg-turbo webkit2gtk-4.1 github-cli
+            git rustup nodejs npm just pkgconf libjpeg-turbo webkit2gtk-4.1 github-cli
           useradd --create-home builder
 
       - uses: actions/checkout@v4
@@ -48,6 +49,10 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE"
           # Git refuses a repository owned by someone else; root runs gh.
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Rust
+        # The version rust-toolchain.toml names.
+        run: rustup toolchain install
 
       - name: The version
         # From the tag; by hand, from Cargo.toml, marked as a test build.
