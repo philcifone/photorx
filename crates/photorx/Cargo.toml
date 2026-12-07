@@ -30,7 +30,11 @@ image = { version = "0.25", default-features = false, features = ["png", "webp",
 moxcms = "0.8"
 kamadak-exif = "0.6"
 libc = "0.2"
-notify = { version = "8", default-features = false }
+# Its default feature is the macOS watcher's (FSEvents), which notify
+# picks on a Mac whatever the features say: without it a Mac build fails
+# (objc2_core_foundation missing). Named here, as Linux needs no default;
+# on Linux it adds nothing.
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
