@@ -1,10 +1,10 @@
 # photoRx on macOS
 
-Not done yet: the steps and the decisions for when it is, on Apple
-Silicon. Kept in step with glitchRx's `docs/macos.md`, which this follows
-section by section; the differences are marked **photoRx**. Nothing here
-has been run on a Mac; the findings come from reading the code
-(2026-12-07).
+Building and running photoRx on a Mac (Apple Silicon), and the decisions
+still open. Kept in step with glitchRx's `docs/macos.md`, which this
+follows section by section; the differences are marked **photoRx**. First
+built on a Mac on 2026-12-07 (`just check`, then the app); the rest comes
+from reading the code.
 
 The AUR package and `makepkg` (0.15.0) are Arch Linux's. On a Mac,
 photoRx is built from source, as below.
@@ -58,13 +58,10 @@ written when someone runs photoRx this way.
     just check          # the gate, desktop crate included
     just desktop        # runs a debug build in a window
 
-**photoRx: the desktop crate does not compile on macOS yet.** It asks
-Linux to stop the server if the app dies (`prctl(PR_SET_PDEATHSIG)` in
-`crates/photorx-desktop/src/main.rs`), which macOS lacks. It needs a
-`#[cfg(target_os = "linux")]` around that call and a Mac fallback: the
-server notices its parent is gone (a pipe from the app that closes when
-the app dies, or `getppid()` turning to 1) and stops itself. glitchRx
-runs its server inside the app, so it has no such call.
+**photoRx:** Linux stops the server when the app dies
+(`prctl(PR_SET_PDEATHSIG)`); macOS lacks that, so there the server checks
+each second that its parent is still the app and stops itself if not
+(`PHOTORX_PARENT`, 0.15.0). `just check` passed on a Mac on 2026-12-07.
 
 ## 3. Icon
 
@@ -83,27 +80,32 @@ SVG; it could make the `.icns` too, once a Mac build exists.
 
 ## 4. Build the app
 
+One command, from the repository folder:
+
+    just mac-app
+
 **photoRx: the server goes inside the app.** The window runs `photorx
 serve` as a separate program (because photoRx restarts itself in place
 when the library changes), and looks for it beside its own binary. In a
 `.app` that is `photoRx.app/Contents/MacOS/`, which Tauri fills from
-`bundle.externalBin` (a "sidecar"):
+`bundle.externalBin` (a "sidecar"). Without it the app opens and says
+`cannot run photorx: No such file or directory`. `scripts/mac-app.sh`
+does these steps:
 
-1. Build the server first: `cargo build --release -p photorx`.
-2. Copy it where Tauri expects a sidecar, named with the target:
-   `crates/photorx-desktop/binaries/photorx-aarch64-apple-darwin`.
-3. Add `"externalBin": ["binaries/photorx"]` under `bundle` in
-   `tauri.conf.json`. The bundler drops the target from the name, so the
-   app finds `Contents/MacOS/photorx`.
-
-Then:
-
-    cd crates/photorx-desktop
-    cargo tauri build --bundles app,dmg
+1. Builds the web GUI and the server (`cargo build --release -p photorx`).
+2. Copies the server where Tauri expects a sidecar, named with the
+   target: `crates/photorx-desktop/binaries/photorx-aarch64-apple-darwin`
+   (gitignored).
+3. Runs `cargo tauri build --bundles app,dmg` with `externalBin` (and
+   bundling switched on) given through `--config`, not written into
+   `tauri.conf.json`: Tauri wants a sidecar for whatever machine builds,
+   and the Linux builds have none. The bundler drops the target from the
+   name, so the app finds `Contents/MacOS/photorx`.
 
 Results, under `target/release/bundle/`:
 
-- `macos/photoRx.app`: drag it into `/Applications`.
+- `macos/photoRx.app`: drag it into `/Applications`, replacing an older
+  copy.
 - `dmg/photoRx_X.Y.Z_aarch64.dmg`: the usual installer disk image.
 
 ## 5. Opening it: Gatekeeper and signing
