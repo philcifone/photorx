@@ -8,40 +8,7 @@ version always opens in a later one.
 
 ## [Unreleased]
 
-### Fixed
-
-- Switching to a new library no longer shows a "not found" error while
-  it is first scanned.
-- A point can be added to the Raw toolbox's curve while it is still
-  straight.
-- Moving through raws in edit mode costs nothing: a raw shows its preview
-  picture and is developed only when you first use a tool on it. The Raw
-  toolbox shows a turning aperture while the raw is read.
-- The desktop app's opening shows for its full length, timed from when the
-  window is drawn.
-
-### Changed
-
-- Zoomed in, an edit with Vignette or Grain renders only the part on
-  screen, so it sharpens sooner.
-- On a desktop, the Raw toolbox opens in the step pane instead of under
-  the photo, so the photo keeps its full size. Its settings are in four
-  cards, Light, Color, Detail and Highlights, each folding to a line
-  that says what it changed. Phones are unchanged.
-- On a desktop, while steps are being edited or the Raw toolbox is open,
-  the panel widens into the tool rail's space instead of leaving it
-  empty.
-- A name already taken now gets `-2` (then `-3`) everywhere, Save in the
-  editor included, which started at `-1`.
-- Dialogs dim the page behind them without blurring it: on a phone, the
-  blurred top bar above a sheet looked broken.
-- The loupe's top bar has plain icons, like the grid's, and no longer
-  shows the photo's number (the line under the bar shows where you are).
-- Clicking the grid's empty space clears the selection.
-
-- Stacks are only a camera raw and the JPEG saved with it. Other files
-  with the same name (a scan's TIF, the PSD made from it, a JPEG of it)
-  now each show as a photo of their own.
+## [0.14.0] - 2026-12-06
 
 ### Added
 
@@ -98,6 +65,41 @@ version always opens in a later one.
   dialog, which goes anywhere, and Settings has **Other devices**: the
   folders beyond home that phones and browsers may open, to add to or
   remove from.
+
+### Changed
+
+- Zoomed in, an edit with Vignette or Grain renders only the part on
+  screen, so it sharpens sooner.
+- On a desktop, the Raw toolbox opens in the step pane instead of under
+  the photo, so the photo keeps its full size. Its settings are in four
+  cards, Light, Color, Detail and Highlights, each folding to a line
+  that says what it changed. Phones are unchanged.
+- On a desktop, while steps are being edited or the Raw toolbox is open,
+  the panel widens into the tool rail's space instead of leaving it
+  empty.
+- A name already taken now gets `-2` (then `-3`) everywhere, Save in the
+  editor included, which started at `-1`.
+- Dialogs dim the page behind them without blurring it: on a phone, the
+  blurred top bar above a sheet looked broken.
+- The loupe's top bar has plain icons, like the grid's, and no longer
+  shows the photo's number (the line under the bar shows where you are).
+- Clicking the grid's empty space clears the selection.
+
+- Stacks are only a camera raw and the JPEG saved with it. Other files
+  with the same name (a scan's TIF, the PSD made from it, a JPEG of it)
+  now each show as a photo of their own.
+
+### Fixed
+
+- Switching to a new library no longer shows a "not found" error while
+  it is first scanned.
+- A point can be added to the Raw toolbox's curve while it is still
+  straight.
+- Moving through raws in edit mode costs nothing: a raw shows its preview
+  picture and is developed only when you first use a tool on it. The Raw
+  toolbox shows a turning aperture while the raw is read.
+- The desktop app's opening shows for its full length, timed from when the
+  window is drawn.
 
 ## [0.13.0] - 2026-12-06
 
@@ -679,7 +681,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/philcifone/photorx/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/philcifone/photorx/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/philcifone/photorx/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/philcifone/photorx/compare/v0.10.0...v0.11.0
