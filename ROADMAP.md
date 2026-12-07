@@ -401,9 +401,10 @@ that").
 
 Moved out of 0.14.0 (Phil, 2026-12-06), after the Linux desktop app.
 
-- ○ **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
+- ● (0.15.0) **An Arch (AUR) package**, from scratch (glitchRx has none yet): the
   binary, its systemd unit and the desktop app; one for glitchRx too
-  once it is proven.
+  once it is proven. Built, with CI and the release workflow; the first
+  AUR push waits on an AUR account (registration closed, 2026-12-07).
 - ● (D-83) **Keep running and Open to other devices** in the desktop
   app's Settings (brief slice 5, option 4A): the systemd user service, the
   address with a QR code, the token kept between starts with Copy and
