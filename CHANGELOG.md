@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Shared with glitchRx
+
+- glitchRx took 0.14.0's waiting signals (D-80), folders beyond home
+  (D-76), the desktop Downloads folder and saved notice (D-74), the rail
+  stepping aside in Edit mode and the dimmed dialog backdrop (its D-100 to
+  D-102). Its desktop key is a cookie, since its server runs inside the
+  app; its Edit mode gives the rail's room to the photo, with a panel
+  width set by dragging (its D-103, noted in the roadmap for photoRx).
+
 ## [0.14.0] - 2026-12-06
 
 ### Added
