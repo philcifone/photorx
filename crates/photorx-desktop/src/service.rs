@@ -96,8 +96,20 @@ fn ensure_unit(bin: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Keep running on: enable the unit and start it now.
+/// Keep running on: enable the unit and start it now. `bin` is made a full
+/// path first: systemd takes no relative one (`PHOTORX_BIN=target/debug/
+/// photorx` in development wrote one, and the unit would not load). A bare
+/// name stays as it is; systemd looks it up on its own `PATH`.
 pub fn enable(bin: &Path) -> Result<(), String> {
+    let full;
+    let bin = if bin.components().count() > 1 {
+        full = bin
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", bin.display()))?;
+        full.as_path()
+    } else {
+        bin
+    };
     ensure_unit(bin)?;
     run(&["enable", "--now", UNIT])
 }

@@ -699,8 +699,15 @@ async fn set_keep_running(app: AppHandle, on: bool) -> Result<(), String> {
         }
         if on {
             app.state::<Server>().stop();
-            service::enable(&photorx_bin())?;
-            wait_joined(&session)
+            let joined = service::enable(&photorx_bin()).and_then(|()| wait_joined(&session));
+            if let Err(e) = joined {
+                // The service did not take over: take it back out of login
+                // and serve from the app again, so the window keeps working.
+                let _ = service::disable();
+                let _ = serve_child(app.clone(), None, session.port).recv();
+                return Err(e);
+            }
+            Ok(())
         } else {
             service::disable()?;
             serve_child(app.clone(), None, session.port)
