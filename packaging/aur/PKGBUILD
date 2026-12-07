@@ -17,6 +17,10 @@ url='https://github.com/philcifone/photorx'
 license=('GPL-3.0-or-later')
 # cargo comes from rust or rustup; webkit2gtk-4.1 is for building the window.
 makedepends=(cargo nodejs npm libjpeg-turbo webkit2gtk-4.1)
+# No link-time optimization: makepkg's -flto makes the C inside (SQLite,
+# built by rusqlite) into GCC's intermediate code, which Rust's linker
+# cannot read ("undefined symbol: sqlite3_..."). Usual for Rust with C.
+options=(!lto)
 # The source tarball the release workflow makes with `git archive`.
 source=("$url/releases/download/v$pkgver/$pkgbase-$pkgver.tar.gz")
 sha256sums=('SKIP')
