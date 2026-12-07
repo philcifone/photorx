@@ -30,18 +30,14 @@ written when someone runs photoRx this way.
 
        xcode-select --install
 
-2. **Homebrew** (https://brew.sh), then the tools and the one C library
-   photoRx links:
+2. **Homebrew** (https://brew.sh), then the tools:
 
-       brew install node just pkg-config jpeg-turbo
+       brew install node just cmake
 
-   Homebrew's `jpeg-turbo` is "keg-only" (not on the default paths), so
-   tell `pkg-config` where it is, for example in `~/.zprofile`:
-
-       export PKG_CONFIG_PATH="$(brew --prefix jpeg-turbo)/lib/pkgconfig"
-
-   SQLite needs nothing: it is built into photoRx (`rusqlite`'s
-   `bundled`).
+   **photoRx:** on a Mac, libjpeg-turbo (the JPEG library) is built from
+   source with `cmake` and linked into photoRx, so the app needs nothing
+   from Homebrew to run, on your Mac or another. Linux keeps the system's
+   library. SQLite is built in the same way (`rusqlite`'s `bundled`).
 
 3. **Rust** via rustup (https://rustup.rs). It reads
    `rust-toolchain.toml` and fetches the Rust version photoRx is checked
@@ -102,11 +98,18 @@ does these steps:
    and the Linux builds have none. The bundler drops the target from the
    name, so the app finds `Contents/MacOS/photorx`.
 
-Results, under `target/release/bundle/`:
+Results, under `target/release/bundle/macos/`:
 
-- `macos/photoRx.app`: drag it into `/Applications`, replacing an older
-  copy.
-- `dmg/photoRx_X.Y.Z_aarch64.dmg`: the usual installer disk image.
+- `photoRx.app`: drag it into `/Applications`, replacing an older copy.
+- `photoRx_X.Y.Z_aarch64.zip`: the app zipped (with `ditto`, which keeps
+  its signature), to send to someone. They double-click it and drag the
+  app to Applications; section 5 covers the first opening.
+
+No `.dmg`: Tauri's disk image has Finder arrange its window by
+AppleScript, which timed out on the first try (`AppleEvent timed out
+(-1712)`; it does when Terminal is not allowed to control Finder, or over
+SSH). `cargo tauri build --bundles app,dmg` still makes one where Finder
+cooperates.
 
 ## 5. Opening it: Gatekeeper and signing
 
@@ -144,12 +147,10 @@ Proper signing only matters for giving the app to other people:
   `~/Library/Application Support/photoRx`. Changing the default there
   means existing Mac users (none yet) would need `--data`; decide before
   the first Mac build. Phil's call.
-- **libjpeg-turbo linking.** With `pkg-config`, photoRx links Homebrew's
-  `libturbojpeg.dylib` dynamically, so it runs only on a Mac that has
-  Homebrew's `jpeg-turbo`. Fine for personal use. To hand the app to
-  someone, build it in statically (`turbojpeg-sys`'s `cmake` feature,
-  as glitchRx's core offers with `vendored`; needs `brew install cmake
-  nasm`).
+- **libjpeg-turbo linking.** Built in on a Mac (2026-12-07, the
+  `cmake` feature in `crates/photorx/Cargo.toml`), so the app can be
+  handed to another Mac. `just mac-app` stops if any binary in the app
+  loads a library from outside macOS (`otool -L`).
 - **Intel Macs.** Only if someone needs it: `rustup target add
   x86_64-apple-darwin` and `--target universal-apple-darwin`, with a
   libjpeg-turbo for both architectures (another reason for the static

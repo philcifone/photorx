@@ -46,6 +46,13 @@ subsetter = { version = "0.2", default-features = false }
 rustybuzz = "0.20"
 qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 
+# On a Mac, libjpeg-turbo is built from the source the crate carries and
+# linked in (its `cmake` feature; needs `brew install cmake`), so the app
+# runs on a Mac without Homebrew's jpeg-turbo. Linux keeps the system's
+# library through pkg-config, as the PKGBUILD expects.
+[target.'cfg(target_os = "macos")'.dependencies]
+turbojpeg = { version = "1", default-features = false, features = ["cmake"] }
+
 [dev-dependencies]
 tempfile = "3"
 walkdir = "2"

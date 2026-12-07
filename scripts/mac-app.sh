@@ -11,9 +11,13 @@
 # Tauri wants a sidecar file for whatever machine builds, and the Linux
 # builds have none.
 #
-# Results, under target/release/bundle/:
-#   macos/photoRx.app
-#   dmg/photoRx_X.Y.Z_aarch64.dmg
+# Results, under target/release/bundle/macos/:
+#   photoRx.app
+#   photoRx_X.Y.Z_aarch64.zip   the app zipped, to send to someone
+#
+# No .dmg: making one has Finder lay out its window by AppleScript, which
+# times out when Terminal may not control Finder or over SSH (-1712). A zip
+# is as easy to install: double-click it, drag the app to Applications.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,19 +36,37 @@ cargo build --release -p photorx
 mkdir -p "$(dirname "$SIDECAR")"
 cp target/release/photorx "$SIDECAR"
 
-# 3. The app and the disk image, the sidecar included. "active" turns
+# 3. The app, the sidecar included. "active" turns
 #    bundling on for this build only (it is off for the Linux builds,
 #    which the PKGBUILD and install-desktop.sh package themselves).
-(cd crates/photorx-desktop && cargo tauri build --bundles app,dmg \
+(cd crates/photorx-desktop && cargo tauri build --bundles app \
   --config '{"bundle":{"active":true,"externalBin":["binaries/photorx"]}}')
+
+APP=target/release/bundle/macos/photoRx.app
+
+# 4. Nothing outside macOS itself may be linked: a library from Homebrew
+#    would be missing on another Mac. otool lists what each binary loads.
+for bin in "$APP"/Contents/MacOS/*; do
+  if otool -L "$bin" | tail -n +2 | grep -v -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/'; then
+    echo "$bin loads a library from outside macOS (above): it would not run on another Mac" >&2
+    exit 1
+  fi
+done
+
+# 5. A zip to send. ditto keeps what a Mac app needs (its signature,
+#    extended attributes), which plain zip can lose.
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+ZIP="target/release/bundle/macos/photoRx_${VERSION}_aarch64.zip"
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
 
 cat <<MSG
 
 Built:
-  target/release/bundle/macos/photoRx.app
-  target/release/bundle/dmg/ (the .dmg)
+  $APP
+  $ZIP   (to send to someone)
 
 To install it on this Mac, replacing an older copy:
   rm -rf /Applications/photoRx.app
-  cp -R target/release/bundle/macos/photoRx.app /Applications/
+  cp -R $APP /Applications/
 MSG

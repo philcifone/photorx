@@ -8,10 +8,17 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- On a Mac, `just mac-app` builds `photoRx.app`, with its server inside,
+  and a zip of it to send to another Mac. The JPEG library is built into
+  photoRx there, so the app needs nothing from Homebrew to run
+  (`docs/macos.md`).
+
 ### Fixed
 
 - Building photoRx on a Mac no longer fails in its folder watcher
-  (`notify`).
+  (`notify`), or in the app's check that the server stops with it.
 
 ## [0.15.0] - 2026-12-07
 
