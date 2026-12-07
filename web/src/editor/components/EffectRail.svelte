@@ -169,6 +169,12 @@
     min-height: 0;
   }
 
+  /* photoRx: stepped aside, its column shrinks to nothing (the panel
+     widens into it), so nothing of it may stick out. */
+  .rail.hidden {
+    overflow: hidden;
+  }
+
   @media (max-width: 760px) {
     .rail {
       display: none;

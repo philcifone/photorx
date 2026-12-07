@@ -113,6 +113,10 @@
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
   const full = $derived(!!app.cropping || app.fullView);
+  // The tool rail steps aside while steps are edited or the Raw toolbox is
+  // open (nothing to add then); on a desktop the panel widens into its
+  // column rather than leaving it empty (Phil, 2026-12-06).
+  const railAway = $derived(app.editingSteps || !!app.rawing);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -313,6 +317,7 @@
   class="editor"
   class:expanded={sheetExpanded}
   class:full
+  class:rail-away={railAway}
   class:grabbing={dragShare !== null}
   style:grid-template-rows={dragRows}
   aria-label="Edit {photo.name}"
@@ -445,7 +450,7 @@
   </aside>
 
   <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
-  <EffectRail away={app.editingSteps || !!app.rawing} onpick={(e) => stepStack?.add(e)} />
+  <EffectRail away={railAway} onpick={(e) => stepStack?.add(e)} />
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
@@ -495,6 +500,15 @@
     transition:
       grid-template-rows 0.38s var(--ease),
       grid-template-columns 0.38s var(--ease);
+  }
+
+  /* The rail stepped aside: the panel takes its column, sliding over as
+     the columns change (the transition above). Desktops only; a phone has
+     one column. */
+  @media (min-width: 761px) {
+    .editor.rail-away {
+      grid-template-columns: minmax(0, 1fr) 452px 0px;
+    }
   }
 
   /* The finger leads while dragging. */
