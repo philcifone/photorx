@@ -16,6 +16,15 @@ the same apart from the app's name.
 
 ## As photoRx's slices land (filled in as they do)
 
+- **A toolchain pin first**: `rust-toolchain.toml` with the Rust glitchRx
+  is checked with, and CI installing `rustup` (not Arch's `rust`) so it
+  is honored. photoRx's first CI run failed without it: Arch's Rust 1.100
+  brought a clippy lint (`chunks_exact_to_as_chunks`) that 1.91 does not
+  have. glitchRx's pixel code will meet the same lint.
+- **`options=(!lto)`** in the PKGBUILD: makepkg's LTO turns the C inside
+  (SQLite in photoRx, libjpeg-turbo's wrapper and any `cc` crate) into
+  code Rust's linker cannot read.
+
 - Slice 2, `check.yml`.
 - Slice 3, `release.yml`.
 - Slice 4, `packaging/aur/PKGBUILD` and `just aur`: `glitchrx` and

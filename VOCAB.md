@@ -1040,6 +1040,10 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **`-bin` package.** An AUR package that installs prebuilt binaries
   instead of building; later, once the release files have proven
   themselves.
+- **Toolchain pin** (`rust-toolchain.toml`). Names the Rust version for
+  this folder; rustup fetches and uses it here and in CI, so a newer
+  clippy's lints arrive only when we move the pin. **Lint drift** is what
+  it prevents: the same code passing one clippy and failing a newer one.
 - **Default port.** The port a server takes when not told: photoRx 4242,
   glitchRx 2323 (D-15). Development gives its own (7979, 7878).
 
