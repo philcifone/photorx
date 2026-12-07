@@ -13,16 +13,20 @@ D-106). What photoRx might want back, in order of weight:
   overflow parsing untrusted input). `cargo audit` fails the gate until
   `cargo update -p serde_json`. glitchRx made it a commit of its own.
 
+- **The data folder on a Mac: decided, stays as it is** (Phil,
+  2026-12-07: "Whatever you think is best", glitchRx's D-107). photoRx
+  keeps `~/.local/share/photorx` on a Mac, as on Linux, and glitchRx
+  `~/.config/glitchrx`: photoRx's Mac app already runs that way, so
+  nothing moves, and one set of paths serves every system. Mark the
+  question in `docs/macos.md` section 6 as decided, with a line in the
+  SPEC's decision log.
+
 ## Consider
 
 - **Show in folder on a Mac.** photoRx's `reveal` calls D-Bus
   (`FileManager1.ShowItems`), then `xdg-open`, neither of which a Mac
   has. glitchRx asks Finder there: `open -R PATH`, under
   `cfg!(target_os = "macos")`, before the D-Bus call.
-- **The settings or data folder on a Mac** (both macOS guides, section
-  6): glitchRx keeps everything in `~/.config/glitchrx`, photoRx in
-  `~/.local/share/photorx`. Whether they move to `~/Library/Application
-  Support` is one decision for both; Phil's call.
 
 ## Where glitchRx differs, for the record
 
