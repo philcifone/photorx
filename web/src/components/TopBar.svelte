@@ -266,6 +266,10 @@
     grid-row: 1;
     padding: var(--safe-top) var(--safe-right) 0 calc(var(--flare) / 2);
     justify-items: center;
+    /* Safari does not lay a button's contents out as a grid, so the label
+       would sit at the start; centered text centers it there too (the
+       label is inline-flex). */
+    text-align: center;
     color: var(--accent-fg);
     font-weight: 600;
     /* Only the painted tab takes taps, not the empty corner above its
