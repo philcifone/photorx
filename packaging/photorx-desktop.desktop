@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=photoRx
+GenericName=Photo culling
+Comment=Cull a photo library. Never changes its files.
+Exec=photorx-desktop
+Icon=app.photorx
+Terminal=false
+Categories=Graphics;Photography;
+StartupWMClass=photorx-desktop
