@@ -3927,6 +3927,17 @@ async fn reveal(
     }
     tokio::task::spawn_blocking(move || {
         use std::process::{Command, Stdio};
+        // On a Mac, Finder shows the file selected in its folder (`open
+        // -R`); macOS has neither D-Bus nor xdg-open. As glitchRx's.
+        if cfg!(target_os = "macos") {
+            let _ = Command::new("open")
+                .arg("-R")
+                .arg(&path)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            return;
+        }
         let uri = format!("file://{}", percent_encode_path(&path));
         let shown = Command::new("dbus-send")
             .args([

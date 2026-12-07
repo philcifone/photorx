@@ -26,6 +26,15 @@ version always opens in a later one.
 
 - Building photoRx on a Mac no longer fails in its folder watcher
   (`notify`), or in the app's check that the server stops with it.
+- Show in folder works on a Mac: Finder opens with the file selected.
+- serde_json 1.0.157, for two advisories against the version photoRx
+  had (RUSTSEC-2026-0649 and -0650: a stack overflow on deeply nested
+  input, and validation skipped for a raw value from a map).
+
+### Decided
+
+- On a Mac, the data folder stays `~/.local/share/photorx`, as on Linux
+  (D-84).
 
 ## [0.15.0] - 2026-12-07
 
