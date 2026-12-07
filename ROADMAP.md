@@ -346,24 +346,24 @@ planned them (`docs/briefs/export-and-corrections.md`, decisions 5 and 6):
 
 Phil, 2026-12-06, with production moving to the desktop:
 
-- ○ **Folders the browser may open, for both apps**: today the folder
+- ● (photoRx, D-76; glitchRx at the next handoff) **Folders the browser may open, for both apps**: today the folder
   browser (library and export folder) stops at the home folder; a
   configurable list of allowed folders (say `/gamehenge/photography`)
   instead, built the same way in photoRx and glitchRx. Until then, a
   read-only bind mount into the home folder works.
-- ○ **Production on the desktop**: revisit where prod runs (the LXC has
+- → 0.15.0 **Production on the desktop**: revisit where prod runs (the LXC has
   6 cores, the desktop 16; rendering scales with cores). The likely
   plan: the USB mirror `/gamehenge/photography`, read-only, as the
   library (local ZFS; NFS is slower and gets no change events), the
   data folder on local SSD, prod's data folder copied over. Decided
   then, with CI/CD below.
-- ○ **Vignette and Grain render only the part on screen** when zoomed:
+- ● (D-81) **Vignette and Grain render only the part on screen** when zoomed:
   they need only each pixel's place, not the whole picture (today they,
   Lens and Retouch make a zoomed view render the whole photo).
 
 CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0").
 
-- ○ **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
+- → 0.15.0 (rescoped: prod is photoRx from the AUR on the desktop) **CI/CD for both apps**: pushing a tag (`vX.Y.Z`) runs the gate, and
   when it passes, prod and the site update themselves; no more pulling,
   building and restarting by hand, nor `just site-deploy`. Covers, for
   each app: personal prod (photoRx and glitchRx in their LXC, today
@@ -379,6 +379,13 @@ CI/CD moved here from 0.12.0 (Phil, 2026-12-06: "Hold off on CI/CD till 0.14.0")
   servers fetch (this folds in "Release builds", moved here from Later).
   Each deploy keeps the previous build to roll back to, and a failed
   build leaves the old one running.
+
+Also in 0.14.0, from Phil's options round of 2026-12-06 (brief, slices
+7 to 12): Save as names and the Downloads folder, contact sheet fonts
+(D-75), the Raw toolbox as cards in the step pane (D-77), the Lighting
+step (D-78), the aperture icon (D-79), the waiting signals and the
+desktop opening (D-80); and raws in edit mode developed on the first
+touch of a tool.
 
 Packages, Phil, 2026-12-05: "tauri and aur to start maybe? Prob the easiest."
 Phil, 2026-12-06: the Linux desktop app first, installed on this desktop;
