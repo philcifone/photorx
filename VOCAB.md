@@ -1040,6 +1040,11 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **`-bin` package.** An AUR package that installs prebuilt binaries
   instead of building; later, once the release files have proven
   themselves.
+- **Sidecar** (Tauri's `externalBin`). A second program shipped inside
+  the app bundle beside the window's own; photoRx's server on a Mac.
+- **launchd, LaunchAgent.** macOS's service manager, and a per-user job
+  for it (a `.plist` in `~/Library/LaunchAgents`): the Mac counterpart of
+  a systemd user unit.
 - **Toolchain pin** (`rust-toolchain.toml`). Names the Rust version for
   this folder; rustup fetches and uses it here and in CI, so a newer
   clippy's lints arrive only when we move the pin. **Lint drift** is what

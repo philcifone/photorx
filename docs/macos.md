@@ -1,0 +1,172 @@
+# photoRx on macOS
+
+Not done yet: the steps and the decisions for when it is, on Apple
+Silicon. Kept in step with glitchRx's `docs/macos.md`, which this follows
+section by section; the differences are marked **photoRx**. Nothing here
+has been run on a Mac; the findings come from reading the code
+(2026-12-07).
+
+The AUR package and `makepkg` (0.15.0) are Arch Linux's. On a Mac,
+photoRx is built from source, as below.
+
+## 0. Only the server
+
+`photorx serve` needs no window, and nothing in it is Linux-only that
+macOS lacks (it uses POSIX calls: `statvfs`, `localtime_r`, `exec` for its
+restart). Built with the steps in sections 1 and 2:
+
+    just build-all
+    target/release/photorx serve --root ~/Pictures --host 0.0.0.0
+
+and opened from any browser on the network at port 4242. Starting it at
+login is a **launchd** job (a `~/Library/LaunchAgents/*.plist`), macOS's
+counterpart of the systemd user unit the Linux package ships; to be
+written when someone runs photoRx this way.
+
+## 1. One-time setup
+
+1. **Apple's command line tools** (compiler, linker, `iconutil`). Full
+   Xcode is not needed:
+
+       xcode-select --install
+
+2. **Homebrew** (https://brew.sh), then the tools and the one C library
+   photoRx links:
+
+       brew install node just pkg-config jpeg-turbo
+
+   Homebrew's `jpeg-turbo` is "keg-only" (not on the default paths), so
+   tell `pkg-config` where it is, for example in `~/.zprofile`:
+
+       export PKG_CONFIG_PATH="$(brew --prefix jpeg-turbo)/lib/pkgconfig"
+
+   SQLite needs nothing: it is built into photoRx (`rusqlite`'s
+   `bundled`).
+
+3. **Rust** via rustup (https://rustup.rs). It reads
+   `rust-toolchain.toml` and fetches the Rust version photoRx is checked
+   with; the target is `aarch64-apple-darwin`.
+
+4. **Tauri's CLI**, which turns the binary into a `.app` and a `.dmg`:
+
+       cargo install tauri-cli --version "^2" --locked
+
+## 2. Check that it builds
+
+    git clone https://github.com/philcifone/photorx.git && cd photorx
+    just web            # builds web/dist, which the server embeds
+    just check          # the gate, desktop crate included
+    just desktop        # runs a debug build in a window
+
+**photoRx: the desktop crate does not compile on macOS yet.** It asks
+Linux to stop the server if the app dies (`prctl(PR_SET_PDEATHSIG)` in
+`crates/photorx-desktop/src/main.rs`), which macOS lacks. It needs a
+`#[cfg(target_os = "linux")]` around that call and a Mac fallback: the
+server notices its parent is gone (a pipe from the app that closes when
+the app dies, or `getppid()` turning to 1) and stops itself. glitchRx
+runs its server inside the app, so it has no such call.
+
+## 3. Icon
+
+macOS wants one `icon.icns` holding every size. Tauri's CLI makes it from
+the 512 px tile, then add `icons/icon.icns` to `bundle.icon` in
+`crates/photorx-desktop/tauri.conf.json`:
+
+    cd crates/photorx-desktop
+    cargo tauri icon icons/icon.png --output icons
+
+That command also rewrites the PNGs and adds Windows sizes; keep only
+`icon.icns` (`git checkout icons/*.png`, delete the rest). photoRx's
+icon (D-79) is drawn to sit inside its tile with a margin, as Apple's
+own icons do, so it needs no change. `just icons` makes the PNGs from the
+SVG; it could make the `.icns` too, once a Mac build exists.
+
+## 4. Build the app
+
+**photoRx: the server goes inside the app.** The window runs `photorx
+serve` as a separate program (because photoRx restarts itself in place
+when the library changes), and looks for it beside its own binary. In a
+`.app` that is `photoRx.app/Contents/MacOS/`, which Tauri fills from
+`bundle.externalBin` (a "sidecar"):
+
+1. Build the server first: `cargo build --release -p photorx`.
+2. Copy it where Tauri expects a sidecar, named with the target:
+   `crates/photorx-desktop/binaries/photorx-aarch64-apple-darwin`.
+3. Add `"externalBin": ["binaries/photorx"]` under `bundle` in
+   `tauri.conf.json`. The bundler drops the target from the name, so the
+   app finds `Contents/MacOS/photorx`.
+
+Then:
+
+    cd crates/photorx-desktop
+    cargo tauri build --bundles app,dmg
+
+Results, under `target/release/bundle/`:
+
+- `macos/photoRx.app`: drag it into `/Applications`.
+- `dmg/photoRx_X.Y.Z_aarch64.dmg`: the usual installer disk image.
+
+## 5. Opening it: Gatekeeper and signing
+
+Every Apple Silicon binary must carry a signature; the build gives it a
+free "ad-hoc" one automatically, the sidecar included. That is enough
+for your own Mac:
+
+- An app you built yourself runs as is.
+- A copy that arrived by AirDrop, a download or a USB stick is
+  "quarantined", and macOS refuses it ("cannot be opened" or "damaged").
+  Clear the flag once:
+
+      xattr -dr com.apple.quarantine /Applications/photoRx.app
+
+  or try to open it once, then go to System Settings, Privacy and
+  Security, and click **Open Anyway** beside the message about photoRx.
+  (Before macOS 15, right-click and Open also worked; Sequoia removed
+  that.)
+
+Proper signing only matters for giving the app to other people:
+
+1. Join the Apple Developer Program (99 USD a year).
+2. Create a "Developer ID Application" certificate in Xcode or on the
+   developer site; it lands in the Keychain.
+3. Set `bundle.macOS.signingIdentity` in `tauri.conf.json` to its name.
+4. For notarization (Apple scans the app so Gatekeeper opens it without
+   warnings), set `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password)
+   and `APPLE_TEAM_ID` in the environment; `cargo tauri build` then signs,
+   submits and staples the result itself, sidecar and all.
+
+## 6. Decisions and checks for that session
+
+- **The data folder (photoRx).** The default is `~/.local/share/photorx`
+  (`$XDG_DATA_HOME`), on a Mac too. A Mac app would usually keep it in
+  `~/Library/Application Support/photoRx`. Changing the default there
+  means existing Mac users (none yet) would need `--data`; decide before
+  the first Mac build. Phil's call.
+- **libjpeg-turbo linking.** With `pkg-config`, photoRx links Homebrew's
+  `libturbojpeg.dylib` dynamically, so it runs only on a Mac that has
+  Homebrew's `jpeg-turbo`. Fine for personal use. To hand the app to
+  someone, build it in statically (`turbojpeg-sys`'s `cmake` feature,
+  as glitchRx's core offers with `vendored`; needs `brew install cmake
+  nasm`).
+- **Intel Macs.** Only if someone needs it: `rustup target add
+  x86_64-apple-darwin` and `--target universal-apple-darwin`, with a
+  libjpeg-turbo for both architectures (another reason for the static
+  build), and a universal sidecar.
+- **Keep running and Open to other devices (0.15.0).** On Linux, Keep
+  running is a systemd user unit. On a Mac it would be a launchd
+  LaunchAgent the app writes and loads (`launchctl bootstrap gui/$UID`);
+  until then the switch is hidden there.
+- **Title bar.** The default is a normal macOS title bar above photoRx's
+  top bar. Tauri can overlay the traffic-light buttons onto the page
+  (`titleBarStyle: "Overlay"`); the name tab would then need a left
+  inset for them.
+- **Menus and shortcuts.** Tauri gives a Mac app the standard menu bar
+  (Quit, Edit with copy and paste). The keys already take Cmd as well as
+  Ctrl for undo; check that the Edit menu's own Undo does not swallow
+  Cmd+Z before the page sees it.
+- **Folders.** The first library choice opens the system folder dialog;
+  `~/Pictures` triggers macOS's "allow access to Pictures" prompt, and
+  a library on another volume its own prompt. Watching the library for
+  changes uses FSEvents there (the `notify` crate), not inotify.
+- **Downloads.** The desktop app saves to `~/Downloads` (D-74), which
+  every Mac has.
