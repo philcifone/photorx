@@ -23,7 +23,7 @@ stands alone and stops for review.
 | 3a | Loupe bar as plain icons, click-away deselect, dialog backdrop dimmed | Done |
 | 7 | Names and notices: Save as, `photorx-DATE`, Downloads folder, the saved notice | Done |
 | 8 | Contact sheet fonts: heading and subheading, ten embedded fonts and Helvetica | Done (D-75) |
-| 9 | Raw toolbox in the step pane on the desktop, grouped cards | Decided (options page 1, A and S2) |
+| 9 | Raw toolbox in the step pane on the desktop, grouped cards | Done (D-77) |
 | 10 | The Lighting step: highlights, shadows, white and black point | Decided (options page 6) |
 | 11 | The aperture icon | Decided (options page 5, B) |
 | 12 | While you wait: the working line, sharpen-in, sheen, busy buttons, the desktop opening at once | Decided (options page 8, A to E) |

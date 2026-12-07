@@ -10,6 +10,10 @@ version always opens in a later one.
 
 ### Changed
 
+- On a desktop, the Raw toolbox opens in the step pane instead of under
+  the photo, so the photo keeps its full size. Its settings are in four
+  cards, Light, Color, Detail and Highlights, each folding to a line
+  that says what it changed. Phones are unchanged.
 - A name already taken now gets `-2` (then `-3`) everywhere, Save in the
   editor included, which started at `-1`.
 - Dialogs dim the page behind them without blurring it: on a phone, the

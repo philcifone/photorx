@@ -103,15 +103,16 @@
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
   });
-  // photoRx: on a phone the Raw screen's settings take the sheet's place
-  // of the steps (Phil, 2026-12-05: "drag up/down the raw sensor pane with
-  // that handle like I can the step pane"), so the grabber drags them up,
-  // down, or away for the photo full screen; on a desktop they stay the
-  // bar under the stage (D-62).
+  // photoRx: the Raw toolbox takes the steps' place in the panel. On a
+  // phone that is the sheet (Phil, 2026-12-05: "drag up/down the raw
+  // sensor pane with that handle like I can the step pane"), so the
+  // grabber drags it up, down, or away for the photo full screen; on a
+  // desktop it is the step pane, in cards (0.14.0 slice 9; it was a bar
+  // under the stage, D-62), and the photo keeps the whole stage.
   const rawInSheet = $derived(!!app.rawing && phone);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
-  const full = $derived(!!app.cropping || (!!app.rawing && !phone) || app.fullView);
+  const full = $derived(!!app.cropping || app.fullView);
   type Place = 'expanded' | 'normal' | 'full';
   const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
   const ORDER: Place[] = ['expanded', 'normal', 'full'];
@@ -342,9 +343,6 @@
 
     <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
     {#if app.cropping}<GeometryTool />{/if}
-    <!-- photoRx: the Raw screen's bar (D-62), under the stage, which stays
-         live: sharp, zoomable, held for the original. -->
-    {#if app.rawing && !rawInSheet}<RawTool />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
@@ -438,16 +436,16 @@
     </button>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body">
-      {#if rawInSheet}<RawTool sheet />{/if}
+      {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
-      <div class="steps" class:away={rawInSheet}>
+      <div class="steps" class:away={!!app.rawing}>
         <StepStack bind:this={stepStack} />
       </div>
     </div>
   </aside>
 
   <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
-  <EffectRail away={app.editingSteps} onpick={(e) => stepStack?.add(e)} />
+  <EffectRail away={app.editingSteps || !!app.rawing} onpick={(e) => stepStack?.add(e)} />
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
