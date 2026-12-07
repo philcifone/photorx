@@ -8,8 +8,17 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-07
+
 ### Added
 
+- Each release on GitHub now comes with a ready-built download for Linux
+  (x86_64: `photorx` and the desktop app) beside the source, with
+  checksums.
+- An Arch Linux package: `packaging/aur/PKGBUILD` builds photoRx and its
+  desktop app from the release (`makepkg -si` in that folder), with the
+  launcher entry and icons. It goes to the AUR once photoRx has an
+  account there.
 - In the desktop app, Settings' Other devices starts with two switches.
   **Keep running** lets photoRx serve with its window closed and from
   login (a systemd user service; the window joins it when opened).
@@ -18,7 +27,7 @@ version always opens in a later one.
   New.
 - The desktop app keeps its token from one start to the next, on port
   4242, so a phone stays signed in.
-- The AUR package installs the user service, `photorx.service`; it also
+- The Arch package installs the user service, `photorx.service`; it also
   runs without the app: `systemctl --user enable --now photorx`.
 
 ### Changed
@@ -728,7 +737,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/philcifone/photorx/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/philcifone/photorx/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/philcifone/photorx/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/philcifone/photorx/compare/v0.11.0...v0.12.0
