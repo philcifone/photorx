@@ -26,7 +26,16 @@ the same apart from the app's name.
   code Rust's linker cannot read.
 
 - Slice 2, `check.yml`.
-- Slice 3, `release.yml`.
+- Slice 3, `release.yml`. Copy it as photoRx's stands on `main`, with
+  one fix its first run needed: a step that writes `$GITHUB_ENV` (the
+  version step) runs as root (`shell: bash`), since the build user may not
+  write the runner's files. photoRx's test run (Run workflow on `main`)
+  then went green in 5.5 minutes, and v0.15.0 published itself.
+- `just aur` wants the AUR clone first: `git clone
+  https://aur.archlinux.org/glitchrx.git ~/aur/glitchrx` works without an
+  account (an empty repository means the name is free). Before
+  `makepkg -si`, `just uninstall-desktop`: a `~/.local` launcher entry
+  hides the package's.
 - Slice 4, `packaging/aur/PKGBUILD` and `just aur`: `glitchrx` and
   `glitchrx-desktop` from one PKGBUILD; `rx-raw` fetched from photoRx's
   tag in `prepare()`; libjpeg-turbo at runtime.
