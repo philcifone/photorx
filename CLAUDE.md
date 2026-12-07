@@ -58,6 +58,12 @@ develop in parallel).
   `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`. The tag goes on that
   merge commit, `git tag -a vX.Y.Z -m "photoRx X.Y.Z"`, made by Phil unless
   he asks.
+- **After the tag** (0.15.0; the same in glitchRx): pushing it runs
+  `.github/workflows/release.yml`, which makes the GitHub Release (source
+  and binary tarballs, `SHA256SUMS`). When it is up, `just aur X.Y.Z`
+  sets `packaging/aur/PKGBUILD` to it and readies the AUR clone
+  (`~/aur/photorx`); Phil checks and pushes the AUR, and the updated
+  PKGBUILD is committed here as `chore(aur): X.Y.Z`.
 - Keep `CHANGELOG.md`'s Unreleased section current as work merges: written
   for people using photoRx, not as a commit log.
 - At a release, or when a planned block of work ends, stop and summarize:
