@@ -1173,3 +1173,16 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (service workers, the share sheet) need one.
 - **Constant-time comparison.** Checking a token without leaking, through
   timing, how many characters matched.
+- **SANE.** Scanner Access Now Easy: Linux's standard layer for talking to
+  scanners. **Backends** (`epson2`, `epsonds`, `genesys`) drive each
+  scanner; **frontends** (XSane, Simple Scan) are the programs you use.
+  `scanimage` is its command line.
+- **Zone System.** Ansel Adams's way of describing tones as ten steps (zones
+  0 to X, pure black to paper white), used to place and adjust tones in
+  black and white.
+- **Paper grade.** The contrast of a darkroom print paper, from grade 0
+  (soft) to 5 (hard).
+- **Rebate.** The unexposed border between and around frames on a film
+  strip; the clear film base, used to measure a negative's orange mask.
+- **Orthochromatic.** Film blind to red, so reds print dark and skies
+  dramatic; **panchromatic** film sees all colors.

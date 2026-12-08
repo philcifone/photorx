@@ -474,7 +474,20 @@ matter.
 - ○ **Wider color**: export in Display P3 or a wider space, profile
   embedded.
 - ○ **Soft proofing** with a paper's profile (with the print work, postponed).
-- ○ **A black and white mixer**: how bright each color becomes in gray.
+- ○ **A black and white group** (Phil, 2026-12-08, brainstorm, no brief or
+  spec yet; a Topaz B&W Effects-style category, three tools, kept modest).
+  Its own tool group beside Light, Color and Pixel (D-52); name, presets and
+  layout go through an options round first. Build Conversion first.
+  1. **Conversion**: the black and white mixer (how bright each color
+     becomes in gray) with photographic presets: lens filters (red, orange,
+     yellow, green, blue), film responses (panchromatic, orthochromatic,
+     infrared-like; could follow the published spectral sensitivity curves
+     of Ilford and Kodak stocks) and a manual per-hue mode.
+  2. **Tone by zone**: the Zone System (zones 0 to X) and paper grade
+     (0 to 5), as curves in a darkroom's words.
+  3. **Toning**: split toning for shadows and highlights, with darkroom
+     presets (selenium, sepia, platinum, cyanotype) and a paper base tint.
+  Film grain (0.13.0) already exists and would sit with the group.
 - ○ **LUTs** (`.cube` files) as a step.
 - → **Vignette and grain, spot healing and lens corrections**: moved up
   to 0.13.0 (Phil, 2026-12-05).
@@ -482,6 +495,32 @@ matter.
 
 ## Later, in no set order
 
+- ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
+  photos, or a shoot's folder, into the library from within photoRx. The
+  library's files are never changed (SPEC section 2) and there is no import
+  step by design (the index follows the disk), so this is copying new files
+  onto the disk, into a place the user chooses, never over anything. Open
+  questions for its brief: where the copies go and how they are named and
+  foldered (by date, by shoot), skipping what is already in the library
+  (fingerprints, D-11), verifying the copy, and whether to offer ejecting
+  the card. Needs its own brief and an exception written into the
+  invariants first.
+- ○ **A film scanning app, a sister to photoRx and glitchRx** (Phil,
+  2026-12-08; just a note, not for this repository). Epson Scan 2's Linux
+  frontend is poor to use; Phil's scanner is an Epson V600. The layer
+  below is open: SANE (`sane-backends`, `scanimage`, the `epson2` and
+  `epsonds` backends), plus Epson's published Epson Scan 2 source. Ideas:
+  a strip preview with frame detection, per-frame crops, multi-sampling,
+  raw 16-bit linear output, infrared dust removal if the V600's backend
+  exposes it (to check). Its files would land in a folder photoRx indexes.
+  Check first what the V600 supports under SANE. Negative inversion was
+  discussed and set aside (Phil: not convinced), density-based math and
+  roll settings included.
+- ○ **Check: PWA blur on iPhone** (Phil, 2026-12-08). The blur at the top
+  of the screen appears in an unrelated RSS PWA he made too, so it is
+  iOS's standalone-PWA behavior and not photoRx's. A workaround to try:
+  a solid gray background for the first few pixels under the status bar.
+  Note only; nothing built.
 - ● (0.15.0, D-82) **The editor's panel width, by hand, from glitchRx** (Phil,
   2026-12-07: "make that sidebar bigger and smaller as needed"; glitchRx
   D-103). On a desktop, the panel's left edge is a resizer (an ARIA
