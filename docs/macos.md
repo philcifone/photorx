@@ -62,18 +62,18 @@ each second that its parent is still the app and stops itself if not
 
 ## 3. Icon
 
-macOS wants one `icon.icns` holding every size. Tauri's CLI makes it from
-the 512 px tile, then add `icons/icon.icns` to `bundle.icon` in
-`crates/photorx-desktop/tauri.conf.json`:
+macOS wants one `icon.icns` holding every size, and it is committed
+(`crates/photorx-desktop/icons/icon.icns`, listed in `bundle.icon`).
+`just icons` makes it, on any system: `scripts/icns.py` (copied from
+glitchRx) packs PNGs into the `.icns`, and the macOS block at the end of
+`scripts/icons.sh` renders them on Apple's grid, a rounded tile of 824 px
+on a 1024 px canvas, the artwork scaled with it.
 
-    cd crates/photorx-desktop
-    cargo tauri icon icons/icon.png --output icons
-
-That command also rewrites the PNGs and adds Windows sizes; keep only
-`icon.icns` (`git checkout icons/*.png`, delete the rest). photoRx's
-icon (D-79) is drawn to sit inside its tile with a margin, as Apple's
-own icons do, so it needs no change. `just icons` makes the PNGs from the
-SVG; it could make the `.icns` too, once a Mac build exists.
+An earlier version of this page said the icon already sat inside its tile
+with a margin. It does not: `web/public/icon.svg` is full bleed (the PWA
+and iOS round it themselves), and a full-bleed icon shows larger than its
+neighbours on a Mac, on a grey plate. Not yet seen on a Mac since the fix
+(glitchRx's, from its first Mac build).
 
 ## 4. Build the app
 
