@@ -8,6 +8,8 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-09
+
 ### Added
 
 - Hold a setting's name in a step's card to see the photo with that
@@ -810,7 +812,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/philcifone/photorx/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/philcifone/photorx/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/philcifone/photorx/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/philcifone/photorx/compare/v0.13.0...v0.14.0
