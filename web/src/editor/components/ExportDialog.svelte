@@ -24,7 +24,7 @@
   import Folder from '@lucide/svelte/icons/folder';
   import { app } from '../lib/app.svelte';
   import * as api from '../lib/api';
-  import { WEBP_MAX_SIDE, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
+  import { WEBP_MAX_SIDE, carriesCamera, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
   import type { ExportFormat, LastSave } from '../lib/types';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
@@ -276,6 +276,15 @@
       {#if isLossy(prefs)}
         <p class="dim small">Lossy: fine detail is smoothed a little. TIFF, PNG and lossless WebP keep every pixel.</p>
       {/if}
+      {#if carriesCamera(prefs)}
+        <!-- photoRx (D-87): the camera's info always goes in; where the
+             photo was taken only when asked. -->
+        <label class="opt inset">
+          <span>Include location</span>
+          <input class="switch" type="checkbox" checked={prefs.location} onchange={(e) => set({ location: e.currentTarget.checked })} />
+        </label>
+        <p class="dim small">GPS from the camera or phone. Off for photos you post. The camera, lens, date and exposure always go in.</p>
+      {/if}
 
       <div class="buttons">
         <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
@@ -433,6 +442,12 @@
     border-radius: 12px;
     padding: 12px 14px;
     cursor: pointer;
+  }
+
+  /* An option inside a card (the picture's): on the card's own color. */
+  .opt.inset {
+    background: none;
+    padding: 6px 0 0;
   }
 
   .slider {

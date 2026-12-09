@@ -19,6 +19,9 @@ export interface ExportPrefs {
   webpLossless: boolean;
   avifQuality: number;
   avifSpeed: number;
+  /** photoRx (D-87): the photo's GPS goes out with its camera info. Off
+   *  until turned on, as phones do when sharing. */
+  location: boolean;
 }
 
 /** The server's own defaults (core EncodeSettings). */
@@ -30,6 +33,7 @@ export const DEFAULT_PREFS: ExportPrefs = {
   webpLossless: false,
   avifQuality: 80,
   avifSpeed: 6,
+  location: false,
 };
 
 const FORMATS: ExportFormat[] = ['tiff', 'png', 'jpeg', 'webp', 'avif', 'dng'];
@@ -49,22 +53,31 @@ export function cleanPrefs(saved: unknown): ExportPrefs {
     webpLossless: typeof s.webpLossless === 'boolean' ? s.webpLossless : d.webpLossless,
     avifQuality: whole(s.avifQuality, 1, 100, d.avifQuality),
     avifSpeed: whole(s.avifSpeed, 1, 10, d.avifSpeed),
+    location: s.location === true,
   };
 }
+
+/** photoRx (D-87): the picture formats that carry the camera's info, and
+ *  so may carry the location. DNG keeps the raw's own; WebP and AVIF do
+ *  not carry it yet. */
+export const carriesCamera = (p: ExportPrefs) =>
+  p.kind === 'picture' && (p.format === 'jpeg' || p.format === 'png' || p.format === 'tiff');
 
 /** What to send for an export. */
 export function optionsOf(p: ExportPrefs): ExportOptions {
   // A project has no encoder settings.
   if (p.kind === 'project') return { format: 'phrx' };
+  // Location only where it can go, and only when asked.
+  const where = carriesCamera(p) && p.location ? { location: true } : {};
   switch (p.format) {
     case 'jpeg':
-      return { format: 'jpeg', quality: p.jpegQuality };
+      return { format: 'jpeg', quality: p.jpegQuality, ...where };
     case 'webp':
       return p.webpLossless ? { format: 'webp', lossless: true } : { format: 'webp', quality: p.webpQuality };
     case 'avif':
       return { format: 'avif', quality: p.avifQuality, speed: p.avifSpeed };
     default:
-      return { format: p.format };
+      return { format: p.format, ...where };
   }
 }
 
