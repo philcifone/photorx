@@ -388,6 +388,10 @@ async function desktopPost<T>(url: string, body?: unknown): Promise<T> {
 export const setOpen = (open: boolean) =>
   desktopPost<{ restarting: boolean }>('/api/desktop/open', { open });
 
+/** A `.phrx` the desktop app was handed (D-86): the photo to open in
+ *  Edit, the library's own when the file is in it. */
+export const openProject = (path: string) => desktopPost<Photo>('/api/desktop/project', { path });
+
 /** A new token: other devices sign in again. The server restarts. */
 export const newToken = () => desktopPost<{ token: string }>('/api/desktop/token');
 

@@ -22,6 +22,7 @@
     keywordPhotos,
     searchPhotos,
     updateSettings,
+    openProject,
     type Decision,
     type DecisionPatch,
     type Folder,
@@ -30,6 +31,7 @@
     type Photo,
     type Settings,
   } from './lib/api';
+  import { launchFile } from './lib/desktop';
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
@@ -275,6 +277,29 @@
     }
     editing = null;
     editList = null;
+  }
+
+  /**
+   * Desktop app: open the project it was started with (a double-clicked
+   * `.phrx`, D-86), if one is waiting, straight into Edit. In the library
+   * and shown in the grid, it is edited there; anywhere else, in a strip
+   * of its own. On a Mac the file can also arrive while the app runs:
+   * the app then sends `photorx-launch`, and this asks again.
+   */
+  async function openLaunched() {
+    try {
+      const path = await launchFile();
+      if (!path) return;
+      const p = await openProject(path);
+      if (loupe !== null) closePhoto();
+      compare = null;
+      const i = shown.findIndex((q) => q.id === p.id);
+      if (i >= 0) return openEdit(i);
+      editList = [p];
+      editing = 0;
+    } catch (e) {
+      error = String(e);
+    }
   }
 
   /** A saved edit: the photo's thumbnails change, here and in the grid. */
@@ -1219,11 +1244,15 @@
       });
     refresh()
       .then(applyHash)
+      // After the grid, so a project in the library opens where it is.
+      .then(openLaunched)
       .catch((e) => (error = String(e)))
       .finally(() => (timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS)));
     window.addEventListener('hashchange', applyHash);
+    window.addEventListener('photorx-launch', openLaunched);
     document.addEventListener('visibilitychange', poll);
     return () => {
+      window.removeEventListener('photorx-launch', openLaunched);
       clearTimeout(timer);
       window.removeEventListener('hashchange', applyHash);
       document.removeEventListener('visibilitychange', poll);
