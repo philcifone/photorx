@@ -235,10 +235,9 @@ read-only.
   and keywords (never your notes); a `.phrx` project holds the original
   photo with its own metadata. **Where the photo was taken is left out of
   every one of them** unless you turn on **Include location** in the
-  Export sheet; photoRx remembers that choice on each device. Saving over
-  a project or DNG never removes a location it already holds unless you
-  saved it with the switch off. WebP and AVIF exports carry no metadata
-  yet.
+  Export sheet, Save over included; photoRx remembers that choice on each
+  device. So saving over a project or DNG with the switch off takes out a
+  location it held. WebP and AVIF exports carry no metadata yet.
 
 ## Development
 

@@ -31,8 +31,8 @@ version always opens in a later one.
 ### Changed
 
 - DNG exports and `.phrx` projects no longer keep where the photo was
-  taken unless Include location is on. Saving over a project or DNG
-  you made before keeps the location it already holds.
+  taken unless Include location is on. Save over follows the switch too,
+  so saving over a project or DNG with it off takes the location out.
 
 ### Fixed
 

@@ -199,7 +199,7 @@
 
   <div class="body">
     {#if last}
-      <button class="group over" onclick={() => run(() => app.saveOver(last!))} disabled={!doc}>
+      <button class="group over" onclick={() => run(() => app.saveOver(last!, prefs.location))} disabled={!doc}>
         <Save size={22} strokeWidth={1.75} />
         <span class="what">
           <span class="verb">Save over</span>

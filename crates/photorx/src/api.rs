@@ -4457,9 +4457,8 @@ struct EncodeRecord {
     lossless: bool,
     #[serde(default)]
     speed: Option<u8>,
-    /// Saved with its location or without (D-87), so Save over does the
-    /// same. None: a record from before the switch, or a project photoRx
-    /// did not write; Save over then keeps what the file has.
+    /// Saved with its location or without (D-87). None: a record from
+    /// before the switch, or a project photoRx did not write.
     #[serde(default)]
     location: Option<bool>,
 }
@@ -4698,8 +4697,7 @@ struct SaveOverRequest {
     recipe: RecipeDto,
     #[serde(default)]
     job: Option<String>,
-    /// Include location as the sheet has it now; without it, as the last
-    /// save did (D-87).
+    /// Include location as the sheet has it now (D-87).
     #[serde(default)]
     location: Option<bool>,
 }
@@ -4735,14 +4733,10 @@ async fn save_over(
         check: false,
         file_name: None,
         job: req.job,
-        // The sheet's choice if sent; else the last save's; else, for a
-        // DNG or a project that never had one, keep the location it holds
-        // (they always did before the switch), so nothing is lost by
-        // saving over it.
-        location: req.location.or(encode.location).unwrap_or(matches!(
-            format,
-            crate::edit::save::Format::Dng | crate::edit::save::Format::Phrx
-        )),
+        // The sheet's Include location, as for every export (the page
+        // always sends it); a client that does not, the last save's
+        // choice; else off, the default everywhere (D-87).
+        location: req.location.or(encode.location).unwrap_or(false),
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
