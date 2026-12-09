@@ -74,4 +74,8 @@ package_photorx-desktop() {
   install -Dm644 $icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/app.photorx.png"
   install -Dm644 $icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/app.photorx.png"
   install -Dm644 $icons/icon.png "$pkgdir/usr/share/icons/hicolor/512x512/apps/app.photorx.png"
+  # What a .phrx is, so a double click opens it here (D-86). pacman's own
+  # hooks update the MIME and desktop databases.
+  install -Dm644 crates/photorx-desktop/mime/app.photorx.xml \
+    "$pkgdir/usr/share/mime/packages/app.photorx.xml"
 }

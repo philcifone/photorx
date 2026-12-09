@@ -23,6 +23,17 @@
       "icons/128x128@2x.png",
       "icons/icon.png",
       "icons/icon.icns"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "phrx"
+        ],
+        "name": "photoRx project",
+        "description": "photoRx project: a photo and the steps that edit it",
+        "mimeType": "application/vnd.photorx.project",
+        "role": "Editor"
+      }
     ]
   }
 }
