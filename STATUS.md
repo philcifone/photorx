@@ -13,18 +13,29 @@ Updated 2026-12-09.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- Production (the Arch LXC) runs an older version; check the tags before
-  assuming what is deployed.
+- **Your desktop (prod) runs 0.15.2**, installed with pacman from
+  `~/aur/photorx` on 2026-12-09; the Keep running service was restarted
+  onto it. `.phrx` files open in photoRx from the file manager.
+- The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- **Desktop package 0.15.2:** the PKGBUILD is set to 0.15.2 and committed
-  (`chore(aur): 0.15.2`). To install it (sudo is yours):
-  `cd ~/aur/photorx && makepkg -si`. This also brings `.phrx`
-  double-click on Linux. Nothing goes to the AUR (registration closed).
-- **Mac:** `just mac-app`
-  and try a double-click with the app closed and open (that code has not
-  been compiled yet).
+- **Quit and reopen the photoRx window** on the desktop: it is still the
+  0.15.1 program in memory (the package under it is 0.15.2).
+- **On the Mac:**
+
+  ```bash
+  # Get the 0.15.2 code.
+  cd ~/coding/photoraxia
+  git pull
+
+  # Build photoRx.app and its .dmg.
+  just mac-app
+  ```
+
+  Then double-click a `.phrx` with the app closed, and again with it open.
+  The Mac-only code compiles (checked from Linux, 2026-12-09); only the
+  double-click itself is untested.
 - **A look at the Export sheet** (the Include location switch) on the
   phone and at desktop width: not seen in a browser yet.
 
@@ -47,3 +58,37 @@ Updated 2026-12-09.
 - Versioning rule: Phil leaned toward patch for tweaks and small features,
   minor for big features and any format change. Not yet written into
   either CLAUDE.md.
+
+## Release runbook (desktop package)
+
+After you push a tag and the GitHub Release is up. Nothing goes to the
+AUR: new-account registration is closed, so `~/aur/photorx` is a local
+package build folder that pacman installs from.
+
+```bash
+# Once, ever: if an old ~/.local install exists, remove it (its launcher
+# hides the package's). Lists nothing = skip this.
+ls ~/.local/bin/photorx-desktop
+cd ~/coding/photoraxia
+just uninstall-desktop
+
+# Every release.
+cd ~/coding/photoraxia
+
+# Update the PKGBUILD and copy it to ~/aur/photorx.
+just aur X.Y.Z
+
+cd ~/aur/photorx
+
+# Build and install with pacman.
+makepkg -si
+
+# Run the new server under Keep running, then quit and reopen the app.
+systemctl --user restart photorx.service
+
+cd ~/coding/photoraxia
+
+# Commit the updated PKGBUILD.
+git add packaging/aur/PKGBUILD
+git commit -m "chore(aur): X.Y.Z"
+```
