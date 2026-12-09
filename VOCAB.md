@@ -1035,6 +1035,9 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   recipes, one git repository per package at `aur.archlinux.org`. An
   **AUR helper** (`yay`, `paru`) fetches the recipe and builds it on your
   machine. No review before a package appears.
+  photoRx is not on it: new-account registration is closed, so
+  `~/aur/photorx` is a **local package build folder** that pacman
+  installs from, and nothing is ever pushed to the AUR.
 - **PKGBUILD.** The recipe: where the source is (`source=`), its
   checksums, and the functions **`prepare()`** (fetch crates and npm, the
   only step allowed the network), **`build()`**, **`check()`** (tests)

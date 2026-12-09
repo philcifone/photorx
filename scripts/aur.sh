@@ -7,8 +7,8 @@
 # 1. Reads the release's SHA256SUMS from GitHub (the release workflow made
 #    it), and sets pkgver, pkgrel and the source checksum in
 #    packaging/aur/PKGBUILD.
-# 2. Copies the PKGBUILD into the AUR clone (~/aur/photorx, or $AUR_DIR)
-#    and writes .SRCINFO there with makepkg.
+# 2. Copies the PKGBUILD into the package build folder (~/aur/photorx,
+#    or $AUR_DIR; made if missing) and writes .SRCINFO there with makepkg.
 # 3. Prints the install line. It never pushes or commits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,17 +36,8 @@ sed -i \
   -e "s/^sha256sums=.*/sha256sums=('$sum')/" \
   "$PKGBUILD"
 
-if [[ ! -d "$AUR_DIR/.git" ]]; then
-  cat >&2 <<MSG
-No AUR clone at $AUR_DIR. Make it once (an empty repository the first
-time; the first push creates the package):
-
-  git clone ssh://aur@aur.archlinux.org/$APP.git $AUR_DIR
-
-then run this again. $PKGBUILD is updated meanwhile.
-MSG
-  exit 1
-fi
+# The local package build folder: made here if missing, no git needed.
+mkdir -p "$AUR_DIR"
 
 cp "$PKGBUILD" "$AUR_DIR/PKGBUILD"
 (cd "$AUR_DIR" && makepkg --printsrcinfo > .SRCINFO)
