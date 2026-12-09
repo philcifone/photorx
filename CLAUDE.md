@@ -65,7 +65,10 @@ develop in parallel).
   and binary tarballs, `SHA256SUMS`). When it is up, `just aur X.Y.Z`
   sets `packaging/aur/PKGBUILD` to it and copies it to `~/aur/photorx`;
   there `makepkg -si` builds and installs it with pacman (Phil's desktop
-  prod), and the updated PKGBUILD is committed here as `chore(aur):
+  prod). Once, if a `~/.local` install exists, run `just uninstall-desktop`
+  first: its launcher entry hides the package's (as in glitchRx; not every
+  release, since it also turns off the Keep running service). The
+  updated PKGBUILD is committed here as `chore(aur):
   X.Y.Z`. **Nothing is pushed to the AUR**: new-account registration is
   closed and Phil has no account (2026-12-07). `~/aur/photorx` is a local
   package build folder only; never suggest pushing it.
