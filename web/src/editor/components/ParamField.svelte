@@ -13,6 +13,7 @@
   // Sliders update the preview live and record one history entry on release.
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { app } from '../lib/app.svelte';
+  import { hold } from '../lib/hold';
   import { percentScale, pxScale, rowsScale, sliderScale } from '../lib/slider';
   import type { ParamInfo } from '../lib/types';
   import DualRange from './DualRange.svelte';
@@ -28,6 +29,8 @@
   const text = $derived(value ?? spec.default);
   const overridden = $derived(value !== undefined);
   const id = $derived(`${uid}-${spec.name}`);
+  /** Its name held: the picture (and the control) show the default. */
+  const peeking = $derived(app.defaultPeek?.uid === uid && app.defaultPeek.name === spec.name);
   /** photoRx: a label of its own where the saved name reads poorly (labels.ts). */
   const own = $derived(settingLabel(app.step(uid)?.effect, spec.name));
 
@@ -133,7 +136,16 @@
 
 <div class="field">
   <div class="top">
-    <label for={id} title={spec.help} class:own={!!own}>{own ?? spec.name}</label>
+    <!-- Hold the name to see the picture with this setting at its default;
+         let go for the value again (a peek, not a change). -->
+    <label
+      for={id}
+      title={`${spec.help}\nHold to see the default`}
+      class:own={!!own}
+      class:peeking
+      class:moved={overridden || peeking}
+      {@attach hold(() => app.peekDefault(uid, spec.name), { onend: () => app.endDefaultPeek() })}
+    >{own ?? spec.name}</label>
     <!-- Cut to one line to keep the card short; a tap shows all of it
          (phones have no hover for the title). -->
     <button
@@ -302,6 +314,20 @@
     font-size: 0.9rem;
     font-weight: 500;
     text-transform: capitalize;
+    /* Held for a peek: no text selection or callout under the finger. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: color 0.15s ease;
+  }
+
+  /* A setting away from its default can be held for a peek. */
+  label.moved {
+    cursor: pointer;
+  }
+
+  label.peeking {
+    color: var(--accent);
   }
 
   /* A label of photoRx's own is written as it should read. */

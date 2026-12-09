@@ -59,7 +59,10 @@
     const item = rail?.querySelector<HTMLElement>(`[data-group="${id}"]`);
     const first = menu?.querySelector<HTMLElement>('[role="menuitem"]');
     if (item && menu && rail) {
-      top = menuTop(item.offsetTop, first?.offsetTop ?? 0, menu.offsetHeight, rail.clientHeight);
+      // The groups may be scrolled: the menu sits in the rail, not in the
+      // scrolled column, so take the scroll off the group's position.
+      const scrolled = item.parentElement?.scrollTop ?? 0;
+      top = menuTop(item.offsetTop - scrolled, first?.offsetTop ?? 0, menu.offsetHeight, rail.clientHeight);
     }
     if (byKey) first?.focus();
   }
@@ -199,7 +202,12 @@
     position: relative;
     z-index: 1;
     height: 100%;
-    overflow: hidden; /* in full view its column shrinks to nothing */
+    /* In full view its column shrinks to nothing (hidden across); on a short
+       window the groups scroll, without a visible bar. */
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     padding: 10px 7px;
     border-left: var(--hairline);
     background: var(--bg);

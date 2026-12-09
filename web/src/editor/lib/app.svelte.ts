@@ -190,6 +190,10 @@ export class App {
   originalUrl = $state<string | null>(null);
   /** Showing the original (before/after). */
   comparing = $state(false);
+  /** A setting shown at its default while its name is held (a default
+   *  peek; EdgeTab's own "peek" is something else). The value it had waits
+   *  here, outside the recipe and its history. */
+  defaultPeek = $state<{ uid: string; name: string; value: string } | null>(null);
   /**
    * The photo on the whole screen: the bars and the step panel hidden.
    */
@@ -1320,6 +1324,34 @@ export class App {
       s.params[name] = value.trim();
     }
     this.changed(commit);
+  }
+
+  /**
+   * Show one setting at its default while its name is held, without
+   * touching the history: the picture renders as for any change, and
+   * letting go puts the value back. A setting already at its default has
+   * nothing to show. (glitchRx D-108.)
+   */
+  peekDefault(uid: string, name: string): void {
+    this.endDefaultPeek();
+    const s = this.step(uid);
+    const value = s?.params[name];
+    if (!s || value === undefined) return;
+    this.defaultPeek = { uid, name, value };
+    delete s.params[name];
+    this.changed(false);
+  }
+
+  /** Let go of a default peek: the setting's own value again. */
+  endDefaultPeek(): void {
+    const p = this.defaultPeek;
+    if (!p) return;
+    this.defaultPeek = null;
+    // The step may have gone meanwhile (undo from the keyboard).
+    const s = this.step(p.uid);
+    if (!s || s.params[p.name] !== undefined) return;
+    s.params[p.name] = p.value;
+    this.changed(false);
   }
 
   /** New settings for a step's own parameters; see shake.ts. */

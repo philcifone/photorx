@@ -8,6 +8,29 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Hold a setting's name in a step's card to see the photo with that
+  setting at its default; let go and your value is back. It is a look, not
+  a change: nothing goes into undo or the saved edit (D-85).
+- A proper Mac icon (`icon.icns`), drawn on Apple's grid: before, a Mac
+  would show photoRx's icon larger than other apps', on a grey plate.
+
+### Fixed
+
+- On a short window the tool rail's groups scroll, and the menu still lines
+  up with the group you tapped. Before, the lower groups could not be
+  reached.
+- Holding a step to start Edit mode scrolls it into view, so it is not left
+  off screen in a long list.
+
+### Shared with glitchRx
+
+- glitchRx 0.9.0 took up photoRx 0.15.0, and its first Mac build passed
+  its gate, golden hashes included. The three fixes above came back from
+  it (its D-108 for the peek). Tauri's Mac bundler rejects the category
+  Graphics; photoRx's Photography is fine.
+
 ## [0.15.1] - 2026-12-07
 
 ### Added
