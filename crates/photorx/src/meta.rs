@@ -129,6 +129,83 @@ pub fn read(path: &Path, kind: &str) -> Meta {
     meta
 }
 
+/// Where a photo was taken, as its EXIF GPS block gives it: the values
+/// kept as the camera wrote them (degrees, minutes and seconds as
+/// fractions), so an export carries them unchanged (D-87). Only read when
+/// an export asks for location; the index never stores it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gps {
+    /// `N` or `S`.
+    pub lat_ref: u8,
+    pub lat: [(u32, u32); 3],
+    /// `E` or `W`.
+    pub lon_ref: u8,
+    pub lon: [(u32, u32); 3],
+    /// Metres, and whether below sea level (1) or above (0), if known.
+    pub alt: Option<(u8, (u32, u32))>,
+}
+
+/// The photo's location, if its EXIF has one (D-87). Read from the same
+/// place `read` finds the EXIF, a project's original included.
+pub fn gps(path: &Path, kind: &str) -> Option<Gps> {
+    let e = exif_of(path, kind)?;
+    let field = |tag| e.get_field(tag, In::PRIMARY).map(|f| &f.value);
+    let three = |tag| match field(tag) {
+        Some(Value::Rational(v)) if v.len() >= 3 && v.iter().all(|r| r.denom != 0) => Some([
+            (v[0].num, v[0].denom),
+            (v[1].num, v[1].denom),
+            (v[2].num, v[2].denom),
+        ]),
+        _ => None,
+    };
+    let letter = |tag, ok: &[u8]| match field(tag) {
+        Some(Value::Ascii(v)) => v.first()?.first().copied().filter(|c| ok.contains(c)),
+        _ => None,
+    };
+    let alt = match field(Tag::GPSAltitude) {
+        Some(Value::Rational(v)) if !v.is_empty() && v[0].denom != 0 => {
+            let below = match field(Tag::GPSAltitudeRef) {
+                Some(Value::Byte(b)) => b.first().copied().unwrap_or(0).min(1),
+                _ => 0,
+            };
+            Some((below, (v[0].num, v[0].denom)))
+        }
+        _ => None,
+    };
+    Some(Gps {
+        lat_ref: letter(Tag::GPSLatitudeRef, b"NS")?,
+        lat: three(Tag::GPSLatitude)?,
+        lon_ref: letter(Tag::GPSLongitudeRef, b"EW")?,
+        lon: three(Tag::GPSLongitude)?,
+        alt,
+    })
+}
+
+/// The EXIF of the photo at `path`, wherever its kind keeps it: as `read`
+/// looks for it, without the sizes.
+fn exif_of(path: &Path, kind: &str) -> Option<Exif> {
+    match kind {
+        "jpeg" | "avif" => head(path).ok().and_then(from_container),
+        "raf" => media::raf_preview_prefix(path, HEAD)
+            .ok()
+            .and_then(from_container),
+        "cr2" | "dng" | "tiff" => head(path)
+            .ok()
+            .and_then(|b| exif::Reader::new().read_raw(b).ok()),
+        "psd" => crate::psd::info(path)
+            .ok()
+            .and_then(|i| i.exif)
+            .and_then(|b| exif::Reader::new().read_raw(b).ok()),
+        "glrx" | "phrx" => match crate::glrx::original_head(path, HEAD).ok()? {
+            ("jpeg", b) => from_container(b),
+            ("tiff" | "cr2" | "dng", b) => exif::Reader::new().read_raw(b).ok(),
+            ("raf", b) => crate::media::raf_jpeg_start(&b).and_then(|j| from_container(j.to_vec())),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn head(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();
     File::open(path)?.take(HEAD).read_to_end(&mut buf)?;

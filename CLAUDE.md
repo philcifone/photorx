@@ -79,7 +79,8 @@ develop in parallel).
   sidecars included. The only thing photoRx adds is new files in the export
   folder the user chose, which may be inside the library (SPEC D-36), never
   overwriting, except a file photoRx exported itself and that is unchanged
-  since, when the user chooses Replace or Save over (D-54); exports there
+  since, when the user chooses Replace or Save over (D-54), and a `.phrx`
+  project being edited, unchanged since it was opened (D-86); exports there
   are indexed as photos of their own. Everything
   else goes to the data folder. Tests run against a read-only fixture library.
 - **No import step.** The index follows the disk; missing files are marked, not

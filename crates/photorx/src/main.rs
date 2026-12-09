@@ -22,6 +22,7 @@ mod browse;
 mod config;
 mod db;
 mod edit;
+mod exif_out;
 mod export;
 mod find;
 mod folders;

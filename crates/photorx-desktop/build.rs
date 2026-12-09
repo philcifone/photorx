@@ -6,7 +6,11 @@
 //! origin to Tauri, may call only what their capability names (D-83).
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["keep_running", "set_keep_running"]),
+        tauri_build::AppManifest::new().commands(&[
+            "keep_running",
+            "set_keep_running",
+            "launch_file",
+        ]),
     ))
     .expect("tauri build step");
 }

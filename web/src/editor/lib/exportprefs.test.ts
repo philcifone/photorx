@@ -30,6 +30,24 @@ describe('export settings', () => {
   });
 });
 
+describe('location (photoRx D-87)', () => {
+  it('is off unless turned on, and goes wherever metadata goes', () => {
+    expect(DEFAULT_PREFS.location).toBe(false);
+    expect(cleanPrefs({ location: 'yes' }).location).toBe(false);
+    expect(cleanPrefs({ location: true }).location).toBe(true);
+    const on = { ...DEFAULT_PREFS, location: true };
+    expect(optionsOf({ ...on, format: 'jpeg' })).toEqual({ format: 'jpeg', quality: 95, location: true });
+    expect(optionsOf({ ...on, format: 'png' })).toEqual({ format: 'png', location: true });
+    expect(optionsOf({ ...on, format: 'tiff' })).toEqual({ format: 'tiff', location: true });
+    // The same switch for DNG and projects; WebP and AVIF carry none.
+    expect(optionsOf({ ...on, format: 'dng' })).toEqual({ format: 'dng', location: true });
+    expect(optionsOf({ ...on, kind: 'project' })).toEqual({ format: 'phrx', location: true });
+    expect(optionsOf({ ...on, format: 'webp' })).toEqual({ format: 'webp', quality: 90 });
+    expect(optionsOf({ ...DEFAULT_PREFS, format: 'dng' })).toEqual({ format: 'dng' });
+    expect(optionsOf({ ...DEFAULT_PREFS, format: 'jpeg' })).toEqual({ format: 'jpeg', quality: 95 });
+  });
+});
+
 describe('project exports', () => {
   it('send no encoder settings, and are remembered', () => {
     const p = { ...DEFAULT_PREFS, kind: 'project' as const, format: 'jpeg' as const, jpegQuality: 50 };

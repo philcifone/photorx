@@ -388,6 +388,8 @@ export interface ExportOptions {
   lossless?: boolean;
   /** AVIF: 1 (slowest, smallest) to 10 (fastest). */
   speed?: number;
+  /** photoRx (D-87): include the photo's location with its camera info. */
+  location?: boolean;
   /** A project file (.glrx: the original, the recipe and a preview) instead of the picture. */
   project?: boolean;
   /**

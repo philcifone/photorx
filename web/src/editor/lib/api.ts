@@ -379,8 +379,9 @@ export const lastSave = async (id: number) => json<LastSave | null>(await fetch(
  * Save over the file this photo's edit was last saved to, in the format
  * and settings it was saved with; returns the files written.
  */
-export async function saveOver(id: number, recipe: RecipeDto, job?: string): Promise<string[]> {
-  const res = await postJson(`/api/photos/${id}/save-over`, { recipe, job });
+export async function saveOver(id: number, recipe: RecipeDto, job: string | undefined, location: boolean): Promise<string[]> {
+  // photoRx (D-87): Include location as the sheet has it, as every export.
+  const res = await postJson(`/api/photos/${id}/save-over`, { recipe, job, location });
   return (await json<{ saved: string[] }>(res)).saved;
 }
 

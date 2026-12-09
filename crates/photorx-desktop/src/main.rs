@@ -36,6 +36,12 @@
 //!   places (home and config's `browse`) only with it. The window may call
 //!   the dialog plugin's `open` and the two Keep running commands from that
 //!   address, and nothing else.
+//! - Started with a `.phrx` (`photorx-desktop edit.phrx`, which is what a
+//!   Linux file manager runs on a double click once `.phrx` is registered),
+//!   the page opens that project in Edit first (`launch_file`, D-86, as
+//!   glitchRx's). macOS passes no argument: it sends the app an "open these
+//!   files" event instead, at startup or while it runs (`RunEvent::Opened`),
+//!   which lands in the same place.
 //! - The window opens at once (D-80) on the bundled opening page
 //!   (`loading/index.html`), whose aperture opens while the server starts,
 //!   and then goes to the server. If the server cannot start, the page
@@ -260,6 +266,63 @@ fn secret_file(path: &Path) -> Result<String, String> {
     Ok(secret)
 }
 
+/// The file the app was started with, if any: the page asks for it once.
+#[derive(Default)]
+struct LaunchFile(Mutex<Option<PathBuf>>);
+
+/// The file the app was started with, in full, once: a reload starts as
+/// usual. The page hands it to the server (`/api/desktop/project`), which
+/// checks it is a project.
+#[tauri::command]
+fn launch_file(launch: tauri::State<'_, LaunchFile>) -> Option<String> {
+    launch
+        .0
+        .lock()
+        .unwrap()
+        .take()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The file named on the command line (a file manager's `%f`): the first
+/// argument that is neither a flag nor `--data`'s folder, if it is a file.
+fn launch_arg() -> Option<PathBuf> {
+    let mut args = std::env::args_os().skip(1);
+    while let Some(a) = args.next() {
+        if a == "--data" {
+            args.next();
+            continue;
+        }
+        if a.to_str().is_some_and(|a| a.starts_with("--")) {
+            continue;
+        }
+        let p = PathBuf::from(a);
+        return p.is_file().then(|| p.canonicalize().unwrap_or(p));
+    }
+    None
+}
+
+/// macOS: a `.phrx` double-clicked in Finder (or dropped on the Dock
+/// icon). The first file becomes the launch file, as an argument would on
+/// Linux. A page already open is told to ask for it; a page still on its
+/// way asks anyway as it starts (`launch_file` hands it out only once, so
+/// the two cannot both open it). As glitchRx's (its 7e0add1).
+#[cfg(target_os = "macos")]
+fn opened(app: &AppHandle, urls: Vec<tauri::Url>) {
+    let Some(path) = urls
+        .iter()
+        .filter_map(|u| u.to_file_path().ok())
+        .find(|p| p.is_file())
+        .and_then(|p| p.canonicalize().ok())
+    else {
+        return;
+    };
+    *app.state::<LaunchFile>().0.lock().unwrap() = Some(path);
+    if let Some(w) = app.get_webview_window(MAIN) {
+        // Only the app's page listens; on the opening page this does nothing.
+        let _ = w.eval("window.dispatchEvent(new Event('photorx-launch'))");
+    }
+}
+
 /// `--data DIR` from this app's arguments, if given.
 fn data_arg() -> Option<OsString> {
     let mut args = std::env::args_os().skip(1);
@@ -453,7 +516,8 @@ fn open_window(app: &AppHandle, session: &Session) -> tauri::Result<()> {
             .window(MAIN)
             .permission("dialog:allow-open")
             .permission("allow-keep-running")
-            .permission("allow-set-keep-running"),
+            .permission("allow-set-keep-running")
+            .permission("allow-launch-file"),
     )?;
     // The key, for pages from this server only: neither the opening page
     // nor a page from anywhere else that ended up in the window gets it.
@@ -730,7 +794,12 @@ async fn set_keep_running(app: AppHandle, on: bool) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![keep_running, set_keep_running])
+        .invoke_handler(tauri::generate_handler![
+            keep_running,
+            set_keep_running,
+            launch_file
+        ])
+        .manage(LaunchFile(Mutex::new(launch_arg())))
         .manage(Server::default())
         .manage(Opening::default())
         .setup(|app| {
@@ -772,10 +841,11 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("photorx desktop failed to start")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<Server>().stop();
-            }
+        .run(|app, event| match event {
+            RunEvent::Exit => app.state::<Server>().stop(),
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => opened(app, urls),
+            _ => {}
         });
 }
 

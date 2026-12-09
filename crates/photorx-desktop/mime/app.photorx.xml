@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tells Linux desktops (shared-mime-info) what a .phrx file is: by its
+     name, and by its first bytes, where every project spells out its type
+     (the zip's first entry, `mimetype`, stored uncompressed: D-57).
+     Installed by scripts/install-desktop.sh and the AUR package, so a
+     double click opens it in photoRx (D-86). As glitchRx's for .glrx. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.photorx.project">
+    <comment>photoRx project</comment>
+    <sub-class-of type="application/zip"/>
+    <generic-icon name="image-x-generic"/>
+    <glob pattern="*.phrx"/>
+    <magic priority="70">
+      <match type="string" offset="30" value="mimetypeapplication/vnd.photorx.project"/>
+    </magic>
+  </mime-type>
+</mime-info>

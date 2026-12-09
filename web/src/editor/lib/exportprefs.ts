@@ -19,6 +19,9 @@ export interface ExportPrefs {
   webpLossless: boolean;
   avifQuality: number;
   avifSpeed: number;
+  /** photoRx (D-87): the photo's GPS goes out with its camera info. Off
+   *  until turned on, as phones do when sharing. */
+  location: boolean;
 }
 
 /** The server's own defaults (core EncodeSettings). */
@@ -30,6 +33,7 @@ export const DEFAULT_PREFS: ExportPrefs = {
   webpLossless: false,
   avifQuality: 80,
   avifSpeed: 6,
+  location: false,
 };
 
 const FORMATS: ExportFormat[] = ['tiff', 'png', 'jpeg', 'webp', 'avif', 'dng'];
@@ -49,22 +53,31 @@ export function cleanPrefs(saved: unknown): ExportPrefs {
     webpLossless: typeof s.webpLossless === 'boolean' ? s.webpLossless : d.webpLossless,
     avifQuality: whole(s.avifQuality, 1, 100, d.avifQuality),
     avifSpeed: whole(s.avifSpeed, 1, 10, d.avifSpeed),
+    location: s.location === true,
   };
 }
+
+/** photoRx (D-87): whether the export can carry where the photo was
+ *  taken, and so whether Include location applies: every kind but WebP
+ *  and AVIF, which carry no metadata yet. */
+export const carriesLocation = (p: ExportPrefs) =>
+  p.kind === 'project' || (p.format !== 'webp' && p.format !== 'avif');
 
 /** What to send for an export. */
 export function optionsOf(p: ExportPrefs): ExportOptions {
   // A project has no encoder settings.
-  if (p.kind === 'project') return { format: 'phrx' };
+  // Location only where it can go, and only when asked.
+  const where = carriesLocation(p) && p.location ? { location: true } : {};
+  if (p.kind === 'project') return { format: 'phrx', ...where };
   switch (p.format) {
     case 'jpeg':
-      return { format: 'jpeg', quality: p.jpegQuality };
+      return { format: 'jpeg', quality: p.jpegQuality, ...where };
     case 'webp':
       return p.webpLossless ? { format: 'webp', lossless: true } : { format: 'webp', quality: p.webpQuality };
     case 'avif':
       return { format: 'avif', quality: p.avifQuality, speed: p.avifSpeed };
     default:
-      return { format: p.format };
+      return { format: p.format, ...where };
   }
 }
 

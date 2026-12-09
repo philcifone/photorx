@@ -24,7 +24,7 @@
   import Folder from '@lucide/svelte/icons/folder';
   import { app } from '../lib/app.svelte';
   import * as api from '../lib/api';
-  import { WEBP_MAX_SIDE, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
+  import { WEBP_MAX_SIDE, carriesLocation, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
   import type { ExportFormat, LastSave } from '../lib/types';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
@@ -143,7 +143,7 @@
     {
       id: 'dng',
       label: 'DNG',
-      note: 'For another raw editor. A RAF or CR2 left as it is goes in as the sensor data, lossless; an edit goes in finished, 16-bit and linear. Where it was taken is kept.',
+      note: 'For another raw editor. A RAF or CR2 left as it is goes in as the sensor data, lossless; an edit goes in finished, 16-bit and linear.',
     },
   ];
 
@@ -199,7 +199,7 @@
 
   <div class="body">
     {#if last}
-      <button class="group over" onclick={() => run(() => app.saveOver(last!))} disabled={!doc}>
+      <button class="group over" onclick={() => run(() => app.saveOver(last!, prefs.location))} disabled={!doc}>
         <Save size={22} strokeWidth={1.75} />
         <span class="what">
           <span class="verb">Save over</span>
@@ -233,7 +233,7 @@
       <p class="small">
         The original photo, every step and a preview, in one .phrx file: open it again on any device and carry on, as with a .psd.
       </p>
-      <p class="dim small">The photo goes in as it is, where it was taken included. JPEG, PNG, TIFF, RAF, CR2 and DNG photos.</p>
+      <p class="dim small">The photo goes in as it is, its location only if Include location is on. JPEG, PNG, TIFF, RAF, CR2 and DNG photos.</p>
       <div class="buttons">
         <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
           <Download size={18} strokeWidth={2} /> Download
@@ -284,6 +284,27 @@
       </div>
     </section>
     {/if}
+
+    <!-- photoRx (D-87): one switch for every kind of export, Download and
+         Save alike. The camera's info always goes in; where the photo was
+         taken only when asked. -->
+    <label class="opt" class:off={!carriesLocation(prefs)}>
+      <span>Include location</span>
+      <input
+        class="switch"
+        type="checkbox"
+        checked={prefs.location && carriesLocation(prefs)}
+        disabled={!carriesLocation(prefs)}
+        onchange={(e) => set({ location: e.currentTarget.checked })}
+      />
+    </label>
+    <p class="dim small note">
+      {#if carriesLocation(prefs)}
+        GPS from the camera or phone. Off for photos you post. The camera, lens, date and exposure always go in.
+      {:else}
+        WebP and AVIF carry no metadata yet: no location, no camera info.
+      {/if}
+    </p>
 
     <h3 class="section-label">Save in a folder</h3>
     <section class="group">
@@ -433,6 +454,16 @@
     border-radius: 12px;
     padding: 12px 14px;
     cursor: pointer;
+  }
+
+  /* A switch that does not apply to the chosen format. */
+  .opt.off {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .note {
+    margin: 6px 14px 0;
   }
 
   .slider {

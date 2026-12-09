@@ -76,6 +76,14 @@ export interface KeepRunning {
   on: boolean;
 }
 
+/** The file the app was started with (a double-clicked `.phrx`, D-86),
+ *  once; null if none, or outside the desktop app. */
+export async function launchFile(): Promise<string | null> {
+  if (!nativeFolders()) return null;
+  const path = await window.__TAURI_INTERNALS__!.invoke('launch_file');
+  return typeof path === 'string' ? path : null;
+}
+
 /** Keep running's state, or null outside the desktop app. */
 export async function keepRunning(): Promise<KeepRunning | null> {
   if (!nativeFolders()) return null;

@@ -205,10 +205,10 @@ fn into_png(b: &[u8], packet: &str) -> Option<Vec<u8>> {
 }
 
 /// A TIFF's numbers, in its own byte order.
-struct Order(bool); // true: little-endian ("II")
+pub(crate) struct Order(pub(crate) bool); // true: little-endian ("II")
 
 impl Order {
-    fn u16(&self, b: &[u8], at: usize) -> Option<u16> {
+    pub(crate) fn u16(&self, b: &[u8], at: usize) -> Option<u16> {
         let v: [u8; 2] = b.get(at..at + 2)?.try_into().ok()?;
         Some(if self.0 {
             u16::from_le_bytes(v)
@@ -216,7 +216,7 @@ impl Order {
             u16::from_be_bytes(v)
         })
     }
-    fn u32(&self, b: &[u8], at: usize) -> Option<u32> {
+    pub(crate) fn u32(&self, b: &[u8], at: usize) -> Option<u32> {
         let v: [u8; 4] = b.get(at..at + 4)?.try_into().ok()?;
         Some(if self.0 {
             u32::from_le_bytes(v)
@@ -224,14 +224,14 @@ impl Order {
             u32::from_be_bytes(v)
         })
     }
-    fn put16(&self, out: &mut Vec<u8>, v: u16) {
+    pub(crate) fn put16(&self, out: &mut Vec<u8>, v: u16) {
         out.extend_from_slice(&if self.0 {
             v.to_le_bytes()
         } else {
             v.to_be_bytes()
         });
     }
-    fn put32(&self, out: &mut Vec<u8>, v: u32) {
+    pub(crate) fn put32(&self, out: &mut Vec<u8>, v: u32) {
         out.extend_from_slice(&if self.0 {
             v.to_le_bytes()
         } else {
