@@ -81,6 +81,8 @@
     if (!first) return;
     const id = requestAnimationFrame(() => {
       if (!isSel(first)) selected = [...live, first];
+      // The held step may be off screen (a long list, a short window).
+      document.querySelector(`[data-uid="${first}"]`)?.scrollIntoView({ block: 'center' });
     });
     return () => cancelAnimationFrame(id);
   });
@@ -238,6 +240,7 @@
     <li
       animate:flip={{ duration: 160 }}
       data-drag={b.kind === 'step' ? `step:${b.step.uid}` : `group:${b.group.id}`}
+      data-uid={b.kind === 'step' ? b.step.uid : undefined}
       class={b.kind === 'group' ? 'group' : 'loose'}
       class:lifted={b.kind === 'group' && drag?.kind === 'group' && drag.id === b.group.id}
     >
@@ -263,7 +266,7 @@
         </div>
         <ol class="inner">
           {#each b.steps as s (s.step.uid)}
-            <li animate:flip={{ duration: 160 }} data-drag="step:{s.step.uid}">{@render row(s.step)}</li>
+            <li animate:flip={{ duration: 160 }} data-drag="step:{s.step.uid}" data-uid={s.step.uid}>{@render row(s.step)}</li>
           {/each}
         </ol>
       {/if}
