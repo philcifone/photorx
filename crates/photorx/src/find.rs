@@ -123,7 +123,7 @@ pub fn search(conn: &Connection, owner: i64, scope: &Scope, terms: &Terms) -> Re
          FROM photos p
          JOIN folders f ON f.id = p.folder_id
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
-         WHERE p.missing_since IS NULL AND {where_scope}"
+         WHERE p.missing_since IS NULL AND f.path <> '/' AND {where_scope}"
     );
     let mut q = conn.prepare(&sql)?;
     let mut rows = if scope.below {

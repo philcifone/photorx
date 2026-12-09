@@ -504,7 +504,9 @@ impl Scanner<'_> {
 /// including) "dir0": '0' is the character after '/'.
 fn in_scope(scope: &Scope) -> &'static str {
     match scope {
-        Scope::Tree(p) if p.is_empty() => "?2 = ''",
+        // The whole library, but never a project opened from outside it
+        // (an absolute path, db::LOOSE_FOLDER): no scan sees those files.
+        Scope::Tree(p) if p.is_empty() => "?2 = '' AND substr(path, 1, 1) <> '/'",
         Scope::Tree(_) => {
             "folder_id IN (SELECT id FROM folders
                            WHERE path = ?2 OR (path >= ?2 || '/' AND path < ?2 || '0'))"
@@ -542,6 +544,7 @@ fn relink_moves(
             "SELECT p.id, p.folder_id, p.path, p.name, p.kind, p.size, p.mtime_ns
              FROM photos p
              WHERE p.first_seen = ?1 AND p.missing_since IS NULL
+               AND substr(p.path, 1, 1) <> '/'
              ORDER BY p.id",
         )?
         .query_map([stamp], |r| {
@@ -719,6 +722,39 @@ mod tests {
             fs::set_permissions(e.path(), fs::Permissions::from_mode(mode))?;
         }
         Ok(())
+    }
+
+    /// A project opened from outside the library (D-86) is no file the
+    /// scan can see: a whole-library scan neither marks it missing nor
+    /// takes it for a moved photo.
+    #[test]
+    fn a_loose_project_is_left_alone() {
+        let mut f = Fixture::new("loose");
+        f.write("a.jpg", "photo a");
+        f.scan();
+        let loose =
+            db::open_loose(&f.conn, "/elsewhere/Desktop/edit.phrx", "edit.phrx", 7, 1).unwrap();
+        f.write("sub/b.jpg", "photo b");
+        let r = f.scan();
+        assert_eq!(r.newly_missing, 0);
+        let missing: Option<i64> = f
+            .conn
+            .query_row(
+                "SELECT missing_since FROM photos WHERE id = ?1",
+                [loose],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(missing, None);
+        // Not in the folder tree either.
+        let folder: i64 = f
+            .conn
+            .query_row("SELECT folder_id FROM photos WHERE id = ?1", [loose], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let index = crate::folders::Index::from_conn(&f.conn, (0, 0)).unwrap();
+        assert!(index.get(folder).is_none());
     }
 
     #[test]

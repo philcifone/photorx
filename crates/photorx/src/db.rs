@@ -804,6 +804,73 @@ pub fn delete_keyword(conn: &mut Connection, path: &str) -> Result<usize> {
     Ok(tree.len())
 }
 
+/// The folder row that holds projects opened from outside the library
+/// (D-86): a `.phrx` double-clicked on the Desktop, say. Its path, `/`, is
+/// no library-relative path (those never start with `/`), and the photos
+/// under it carry absolute paths, which `library.join` leaves as they are.
+/// The scan, the folder tree, the grid and Find all leave this folder and
+/// its photos alone.
+pub const LOOSE_FOLDER: &str = "/";
+
+/// Is this photo path one of the loose projects (absolute, D-86)?
+pub fn is_loose(path: &str) -> bool {
+    path.starts_with('/')
+}
+
+/// The id of a project opened from outside the library (D-86), the row
+/// made the first time. `abs` is canonical. Opened again after it changed
+/// on disk (saved elsewhere, copied over), the row takes the new size and
+/// time and drops the edit it had here, so the file's own steps open: the
+/// file is the work, as in glitchRx.
+pub fn open_loose(
+    conn: &Connection,
+    abs: &str,
+    name: &str,
+    size: i64,
+    mtime_ns: i64,
+) -> Result<i64> {
+    debug_assert!(is_loose(abs));
+    let now = crate::scan::now_ms();
+    conn.execute(
+        "INSERT INTO folders (path, parent_id, last_seen)
+         SELECT ?1, NULL, 0 WHERE NOT EXISTS (SELECT 1 FROM folders WHERE path = ?1)",
+        [LOOSE_FOLDER],
+    )?;
+    let folder: i64 = conn.query_row(
+        "SELECT id FROM folders WHERE path = ?1",
+        [LOOSE_FOLDER],
+        |r| r.get(0),
+    )?;
+    let known: Option<(i64, i64, i64)> = conn
+        .query_row(
+            "SELECT id, size, mtime_ns FROM photos WHERE path = ?1",
+            [abs],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    match known {
+        Some((id, s, m)) if s == size && m == mtime_ns => Ok(id),
+        Some((id, _, _)) => {
+            conn.execute(
+                "UPDATE photos SET size = ?2, mtime_ns = ?3, fingerprint = NULL,
+                        last_seen = ?4, missing_since = NULL
+                 WHERE id = ?1",
+                params![id, size, mtime_ns, now],
+            )?;
+            conn.execute("DELETE FROM edits WHERE photo_id = ?1", [id])?;
+            Ok(id)
+        }
+        None => {
+            conn.execute(
+                "INSERT INTO photos (folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+                 VALUES (?1, ?2, ?3, 'phrx', ?4, ?5, ?6, ?6)",
+                params![folder, abs, name, size, mtime_ns, now],
+            )?;
+            Ok(conn.last_insert_rowid())
+        }
+    }
+}
+
 /// The library's top folder (path `''`), written if it is not there yet.
 pub fn ensure_root_folder(conn: &Connection) -> Result<()> {
     conn.execute(
@@ -817,6 +884,37 @@ pub fn ensure_root_folder(conn: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A project opened from outside the library (D-86) keeps one row,
+    /// reused while it is unchanged; changed on disk, the edit made here
+    /// is dropped so the file's own steps open.
+    #[test]
+    fn a_loose_project_keeps_its_row() {
+        let conn = open_in_memory().unwrap();
+        ensure_root_folder(&conn).unwrap();
+        let path = "/home/me/Desktop/edit.phrx";
+        let id = open_loose(&conn, path, "edit.phrx", 100, 5).unwrap();
+        assert_eq!(open_loose(&conn, path, "edit.phrx", 100, 5).unwrap(), id);
+        set_edit(&conn, id, Some(("[[step]]", None)), 1).unwrap();
+        assert!(edit(&conn, id).unwrap().is_some());
+        // Unchanged: the edit stays.
+        open_loose(&conn, path, "edit.phrx", 100, 5).unwrap();
+        assert!(edit(&conn, id).unwrap().is_some());
+        // Saved over somewhere else: the same row, the edit gone.
+        assert_eq!(open_loose(&conn, path, "edit.phrx", 120, 9).unwrap(), id);
+        assert!(edit(&conn, id).unwrap().is_none());
+        // One folder for them all, apart from the library's.
+        let other = open_loose(&conn, "/tmp/b.phrx", "b.phrx", 1, 1).unwrap();
+        let folders: i64 = conn
+            .query_row(
+                "SELECT count(DISTINCT folder_id) FROM photos WHERE id IN (?1, ?2)",
+                [id, other],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(folders, 1);
+        assert!(is_loose(path) && !is_loose("Trips/a.jpg"));
+    }
 
     #[test]
     fn the_top_folder_is_written_once() {

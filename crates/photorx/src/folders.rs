@@ -63,7 +63,9 @@ impl Index {
         let mut folders: HashMap<i64, Folder> = HashMap::new();
         let mut root = None;
         {
-            let mut q = conn.prepare("SELECT id, path, parent_id FROM folders")?;
+            // Not the folder of projects opened from outside (D-86).
+            let mut q =
+                conn.prepare("SELECT id, path, parent_id FROM folders WHERE path <> '/'")?;
             let mut rows = q.query([])?;
             while let Some(r) = rows.next()? {
                 let f = Folder {

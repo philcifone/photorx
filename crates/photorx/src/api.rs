@@ -206,6 +206,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/save-download", post(save_download))
         .route("/api/reveal", post(reveal))
         .route("/api/desktop/open", post(set_open))
+        .route("/api/desktop/project", post(open_project))
         .route("/api/desktop/token", post(new_token))
         .route("/api/desktop/qr", get(address_qr))
         .route("/api/export/cancel", post(cancel_export))
@@ -654,6 +655,42 @@ async fn folder_photos(
     Ok(Json(rows))
 }
 
+/// One photo as the grid lists it, or None if it is not in the index (or
+/// missing).
+fn photo_by_id(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Option<Photo>> {
+    conn.query_row(
+        "SELECT p.id, p.name, p.kind,
+                coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
+                e.updated_at, p.make, p.model, p.lens
+         FROM photos p
+         LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
+         LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
+         WHERE p.id = ?1 AND p.missing_since IS NULL",
+        params![id, db::OWNER],
+        |r| {
+            Ok(Photo {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                kind: r.get(2)?,
+                decision: db::Decision {
+                    flag: r.get(3)?,
+                    rating: r.get(4)?,
+                    color: r.get(5)?,
+                },
+                taken_at: r.get(6)?,
+                seq: r.get(7)?,
+                edited: r.get(8)?,
+                camera: crate::find::camera_name(
+                    r.get::<_, Option<String>>(9)?.as_deref(),
+                    r.get::<_, Option<String>>(10)?.as_deref(),
+                ),
+                lens: r.get(11)?,
+            })
+        },
+    )
+    .optional()
+}
+
 /// Photos per line of `photos_below`: the page shows each line as it
 /// arrives, so the grid starts filling before the last line is sent.
 const BELOW_CHUNK: usize = 2_000;
@@ -722,7 +759,7 @@ const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coal
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
  LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
- WHERE p.missing_since IS NULL
+ WHERE p.missing_since IS NULL AND f.path <> '/'
    AND (?1 = '' OR f.path = ?1 OR (f.path >= ?1 || '/' AND f.path < ?1 || '0'))
 ";
 
@@ -1241,6 +1278,87 @@ async fn address_qr(
         .light_color(qrcode::render::svg::Color("#ebdbb2"))
         .build();
     Ok(([(header::CONTENT_TYPE, "image/svg+xml")], svg).into_response())
+}
+
+#[derive(Deserialize)]
+struct OpenProject {
+    /// The file, in full, as the system handed it to the desktop app.
+    path: String,
+}
+
+/// A `.phrx` opened from the system (D-86): double-clicked in Finder or a
+/// Linux file manager, or named on the desktop app's command line. The app
+/// hands the path to its window, which asks here, and gets the photo to
+/// open in Edit. Inside the library, that is the library's own photo; any
+/// other folder, a row of its own that only this opens (db::open_loose).
+/// Only from the desktop app's own window: a browser names no files on
+/// the server's disk. Opening only reads the file.
+async fn open_project(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<OpenProject>,
+) -> ApiResult<Json<Photo>> {
+    window_only(&st, &headers)?;
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || -> ApiResult<Json<Photo>> {
+        let st = st2;
+        let not_found = |what: String| ApiError(StatusCode::NOT_FOUND, what);
+        let path = std::path::Path::new(&req.path)
+            .canonicalize()
+            .map_err(|e| not_found(format!("{}: {e}", req.path)))?;
+        if !path.is_file() {
+            return Err(not_found(format!("{} is not a file", path.display())));
+        }
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(crate::edit::phrx::EXTENSION))
+        {
+            return Err(bad("photoRx opens its own projects (.phrx) this way"));
+        }
+        // A project photoRx cannot read says so now, not in the editor.
+        crate::glrx::setlist(&path)
+            .map_err(|e| bad(format!("{} does not open: {e:#}", path.display())))?;
+
+        // In the library: its own photo, as the grid has it.
+        let library = st
+            .library
+            .canonicalize()
+            .unwrap_or_else(|_| st.library.clone());
+        if let Ok(rel) = path.strip_prefix(&library) {
+            let rel = rel.to_string_lossy();
+            let conn = st.db.lock().unwrap();
+            let id: Option<i64> = conn
+                .query_row(
+                    "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL",
+                    [rel.as_ref()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(photo) = id.map(|id| photo_by_id(&conn, id)).transpose()?.flatten() {
+                return Ok(Json(photo));
+            }
+            // Not indexed (a folder left out, or not scanned yet): opened
+            // as a loose project below.
+        }
+
+        let (size, mtime_ns) = crate::edit::save::stamp(&path)
+            .map_err(|e| not_found(format!("{}: {e}", path.display())))?;
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let conn = st.db.lock().unwrap();
+        let id = db::open_loose(&conn, &path.to_string_lossy(), &name, size, mtime_ns)?;
+        let photo = photo_by_id(&conn, id)?.ok_or_else(|| {
+            ApiError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "the project went missing".into(),
+            )
+        })?;
+        Ok(Json(photo))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
 }
 
 /// Does this request come from the desktop app's own window (D-76)? It
@@ -2701,12 +2819,55 @@ async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
         },
         // Not edited here: a photoRx project starts from its own steps
         // (D-57); anything else from the original.
-        None => EditBody {
-            recipe: project_steps(&st, id)?,
-            state: None,
-            updated_at: None,
-        },
+        None => {
+            let recipe = project_steps(&st, id)?;
+            if recipe.is_some() {
+                remember_project(&st, id);
+            }
+            EditBody {
+                recipe,
+                state: None,
+                updated_at: None,
+            }
+        }
     }))
+}
+
+/// A `.phrx` opened in Edit from its own steps (D-86): recorded as
+/// photoRx's own, as it is on disk now, so Save over may replace it while
+/// it stays unchanged since, wherever it was made. Phil, 2026-12-09: "I
+/// want photoRx to be able to save over its own project file." A record
+/// already there is renewed: the file's steps were just read, so this is
+/// the version being edited. Best effort: without it, Save over is simply
+/// not offered.
+fn remember_project(st: &AppState, id: i64) {
+    let Ok((path, kind, _)) = photo_file(st, id) else {
+        return;
+    };
+    let Ok((size, mtime_ns)) = crate::edit::save::stamp(&path) else {
+        return;
+    };
+    if kind != "phrx" {
+        return;
+    }
+    let conn = st.db.lock().unwrap();
+    let path = path.to_string_lossy().into_owned();
+    // Keep the settings of a save photoRx made itself (none matter for a
+    // project, but the record is the same as Save over's).
+    let old = db::written(&conn, &path).ok().flatten();
+    let record = db::Written {
+        path,
+        // An export keeps the photo it was made from, whose Save over
+        // still names it.
+        photo_id: old.as_ref().map_or(id, |w| w.photo_id),
+        kind: "phrx".into(),
+        settings: old.as_ref().and_then(|w| w.settings.clone()),
+        with_setlist: old.as_ref().is_some_and(|w| w.with_setlist),
+        size,
+        mtime_ns,
+        saved_at: old.map_or_else(now_secs, |w| w.saved_at),
+    };
+    let _ = db::record_written(&conn, &record);
 }
 
 /// A photoRx project's own steps, or None for any other photo.
@@ -4994,6 +5155,9 @@ mod tests {
         assert_eq!(ids("a/b"), vec![11, 12]);
         assert_eq!(ids("a/b/c_d"), vec![12]);
         assert_eq!(ids("").len(), 7); // the whole library
+        // A project opened from outside (D-86) is in none of it.
+        db::open_loose(&conn, "/home/me/Desktop/x.phrx", "x.phrx", 1, 0).unwrap();
+        assert_eq!(ids("").len(), 7);
 
         // The other order: newest first.
         let ordered = |order: Order| -> Vec<i64> {
