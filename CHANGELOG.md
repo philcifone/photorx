@@ -20,12 +20,19 @@ version always opens in a later one.
 - Save over now works for any `.phrx` you open, wherever it was made,
   as long as it has not changed on disk since you opened it. Your edits
   replace the steps inside; the original photo in it is kept exactly.
-- JPEG, PNG and TIFF exports now carry the camera, lens, capture date and
-  exposure, so other apps see where the picture came from. Where it was
-  taken stays out unless you turn on the new **Include location** switch
-  in Export; your choice is remembered on each device (D-87).
+- JPEG, PNG, TIFF and DNG exports now carry the camera, lens, capture
+  date and exposure, so other apps see where the picture came from.
+- **Include location**, a new switch in Export, for every format: where
+  the photo was taken goes out only when it is on. It starts off and is
+  remembered on each device (D-87).
 - A proper Mac icon (`icon.icns`), drawn on Apple's grid: before, a Mac
   would show photoRx's icon larger than other apps', on a grey plate.
+
+### Changed
+
+- DNG exports and `.phrx` projects no longer keep where the photo was
+  taken unless Include location is on. Saving over a project or DNG
+  you made before keeps the location it already holds.
 
 ### Fixed
 

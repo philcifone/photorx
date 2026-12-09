@@ -230,13 +230,15 @@ read-only.
   only answers the browsers that connect to it.
 - Every font, script and icon of the web app is built into the program
   (Young Serif, Outfit and Courier Prime). No analytics, no tracking.
-- **What goes out with an export.** JPEG, PNG and TIFF exports carry the
-  camera, lens, capture date and exposure, plus your title, caption and
-  keywords (never your notes). **Where the photo was taken is left out**
-  unless you turn on **Include location** in the Export sheet; photoRx
-  remembers that choice on each device. DNG exports and `.phrx` projects
-  keep the location, as they keep the original's own metadata. WebP and
-  AVIF exports carry no metadata yet.
+- **What goes out with an export.** JPEG, PNG, TIFF and DNG exports carry
+  the camera, lens, capture date and exposure, plus your title, caption
+  and keywords (never your notes); a `.phrx` project holds the original
+  photo with its own metadata. **Where the photo was taken is left out of
+  every one of them** unless you turn on **Include location** in the
+  Export sheet; photoRx remembers that choice on each device. Saving over
+  a project or DNG never removes a location it already holds unless you
+  saved it with the switch off. WebP and AVIF exports carry no metadata
+  yet.
 
 ## Development
 
