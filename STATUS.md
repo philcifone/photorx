@@ -18,13 +18,11 @@ Updated 2026-12-09.
 
 ## Waiting on Phil
 
-- **AUR 0.15.2:** when the GitHub Release is up, `just aur 0.15.2`, check
-  `~/aur/photorx`, push it; then commit the PKGBUILD as `chore(aur):
-  0.15.2`.
-- **Dev server on 7979** still runs the build from 2026-12-08. Stop it and
-  run `just serve` for 0.15.2.
-- **Desktop app:** reinstall (`scripts/install-desktop.sh` or the AUR
-  package) for `.phrx` double-click on Linux; on the Mac, `just mac-app`
+- **Desktop package 0.15.2:** the PKGBUILD is set to 0.15.2 and committed
+  (`chore(aur): 0.15.2`). To install it (sudo is yours):
+  `cd ~/aur/photorx && makepkg -si`. This also brings `.phrx`
+  double-click on Linux. Nothing goes to the AUR (registration closed).
+- **Mac:** `just mac-app`
   and try a double-click with the app closed and open (that code has not
   been compiled yet).
 - **A look at the Export sheet** (the Include location switch) on the
