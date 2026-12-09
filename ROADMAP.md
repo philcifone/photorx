@@ -495,6 +495,14 @@ matter.
 
 ## Later, in no set order
 
+- ○ **Several photos in one window, in both apps** (Phil, 2026-12-09; a
+  big feature, kept in parity with glitchRx). Starts with a single-instance
+  plugin, so a second double-clicked file reaches the running app (D-86's
+  gap on Linux), and a tab for a second image in the one window. A
+  glitchRx effect already brainstormed needs a second image. Then, built
+  on it: copy a mask from one photo to another, copy a step (a jam) from
+  one to another, and a cut tool that moves the pixels inside a mask.
+  Note only; a brief of its own when it comes.
 - ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
   photos, or a shoot's folder, into the library from within photoRx. The
   library's files are never changed (SPEC section 2) and there is no import
