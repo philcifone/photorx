@@ -3801,7 +3801,7 @@ fn export_bytes(
     job: Option<&crate::edit::jobs::Job>,
     location: bool,
 ) -> anyhow::Result<Vec<u8>> {
-    let bytes = encode_edit(st, id, recipe, format, settings, job)?;
+    let bytes = encode_edit(st, id, recipe, format, settings, job, location)?;
     let (described, camera) = {
         let conn = st.db.lock().unwrap();
         (db::described(&conn, id)?, camera_of(&conn, id)?)
@@ -3817,6 +3817,18 @@ fn export_bytes(
         None
     };
     Ok(crate::exif_out::embed(bytes, format, &camera, gps.as_ref()))
+}
+
+/// A copy of a photo file (JPEG, PNG, TIFF, RAF, CR2 or DNG) without where
+/// it was taken: glitchRx's own clearing (its SPEC 8.1), in place, the
+/// picture untouched. A file whose metadata cannot be followed is refused
+/// rather than sent out with its location possibly in it (D-87).
+fn without_location(bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
+    glitchrx_core::meta::remove_location(bytes).map_err(|e| {
+        anyhow::anyhow!(
+            "could not take the location out ({e}); turn on Include location to export it as it is"
+        )
+    })
 }
 
 /// What the header pass read of photo `id`'s camera, for its exports.
@@ -3851,10 +3863,16 @@ fn encode_edit(
     format: crate::edit::save::Format,
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
+    location: bool,
 ) -> anyhow::Result<Vec<u8>> {
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
     if format == crate::edit::save::Format::Dng {
-        return dng_bytes(st, id, &path, &kind, recipe, job);
+        let dng = dng_bytes(st, id, &path, &kind, recipe, job)?;
+        return if location {
+            Ok(dng)
+        } else {
+            without_location(&dng)
+        };
     }
     if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(&kind) {
         anyhow::bail!(
@@ -3895,6 +3913,14 @@ fn encode_edit(
                 )
             } else {
                 (file_name.into_owned(), kind.as_str(), std::fs::read(&path)?)
+            };
+            // Include location off (D-87): the original goes in without
+            // where it was taken, cleared in place as glitchRx does for its
+            // projects, so it still decodes to the same picture.
+            let original = if location {
+                original
+            } else {
+                without_location(&original)?
             };
             crate::edit::phrx::Phrx::new(
                 crate::edit::steps::write(recipe),
@@ -4431,9 +4457,11 @@ struct EncodeRecord {
     lossless: bool,
     #[serde(default)]
     speed: Option<u8>,
-    /// Saved with its location (D-87), so Save over keeps doing so.
+    /// Saved with its location or without (D-87), so Save over does the
+    /// same. None: a record from before the switch, or a project photoRx
+    /// did not write; Save over then keeps what the file has.
     #[serde(default)]
-    location: bool,
+    location: Option<bool>,
 }
 
 /// Why a save was not written: a name taken since it was checked (asked
@@ -4571,7 +4599,7 @@ async fn save_edit_to(
         quality: export.quality,
         lossless: export.lossless,
         speed: export.speed,
-        location: export.location,
+        location: Some(export.location),
     };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
         let bytes = export_bytes(
@@ -4707,12 +4735,22 @@ async fn save_over(
         check: false,
         file_name: None,
         job: req.job,
-        location: req.location.unwrap_or(encode.location),
+        // The sheet's choice if sent; else the last save's; else, for a
+        // DNG or a project that never had one, keep the location it holds
+        // (they always did before the switch), so nothing is lost by
+        // saving over it.
+        location: req.location.or(encode.location).unwrap_or(matches!(
+            format,
+            crate::edit::save::Format::Dng | crate::edit::save::Format::Phrx
+        )),
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
     let location = export.location;
-    let encode = EncodeRecord { location, ..encode };
+    let encode = EncodeRecord {
+        location: Some(location),
+        ..encode
+    };
     photo_file(&st, id)?;
     let out = PathBuf::from(&last.path);
     let st2 = st.clone();

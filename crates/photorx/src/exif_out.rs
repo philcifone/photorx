@@ -8,10 +8,12 @@
 //! photoRx knows keeps the block small and always valid.
 //!
 //! Location goes in only when the Export sheet's "Include location" is on
-//! (Phil, 2026-12-09; off by default, as phones do when sharing). DNG
-//! exports and projects are not touched here: a DNG carries the raw's own
-//! metadata (rx-raw), and a project holds the original file whole (D-57,
-//! D-60). WebP and AVIF go out as before, as they do for keywords.
+//! (Phil, 2026-12-09; off by default, as phones do when sharing). The
+//! same switch covers DNG exports and projects, in `api.rs`: a DNG made
+//! from a raw carries the raw's own metadata (rx-raw) and a project the
+//! original whole (D-57), so there the location is cleared out of them
+//! when the switch is off, rather than left out here. WebP and AVIF go out
+//! as before, as they do for keywords.
 //!
 //! The layout is TIFF's, as EXIF is: an **IFD** (image file directory) is
 //! a count, then 12-byte entries (tag, type, count, then the value itself
@@ -321,8 +323,11 @@ pub fn embed(bytes: Vec<u8>, format: Format, m: &Meta, gps: Option<&Gps>) -> Vec
             let size = be(16).zip(be(20));
             block(m, gps, format, size).and_then(|b| into_png(&bytes, &b))
         }
-        Format::Tiff => into_tiff(&bytes, m, gps),
-        Format::Webp | Format::Avif | Format::Dng | Format::Phrx => None,
+        Format::Tiff => into_tiff(&bytes, m, gps, false),
+        // A DNG from a raw carries the raw's own EXIF (rx-raw); one made
+        // from anything else gets ours, as a TIFF does.
+        Format::Dng => into_tiff(&bytes, m, gps, true),
+        Format::Webp | Format::Avif | Format::Phrx => None,
     };
     out.unwrap_or(bytes)
 }
@@ -380,7 +385,7 @@ fn into_png(b: &[u8], block: &[u8]) -> Option<Vec<u8>> {
 /// appended and the header pointed at it, so no offset in the file moves.
 /// The file's own make, model, software and orientation stay if it has
 /// them; the EXIF and GPS pointers are always ours.
-fn into_tiff(b: &[u8], m: &Meta, gps: Option<&Gps>) -> Option<Vec<u8>> {
+fn into_tiff(b: &[u8], m: &Meta, gps: Option<&Gps>, only_if_bare: bool) -> Option<Vec<u8>> {
     let o = match b.get(..4)? {
         b"II*\0" => Order(true),
         b"MM\0*" => Order(false),
@@ -393,6 +398,12 @@ fn into_tiff(b: &[u8], m: &Meta, gps: Option<&Gps>) -> Option<Vec<u8>> {
         .collect::<Option<_>>()?;
     let next = o.u32(b, first + 2 + n * 12)?;
     let has = |tag: u16| old.iter().any(|e| o.u16(e, 0) == Some(tag));
+    // A DNG from a raw names its camera (rx-raw copies the raw's EXIF);
+    // one from anything else has no make, and only an empty EXIF IFD that
+    // the DNG writer leaves, which ours replaces.
+    if only_if_bare && has(MAKE) {
+        return None;
+    }
 
     let (camera0, exif) = camera(m, Format::Tiff, None);
     if camera0.is_empty() && exif.is_empty() && gps.is_none() {
@@ -577,8 +588,8 @@ mod tests {
             embed(jpeg.clone(), Format::Jpeg, &Meta::default(), None),
             jpeg
         );
-        // Formats that do not carry it yet, and DNG and projects, which
-        // carry their own.
+        // Formats that do not carry it yet, projects (the original's own),
+        // and anything that is not the format it says.
         for f in [Format::Webp, Format::Avif, Format::Dng, Format::Phrx] {
             assert_eq!(embed(jpeg.clone(), f, &x100v(), Some(&where_())), jpeg);
         }
