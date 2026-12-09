@@ -212,10 +212,12 @@ read-only.
   and nothing in the library is ever renamed, moved or deleted, sidecars
   included. Decisions live in photoRx's own database.
 - **The only thing photoRx ever adds** is new files in the export folder
-  you choose, and **it never overwrites**: a file already there is skipped,
-  a different one with the same name is saved as `name-2.ext`. If the
-  export folder is inside the library, the copies show up there as photos
-  of their own, with their own decisions.
+  you choose, and **it never overwrites** anything but its own work: a
+  file photoRx exported itself, or a `.phrx` project you are editing,
+  when you choose Replace or Save over and the file is unchanged since.
+  Anything else with the same name is kept, and you choose a new name or
+  keep both. If the export folder is inside the library, the copies show
+  up there as photos of their own, with their own decisions.
 - **For a second guard,** mount the library read-only (and the export
   folder, if it is inside the library, as its own writable mount). At
   startup photoRx says whether the library's mount is read-only.
@@ -228,6 +230,13 @@ read-only.
   only answers the browsers that connect to it.
 - Every font, script and icon of the web app is built into the program
   (Young Serif, Outfit and Courier Prime). No analytics, no tracking.
+- **What goes out with an export.** JPEG, PNG and TIFF exports carry the
+  camera, lens, capture date and exposure, plus your title, caption and
+  keywords (never your notes). **Where the photo was taken is left out**
+  unless you turn on **Include location** in the Export sheet; photoRx
+  remembers that choice on each device. DNG exports and `.phrx` projects
+  keep the location, as they keep the original's own metadata. WebP and
+  AVIF exports carry no metadata yet.
 
 ## Development
 

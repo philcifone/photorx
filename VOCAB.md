@@ -1192,3 +1192,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **Loose project** (Phil's "a stray file on the Desktop"). A `.phrx`
   opened from outside the library: edited in a one-off session, never
   added to the grid (D-86).
+- **EXIF.** The camera's notes inside a photo file: camera, lens, date,
+  exposure, location. Laid out like a small TIFF: **IFDs** (image file
+  directories, lists of tagged values) for the camera, the exposure (the
+  **EXIF IFD**) and the location (the **GPS IFD**). A **maker note** is
+  a camera maker's private part of it. photoRx writes a fresh block into
+  picture exports (D-87); **XMP** (D-66) carries the words you wrote.
+- **GPS block.** The location part of EXIF: latitude and longitude as
+  degrees, minutes and seconds, and the altitude. photoRx's switch for
+  it is **Include location**.
