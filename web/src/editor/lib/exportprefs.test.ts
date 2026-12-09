@@ -31,7 +31,7 @@ describe('export settings', () => {
 });
 
 describe('location (photoRx D-87)', () => {
-  it('is off unless turned on, and goes only where camera info goes', () => {
+  it('is off unless turned on, and goes wherever metadata goes', () => {
     expect(DEFAULT_PREFS.location).toBe(false);
     expect(cleanPrefs({ location: 'yes' }).location).toBe(false);
     expect(cleanPrefs({ location: true }).location).toBe(true);
@@ -39,10 +39,11 @@ describe('location (photoRx D-87)', () => {
     expect(optionsOf({ ...on, format: 'jpeg' })).toEqual({ format: 'jpeg', quality: 95, location: true });
     expect(optionsOf({ ...on, format: 'png' })).toEqual({ format: 'png', location: true });
     expect(optionsOf({ ...on, format: 'tiff' })).toEqual({ format: 'tiff', location: true });
-    // DNG and projects keep where it was taken anyway; WebP and AVIF carry none.
-    expect(optionsOf({ ...on, format: 'dng' })).toEqual({ format: 'dng' });
+    // The same switch for DNG and projects; WebP and AVIF carry none.
+    expect(optionsOf({ ...on, format: 'dng' })).toEqual({ format: 'dng', location: true });
+    expect(optionsOf({ ...on, kind: 'project' })).toEqual({ format: 'phrx', location: true });
     expect(optionsOf({ ...on, format: 'webp' })).toEqual({ format: 'webp', quality: 90 });
-    expect(optionsOf({ ...on, kind: 'project' })).toEqual({ format: 'phrx' });
+    expect(optionsOf({ ...DEFAULT_PREFS, format: 'dng' })).toEqual({ format: 'dng' });
     expect(optionsOf({ ...DEFAULT_PREFS, format: 'jpeg' })).toEqual({ format: 'jpeg', quality: 95 });
   });
 });

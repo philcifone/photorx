@@ -57,18 +57,18 @@ export function cleanPrefs(saved: unknown): ExportPrefs {
   };
 }
 
-/** photoRx (D-87): the picture formats that carry the camera's info, and
- *  so may carry the location. DNG keeps the raw's own; WebP and AVIF do
- *  not carry it yet. */
-export const carriesCamera = (p: ExportPrefs) =>
-  p.kind === 'picture' && (p.format === 'jpeg' || p.format === 'png' || p.format === 'tiff');
+/** photoRx (D-87): whether the export can carry where the photo was
+ *  taken, and so whether Include location applies: every kind but WebP
+ *  and AVIF, which carry no metadata yet. */
+export const carriesLocation = (p: ExportPrefs) =>
+  p.kind === 'project' || (p.format !== 'webp' && p.format !== 'avif');
 
 /** What to send for an export. */
 export function optionsOf(p: ExportPrefs): ExportOptions {
   // A project has no encoder settings.
-  if (p.kind === 'project') return { format: 'phrx' };
   // Location only where it can go, and only when asked.
-  const where = carriesCamera(p) && p.location ? { location: true } : {};
+  const where = carriesLocation(p) && p.location ? { location: true } : {};
+  if (p.kind === 'project') return { format: 'phrx', ...where };
   switch (p.format) {
     case 'jpeg':
       return { format: 'jpeg', quality: p.jpegQuality, ...where };
