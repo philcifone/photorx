@@ -36,8 +36,6 @@ Updated 2026-12-09.
   Then double-click a `.phrx` with the app closed, and again with it open.
   The Mac-only code compiles (checked from Linux, 2026-12-09); only the
   double-click itself is untested.
-- **A look at the Export sheet** (the Include location switch) on the
-  phone and at desktop width: not seen in a browser yet.
 
 ## In progress
 
