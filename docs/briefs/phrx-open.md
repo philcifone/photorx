@@ -22,11 +22,15 @@ argument read at startup).
 2. Same for `photorx-desktop FILE.phrx` on the command line.
 3. The file may be anywhere: Desktop, Downloads, a USB stick. The library
    and the file are never written by opening it.
-4. Saving works as it does for a project in the library (Export sheet,
-   Project or Picture). Replace is offered only for a file photoRx
-   exported itself and that is unchanged since (D-54); a file moved from
-   another machine has no record here, so the save is a new file and
-   never overwrites.
+4. Saving over the opened `.phrx` works (Phil, 2026-12-09: "it has your
+   work and layers inside"), as Save over does today for a project
+   photoRx wrote itself (D-54, `last_save_of` in api.rs). Opening a loose
+   `.phrx` records it in the `written` table with its size and modified
+   time, so the existing path does the rest: the save is written beside
+   it and renamed over it in one step, and it is refused if the file
+   changed on disk since it was opened. Export as a new file works too.
+5. A `.phrx` inside the library opens that library photo: it is already
+   in the grid and stays there (Phil, 2026-12-09).
 
 **What the code needs.**
 
@@ -56,15 +60,20 @@ glitchRx). The alternative, a table of its own, needs the detail, edit
 and save routes to learn a second kind of id: more code for the same
 result.
 
-**Assumptions (to say if wrong).**
+**Decided (Phil, 2026-12-09).** A loose file is a one-off session, not
+added to the grid; one inside a library folder is the library photo; a
+loose `.phrx` can be saved over.
 
-- A project opened this way is a session, not an addition to the library.
-  If it should appear in the grid afterwards, that is a different
-  feature.
-- A project inside the library, opened by double-click, opens that
-  library photo (the same photo, not a second row).
-- A `.phrx` photoRx cannot read (corrupt, wrong version) says so in the
-  page's usual error, as glitchRx does.
+**Open.** A `.phrx` inside the library that photoRx did not write on this
+machine (copied in from another) cannot be saved over today: invariant 1
+allows it only for files in the `written` table. Extending Phil's reason
+("made by photoRx somewhere") to it means widening invariant 1 to any
+`.phrx` photoRx can read. The original inside is kept byte for byte
+(D-57), so the risk is small. The agent's recommendation: yes, with the
+same unchanged-since-opened check.
+
+A `.phrx` photoRx cannot read (corrupt, a newer version) says so in the
+page's usual error, as glitchRx does.
 
 **Slices.** (1) Server: open by path, the guards, tests (a read-only
 fixture, an absolute path, a scan that leaves it alone). (2) The page:
