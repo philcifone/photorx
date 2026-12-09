@@ -1173,3 +1173,12 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
   (service workers, the share sheet) need one.
 - **Constant-time comparison.** Checking a token without leaking, through
   timing, how many characters matched.
+
+- **Default peek** (Phil's "hold the name to see the default"). Holding a
+  setting's name shows the picture with that setting at its default while
+  the value waits aside, outside the history. The code calls it
+  `defaultPeek`; EdgeTab's `peek` is a different thing (the small chevron
+  that peeks out at the screen's edge to open the add tab).
+- **`.icns`.** Apple's icon file: one file holding the icon at every size,
+  each a PNG. **Apple's icon grid:** the tile is 824 px inside a 1024 px
+  canvas, so every app's icon has the same margin.
