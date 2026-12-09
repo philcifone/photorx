@@ -13,6 +13,13 @@ version always opens in a later one.
 - Hold a setting's name in a step's card to see the photo with that
   setting at its default; let go and your value is back. It is a look, not
   a change: nothing goes into undo or the saved edit (D-85).
+- Double-click a `.phrx` project in Finder or your Linux file manager and
+  it opens in photoRx, in Edit, as a `.glrx` does in glitchRx. It can be
+  anywhere: one in your library opens as that photo, one on the Desktop
+  or a USB stick opens on its own, without joining the library (D-86).
+- Save over now works for any `.phrx` you open, wherever it was made,
+  as long as it has not changed on disk since you opened it. Your edits
+  replace the steps inside; the original photo in it is kept exactly.
 - A proper Mac icon (`icon.icns`), drawn on Apple's grid: before, a Mac
   would show photoRx's icon larger than other apps', on a grey plate.
 

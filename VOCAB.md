@@ -1182,3 +1182,13 @@ Lucide at stroke 1.75. One icon, one meaning, everywhere.
 - **`.icns`.** Apple's icon file: one file holding the icon at every size,
   each a PNG. **Apple's icon grid:** the tile is 824 px inside a 1024 px
   canvas, so every app's icon has the same margin.
+- **File association.** Telling the operating system which app opens a
+  file type, so a double click works. On a Mac, Tauri's
+  `fileAssociations`; on Linux, a **MIME type**
+  (`application/vnd.photorx.project`, described in a shared-mime-info XML
+  file) plus `MimeType=` in the app's `.desktop` entry. A **launch file**
+  is the file the app was started with; macOS sends it as an
+  "open files" event instead of an argument.
+- **Loose project** (Phil's "a stray file on the Desktop"). A `.phrx`
+  opened from outside the library: edited in a one-off session, never
+  added to the grid (D-86).

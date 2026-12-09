@@ -1,4 +1,9 @@
-# Brief: opening a `.phrx` from the desktop (0.16.0 or 0.15.x)
+# Brief: opening a `.phrx` from the desktop (0.15.2)
+
+Built 2026-12-09 as SPEC D-86. One change from the recommendation below:
+the loose rows are kept and reused, not dropped at the next start, since
+the scan and the listings already leave them alone; a file changed on
+disk since drops its edit here instead.
 
 Asked by Phil, 2026-12-09: "I don't like one effect working in glitchRx
 and not one here." Same as glitchRx's `.glrx`: double-click a `.phrx`
