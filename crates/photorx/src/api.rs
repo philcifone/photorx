@@ -1300,7 +1300,7 @@ async fn open_project(
 ) -> ApiResult<Json<Photo>> {
     window_only(&st, &headers)?;
     let st2 = st.clone();
-    tokio::task::spawn_blocking(move || -> ApiResult<Json<Photo>> {
+    let opened = tokio::task::spawn_blocking(move || -> ApiResult<Json<Photo>> {
         let st = st2;
         let not_found = |what: String| ApiError(StatusCode::NOT_FOUND, what);
         let path = std::path::Path::new(&req.path)
@@ -1358,7 +1358,11 @@ async fn open_project(
         Ok(Json(photo))
     })
     .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    // A loose project's camera, date and size, read as a scan's photos are
+    // (no scan ever reaches it); a no-op when nothing waits.
+    start_headers(st);
+    opened
 }
 
 /// Does this request come from the desktop app's own window (D-76)? It

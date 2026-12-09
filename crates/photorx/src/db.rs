@@ -821,7 +821,8 @@ pub fn is_loose(path: &str) -> bool {
 /// made the first time. `abs` is canonical. Opened again after it changed
 /// on disk (saved elsewhere, copied over), the row takes the new size and
 /// time and drops the edit it had here, so the file's own steps open: the
-/// file is the work, as in glitchRx.
+/// file is the work, as in glitchRx. A new or changed row waits for the
+/// header pass (camera, date, size), as a scanned photo does.
 pub fn open_loose(
     conn: &Connection,
     abs: &str,
@@ -853,7 +854,7 @@ pub fn open_loose(
         Some((id, _, _)) => {
             conn.execute(
                 "UPDATE photos SET size = ?2, mtime_ns = ?3, fingerprint = NULL,
-                        last_seen = ?4, missing_since = NULL
+                        header_at = NULL, last_seen = ?4, missing_since = NULL
                  WHERE id = ?1",
                 params![id, size, mtime_ns, now],
             )?;
