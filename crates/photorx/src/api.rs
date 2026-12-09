@@ -3733,6 +3733,10 @@ struct EditExport {
     /// The page's id for this export, for its progress and Cancel.
     #[serde(default)]
     job: Option<String>,
+    /// Include location (D-87): the photo's GPS goes into a picture
+    /// export with its camera info. Off unless the sheet says so.
+    #[serde(default)]
+    location: bool,
 }
 
 /// The answer to "DSCF0042-edit.tif already exists" (glitchRx's D-93).
@@ -3795,13 +3799,46 @@ fn export_bytes(
     format: crate::edit::save::Format,
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
+    location: bool,
 ) -> anyhow::Result<Vec<u8>> {
     let bytes = encode_edit(st, id, recipe, format, settings, job)?;
-    let described = {
+    let (described, camera) = {
         let conn = st.db.lock().unwrap();
-        db::described(&conn, id)?
+        (db::described(&conn, id)?, camera_of(&conn, id)?)
     };
-    Ok(crate::xmp::embed(bytes, format, &described))
+    let bytes = crate::xmp::embed(bytes, format, &described);
+    // The camera's fields after the XMP, so in a JPEG the EXIF segment
+    // comes first, where readers look (D-87). Location only when asked,
+    // read from the photo itself: the index never keeps it.
+    let gps = if location {
+        let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+        crate::meta::gps(&path, &kind)
+    } else {
+        None
+    };
+    Ok(crate::exif_out::embed(bytes, format, &camera, gps.as_ref()))
+}
+
+/// What the header pass read of photo `id`'s camera, for its exports.
+fn camera_of(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<crate::meta::Meta> {
+    conn.query_row(
+        "SELECT taken_at, make, model, lens, iso, aperture, shutter, focal_mm
+         FROM photos WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(crate::meta::Meta {
+                taken_at: r.get(0)?,
+                make: r.get(1)?,
+                model: r.get(2)?,
+                lens: r.get(3)?,
+                iso: r.get(4)?,
+                aperture: r.get(5)?,
+                shutter: r.get(6)?,
+                focal_mm: r.get(7)?,
+                ..Default::default()
+            })
+        },
+    )
 }
 
 /// The edit at full size, encoded: the photo decoded whole (read only),
@@ -4183,9 +4220,18 @@ async fn export_edit(
     let job = req.track(&st)?;
     let st2 = st.clone();
     let format = req.format;
+    let location = req.location;
     tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
-        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
-            .map_err(|e| bad(format!("{e:#}")))?;
+        let bytes = export_bytes(
+            &st2,
+            id,
+            &recipe,
+            format,
+            &settings,
+            job.as_deref(),
+            location,
+        )
+        .map_err(|e| bad(format!("{e:#}")))?;
         // A conversion's name is not an edit's, so the next edit's export
         // is not offered it.
         if !conversion {
@@ -4385,6 +4431,9 @@ struct EncodeRecord {
     lossless: bool,
     #[serde(default)]
     speed: Option<u8>,
+    /// Saved with its location (D-87), so Save over keeps doing so.
+    #[serde(default)]
+    location: bool,
 }
 
 /// Why a save was not written: a name taken since it was checked (asked
@@ -4517,14 +4566,24 @@ async fn save_edit_to(
     let job = export.track(&st)?;
     let st2 = st.clone();
     let format = export.format;
+    let location = export.location;
     let encode = EncodeRecord {
         quality: export.quality,
         lossless: export.lossless,
         speed: export.speed,
+        location: export.location,
     };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
-        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
-            .map_err(|e| bad(format!("{e:#}")))?;
+        let bytes = export_bytes(
+            &st2,
+            id,
+            &recipe,
+            format,
+            &settings,
+            job.as_deref(),
+            location,
+        )
+        .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
         match write_save(
             &st2,
@@ -4611,6 +4670,10 @@ struct SaveOverRequest {
     recipe: RecipeDto,
     #[serde(default)]
     job: Option<String>,
+    /// Include location as the sheet has it now; without it, as the last
+    /// save did (D-87).
+    #[serde(default)]
+    location: Option<bool>,
 }
 
 /// Save over the file this photo's edit was last saved to (glitchRx's
@@ -4644,15 +4707,26 @@ async fn save_over(
         check: false,
         file_name: None,
         job: req.job,
+        location: req.location.unwrap_or(encode.location),
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
+    let location = export.location;
+    let encode = EncodeRecord { location, ..encode };
     photo_file(&st, id)?;
     let out = PathBuf::from(&last.path);
     let st2 = st.clone();
     tokio::task::spawn_blocking(move || -> Result<Json<Saved>, ApiError> {
-        let bytes = export_bytes(&st2, id, &recipe, format, &settings, job.as_deref())
-            .map_err(|e| bad(format!("{e:#}")))?;
+        let bytes = export_bytes(
+            &st2,
+            id,
+            &recipe,
+            format,
+            &settings,
+            job.as_deref(),
+            location,
+        )
+        .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = last
             .with_setlist
             .then(|| crate::edit::steps::write(&recipe));
