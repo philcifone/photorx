@@ -1,15 +1,9 @@
 # Command runner recipes (https://github.com/casey/just).
 
-# The gate: format, lints (warnings denied), tests, then the web checks.
+# The gate: format, lints (warnings denied), tests, audit, then the web
+# and site checks. Quiet: one line per step; `VERBOSE=1 just check` for all.
 check:
-    cargo fmt --check
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo test --workspace
-    # Known security advisories, when cargo-audit is installed; only
-    # vulnerabilities fail it ("unmaintained" warnings do not). As glitchRx's.
-    if command -v cargo-audit >/dev/null; then cargo audit; fi
-    if [ -d web/node_modules ]; then cd web && npm run check && npm test; fi
-    if [ -d site/node_modules ]; then cd site && npm run check; fi
+    scripts/check.sh
 
 # Build the web GUI (web/dist), which the next cargo build embeds.
 web:
