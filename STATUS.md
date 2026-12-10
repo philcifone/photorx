@@ -39,10 +39,7 @@ Updated 2026-12-09.
 
 ## In progress
 
-- **`lean-docs`**, gate green, waiting for your merge: SPEC holds only how
-  photoRx behaves now; the decision log and the shipped build plans moved
-  to `docs/archive/`; CLAUDE.md opens with the one-home-per-fact table;
-  `just check` is quiet (`VERBOSE=1` for everything).
+- Nothing on a branch.
 
 ## Next up (no order)
 
@@ -60,7 +57,26 @@ Updated 2026-12-09.
   minor for big features and any format change. Not yet written into
   either CLAUDE.md.
 
-## Release runbook (desktop package)
+## Release runbook: the release branch (agent)
+
+On `release-X.Y.Z`, cut from `main`:
+
+1. Write the CHANGELOG section for the version from the merges since the
+   last release; update the README and the site where they change.
+2. Bump the version in `Cargo.toml` (every crate takes it from the
+   workspace; then `cargo update --workspace --offline`),
+   `crates/photorx-desktop/tauri.conf.json`, `web/package.json` and
+   `web/package-lock.json` (two places).
+3. Move the version's plan from `ROADMAP.md` to
+   `docs/archive/build-plans.md`; open items stay under "Left from
+   shipped releases".
+4. `just check`, commit `chore(release): X.Y.Z`. When Phil asks: merge as
+   `Merge branch 'release-X.Y.Z': photoRx X.Y.Z` and tag the merge
+   `git tag -a vX.Y.Z -m "photoRx X.Y.Z"` (Phil tags unless he asks).
+   Pushing the tag runs `.github/workflows/release.yml` (the GitHub
+   Release).
+
+## Release runbook: the desktop package (Phil)
 
 After you push a tag and the GitHub Release is up. Nothing goes to the
 AUR: new-account registration is closed, so `~/aur/photorx` is a local
