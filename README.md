@@ -256,8 +256,9 @@ Layout:
 - `docs/`: hosting, briefs, and the screenshots (`docs/images/`)
 - `site/`: the docs and tour site (Astro, static; see `site/README.md`)
 
-`SPEC.md` describes how everything behaves and why, with every design
-decision dated; `VOCAB.md` defines the terms; `ROADMAP.md` holds the plan.
+`SPEC.md` describes how everything behaves (its history, the decision log
+and build plans, is in `docs/archive/`); `VOCAB.md` defines the terms;
+`ROADMAP.md` holds the plan.
 
 ## License
 

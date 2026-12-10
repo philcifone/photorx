@@ -39,7 +39,10 @@ Updated 2026-12-09.
 
 ## In progress
 
-- Nothing on a branch.
+- **`lean-docs`**, gate green, waiting for your merge: SPEC holds only how
+  photoRx behaves now; the decision log and the shipped build plans moved
+  to `docs/archive/`; CLAUDE.md opens with the one-home-per-fact table;
+  `just check` is quiet (`VERBOSE=1` for everything).
 
 ## Next up (no order)
 
