@@ -138,6 +138,9 @@ pub struct AppState {
     /// The last photo decoded at full size for the zoomed view, if not a
     /// raw (`full_source`).
     pub full_sources: Mutex<Vec<(i64, Arc<FullSource>)>>,
+    /// The smushed picture the zoomed view last started from, by
+    /// fingerprint, with the photo's color profile (`part_patch`).
+    pub smush_source: Mutex<Option<(String, Arc<FullSource>)>>,
 }
 
 pub type Shared = Arc<AppState>;
@@ -181,6 +184,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/color", post(color_at))
         .route("/api/photos/{id}/spot-source", post(spot_source))
         .route("/api/photos/{id}/mask", post(mask_view))
+        .route("/api/photos/{id}/smush", post(smush))
+        .route("/api/smush/{picture}", get(smush_held))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
@@ -2465,7 +2470,13 @@ fn cached_thumb(
             let raw = sensor(st, id, &src, kind)?;
             let recipe = (!setlist.is_empty())
                 .then(|| crate::edit::steps::read(setlist))
-                .transpose();
+                .transpose()
+                .map(|r| {
+                    r.map(|mut r| {
+                        load_smush(st, id, &mut r);
+                        r
+                    })
+                });
             let (pic, icc) = match (&raw, &recipe) {
                 (Some(s), Ok(r)) => (develop_raw(s, r.as_ref(), Some(tier.long_edge()))?, None),
                 _ => {
@@ -2927,6 +2938,7 @@ async fn put_edit(
     let keep = project
         || state.is_some()
         || !r.steps.is_empty()
+        || r.smush.is_some()
         || r.crop.is_some()
         || r.frame.is_some()
         || r.develop.is_some();
@@ -3141,6 +3153,7 @@ fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::
         // The Lens step's camera correction, read from the photo.
         crate::edit::lens::attach(&mut recipe, &path, &kind);
     }
+    load_smush(st, id, &mut recipe);
     Ok(recipe)
 }
 
@@ -3154,12 +3167,45 @@ fn edit_recipe(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core:
     ))
 }
 
+/// Fill a recipe's smush with its picture (edit::smush): held in memory,
+/// or for a one-way smush, read again from the project the photo is.
+/// Best effort: a smush with its steps kept renders without it, and a
+/// one-way one without it says so when rendered.
+fn load_smush(st: &AppState, id: i64, recipe: &mut glitchrx_core::Recipe) {
+    use crate::edit::smush::STORE;
+    STORE.load(recipe);
+    let Some(s) = &recipe.smush else { return };
+    if s.loaded.0.is_some() || s.kept() {
+        return;
+    }
+    let Ok((path, kind, _)) = photo_file(st, id) else {
+        return;
+    };
+    if kind != "phrx" && kind != "glrx" {
+        return;
+    }
+    let read = crate::glrx::smushed(&path).and_then(|png| {
+        let (fp, picture) = glitchrx_core::smush::decode(&png)?;
+        Ok((fp, picture, png))
+    });
+    match read {
+        Ok((fp, picture, png)) if fp == s.picture => {
+            STORE.hold(Arc::new(picture), Some(Arc::new(png)));
+            STORE.load(recipe);
+        }
+        Ok(_) => eprintln!("photorx: photo {id}: the project's smushed picture is not the edit's"),
+        Err(e) => eprintln!("photorx: photo {id}: the project's smushed picture: {e:#}"),
+    }
+}
+
 /// The recipe with the photo's lens correction in its Lens steps (see
-/// `edit::lens`), for renders that keep the recipe's own depth.
+/// `edit::lens`), for renders that keep the recipe's own depth, and its
+/// smush's picture (`load_smush`).
 fn with_lens(st: &AppState, id: i64, mut recipe: glitchrx_core::Recipe) -> glitchrx_core::Recipe {
     if let Ok((path, kind, _)) = photo_file(st, id) {
         crate::edit::lens::attach(&mut recipe, &path, &kind);
     }
+    load_smush(st, id, &mut recipe);
     recipe
 }
 
@@ -3229,11 +3275,21 @@ fn part_patch(
     use crate::edit::part;
     use glitchrx_core::raster::Picture;
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let raw = sensor(st, id, &path, &kind)?;
-    let source = match &raw {
+    let mut raw = sensor(st, id, &path, &kind)?;
+    let mut source = match &raw {
         Some(_) => None,
         None => Some(full_source(st, id, &path, &kind, Some(recipe))?),
     };
+    // Smushed (edit::smush): the steps below start from its picture, which
+    // stands in for the photo. Not held: the whole render makes it again.
+    if let Some(s) = &recipe.smush {
+        let Some(picture) = &s.loaded.0 else {
+            return Ok(None);
+        };
+        let icc = source.as_ref().and_then(|s| s.1.clone());
+        source = Some(smush_source(st, &s.picture, picture, icc));
+        raw = None;
+    }
     let full = match (&raw, &source) {
         (Some(s), _) => (s.width(), s.height()),
         (None, Some(src)) => src.0.size(),
@@ -3288,6 +3344,27 @@ fn part_patch(
     Ok(Some((img, rect, (size.0 as u32, size.1 as u32), icc)))
 }
 
+/// A smushed picture as the zoomed view's source, with the photo's color
+/// profile, kept for the next patch (a copy of a large picture takes a
+/// moment).
+fn smush_source(
+    st: &AppState,
+    id: &str,
+    picture: &glitchrx_core::raster::Picture,
+    icc: Option<Vec<u8>>,
+) -> Arc<FullSource> {
+    let mut kept = st.smush_source.lock().unwrap();
+    if let Some((k, s)) = kept.as_ref()
+        && k == id
+        && s.1 == icc
+    {
+        return s.clone();
+    }
+    let made = Arc::new((picture.clone(), icc));
+    *kept = Some((id.to_string(), made.clone()));
+    made
+}
+
 /// The steps up to `k` on the whole photo at full resolution, kept (see
 /// `AppState::prefixes`).
 #[allow(clippy::too_many_arguments)]
@@ -3304,8 +3381,7 @@ fn prefix_picture(
     use glitchrx_core::raster::Picture;
     // The steps up to k, and the raw's settings, which shape what they
     // start from.
-    let mut upto = recipe.clone();
-    upto.steps.truncate(k + 1);
+    let upto = recipe.upto(k + 1);
     let key = format!(
         "{}\n{:?}",
         crate::edit::steps::write(&upto),
@@ -3454,6 +3530,9 @@ async fn preview(
     let mut dto = req.recipe;
     if req.original {
         dto.steps.clear();
+        // Nor what a smush pressed in (0.16.0).
+        dto.smush = None;
+        dto.groups.clear();
         // A raw's original is the raw as shot.
         dto.develop = None;
     }
@@ -3662,7 +3741,12 @@ struct ColorAt {
 struct MaskRequest {
     recipe: RecipeDto,
     /// Which step's mask, from 0.
+    #[serde(default)]
     step: usize,
+    /// A group's mask instead (0.16.0): its number in the setlist, from
+    /// 1. `step` is then ignored.
+    #[serde(default)]
+    group: Option<usize>,
     /// The overlay's color; the page passes its own (glitchRx's rubylith).
     #[serde(default = "mask_tint")]
     tint: [u8; 3],
@@ -3922,13 +4006,17 @@ fn encode_edit(
             } else {
                 without_location(&original)?
             };
+            // A smush's picture goes in with it (0.16.0, edit::smush).
+            let mut recipe = recipe.clone();
+            let smushed = smushed_png(st, id, &mut recipe)?;
             crate::edit::phrx::Phrx::new(
-                crate::edit::steps::write(recipe),
+                crate::edit::steps::write(&recipe),
                 &name,
                 kind,
                 &original,
                 Some(preview),
             )?
+            .with_smushed(smushed)
             .to_bytes()?
         }
     };
@@ -4986,7 +5074,126 @@ async fn color_at(
     }))
 }
 
-/// A step's mask while it is painted (D-64): a PNG of the tint with the
+#[derive(Deserialize)]
+struct SmushRequest {
+    recipe: RecipeDto,
+    /// Smush through this many of the steps (from the top), from 1.
+    through: usize,
+}
+
+#[derive(Serialize)]
+struct Smushed {
+    /// The picture's fingerprint, for the page's smush.
+    picture: String,
+    /// Its PNG's size: what a project saved with it grows by.
+    bytes: usize,
+}
+
+/// Smush (0.16.0, edit::smush): the steps through `through` rendered at
+/// full size, as an export, into the picture the steps below then start
+/// from. The page keeps the steps and the fingerprint; the server holds
+/// the picture. A smush already there is where these steps start.
+async fn smush(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<SmushRequest>,
+) -> ApiResult<Json<Smushed>> {
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
+    // The steps the page shows: not the frame's or the raw settings',
+    // which photoRx keeps after them.
+    let shown = recipe
+        .steps
+        .iter()
+        .take_while(|s| {
+            !crate::edit::frame::is_frame(&s.effect) && !crate::edit::develop::is_develop(&s.effect)
+        })
+        .count();
+    if req.through == 0 || req.through > shown {
+        return Err(bad(format!(
+            "cannot smush through step {} of {shown}",
+            req.through
+        )));
+    }
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let made = tokio::task::spawn_blocking(move || -> anyhow::Result<Smushed> {
+        let (picture, png) = smush_picture(&st2, id, &recipe, req.through)?;
+        Ok(Smushed {
+            picture,
+            bytes: png.len(),
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(made))
+}
+
+/// Whether the server holds a smushed picture (204) or not (404): the
+/// editor asks on opening a smushed edit, and makes it again when it is
+/// gone (a restart), as glitchRx does, so the steps below stay fast.
+async fn smush_held(Path(picture): Path<String>) -> StatusCode {
+    if crate::edit::smush::STORE.get(&picture).is_some() {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
+/// The picture a smush through step `through` of `recipe` makes, held
+/// (edit::smush): its fingerprint and its PNG. The steps through it on
+/// the canvas at full size, with the raw settings, which shape the
+/// picture they start from, but without the frame and the crop of the
+/// result, which come after them.
+fn smush_picture(
+    st: &AppState,
+    id: i64,
+    recipe: &glitchrx_core::Recipe,
+    through: usize,
+) -> anyhow::Result<(String, Arc<Vec<u8>>)> {
+    use crate::edit::{develop, smush::STORE};
+    let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
+    let mut top = recipe.upto(through);
+    if let Some(d) = develop::take(&mut recipe.clone())? {
+        develop::put(&mut top, &d);
+    }
+    if top.crop_result {
+        top.crop = None;
+        top.crop_result = false;
+    }
+    let (pic, _) = edit_full(st, id, &path, &kind, Some(&top))?;
+    let picture = crate::edit::render_picture(&top, &pic, None, 1.0)?;
+    drop(pic);
+    let png = Arc::new(glitchrx_core::smush::encode(&picture)?);
+    Ok((STORE.hold(Arc::new(picture), Some(png.clone())), png))
+}
+
+/// A smushed edit's picture as a PNG for a project: held, or made again
+/// from its kept steps (the setlist then names the picture made).
+fn smushed_png(
+    st: &AppState,
+    id: i64,
+    recipe: &mut glitchrx_core::Recipe,
+) -> anyhow::Result<Option<Arc<Vec<u8>>>> {
+    let Some(s) = &recipe.smush else {
+        return Ok(None);
+    };
+    if let Some(png) = crate::edit::smush::STORE.png(&s.picture) {
+        return Ok(Some(png?));
+    }
+    if !s.kept() {
+        anyhow::bail!("the smushed picture is missing: unsmush and smush again");
+    }
+    let (count, kept) = (s.count, s.jams.len());
+    let (picture, png) = smush_picture(st, id, &recipe.unsmushed(), kept)?;
+    if let Some(s) = &mut recipe.smush {
+        s.picture = picture;
+        s.count = count;
+    }
+    Ok(Some(png))
+}
+
+/// A step's (or a group's) mask while it is painted (D-64): a PNG of the tint with the
 /// mask as its alpha, at the preview's size and cut as it is, to lay over
 /// the picture. Not part of the preview's latest-wins queue on the page:
 /// both are asked for after each stroke and must not cancel each other.
@@ -4999,8 +5206,12 @@ async fn mask_view(
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let which = match req.group {
+            Some(g) => crate::edit::MaskOf::Group(g),
+            None => crate::edit::MaskOf::Step(req.step),
+        };
         let (w, h, coverage) =
-            crate::edit::mask_view(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+            crate::edit::mask_view(&recipe, which, &pic, photo_long_edge(&st2, id))?;
         crate::edit::mask_png(w, h, &coverage, req.tint)
     })
     .await

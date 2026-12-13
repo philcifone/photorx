@@ -7,6 +7,9 @@
   import Aperture from '@lucide/svelte/icons/aperture';
   import { app } from '../lib/app.svelte';
 
+  /** A smush (0.16.0) is a picture of the developed raw: it stays as it is. */
+  const smushed = $derived(!!app.recipe.smush);
+
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
 
   /** What the settings are, short: "4800 K · +0.7 EV", or "As shot". */
@@ -38,8 +41,10 @@
       class="tool"
       class:on={app.rawChanged}
       onclick={() => app.startRaw()}
-      disabled={!!app.cropping}
-      title="Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"
+      disabled={!!app.cropping || smushed}
+      title={smushed
+        ? 'Smushed: the raw settings are in the smushed picture; unsmush to change them'
+        : "Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"}
       aria-label="Raw toolbox: {summary}"
     >
       <Aperture size={18} strokeWidth={1.75} />

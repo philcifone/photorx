@@ -14,7 +14,8 @@
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import Pencil from '@lucide/svelte/icons/pencil';
   import { tip } from '../lib/hold';
-  import { blocksOf } from '../lib/groups';
+  import { blocksOf, isPreset } from '../lib/groups';
+  import JamGroupPanel from './JamGroupPanel.svelte';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
   import PhotoTools from './PhotoTools.svelte';
@@ -24,6 +25,8 @@
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
   import StepEditList from './StepEditList.svelte';
+  import SmushedCard from './SmushedCard.svelte';
+  import SmushLine from './SmushLine.svelte';
 
   let list = $state<HTMLOListElement>();
   /** Edit mode (held on a step): one line per step, select several, drag to reorder. */
@@ -72,6 +75,9 @@
 
   <div class="head">
     <h2 class="section-label">Steps</h2>
+    <!-- How many are selected in Edit mode (0.16.0, as glitchRx 0.10.0:
+         up here, which leaves the bar room for Group). -->
+    {#if editing && app.pickedLive.length}<span class="count">· {app.pickedLive.length} selected</span>{/if}
     {#if editing}
       <button class="icon" onclick={() => app.stopEditingSteps()} title="Done: back to the cards (or hold a step)" aria-label="Done"><Check size={20} strokeWidth={1.75} /></button>
     {:else if app.recipe.steps.length}
@@ -103,18 +109,24 @@
     <StepEditList />
   {:else}
 
+  {#if app.recipe.smush}<SmushedCard />{/if}
+  <!-- The smush line (0.16.0): drag it down past steps to smush them. -->
+  <SmushLine {list} />
   <ol class="steps" bind:this={list}>
     {#each blocks as b (b.kind === 'step' ? b.step.uid : b.group.id)}
       {#if b.kind === 'step'}
         <li><StepCard step={b.step} index={b.i} /></li>
+      {:else if !isPreset(b.group)}
+        <JamGroupPanel group={b.group} steps={b.steps} />
       {:else}
         {@const id = b.group.id}
+        {@const preset = b.group.preset}
         {@const modified = app.groupModified(id)}
-        <li class="group" aria-label="From setlist {b.group.preset}">
+        <li class="group" aria-label="From setlist {preset}">
           <div class="ghead">
             <span class="gname">
               <span class="from">From setlist</span>
-              <span class="serif pname">{b.group.preset}</span>
+              <span class="serif pname">{preset}</span>
             </span>
             {#if modified}<span class="badge">Modified</span>{/if}
             <button class="icon" onclick={() => app.moveGroup(id, -1)} disabled={!app.canMoveGroup(id, -1)} title="Move the group up" aria-label="Move the group up">
@@ -135,7 +147,7 @@
               class="plain"
               onclick={() => app.updatePreset(id)}
               disabled={!modified || !app.config?.presets}
-              title="Save these steps as the setlist {b.group.preset}"
+              title="Save these steps as the setlist {preset}"
             >
               Update setlist
             </button>
@@ -261,6 +273,19 @@
 
   .head h2 {
     flex: 1;
+  }
+
+  /* The count sits right after "Steps", in the accent: h2 gives up its
+     stretch while it shows. */
+  .head h2:has(+ .count) {
+    flex: none;
+  }
+
+  .head .count {
+    flex: 1;
+    margin-left: 6px;
+    font-size: 0.8rem;
+    color: var(--accent);
   }
 
   /* In focus mode the Steps bar stays at the top of the panel while the

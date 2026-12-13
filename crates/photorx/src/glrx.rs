@@ -40,6 +40,10 @@ const MAX_PREVIEW: u64 = 8 << 20;
 /// The largest original read whole (for editing): glitchRx's own cap, so
 /// any project glitchRx saves opens here (1 GB since glitchRx 0.10.0).
 const MAX_ORIGINAL: u64 = glitchrx_core::project::MAX_ORIGINAL;
+/// The smushed picture's entry, and its cap: a PNG of the whole canvas,
+/// 16 bits at most (glitchRx's own).
+const SMUSHED: &str = "smushed.png";
+const MAX_SMUSHED: u64 = 1 << 30;
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -142,6 +146,13 @@ fn entry(z: &mut ZipArchive<File>, name: &str, cap: u64, limit: u64) -> Result<V
         bail!("{name} is too large");
     }
     Ok(out)
+}
+
+/// The picture a project's smush pressed its steps into (`smushed.png`,
+/// glitchRx 0.10.0 and photoRx 0.16.0; see `edit::smush`), as its PNG.
+pub fn smushed(path: &Path) -> Result<Vec<u8>> {
+    let mut z = open(path)?;
+    entry(&mut z, SMUSHED, MAX_SMUSHED, MAX_SMUSHED)
 }
 
 /// The finished picture a project carries (a JPEG), for thumbnails and the

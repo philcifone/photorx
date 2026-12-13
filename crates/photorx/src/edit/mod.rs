@@ -20,6 +20,7 @@ pub mod lens;
 pub mod part;
 pub mod phrx;
 pub mod save;
+pub mod smush;
 pub mod steps;
 
 use anyhow::{Context, Result, bail};
@@ -100,7 +101,10 @@ fn check(recipe: &Recipe) -> Result<()> {
 
 /// The page's recipe as a checked core recipe.
 pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
-    let mut recipe = dto.to_recipe()?;
+    // A smush's kept steps go through everything below as steps do (the
+    // whole edit, as an unsmush gives it), then are split off again.
+    let mut recipe = dto.to_recipe()?.unsmushed();
+    let smush = dto.to_recipe()?.smush;
     // The frame goes last (edit::frame); frame steps from an older page
     // count when it sends no frame.
     let older = frame::take(&mut recipe);
@@ -122,6 +126,11 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     }
     check(&recipe)?;
     steps::validate(&recipe)?; // fail fast with a message naming the step
+    if let Some(mut s) = smush {
+        let kept = s.jams.len();
+        s.jams = recipe.steps.drain(..kept).collect();
+        recipe.smush = Some(s);
+    }
     Ok(recipe)
 }
 
@@ -146,6 +155,7 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
 /// raw's settings as shot. A raw so left exports as a raw DNG (D-60).
 pub fn is_untouched(recipe: &Recipe) -> bool {
     recipe.crop.is_none()
+        && recipe.smush.is_none()
         && recipe.steps.iter().all(|s| develop::is_develop(&s.effect))
         && develop::of(recipe).is_ok_and(|d| d.is_as_shot())
 }
@@ -202,7 +212,22 @@ pub fn render<S: Bits>(
     scale: f64,
 ) -> Result<Raster<S>> {
     let size = (original.width, original.height);
-    let mut canvas = recipe.canvas(original);
+    // A smush (edit::smush): the steps below start from its picture. Not
+    // held, with its steps kept, the steps themselves make the same
+    // picture; a one-way smush cannot do without it.
+    let mut canvas = match &recipe.smush {
+        None => recipe.canvas(original),
+        Some(s) => {
+            let at = recipe.canvas_size(size.0, size.1);
+            match smush::canvas(s, at)? {
+                Some(c) => c,
+                None if s.kept() => return render(&recipe.unsmushed(), original, job, scale),
+                None => {
+                    bail!("the smushed picture is missing: open the project it came from again")
+                }
+            }
+        }
+    };
     // glitchRx's way of saying so: the size this canvas would be at full
     // size, beside its own (its previews do the same).
     let full = |n: usize| ((n as f64 / scale.clamp(1e-3, 1.0)).round() as usize).max(n);
@@ -213,13 +238,20 @@ pub fn render<S: Bits>(
         height: canvas.height,
     };
     let steps = steps::prepare_for(recipe, size)?;
+    // Groups that blend: the picture going into a group's first step is
+    // held, and its result blended over it after its last (glitchRx's
+    // `recipe::run_all`, over photoRx's steps as well as glitchRx's).
+    let spans = recipe.spans_for(size);
+    let mut groups = glitchrx_core::group::Runner::new(&spans);
     let total = steps.len();
     let cancel = || job.is_some_and(|j| j.cancelled());
     for (i, step) in steps.iter().enumerate() {
         if let Some(j) = job {
             j.rendered(i, total);
         }
+        groups.before(i, &canvas.bytes);
         step.apply(&mut canvas.bytes, &units, &cancel)?;
+        groups.after(i, &mut canvas.bytes, &units, &cancel)?;
         if cancel() {
             bail!("the export was cancelled");
         }
@@ -265,10 +297,9 @@ pub fn step_input(
     if index > recipe.steps.len() {
         bail!("there is no step {}", index + 1);
     }
-    let before = Recipe {
-        steps: recipe.steps[..index].to_vec(),
-        ..recipe.clone()
-    };
+    // A group cut in half does not blend: inside a group the picture is
+    // its steps' own until its last.
+    let before = recipe.upto(index);
     to_rgb8(run_picture(&before, pic, photo_long)?)
 }
 
@@ -429,8 +460,16 @@ pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
     h
 }
 
-/// A step's mask as it shows while it is painted (glitchRx's mask view,
-/// D-64): how much it covers each pixel, 0 to 1, over the picture as it
+/// Whose mask the mask view shows: a step's (its index, from 0) or a
+/// group's (its number, from 1), as glitchRx's `MaskOf`.
+#[derive(Debug, Clone, Copy)]
+pub enum MaskOf {
+    Step(usize),
+    Group(usize),
+}
+
+/// A step's (or a group's) mask as it shows while it is painted
+/// (glitchRx's mask view, D-64): how much it covers each pixel, 0 to 1, over the picture as it
 /// reaches the step, cut by the crop as the finished picture is, so it
 /// lies exactly on the stage's picture. Parts switched off are left out,
 /// the whole mask is shown even while switched off; a step without a mask
@@ -439,24 +478,38 @@ pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
 /// and crop and sends neither (D-64).
 pub fn mask_view(
     recipe: &Recipe,
-    index: usize,
+    which: MaskOf,
     pic: &Picture,
     photo_long: Option<u32>,
 ) -> Result<(usize, usize, Vec<f32>)> {
-    let step = recipe
-        .steps
-        .get(index)
-        .ok_or_else(|| anyhow::anyhow!("there is no step {}", index + 1))?;
+    // A group's mask reads the picture going into its first step, as its
+    // blend does (glitchrx_core::group::Span).
+    let (index, mask) = match which {
+        MaskOf::Step(index) => {
+            let step = recipe
+                .steps
+                .get(index)
+                .ok_or_else(|| anyhow::anyhow!("there is no step {}", index + 1))?;
+            (index, step.mask.as_ref())
+        }
+        MaskOf::Group(g) => {
+            let group = g.checked_sub(1).and_then(|i| recipe.groups.get(i));
+            let first = recipe.steps.iter().position(|s| s.group == Some(g));
+            let (Some(group), Some(first)) = (group, first) else {
+                bail!("there is no group {g} with steps");
+            };
+            (first, group.mask.as_ref())
+        }
+    };
     // The steps before it, on the whole photo: photoRx crops last (D-56).
     let before = Recipe {
-        steps: recipe.steps[..index].to_vec(),
         crop: None,
         crop_result: false,
-        ..recipe.clone()
+        ..recipe.upto(index)
     };
     let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
-    let coverage = match &step.mask {
+    let coverage = match mask {
         Some(m) => m
             .as_drawn()
             .render(w, h, input.as_raw(), glitchrx_core::recipe::NEVER)?,
@@ -719,6 +772,242 @@ mod tests {
         );
     }
 
+    /// A group of two steps, one of photoRx's (exposure) and one of
+    /// glitchRx's (invert), blended as one through `blend` (a group's
+    /// JSON fields), then a loose step after it.
+    fn grouped(blend: &str) -> Recipe {
+        recipe_of(&dto(&format!(
+            r#"{{"groups": [{{"name": "Wash"{blend}}}],
+                "steps": [
+                  {{"effect": "exposure", "seed": "0", "params": {{"exposure": "1"}}, "group": 1}},
+                  {{"effect": "invert", "seed": "1", "params": {{"mode": "negative"}}, "group": 1}},
+                  {{"effect": "exposure", "seed": "2", "params": {{"exposure": "0.5"}}}}]}}"#
+        )))
+        .unwrap()
+    }
+
+    /// The left half, as a mask's JSON.
+    const LEFT_HALF: &str = r#", "mask": {"op": [{"shape": "rect", "mode": "add",
+        "center": [0.25, 0.5], "size": [0.5, 1.0]}]}"#;
+
+    #[test]
+    fn a_masked_group_blends_its_steps_as_one() {
+        let (w, h) = (40u32, 10u32);
+        let img = RgbImage::from_pixel(w, h, image::Rgb([118, 118, 118]));
+        let r = grouped(LEFT_HALF);
+        let out = run_image(&r, img.clone(), None).unwrap();
+        // Inside the mask: both steps, as if there were no group.
+        let mut loose = r.clone();
+        loose.groups.clear();
+        loose.steps.iter_mut().for_each(|s| s.group = None);
+        let all = run_image(&loose, img.clone(), None).unwrap();
+        // Outside: only the step after the group.
+        let mut after = loose.clone();
+        after.steps.drain(..2);
+        let none = run_image(&after, img, None).unwrap();
+        let px = |i: &RgbImage, x: u32| i.get_pixel(x, h / 2).0;
+        assert_eq!(px(&out, 2), px(&all, 2));
+        assert_eq!(px(&out, w - 3), px(&none, w - 3));
+        assert_ne!(px(&all, 2), px(&none, 2), "the group changes something");
+        // The setlist keeps the group: read back, it renders the same.
+        let back = steps::read(&steps::write(&r)).unwrap();
+        assert_eq!(back.groups.len(), 1);
+        assert_eq!(back.steps[0].group, Some(1));
+        assert_eq!(back.steps[2].group, None);
+        // And so does the page's copy.
+        let page = dto_of(&steps::write(&r)).unwrap();
+        assert_eq!(page.groups, r.groups);
+        let marks: Vec<_> = page.steps.iter().map(|s| s.group).collect();
+        assert_eq!(marks, [Some(1), Some(1), None]);
+    }
+
+    #[test]
+    fn a_smush_through_a_masked_group_renders_as_the_steps_did() {
+        let img = RgbImage::from_fn(40, 10, |x, _| image::Rgb([(x * 6) as u8, 118, 200]));
+        let src = raster_of(img);
+        let whole = grouped(LEFT_HALF);
+        let want = super::render(&whole, &src, None, 1.0).unwrap();
+        // Smushed through the group (its two steps), the loose step below.
+        let top = super::render(&whole.upto(2), &src, None, 1.0).unwrap();
+        let mut smushed = whole.clone();
+        let kept: Vec<_> = smushed.steps.drain(..2).collect();
+        smushed.smush = Some(glitchrx_core::smush::Smush::new(
+            std::sync::Arc::new(Picture::Eight(top)),
+            2,
+            kept,
+        ));
+        assert_eq!(
+            super::render(&smushed, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // The group's mask goes with its kept steps: through the setlist
+        // and back, the group is still theirs, and unsmushed it renders
+        // the same again.
+        let back = steps::read(&steps::write(&smushed)).unwrap();
+        let s = back.smush.as_ref().unwrap();
+        assert_eq!(
+            s.jams.iter().map(|j| j.group).collect::<Vec<_>>(),
+            [Some(1), Some(1)]
+        );
+        assert_eq!(back.groups.len(), 1);
+        assert!(back.groups[0].mask.is_some());
+        let again = super::render(&back.unsmushed(), &src, None, 1.0).unwrap();
+        assert_eq!(again.bytes, want.bytes);
+    }
+
+    #[test]
+    fn a_group_of_glitchrx_steps_renders_as_glitchrx_renders_it() {
+        let r = recipe_of(&dto(
+            r#"{"groups": [{"opacity": 0.4}],
+                "steps": [
+                  {"effect": "levels", "seed": "1", "params": {"black": "50", "white": "200"}, "group": 1},
+                  {"effect": "invert", "seed": "2", "params": {"mode": "negative"}, "group": 1},
+                  {"effect": "curves", "seed": "3", "params": {"points": "0:0/64:52/192:204/255:255"}}]}"#,
+        ))
+        .unwrap();
+        let src = gray(&[0, 40, 90, 118, 160, 210, 255]);
+        let ours = super::render(&r, &src, None, 1.0).unwrap();
+        let theirs = r.render(&src).unwrap();
+        assert_eq!(ours.bytes, theirs.bytes);
+        // And the group did blend: not the plain run.
+        let mut loose = r.clone();
+        loose.groups.clear();
+        loose.steps.iter_mut().for_each(|s| s.group = None);
+        assert_ne!(
+            ours.bytes,
+            super::render(&loose, &src, None, 1.0).unwrap().bytes
+        );
+    }
+
+    #[test]
+    fn a_step_inside_a_group_gets_the_steps_before_it_unblended() {
+        let img = RgbImage::from_pixel(40, 10, image::Rgb([118, 118, 118]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = grouped(LEFT_HALF);
+        // Step 2 (the invert) receives step 1's own result all over: the
+        // group's blend comes only after its last step.
+        let input = step_input(&r, 1, &pic, None).unwrap();
+        assert_eq!(input.get_pixel(37, 5).0, [162; 3], "a stop up, mask or not");
+        // Step 3 receives the blend.
+        let blended = step_input(&r, 2, &pic, None).unwrap();
+        assert_eq!(blended.get_pixel(37, 5).0, [118; 3], "outside the mask");
+    }
+
+    #[test]
+    fn the_mask_view_shows_a_group_s_mask() {
+        let img = RgbImage::from_pixel(40, 10, image::Rgb([118, 118, 118]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = grouped(LEFT_HALF);
+        let (w, h, m) = mask_view(&r, MaskOf::Group(1), &pic, None).unwrap();
+        assert_eq!(m.len(), w * h);
+        let row = &m[(h / 2) * w..(h / 2 + 1) * w];
+        assert!(row[2] > 0.9 && row[w - 3] < 0.1, "{row:?}");
+        // A step in it has no mask of its own: covered all over.
+        let (_, _, step) = mask_view(&r, MaskOf::Step(0), &pic, None).unwrap();
+        assert!(step.iter().all(|c| *c == 1.0));
+        assert!(mask_view(&r, MaskOf::Group(2), &pic, None).is_err());
+    }
+
+    /// Three steps (one of photoRx's, two of glitchRx's), and the same
+    /// edit smushed through the first two: the steps rendered on `src`
+    /// into its picture, kept unless `one_way`.
+    fn smushed_pair(src: &Raster, one_way: bool) -> (Recipe, Recipe) {
+        let whole = recipe_of(&dto(r#"{"steps": [
+                  {"effect": "exposure", "seed": "0", "params": {"exposure": "0.7"}},
+                  {"effect": "invert", "seed": "1", "params": {"mode": "negative"}},
+                  {"effect": "levels", "seed": "2", "params": {"black": "30", "white": "220"}}]}"#))
+        .unwrap();
+        let top = super::render(&whole.upto(2), src, None, 1.0).unwrap();
+        let jams = if one_way {
+            Vec::new()
+        } else {
+            whole.steps[..2].to_vec()
+        };
+        let mut smushed = whole.clone();
+        smushed.steps.drain(..2);
+        smushed.smush = Some(glitchrx_core::smush::Smush::new(
+            std::sync::Arc::new(Picture::Eight(top)),
+            2,
+            jams,
+        ));
+        (whole, smushed)
+    }
+
+    #[test]
+    fn a_smushed_edit_renders_as_its_steps_did() {
+        let src = gray(&[0, 30, 64, 118, 160, 200, 255]);
+        let (whole, smushed) = smushed_pair(&src, false);
+        let want = super::render(&whole, &src, None, 1.0).unwrap();
+        assert_eq!(
+            super::render(&smushed, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // Its picture not held: the kept steps make it again.
+        let mut bare = smushed.clone();
+        bare.smush.as_mut().unwrap().loaded = Default::default();
+        assert_eq!(
+            super::render(&bare, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // One-way and not held: nothing to start from, and it says so.
+        let (_, mut one_way) = smushed_pair(&src, true);
+        assert_eq!(
+            super::render(&one_way, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        one_way.smush.as_mut().unwrap().loaded = Default::default();
+        let e = super::render(&one_way, &src, None, 1.0).unwrap_err();
+        assert!(
+            format!("{e:#}").contains("smushed picture is missing"),
+            "{e:#}"
+        );
+        // Smushed is never untouched (a raw would go out as its sensor data).
+        assert!(!is_untouched(&smushed));
+    }
+
+    #[test]
+    fn a_smaller_render_starts_from_the_picture_scaled() {
+        let img = RgbImage::from_fn(40, 20, |x, _| image::Rgb([(x * 6) as u8; 3]));
+        let src = raster_of(img);
+        let (whole, smushed) = smushed_pair(&src, false);
+        // A preview-sized render of the photo: the smushed picture is shrunk
+        // to it, so the two agree closely, if not to the byte.
+        let small = src.resize(20, 10);
+        let a = super::render(&whole, &small, None, 0.5).unwrap();
+        let b = super::render(&smushed, &small, None, 0.5).unwrap();
+        assert_eq!((b.width, b.height), (20, 10));
+        let worst = a
+            .bytes
+            .iter()
+            .zip(&b.bytes)
+            .map(|(x, y)| x.abs_diff(*y))
+            .max();
+        assert!(worst.unwrap() <= 12, "{worst:?}");
+    }
+
+    #[test]
+    fn a_smush_with_photorx_steps_in_it_is_saved_and_read_back() {
+        let src = gray(&[10, 118, 240]);
+        let (_, smushed) = smushed_pair(&src, false);
+        let text = steps::write(&smushed);
+        assert!(text.contains("[smush]"), "{text}");
+        let back = steps::read(&text).unwrap();
+        let s = back.smush.as_ref().unwrap();
+        assert_eq!(s.picture, smushed.smush.as_ref().unwrap().picture);
+        assert_eq!(s.count, 2);
+        let effects: Vec<_> = s.jams.iter().map(|j| j.effect.as_str()).collect();
+        assert_eq!(effects, ["exposure", "invert"]);
+        assert_eq!(back.steps[0].effect, "levels");
+        // The page's copy, and back through the page's recipe again.
+        let page = dto_of(&text).unwrap();
+        let ps = page.smush.as_ref().unwrap();
+        assert_eq!(ps.jams.len(), 2);
+        assert_eq!(page.steps.len(), 1);
+        let again = recipe_of(&page).unwrap();
+        assert_eq!(again.smush.as_ref().unwrap().jams, s.jams);
+        assert_eq!(again.steps, back.steps);
+    }
+
     #[test]
     fn the_mask_view_lies_on_the_cropped_picture() {
         // The left half masked; the right three quarters kept by the crop.
@@ -731,7 +1020,7 @@ mod tests {
         });
         r.crop_result = true;
         let pic = Picture::Eight(Raster::new(40, 10, vec![118; 40 * 10 * 3]));
-        let (w, h, c) = mask_view(&r, 0, &pic, None).unwrap();
+        let (w, h, c) = mask_view(&r, MaskOf::Step(0), &pic, None).unwrap();
         assert_eq!((w, h), (30, 10));
         // Covered over the first ten columns (photo columns 10 to 19), then not.
         assert!(
@@ -747,13 +1036,13 @@ mod tests {
         ))
         .unwrap();
         assert!(
-            mask_view(&plain, 0, &pic, None)
+            mask_view(&plain, MaskOf::Step(0), &pic, None)
                 .unwrap()
                 .2
                 .iter()
                 .all(|v| *v == 1.0)
         );
-        assert!(mask_view(&plain, 3, &pic, None).is_err());
+        assert!(mask_view(&plain, MaskOf::Step(3), &pic, None).is_err());
         let png = mask_png(2, 1, &[0.0, 1.0], [204, 36, 29]).unwrap();
         assert_eq!(&png[1..4], b"PNG");
     }

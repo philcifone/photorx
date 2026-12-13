@@ -234,7 +234,23 @@ export interface RecipeDto {
   develop?: Develop;
   /** The photo's file name, recorded in saved recipes. */
   source?: string;
-  steps: StepDto[];
+  /** Groups of steps (0.16.0); a step names its own with `group`, from 1. */
+  groups?: GroupDto[];
+  steps: WireStep[];
+  /** The steps at the top pressed into one picture (0.16.0, see SmushDto). */
+  smush?: SmushDto;
+}
+
+/**
+ * A smush as sent and saved (0.16.0, glitchRx 0.10.0's): the picture the
+ * server holds (its fingerprint), how many steps went into it, and the
+ * ones kept, which can come back (none: one-way). Kept steps number their
+ * groups with the steps below, from the top.
+ */
+export interface SmushDto {
+  picture: string;
+  count: number;
+  jams?: WireStep[];
 }
 
 /** A crop: shares (0 to 1) of the photo's width and height. */
@@ -319,7 +335,7 @@ export interface StepState extends StepDto {
   uid: string;
   /** Disabled steps stay in the stack but are left out of the render. */
   enabled: boolean;
-  /** The preset group this step came in with (see groups.ts). */
+  /** The group this step is in: a preset's or the user's own (see groups.ts). */
   group?: string;
   /** Its number among steps of the same effect (echo-0, echo-1; see stepnames.ts). */
   n?: number;
@@ -337,6 +353,38 @@ export interface PresetGroup {
   base: StepDto[];
 }
 
+/**
+ * A group of steps the user made (0.16.0, from glitchRx): steps kept
+ * together under a name, switched off and on as one, and blended as one
+ * over the picture they get. Unlike a preset group, it is part of the
+ * setlist and saved.
+ */
+export interface JamGroup {
+  id: string;
+  /** Always set in the app (a new group gets "Group 1" and so on). */
+  name: string;
+  /** Switched off: its steps are left out of the render, as a step's switch does. */
+  off?: boolean;
+  /** 0..1; absent for 1. */
+  opacity?: number;
+  mask?: Mask;
+}
+
+/** Either kind of group a step can be in: one per step, one level only. */
+export type AnyGroup = PresetGroup | JamGroup;
+
+/** A group in the setlist as sent and saved (`[[group]]`). */
+export interface GroupDto {
+  name?: string;
+  opacity?: number;
+  mask?: Mask;
+}
+
+/** A step as sent and saved: in a group, its place in `groups`, from 1. */
+export interface WireStep extends StepDto {
+  group?: number;
+}
+
 export interface RecipeState {
   encoding: string;
   channels: Channels;
@@ -348,8 +396,30 @@ export interface RecipeState {
   frame?: Frame;
   develop?: Develop;
   steps: StepState[];
-  /** Preset groups; UI only, never sent to the server or saved in recipes. */
-  groups?: PresetGroup[];
+  /**
+   * Groups: preset groups (UI only, never sent to the server or saved in
+   * recipes) and the user's own (saved, see JamGroup).
+   */
+  groups?: AnyGroup[];
+  /** The smushed steps (0.16.0), above `steps`. */
+  smush?: SmushState;
+}
+
+/**
+ * A smush as the editor holds it: the picture, how many steps went in,
+ * its PNG's size, and the steps themselves, which the open page always
+ * keeps (so Unsmush works) unless it came one-way from a project.
+ */
+export interface SmushState {
+  picture: string;
+  count: number;
+  bytes?: number;
+  jams: StepState[];
+  /**
+   * false: a saved project leaves the steps out (one-way once reopened).
+   * The open page and the photo's own edit keep them either way.
+   */
+  keep?: boolean;
 }
 
 /** A saved preset, as listed. */

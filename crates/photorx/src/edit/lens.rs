@@ -52,7 +52,12 @@ pub fn profile_of(path: &Path) -> Option<String> {
 /// original is inside the project, read when the project was made); any
 /// other photo has none.
 pub fn attach(recipe: &mut Recipe, path: &Path, kind: &str) {
-    let lens = recipe.steps.iter().any(|s| s.effect == LENS);
+    // A smush's kept steps too: they render when its picture is not held.
+    let lens = recipe
+        .steps
+        .iter()
+        .chain(recipe.smush.iter().flat_map(|s| &s.jams))
+        .any(|s| s.effect == LENS);
     if !lens {
         return;
     }
@@ -63,7 +68,13 @@ pub fn attach(recipe: &mut Recipe, path: &Path, kind: &str) {
     } else {
         Some(None)
     };
-    for s in recipe.steps.iter_mut().filter(|s| s.effect == LENS) {
+    let kept = recipe.smush.iter_mut().flat_map(|s| s.jams.iter_mut());
+    for s in recipe
+        .steps
+        .iter_mut()
+        .chain(kept)
+        .filter(|s| s.effect == LENS)
+    {
         let wanted = s.params.get(CAMERA).is_none_or(|c| c != "off");
         match (&profile, wanted) {
             (Some(Some(p)), true) => {

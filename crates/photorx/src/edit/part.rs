@@ -21,12 +21,19 @@
 //! rendered; with no such step, a raw develops just the part from its
 //! sensor (rx-raw's `render_part`).
 //!
+//! **Groups** (0.16.0): a group that blends lays its result over the
+//! picture going into its first step, which a part cannot hold for steps
+//! that ran on the whole. So a blending group's last step counts as
+//! reaching the whole picture: the group runs inside the prefix, and the
+//! prefix never ends partway into one.
+//!
 //! **When it does not apply** (the caller renders the whole, as before): a
 //! crop before the steps or a work size (glitchRx projects), so the
 //! canvas is not the photo pixel for pixel.
 
 use anyhow::{Result, bail};
 use glitchrx_core::Recipe;
+use glitchrx_core::group::{Runner, Span};
 use glitchrx_core::params::Units;
 use glitchrx_core::raster::Raster;
 use rx_develop::{Prepared, Reach, Rect};
@@ -90,6 +97,8 @@ pub struct Plan {
     pub prefix: Option<usize>,
     pub rects: Vec<Rect>,
     needs: Vec<Need>,
+    /// The groups that blend, all within the prefix.
+    spans: Vec<Span>,
 }
 
 impl Plan {
@@ -127,7 +136,12 @@ pub fn plan(recipe: &Recipe, runs: &[Run], full: (usize, usize), out: Rect) -> O
     if want.0 + want.2 > w || want.1 + want.3 > h || want.2 == 0 || want.3 == 0 {
         return None;
     }
-    let needs: Vec<Need> = runs.iter().map(|r| need_of(r, full)).collect();
+    let mut needs: Vec<Need> = runs.iter().map(|r| need_of(r, full)).collect();
+    // A blending group's blend reads the whole picture going into it.
+    let spans = recipe.spans_for(full);
+    for s in &spans {
+        needs[s.end - 1] = Need::Whole;
+    }
     let prefix = needs.iter().rposition(|n| *n == Need::Whole);
     let first = prefix.map_or(0, |k| k + 1);
     // Backward from the part wanted: each step's input part.
@@ -146,6 +160,7 @@ pub fn plan(recipe: &Recipe, runs: &[Run], full: (usize, usize), out: Rect) -> O
         prefix,
         rects,
         needs,
+        spans,
     })
 }
 
@@ -155,8 +170,11 @@ pub fn prefix<S: Bits>(runs: &[Run], plan: &Plan, source: &Raster<S>) -> Result<
     let mut canvas = source.clone();
     let units = Units::full(canvas.width, canvas.height);
     if let Some(k) = plan.prefix {
-        for run in &runs[..=k] {
+        let mut groups = Runner::new(&plan.spans);
+        for (i, run) in runs[..=k].iter().enumerate() {
+            groups.before(i, &canvas.bytes);
             run.apply(&mut canvas.bytes, &units, &|| false)?;
+            groups.after(i, &mut canvas.bytes, &units, &|| false)?;
         }
     }
     Ok(canvas)
@@ -270,6 +288,29 @@ mod tests {
         let (ww, wh) = (whole.width, whole.height);
         let want = cut(whole, (0, 0, ww, wh), out);
         assert_eq!(got.bytes, want.bytes, "{recipe:?}");
+    }
+
+    #[test]
+    fn a_blending_group_runs_inside_the_prefix() {
+        let out = (50, 30, 40, 50);
+        let mut r = read(format!(
+            "{HEAD}{}{}{}",
+            step("exposure", "exposure = 0.5\n"),
+            step("levels", "black = 20\nwhite = 230\n"),
+            step("sharpen", "sharpen = 120\n"),
+        ));
+        r.groups.push(glitchrx_core::group::Group {
+            opacity: 0.5,
+            ..Default::default()
+        });
+        r.steps[0].group = Some(1);
+        r.steps[1].group = Some(1);
+        // The group's blend needs the picture going into it: the prefix
+        // runs through its last step.
+        agrees(&r, out, Some(1));
+        // A group that does not blend changes nothing in the plan.
+        r.groups[0].opacity = 1.0;
+        agrees(&r, out, None);
     }
 
     #[test]

@@ -48,17 +48,24 @@ pub fn mark_own(recipe: &mut Recipe) {
     }
 }
 
-/// The recipe without photoRx's steps: what glitchRx itself can read.
+/// The recipe without photoRx's steps: what glitchRx itself can read. A
+/// smush's kept steps lose theirs too.
 fn core_part(recipe: &Recipe) -> Recipe {
-    Recipe {
-        steps: recipe
-            .steps
+    let theirs = |steps: &[Step]| -> Vec<Step> {
+        steps
             .iter()
             .filter(|s| !is_own(&s.effect))
             .cloned()
-            .collect(),
+            .collect()
+    };
+    let mut r = Recipe {
+        steps: theirs(&recipe.steps),
         ..recipe.clone()
+    };
+    if let Some(s) = &mut r.smush {
+        s.jams = theirs(&s.jams);
     }
+    r
 }
 
 /// A step ready to run: glitchRx's, or one of photoRx's tools with its
@@ -232,7 +239,9 @@ fn prepare_own(step: &Step, frame: Option<&glitchrx_core::mask::Frame>) -> Resul
 /// them, photoRx's as `rx-develop` does.
 pub fn validate(recipe: &Recipe) -> Result<()> {
     core_part(recipe).validate()?;
-    for (i, s) in recipe.steps.iter().enumerate() {
+    // A smush's kept steps first, numbered as they will be once unsmushed.
+    let kept = recipe.smush.iter().flat_map(|s| &s.jams);
+    for (i, s) in kept.chain(&recipe.steps).enumerate() {
         if is_own(&s.effect) {
             prepare_own(s, None).with_context(|| format!("step {}", i + 1))?;
         }
@@ -309,11 +318,40 @@ pub fn read(text: &str) -> Result<Recipe> {
         }
         *steps = kept;
     }
+    // And among a smush's kept steps (0.16.0), which glitchRx's reader
+    // checks as it checks the rest.
+    let mut kept_own: Vec<(usize, Step)> = Vec::new();
+    if let Some(toml::Value::Array(jams)) = table
+        .get_mut("smush")
+        .and_then(|s| s.as_table_mut())
+        .and_then(|s| s.get_mut("jam"))
+    {
+        let mut kept = Vec::new();
+        for (i, v) in std::mem::take(jams).into_iter().enumerate() {
+            let marked = v.get(OWNER_KEY).and_then(|o| o.as_str()) == Some(OWNER);
+            let known = v.get("effect").and_then(|e| e.as_str()).is_some_and(is_own);
+            if marked || known {
+                let step: Step = v
+                    .try_into()
+                    .with_context(|| format!("smushed step {}", i + 1))?;
+                kept_own.push((i, step));
+            } else {
+                kept.push(v);
+            }
+        }
+        *jams = kept;
+    }
     let rest = toml::to_string(&table).context("re-writing the setlist")?;
     let mut recipe = Recipe::from_toml(&rest)?;
     for (i, step) in own {
         prepare_own(&step, None).with_context(|| format!("step {}", i + 1))?;
         recipe.steps.insert(i.min(recipe.steps.len()), step);
+    }
+    if let Some(s) = &mut recipe.smush {
+        for (i, step) in kept_own {
+            prepare_own(&step, None).with_context(|| format!("smushed step {}", i + 1))?;
+            s.jams.insert(i.min(s.jams.len()), step);
+        }
     }
     // The frame goes last, as steps; an older edit's own frame steps
     // (wherever they were) are taken up into it.

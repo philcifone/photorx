@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 
 use glitchrx_core::effects::{self, EffectInfo, REGISTRY};
+use glitchrx_core::group::Group;
 use glitchrx_core::mask::Mask;
 use glitchrx_core::params::Kind;
 use glitchrx_core::recipe::Crop;
@@ -54,8 +55,26 @@ pub struct RecipeDto {
         deserialize_with = "current_develop"
     )]
     pub develop: Option<super::develop::Develop>,
+    /// Groups of steps (`Recipe::groups`, glitchRx 0.10.0); a step names
+    /// its own with `group`, counted from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
+    /// The steps at the top pressed into one picture (`Recipe::smush`,
+    /// 0.16.0, edit::smush); `steps` are the steps below it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smush: Option<SmushDto>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
+}
+
+/// A smush (`glitchrx_core::smush::Smush`): its picture by fingerprint,
+/// held by the server; how many steps went in; the kept ones.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SmushDto {
+    pub picture: String,
+    pub count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jams: Vec<StepDto>,
 }
 
 /// The page's raw settings, a missing version read as the current one: the
@@ -103,6 +122,8 @@ impl Default for RecipeDto {
             crop_result: false,
             frame: None,
             develop: None,
+            groups: Vec::new(),
+            smush: None,
             steps: Vec::new(),
         }
     }
@@ -133,6 +154,10 @@ pub struct StepDto {
     /// an update): read only, and run after the strokes, as they were then.
     #[serde(default, skip_serializing)]
     pub pin: Vec<glitchrx_core::pull::Pin>,
+    /// The group the step is in (`Step::group`): its place in `groups`,
+    /// counted from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<usize>,
 }
 
 /// A seed that is written as a JSON string but also accepted as a number.
@@ -165,10 +190,9 @@ impl<'de> Deserialize<'de> for SeedText {
 }
 
 impl RecipeDto {
-    /// Build and validate a core recipe.
-    pub fn to_recipe(&self) -> Result<Recipe> {
-        let steps = self
-            .steps
+    /// The page's steps as core steps (the steps, or a smush's kept ones).
+    fn core_steps(steps: &[StepDto]) -> Result<Vec<Step>> {
+        steps
             .iter()
             .map(|s| {
                 // photoRx: its own tools (rx-develop) are not glitchRx's
@@ -196,13 +220,26 @@ impl RecipeDto {
                         .cloned()
                         .chain(s.pin.iter().cloned().map(Into::into))
                         .collect(),
-                    // photoRx has no groups yet (ROADMAP, 0.16.0).
-                    group: None,
+                    group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
                 Ok(step)
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>>>()
+    }
+
+    /// Build and validate a core recipe.
+    pub fn to_recipe(&self) -> Result<Recipe> {
+        let steps = Self::core_steps(&self.steps)?;
+        let smush = match &self.smush {
+            Some(s) => Some(glitchrx_core::smush::Smush {
+                picture: s.picture.clone(),
+                count: s.count,
+                jams: Self::core_steps(&s.jams)?,
+                loaded: Default::default(),
+            }),
+            None => None,
+        };
         let r = Recipe {
             encoding: self.encoding,
             channels: self.channels,
@@ -216,6 +253,21 @@ impl RecipeDto {
                 .filter(|s| !s.is_empty()),
             crop: self.crop,
             crop_result: self.crop_result,
+            groups: self
+                .groups
+                .iter()
+                .map(|g| Group {
+                    // Blank means no name of its own.
+                    name: g
+                        .name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_string),
+                    ..g.clone()
+                })
+                .collect(),
+            smush,
             steps,
             ..Recipe::default()
         };
@@ -235,20 +287,30 @@ impl RecipeDto {
             crop_result: r.crop_result,
             frame: None,   // edit::dto_of fills it
             develop: None, // and this
-            steps: r
-                .steps
-                .iter()
-                .map(|s| StepDto {
-                    effect: s.effect.clone(),
-                    effect_version: Some(s.effect_version),
-                    seed: SeedText(s.seed),
-                    name: s.name.clone(),
-                    params: s.params.clone(),
-                    mask: s.mask.clone(),
-                    pull: s.pull.clone(),
-                    pin: Vec::new(),
-                })
-                .collect(),
+            groups: r.groups.clone(),
+            smush: r.smush.as_ref().map(|s| SmushDto {
+                picture: s.picture.clone(),
+                count: s.count,
+                jams: s.jams.iter().map(StepDto::from_step).collect(),
+            }),
+            steps: r.steps.iter().map(StepDto::from_step).collect(),
+        }
+    }
+}
+
+impl StepDto {
+    /// A core step as the page holds it.
+    pub fn from_step(s: &Step) -> StepDto {
+        StepDto {
+            effect: s.effect.clone(),
+            effect_version: Some(s.effect_version),
+            seed: SeedText(s.seed),
+            name: s.name.clone(),
+            params: s.params.clone(),
+            mask: s.mask.clone(),
+            pull: s.pull.clone(),
+            pin: Vec::new(),
+            group: s.group,
         }
     }
 }

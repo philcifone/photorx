@@ -606,3 +606,34 @@ Raw card sets what belongs before the steps. DNG is also an export
 format, written into the export folder, never over the original: a raw
 left as it is goes out as its sensor data, lossless; an edit goes out
 finished, as a 16-bit linear DNG.
+
+### 15.10 Groups and smush (from glitchRx 0.10.0)
+
+- **Groups**: glitchRx's `[[group]]` in the setlist; a step names its
+  group by number (`group = 1`). A group has a name, an opacity and a
+  mask, blending its steps as one with what came before; a group
+  switched off leaves its steps out. Edit mode's Group and
+  Ungroup; the stack shows a group as a panel with its own Toolbox. The
+  mask view and step pictures (`step`, or `group` in
+  `POST /api/photos/{id}/mask`) see groups as the render does.
+- **Smush**: `[smush]` in the setlist (`picture`, `count`, and the kept
+  steps as `[[smush.jam]]`, photoRx's among them). `POST
+  /api/photos/{id}/smush` (`{recipe, through}`) renders the first
+  `through` steps that run at full size: on the canvas, with the raw
+  settings, before the frame and the crop of the result. The steps below
+  start from that picture, scaled for previews. While smushed the raw
+  settings are fixed; crop and frame are not.
+- **The smushed picture is disposable** (the cache invariant): held in
+  memory, a few at a time, by fingerprint. The photo's saved edit always
+  keeps the smushed steps, and when the picture is not held the render
+  runs them instead, to the same picture. Exports are byte-identical
+  either way. On its first render the editor asks whether the picture is
+  held (`GET /api/smush/{picture}`) and, if not (a restart), makes it
+  again from the kept steps, as glitchRx does.
+- **A `.phrx` with a smush** carries `smushed.png` (project version 3;
+  without a smush, a project is still written at version 1 or 2). Keep
+  the smushed steps, in the save dialog's Project tab, decides whether
+  the project's setlist keeps them; off, the project is one-way, and its
+  edit reads the picture back from the project when it is opened.
+- A setlist file loaded into a photo unsmushes: its kept steps come back
+  as steps, and a one-way smush is dropped.

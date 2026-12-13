@@ -234,6 +234,22 @@
         The original photo, every step and a preview, in one .phrx file: open it again on any device and carry on, as with a .psd.
       </p>
       <p class="dim small">The photo goes in as it is, its location only if Include location is on. JPEG, PNG, TIFF, RAF, CR2 and DNG photos.</p>
+      <!-- Whether the project carries the smushed steps (0.16.0), as
+           glitchRx 0.10.0's save dialog. -->
+      {#if app.recipe.smush?.jams.length}
+        <label class="opt">
+          <span>
+            Keep the smushed steps
+            <span class="dim small block">So you can unsmush after reopening it.</span>
+          </span>
+          <input
+            class="switch"
+            type="checkbox"
+            checked={app.recipe.smush.keep !== false}
+            onchange={(e) => app.setSmushKeep(e.currentTarget.checked)}
+          />
+        </label>
+      {/if}
       <div class="buttons">
         <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
           <Download size={18} strokeWidth={2} /> Download
@@ -454,6 +470,12 @@
     border-radius: 12px;
     padding: 12px 14px;
     cursor: pointer;
+  }
+
+  /* A switch's note, under its name. */
+  .opt .block {
+    display: block;
+    margin-top: 2px;
   }
 
   /* A switch that does not apply to the chosen format. */

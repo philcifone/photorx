@@ -352,6 +352,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         prefixes: Default::default(),
         sensors: Default::default(),
         full_sources: Default::default(),
+        smush_source: Default::default(),
     });
 
     watch_parent();
