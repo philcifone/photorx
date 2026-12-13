@@ -20,6 +20,7 @@ pub mod lens;
 pub mod part;
 pub mod phrx;
 pub mod save;
+pub mod smush;
 pub mod steps;
 
 use anyhow::{Context, Result, bail};
@@ -100,7 +101,10 @@ fn check(recipe: &Recipe) -> Result<()> {
 
 /// The page's recipe as a checked core recipe.
 pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
-    let mut recipe = dto.to_recipe()?;
+    // A smush's kept steps go through everything below as steps do (the
+    // whole edit, as an unsmush gives it), then are split off again.
+    let mut recipe = dto.to_recipe()?.unsmushed();
+    let smush = dto.to_recipe()?.smush;
     // The frame goes last (edit::frame); frame steps from an older page
     // count when it sends no frame.
     let older = frame::take(&mut recipe);
@@ -122,6 +126,11 @@ pub fn recipe_of(dto: &RecipeDto) -> Result<Recipe> {
     }
     check(&recipe)?;
     steps::validate(&recipe)?; // fail fast with a message naming the step
+    if let Some(mut s) = smush {
+        let kept = s.jams.len();
+        s.jams = recipe.steps.drain(..kept).collect();
+        recipe.smush = Some(s);
+    }
     Ok(recipe)
 }
 
@@ -146,6 +155,7 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
 /// raw's settings as shot. A raw so left exports as a raw DNG (D-60).
 pub fn is_untouched(recipe: &Recipe) -> bool {
     recipe.crop.is_none()
+        && recipe.smush.is_none()
         && recipe.steps.iter().all(|s| develop::is_develop(&s.effect))
         && develop::of(recipe).is_ok_and(|d| d.is_as_shot())
 }
@@ -202,7 +212,22 @@ pub fn render<S: Bits>(
     scale: f64,
 ) -> Result<Raster<S>> {
     let size = (original.width, original.height);
-    let mut canvas = recipe.canvas(original);
+    // A smush (edit::smush): the steps below start from its picture. Not
+    // held, with its steps kept, the steps themselves make the same
+    // picture; a one-way smush cannot do without it.
+    let mut canvas = match &recipe.smush {
+        None => recipe.canvas(original),
+        Some(s) => {
+            let at = recipe.canvas_size(size.0, size.1);
+            match smush::canvas(s, at)? {
+                Some(c) => c,
+                None if s.kept() => return render(&recipe.unsmushed(), original, job, scale),
+                None => {
+                    bail!("the smushed picture is missing: open the project it came from again")
+                }
+            }
+        }
+    };
     // glitchRx's way of saying so: the size this canvas would be at full
     // size, beside its own (its previews do the same).
     let full = |n: usize| ((n as f64 / scale.clamp(1e-3, 1.0)).round() as usize).max(n);
@@ -847,6 +872,106 @@ mod tests {
         let (_, _, step) = mask_view(&r, MaskOf::Step(0), &pic, None).unwrap();
         assert!(step.iter().all(|c| *c == 1.0));
         assert!(mask_view(&r, MaskOf::Group(2), &pic, None).is_err());
+    }
+
+    /// Three steps (one of photoRx's, two of glitchRx's), and the same
+    /// edit smushed through the first two: the steps rendered on `src`
+    /// into its picture, kept unless `one_way`.
+    fn smushed_pair(src: &Raster, one_way: bool) -> (Recipe, Recipe) {
+        let whole = recipe_of(&dto(r#"{"steps": [
+                  {"effect": "exposure", "seed": "0", "params": {"exposure": "0.7"}},
+                  {"effect": "invert", "seed": "1", "params": {"mode": "negative"}},
+                  {"effect": "levels", "seed": "2", "params": {"black": "30", "white": "220"}}]}"#))
+        .unwrap();
+        let top = super::render(&whole.upto(2), src, None, 1.0).unwrap();
+        let jams = if one_way {
+            Vec::new()
+        } else {
+            whole.steps[..2].to_vec()
+        };
+        let mut smushed = whole.clone();
+        smushed.steps.drain(..2);
+        smushed.smush = Some(glitchrx_core::smush::Smush::new(
+            std::sync::Arc::new(Picture::Eight(top)),
+            2,
+            jams,
+        ));
+        (whole, smushed)
+    }
+
+    #[test]
+    fn a_smushed_edit_renders_as_its_steps_did() {
+        let src = gray(&[0, 30, 64, 118, 160, 200, 255]);
+        let (whole, smushed) = smushed_pair(&src, false);
+        let want = super::render(&whole, &src, None, 1.0).unwrap();
+        assert_eq!(
+            super::render(&smushed, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // Its picture not held: the kept steps make it again.
+        let mut bare = smushed.clone();
+        bare.smush.as_mut().unwrap().loaded = Default::default();
+        assert_eq!(
+            super::render(&bare, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // One-way and not held: nothing to start from, and it says so.
+        let (_, mut one_way) = smushed_pair(&src, true);
+        assert_eq!(
+            super::render(&one_way, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        one_way.smush.as_mut().unwrap().loaded = Default::default();
+        let e = super::render(&one_way, &src, None, 1.0).unwrap_err();
+        assert!(
+            format!("{e:#}").contains("smushed picture is missing"),
+            "{e:#}"
+        );
+        // Smushed is never untouched (a raw would go out as its sensor data).
+        assert!(!is_untouched(&smushed));
+    }
+
+    #[test]
+    fn a_smaller_render_starts_from_the_picture_scaled() {
+        let img = RgbImage::from_fn(40, 20, |x, _| image::Rgb([(x * 6) as u8; 3]));
+        let src = raster_of(img);
+        let (whole, smushed) = smushed_pair(&src, false);
+        // A preview-sized render of the photo: the smushed picture is shrunk
+        // to it, so the two agree closely, if not to the byte.
+        let small = src.resize(20, 10);
+        let a = super::render(&whole, &small, None, 0.5).unwrap();
+        let b = super::render(&smushed, &small, None, 0.5).unwrap();
+        assert_eq!((b.width, b.height), (20, 10));
+        let worst = a
+            .bytes
+            .iter()
+            .zip(&b.bytes)
+            .map(|(x, y)| x.abs_diff(*y))
+            .max();
+        assert!(worst.unwrap() <= 12, "{worst:?}");
+    }
+
+    #[test]
+    fn a_smush_with_photorx_steps_in_it_is_saved_and_read_back() {
+        let src = gray(&[10, 118, 240]);
+        let (_, smushed) = smushed_pair(&src, false);
+        let text = steps::write(&smushed);
+        assert!(text.contains("[smush]"), "{text}");
+        let back = steps::read(&text).unwrap();
+        let s = back.smush.as_ref().unwrap();
+        assert_eq!(s.picture, smushed.smush.as_ref().unwrap().picture);
+        assert_eq!(s.count, 2);
+        let effects: Vec<_> = s.jams.iter().map(|j| j.effect.as_str()).collect();
+        assert_eq!(effects, ["exposure", "invert"]);
+        assert_eq!(back.steps[0].effect, "levels");
+        // The page's copy, and back through the page's recipe again.
+        let page = dto_of(&text).unwrap();
+        let ps = page.smush.as_ref().unwrap();
+        assert_eq!(ps.jams.len(), 2);
+        assert_eq!(page.steps.len(), 1);
+        let again = recipe_of(&page).unwrap();
+        assert_eq!(again.smush.as_ref().unwrap().jams, s.jams);
+        assert_eq!(again.steps, back.steps);
     }
 
     #[test]

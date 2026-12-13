@@ -31,8 +31,15 @@ Different in photoRx:
   it after its last; for a part, a blending group counts as reaching the
   whole picture, so it falls into the prefix. A cut before a step uses
   `Recipe::upto`, so a group cut in half does not blend.
-- The prefix cache already keeps slider edits fast; a smush adds speed on
-  reopening and export, and its picture is the start of every render.
+- The smushed picture is disposable: held in memory a few at a time,
+  and a saved edit keeps its steps, which make the same picture again
+  when it is not held (exports are byte-identical either way). Only a
+  one-way smush (a `.phrx` saved without its steps) needs its picture,
+  read again from that project.
+- Measured on the branch: heavy steps (sharpen with noise, Zone EQ,
+  Detail EQ) smushed, a slider below moves in 13 ms instead of 400 (JPEG)
+  and 28 ms instead of 450 (RAF). A 26 MP raw's smushed picture is a
+  140 MB PNG in the `.phrx`.
 - A `.phrx` with a smush carries the smushed picture (16-bit PNG for a
   raw or 16-bit photo) and is project version 3; others stay as before.
 
@@ -44,10 +51,10 @@ Slices, each its own commits:
 2. ✓ Groups in the editor: Group and Ungroup in Edit mode, the green
    panel with its Toolbox (opacity, mask), the count of selected steps up
    top. Preset groups stay as they are.
-3. ▶ Smush on the server: the smush endpoint (full size, as an export),
+3. ✓ Smush on the server: the smush endpoint (full size, as an export),
    the smushed picture held, `.phrx` version 3 written and read, Keep the
    smushed steps.
-4. ○ Smush in the editor: Edit mode's Smush menu, the smushed card, the
+4. ▶ Smush in the editor: Edit mode's Smush menu, the smushed card, the
    smush line, Keep the smushed steps in the save dialog's Project tab,
    the Raw card fixed while smushed.
 5. ○ SPEC, CHANGELOG, end-to-end tests (smush through a masked group,

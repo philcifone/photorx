@@ -14,6 +14,9 @@
 //! original.jpg    the original photo, byte for byte
 //!                 (or .png, .tif, or .raf: photoRx carries raw files)
 //! preview.jpg     the finished picture, 1024 px on the longer side
+//! smushed.png     (0.16.0, version 3) the picture the setlist's smush
+//!                 pressed its steps into, as glitchRx 0.10.0 keeps it
+//!                 (edit::smush), when the edit is smushed
 //! ```
 //!
 //! Written here rather than with glitchRx's `Project`, whose names and
@@ -39,14 +42,24 @@ pub const MIMETYPE: &str = "application/vnd.photorx.project";
 /// The manifest's `format`.
 pub const FORMAT: &str = "photorx-project";
 /// The newest format version this build reads. 2 (0.7.0) adds CR2 and DNG
-/// originals; a project is written at the lowest version that holds it
-/// (`version_for`), so one with a JPEG, PNG, TIFF or RAF inside still
-/// opens in 0.6.
-pub const VERSION: u32 = 2;
+/// originals, 3 (0.16.0) a smushed picture; a project is written at the
+/// lowest version that holds it (`version_for`), so one with a JPEG, PNG,
+/// TIFF or RAF inside and no smush still opens in 0.6.
+pub const VERSION: u32 = 3;
 
-/// The version a project with this kind of original is written at.
-fn version_for(kind: &str) -> u32 {
-    if matches!(kind, "cr2" | "dng") { 2 } else { 1 }
+/// The entry holding a smushed picture.
+const SMUSHED: &str = "smushed.png";
+
+/// The version a project with this kind of original is written at, with
+/// or without a smushed picture.
+fn version_for(kind: &str, smushed: bool) -> u32 {
+    if smushed {
+        3
+    } else if matches!(kind, "cr2" | "dng") {
+        2
+    } else {
+        1
+    }
 }
 
 /// The original entries a project may have, and the photo kinds they hold.
@@ -70,6 +83,10 @@ struct Manifest {
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     writer: Option<String>,
+    /// The entry holding the smushed picture (`smushed.png`), version 3,
+    /// named as glitchRx's manifest names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    smushed: Option<String>,
 }
 
 /// A project about to be written.
@@ -85,6 +102,8 @@ pub struct Phrx {
     pub original: Vec<u8>,
     /// The finished picture as a JPEG, if there is one.
     pub preview: Option<Vec<u8>>,
+    /// The smushed picture as a PNG (edit::smush), when the edit has one.
+    pub smushed: Option<std::sync::Arc<Vec<u8>>>,
 }
 
 /// Whether a photo of this kind can go into a project.
@@ -112,7 +131,14 @@ impl Phrx {
                 bail!("a {kind} photo cannot go into a project yet")
             },
             preview,
+            smushed: None,
         })
+    }
+
+    /// The project with its smushed picture (a PNG), if any.
+    pub fn with_smushed(mut self, png: Option<std::sync::Arc<Vec<u8>>>) -> Phrx {
+        self.smushed = png;
+        self
     }
 
     /// The `.phrx` file's bytes.
@@ -124,10 +150,11 @@ impl Phrx {
             .ok_or_else(|| anyhow!("a {} photo cannot go into a project yet", self.kind))?;
         let manifest = toml::to_string(&Manifest {
             format: FORMAT.into(),
-            version: version_for(&self.kind),
+            version: version_for(&self.kind, self.smushed.is_some()),
             original: entry.into(),
             name: self.name.clone(),
             writer: Some(format!("photorx {}", env!("CARGO_PKG_VERSION"))),
+            smushed: self.smushed.as_ref().map(|_| SMUSHED.into()),
         })?;
         // A fixed time keeps the bytes the same from one save to the next.
         let base = SimpleFileOptions::default().last_modified_time(DateTime::default());
@@ -146,6 +173,11 @@ impl Phrx {
         if let Some(p) = &self.preview {
             z.start_file("preview.jpg", stored)?;
             z.write_all(p)?;
+        }
+        // A PNG is compressed already, as the photos are.
+        if let Some(png) = &self.smushed {
+            z.start_file(SMUSHED, stored)?;
+            z.write_all(png)?;
         }
         Ok(z.finish()?.into_inner())
     }
@@ -202,6 +234,28 @@ pub mod tests {
         let path = dir.path().join("a.phrx");
         std::fs::write(&path, p.to_bytes().unwrap()).unwrap();
         (dir, path)
+    }
+
+    #[test]
+    fn a_smushed_edit_carries_its_picture_at_version_3() {
+        let png = std::sync::Arc::new(b"\x89PNG fake".to_vec());
+        let p = Phrx::new(setlist(), "a.jpg", "jpeg", &jpeg_with_gps(), None)
+            .unwrap()
+            .with_smushed(Some(png.clone()));
+        let (_dir, path) = through_a_file(&p);
+        assert_eq!(crate::glrx::smushed(&path).unwrap(), *png);
+        let bytes = std::fs::read(&path).unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut m = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("project.toml").unwrap(), &mut m).unwrap();
+        assert!(
+            m.contains("version = 3") && m.contains("smushed = \"smushed.png\""),
+            "{m}"
+        );
+        // Without one, still the version before.
+        let plain = Phrx::new(setlist(), "a.jpg", "jpeg", &jpeg_with_gps(), None).unwrap();
+        let (_dir, path) = through_a_file(&plain);
+        assert!(crate::glrx::smushed(&path).is_err());
     }
 
     #[test]

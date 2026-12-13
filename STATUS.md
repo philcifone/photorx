@@ -29,8 +29,9 @@ Updated 2026-12-12.
 ## In progress
 
 - **0.16.0, groups and smush from glitchRx**, branch `groups-and-smush`:
-  the plan is ROADMAP's 0.16.0 section. Slices 1 and 2 (groups in the
-  engine and the editor) built; slice 3 (smush on the server) next.
+  the plan is ROADMAP's 0.16.0 section. Slices 1 to 3 (groups in the
+  engine and the editor, smush on the server) built; slice 4 (smush in
+  the editor) next.
 
 ## Next up (no order)
 
