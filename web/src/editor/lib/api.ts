@@ -181,6 +181,10 @@ export const maskView = (
 export const smush = (id: number, recipe: RecipeDto, through: number): Promise<{ picture: string; bytes: number }> =>
   post(`/api/photos/${id}/smush`, { recipe, through }).then((r) => r.json());
 
+/** Whether the server holds a smushed picture (it lets them go on a restart). */
+export const smushHeld = async (picture: string): Promise<boolean> =>
+  (await fetch(`/api/smush/${encodeURIComponent(picture)}`)).ok;
+
 /** photoRx (D-67): the raw's clipped areas as a white PNG with alpha, lying
  *  on the stage's picture (its frame and crop applied). */
 export const rawClipped = (id: number, recipe: RecipeDto): Promise<Blob> =>

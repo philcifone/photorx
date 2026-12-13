@@ -406,6 +406,42 @@ export class App {
     }
   }
 
+  /** The smushed picture last found held (or made again), so it is asked once. */
+  private smushChecked: string | null = null;
+  private rebuilding = false;
+
+  /**
+   * Make the smushed picture again from its kept steps when the server no
+   * longer holds it (restarted since it was made), as glitchRx does.
+   * Without it a render runs every smushed step, correct but slow.
+   * Rendering is deterministic, so it is the same picture, under the
+   * same fingerprint. Asked once per picture, on the first render (a
+   * dormant raw is not developed just for this).
+   */
+  private async keepSmushHeld(): Promise<void> {
+    const s = this.recipe.smush;
+    const doc = this.doc;
+    if (!s?.jams.length || !doc || this.rebuilding || this.smushChecked === s.picture) return;
+    this.smushChecked = s.picture;
+    this.rebuilding = true;
+    try {
+      if (await api.smushHeld(s.picture)) return;
+      const r = $state.snapshot(this.recipe) as RecipeState;
+      const whole: RecipeState = { ...r, steps: [...s.jams, ...r.steps], smush: undefined };
+      const made = await api.smush(doc.id, this.dto(false, whole), s.jams.filter((j) => this.runs(j)).length);
+      const now = this.recipe.smush;
+      if (this.doc?.id !== doc.id || !now || now.picture !== s.picture) return;
+      now.picture = made.picture;
+      now.bytes = made.bytes;
+      this.smushChecked = made.picture;
+      this.changed(false);
+    } catch {
+      // The render runs the kept steps instead: slower, the same picture.
+    } finally {
+      this.rebuilding = false;
+    }
+  }
+
   /** Whether a saved project carries the smushed steps (on unless set off). Undoable. */
   setSmushKeep(on: boolean): void {
     const s = this.recipe.smush;
@@ -1862,6 +1898,7 @@ export class App {
       this.working = `Developing ${doc.name}`;
       void this.loadRaw(doc.id);
     }
+    void this.keepSmushHeld();
     const recipe = this.stageDto();
     const rev = this.revision;
     this.busy = true;

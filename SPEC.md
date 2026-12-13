@@ -627,7 +627,9 @@ finished, as a 16-bit linear DNG.
   memory, a few at a time, by fingerprint. The photo's saved edit always
   keeps the smushed steps, and when the picture is not held the render
   runs them instead, to the same picture. Exports are byte-identical
-  either way.
+  either way. On its first render the editor asks whether the picture is
+  held (`GET /api/smush/{picture}`) and, if not (a restart), makes it
+  again from the kept steps, as glitchRx does.
 - **A `.phrx` with a smush** carries `smushed.png` (project version 3;
   without a smush, a project is still written at version 1 or 2). Keep
   the smushed steps, in the save dialog's Project tab, decides whether

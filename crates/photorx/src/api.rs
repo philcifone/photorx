@@ -185,6 +185,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/spot-source", post(spot_source))
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/photos/{id}/smush", post(smush))
+        .route("/api/smush/{picture}", get(smush_held))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
@@ -5126,6 +5127,17 @@ async fn smush(
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     .map_err(|e| bad(format!("{e:#}")))?;
     Ok(Json(made))
+}
+
+/// Whether the server holds a smushed picture (204) or not (404): the
+/// editor asks on opening a smushed edit, and makes it again when it is
+/// gone (a restart), as glitchRx does, so the steps below stay fast.
+async fn smush_held(Path(picture): Path<String>) -> StatusCode {
+    if crate::edit::smush::STORE.get(&picture).is_some() {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }
 
 /// The picture a smush through step `through` of `recipe` makes, held
