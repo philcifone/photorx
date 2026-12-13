@@ -237,6 +237,20 @@ export interface RecipeDto {
   /** Groups of steps (0.16.0); a step names its own with `group`, from 1. */
   groups?: GroupDto[];
   steps: WireStep[];
+  /** The steps at the top pressed into one picture (0.16.0, see SmushDto). */
+  smush?: SmushDto;
+}
+
+/**
+ * A smush as sent and saved (0.16.0, glitchRx 0.10.0's): the picture the
+ * server holds (its fingerprint), how many steps went into it, and the
+ * ones kept, which can come back (none: one-way). Kept steps number their
+ * groups with the steps below, from the top.
+ */
+export interface SmushDto {
+  picture: string;
+  count: number;
+  jams?: WireStep[];
 }
 
 /** A crop: shares (0 to 1) of the photo's width and height. */
@@ -387,6 +401,25 @@ export interface RecipeState {
    * recipes) and the user's own (saved, see JamGroup).
    */
   groups?: AnyGroup[];
+  /** The smushed steps (0.16.0), above `steps`. */
+  smush?: SmushState;
+}
+
+/**
+ * A smush as the editor holds it: the picture, how many steps went in,
+ * its PNG's size, and the steps themselves, which the open page always
+ * keeps (so Unsmush works) unless it came one-way from a project.
+ */
+export interface SmushState {
+  picture: string;
+  count: number;
+  bytes?: number;
+  jams: StepState[];
+  /**
+   * false: a saved project leaves the steps out (one-way once reopened).
+   * The open page and the photo's own edit keep them either way.
+   */
+  keep?: boolean;
 }
 
 /** A saved preset, as listed. */

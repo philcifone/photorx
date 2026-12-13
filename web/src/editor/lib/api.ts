@@ -174,6 +174,13 @@ export const maskView = (
   group?: number,
 ): Promise<Blob> => post(`/api/photos/${id}/mask`, { recipe, step, ...(group ? { group } : {}), tint }).then((r) => r.blob());
 
+/**
+ * Smush (0.16.0): the server renders the edit through its first `through`
+ * steps (those that run) at full size and holds the picture.
+ */
+export const smush = (id: number, recipe: RecipeDto, through: number): Promise<{ picture: string; bytes: number }> =>
+  post(`/api/photos/${id}/smush`, { recipe, through }).then((r) => r.json());
+
 /** photoRx (D-67): the raw's clipped areas as a white PNG with alpha, lying
  *  on the stage's picture (its frame and crop applied). */
 export const rawClipped = (id: number, recipe: RecipeDto): Promise<Blob> =>

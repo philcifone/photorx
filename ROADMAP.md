@@ -54,10 +54,10 @@ Slices, each its own commits:
 3. ✓ Smush on the server: the smush endpoint (full size, as an export),
    the smushed picture held, `.phrx` version 3 written and read, Keep the
    smushed steps.
-4. ▶ Smush in the editor: Edit mode's Smush menu, the smushed card, the
+4. ✓ Smush in the editor: Edit mode's Smush menu, the smushed card, the
    smush line, Keep the smushed steps in the save dialog's Project tab,
    the Raw card fixed while smushed.
-5. ○ SPEC, CHANGELOG, end-to-end tests (smush through a masked group,
+5. ▶ SPEC, CHANGELOG, end-to-end tests (smush through a masked group,
    what a project keeps), phone and desktop screenshots.
 
 ## Left from shipped releases
