@@ -15,6 +15,13 @@ Hold a step to rearrange the list: select several, drag to reorder, rename,
 duplicate or remove. Hold the photo (or press \\) to see the original.
 Undo and redo are in the top bar.
 
+In that mode, **Group** gathers the selected steps under one switch, one opacity
+and one mask, blended as one; **Ungroup** lets them go. **Smush** presses
+the steps at the top into one picture, so only the steps below re-render
+while you work: handy below slow steps. Drag the smush line above the
+cards to do the same, and **Unsmush** on the Smushed card brings the steps
+back. A project can keep the smushed steps, or leave them out.
+
 ## The tools
 
 **Light**
