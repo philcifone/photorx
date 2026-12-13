@@ -110,6 +110,7 @@ pub fn put(recipe: &mut Recipe, f: &Frame) {
             params: p,
             mask: None,
             pull: Vec::new(),
+            group: None,
         }
     };
     if f.vertical != 0.0 || f.horizontal != 0.0 {

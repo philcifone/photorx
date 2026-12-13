@@ -37,8 +37,9 @@ const MIMETYPES: [&str; 3] = [
 const MAX_ENTRIES: usize = 64;
 const MAX_TEXT: u64 = 1 << 20;
 const MAX_PREVIEW: u64 = 8 << 20;
-/// The largest original read whole (for editing): room for a raw file.
-const MAX_ORIGINAL: u64 = 512 << 20;
+/// The largest original read whole (for editing): glitchRx's own cap, so
+/// any project glitchRx saves opens here (1 GB since glitchRx 0.10.0).
+const MAX_ORIGINAL: u64 = glitchrx_core::project::MAX_ORIGINAL;
 
 #[derive(Deserialize)]
 struct Manifest {

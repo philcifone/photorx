@@ -169,6 +169,7 @@ pub fn put(recipe: &mut Recipe, d: &Develop) {
         params: to_params(d),
         mask: None,
         pull: Vec::new(),
+        group: None,
     });
 }
 

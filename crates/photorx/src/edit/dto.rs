@@ -196,6 +196,8 @@ impl RecipeDto {
                         .cloned()
                         .chain(s.pin.iter().cloned().map(Into::into))
                         .collect(),
+                    // photoRx has no groups yet (ROADMAP, 0.16.0).
+                    group: None,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
                 Ok(step)
@@ -470,6 +472,10 @@ fn core_dto(e: &EffectInfo, name: &'static str, group: &'static str) -> EffectDt
                     Kind::Set(c) => ("set", None, None, Some(c)),
                     Kind::Curve => ("curve", None, None, None),
                     Kind::EqCurve => ("eq-curve", None, None, None),
+                    // glitchRx's Vocoder and the like; photoRx lists none
+                    // of them, but the match names every kind as glitchRx's does.
+                    Kind::Picture => ("picture", None, None, None),
+                    Kind::Sound => ("sound", None, None, None),
                 };
                 ParamDto {
                     name: p.name,

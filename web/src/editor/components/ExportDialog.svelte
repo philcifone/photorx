@@ -18,7 +18,7 @@
   // on this device. One name, at the top, for every way of saving: it
   // suggests the name the photo was last exported under, or NAME-edit the
   // first time, until it is typed over.
-  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import Download from '@lucide/svelte/icons/download';
   import Save from '@lucide/svelte/icons/save';
   import Folder from '@lucide/svelte/icons/folder';
@@ -194,7 +194,7 @@
 <dialog bind:this={dialog} aria-labelledby="export-title">
   <div class="head">
     <h2 id="export-title">Export</h2>
-    <button class="icon" onclick={() => dialog.close()} title="Done" aria-label="Done"><Check size={20} strokeWidth={1.75} /></button>
+    <button class="icon" onclick={() => dialog.close()} title="Close" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
   </div>
 
   <div class="body">
