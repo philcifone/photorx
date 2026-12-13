@@ -213,13 +213,20 @@ pub fn render<S: Bits>(
         height: canvas.height,
     };
     let steps = steps::prepare_for(recipe, size)?;
+    // Groups that blend: the picture going into a group's first step is
+    // held, and its result blended over it after its last (glitchRx's
+    // `recipe::run_all`, over photoRx's steps as well as glitchRx's).
+    let spans = recipe.spans_for(size);
+    let mut groups = glitchrx_core::group::Runner::new(&spans);
     let total = steps.len();
     let cancel = || job.is_some_and(|j| j.cancelled());
     for (i, step) in steps.iter().enumerate() {
         if let Some(j) = job {
             j.rendered(i, total);
         }
+        groups.before(i, &canvas.bytes);
         step.apply(&mut canvas.bytes, &units, &cancel)?;
+        groups.after(i, &mut canvas.bytes, &units, &cancel)?;
         if cancel() {
             bail!("the export was cancelled");
         }
@@ -265,10 +272,9 @@ pub fn step_input(
     if index > recipe.steps.len() {
         bail!("there is no step {}", index + 1);
     }
-    let before = Recipe {
-        steps: recipe.steps[..index].to_vec(),
-        ..recipe.clone()
-    };
+    // A group cut in half does not blend: inside a group the picture is
+    // its steps' own until its last.
+    let before = recipe.upto(index);
     to_rgb8(run_picture(&before, pic, photo_long)?)
 }
 
@@ -429,8 +435,16 @@ pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
     h
 }
 
-/// A step's mask as it shows while it is painted (glitchRx's mask view,
-/// D-64): how much it covers each pixel, 0 to 1, over the picture as it
+/// Whose mask the mask view shows: a step's (its index, from 0) or a
+/// group's (its number, from 1), as glitchRx's `MaskOf`.
+#[derive(Debug, Clone, Copy)]
+pub enum MaskOf {
+    Step(usize),
+    Group(usize),
+}
+
+/// A step's (or a group's) mask as it shows while it is painted
+/// (glitchRx's mask view, D-64): how much it covers each pixel, 0 to 1, over the picture as it
 /// reaches the step, cut by the crop as the finished picture is, so it
 /// lies exactly on the stage's picture. Parts switched off are left out,
 /// the whole mask is shown even while switched off; a step without a mask
@@ -439,24 +453,38 @@ pub fn histogram_of(input: &RgbImage) -> [Vec<u32>; 4] {
 /// and crop and sends neither (D-64).
 pub fn mask_view(
     recipe: &Recipe,
-    index: usize,
+    which: MaskOf,
     pic: &Picture,
     photo_long: Option<u32>,
 ) -> Result<(usize, usize, Vec<f32>)> {
-    let step = recipe
-        .steps
-        .get(index)
-        .ok_or_else(|| anyhow::anyhow!("there is no step {}", index + 1))?;
+    // A group's mask reads the picture going into its first step, as its
+    // blend does (glitchrx_core::group::Span).
+    let (index, mask) = match which {
+        MaskOf::Step(index) => {
+            let step = recipe
+                .steps
+                .get(index)
+                .ok_or_else(|| anyhow::anyhow!("there is no step {}", index + 1))?;
+            (index, step.mask.as_ref())
+        }
+        MaskOf::Group(g) => {
+            let group = g.checked_sub(1).and_then(|i| recipe.groups.get(i));
+            let first = recipe.steps.iter().position(|s| s.group == Some(g));
+            let (Some(group), Some(first)) = (group, first) else {
+                bail!("there is no group {g} with steps");
+            };
+            (first, group.mask.as_ref())
+        }
+    };
     // The steps before it, on the whole photo: photoRx crops last (D-56).
     let before = Recipe {
-        steps: recipe.steps[..index].to_vec(),
         crop: None,
         crop_result: false,
-        ..recipe.clone()
+        ..recipe.upto(index)
     };
     let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
-    let coverage = match &step.mask {
+    let coverage = match mask {
         Some(m) => m
             .as_drawn()
             .render(w, h, input.as_raw(), glitchrx_core::recipe::NEVER)?,
@@ -719,6 +747,108 @@ mod tests {
         );
     }
 
+    /// A group of two steps, one of photoRx's (exposure) and one of
+    /// glitchRx's (invert), blended as one through `blend` (a group's
+    /// JSON fields), then a loose step after it.
+    fn grouped(blend: &str) -> Recipe {
+        recipe_of(&dto(&format!(
+            r#"{{"groups": [{{"name": "Wash"{blend}}}],
+                "steps": [
+                  {{"effect": "exposure", "seed": "0", "params": {{"exposure": "1"}}, "group": 1}},
+                  {{"effect": "invert", "seed": "1", "params": {{"mode": "negative"}}, "group": 1}},
+                  {{"effect": "exposure", "seed": "2", "params": {{"exposure": "0.5"}}}}]}}"#
+        )))
+        .unwrap()
+    }
+
+    /// The left half, as a mask's JSON.
+    const LEFT_HALF: &str = r#", "mask": {"op": [{"shape": "rect", "mode": "add",
+        "center": [0.25, 0.5], "size": [0.5, 1.0]}]}"#;
+
+    #[test]
+    fn a_masked_group_blends_its_steps_as_one() {
+        let (w, h) = (40u32, 10u32);
+        let img = RgbImage::from_pixel(w, h, image::Rgb([118, 118, 118]));
+        let r = grouped(LEFT_HALF);
+        let out = run_image(&r, img.clone(), None).unwrap();
+        // Inside the mask: both steps, as if there were no group.
+        let mut loose = r.clone();
+        loose.groups.clear();
+        loose.steps.iter_mut().for_each(|s| s.group = None);
+        let all = run_image(&loose, img.clone(), None).unwrap();
+        // Outside: only the step after the group.
+        let mut after = loose.clone();
+        after.steps.drain(..2);
+        let none = run_image(&after, img, None).unwrap();
+        let px = |i: &RgbImage, x: u32| i.get_pixel(x, h / 2).0;
+        assert_eq!(px(&out, 2), px(&all, 2));
+        assert_eq!(px(&out, w - 3), px(&none, w - 3));
+        assert_ne!(px(&all, 2), px(&none, 2), "the group changes something");
+        // The setlist keeps the group: read back, it renders the same.
+        let back = steps::read(&steps::write(&r)).unwrap();
+        assert_eq!(back.groups.len(), 1);
+        assert_eq!(back.steps[0].group, Some(1));
+        assert_eq!(back.steps[2].group, None);
+        // And so does the page's copy.
+        let page = dto_of(&steps::write(&r)).unwrap();
+        assert_eq!(page.groups, r.groups);
+        let marks: Vec<_> = page.steps.iter().map(|s| s.group).collect();
+        assert_eq!(marks, [Some(1), Some(1), None]);
+    }
+
+    #[test]
+    fn a_group_of_glitchrx_steps_renders_as_glitchrx_renders_it() {
+        let r = recipe_of(&dto(
+            r#"{"groups": [{"opacity": 0.4}],
+                "steps": [
+                  {"effect": "levels", "seed": "1", "params": {"black": "50", "white": "200"}, "group": 1},
+                  {"effect": "invert", "seed": "2", "params": {"mode": "negative"}, "group": 1},
+                  {"effect": "curves", "seed": "3", "params": {"points": "0:0/64:52/192:204/255:255"}}]}"#,
+        ))
+        .unwrap();
+        let src = gray(&[0, 40, 90, 118, 160, 210, 255]);
+        let ours = super::render(&r, &src, None, 1.0).unwrap();
+        let theirs = r.render(&src).unwrap();
+        assert_eq!(ours.bytes, theirs.bytes);
+        // And the group did blend: not the plain run.
+        let mut loose = r.clone();
+        loose.groups.clear();
+        loose.steps.iter_mut().for_each(|s| s.group = None);
+        assert_ne!(
+            ours.bytes,
+            super::render(&loose, &src, None, 1.0).unwrap().bytes
+        );
+    }
+
+    #[test]
+    fn a_step_inside_a_group_gets_the_steps_before_it_unblended() {
+        let img = RgbImage::from_pixel(40, 10, image::Rgb([118, 118, 118]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = grouped(LEFT_HALF);
+        // Step 2 (the invert) receives step 1's own result all over: the
+        // group's blend comes only after its last step.
+        let input = step_input(&r, 1, &pic, None).unwrap();
+        assert_eq!(input.get_pixel(37, 5).0, [162; 3], "a stop up, mask or not");
+        // Step 3 receives the blend.
+        let blended = step_input(&r, 2, &pic, None).unwrap();
+        assert_eq!(blended.get_pixel(37, 5).0, [118; 3], "outside the mask");
+    }
+
+    #[test]
+    fn the_mask_view_shows_a_group_s_mask() {
+        let img = RgbImage::from_pixel(40, 10, image::Rgb([118, 118, 118]));
+        let pic = Picture::Eight(raster_of(img));
+        let r = grouped(LEFT_HALF);
+        let (w, h, m) = mask_view(&r, MaskOf::Group(1), &pic, None).unwrap();
+        assert_eq!(m.len(), w * h);
+        let row = &m[(h / 2) * w..(h / 2 + 1) * w];
+        assert!(row[2] > 0.9 && row[w - 3] < 0.1, "{row:?}");
+        // A step in it has no mask of its own: covered all over.
+        let (_, _, step) = mask_view(&r, MaskOf::Step(0), &pic, None).unwrap();
+        assert!(step.iter().all(|c| *c == 1.0));
+        assert!(mask_view(&r, MaskOf::Group(2), &pic, None).is_err());
+    }
+
     #[test]
     fn the_mask_view_lies_on_the_cropped_picture() {
         // The left half masked; the right three quarters kept by the crop.
@@ -731,7 +861,7 @@ mod tests {
         });
         r.crop_result = true;
         let pic = Picture::Eight(Raster::new(40, 10, vec![118; 40 * 10 * 3]));
-        let (w, h, c) = mask_view(&r, 0, &pic, None).unwrap();
+        let (w, h, c) = mask_view(&r, MaskOf::Step(0), &pic, None).unwrap();
         assert_eq!((w, h), (30, 10));
         // Covered over the first ten columns (photo columns 10 to 19), then not.
         assert!(
@@ -747,13 +877,13 @@ mod tests {
         ))
         .unwrap();
         assert!(
-            mask_view(&plain, 0, &pic, None)
+            mask_view(&plain, MaskOf::Step(0), &pic, None)
                 .unwrap()
                 .2
                 .iter()
                 .all(|v| *v == 1.0)
         );
-        assert!(mask_view(&plain, 3, &pic, None).is_err());
+        assert!(mask_view(&plain, MaskOf::Step(3), &pic, None).is_err());
         let png = mask_png(2, 1, &[0.0, 1.0], [204, 36, 29]).unwrap();
         assert_eq!(&png[1..4], b"PNG");
     }

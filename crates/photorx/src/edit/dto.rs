@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 
 use glitchrx_core::effects::{self, EffectInfo, REGISTRY};
+use glitchrx_core::group::Group;
 use glitchrx_core::mask::Mask;
 use glitchrx_core::params::Kind;
 use glitchrx_core::recipe::Crop;
@@ -54,6 +55,10 @@ pub struct RecipeDto {
         deserialize_with = "current_develop"
     )]
     pub develop: Option<super::develop::Develop>,
+    /// Groups of steps (`Recipe::groups`, glitchRx 0.10.0); a step names
+    /// its own with `group`, counted from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<Group>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
 }
@@ -103,6 +108,7 @@ impl Default for RecipeDto {
             crop_result: false,
             frame: None,
             develop: None,
+            groups: Vec::new(),
             steps: Vec::new(),
         }
     }
@@ -133,6 +139,10 @@ pub struct StepDto {
     /// an update): read only, and run after the strokes, as they were then.
     #[serde(default, skip_serializing)]
     pub pin: Vec<glitchrx_core::pull::Pin>,
+    /// The group the step is in (`Step::group`): its place in `groups`,
+    /// counted from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<usize>,
 }
 
 /// A seed that is written as a JSON string but also accepted as a number.
@@ -196,8 +206,7 @@ impl RecipeDto {
                         .cloned()
                         .chain(s.pin.iter().cloned().map(Into::into))
                         .collect(),
-                    // photoRx has no groups yet (ROADMAP, 0.16.0).
-                    group: None,
+                    group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
                 Ok(step)
@@ -216,6 +225,20 @@ impl RecipeDto {
                 .filter(|s| !s.is_empty()),
             crop: self.crop,
             crop_result: self.crop_result,
+            groups: self
+                .groups
+                .iter()
+                .map(|g| Group {
+                    // Blank means no name of its own.
+                    name: g
+                        .name
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|n| !n.is_empty())
+                        .map(str::to_string),
+                    ..g.clone()
+                })
+                .collect(),
             steps,
             ..Recipe::default()
         };
@@ -235,6 +258,7 @@ impl RecipeDto {
             crop_result: r.crop_result,
             frame: None,   // edit::dto_of fills it
             develop: None, // and this
+            groups: r.groups.clone(),
             steps: r
                 .steps
                 .iter()
@@ -247,6 +271,7 @@ impl RecipeDto {
                     mask: s.mask.clone(),
                     pull: s.pull.clone(),
                     pin: Vec::new(),
+                    group: s.group,
                 })
                 .collect(),
         }

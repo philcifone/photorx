@@ -29,7 +29,7 @@ Updated 2026-12-12.
 ## In progress
 
 - **0.16.0, groups and smush from glitchRx**, branch `groups-and-smush`:
-  the plan is ROADMAP's 0.16.0 section; slice 1 (groups in the engine)
+  the plan is ROADMAP's 0.16.0 section; slice 1 (groups in the engine) done; slice 2 (groups in the editor)
   next.
 
 ## Next up (no order)

@@ -3304,8 +3304,7 @@ fn prefix_picture(
     use glitchrx_core::raster::Picture;
     // The steps up to k, and the raw's settings, which shape what they
     // start from.
-    let mut upto = recipe.clone();
-    upto.steps.truncate(k + 1);
+    let upto = recipe.upto(k + 1);
     let key = format!(
         "{}\n{:?}",
         crate::edit::steps::write(&upto),
@@ -3662,7 +3661,12 @@ struct ColorAt {
 struct MaskRequest {
     recipe: RecipeDto,
     /// Which step's mask, from 0.
+    #[serde(default)]
     step: usize,
+    /// A group's mask instead (0.16.0): its number in the setlist, from
+    /// 1. `step` is then ignored.
+    #[serde(default)]
+    group: Option<usize>,
     /// The overlay's color; the page passes its own (glitchRx's rubylith).
     #[serde(default = "mask_tint")]
     tint: [u8; 3],
@@ -4986,7 +4990,7 @@ async fn color_at(
     }))
 }
 
-/// A step's mask while it is painted (D-64): a PNG of the tint with the
+/// A step's (or a group's) mask while it is painted (D-64): a PNG of the tint with the
 /// mask as its alpha, at the preview's size and cut as it is, to lay over
 /// the picture. Not part of the preview's latest-wins queue on the page:
 /// both are asked for after each stroke and must not cancel each other.
@@ -4999,8 +5003,12 @@ async fn mask_view(
     let st2 = st.clone();
     let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+        let which = match req.group {
+            Some(g) => crate::edit::MaskOf::Group(g),
+            None => crate::edit::MaskOf::Step(req.step),
+        };
         let (w, h, coverage) =
-            crate::edit::mask_view(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
+            crate::edit::mask_view(&recipe, which, &pic, photo_long_edge(&st2, id))?;
         crate::edit::mask_png(w, h, &coverage, req.tint)
     })
     .await
