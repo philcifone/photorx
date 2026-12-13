@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The options round for a group's Toolbox, 2026-12-11: glitchRx 0.10.0
+     (photoRx takes the same panel). Static mock-ups in the apps' dark
+     theme; Lucide icons inline. -->
+<title>Group Toolbox</title>
+<style>
+@font-face { font-family: 'Young Serif'; src: url('fonts/YoungSerif-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/Outfit-Regular.ttf') format('truetype'); font-display: swap; }
+:root {
+  --bg: #f4efe0; --card: #fbf7ec; --fg: #3c3836; --fg-dim: #7c6f64;
+  --line: rgb(60 56 54 / 0.14); --accent: #79740e; --accent-soft: rgb(121 116 14 / 0.14);
+  --m-bg: #1d2021; --m-card: #282828; --m-fg: #ebdbb2; --m-dim: #928374;
+  --m-line: #3a3735; --m-fill: rgb(235 219 178 / 0.08); --m-track: #504945;
+  --m-accent: #b8bb26; --m-accent-soft: rgb(184 187 38 / 0.18);
+  --font-head: "Young Serif", Georgia, serif;
+  --font: "Outfit", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+    --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+  --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.55 var(--font);
+  padding: 28px 16px 64px;
+}
+main { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; margin: 0; text-wrap: balance; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--fg-dim); }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); font-weight: 500; }
+section { display: flex; flex-direction: column; gap: 14px; }
+ul { margin: 0; padding-left: 1.2em; max-width: 72ch; }
+li + li { margin-top: 6px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.choice { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; border: 1px solid transparent; }
+.choice.rec { border-color: var(--accent); }
+.tag { font: 500 0.7rem var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
+.pros { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.9rem; }
+.pros b { font-weight: 500; }
+.pros span { color: var(--fg-dim); }
+.cap { font-size: 0.85rem; color: var(--fg-dim); }
+
+/* The phone: the jams pane at 360 px, the app's dark theme. */
+.ph { width: 100%; max-width: 360px; margin: 0 auto; background: var(--m-bg); color: var(--m-fg); border-radius: 22px; padding: 12px 10px; font-size: 13px; line-height: 1.35; display: flex; flex-direction: column; gap: 10px; }
+.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.i.s { width: 14px; height: 14px; }
+.acc { color: var(--m-accent); }
+.mdim { color: var(--m-dim); }
+.grow { flex: 1; }
+.sw { width: 36px; height: 21px; border-radius: 11px; background: var(--m-track); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fbf1c7; }
+.sw.on { background: var(--m-accent); }
+.sw.on::after { left: 17px; }
+.lab { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-dim); font-weight: 500; }
+
+/* A jam card, as StepCard draws it. */
+.cd { background: var(--m-card); border-radius: 14px; padding: 0 10px; }
+.ch { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.ch .n { color: var(--m-dim); font-size: 11px; width: 10px; }
+.ch .nm { font-family: var(--font-head); font-size: 15px; }
+.bdg { font-size: 10px; font-weight: 500; color: var(--m-dim); background: var(--m-fill); padding: 1px 6px; border-radius: 5px; }
+.prm { border-top: 1px solid var(--m-line); padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.prm .t { display: flex; gap: 6px; align-items: baseline; }
+.prm .t b { font-weight: 500; }
+.prm .t span { color: var(--m-dim); font-size: 10px; }
+.sl { display: flex; align-items: center; gap: 10px; }
+.track { flex: 1; height: 4px; border-radius: 2px; background: var(--m-track); position: relative; }
+.track i { position: absolute; inset: 0 auto 0 0; background: var(--m-accent); border-radius: 2px; }
+.track b { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fbf1c7; }
+.num { background: var(--m-fill); border-radius: 8px; padding: 3px 8px; min-width: 52px; text-align: right; }
+
+/* The Toolbox, as Toolbox.svelte draws it: one quiet row, green when set. */
+.tb { border-top: 1px solid var(--m-line); }
+.th { display: flex; align-items: center; gap: 6px; min-height: 34px; color: var(--m-dim); }
+.th .lab { color: inherit; }
+.th.set { color: var(--m-accent); }
+.blend { border-top: 1px solid var(--m-line); padding: 8px 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.row .l { font-weight: 500; flex: none; width: 52px; }
+.row .v { color: var(--m-dim); width: 34px; text-align: right; }
+.note { color: var(--m-dim); font-size: 11px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.tiles span { background: var(--m-fill); border-radius: 10px; color: var(--m-accent); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px; font-size: 11px; }
+.ft { border-top: 1px solid var(--m-line); display: flex; align-items: center; min-height: 34px; color: var(--m-accent); font-size: 12.5px; }
+
+/* A group: a tinted panel, as a preset group's. */
+.gp { background: var(--m-fill); border-radius: 18px; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 8px; }
+.gh { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 4px; border-bottom: 1px solid var(--m-line); }
+.gh .gn { font-family: var(--font-head); font-size: 15px; }
+.gh .cnt { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-dim); }
+
+/* B: the group's head is a card of its own. */
+.gcard .ch .gi { color: var(--m-accent); }
+
+/* C: the rail that ties the jams to the group's Toolbox. */
+.railed { position: relative; padding-left: 16px; display: flex; flex-direction: column; gap: 8px; }
+.railed .cd { position: relative; }
+.railed .cd::before { content: ""; position: absolute; left: -10px; top: 19px; width: 10px; height: 2px; background: var(--m-accent-soft); }
+.railed .cd:not(.end)::after { content: ""; position: absolute; left: -10px; top: -8px; bottom: -27px; width: 2px; background: var(--m-accent-soft); }
+.railed .cd.end::before { width: 10px; background: var(--m-accent); }
+.railed .cd.end::after { content: ""; position: absolute; left: -14px; top: 16px; width: 8px; height: 8px; border-radius: 50%; background: var(--m-accent); }
+
+/* Round 2: the group in green. The panel tinted; its own Toolbox card
+   tinted deeper, with a green edge and a green heading, so it reads as
+   the group's and not as the jam card's above it. */
+.gp.tint { background: rgb(184 187 38 / 0.09); box-shadow: inset 0 0 0 1px rgb(184 187 38 / 0.22); }
+.gp.tint .gh { border-bottom-color: rgb(184 187 38 / 0.25); }
+.cd.gtb { background: rgb(184 187 38 / 0.13); box-shadow: inset 0 0 0 1px rgb(184 187 38 / 0.38); }
+.cd.gtb .th { color: var(--m-accent); }
+.cd.gtb .blend, .cd.gtb .ft { border-top-color: rgb(184 187 38 / 0.25); }
+.cd.gtb .tiles span { background: rgb(184 187 38 / 0.12); }
+.th .who { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--m-accent); opacity: 0.75; }
+.gp.tint .railed .cd::before, .gp.tint .railed .cd:not(.end)::after { background: rgb(184 187 38 / 0.45); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="toolbox" viewBox="0 0 24 24"><path d="M16 12v4"/><path d="M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><path d="M17 6a2 2 0 011.414.586l3 3A2 2 0 0122 11v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 01.586-1.414l3-3A2 2 0 017 6z"/><path d="M2 14h20"/><path d="M8 12v4"/></symbol>
+  <symbol id="brush" viewBox="0 0 24 24"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></symbol>
+  <symbol id="blinds" viewBox="0 0 24 24"><path d="M3 3h18"/><path d="M20 7H8"/><path d="M20 11H8"/><path d="M10 19h10"/><path d="M8 15h12"/><path d="M4 3v14"/><circle cx="4" cy="19" r="2"/></symbol>
+  <symbol id="radial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="12" r="10"/></symbol>
+  <symbol id="rect" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="m18 13-.654-4.736a4 4 0 00-2.756-3.266l-9.163-2.9a2 2 0 00-2.017.493l-.82.819a2 2 0 00-.492 2.017l2.9 9.163a4 4 0 003.266 2.756L13 18"/><path d="M18.648 12.352a1.205 1.205 0 011.704 0l1.296 1.296a1.205 1.205 0 010 1.704l-6.296 6.296a1.205 1.205 0 01-1.704 0l-1.296-1.296a1.205 1.205 0 010-1.704z"/><path d="m3 3 6.586 6.586"/><circle cx="11" cy="11" r="2"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v1"/><path d="M12 20v1"/><path d="M3 12h1"/><path d="M20 12h1"/><path d="m18.364 5.636-.707.707"/><path d="m6.343 17.657-.707.707"/><path d="m5.636 5.636.707.707"/><path d="m17.657 17.657.707.707"/></symbol>
+  <symbol id="vmask" viewBox="0 0 24 24"><path d="M18 11c-1.5 0-2.5.5-3 2"/><path d="M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z"/><path d="M6 11c1.5 0 2.5.5 3 2"/></symbol>
+  <symbol id="chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="chev-u" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="group" viewBox="0 0 24 24"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></symbol>
+  <symbol id="mountain" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></symbol>
+  <symbol id="iter" viewBox="0 0 24 24"><path d="M15 4c-1.7-1.2-3.7-2-6-2a9 9 0 0 0 0 18c2.3 0 4.3-.8 6-2"/><path d="M16 9 8 5v8z"/></symbol>
+</svg>
+
+<main>
+
+<header style="display:flex;flex-direction:column;gap:10px">
+  <span class="eyebrow">Options round · 2026-12-11 · glitchRx 0.10.0, then photoRx</span>
+  <h1>A group's Toolbox</h1>
+  <p class="lede">Making the group's Toolbox read as the same thing as each jam's: the same toolbox icon, heading and fold, and the same Blend section with the same icon tiles for the mask, not the pills in the first round's mock-up. Three layouts for where it sits and how it ties to the jams; C is the experiment. Phone width, dark theme.</p>
+</header>
+
+<section>
+  <h2>What every option shares</h2>
+  <ul>
+    <li><b>The same parts, not look-alikes.</b> The group's Toolbox is the jam card's Toolbox component, with the jam's own Blend section in it: Opacity, then Mask with the six tiles (Brush, Linear, Radial, Rectangle, Pen, Brightness), Paint in and Paint out, and the list of mask parts. One piece of code draws both, so they can't drift apart.</li>
+    <li><b>Toolbox turns green when something in it is set</b> (an opacity under 100%, or a mask), as a jam's does, so a shut Toolbox says whether it's worth opening.</li>
+    <li><b>The group's header gets the mask badge</b> once the group has a mask: the venetian mask that switches it off and on, as on a jam's header, beside the 60% badge.</li>
+    <li>Only what a group can have is in its Toolbox: Blend. Encoding, channels, pixel layout and placement stay on each jam.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>The options</h2>
+  <div class="choices">
+
+    <!-- A ------------------------------------------------------------- -->
+    <div class="choice rec">
+      <h3>A. A Toolbox card under the jams <span class="tag">Recommended</span></h3>
+      <p>Where it is today, made to match: below the group's jams, a card with the Toolbox row and Ungroup at its foot, built like the bottom of a jam card. Under the jams is also when it happens: the blend runs after the group's last jam.</p>
+      <div class="pros"><b>Space</b><span>One quiet row when shut, as now.</span><b>Clicks</b><span>Same as a jam: tap Toolbox.</span><b>Clarity</b><span>Reads as "the group's own card". The link is the matching row; nothing ties it to the jams but the panel.</span></div>
+      <div class="ph">
+        <div class="gp">
+          <div class="gh"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="cnt">2 jams</span><span class="bdg">60%</span><svg class="i s acc"><use href="#vmask"/></svg><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd">
+            <div class="ch"><span class="n">2</span><svg class="i acc"><use href="#iter"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+            <div class="prm"><div class="t"><b>Room</b><span>size of the space</span></div><div class="sl"><span class="track"><i style="width:40%"></i><b style="left:40%"></b></span><span class="num">0.4</span></div></div>
+            <div class="tb"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+          </div>
+          <div class="cd"><div class="ch"><span class="n">3</span><svg class="i acc"><use href="#mountain"/></svg><span class="nm">echo</span><span class="grow"></span><span class="sw on"></span></div></div>
+          <div class="cd">
+            <div class="tb" style="border-top:none"><div class="th set"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-u"/></svg></div></div>
+            <div class="blend">
+              <span class="lab">Blend</span>
+              <div class="row"><span class="l">Opacity</span><span class="track"><i style="width:60%"></i><b style="left:60%"></b></span><span class="v">60%</span></div>
+              <div class="row"><span class="l">Mask</span><span class="note">None: shows everywhere. Start one with:</span></div>
+              <div class="tiles">
+                <span><svg class="i s"><use href="#brush"/></svg>Brush</span><span><svg class="i s"><use href="#blinds"/></svg>Linear</span><span><svg class="i s"><use href="#radial"/></svg>Radial</span>
+                <span><svg class="i s"><use href="#rect"/></svg>Rectangle</span><span><svg class="i s"><use href="#pen"/></svg>Pen</span><span><svg class="i s"><use href="#sun"/></svg>Brightness</span>
+              </div>
+            </div>
+            <div class="ft"><span class="grow"></span>Ungroup</div>
+          </div>
+        </div>
+      </div>
+      <p class="cap">Jam 2 open with its Toolbox shut; the group's Toolbox open below, green because the opacity is 60%.</p>
+    </div>
+
+    <!-- B ------------------------------------------------------------- -->
+    <div class="choice">
+      <h3>B. The group's head is a card</h3>
+      <p>The group's header becomes a card shaped like a jam's: the group icon where a jam has its effect icon, the name in the serif, the badges and the switch. Its Toolbox folds under that head, where a jam's sits under its settings. The jams follow below, and Ungroup moves to the foot of the head card.</p>
+      <div class="pros"><b>Space</b><span>The head grows by the Toolbox row (about 34 px) even when shut.</span><b>Clicks</b><span>Same as a jam.</span><b>Clarity</b><span>The strongest likeness: the group looks like a jam card that holds jams. But its blend sits above the jams it comes after.</span></div>
+      <div class="ph">
+        <div class="gp">
+          <div class="cd gcard">
+            <div class="ch"><svg class="i s mdim"><use href="#chev-d"/></svg><svg class="i gi"><use href="#group"/></svg><span class="nm">Wash</span><span class="bdg">60%</span><svg class="i s acc"><use href="#vmask"/></svg><span class="grow"></span><span class="sw on"></span></div>
+            <div class="tb"><div class="th set"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-u"/></svg></div></div>
+            <div class="blend">
+              <span class="lab">Blend</span>
+              <div class="row"><span class="l">Opacity</span><span class="track"><i style="width:60%"></i><b style="left:60%"></b></span><span class="v">60%</span></div>
+              <div class="row"><span class="l">Mask</span><span class="note">None: shows everywhere. Start one with:</span></div>
+              <div class="tiles">
+                <span><svg class="i s"><use href="#brush"/></svg>Brush</span><span><svg class="i s"><use href="#blinds"/></svg>Linear</span><span><svg class="i s"><use href="#radial"/></svg>Radial</span>
+                <span><svg class="i s"><use href="#rect"/></svg>Rectangle</span><span><svg class="i s"><use href="#pen"/></svg>Pen</span><span><svg class="i s"><use href="#sun"/></svg>Brightness</span>
+              </div>
+            </div>
+            <div class="ft"><span class="mdim" style="font-size:11px">2 jams</span><span class="grow"></span>Ungroup</div>
+          </div>
+          <div class="cd">
+            <div class="ch"><span class="n">2</span><svg class="i acc"><use href="#iter"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+            <div class="tb"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+          </div>
+          <div class="cd"><div class="ch"><span class="n">3</span><svg class="i acc"><use href="#mountain"/></svg><span class="nm">echo</span><span class="grow"></span><span class="sw on"></span></div></div>
+        </div>
+      </div>
+      <p class="cap">The head card open; the jams below it, inside the panel.</p>
+    </div>
+
+    <!-- C ------------------------------------------------------------- -->
+    <div class="choice">
+      <h3>C. A rail from the jams to the Toolbox <span class="tag" style="color:var(--fg-dim);background:var(--line)">Experiment</span></h3>
+      <p>A as the base, plus a thin green rail down the panel's left edge: a tick out to each jam, ending in a dot at the group's Toolbox, like the line in a merge diagram. It says "these jams feed this blend" without words.</p>
+      <div class="pros"><b>Space</b><span>About 16 px of width off every card in the group.</span><b>Clicks</b><span>Same as A.</span><b>Clarity</b><span>The most direct tie between the jams and the Toolbox. New: no other part of the app draws lines like this.</span></div>
+      <div class="ph">
+        <div class="gp">
+          <div class="gh"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="cnt">2 jams</span><span class="bdg">60%</span><svg class="i s acc"><use href="#vmask"/></svg><span class="grow"></span><span class="sw on"></span></div>
+          <div class="railed">
+            <div class="cd">
+              <div class="ch"><span class="n">2</span><svg class="i acc"><use href="#iter"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+              <div class="tb"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+            </div>
+            <div class="cd"><div class="ch"><span class="n">3</span><svg class="i acc"><use href="#mountain"/></svg><span class="nm">echo</span><span class="grow"></span><span class="sw on"></span></div></div>
+            <div class="cd end">
+              <div class="tb" style="border-top:none"><div class="th set"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-u"/></svg></div></div>
+              <div class="blend">
+                <span class="lab">Blend</span>
+                <div class="row"><span class="l">Opacity</span><span class="track"><i style="width:60%"></i><b style="left:60%"></b></span><span class="v">60%</span></div>
+                <div class="row"><span class="l">Mask</span><span class="note">None: shows everywhere.</span></div>
+                <div class="tiles">
+                  <span><svg class="i s"><use href="#brush"/></svg>Brush</span><span><svg class="i s"><use href="#blinds"/></svg>Linear</span><span><svg class="i s"><use href="#radial"/></svg>Radial</span>
+                  <span><svg class="i s"><use href="#rect"/></svg>Rectangle</span><span><svg class="i s"><use href="#pen"/></svg>Pen</span><span><svg class="i s"><use href="#sun"/></svg>Brightness</span>
+                </div>
+              </div>
+              <div class="ft"><span class="grow"></span>Ungroup</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="cap">The rail ends in a dot at the group's Toolbox.</p>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2>Round 2: the group in green</h2>
+  <p>From your screenshot: two Toolbox rows close together read as one card's. Here the group's panel takes a faint green tint and edge, and its own Toolbox card a deeper green with a green edge and heading, plus a small "group" after the word. A jam's Toolbox stays grey, so the green one is plainly the group's. Shown shut, as in your screenshot: jam 2 open with its own Toolbox, the group's below.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A2. A in green <span class="tag">Recommended</span></h3>
+      <p>The tint and the green Toolbox alone. Costs no width.</p>
+      <div class="ph">
+        <div class="gp tint">
+          <div class="gh"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="cnt">2 jams</span><span class="bdg">60%</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd">
+              <div class="ch"><span class="n">2</span><svg class="i acc"><use href="#iter"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+              <div class="tb"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+            </div>
+          <div class="cd"><div class="ch"><span class="n">3</span><svg class="i acc"><use href="#mountain"/></svg><span class="nm">echo</span><span class="grow"></span><span class="sw on"></span></div></div>
+          <div class="cd gtb">
+              <div class="tb" style="border-top:none"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="who">· group</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+              <div class="ft"><span class="grow"></span>Ungroup</div>
+            </div>
+        </div>
+      </div>
+    </div>
+    <div class="choice">
+      <h3>C2. C in green</h3>
+      <p>The same, with the rail from each jam ending in a dot at the group's Toolbox. The strongest tie, at about 16 px of width.</p>
+      <div class="ph">
+        <div class="gp tint">
+          <div class="gh"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="cnt">2 jams</span><span class="bdg">60%</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="railed">
+            <div class="cd">
+              <div class="ch"><span class="n">2</span><svg class="i acc"><use href="#iter"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+              <div class="tb"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+            </div>
+            <div class="cd"><div class="ch"><span class="n">3</span><svg class="i acc"><use href="#mountain"/></svg><span class="nm">echo</span><span class="grow"></span><span class="sw on"></span></div></div>
+            <div class="cd gtb end">
+              <div class="tb" style="border-top:none"><div class="th"><svg class="i"><use href="#toolbox"/></svg><span class="lab">Toolbox</span><span class="who">· group</span><span class="grow"></span><svg class="i"><use href="#chev-d"/></svg></div></div>
+              <div class="ft"><span class="grow"></span>Ungroup</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Questions</h2>
+  <ul>
+    <li><b>A, B or C</b> (or A with B's group icon in the panel's header), <b>in green or not</b> (round 2). <i>I recommend A2: the green tells the group's Toolbox from a jam's at a glance, at no cost in width; the rail can be added later if it still isn't clear.</i></li>
+    <li><b>Folded with the group:</b> folding the group (its chevron) hides its Toolbox too, as now. <i>I recommend keeping that.</i></li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The options round for groups of jams and smushing, 2026-12-11: glitchRx
+     0.10.0 first, then photoRx's next release (steps, not jams). A record of
+     what was offered and decided; open it in any browser. -->
+<title>Groups and Smush</title>
+<style>
+/* Fonts: self-hosted, the copies in fonts/ beside this page, so it needs
+   no network. One weight each; bolder text is synthesized. */
+@font-face { font-family: 'Young Serif'; src: url('fonts/YoungSerif-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/Outfit-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Courier Prime'; src: url('fonts/CourierPrime-Regular.ttf') format('truetype'); font-display: swap; }
+</style>
+<style>
+/* The page in the apps' Gruvbox tokens; the mockups always in the app's
+   dark theme, as it is usually run. */
+:root {
+  --bg: #f4efe0; --card: #fbf7ec; --fg: #3c3836; --fg-dim: #7c6f64;
+  --line: rgb(60 56 54 / 0.14); --accent: #79740e; --accent-soft: rgb(121 116 14 / 0.14); --rec: #79740e;
+  --m-bg: #1d2021; --m-card: #282828; --m-card2: #32302f; --m-fg: #ebdbb2; --m-dim: #928374;
+  --m-line: #3a3735; --m-fill: rgb(235 219 178 / 0.08); --m-fill2: rgb(235 219 178 / 0.16);
+  --m-accent: #b8bb26; --m-accent-soft: rgb(184 187 38 / 0.18); --m-danger: #fb4934; --m-track: #504945;
+  --font-head: "Young Serif", Georgia, serif;
+  --font: "Outfit", system-ui, sans-serif;
+  --mono: "Courier Prime", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+    --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+  --line: rgb(235 219 178 / 0.12); --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16); --rec: #b8bb26;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.55 var(--font);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+main { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; text-wrap: balance; margin: 0; }
+h1 { font-size: 2.1rem; }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 70ch; }
+.lede { color: var(--fg-dim); }
+section { display: flex; flex-direction: column; gap: 16px; }
+.eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-dim); font-weight: 500; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }
+.choice { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; border: 1px solid transparent; }
+.choice.rec { border-color: var(--rec); }
+.choice h3 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tag { font-family: var(--font); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.tag.exp { background: transparent; border: 1px solid var(--accent); }
+.choice p, .note { font-size: 0.92rem; }
+.note { color: var(--fg-dim); }
+ul.plain, ol.plain { margin: 0; padding-left: 20px; font-size: 0.95rem; display: flex; flex-direction: column; gap: 5px; max-width: 72ch; }
+.pros { font-size: 0.88rem; display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; }
+.pros b { font-weight: 600; color: var(--fg-dim); }
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+.brief { background: var(--card); border-radius: 14px; padding: 16px 18px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 0.95rem; }
+.brief b { font-weight: 600; }
+@media (max-width: 560px) { .brief { grid-template-columns: 1fr; } .brief b { margin-top: 6px; } }
+.reply { background: var(--card); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.screens { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.cap { font-size: 0.8rem; color: var(--fg-dim); margin-top: 6px; max-width: 300px; }
+
+/* ---------- The app, in miniature (dark) ---------- */
+.ph { width: 350px; max-width: 100%; background: var(--m-bg); color: var(--m-fg); border-radius: 18px; border: 1px solid var(--m-line);
+  padding: 10px 10px 0; font-size: 13px; display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden; }
+.ph .ser { font-family: var(--font-head); }
+.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.i.s { width: 15px; height: 15px; }
+.i.l { width: 20px; height: 20px; }
+.acc { color: var(--m-accent); }
+.mdim { color: var(--m-dim); }
+.hd { display: flex; align-items: center; gap: 8px; padding: 4px 4px 8px; border-bottom: 1px solid var(--m-line); min-height: 34px; }
+.hd .lab { font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--m-dim); font-weight: 500; }
+.hd .cnt { font-size: 11.5px; color: var(--m-dim); }
+.hd .cnt.on { color: var(--m-accent); }
+.grow { flex: 1; }
+/* Edit mode rows */
+.rw { display: flex; align-items: center; gap: 8px; background: var(--m-card); border-radius: 10px; min-height: 38px; padding: 0 8px; }
+.rw.sel { box-shadow: inset 0 0 0 2px var(--m-accent); margin: 0 2px; }
+.rw .nm { font-family: var(--font-head); font-size: 13.5px; white-space: nowrap; }
+.rw .nm small { font-family: var(--font); color: var(--m-dim); font-size: 11.5px; }
+.rw .grip { color: var(--m-dim); }
+.rw.sm { opacity: 0.55; }
+.ind { margin-left: 14px; }
+.gh { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; }
+.gh .gn { font-family: var(--font-head); font-size: 13.5px; }
+.gbox { background: var(--m-fill); border-radius: 12px; padding: 0 4px 4px; display: flex; flex-direction: column; gap: 4px; }
+.gbox.sel { box-shadow: inset 0 0 0 2px var(--m-accent); }
+.from { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-dim); }
+/* The bottom bar */
+.bar { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--m-line); padding: 8px 2px 10px; margin-top: auto; }
+.tb { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 9px; background: var(--m-fill); color: var(--m-accent); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.tb.solid { background: var(--m-accent); color: var(--m-bg); }
+.tb.off { color: var(--m-dim); opacity: 0.6; }
+.tb .i { width: 15px; height: 15px; }
+.ib { display: inline-flex; padding: 5px; color: var(--m-accent); }
+.ib.dng { color: var(--m-danger); }
+.ib.off { color: var(--m-dim); opacity: 0.5; }
+.split { display: inline-flex; border-radius: 9px; overflow: hidden; }
+.split .tb { border-radius: 0; }
+.split .tb + .tb { border-left: 1px solid var(--m-bg); padding: 5px 6px; }
+/* Popover menu */
+.pop { position: absolute; background: var(--m-card2); border-radius: 12px; padding: 4px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.5); display: flex; flex-direction: column; width: 236px; z-index: 2; }
+.pop .it { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; font-size: 12.5px; }
+.pop .it small { display: block; color: var(--m-dim); font-size: 10.5px; }
+.pop .it.hi { background: var(--m-fill); }
+.pop .it.off { opacity: 0.4; }
+.pop hr { border: 0; border-top: 1px solid var(--m-line); margin: 3px 4px; width: auto; }
+/* Card view */
+.cd { background: var(--m-card); border-radius: 12px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; min-height: 40px; }
+.cd .n { font-size: 10.5px; color: var(--m-dim); font-weight: 600; min-width: 12px; }
+.cd .nm { font-family: var(--font-head); font-size: 14px; }
+.cd .bdg { font-size: 10px; color: var(--m-dim); background: var(--m-fill); border-radius: 5px; padding: 0 5px; }
+.sw { flex: none; width: 34px; height: 20px; border-radius: 11px; background: var(--m-track); position: relative; }
+.sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fbf1c7; }
+.sw.on { background: var(--m-accent); }
+.sw.on::after { left: auto; right: 2px; }
+.gp { background: var(--m-fill); border-radius: 14px; padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.gp .ghd { display: flex; align-items: center; gap: 8px; padding: 6px 6px 4px 8px; }
+.gp .ghd .gn { font-family: var(--font-head); font-size: 14.5px; }
+.gp .gft { display: flex; align-items: center; gap: 4px; padding: 2px 4px 4px; font-size: 12px; color: var(--m-accent); }
+.gp .gft span { padding: 4px 6px; }
+/* A smushed picture: a card with a thumbnail and a pressed stack under it. */
+.sm { position: relative; background: var(--m-card); border-radius: 12px; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 8px; margin-bottom: 6px;
+  box-shadow: 0 3px 0 -1px #2f2d2c, 0 6px 0 -2px #363331; }
+.thumb { width: 44px; height: 32px; border-radius: 6px; flex: none;
+  background: linear-gradient(180deg, transparent 0 30%, rgb(211 134 155 / 0.85) 30% 36%, transparent 36% 58%, rgb(131 165 152 / 0.9) 58% 63%, transparent 63%),
+              linear-gradient(90deg, #458588, #b8bb26 40%, #fe8019 70%, #d3869b); }
+.sm .t { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sm .t b { font-family: var(--font-head); font-weight: 400; font-size: 14px; }
+.sm .t small { color: var(--m-dim); font-size: 11px; }
+/* The smush line (option D) */
+.sl { display: flex; align-items: center; gap: 6px; color: var(--m-accent); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; padding: 2px 2px; }
+.sl::before, .sl::after { content: ""; flex: 1; height: 2px; background: var(--m-accent); border-radius: 2px; }
+.sl .knob { display: inline-flex; align-items: center; gap: 4px; background: var(--m-accent); color: var(--m-bg); border-radius: 99px; padding: 2px 8px 2px 6px; }
+.squish { display: flex; flex-direction: column; gap: 2px; }
+.squish .cd { min-height: 14px; border-radius: 6px; opacity: 0.55; font-size: 9px; padding: 0 8px; }
+.squish .cd .nm { font-size: 9.5px; }
+/* Sheets and dialogs */
+.sheet { background: var(--m-card); border-radius: 16px 16px 0 0; margin: 0 -10px; padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -8px 24px rgb(0 0 0 / 0.45); }
+.sheet h4 { margin: 0; font-family: var(--font-head); font-weight: 400; font-size: 17px; }
+.sheet .tx { color: var(--m-dim); font-size: 12px; line-height: 1.45; }
+.sheet .grp { background: var(--m-bg); border-radius: 10px; }
+.sheet .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.sheet .row + .row { border-top: 1px solid var(--m-line); }
+.sheet .row .t { flex: 1; display: flex; flex-direction: column; line-height: 1.3; }
+.sheet .row .t small { color: var(--m-dim); font-size: 11px; }
+.sheet .btns { display: flex; gap: 8px; justify-content: flex-end; }
+.dim-stage { height: 120px; border-radius: 10px; background: linear-gradient(90deg, #1b1b1b, #262626); opacity: 0.6; }
+.tbx { display: flex; flex-direction: column; gap: 8px; background: var(--m-card); border-radius: 12px; padding: 10px; }
+.tbx .lab { font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--m-dim); }
+.slider { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--m-accent) 70%, var(--m-track) 70%); position: relative; flex: 1; }
+.slider::after { content: ""; position: absolute; left: calc(70% - 8px); top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #fbf1c7; }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chips span { background: var(--m-fill); color: var(--m-accent); font-size: 11px; border-radius: 8px; padding: 4px 8px; }
+/* The "everything above" diagram */
+.flow { display: flex; gap: 18px; flex-wrap: wrap; align-items: stretch; }
+.flow .col { background: var(--m-bg); color: var(--m-fg); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 5px; width: 300px; max-width: 100%; border: 1px solid var(--m-line); font-size: 12.5px; }
+.flow .step { display: flex; align-items: center; gap: 8px; background: var(--m-card); border-radius: 8px; padding: 5px 8px; }
+.flow .step.pick { box-shadow: inset 0 0 0 2px var(--m-accent); }
+.flow .step.in { background: var(--m-accent-soft); }
+.flow .ar { color: var(--m-dim); font-size: 11px; padding-left: 10px; font-family: var(--mono); }
+.flow .pic { display: flex; align-items: center; gap: 8px; padding: 4px 8px; color: var(--m-dim); font-size: 11.5px; }
+</style>
+</head>
+<body>
+<!-- Lucide icons (stroke 1.75), as the apps use them. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></symbol>
+  <symbol id="circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="grip" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+  <symbol id="sq-minus" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 12h8"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="dices" viewBox="0 0 24 24"><rect width="12" height="12" x="2" y="10" rx="2"/><path d="m17.92 14 3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6"/><path d="M6 18h.01"/><path d="M10 14h.01"/><path d="M15 6h.01"/><path d="M18 9h.01"/></symbol>
+  <symbol id="group" viewBox="0 0 24 24"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></symbol>
+  <symbol id="ungroup" viewBox="0 0 24 24"><rect width="8" height="6" x="5" y="4" rx="1"/><rect width="8" height="6" x="11" y="14" rx="1"/></symbol>
+  <symbol id="fold" viewBox="0 0 24 24"><path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3-3-3 3"/><path d="m15 5-3 3-3-3"/></symbol>
+  <symbol id="unfold" viewBox="0 0 24 24"><path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3 3-3-3"/><path d="m15 5-3-3-3 3"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol>
+  <symbol id="echo" viewBox="0 0 24 24"><path d="m3 20 5-14 4 9 3-6 6 11"/></symbol>
+  <symbol id="swirl" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/><path d="M15 8a4 4 0 1 0 1 6"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></symbol>
+  <symbol id="image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+</svg>
+
+<main>
+
+<header style="display:flex;flex-direction:column;gap:10px">
+  <span class="eyebrow">Options round · 2026-12-11 · glitchRx 0.10.0, then photoRx</span>
+  <h1>Groups and smushing</h1>
+  <p class="lede">Where the Group and Smush buttons go, how a group and a smushed picture look in the list, and what a smush keeps in the file. Four layouts below (A to D, D the experiment), on top of a few changes every option shares. Mock-ups are at phone width, in the dark theme; the desktop pane is the same list, wider.</p>
+</header>
+
+<section>
+  <h2>The brief</h2>
+  <div class="brief">
+    <b>Problem</b><span>A long setlist is hard to manage: jams that work together can't be switched off, masked or faded as one. And every jam re-renders on every change, so a dozen jams in, editing is slow; a jam with a song also drags the song along in the project.</span>
+    <b>Moment of use</b><span>Mid-session, once a look is working: "these four are the base, keep them, now build on top". On the phone with a thumb, or the desktop pane with a mouse.</span>
+    <b>Done looks like</b><span>Select jams, Group them: one switch, one mask, one opacity, one name. Smush: the jams above a point become one picture to work on top of, fast, with the option to keep them in the <code>.glrx</code> to unsmush later.</span>
+    <b>Must keep</b><span>Edit mode as it is (hold a jam, select, drag, rename). Preset groups ("From setlist") keep working. Undo covers group, ungroup, smush and unsmush.</span>
+    <b>Out of scope</b><span>Groups inside groups (see question 5). Smushing a group in the middle without what's above it (see the next section: it can't be done). Groups across photos.</span>
+    <b>Reversibility</b><span>Screens are easy to change. Hard to change: the setlist format (groups get a name, switch, mask and opacity; a smush gets a place in the list) and the <code>.glrx</code> (a smushed picture and, kept or not, its jams). Old files open as they do now.</span>
+  </div>
+</section>
+
+<section>
+  <h2>First: a smush always takes everything above it</h2>
+  <p>Jams run top to bottom, each one bending the picture the one above handed it. So the picture coming out of jam 4 already holds jams 1 to 3. Freezing jam 4 into a picture freezes 1 to 3 with it: change jam 2 afterward and the frozen picture can't know. This is why a smush is a point in the list rather than a set of jams, whichever layout you pick. The same holds for a group with a mask or opacity: it blends over the picture from above, so that picture is part of what gets frozen.</p>
+  <div class="flow">
+    <div class="col">
+      <span class="from">You select echo-1 and Smush</span>
+      <div class="pic"><svg class="i s"><use href="#image"/></svg> the photo</div>
+      <div class="step in"><svg class="i s acc"><use href="#echo"/></svg><span class="ser">echo-0</span></div>
+      <div class="step in"><svg class="i s acc"><use href="#swirl"/></svg><span class="ser">reverb</span></div>
+      <div class="step in pick"><svg class="i s acc"><use href="#echo"/></svg><span class="ser">echo-1</span></div>
+      <div class="step"><svg class="i s acc"><use href="#wave"/></svg><span class="ser">vocoder</span></div>
+      <div class="step"><svg class="i s acc"><use href="#grid"/></svg><span class="ser">sort</span></div>
+    </div>
+    <div class="col">
+      <span class="from">After: 1 to 3 are one picture</span>
+      <div class="sm"><span class="thumb"></span><span class="t"><b>Smushed</b><small>3 jams · echo-0 to echo-1</small></span></div>
+      <div class="step"><svg class="i s acc"><use href="#wave"/></svg><span class="ser">vocoder</span></div>
+      <div class="step"><svg class="i s acc"><use href="#grid"/></svg><span class="ser">sort</span></div>
+      <span class="ar">only these two re-render now</span>
+    </div>
+  </div>
+  <p class="note">So Smush reads as "smush through here": the lowest selected jam marks the point. Selecting only the vocoder would smush all four above it too, and the confirm sheet says so ("Smush 4 jams: echo-0 to vocoder"). Smush all is the same with the last jam as the point. A second smush below the first takes the first in with it, so there is only ever one smushed picture, at the top.</p>
+</section>
+
+<section>
+  <h2>In every option</h2>
+  <p>Your notes, applied to Edit mode whichever layout wins:</p>
+  <ul class="plain">
+    <li><b>The dice goes</b> from Edit mode's bar. Re-rolling stays on each card (Placement, beside the seed).</li>
+    <li><b>"3 selected" moves up</b> beside Jams in the header, in the accent color while anything is selected.</li>
+    <li><b>The rename pencil sits right after the name</b> on a selected row, not out by the grip.</li>
+    <li><b>Done stays in both places</b>, the header and the bar beside the thumb. "2 selected" leaving the bar's middle is what frees the room for Group and Smush.</li>
+  </ul>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:300px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><span class="grow"></span><svg class="i s acc"><use href="#pencil"/></svg><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><span class="grow"></span><svg class="i s acc"><use href="#pencil"/></svg><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="grow mdim" style="text-align:center;font-size:11.5px">2 selected</span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib off"><svg class="i"><use href="#dices"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">Today.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:300px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 2 selected</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="grow mdim" style="text-align:center;font-size:11px">room for Group and Smush</span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">Every option starts here: count up top, pencil by the name, no dice.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ A ============================ -->
+<section>
+  <span class="eyebrow">Option A</span>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. Group, and a Smush menu, in the bar <span class="tag">Recommended</span></h3>
+      <p>Your sketch. The bar reads left to right: select all, <b>Group</b>, <b>Smush &#8964;</b>, then Done, duplicate and remove at the right. Group needs two or more jams selected. The Smush button opens a menu: <i>Smush through echo-1</i> (from the selection), <i>Smush all</i>, and <i>Unsmush</i> when there's a kept smush. Either one opens the confirm sheet (below, shared by every option).</p>
+      <div class="pros"><b>Space</b><span>Fits a 390px phone with room to spare; nothing new on the cards.</span><b>Clicks</b><span>Two: Smush, then the menu item (then the sheet).</span><b>Clarity</b><span>Both actions always in the same place, labeled with words, not icons. Smush all works with nothing selected.</span></div>
+    </div>
+  </div>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:340px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 2 selected</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#grid"/></svg><span class="nm">sort</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="tb"><svg class="i"><use href="#group"/></svg>Group</span><span class="tb"><svg class="i"><use href="#fold"/></svg>Smush<svg class="i"><use href="#chev-d"/></svg></span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">Two selected: Group and Smush both live.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:340px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 2 selected</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="pop" style="left:46px;bottom:52px">
+          <div class="it hi"><svg class="i acc"><use href="#fold"/></svg><span>Smush through echo-1<small>jams 1 to 3 become one picture</small></span></div>
+          <div class="it"><svg class="i acc"><use href="#fold"/></svg><span>Smush all<small>all 5 jams</small></span></div>
+          <hr>
+          <div class="it off"><svg class="i"><use href="#unfold"/></svg><span>Unsmush<small>nothing smushed yet</small></span></div>
+        </div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="tb"><svg class="i"><use href="#group"/></svg>Group</span><span class="tb solid"><svg class="i"><use href="#fold"/></svg>Smush<svg class="i"><use href="#chev-d"/></svg></span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">The Smush menu, opened upward from the bar.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:340px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="gbox">
+          <div class="gh"><svg class="i mdim"><use href="#circle"/></svg><span class="gn">Wash</span><span class="from">2 jams</span><span class="grow"></span><svg class="i grip" style="color:var(--m-dim)"><use href="#grip"/></svg></div>
+          <div class="rw ind"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+          <div class="rw ind"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        </div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#square"/></svg></span><span class="tb off"><svg class="i"><use href="#group"/></svg>Group</span><span class="tb"><svg class="i"><use href="#fold"/></svg>Smush<svg class="i"><use href="#chev-d"/></svg></span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib off"><svg class="i"><use href="#copy"/></svg></span><span class="ib off"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">After Group: a panel like a preset group's, named (rename with its pencil). With a group selected, Group becomes Ungroup.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ B ============================ -->
+<section>
+  <span class="eyebrow">Option B</span>
+  <div class="choices">
+    <div class="choice">
+      <h3>B. A bar that changes with the selection</h3>
+      <p>As in iOS Files or Photos: the bar offers only what fits what's selected. Nothing selected: <i>Smush all</i>. Loose jams: <i>Group</i>, <i>Smush</i> (through the lowest one), duplicate, remove. A group: <i>Ungroup</i>, <i>Smush</i>, duplicate, remove. No menus.</p>
+      <div class="pros"><b>Space</b><span>Same as A, but never a disabled button.</span><b>Clicks</b><span>One to the sheet: the shortest.</span><b>Clarity</b><span>Buttons appear and move as the selection changes, so the thumb can't learn a spot; Smush all is hidden once anything is selected.</span></div>
+    </div>
+  </div>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:180px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#square"/></svg></span><span class="tb"><svg class="i"><use href="#fold"/></svg>Smush all</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span></div>
+      </div>
+      <p class="cap">Nothing selected.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:180px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 2 selected</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="tb"><svg class="i"><use href="#group"/></svg>Group</span><span class="tb"><svg class="i"><use href="#fold"/></svg>Smush</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">Loose jams selected.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:180px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 1 group</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="gbox sel"><div class="gh"><svg class="i acc"><use href="#circle-check"/></svg><span class="gn">Wash</span><span class="from">2 jams</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip" style="color:var(--m-dim)"><use href="#grip"/></svg></div></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="tb"><svg class="i"><use href="#ungroup"/></svg>Ungroup</span><span class="tb"><svg class="i"><use href="#fold"/></svg>Smush</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">A group selected.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ C ============================ -->
+<section>
+  <span class="eyebrow">Option C</span>
+  <div class="choices">
+    <div class="choice">
+      <h3>C. Group in the bar, Smush on the group's own panel</h3>
+      <p>Reuses what's there: a preset group's panel already has Revert, Update setlist and Ungroup at its foot. A group of your own gets <i>Ungroup</i> and <i>Smush</i> there, in the card view, not in Edit mode. Edit mode's bar only gains Group. To smush loose jams, group them first.</p>
+      <div class="pros"><b>Space</b><span>The least new: one button in the bar, one on the panel.</span><b>Clicks</b><span>Group, then Smush on the panel: more steps for a quick smush.</span><b>Clarity</b><span>Reads as "smush this group", which hides that the jams above go in too (the sheet has to say it). No Smush all, unless all is grouped.</span></div>
+    </div>
+  </div>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:330px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#chev-d"/></svg><svg class="i acc"><use href="#pencil"/></svg></div>
+        <div class="cd"><span class="n">1</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small class="mdim" style="font-family:var(--font);font-size:11px">-0</small></span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="gp">
+          <div class="ghd"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="bdg">60%</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd"><span class="n">2</span><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd"><span class="n">3</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small class="mdim" style="font-family:var(--font);font-size:11px">-1</small></span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="gft"><span>Toolbox</span><span class="grow"></span><span>Ungroup</span><span style="display:inline-flex;gap:4px;align-items:center"><svg class="i s"><use href="#fold"/></svg>Smush</span></div>
+        </div>
+        <div class="cd"><span class="n">4</span><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><span class="sw on"></span></div>
+      </div>
+      <p class="cap">The card view: the group's foot holds its Toolbox (mask, opacity), Ungroup and Smush.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:330px">
+        <div class="hd"><span class="lab">Jams</span><span class="cnt on">· 2 selected</span><span class="grow"></span><svg class="i acc"><use href="#check"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-0</small></span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw sel"><svg class="i acc"><use href="#circle-check"/></svg><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo<small>-1</small></span><svg class="i s acc"><use href="#pencil"/></svg><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="rw"><svg class="i mdim"><use href="#circle"/></svg><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><svg class="i grip"><use href="#grip"/></svg></div>
+        <div class="bar"><span class="ib"><svg class="i l"><use href="#sq-minus"/></svg></span><span class="tb"><svg class="i"><use href="#group"/></svg>Group</span><span class="grow"></span><span class="ib"><svg class="i"><use href="#check"/></svg></span><span class="ib"><svg class="i"><use href="#copy"/></svg></span><span class="ib dng"><svg class="i"><use href="#trash"/></svg></span></div>
+      </div>
+      <p class="cap">Edit mode only gains Group.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ D ============================ -->
+<section>
+  <span class="eyebrow">Option D, the experiment</span>
+  <div class="choices">
+    <div class="choice">
+      <h3>D. The smush line <span class="tag exp">Out of the box</span></h3>
+      <p>Since a smush is really a point in the list, make it one: a thin green line with a handle, parked above the first jam. Drag it down past jams and they squish together under it, pressed into one picture; drag it back up to unsmush (when the jams are kept). It lives in the card view, so no trip to Edit mode. Like the rollback bar in Fusion 360's timeline, or freezing a track in a DAW. Group stays in Edit mode's bar, as in C.</p>
+      <p class="note">On a phone, a long drag through a tall list is awkward, so the line's handle also opens a small menu (Smush through: a jam picker, Smush all, Unsmush). Letting go asks with the same sheet as every option.</p>
+      <div class="pros"><b>Space</b><span>One thin line in the list; nothing in the bars.</span><b>Clicks</b><span>One drag, or handle then pick.</span><b>Clarity</b><span>Shows exactly what a smush is and where it sits. New gesture to discover; the line is always there, even for people who never smush.</span></div>
+    </div>
+  </div>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:290px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#chev-d"/></svg><svg class="i acc"><use href="#pencil"/></svg></div>
+        <div class="sl"><span class="knob"><svg class="i s"><use href="#fold"/></svg>Smush line</span></div>
+        <div class="cd"><span class="n">1</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo-0</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">2</span><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">3</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo-1</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">4</span><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><span class="sw on"></span></div>
+      </div>
+      <p class="cap">Parked at the top: nothing smushed.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:290px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#chev-d"/></svg><svg class="i acc"><use href="#pencil"/></svg></div>
+        <div class="squish">
+          <div class="cd"><span class="nm">echo-0</span></div>
+          <div class="cd"><span class="nm">reverb</span></div>
+        </div>
+        <div class="cd" style="opacity:0.8"><span class="n">3</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo-1</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="sl" style="transform:translateY(-2px)"><span class="knob"><svg class="i s"><use href="#fold"/></svg>3 jams</span></div>
+        <div class="cd"><span class="n">4</span><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">5</span><svg class="i s acc"><use href="#grid"/></svg><span class="nm">sort</span><span class="grow"></span><span class="sw on"></span></div>
+      </div>
+      <p class="cap">Dragging down: the cards above flatten as the line passes them.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:290px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#chev-d"/></svg><svg class="i acc"><use href="#pencil"/></svg></div>
+        <div class="sm"><span class="thumb"></span><span class="t"><b>Smushed</b><small>3 jams · kept, 2.1 MB</small></span><span class="grow"></span></div>
+        <div class="sl"><span class="knob"><svg class="i s"><use href="#unfold"/></svg>Drag up to unsmush</span></div>
+        <div class="cd"><span class="n">4</span><svg class="i s acc"><use href="#wave"/></svg><span class="nm">vocoder</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">5</span><svg class="i s acc"><use href="#grid"/></svg><span class="nm">sort</span><span class="grow"></span><span class="sw on"></span></div>
+      </div>
+      <p class="cap">Let go, confirm: one pressed picture at the top, the line under it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Shared ============================ -->
+<section>
+  <h2>Shared by every option</h2>
+  <h3>The smush sheet, and keeping the jams</h3>
+  <p>Your toggle, in the confirm sheet. On, the <code>.glrx</code> keeps the smushed jams and what they use (a song, a second picture), so Unsmush works after reopening; the sheet says how many MB that adds. Off, the file keeps only the picture: the jams, and any sound or picture only they used, are left out, which is how a smush sheds a song. A setlist (<code>.toml</code>) can't hold a picture, so it always saves the jams, unsmushed: "only for .glrx" is in the toggle's note. Undo brings a smush back either way while the project is open.</p>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:380px">
+        <div class="dim-stage"></div>
+        <div class="grow"></div>
+        <div class="sheet">
+          <h4>Smush 4 jams?</h4>
+          <span class="tx">echo-0 to vocoder become one picture. The jams below it keep working on top, and only they re-render.</span>
+          <div class="grp">
+            <div class="row"><span class="t">Keep the jams<small>Only in .glrx. Adds 64 MB: the vocoder's song and 4 jams.</small></span><span class="sw on"></span></div>
+          </div>
+          <div class="btns"><span class="tb">Cancel</span><span class="tb solid"><svg class="i"><use href="#fold"/></svg>Smush</span></div>
+        </div>
+      </div>
+      <p class="cap">Kept: unsmush any time. The MB is what the jams' own sounds and pictures add; the picture itself is counted on the smushed card.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:380px">
+        <div class="dim-stage"></div>
+        <div class="grow"></div>
+        <div class="sheet">
+          <h4>Smush 4 jams?</h4>
+          <span class="tx">echo-0 to vocoder become one picture. The jams below it keep working on top, and only they re-render.</span>
+          <div class="grp">
+            <div class="row"><span class="t">Keep the jams<small>Off: one-way once saved. The vocoder's song leaves the project with them (64 MB less).</small></span><span class="sw"></span></div>
+          </div>
+          <div class="btns"><span class="tb">Cancel</span><span class="tb solid"><svg class="i"><use href="#fold"/></svg>Smush</span></div>
+        </div>
+      </div>
+      <p class="cap">One-way: the file shrinks by the song.</p>
+    </div>
+    <div>
+      <div class="ph" style="height:380px">
+        <div class="hd"><span class="lab">Jams</span><span class="grow"></span><svg class="i acc"><use href="#chev-d"/></svg><svg class="i acc"><use href="#pencil"/></svg></div>
+        <div class="sm"><span class="thumb"></span><span class="t"><b>Smushed</b><small>4 jams · kept</small></span><span class="grow"></span><span class="tb"><svg class="i"><use href="#unfold"/></svg>Unsmush</span></div>
+        <div class="cd"><span class="n">5</span><svg class="i s acc"><use href="#grid"/></svg><span class="nm">sort</span><span class="grow"></span><span class="sw on"></span></div>
+        <div class="cd"><span class="n">6</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo-2</span><span class="grow"></span><span class="sw on"></span></div>
+        <div style="height:10px"></div>
+        <div class="sm"><span class="thumb"></span><span class="t"><b>Smushed</b><small>4 jams · one-way</small></span><span class="grow"></span></div>
+        <p class="mdim" style="margin:0;font-size:11px">One-way: no Unsmush once saved and reopened (until then, undo).</p>
+      </div>
+      <p class="cap">The smushed card at the top of the list, kept and one-way. Tapping it opens what it holds (the kept jams, read-only, with their names).</p>
+    </div>
+  </div>
+
+  <h3>A group in the card view</h3>
+  <p>A group of your own looks like today's preset group panel, with its name in the serif, a fold chevron, and one switch that turns every jam in it off and on. Its Toolbox holds what the roadmap names: opacity and a mask, applied to what the group does as a whole. A badge shows an opacity under 100%, and the mask badge is its switch, as on a jam. A preset group becomes a group too, its "From setlist" line kept, so there's one kind of panel.</p>
+  <div class="screens">
+    <div>
+      <div class="ph" style="height:410px">
+        <div class="gp">
+          <div class="ghd"><svg class="i s mdim"><use href="#chev-d"/></svg><span class="gn">Wash</span><span class="bdg">60%</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd"><span class="n">2</span><svg class="i s acc"><use href="#swirl"/></svg><span class="nm">reverb</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="cd"><span class="n">3</span><svg class="i s acc"><use href="#echo"/></svg><span class="nm">echo-1</span><span class="grow"></span><span class="sw on"></span></div>
+          <div class="tbx">
+            <span class="lab">Group toolbox</span>
+            <div style="display:flex;align-items:center;gap:10px;font-size:12px"><span>Opacity</span><span class="slider"></span><span class="mdim">60%</span></div>
+            <div style="font-size:12px">Mask</div>
+            <div class="chips"><span>Brush</span><span>Linear</span><span>Radial</span><span>Rectangle</span><span>Pen</span><span>Brightness</span></div>
+          </div>
+          <div class="gft"><span class="grow"></span><span>Ungroup</span></div>
+        </div>
+        <div class="gp" style="opacity:0.55">
+          <div class="ghd"><svg class="i s mdim"><use href="#chev-r"/></svg><span class="gn">Wash</span><span class="from">2 jams · off</span><span class="grow"></span><span class="sw"></span></div>
+        </div>
+      </div>
+      <p class="cap">Open, and folded shut and switched off.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>For photoRx</h2>
+  <ul class="plain">
+    <li>The same parts in its edit mode: "steps" for jams, and the same bar and sheet, since photoRx's editor is glitchRx's.</li>
+    <li>A plainer word than smush to fit its wording: <b>Merge</b> (Photoshop's "Merge layers") or <b>Flatten</b>. Its toggle: "Keep the steps".</li>
+    <li>Groups and the merged picture are stored in the <code>.phrx</code> and the edit, through glitchrx-core's Recipe, so photoRx takes them when it moves its glitchrx-core pin to the release that has them.</li>
+    <li>A merge speeds up its edits too: a long chain of steps re-renders only below the merge.</li>
+  </ul>
+</section>
+
+<section class="reply">
+  <h2>Questions</h2>
+  <ol class="plain">
+    <li><b>Layout:</b> A, B, C or D (or a mix; D's line could join A later). <i>I recommend A.</i></li>
+    <li><b>Smush is "through here"</b>, taking everything above, as the first section explains. OK? <i>It's the only way that stays true to the picture.</i></li>
+    <li><b>The toggle's name and default:</b> "Keep the jams" (my suggestion: says what it does) or your "Save history". Default on or off? <i>I recommend on, remembered per project: losing jams should be the choice you make, and the MB note makes the cost plain.</i></li>
+    <li><b>Grouping jams that aren't next to each other:</b> they gather at the first one's place (which changes the order of what runs), or Group asks for jams in a row. <i>I recommend gathering, with a note saying they moved.</i></li>
+    <li><b>Groups in groups:</b> one level only for now. <i>I recommend one level: the file format can allow more later without breaking.</i></li>
+    <li><b>Preset groups become groups</b> (one panel, "From setlist" kept, with Revert and Update setlist). <i>I recommend yes.</i></li>
+    <li><b>photoRx's word:</b> Merge or Flatten.</li>
+  </ol>
+  <p class="note">Reply with letters and numbers, e.g. "1A 2 ok 3 on, Keep the jams 4 gather 5 one 6 yes 7 Merge", plus any notes.</p>
+</section>
+
+</main>
+</body>
+</html>
