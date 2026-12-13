@@ -8,6 +8,8 @@ Updated 2026-12-13.
 
 ## Released
 
+- **0.16.0** (2026-12-13), tagged and pushed: groups of steps and smush,
+  from glitchRx 0.10.0; projects with a smush are version 3.
 - **0.15.3** (2026-12-12), tagged and pushed, alongside glitchRx 0.10.0:
   glitchrx-core `v0.10.0`, the export dialog's X, `.glrx` originals up
   to 1 GB.
@@ -16,20 +18,18 @@ Updated 2026-12-13.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- **Your desktop (prod) runs 0.15.2**, installed with pacman from
-  `~/aur/photorx` on 2026-12-09; the Keep running service was restarted
-  onto it. `.phrx` files open in photoRx from the file manager.
+- **Your desktop (prod) runs 0.16.0**, installed with pacman from
+  `~/aur/photorx` on 2026-12-13; the Keep running service runs it.
+  `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- **Install 0.15.3 on the desktop**: the desktop package runbook below,
-  with `just aur 0.15.3`.
+- Nothing.
 
 ## In progress
 
-- **0.16.0, groups and smush from glitchRx**: on `release-0.16.0`,
-  green, waiting on Phil to merge, tag and push (the runbook below).
+- Nothing.
 
 ## Next up (no order)
 
