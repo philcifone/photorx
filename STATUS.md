@@ -28,8 +28,8 @@ Updated 2026-12-13.
 
 ## In progress
 
-- **0.16.0, groups and smush from glitchRx**: merged to `main`; the
-  release branch next (the runbook below).
+- **0.16.0, groups and smush from glitchRx**: on `release-0.16.0`,
+  green, waiting on Phil to merge, tag and push (the runbook below).
 
 ## Next up (no order)
 

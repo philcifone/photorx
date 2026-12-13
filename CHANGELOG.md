@@ -8,6 +8,42 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-13
+
+### Added
+
+- **Groups of steps.** In Edit mode, select steps and press Group: they
+  get one switch, one opacity and one mask, and blend as one. Ungroup
+  keeps the steps. Rename a group as you rename a step. The header
+  counts the steps selected.
+- **Smush.** Press the steps at the top into one picture, so only the
+  steps below re-render as you work: sliders below heavy steps such as
+  Sharpen and noise, Zone EQ or Detail EQ go from about half a second to
+  a few hundredths. Smush from Edit mode's Smush menu, or drag the smush
+  line above the cards (a tap opens the same menu). The Smushed card
+  lists the steps that went in, and Unsmush brings them back.
+- A project of a smushed edit carries the smushed picture. Keep the
+  smushed steps, in the save dialog's Project tab, keeps them in the
+  project so you can unsmush after reopening it; off, the project is
+  one-way and smaller to work with.
+
+### Changed
+
+- The Raw toolbox is fixed while the edit is smushed, as the smushed
+  picture holds the raw as developed. Crop, straighten and perspective
+  still change.
+- A project with a smush is project version 3 and needs photoRx 0.16.0
+  to open. Projects without one are written as before.
+
+### Shared with glitchRx
+
+- Groups and smush are glitchRx 0.10.0's, written in its setlist format
+  (`[[group]]`, `[smush]` and `smushed.png` in a project).
+
+### For code using rx-raw
+
+- No changes.
+
 ## [0.15.3] - 2026-12-12
 
 ### Changed
