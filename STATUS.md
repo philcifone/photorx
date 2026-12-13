@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-09.
+Updated 2026-12-12.
 
 ## Released
 
@@ -39,7 +39,11 @@ Updated 2026-12-09.
 
 ## In progress
 
-- Nothing on a branch.
+- **0.15.3 with glitchRx 0.10.0**, branch `pin-glitchrx-0.10.0`, green,
+  waiting to merge: the pin moved to `v0.10.0`, the export dialog's X,
+  `.glrx` originals up to 1 GB. Renders (JPEG, RAF) and setlists are
+  byte-identical to the v0.8.0 pin. Then `release-0.15.3`. Brief:
+  `docs/briefs/glitchrx-0.10.0-pin.md`.
 
 ## Next up (no order)
 
@@ -72,14 +76,6 @@ Updated 2026-12-09.
   result with the glitchrx-core pin, then edit mode's bar. The word is
   smush here too (Phil, 2026-12-12), unless it feels wrong in photoRx's
   GUI: the GUI's word can change alone, the file's and code's stay.
-- **0.15.3 with glitchRx 0.10.0** (a point release, alongside it): the
-  pin moved to `v0.10.0`, the export dialog's X, and `.glrx` originals
-  up to 1 GB (glitchRx now opens 500 MB TIFFs). Brief:
-  `docs/briefs/glitchrx-0.10.0-pin.md`.
-- **The editor's export dialog closes with an X**, not a check, as
-  glitchRx 0.10.0 (Phil, 2026-12-12): a check reads as save, and closing
-  saves nothing. `web/src/editor/components/ExportDialog.svelte`, the
-  close button: lucide `x`, title and label "Close".
 - 
 
 ## Open questions
