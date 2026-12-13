@@ -57,8 +57,9 @@ Slices, each its own commits:
 4. ✓ Smush in the editor: Edit mode's Smush menu, the smushed card, the
    smush line, Keep the smushed steps in the save dialog's Project tab,
    the Raw card fixed while smushed.
-5. ▶ SPEC, CHANGELOG, end-to-end tests (smush through a masked group,
-   what a project keeps), phone and desktop screenshots.
+5. ✓ SPEC, end-to-end tests (smush through a masked group, what a
+   project keeps), phone and desktop screenshots. The CHANGELOG goes on
+   the release branch.
 
 ## Left from shipped releases
 

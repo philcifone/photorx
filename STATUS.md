@@ -29,9 +29,9 @@ Updated 2026-12-12.
 ## In progress
 
 - **0.16.0, groups and smush from glitchRx**, branch `groups-and-smush`:
-  the plan is ROADMAP's 0.16.0 section. Slices 1 to 4 (groups and
-  smush, engine and editor) built; slice 5 (SPEC, CHANGELOG, end-to-end
-  tests) next.
+  the plan is ROADMAP's 0.16.0 section. All five slices built and
+  green; waiting on Phil to look on the branch server (7980) and say
+  merge. Then the 0.16.0 release (CHANGELOG on the release branch).
 
 ## Next up (no order)
 
