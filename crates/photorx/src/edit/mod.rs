@@ -822,6 +822,40 @@ mod tests {
     }
 
     #[test]
+    fn a_smush_through_a_masked_group_renders_as_the_steps_did() {
+        let img = RgbImage::from_fn(40, 10, |x, _| image::Rgb([(x * 6) as u8, 118, 200]));
+        let src = raster_of(img);
+        let whole = grouped(LEFT_HALF);
+        let want = super::render(&whole, &src, None, 1.0).unwrap();
+        // Smushed through the group (its two steps), the loose step below.
+        let top = super::render(&whole.upto(2), &src, None, 1.0).unwrap();
+        let mut smushed = whole.clone();
+        let kept: Vec<_> = smushed.steps.drain(..2).collect();
+        smushed.smush = Some(glitchrx_core::smush::Smush::new(
+            std::sync::Arc::new(Picture::Eight(top)),
+            2,
+            kept,
+        ));
+        assert_eq!(
+            super::render(&smushed, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // The group's mask goes with its kept steps: through the setlist
+        // and back, the group is still theirs, and unsmushed it renders
+        // the same again.
+        let back = steps::read(&steps::write(&smushed)).unwrap();
+        let s = back.smush.as_ref().unwrap();
+        assert_eq!(
+            s.jams.iter().map(|j| j.group).collect::<Vec<_>>(),
+            [Some(1), Some(1)]
+        );
+        assert_eq!(back.groups.len(), 1);
+        assert!(back.groups[0].mask.is_some());
+        let again = super::render(&back.unsmushed(), &src, None, 1.0).unwrap();
+        assert_eq!(again.bytes, want.bytes);
+    }
+
+    #[test]
     fn a_group_of_glitchrx_steps_renders_as_glitchrx_renders_it() {
         let r = recipe_of(&dto(
             r#"{"groups": [{"opacity": 0.4}],

@@ -611,8 +611,8 @@ finished, as a 16-bit linear DNG.
 
 - **Groups**: glitchRx's `[[group]]` in the setlist; a step names its
   group by number (`group = 1`). A group has a name, an opacity and a
-  mask, blending its steps as one with what came before; a group with
-  steps in it switched off leaves them out. Edit mode's Group and
+  mask, blending its steps as one with what came before; a group
+  switched off leaves its steps out. Edit mode's Group and
   Ungroup; the stack shows a group as a panel with its own Toolbox. The
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
