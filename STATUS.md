@@ -39,11 +39,10 @@ Updated 2026-12-12.
 
 ## In progress
 
-- **0.15.3 with glitchRx 0.10.0**, branch `pin-glitchrx-0.10.0`, green,
-  waiting to merge: the pin moved to `v0.10.0`, the export dialog's X,
-  `.glrx` originals up to 1 GB. Renders (JPEG, RAF) and setlists are
-  byte-identical to the v0.8.0 pin. Then `release-0.15.3`. Brief:
-  `docs/briefs/glitchrx-0.10.0-pin.md`.
+- **0.15.3 with glitchRx 0.10.0**, branch `release-0.15.3`, green,
+  waiting to merge and tag (Phil): the pin moved to `v0.10.0`, the export
+  dialog's X, `.glrx` originals up to 1 GB. Then the desktop package
+  runbook below.
 
 ## Next up (no order)
 

@@ -8,6 +8,31 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-12
+
+### Changed
+
+- The editor's export dialog closes with an X, not a check: a check
+  reads as save, and closing saves nothing. Settings and the setlist
+  dialog keep their check, as their changes apply as they are made.
+- photoRx's engine is now glitchRx 0.10.0's. Edits look exactly as they
+  did, raws included, and a project saved now still opens in 0.15.2.
+
+### Fixed
+
+- A glitchRx project (`.glrx`) holding an original over 512 MB, such as
+  a large TIFF scan, opens in the library. The limit is now glitchRx's
+  own, 1 GB.
+
+### Shared with glitchRx
+
+- Released alongside glitchRx 0.10.0, which closes its export dialog
+  with the same X and opens TIFFs of up to 200 megapixels.
+
+### For code using rx-raw
+
+- No changes.
+
 ## [0.15.2] - 2026-12-09
 
 ### Added
@@ -812,7 +837,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/philcifone/photorx/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/philcifone/photorx/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/philcifone/photorx/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/philcifone/photorx/compare/v0.14.0...v0.15.0
