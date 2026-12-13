@@ -8,6 +8,9 @@ Updated 2026-12-12.
 
 ## Released
 
+- **0.15.3** (2026-12-12), tagged and pushed, alongside glitchRx 0.10.0:
+  glitchrx-core `v0.10.0`, the export dialog's X, `.glrx` originals up
+  to 1 GB.
 - **0.15.2** (2026-12-09), tagged and pushed. Open a `.phrx` from the
   desktop by double-click (D-86), Save over for any project, camera info
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
@@ -20,29 +23,14 @@ Updated 2026-12-12.
 
 ## Waiting on Phil
 
-- **Quit and reopen the photoRx window (DONE 2026-12-10 00:30)** on the desktop: it is still the
-  0.15.1 program in memory (the package under it is 0.15.2).
-- **On the Mac: (DONE 2026-12-10 00:30)**
-
-  ```bash
-  # Get the 0.15.2 code.
-  cd ~/coding/photoraxia
-  git pull
-
-  # Build photoRx.app and its .dmg.
-  just mac-app
-  ```
-
-  Then double-click a `.phrx` with the app closed, and again with it open.
-  The Mac-only code compiles (checked from Linux, 2026-12-09); only the
-  double-click itself is untested. (DONE 2026-12-10 00:33)
+- **Install 0.15.3 on the desktop**: the desktop package runbook below,
+  with `just aur 0.15.3`.
 
 ## In progress
 
-- **0.15.3 with glitchRx 0.10.0**, branch `release-0.15.3`, green,
-  waiting to merge and tag (Phil): the pin moved to `v0.10.0`, the export
-  dialog's X, `.glrx` originals up to 1 GB. Then the desktop package
-  runbook below.
+- **0.16.0, groups and smush from glitchRx**, branch `groups-and-smush`:
+  the plan is ROADMAP's 0.16.0 section; slice 1 (groups in the engine)
+  next.
 
 ## Next up (no order)
 

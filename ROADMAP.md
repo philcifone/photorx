@@ -10,6 +10,49 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
+## 0.16.0: groups and smush, from glitchRx
+
+Feature parity with glitchRx 0.10.0's edit mode (Phil, 2026-12-12). The
+design is glitchRx's, from the shared options round
+(`docs/options/2026-12-11-groups-and-smush.html`; glitchRx's SPEC 8.5,
+8.6); the editor's parts are copied from glitchRx's `web/src`. The word is
+smush, with "steps" where glitchRx says jams. glitchRx's other 0.10.0
+additions (Compressor, Limiter, Vocoder, pictures, sounds, pixel layout,
+BMP, Shake) stay glitchRx's.
+
+Different in photoRx:
+
+- The crop, straighten and perspective run after the steps, so they stay
+  live while smushed (glitchRx fixes its crop). The raw settings shape
+  the picture the steps start from: like glitchRx's crop, they are fixed
+  while smushed.
+- photoRx runs its steps itself (`edit::render`, `edit::part`): a group
+  that blends keeps the picture going into its first step and blends over
+  it after its last; for a part, a blending group counts as reaching the
+  whole picture, so it falls into the prefix. A cut before a step uses
+  `Recipe::upto`, so a group cut in half does not blend.
+- The prefix cache already keeps slider edits fast; a smush adds speed on
+  reopening and export, and its picture is the start of every render.
+- A `.phrx` with a smush carries the smushed picture (16-bit PNG for a
+  raw or 16-bit photo) and is project version 3; others stay as before.
+
+Slices, each its own commits:
+
+1. ○ Groups in the engine: render, parts, the mask view of a group's
+   mask, the DTO's groups, `Recipe::upto`. Tests against glitchRx's own
+   render of the same setlist.
+2. ○ Groups in the editor: Group and Ungroup in Edit mode, the green
+   panel with its Toolbox (opacity, mask), the count of selected steps up
+   top. Preset groups stay as they are.
+3. ○ Smush on the server: the smush endpoint (full size, as an export),
+   the smushed picture held, `.phrx` version 3 written and read, Keep the
+   smushed steps.
+4. ○ Smush in the editor: Edit mode's Smush menu, the smushed card, the
+   smush line, Keep the smushed steps in the save dialog's Project tab,
+   the Raw card fixed while smushed.
+5. ○ SPEC, CHANGELOG, end-to-end tests (smush through a masked group,
+   what a project keeps), phone and desktop screenshots.
+
 ## Left from shipped releases
 
 Open items that came up during a release and did not ship with it; the
