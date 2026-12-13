@@ -1,7 +1,7 @@
 {
   "productName": "photoRx",
   "mainBinaryName": "photorx-desktop",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "identifier": "app.photorx",
   "build": {
     "frontendDist": "loading"
