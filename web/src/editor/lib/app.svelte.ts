@@ -47,7 +47,7 @@ import { toggleSmooth } from './shapes';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
-import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -124,11 +124,27 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
       .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false, params: { ...(s.params ?? {}) } }));
     return { ...emptyRecipe(), ...crop, ...groups.tidy(steps, groups.cleanGroups(state.groups)) };
   }
+  // The setlist's own groups (0.16.0), each step pointing at its by number.
+  const own = (saved.recipe?.groups ?? []).map((g, i) => jamGroupFrom(g, i));
   const steps = (saved.recipe?.steps ?? [])
     .filter(known)
     .map(migrated)
-    .map((s) => ({ ...s, uid: newUid(), enabled: true, params: { ...s.params } }));
-  return { ...emptyRecipe(), ...crop, steps };
+    .map(({ group: n, ...s }) => {
+      const g = n ? own[n - 1]?.id : undefined;
+      return { ...s, uid: newUid(), enabled: true, params: { ...s.params }, ...(g ? { group: g } : {}) };
+    });
+  return { ...emptyRecipe(), ...crop, ...groups.tidy(steps, own) };
+}
+
+/** A group read from a setlist (0.16.0) as the app holds it, named if it was not. */
+function jamGroupFrom(g: GroupDto, i: number): JamGroup {
+  const o = g.opacity;
+  return {
+    id: newUid(),
+    name: typeof g.name === 'string' && g.name.trim() ? g.name.trim() : `Group ${i + 1}`,
+    ...(typeof o === 'number' && o >= 0 && o < 1 ? { opacity: o } : {}),
+    ...(g.mask ? { mask: g.mask } : {}),
+  };
 }
 
 /** An export under way (glitchRx's D-85), as the server last reported it. */
@@ -253,12 +269,32 @@ export class App {
     }
   }
 
-  /** A step's place among the steps the server sees (the enabled ones),
+  /** A step's place among the steps the server sees (the ones that run),
    *  or null if it is gone. */
   private stepIndex(uid: string): number | null {
     const at = this.recipe.steps.findIndex((s) => s.uid === uid);
     if (at < 0) return null;
-    return this.recipe.steps.slice(0, at).filter((s) => s.enabled).length;
+    return this.recipe.steps.slice(0, at).filter((s) => this.runs(s)).length;
+  }
+
+  /** A step that runs: on, and not in a group switched off. */
+  private runs(s: StepState): boolean {
+    return s.enabled && !(s.group && this.jamGroup(s.group)?.off);
+  }
+
+  /**
+   * A group's number as sent (from 1), as wireGroups numbers them: in
+   * order of their first step that runs. None for a group that does not
+   * run.
+   */
+  private wireGroupNumber(id: string): number | undefined {
+    const seen: string[] = [];
+    for (const s of this.recipe.steps) {
+      if (!s.group || !this.runs(s) || !this.jamGroup(s.group) || seen.includes(s.group)) continue;
+      seen.push(s.group);
+    }
+    const i = seen.indexOf(id);
+    return i < 0 ? undefined : i + 1;
   }
 
   // -------------------------------------------------------------------------
@@ -605,7 +641,7 @@ export class App {
    * it the active one and start editing.
    */
   addComponent(uid: string, shape: MaskShape): void {
-    const s = this.step(uid);
+    const s = this.maskHolder(uid);
     if (!s) return;
     s.mask ??= emptyMask();
     const ops = s.mask.op ?? [];
@@ -634,7 +670,7 @@ export class App {
   /** The component being edited, if any. */
   get activeMaskOp(): MaskOp | null {
     if (this.activeOp === null) return null;
-    return this.maskTarget?.step.mask?.op?.[this.activeOp] ?? null;
+    return this.maskTarget?.mask?.op?.[this.activeOp] ?? null;
   }
 
   /** A newly active path with too few points to enclose anything carries on being drawn. */
@@ -696,14 +732,14 @@ export class App {
 
   /** The components that copy, cut and the sliders act on. */
   private targets(uid: string): number[] {
-    const n = this.step(uid)?.mask?.op?.length ?? 0;
+    const n = this.maskHolder(uid)?.mask?.op?.length ?? 0;
     if (this.masking !== uid) return [];
     return this.selected.filter((i) => i < n);
   }
 
   /** Set opacity or feather on every selected component. */
   setOpsBlend(uid: string, patch: { opacity?: number; feather?: number }, commit = true): void {
-    const ops = this.step(uid)?.mask?.op;
+    const ops = this.maskHolder(uid)?.mask?.op;
     if (!ops) return;
     for (const i of this.targets(uid)) {
       const op = ops[i];
@@ -722,7 +758,7 @@ export class App {
 
   /** Copy the selected components (or, when not editing, the whole mask). */
   copyMaskOps(uid: string): void {
-    const ops = this.step(uid)?.mask?.op ?? [];
+    const ops = this.maskHolder(uid)?.mask?.op ?? [];
     const pick = this.masking === uid ? this.targets(uid) : ops.map((_, i) => i);
     this.maskClipboard = $state.snapshot(pick.map((i) => ops[i])) as MaskOp[];
   }
@@ -737,7 +773,7 @@ export class App {
 
   /** Paste copied components into a step's mask and select them. */
   pasteMaskOps(uid: string): void {
-    const s = this.step(uid);
+    const s = this.maskHolder(uid);
     if (!s || !this.maskClipboard.length) return;
     s.mask ??= emptyMask();
     // A plain copy: structuredClone cannot copy the reactive proxies.
@@ -758,7 +794,7 @@ export class App {
    * showed (glitchRx D-73, D-75).
    */
   toggleMaskOff(uid: string, index?: number): void {
-    const m = this.step(uid)?.mask;
+    const m = this.maskHolder(uid)?.mask;
     if (!m) return;
     if (index !== undefined && m.off) {
       if (!m.op?.[index]) return;
@@ -778,7 +814,7 @@ export class App {
 
   /** Change mask-wide settings (invert). */
   updateMask(uid: string, patch: Partial<Mask>, commit = true): void {
-    const s = this.step(uid);
+    const s = this.maskHolder(uid);
     if (!s?.mask) return;
     Object.assign(s.mask, patch);
     this.changed(commit);
@@ -786,7 +822,7 @@ export class App {
 
   /** Add a stroke to a brush component. */
   addStroke(uid: string, index: number, stroke: Stroke): void {
-    const op = this.step(uid)?.mask?.op?.[index];
+    const op = this.maskHolder(uid)?.mask?.op?.[index];
     if (op?.shape !== 'brush') return;
     op.stroke.push(stroke);
     this.changed();
@@ -794,14 +830,14 @@ export class App {
 
   /** Change one component's values (a path's points, a brightness range). */
   updateMaskOp(uid: string, index: number, patch: Partial<MaskOp>, commit = true): void {
-    const ops = this.step(uid)?.mask?.op;
+    const ops = this.maskHolder(uid)?.mask?.op;
     if (!ops?.[index]) return;
     Object.assign(ops[index], patch);
     this.changed(commit);
   }
 
   setMaskOpMode(uid: string, index: number, mode: MaskMode): void {
-    const m = this.step(uid)?.mask;
+    const m = this.maskHolder(uid)?.mask;
     if (!m?.op?.[index]) return;
     const { ops, order } = withMode(m.op, index, mode);
     m.op = ops;
@@ -817,7 +853,7 @@ export class App {
    * empty mask would hide the step everywhere), which ends editing.
    */
   removeMaskOps(uid: string, indices: number[]): void {
-    const s = this.step(uid);
+    const s = this.maskHolder(uid);
     const m = s?.mask;
     if (!s || !m?.op) return;
     m.op = m.op.filter((_, i) => !indices.includes(i));
@@ -836,10 +872,34 @@ export class App {
     this.changed();
   }
 
-  /** The step being edited and its number in the stack (from 1). */
-  get maskTarget(): { n: number; step: StepState } | null {
+  /**
+   * What holds the mask `uid` names: a step, or one of the user's groups
+   * (0.16.0), whose mask blends the group's result as a step's does its own.
+   */
+  maskHolder(uid: string | null): { mask?: Mask } | undefined {
+    return uid ? (this.step(uid) ?? this.jamGroup(uid)) : undefined;
+  }
+
+  /**
+   * The mask being edited: its holder, a step (with its number in the
+   * stack, from 1) or a group, and how it is named.
+   */
+  get maskTarget(): {
+    n: number;
+    mask?: Mask;
+    step?: StepState;
+    group?: JamGroup;
+    title: string;
+    off: boolean;
+  } | null {
     const i = this.recipe.steps.findIndex((s) => s.uid === this.masking);
-    return i < 0 ? null : { n: i + 1, step: this.recipe.steps[i] };
+    if (i >= 0) {
+      const step = this.recipe.steps[i];
+      return { n: i + 1, mask: step.mask, step, title: `Step ${i + 1}: ${this.stepName(step)}`, off: !step.enabled };
+    }
+    const group = this.masking ? this.jamGroup(this.masking) : undefined;
+    if (!group || !this.recipe.steps.some((s) => s.group === group.id)) return null;
+    return { n: 0, mask: group.mask, group, title: `Group: ${group.name}`, off: !!group.off };
   }
 
   /**
@@ -850,7 +910,7 @@ export class App {
     this.wake();
     if (this.cropping || this.rawing) return;
     this.stopRetouching();
-    const n = this.step(uid)?.mask?.op?.length ?? 0;
+    const n = this.maskHolder(uid)?.mask?.op?.length ?? 0;
     const was = this.unframed;
     this.masking = uid;
     this.activeOp = index ?? (n ? n - 1 : null);
@@ -911,19 +971,21 @@ export class App {
     const uid = this.masking;
     if (!doc || !uid || !this.tool.show) return;
     const recipe = this.stageDto();
-    // The step's position among the steps sent (enabled ones only).
-    const index = this.recipe.steps.filter((s) => s.enabled).findIndex((s) => s.uid === uid);
-    if (index < 0) {
+    // The step's position among the steps sent (the ones that run), or
+    // a group's number among the groups sent.
+    const index = this.recipe.steps.filter((s) => this.runs(s)).findIndex((s) => s.uid === uid);
+    const group = index < 0 ? this.wireGroupNumber(uid) : undefined;
+    if (index < 0 && !group) {
       this.setMaskUrl(null);
       return;
     }
-    const key = JSON.stringify([doc.id, index, recipe]);
+    const key = JSON.stringify([doc.id, index, group, recipe]);
     if (key === this.maskKey) return;
     this.maskKey = key;
     const rev = this.revision;
     this.maskQueue.request(async () => {
       try {
-        const blob = await api.maskView(doc.id, recipe, index, MASK_TINT);
+        const blob = await api.maskView(doc.id, recipe, Math.max(0, index), MASK_TINT, group);
         if (this.doc?.id !== doc.id || this.masking !== uid) return;
         const url = URL.createObjectURL(blob);
         await preload(url);
@@ -1071,17 +1133,51 @@ export class App {
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
       ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
-      steps: r.steps
-        .filter((s) => s.enabled)
-        .map(({ effect, effect_version, seed, name, params, mask }) => ({
-          effect,
-          ...(effect_version === undefined ? {} : { effect_version }),
-          seed,
-          ...(names && name ? { name } : {}),
-          params,
-          ...(mask ? { mask } : {}),
-        })),
+      ...this.wireGroups(r, names),
     };
+  }
+
+  /**
+   * The steps that run, and the user's groups among them (0.16.0, as
+   * glitchRx 0.10.0): a group switched off leaves its steps out, as a
+   * step's own switch does, and a group with no steps running is left
+   * out. Each step in a group names it by its place in `groups`, from 1.
+   * The names go only where names do (`names`); preset groups are UI only.
+   */
+  private wireGroups(r: RecipeState, names: boolean): { steps: WireStep[]; groups?: GroupDto[] } {
+    const mine = new Map(
+      (r.groups ?? []).filter((g): g is JamGroup => !groups.isPreset(g)).map((g) => [g.id, g]),
+    );
+    const out: GroupDto[] = [];
+    const number = new Map<string, number>();
+    const steps: WireStep[] = [];
+    for (const { effect, effect_version, seed, name, params, mask, enabled, group } of r.steps) {
+      const g = group ? mine.get(group) : undefined;
+      if (!enabled || g?.off) continue;
+      let n: number | undefined;
+      if (g) {
+        n = number.get(g.id);
+        if (n === undefined) {
+          out.push({
+            ...(names ? { name: g.name } : {}),
+            ...(g.opacity !== undefined && g.opacity < 1 ? { opacity: g.opacity } : {}),
+            ...(g.mask ? { mask: g.mask } : {}),
+          });
+          n = out.length;
+          number.set(g.id, n);
+        }
+      }
+      steps.push({
+        effect,
+        ...(effect_version === undefined ? {} : { effect_version }),
+        seed,
+        ...(names && name ? { name } : {}),
+        params,
+        ...(mask ? { mask } : {}),
+        ...(n ? { group: n } : {}),
+      });
+    }
+    return { steps, ...(out.length ? { groups: out } : {}) };
   }
 
   /**
@@ -1153,7 +1249,7 @@ export class App {
       else if (this.activeSpot !== null && this.activeSpot >= n) this.activeSpot = n ? n - 1 : null;
     }
     if (this.masking) {
-      const n = this.step(this.masking)?.mask?.op?.length;
+      const n = this.maskHolder(this.masking)?.mask?.op?.length;
       if (n === undefined) this.stopMasking();
       else {
         if (this.activeOp !== null && this.activeOp >= n) this.activeOp = n ? n - 1 : null;
@@ -1401,15 +1497,27 @@ export class App {
   editingSteps = $state(false);
   /** The step held to start Edit mode, to come in selected. */
   editFirst: string | null = null;
+  /**
+   * The steps selected in Edit mode, by uid. Kept here so the pane's
+   * header can count them (0.16.0); see StepEditList for the rest.
+   */
+  picked = $state<string[]>([]);
 
   startEditingSteps(uid?: string): void {
     if (!this.recipe.steps.length) return;
     this.editFirst = uid ?? null;
+    this.picked = [];
     this.editingSteps = true;
   }
 
   stopEditingSteps(): void {
     this.editingSteps = false;
+    this.picked = [];
+  }
+
+  /** The selected steps that still exist (undo may have taken some). */
+  get pickedLive(): string[] {
+    return this.picked.filter((u) => this.recipe.steps.some((s) => s.uid === u));
   }
 
   /** Draw a region band on the preview while it is being dragged. */
@@ -1438,7 +1546,8 @@ export class App {
   }
 
   groupOf(id: string): PresetGroup | undefined {
-    return this.recipe.groups?.find((g) => g.id === id);
+    const g = this.recipe.groups?.find((g) => g.id === id);
+    return g && groups.isPreset(g) ? g : undefined;
   }
 
   /** The group's steps differ from the preset's settings. */
@@ -1476,10 +1585,86 @@ export class App {
     this.changed();
   }
 
-  /** Keep the steps but drop the label. Undoable. */
+  /** Keep the steps but drop the label (either kind of group). Undoable. */
   ungroup(id: string): void {
+    // The group's mask goes with it.
+    if (this.masking === id) this.stopMasking();
     this.recipe.groups = (this.recipe.groups ?? []).filter((g) => g.id !== id);
     this.changed();
+  }
+
+  // -------------------------------------------------------------------------
+  // Groups of the user's own (0.16.0, from glitchRx 0.10.0): see JamGroup
+  // and groups.ts.
+
+  jamGroup(id: string): JamGroup | undefined {
+    const g = this.recipe.groups?.find((g) => g.id === id);
+    return g && !groups.isPreset(g) ? g : undefined;
+  }
+
+  /** Whether `uids` can become a group: two or more, none grouped already. */
+  canGroup(uids: string[]): boolean {
+    return groups.gather(this.recipe.steps, uids, '') !== null;
+  }
+
+  /**
+   * Group the steps `uids`, gathered where the first of them is. Returns
+   * the new group's id, or null if they cannot be grouped.
+   */
+  groupSteps(uids: string[]): string | null {
+    const id = newUid();
+    const steps = groups.gather(this.recipe.steps, uids, id);
+    if (!steps) return null;
+    const moved = steps.some((s, i) => s.uid !== this.recipe.steps[i].uid);
+    const name = groups.groupName(this.recipe.groups);
+    this.recipe.groups = [...(this.recipe.groups ?? []), { id, name }];
+    this.recipe.steps = steps;
+    this.changed();
+    if (moved) this.flash(`${name}: its steps moved together`);
+    return id;
+  }
+
+  /** The group whose steps are exactly `uids`, if they are one of the user's. */
+  groupOfAll(uids: string[]): JamGroup | undefined {
+    const first = this.recipe.steps.find((s) => s.uid === uids[0]);
+    const g = first?.group ? this.jamGroup(first.group) : undefined;
+    if (!g) return undefined;
+    const mine = this.recipe.steps.filter((s) => s.group === g.id).map((s) => s.uid);
+    return mine.length === uids.length && mine.every((u) => uids.includes(u)) ? g : undefined;
+  }
+
+  /** Name a group; blank keeps the one it has. */
+  renameGroup(id: string, name: string): void {
+    const g = this.jamGroup(id);
+    const n = name.trim().slice(0, MAX_JAM_NAME);
+    if (!g || !n || n === g.name) return;
+    g.name = n;
+    this.changed();
+  }
+
+  /** Switch a group off (its steps leave the render) or back on. */
+  toggleGroupOff(id: string): void {
+    const g = this.jamGroup(id);
+    if (!g) return;
+    if (g.off) delete g.off;
+    else g.off = true;
+    this.changed();
+  }
+
+  /** A group's opacity, 0..1 (1 unless set). */
+  groupOpacity(g: JamGroup): number {
+    const v = g.opacity;
+    return typeof v === 'number' && v >= 0 && v <= 1 ? v : 1;
+  }
+
+  /** Set a group's opacity; 1 removes it. */
+  setGroupOpacity(id: string, value: number, commit = true): void {
+    const g = this.jamGroup(id);
+    if (!g) return;
+    const v = Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;
+    if (v >= 1) delete g.opacity;
+    else g.opacity = v;
+    this.changed(commit);
   }
 
   /** photoRx: no presets to update yet (the button is disabled). */
@@ -2124,7 +2309,8 @@ export class App {
     const doc = this.doc;
     const uid = this.zoneMap.uid;
     const index = uid ? this.stepIndex(uid) : null;
-    if (!doc || !uid || index === null || !this.step(uid)?.enabled) {
+    const step = uid ? this.step(uid) : undefined;
+    if (!doc || !uid || index === null || !step || !this.runs(step)) {
       if (uid) this.hideZoneMap(uid);
       return;
     }

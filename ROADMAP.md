@@ -41,10 +41,10 @@ Slices, each its own commits:
 1. ✓ Groups in the engine: render, parts, the mask view of a group's
    mask, the DTO's groups, `Recipe::upto`. Tests against glitchRx's own
    render of the same setlist.
-2. ▶ Groups in the editor: Group and Ungroup in Edit mode, the green
+2. ✓ Groups in the editor: Group and Ungroup in Edit mode, the green
    panel with its Toolbox (opacity, mask), the count of selected steps up
    top. Preset groups stay as they are.
-3. ○ Smush on the server: the smush endpoint (full size, as an export),
+3. ▶ Smush on the server: the smush endpoint (full size, as an export),
    the smushed picture held, `.phrx` version 3 written and read, Keep the
    smushed steps.
 4. ○ Smush in the editor: Edit mode's Smush menu, the smushed card, the

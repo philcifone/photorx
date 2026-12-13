@@ -37,17 +37,24 @@
   import { app } from '../lib/app.svelte';
   import { SLIDER_STEPS } from '../lib/slider';
   import { SHAPE_LABEL, brushScale, featherScale, opDetail, opFeather, opOpacity, percent } from '../lib/mask';
-  import type { MaskMode, MaskOp, MaskShape, StepState } from '../lib/types';
+  import type { JamGroup, MaskMode, MaskOp, MaskShape, StepState } from '../lib/types';
   import DualRange from './DualRange.svelte';
 
-  let { step }: { step: StepState } = $props();
+  // A step's blend, or a group's (0.16.0, as glitchRx 0.10.0): the same
+  // Toolbox, the same mask tools; the group's blends the result of all
+  // its steps.
+  let { step, group }: { step?: StepState; group?: JamGroup } = $props();
 
-  const uid = $derived(step.uid);
-  const mask = $derived(step.mask);
+  const uid = $derived(step?.uid ?? group?.id ?? '');
+  const mask = $derived(step ? step.mask : group?.mask);
   const ops = $derived(mask?.op ?? []);
-  const editing = $derived(app.masking === step.uid);
-  const opacity = $derived(app.opacity(step));
-  const usable = $derived(step.enabled && !!app.doc);
+  const editing = $derived(app.masking === uid);
+  const opacity = $derived(step ? app.opacity(step) : group ? app.groupOpacity(group) : 1);
+  const usable = $derived((step ? step.enabled : !group?.off) && !!app.doc);
+  function setOpacity(v: number) {
+    if (step) app.setOpacity(uid, v, false);
+    else app.setGroupOpacity(uid, v, false);
+  }
   // Folded shut unless opened (Phil, 2026-12-05: the cards took too much
   // room); open while its mask is being edited on the stage. The header
   // still shows a mask's badge and an opacity under 100%.
@@ -178,10 +185,11 @@
   </div>
 {/snippet}
 
-<section class="group" class:shut={!open} aria-label="Toolbox" bind:this={section}>
+<section class="group" class:shut={!open} aria-label={group ? 'Group toolbox' : 'Toolbox'} bind:this={section}>
   <button class="toolbox-head" class:set onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
     <Toolbox size={16} strokeWidth={1.75} />
     <span class="section-label">Toolbox</span>
+    {#if group}<span class="section-label tag">· group</span>{/if}
     <span class="grow"></span>
     <span class="chev" class:open><ChevronDown size={16} strokeWidth={1.75} /></span>
   </button>
@@ -196,7 +204,7 @@
       step="1"
       value={Math.round(opacity * 100)}
       style:--pct="{opacity * 100}%"
-      oninput={(e) => app.setOpacity(uid, Number(e.currentTarget.value) / 100, false)}
+      oninput={(e) => setOpacity(Number(e.currentTarget.value) / 100)}
       onchange={() => app.commit()}
       aria-label="Opacity"
     />
@@ -661,6 +669,11 @@
      (a "stretched link"; a button cannot hold buttons). */
   .head {
     position: relative;
+  }
+
+  /* "· group" after a group's Toolbox heading. */
+  .toolbox-head .tag {
+    opacity: 0.75;
   }
 
   .head .pick::after {

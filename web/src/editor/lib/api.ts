@@ -165,8 +165,14 @@ export async function patch(
  * The mask overlay for step `step` (D-64): a PNG of the mask's coverage in
  * `tint`, on the same picture the preview shows, so it lies over it.
  */
-export const maskView = (id: number, recipe: RecipeDto, step: number, tint: [number, number, number]): Promise<Blob> =>
-  post(`/api/photos/${id}/mask`, { recipe, step, tint }).then((r) => r.blob());
+export const maskView = (
+  id: number,
+  recipe: RecipeDto,
+  step: number,
+  tint: [number, number, number],
+  /** A group's mask instead (0.16.0): its number in the setlist, from 1. */
+  group?: number,
+): Promise<Blob> => post(`/api/photos/${id}/mask`, { recipe, step, ...(group ? { group } : {}), tint }).then((r) => r.blob());
 
 /** photoRx (D-67): the raw's clipped areas as a white PNG with alpha, lying
  *  on the stage's picture (its frame and crop applied). */
