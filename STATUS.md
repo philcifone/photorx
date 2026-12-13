@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-12.
+Updated 2026-12-13.
 
 ## Released
 
@@ -28,10 +28,8 @@ Updated 2026-12-12.
 
 ## In progress
 
-- **0.16.0, groups and smush from glitchRx**, branch `groups-and-smush`:
-  the plan is ROADMAP's 0.16.0 section. All five slices built and
-  green; waiting on Phil to look on the branch server (7980) and say
-  merge. Then the 0.16.0 release (CHANGELOG on the release branch).
+- **0.16.0, groups and smush from glitchRx**: merged to `main`; the
+  release branch next (the runbook below).
 
 ## Next up (no order)
 
