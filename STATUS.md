@@ -25,13 +25,7 @@ Updated 2026-12-15.
 
 ## Waiting on Phil
 
-- **Merge `vault-sync-and-review`** (green): the vault sync fixed and
-  documented (`docs/vault-sync.md`, CLAUDE.md), the senior-engineer
-  review as ROADMAP's 0.16.1, scanRx's items for photoRx (ROADMAP, "From
-  scanRx").
-- **Public mode:** glitchRx dropped it (2026-12-15). photoRx's ROADMAP
-  still plans "A view-only mode for guests" and, depending on it, "A
-  beta server" (Later). Keep them, or take them out as glitchRx did?
+- Nothing.
 
 ## In progress
 
