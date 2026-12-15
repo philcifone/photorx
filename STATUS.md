@@ -31,6 +31,9 @@ Updated 2026-12-13.
 
 - Nothing.
 
+## Usability Issues found in regular use
+- Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
+
 ## Next up (no order)
 
 - The black and white group: three tools, brief and options round first
