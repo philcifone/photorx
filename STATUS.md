@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-13.
+Updated 2026-12-15.
 
 ## Released
 
@@ -25,7 +25,13 @@ Updated 2026-12-13.
 
 ## Waiting on Phil
 
-- Nothing.
+- **Merge `vault-sync-and-review`** (green): the vault sync fixed and
+  documented (`docs/vault-sync.md`, CLAUDE.md), the senior-engineer
+  review as ROADMAP's 0.16.1, scanRx's items for photoRx (ROADMAP, "From
+  scanRx").
+- **Public mode:** glitchRx dropped it (2026-12-15). photoRx's ROADMAP
+  still plans "A view-only mode for guests" and, depending on it, "A
+  beta server" (Later). Keep them, or take them out as glitchRx did?
 
 ## In progress
 
@@ -36,6 +42,12 @@ Updated 2026-12-13.
 
 ## Next up (no order)
 
+- **0.16.1: surviving bad files, logs, a release check and fuzzing**
+  (ROADMAP). Engineering only, shared in part with glitchRx 0.10.2. The
+  release check run by hand on 2026-12-15: a clean `git archive` of
+  `main`, `npm ci`, then the PKGBUILD's `cargo test --frozen --release`,
+  passed with no raw fixtures.
+- Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
