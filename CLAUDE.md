@@ -10,7 +10,7 @@ Rules for agents on Photoraxia, whose app and binary are **photoRx** (`photorx`)
 | `SPEC.md` | how photoRx behaves now: invariants, formats, schema, API | when behavior changes; no log, dates or names |
 | `ROADMAP.md` | coming releases (each the plan it is built from), items left from shipped ones, ideas | when plans change |
 | `CHANGELOG.md` | what each release changed, for users | on the release branch, once |
-| `docs/hosting.md`, `docs/macos.md` | hosting; the Mac build | when they change |
+| `docs/hosting.md`, `docs/macos.md`, `docs/vault-sync.md` | hosting; the Mac build; the vault sync | when they change |
 | `docs/briefs/`, `docs/options/` | feature briefs and options rounds | while a feature is designed |
 | `VOCAB.md` | terms, for Phil | **only when Phil asks** |
 | `docs/archive/` | decision log (D-numbers, cited in code as "SPEC D-n"), old build plans | never; look up a D-number |
@@ -38,8 +38,12 @@ The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look a
 - Short topic branches from `main`, named for what they do. Small commits once green, without asking. Conventional Commits. No AI attribution lines, whatever a tool's defaults say.
 - Merge only when Phil asks; until then a branch waits, green, with a short summary. `git merge --no-ff BRANCH -m "Merge branch 'BRANCH': what it did"`.
 - Releases: SemVer (before 1.0, a feature bumps the middle number, a fix the last); steps in STATUS.md's runbooks. Prod is the local pacman package built in `~/aur/photorx`. **Nothing is ever pushed to the AUR** (registration is closed); never suggest it.
-- Before committing, check `git status` for doc edits you didn't make: Phil's, from his Obsidian vault (Unison syncs the docs every minute, both ways). Commit them alone as `docs: Phil's edits from the vault`.
+- Before committing, check `git status` for doc edits you didn't make: Phil's, from the vault (below). Commit them alone as `docs: Phil's edits from the vault`.
 - At a release or the end of a block of work: update STATUS.md, then summarize briefly (built, gate, deviations, open questions, next step).
+
+## The vault sync
+
+The docs are synced two-way with Phil's Obsidian vault by Unison (a systemd user timer, every minute): STATUS, README, CLAUDE, SPEC, ROADMAP, VOCAB, CHANGELOG, `pre-brief.md` and `docs/` (not `.html`). His edits land here as uncommitted changes. Backups of anything the sync replaces are in `~/.local/share/unison-backups/photorx/`. At the start of doc work, check it is running: `systemctl --user is-failed docs-sync.service` printing `failed` means a file changed on both sides and is not syncing (which, in `~/.local/state/docs-sync/problems`); tell Phil, or merge the two copies if he asks. The script, unit and timer are shared with glitchRx: don't change them from here. How it works, fixing a conflict, adding a project: `docs/vault-sync.md`.
 
 ## Invariants (tests enforce these; SPEC section 2)
 

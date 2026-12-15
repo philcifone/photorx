@@ -10,6 +10,149 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
+## 0.16.1: surviving bad files, logs, a release check and fuzzing
+
+Engineering only: nothing in the app looks or works differently, and
+every render and export stays byte for byte the same. From the
+senior-engineer review (Phil, 2026-12-15), the same review glitchRx had
+for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
+app builds a piece first is the original the other copies**, and both
+CHANGELOGs say so.
+
+- **Problem.** One file that makes a reader panic can quietly stop the
+  server's background work until it is restarted: the scan and the
+  header pass (EXIF, keywords from files and sidecars) run on threads of
+  their own, and a panic there leaves their "running" flag set for good,
+  so new photos stop appearing and nothing says why. A panic while the
+  database lock is held poisons it, and every request after that fails;
+  the process lives on, so systemd's `Restart=on-failure` never fires.
+  Nothing records what happened anyway: the server prints a startup
+  banner and about forty loose `eprintln!` lines, with no request, timing
+  or error record. The package's tests have never been run the way the
+  PKGBUILD runs them (CI downloads the raw fixtures first), which is how
+  glitchRx 0.10.1's package failed. And every file in the library is read
+  by parsers (rawler, kamadak-exif, and hand-written RAF, CR2, PSD, XMP
+  and `.phrx` readers) that only ever see well-formed test files.
+- **Done looks like.** A file that crashes a reader is skipped and
+  logged, and everything else carries on. `journalctl --user -u photorx`
+  (or the desktop app's log file) says what the server did, how long it
+  took and why anything failed. A release cannot be tagged whose package
+  will not build. Each file reader has spent hours being fed mangled files
+  without crashing, hanging or running out of memory. A schema migration
+  cannot lose the database.
+- **Must keep.** The invariants (SPEC 2): the library's files are never
+  changed, no network calls, logs stay on the machine. The token never
+  appears in a log. The CLI's own messages (not `serve`) stay as they
+  are: they are its output, not logs.
+- **Out of scope.** Browser tests of the UI; crash reports sent anywhere;
+  sandboxing the systemd unit (exports may go to any folder, which
+  `ProtectSystem=strict` would have to list).
+
+### Surviving a panic (photoRx's own)
+
+- **The background threads.** The scan and the header pass reset their
+  "running" flag in a guard dropped on the way out, panic or not, so the
+  next change on disk starts them again. Each file is read inside
+  `catch_unwind`: a file that panics is logged (path, what panicked) and
+  skipped, and the pass goes on. It is not retried every run: its
+  fingerprint is noted as unreadable until the file changes.
+- **The database lock.** One helper (`st.db()`) takes the connection's
+  lock and recovers it if poisoned (`PoisonError::into_inner`): SQLite
+  rolled back the half-done transaction when it was dropped, so the
+  connection is sound. The 61 `lock().unwrap()`s in `api.rs` go through
+  it; the other mutexes get the same treatment where a panic can reach
+  them.
+- **Requests.** A panic in a handler answers 500 instead of dropping the
+  connection (tower-http's `CatchPanic`, as glitchRx plans); work in
+  `spawn_blocking` already answers 500.
+- A test per case: a reader that panics on one file in a test library,
+  the rest still indexed; a poisoned lock, the next request answered.
+
+### Logs (shared: glitchRx 0.10.2's "Logs")
+
+- **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
+  replacing the server's `eprintln!`s, with the same levels, fields and
+  layout as glitchRx's, so the family's logs read alike.
+- **What is logged, at info:** the start (version, address, library,
+  data folder, whether a token is set), every request (method, path
+  without its query, status, milliseconds), each scan (folders, files
+  new, changed and missing, the time), the header pass, each export and
+  render (the photo's size, the time), backups and migrations, files
+  refused or skipped and why, settings that could not be read, the
+  server stopping or starting itself again in place. At debug: cache
+  hits and misses, thumbnails made, the paths opened, the watcher's
+  events.
+- **Never logged:** the token, the cookie, a URL's query string (the
+  token rides in `?token=`), a photo's contents. A test makes sure the
+  token never reaches a log line. Already true of the banner: a token
+  from a file or the environment is not printed.
+- **Where it goes.** `photorx serve` writes to stderr, which systemd
+  keeps in the journal under Keep running (`journalctl --user -u
+  photorx`). The desktop app has no terminal, so it also writes a file:
+  `~/.local/state/photorx/photorx.log` (`$XDG_STATE_HOME`), a new one each
+  day and the last 7 kept (macOS: `~/Library/Logs/photoRx/`).
+- **How much:** info by default; `PHOTORX_LOG=debug` (the `RUST_LOG`
+  syntax, so `PHOTORX_LOG=photorx::scan=debug` narrows it).
+- **Panics are logged** with where they happened (a panic hook through
+  `tracing`).
+- The startup banner people read in a terminal (the addresses, the
+  library's mount, the token's note) stays as plain text.
+
+### The release check (shared: glitchRx 0.10.2's "The release check")
+
+- **`just package-check`:** builds and tests the way the package does,
+  from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
+  the web build, then the PKGBUILD's own test command (`cargo test
+  --frozen --release -p photorx -p rx-develop -p rx-raw`). It catches a
+  test needing a file that is not in git, and a `Cargo.lock` that does
+  not match (`--frozen`). Run by hand at the review: it passes today
+  (STATUS has the result); this keeps it so.
+- Run in CI on every push to `main` (a job of its own, after the gate),
+  and as a step in the release runbook before tagging.
+
+### Fuzzing (shared: glitchRx 0.10.2's "Fuzzing")
+
+- **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
+  and the gate (it needs the nightly compiler, for fuzzing only):
+  - `raw`: rx-raw's `probe`, `preview` and `develop` on any bytes
+    (rawler underneath). rx-raw is photoRx's crate, so this target is the
+    original glitchRx takes.
+  - `decode`: `media::decode_reader` on any bytes (PNG, TIFF, WebP,
+    AVIF, BMP) and the JPEG path through turbojpeg.
+  - `previews`: the RAF and CR2 preview readers, the PSD reader, and the
+    EXIF and dimension reads of the header pass. They read from a path
+    today; they take any `Read + Seek` instead, as glitchRx's `peek.rs`
+    will (the two are near copies; one way of doing it for both).
+  - `xmp`: the keyword reader (`keywords.rs`, embedded XMP and
+    sidecars) on any text, and the export's XMP embedding into JPEG, PNG
+    and TIFF bytes it did not write.
+  - `phrx`: `glrx.rs`'s readers (the zip, its manifest, the original and
+    preview entries) on any bytes, from a `Read + Seek` likewise.
+  The setlist and project formats are glitchrx-core's: glitchRx's
+  `setlist` and `project` targets cover them for both apps.
+- Each starts from the test fixtures, with a time limit per input
+  (catches hangs) and a memory limit (catches a header that talks a
+  reader into a huge allocation). `just fuzz TARGET [MINUTES]`.
+- **What it finds gets fixed,** and the input that found it becomes a
+  regression test in the normal suite, so the gate keeps it fixed with no
+  fuzzing. A first run: an hour a target. A crash inside rawler is
+  caught and reported upstream; photoRx's side is that it cannot take
+  the server down (above).
+
+### Migrations (photoRx's own)
+
+- **A copy before every migration:** when an existing database is
+  older than the build, `VACUUM INTO <data>/backups/before-schema-N.db`
+  first (named outside the daily backups' pattern, so pruning never
+  takes it), then migrate. A migration that fails leaves the database
+  as it was (each step is its own transaction already) and says where
+  the copy is.
+- **Old databases with data in them:** a test fixture per past schema
+  version (1 to 6), built once by the test from that version's
+  migrations with rows in every table, then migrated to now: decisions,
+  keywords and paths come through. Today migrations are only ever run
+  on an empty database.
+
 ## Left from shipped releases
 
 Open items that came up during a release and did not ship with it; the
@@ -57,6 +200,9 @@ release's full plan is in `docs/archive/build-plans.md`.
   - The note on masks, once Phil has used them (the intersect jump in the
     list is a candidate; Phil, 2026-12-05: "leave it for now").
   - glitchRx opening projects from its library the same way photoRx does.
+  - From 0.16.1's review: if glitchRx has background threads with a
+    "running" flag or a lock a panic could poison, the same guards
+    (0.16.1, "Surviving a panic"). glitchRx's 0.10.2 has no such item.
   - Offered in earlier handoffs, not yet in glitchRx's CHANGELOG (check
     there first): the soft-patch fix (its `cropKey` has photoRx 08b6e86's
     bug), the Lighting step (rx-develop `tone.rs`), and rendering zoom
@@ -72,6 +218,27 @@ other's files (D-65).
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
+
+## From scanRx
+
+scanRx (`~/coding/scanrx`, projects `.snrx`) is the family's film
+scanning app; its ROADMAP's "To bring to photoRx" is the list on its
+side. Each needs a brief here when its turn comes.
+
+- ○ **Linear output from `rx-raw`**: demosaiced, camera color, no tone
+  curve or look, so scanRx can open copy-stand raws of negatives. First
+  of these: scanRx waits on it, and it is rx-raw's own API with nothing
+  in photoRx's screens, so it can ride any release (a photoRx tag that
+  scanRx pins).
+- ○ **Showing negatives as positives** in the grid and loupe, with
+  scanRx's `rx-film`. Opens the question of how photoRx knows a file is
+  a negative.
+- ○ **Opening `.snrx`** as a third kind in the family's project
+  container: the grid shows its preview, editing opens its positive,
+  saving makes a `.phrx` (scanRx's `docs/briefs/project.md`, "For
+  photoRx"). After scanRx's slice 6.
+- ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
+  "Import a shoot or a card" (Later) to choose where the copies go.
 
 ## Postponed
 
@@ -186,15 +353,13 @@ matter.
   (`.end .label` in `TopBar.svelte`). photoRx should do the same in its
   top bar. glitchRx's rail menu now names its effects in Young Serif, as
   photoRx's already does; the group names stay in Outfit in both.
-- ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions or a view-only mode first.
+- ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions first.
 - ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: Debian and Fedora packages (the AUR package and the Tauri app come first, in 0.14.0), and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
 - ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
   Settings): an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
-- ○ A view-only mode for guests, before sharing the Cloudflare link widely
-  (everyone with the token can change decisions today).
 - ○ More RAW formats (Nikon, Sony, DNG), full RAW decoding.
 - ○ **Painting masks through the turn and tilts** (D-64): only if using
   masks on straightened photos asks for it.

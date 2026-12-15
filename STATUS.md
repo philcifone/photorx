@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-13.
+Updated 2026-12-15.
 
 ## Released
 
@@ -31,8 +31,17 @@ Updated 2026-12-13.
 
 - Nothing.
 
+## Usability Issues found in regular use
+- Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
+
 ## Next up (no order)
 
+- **0.16.1: surviving bad files, logs, a release check and fuzzing**
+  (ROADMAP). Engineering only, shared in part with glitchRx 0.10.2. The
+  release check run by hand on 2026-12-15: a clean `git archive` of
+  `main`, `npm ci`, then the PKGBUILD's `cargo test --frozen --release`,
+  passed with no raw fixtures.
+- Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
