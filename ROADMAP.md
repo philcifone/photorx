@@ -231,12 +231,34 @@ side. Each needs a brief here when its turn comes.
   in photoRx's screens, so it can ride any release (a photoRx tag that
   scanRx pins).
 - ○ **Showing negatives as positives** in the grid and loupe, with
-  scanRx's `rx-film`. Opens the question of how photoRx knows a file is
-  a negative.
+  scanRx's `rx-film`: for loose negatives (older scans, copy-stand raws),
+  not `.snrx`, which carries its positive. The one item here that adds
+  `rx-film` as a dependency. Opens the question of how photoRx knows a
+  file is a negative.
 - ○ **Opening `.snrx`** as a third kind in the family's project
-  container: the grid shows its preview, editing opens its positive,
-  saving makes a `.phrx` (scanRx's `docs/briefs/project.md`, "For
-  photoRx"). After scanRx's slice 6.
+  container, after scanRx's slice 6. scanRx's note for photoRx is
+  `~/coding/scanrx/docs/briefs/project.md`, "For photoRx (a note to carry
+  there)"; the format is scanRx's SPEC 6.1. In short:
+  - **Read** it (`mimetype` `application/vnd.scanrx.project`, `format =
+    "scanrx-project"`, version 1) with `.phrx`'s reader rules: only the
+    named entries (`mimetype`, `project.toml`, `conversion.toml`,
+    `negative.tif`, `positive.tif`, `preview.jpg`), no `..`, absolute
+    paths or links, sizes capped before unpacking (the TIFFs at 4 GB,
+    zip64; the TOML at 1 MB; the preview at 8 MB), an unknown version
+    refused. 0.16.1's `phrx` fuzz target takes this reader too.
+  - **The grid and loupe** show `preview.jpg`, as for a `.glrx`, with a
+    tag saying it is a scan (its look is Phil's call).
+  - **Editing** opens `positive.tif` as the original (16-bit sRGB, edited
+    at 16 bits like any 16-bit TIFF). Saving makes a `.phrx` beside it, as
+    for any photo; photoRx never writes a `.snrx`, so the library rule
+    holds unchanged. `negative.tif` is not read.
+  - **The info panel** shows the scan's facts from `conversion.toml`
+    (dpi, film, the conversion's settings), read-only.
+  - **Re-converting is scanRx's.** At most an "Open in scanRx".
+  - No `rx-film` for this.
+  - CLAUDE.md's "each app opens only its own projects" (`.phrx` /
+    `.glrx`) gains this exception when it is built, and SPEC its own
+    section beside `.phrx`'s.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
 
