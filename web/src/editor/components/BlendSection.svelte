@@ -59,8 +59,9 @@
   // room); open while its mask is being edited on the stage. The header
   // still shows a mask's badge and an opacity under 100%.
   const open = $derived(!!app.toolboxOpen[uid] || editing);
-  /** Something in it differs from a new step's: gray if not, green if so
-   *  (Phil, 2026-12-05), so a closed Toolbox says whether to look inside. */
+  /** Something in it differs from a new step's: a dot says so, as on a
+   *  changed tab (Phil, 2026-12-19; it was gray against green before), so
+   *  a closed Toolbox says whether to look inside. */
   const set = $derived(opacity < 1 || !!mask);
 
   const ICON: Record<MaskShape, typeof Paintbrush> = {
@@ -186,10 +187,11 @@
 {/snippet}
 
 <section class="group" class:shut={!open} aria-label={group ? 'Group toolbox' : 'Toolbox'} bind:this={section}>
-  <button class="toolbox-head" class:set onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
+  <button class="toolbox-head" onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
     <Toolbox size={16} strokeWidth={1.75} />
     <span class="section-label">Toolbox</span>
     {#if group}<span class="section-label tag">· group</span>{/if}
+    {#if set}<span class="dot" aria-label="in use"></span>{/if}
     <span class="grow"></span>
     <span class="chev" class:open><ChevronDown size={16} strokeWidth={1.75} /></span>
   </button>
@@ -493,12 +495,17 @@
     margin: -6px 0 0;
     padding: 0 2px;
     background: none;
-    color: var(--fg-dim);
+    color: var(--accent);
     border-radius: var(--radius-sm, 8px);
   }
 
-  .toolbox-head.set {
-    color: var(--accent);
+  /* In use: the changed-tab dot (HueCurvesField's). */
+  .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   /* Hover only where there is a mouse: iOS keeps a tapped element
@@ -506,11 +513,6 @@
   @media (hover: hover) {
     .toolbox-head:hover:not(:disabled) {
       background: none;
-      color: var(--fg);
-    }
-
-    .toolbox-head.set:hover:not(:disabled) {
-      color: var(--accent);
       filter: brightness(1.1);
     }
   }

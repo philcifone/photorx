@@ -2216,6 +2216,8 @@ export class App {
   cropping = $state<{
     rect: Crop;
     url: string | null;
+    /** photoRx: the quarter turns `url` was made with (see `cropSpin`). */
+    urlTurns: number;
     flatUrl: string | null;
     matrix: number[][] | null;
     stale: boolean;
@@ -2236,6 +2238,7 @@ export class App {
     this.cropping = {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
       url: null,
+      urlTurns: this.recipe.frame?.turns ?? 0,
       flatUrl: null,
       matrix: null,
       stale: false,
@@ -2263,6 +2266,7 @@ export class App {
     const flat = withTurns(rest, frame);
     const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
+    const turns = frame?.turns ?? 0;
     const res = await api.preview(doc.id, recipe);
     const url = URL.createObjectURL(res.blob);
     await preload(url);
@@ -2270,7 +2274,17 @@ export class App {
     if (this.cropping !== c) return URL.revokeObjectURL(url);
     const old = c[which];
     c[which] = url;
+    if (which === 'url') c.urlTurns = turns;
     if (old) URL.revokeObjectURL(old);
+  }
+
+  /** photoRx: quarter turns, clockwise, the crop screen's picture is
+   *  behind the photo's turn while the turned one is made: the screen
+   *  draws it turned meanwhile (CropTool's `spin`), so a turn is instant. */
+  get cropSpin(): number {
+    const c = this.cropping;
+    if (!c) return 0;
+    return ((((this.recipe.frame?.turns ?? 0) - c.urlTurns) % 4) + 4) % 4;
   }
 
   /** One matrix question at a time; a dial move meanwhile asks once more. */
