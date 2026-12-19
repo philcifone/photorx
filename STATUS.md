@@ -47,33 +47,12 @@ Updated 2026-12-19.
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
-- The PWA blur, the icon, quarter turns and tabs that keep their
-  settings: in 0.17.0 (ROADMAP).
+- The PWA blur, the icon, quarter turns, tabs that keep their settings,
+  and the small items (shift-click to deselect, the film strip's handle,
+  the bottom bar's version and size, the version in systemctl): in
+  0.17.0 (ROADMAP).
 - Several photos in one window, with glitchRx: single-instance plugin
   first (ROADMAP, Later).
-- shift click a batch selected image in the grid to deselect while in the “shift clicking to select” mode. you know what I mean?
-- The film strip at the bottom of the image while editing on desktop should be toggleable on and off with a handle-like button in the top center with a chevron indicator.
-- Version tag bar in the bottom bar like glitchrx, add image size 
-- The version in `systemctl --user status photorx`, from the next release
-  on (no branch yet; glitchRx's STATUS has the same item). Way: the
-  server sends systemd a status line, `STATUS=photoRx 0.15.3, serving
-  `<library>` (sd_notify, `Type=notify` in the unit), which shows as a
-  `Status:` line and is the running process's own version. Not the
-  unit's Description: that is the installed package, wrong when the
-  server was not restarted after an upgrade. Send it again after a
-  restart in place. Until then, by hand: `photorx --version` is the
-  installed binary; `ls -l /proc/$(pgrep -f 'photorx serve')/exe`
-  showing `(deleted)` means the running server predates the upgrade.
-- **Groups and merging steps, from glitchRx** (its 0.10.0 builds them
-  first in glitchrx-core): select steps in edit mode and group them (one
-  switch, mask, opacity), and merge ("smush" in glitchRx) the steps above
-  a point into one picture, optionally keeping them in the `.phrx`. The
-  options round, shared by both apps, is
-  `docs/options/2026-12-11-groups-and-smush.html`; photoRx takes the
-  result with the glitchrx-core pin, then edit mode's bar. The word is
-  smush here too (Phil, 2026-12-12), unless it feels wrong in photoRx's
-  GUI: the GUI's word can change alone, the file's and code's stay.
-- 
 
 ## Open questions
 

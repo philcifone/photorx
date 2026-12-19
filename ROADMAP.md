@@ -113,6 +113,24 @@ every version), and libaraxia is lighter (#282828). Waiting on a
 home-screen screenshot to see what differs on the phone (a stale icon
 from before the re-add, or the aperture's dark middle reading darker).
 
+### Small items (Phil, from regular use; photoRx's own unless noted)
+
+- ○ **Shift-click to deselect:** while shift-clicking a range in the
+  grid, shift-clicking a photo already selected takes it out.
+- ○ **The film strip's handle** (desktop, edit mode): a handle-like
+  button at the top center of the film strip, with a chevron, hides and
+  shows it.
+- ○ **The bottom bar's version tag, as glitchRx's,** with the photo's
+  size added.
+- ○ **The version in `systemctl --user status photorx`** (glitchRx has
+  the same item): the server tells systemd `STATUS=photoRx X.Y.Z,
+  serving <library>` (sd_notify, `Type=notify` in the unit), shown as
+  the `Status:` line: the running process's own version, not the
+  installed package's. Sent again after a restart in place. Until then,
+  by hand: `photorx --version` is the installed binary; `ls -l
+  /proc/$(pgrep -f 'photorx serve')/exe` showing `(deleted)` means the
+  running server predates the upgrade.
+
 ### Surviving a panic (photoRx's own)
 
 - **The background threads.** The scan and the header pass reset their
@@ -217,7 +235,12 @@ from before the re-add, or the aperture's dark middle reading darker).
   reader into a huge allocation). `just fuzz TARGET [MINUTES]`.
 - **What it finds gets fixed,** and the input that found it becomes a
   regression test in the normal suite, so the gate keeps it fixed with no
-  fuzzing. A first run: an hour a target. A crash inside rawler is
+  fuzzing. **How it runs** (Phil, 2026-12-19: not the machine at full
+  tilt for hours): one core, at the lowest priority (`nice -n 19`, so
+  anything else comes first), a set time per target. A first run: 15
+  minutes a target, about 75 minutes on one core of 16, started only
+  when Phil says go. It needs the nightly compiler and `cargo-fuzz`,
+  installed with Phil's OK. A crash inside rawler is
   caught and reported upstream; photoRx's side is that it cannot take
   the server down (above).
 
