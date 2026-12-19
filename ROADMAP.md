@@ -399,6 +399,29 @@ other's files (D-65).
   pinned to tags the same way, filled a piece at a time, starting with
   the next feature both apps need (zoom prefetch). Pieces copied today
   move only when one changes in both.
+  - Candidates, from the "copied from glitchRx" notes in photoRx's code
+    (not yet compared line by line: diff each against glitchRx's before
+    moving it; ticked once it lives in `rx-ui` or the shared crates):
+    - [ ] The design tokens (`app.css`) and the editor's control styles
+      (`editor.css`).
+    - [ ] The top bar (`~/.claude/patterns/top-bar.md`), now fixed in both.
+    - [ ] The working line and its `work` signal.
+    - [ ] The bottom bar's layout (now the same in both).
+    - [ ] The add tab (`EdgeTab`, `lib/edgetab.ts`), once glitchRx has
+      the desktop version.
+    - [ ] The controls: sliders with number boxes, the curve editor
+      (`CurveField`), levels, the color dots (`SetField`).
+    - [ ] The step cards and list editing (`StepStack`): drifted (steps
+      and jams, photoRx's Raw and Canvas cards); likely last.
+    - [ ] Zoom and pan (`lib/view.ts`, the zoomed patch); the tiled
+      prefetch is built there from the start.
+    - [ ] Small helpers: `lib/storage`, `lib/hold` (tips), `lib/latest`
+      (latest-wins queue), `lib/history` (undo), the tool groups
+      (`lib/palette`) and icons.
+    - [ ] The mask painter and the crop tool (photoRx's crop has grown
+      geometry, so its hooks first).
+    - [ ] Rust, not `rx-ui`: the server shell, token auth and embedded
+      assets, as a shared crate.
 - ○ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
   photoRx builds it first). Both apps render only the part of the photo
   on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
