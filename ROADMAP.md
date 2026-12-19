@@ -21,6 +21,13 @@ for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
 app builds a piece first is the original the other copies**, and both
 CHANGELOGs say so.
 
+**Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
+Phil's check); then (1) the PWA blur test page and the icon background,
+together; (2) the small items, matching glitchRx where it has them;
+(3) the tabs brief and options round here, then the handoff to glitchRx
+(it builds the tabs, the shared core first); (4) the engineering work
+last, possibly built in glitchRx first and copied here.
+
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
   header pass (EXIF, keywords from files and sidecars) run on threads of
@@ -91,8 +98,9 @@ frame's `turns` apply as the photo is read, so the masks, spots, crop and
 tilts move with the photo. A turn shows at once (the last picture drawn
 turned while the new one comes). Also on that branch:
 
-- **Turn while smushed** (Phil: "if we can make it so"): the server turns
-  the smushed picture; not on a one-way smush.
+- **Turn while smushed** (Phil: "if we can make it so"), one-way smushes
+  included: the frame records the turn the picture was made at
+  (`smush_turns`), and the server turns the picture as it reads it.
 - **Turn in culling** (option A, Phil, 2026-12-19): one Turn key
   (clockwise) before Undo on the loupe's cull bar and the select bar, `]`
   and `[` on the keyboard; saved into the photo's edit, undone by Undo
@@ -115,11 +123,13 @@ in `~/.claude/patterns/`.
 
 ### The home-screen icon's background (photoRx's own)
 
-Phil, 2026-12-19: photoRx's icon looks darker than glitchRx's and
-libaraxia's. The files say photoRx and glitchRx match exactly (#1d2021,
-every version), and libaraxia is lighter (#282828). Waiting on a
-home-screen screenshot to see what differs on the phone (a stale icon
-from before the re-add, or the aperture's dark middle reading darker).
+Phil, 2026-12-19, with a home-screen screenshot of all four: photoRx's
+background is the one every app matches, on every build (PWA, favicons,
+Mac, Linux). The family note is `~/.claude/patterns/app-icon.md`. The
+files of photoRx, glitchRx and scanRx are already identical (#1d2021);
+on the phone glitchRx still looks lighter, likely an icon iOS stored
+when it was added. First step, Phil's: remove glitchRx from the home
+screen and add it again. libaraxia's files are #282828 and change.
 
 ### Small items (Phil, from regular use; photoRx's own unless noted)
 
@@ -352,9 +362,12 @@ other's files (D-65).
 
 - ○ **The shared crates and UI package** (D-9): the server shell, token
   auth, design tokens and the UI kit first; then the editor and masks,
-  copied today from glitchRx (D-50, D-64), so a fix lands in both. How,
-  for three apps, was asked 2026-12-19; see the answer in STATUS's
-  "Waiting on Phil" until decided.
+  copied today from glitchRx (D-50, D-64), so a fix lands in both.
+  Decided (Phil, 2026-12-19): three repos stay; Rust shares by crates
+  pinned to tags, as now; the web side gets one shared package, `rx-ui`,
+  pinned to tags the same way, filled a piece at a time, starting with
+  the next feature both apps need (zoom prefetch). Pieces copied today
+  move only when one changes in both.
 - ○ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
   photoRx builds it first). Both apps render only the part of the photo
   on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,

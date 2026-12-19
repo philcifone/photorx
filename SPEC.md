@@ -604,13 +604,13 @@ same way.
   spots and the tilts with the photo, so each still covers what it did;
   like the dials it is one undo step with Crop, and Cancel puts it back.
   The original (hold to compare) stands the same way up. While steps are
-  smushed, the server turns the smushed picture with the photo (moving
-  pixels, no step runs again), and the smushed steps' masks turn too, so
-  Unsmush gives the same edit. Made again from its steps (after a
+  smushed, the frame records the turn the smushed picture was made at
+  (`[frame] smush_turns`, left out when the same as `turns`) and the
+  server turns the picture by the difference as it reads it, a one-way
+  smush's included; the smushed steps keep their masks as made and turn
+  with Unsmush. Made again from its steps (after a
   restart), the picture is the same for every step photoRx offers, none
-  of which works in one direction only. Not offered on a smush without
-  its steps (a project saved one-way), whose picture only the project
-  holds.
+  of which works in one direction only.
 
 ### 15.7 Export
 

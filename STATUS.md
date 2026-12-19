@@ -25,16 +25,9 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- **How the three apps share code** (asked 2026-12-19). Recommended:
-  keep three repos; Rust keeps sharing by crates pinned to tags, as now;
-  the web side gets one shared package (`rx-ui`, pinned the same way),
-  filled a piece at a time, starting with the next feature both apps
-  need (zoom prefetch); pieces copied today move only when one changes
-  in both. A single repo for all three is the alternative, only if the
-  cross-repo pin steps become the main pain.
-- **A one-way smush that turns** (asked 2026-12-19): proposed keeping
-  the turn the picture was made at in the frame and turning the picture
-  as it is read, for every smush; waiting on go.
+- Try `quarter-turns` on the branch server, then say merge.
+- The icon: remove glitchRx from the iPhone home screen and add it
+  again (ROADMAP 0.17.0, the icon's background).
 
 ## In progress
 
@@ -47,22 +40,21 @@ Updated 2026-12-19.
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
-## Next up (no order)
+## Next up
 
-- **0.17.0's engineering: surviving bad files, logs, a release check and
-  fuzzing** (ROADMAP). Shared in part with glitchRx 0.10.2; photoRx
-  builds it first. The
-  release check run by hand on 2026-12-15: a clean `git archive` of
-  `main`, `npm ci`, then the PKGBUILD's `cargo test --frozen --release`,
-  passed with no raw fixtures.
+- **0.17.0, in ROADMAP's order:** the PWA blur test page and the icon;
+  the small items; the tabs brief, then the handoff to glitchRx; the
+  engineering work last (perhaps glitchRx first). The release check run
+  by hand on 2026-12-15 (a clean `git archive` of `main`, `npm ci`, the
+  PKGBUILD's `cargo test --frozen --release`) passed with no raw
+  fixtures.
+
+Later, no order:
+
 - Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
-- The PWA blur, the icon, quarter turns, tabs that keep their settings,
-  and the small items (shift-click to deselect, the film strip's handle,
-  the bottom bar's version and size, the version in systemctl): in
-  0.17.0 (ROADMAP).
 - Several photos in one window, with glitchRx: single-instance plugin
   first (ROADMAP, Later).
 
