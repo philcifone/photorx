@@ -211,16 +211,27 @@ pub fn render<S: Bits>(
     job: Option<&jobs::Job>,
     scale: f64,
 ) -> Result<Raster<S>> {
-    let size = (original.width, original.height);
+    // Quarter turns (edit::frame): the photo the right way up, before
+    // anything else, as a camera's orientation tag would have it.
+    let turns = frame::turns_of(recipe);
+    let turned;
+    let photo = if turns == 0 {
+        original
+    } else {
+        turned = frame::turn_raster(original, turns);
+        &turned
+    };
+    let size = (photo.width, photo.height);
     // A smush (edit::smush): the steps below start from its picture. Not
     // held, with its steps kept, the steps themselves make the same
     // picture; a one-way smush cannot do without it.
     let mut canvas = match &recipe.smush {
-        None => recipe.canvas(original),
+        None => recipe.canvas(photo),
         Some(s) => {
             let at = recipe.canvas_size(size.0, size.1);
             match smush::canvas(s, at)? {
                 Some(c) => c,
+                // The photo as given: the call turns it again.
                 None if s.kept() => return render(&recipe.unsmushed(), original, job, scale),
                 None => {
                     bail!("the smushed picture is missing: open the project it came from again")
@@ -298,8 +309,9 @@ pub fn step_input(
         bail!("there is no step {}", index + 1);
     }
     // A group cut in half does not blend: inside a group the picture is
-    // its steps' own until its last.
-    let before = recipe.upto(index);
+    // its steps' own until its last. The photo keeps its turn.
+    let mut before = recipe.upto(index);
+    frame::keep_turn(recipe, &mut before);
     to_rgb8(run_picture(&before, pic, photo_long)?)
 }
 
@@ -407,7 +419,15 @@ pub fn zone_png(
             [v, v, v]
         })
         .collect();
-    let (vw, vh, view) = clip_view(recipe, &Picture::Eight(Raster::new(w, h, gray)), photo_long)?;
+    // The map was measured on the photo already turned (`whole_input`):
+    // only the angle, tilts and crop are left to apply.
+    let mut unturned = recipe.clone();
+    unturned.steps.retain(|s| !frame::is_turn(&s.effect));
+    let (vw, vh, view) = clip_view(
+        &unturned,
+        &Picture::Eight(Raster::new(w, h, gray)),
+        photo_long,
+    )?;
     let bytes: Vec<u8> = view.iter().map(|&v| (v * 255.0 + 0.5) as u8).collect();
     let img = image::GrayImage::from_raw(vw as u32, vh as u32, bytes).context("map size")?;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -502,11 +522,13 @@ pub fn mask_view(
         }
     };
     // The steps before it, on the whole photo: photoRx crops last (D-56).
-    let before = Recipe {
+    // The photo keeps its turn.
+    let mut before = Recipe {
         crop: None,
         crop_result: false,
         ..recipe.upto(index)
     };
+    frame::keep_turn(recipe, &mut before);
     let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
     let coverage = match mask {

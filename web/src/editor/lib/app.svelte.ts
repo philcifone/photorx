@@ -47,7 +47,8 @@ import { toggleSmooth } from './shapes';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
-import type { Channels, Crop, EffectInfo, ExportOptions, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import { turnFrame, turnMask, turnRect, turnSpots, type TurnDir } from './turn';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -224,6 +225,12 @@ export interface Patch {
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
+/** photoRx: a recipe left without its frame's angle and tilts, keeping
+ *  the quarter turns, which say which way up the photo is (lib/turn.ts). */
+function withTurns<T extends object>(r: T, frame: Frame | undefined): T & { frame?: Frame } {
+  return frame?.turns ? { ...r, frame: { turns: frame.turns } } : r;
+}
+
 function exportId(): string {
   return Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 }
@@ -1387,14 +1394,16 @@ export class App {
   private stageDto(): RecipeDto {
     const r = this.dto();
     if (!this.unframed) return r;
-    const { crop: _c, crop_result: _r, frame: _f, ...whole } = r;
-    return whole;
+    const { crop: _c, crop_result: _r, frame, ...whole } = r;
+    return withTurns(whole, frame);
   }
 
-  /** A mask is being edited on a turned or tilted photo: the stage leaves the frame and crop off. */
+  /** A mask is being edited on a straightened or tilted photo: the stage
+   *  leaves the frame and crop off. Quarter turns stay: masks lie on the
+   *  photo the right way up (lib/turn.ts). */
   get unframed(): boolean {
     const f = this.recipe.frame;
-    return (!!this.masking || !!this.retouching) && !!f && Object.values(f).some((v) => !!v);
+    return (!!this.masking || !!this.retouching) && !!f && !!(f.angle || f.vertical || f.horizontal);
   }
 
   private snapshot(): string {
@@ -2248,7 +2257,10 @@ export class App {
     const c = this.cropping;
     if (!doc || !c) return;
     const { crop: _c, crop_result: _r, ...whole } = this.dto();
-    const { frame: _f, ...flat } = whole;
+    // Without the angle and tilts, but turned: the turn is which way up
+    // the photo is, not a move of the picture (lib/turn.ts).
+    const { frame, ...rest } = whole;
+    const flat = withTurns(rest, frame);
     const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
     const res = await api.preview(doc.id, recipe);
@@ -2341,6 +2353,45 @@ export class App {
     this.setFrame('angle', f.angle ?? 0);
     this.setFrame('vertical', f.vertical ?? 0);
     this.setFrame('horizontal', f.horizontal ?? 0);
+  }
+
+  /** Whether the photo can be turned: not while a smush holds a picture
+   *  made the way up it was. */
+  get canTurn(): boolean {
+    return !!this.cropping && !this.recipe.smush;
+  }
+
+  /**
+   * photoRx: a quarter turn from the crop screen (lib/turn.ts). The crop,
+   * every mask and Retouch's spots move with the photo, and the tilts turn
+   * with it. Like the dials, not recorded until Crop; Cancel puts it back.
+   */
+  turnPhoto(dir: TurnDir): void {
+    const c = this.cropping;
+    if (!c || !this.canTurn) return;
+    const frame = turnFrame(this.recipe.frame, dir);
+    if (frame) this.recipe.frame = frame;
+    else delete this.recipe.frame;
+    c.rect = turnRect(c.rect, dir);
+    for (const s of this.recipe.steps) {
+      if (s.mask) s.mask = turnMask(s.mask, dir);
+      if (s.effect === 'retouch' && s.params.spots) s.params.spots = turnSpots(s.params.spots, dir);
+    }
+    for (const g of this.recipe.groups ?? []) {
+      if ('mask' in g && g.mask) g.mask = turnMask(g.mask, dir);
+    }
+    if (this.photoSize) this.photoSize = { w: this.photoSize.h, h: this.photoSize.w };
+    // The pictures were the other way up: made again as they are needed.
+    if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
+    c.flatUrl = null;
+    c.matrix = null;
+    const fail = (e: unknown) => this.fail(e);
+    if (c.mode === 'crop') void this.renderCropping('url').catch(fail);
+    else {
+      c.stale = true;
+      void this.renderCropping('flatUrl').catch(fail);
+      void this.askMatrix().catch(fail);
+    }
   }
 
   setCropRect(r: Crop): void {

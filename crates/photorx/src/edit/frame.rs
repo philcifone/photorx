@@ -5,10 +5,21 @@
 //!
 //! ```toml
 //! [frame]
+//! turns = 1          # quarter turns, clockwise, 0 to 3
 //! angle = 3.5        # degrees, clockwise
 //! vertical = -20     # -100 to 100
 //! horizontal = 0     # (a zero is left out)
 //! ```
+//!
+//! **Quarter turns** (Phil, 2026-12-19) are not a move of the finished
+//! picture like the rest: they say which way up the photo is, as a
+//! camera's orientation tag does, so they apply first, as the photo is
+//! read, before any step (`render` turns the picture it is given). Every
+//! step, mask, spot, the angle, the tilts and the crop then work on the
+//! photo the right way up, as it is shown; the page moves masks, spots
+//! and the crop along when the turn changes. In memory the turn is a
+//! marker step (`turn`) at the end of the recipe that runs as nothing, as
+//! a raw's settings are (edit::develop).
 //!
 //! Where they apply (option A of the brief): on the finished picture,
 //! after every step and before the crop cuts it, so the crop screen frames
@@ -27,6 +38,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
+use glitchrx_core::raster::Raster;
 use glitchrx_core::recipe::{Recipe, Step};
 use serde::{Deserialize, Serialize};
 
@@ -35,11 +47,17 @@ pub const TABLE: &str = "frame";
 /// The rx-develop tools that carry the frame in memory.
 const STRAIGHTEN: &str = "straighten";
 const PERSPECTIVE: &str = "perspective";
+/// The marker step carrying the quarter turns in memory, and its setting.
+pub const TURN: &str = "turn";
+const TURNS: &str = "turns";
 
 /// The turn and tilts. Zero is level; a level frame is not written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
+    /// Quarter turns, clockwise, 0 to 3: which way up the photo is.
+    #[serde(default, skip_serializing_if = "is_zero_turns")]
+    pub turns: u8,
     /// Degrees, clockwise, -45 to 45.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub angle: f64,
@@ -55,15 +73,108 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
+fn is_zero_turns(v: &u8) -> bool {
+    *v == 0
+}
+
 impl Frame {
     pub fn is_level(&self) -> bool {
         *self == Frame::default()
     }
 }
 
-/// Whether a step is one the frame is carried by.
+/// Whether a step is one the frame is carried by, the turn's marker
+/// included.
 pub fn is_frame(effect: &str) -> bool {
-    effect == STRAIGHTEN || effect == PERSPECTIVE
+    effect == STRAIGHTEN || effect == PERSPECTIVE || effect == TURN
+}
+
+/// Whether a step is the turn's marker.
+pub fn is_turn(effect: &str) -> bool {
+    effect == TURN
+}
+
+/// The quarter turns a recipe's photo starts with (0 to 3), from its
+/// marker step, wherever it is.
+pub fn turns_of(recipe: &Recipe) -> u8 {
+    recipe
+        .steps
+        .iter()
+        .find(|s| is_turn(&s.effect))
+        .and_then(|s| s.params.get(TURNS))
+        .and_then(|v| v.parse::<u8>().ok())
+        .map_or(0, |t| t % 4)
+}
+
+/// Give `to` (a recipe cut from `from`: the steps up to one) the turn of
+/// `from`, which was cut away with the steps after it: the steps before
+/// any point still run on the photo the right way up.
+pub fn keep_turn(from: &Recipe, to: &mut Recipe) {
+    if turns_of(to) != turns_of(from)
+        && let Some(m) = from.steps.iter().find(|s| is_turn(&s.effect))
+    {
+        to.steps.retain(|s| !is_turn(&s.effect));
+        to.steps.push(m.clone());
+    }
+}
+
+/// A photo `w` x `h` after `turns` quarter turns.
+pub fn turned_size((w, h): (usize, usize), turns: u8) -> (usize, usize) {
+    if turns % 2 == 1 { (h, w) } else { (w, h) }
+}
+
+/// A picture turned `turns` quarter turns clockwise.
+pub fn turn_raster<S: Copy>(r: &Raster<S>, turns: u8) -> Raster<S> {
+    let (w, h) = (r.width, r.height);
+    let (tw, th) = turned_size((w, h), turns);
+    if turns.is_multiple_of(4) {
+        return Raster {
+            width: w,
+            height: h,
+            bytes: r.bytes.clone(),
+        };
+    }
+    let mut out = Vec::with_capacity(r.bytes.len());
+    // Each pixel of the turned picture, row by row, read from where it was.
+    for ty in 0..th {
+        for tx in 0..tw {
+            let (x, y) = from_turned((tx, ty), (w, h), turns);
+            let i = (y * w + x) * 3;
+            out.extend_from_slice(&r.bytes[i..i + 3]);
+        }
+    }
+    Raster {
+        width: tw,
+        height: th,
+        bytes: out,
+    }
+}
+
+/// Where pixel `(tx, ty)` of the turned picture was in the photo, `w` x
+/// `h`, before `turns` quarter turns clockwise.
+fn from_turned((tx, ty): (usize, usize), (w, h): (usize, usize), turns: u8) -> (usize, usize) {
+    match turns % 4 {
+        1 => (ty, h - 1 - tx),
+        2 => (w - 1 - tx, h - 1 - ty),
+        3 => (w - 1 - ty, tx),
+        _ => (tx, ty),
+    }
+}
+
+/// A rectangle of the turned picture (x, y, width, height), as the
+/// rectangle of the photo, `w` x `h`, it was before the turn: what to read
+/// for a part of the turned picture.
+pub fn rect_before_turn(
+    (x, y, rw, rh): (usize, usize, usize, usize),
+    (w, h): (usize, usize),
+    turns: u8,
+) -> (usize, usize, usize, usize) {
+    match turns % 4 {
+        1 => (y, h - x - rw, rh, rw),
+        2 => (w - x - rw, h - y - rh, rw, rh),
+        3 => (w - y - rh, x, rh, rw),
+        _ => (x, y, rw, rh),
+    }
 }
 
 /// Take the frame's steps out of a recipe, wherever they are, and return
@@ -78,6 +189,7 @@ pub fn take(recipe: &mut Recipe) -> Frame {
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(0.0)
     };
+    f.turns = turns_of(recipe);
     for s in recipe.steps.iter().filter(|s| is_frame(&s.effect)) {
         if s.effect == STRAIGHTEN && !turned {
             f.angle = num(s, "angle");
@@ -93,7 +205,8 @@ pub fn take(recipe: &mut Recipe) -> Frame {
 }
 
 /// Put the frame at the end of a recipe as steps: the tilts first, then
-/// the turn, so the horizon is leveled on the corrected picture.
+/// the turn, so the horizon is leveled on the corrected picture; then the
+/// quarter turns' marker, which `render` reads before any step.
 pub fn put(recipe: &mut Recipe, f: &Frame) {
     let step = |effect: &str, params: &[(&str, f64)]| {
         let mut p: BTreeMap<String, String> = params
@@ -122,11 +235,23 @@ pub fn put(recipe: &mut Recipe, f: &Frame) {
     if f.angle != 0.0 {
         recipe.steps.push(step(STRAIGHTEN, &[("angle", f.angle)]));
     }
+    if !f.turns.is_multiple_of(4) {
+        let mut marker = step(TURN, &[]);
+        marker.effect_version = 1;
+        marker
+            .params
+            .insert(TURNS.into(), (f.turns % 4).to_string());
+        recipe.steps.push(marker);
+    }
 }
 
 /// Read a setlist's `[frame]` table.
 pub fn from_value(v: toml::Value) -> Result<Frame> {
-    v.try_into().context("the frame")
+    let f: Frame = v.try_into().context("the frame")?;
+    if f.turns > 3 {
+        anyhow::bail!("the frame: turns is 0 to 3, not {}", f.turns);
+    }
+    Ok(f)
 }
 
 /// The `[frame]` table as setlist text, or nothing for a level frame.
@@ -166,6 +291,7 @@ mod tests {
             angle: 2.5,
             vertical: 18.0,
             horizontal: -7.0,
+            turns: 0,
         };
         let mut r = Recipe::default();
         put(&mut r, &f);
@@ -175,7 +301,7 @@ mod tests {
             assert!((a - b).abs() < 1e-9 * a.abs().max(1.0), "{want:?} {got:?}");
         }
     }
-    use crate::edit::{dto::RecipeDto, dto_of, setlist_of, steps};
+    use crate::edit::{dto::RecipeDto, dto_of, recipe_of, setlist_of, steps};
 
     const HEAD: &str =
         "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
@@ -228,7 +354,8 @@ mod tests {
             Some(Frame {
                 angle: 3.0,
                 vertical: 20.0,
-                horizontal: 0.0
+                horizontal: 0.0,
+                turns: 0,
             })
         );
         assert_eq!(d.steps.len(), 1);
@@ -242,5 +369,151 @@ mod tests {
         assert!(!setlist_of(&d).unwrap().contains("frame"));
         let bad = format!("{HEAD}\n[frame]\nroll = 2\n");
         assert!(steps::read(&bad).is_err());
+    }
+
+    #[test]
+    fn quarter_turns_are_saved_in_the_frame_and_run_first() {
+        let d = dto(r#"{"frame": {"turns": 1},
+            "steps": [{"effect": "exposure", "seed": "0", "params": {"exposure": "1"}}]}"#);
+        let text = setlist_of(&d).unwrap();
+        assert!(text.contains("[frame]\nturns = 1\n"), "{text}");
+        assert!(!text.contains("effect = \"turn\""), "{text}");
+        let back = dto_of(&text).unwrap();
+        assert_eq!(back.frame.map(|f| f.turns), Some(1));
+        assert_eq!(back.steps.len(), 1);
+        // In memory, a marker at the end that the turn is read from.
+        let r = steps::read(&text).unwrap();
+        assert_eq!(turns_of(&r), 1);
+        assert_eq!(r.steps.last().map(|s| s.effect.as_str()), Some(TURN));
+        // Out of range is refused.
+        assert!(steps::read(&format!("{HEAD}\n[frame]\nturns = 4\n")).is_err());
+    }
+
+    /// A picture whose every pixel says where it is: (x, y, 0).
+    fn numbered(w: usize, h: usize) -> Raster {
+        let bytes = (0..h)
+            .flat_map(|y| (0..w).flat_map(move |x| [x as u8, y as u8, 0]))
+            .collect();
+        Raster::new(w, h, bytes)
+    }
+
+    fn at(r: &Raster, x: usize, y: usize) -> (u8, u8) {
+        let i = (y * r.width + x) * 3;
+        (r.bytes[i], r.bytes[i + 1])
+    }
+
+    #[test]
+    fn a_turn_moves_each_pixel_where_a_clockwise_turn_would() {
+        let p = numbered(3, 2);
+        let one = turn_raster(&p, 1);
+        assert_eq!((one.width, one.height), (2, 3));
+        // Clockwise: the bottom-left corner comes to the top left.
+        assert_eq!(at(&one, 0, 0), (0, 1));
+        assert_eq!(at(&one, 1, 0), (0, 0));
+        assert_eq!(at(&one, 1, 2), (2, 0));
+        let two = turn_raster(&p, 2);
+        assert_eq!(at(&two, 0, 0), (2, 1));
+        let three = turn_raster(&p, 3);
+        assert_eq!((three.width, three.height), (2, 3));
+        assert_eq!(at(&three, 0, 0), (2, 0));
+        // Four turns, or one each way, are no turn.
+        assert_eq!(turn_raster(&turn_raster(&one, 2), 1).bytes, p.bytes);
+        assert_eq!(turn_raster(&one, 3).bytes, p.bytes);
+    }
+
+    #[test]
+    fn a_part_of_the_turned_photo_is_the_turned_part_of_the_photo() {
+        // What the zoomed view relies on: cut the part from where it was,
+        // turn it, and it is the turned photo's part.
+        let p = numbered(7, 5);
+        for turns in 0..4 {
+            let whole = turn_raster(&p, turns);
+            for rect in [(0, 0, 2, 3), (1, 2, 3, 2), (2, 1, 1, 1)] {
+                let (x, y, w, h) = rect;
+                if x + w > whole.width || y + h > whole.height {
+                    continue;
+                }
+                let want = whole.crop(x, y, w, h);
+                let (bx, by, bw, bh) = rect_before_turn(rect, (7, 5), turns);
+                let got = turn_raster(&p.crop(bx, by, bw, bh), turns);
+                assert_eq!(
+                    (got.width, got.height, &got.bytes),
+                    (want.width, want.height, &want.bytes),
+                    "turns {turns}, rect {rect:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_steps_run_on_the_photo_turned() {
+        // A step's input is the turned photo, so a mask's shares are of it.
+        let d = dto(r#"{"frame": {"turns": 1}, "steps": [
+            {"effect": "exposure", "seed": "0", "params": {"exposure": "1"}}]}"#);
+        let r = recipe_of(&d).unwrap();
+        let p = numbered(3, 2);
+        let out = crate::edit::render(&r, &p, None, 1.0).unwrap();
+        assert_eq!((out.width, out.height), (2, 3));
+        let pic = glitchrx_core::raster::Picture::Eight(p);
+        let input = crate::edit::step_input(&r, 0, &pic, None).unwrap();
+        assert_eq!(input.dimensions(), (2, 3));
+        assert_eq!(input.get_pixel(1, 2).0[..2], [2, 0]);
+    }
+
+    /// Where a matrix takes a point (the projective divide).
+    fn apply(m: &rx_develop::geometry::Mat, (x, y): (f64, f64)) -> (f64, f64) {
+        let z = m[2][0] * x + m[2][1] * y + m[2][2];
+        (
+            (m[0][0] * x + m[0][1] * y + m[0][2]) / z,
+            (m[1][0] * x + m[1][1] * y + m[1][2]) / z,
+        )
+    }
+
+    #[test]
+    fn after_a_clockwise_turn_a_vertical_tilt_is_a_horizontal_one() {
+        // The page moves the tilts with a turn (lib/turn.ts): a photo
+        // tilted, then turned, is the turned photo tilted the other way:
+        // clockwise, vertical v becomes horizontal v, horizontal h becomes
+        // vertical -h.
+        let (w, h) = (1800.0, 1200.0);
+        let turn = |(x, y): (f64, f64), hh: f64| (hh - y, x); // clockwise, continuous
+        for (before, after) in [
+            (
+                Frame {
+                    vertical: 20.0,
+                    ..Frame::default()
+                },
+                Frame {
+                    horizontal: 20.0,
+                    ..Frame::default()
+                },
+            ),
+            (
+                Frame {
+                    horizontal: 15.0,
+                    ..Frame::default()
+                },
+                Frame {
+                    vertical: -15.0,
+                    ..Frame::default()
+                },
+            ),
+        ] {
+            let m1 = matrix(&before, w as usize, h as usize).unwrap();
+            let m2 = matrix(&after, h as usize, w as usize).unwrap();
+            for p in [
+                (100.0, 80.0),
+                (1700.0, 90.0),
+                (900.0, 600.0),
+                (200.0, 1100.0),
+            ] {
+                let a = turn(apply(&m1, p), h);
+                let b = apply(&m2, turn(p, h));
+                assert!(
+                    (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+                    "{before:?} -> {after:?} at {p:?}: {a:?} against {b:?}"
+                );
+            }
+        }
     }
 }

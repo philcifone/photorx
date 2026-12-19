@@ -29,13 +29,18 @@ const MAX_NAME: usize = 60;
 
 /// Whether the effect is one of photoRx's tools.
 pub fn is_own(effect: &str) -> bool {
-    rx_develop::lookup(effect).is_some() || super::develop::is_develop(effect)
+    rx_develop::lookup(effect).is_some()
+        || super::develop::is_develop(effect)
+        || super::frame::is_turn(effect)
 }
 
 /// The version of a photoRx tool, for a step the page sent without one.
 pub fn own_version(effect: &str) -> Option<u32> {
     if super::develop::is_develop(effect) {
         return Some(rx_raw::VERSION);
+    }
+    if super::frame::is_turn(effect) {
+        return Some(1);
     }
     rx_develop::lookup(effect).map(|t| t.version)
 }
@@ -78,8 +83,9 @@ pub enum Run {
         /// Where the tool's result shows; none (or switched off): all over.
         mask: Option<Mask>,
     },
-    /// A raw's settings (edit::develop): they shape the picture the steps
-    /// start from, so there is nothing to run here.
+    /// A raw's settings (edit::develop) or the quarter turns
+    /// (edit::frame): they shape the picture the steps start from, so
+    /// there is nothing to run here.
     Nothing,
 }
 
@@ -187,6 +193,11 @@ pub(crate) fn tool_settings(step: &Step) -> BTreeMap<String, String> {
 fn prepare_own(step: &Step, frame: Option<&glitchrx_core::mask::Frame>) -> Result<Run> {
     if super::develop::is_develop(&step.effect) {
         super::develop::check_step(step)?;
+        return Ok(Run::Nothing);
+    }
+    // The quarter turns' marker: `render` turns the photo before the steps
+    // (edit::frame), so there is nothing to run here.
+    if super::frame::is_turn(&step.effect) {
         return Ok(Run::Nothing);
     }
     let tool = rx_develop::lookup(&step.effect).ok_or_else(|| {

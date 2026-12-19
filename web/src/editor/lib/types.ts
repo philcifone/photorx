@@ -254,15 +254,18 @@ export interface SmushDto {
 }
 
 /** A crop: shares (0 to 1) of the photo's width and height. */
-/** photoRx: the frame (D-58): degrees clockwise, and tilts of -100 to 100.
- *  A setting at zero is left out. */
+/** photoRx: the frame (D-58): degrees clockwise, and tilts of -100 to 100;
+ *  and quarter turns, clockwise, 0 to 3, which apply first, as the photo
+ *  is read (lib/turn.ts). A setting at zero is left out. */
 export interface Frame {
+  turns?: number;
   angle?: number;
   vertical?: number;
   horizontal?: number;
 }
 
-export type FrameSetting = keyof Frame;
+/** The crop screen's dials. The turns have buttons of their own. */
+export type FrameSetting = Exclude<keyof Frame, 'turns'>;
 
 /** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in
  *  stops (-5 to 5); highlights, shadows, whites and blacks -100 to 100,
