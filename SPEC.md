@@ -241,10 +241,14 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   address, as glitchRx's does.
 - **PWA:** a manifest and icons, so it installs to an iOS home screen.
   Service-worker features need HTTPS; over plain LAN HTTP it still installs and
-  runs standalone.
+  runs standalone. The top bar is `position: fixed`: iOS draws a bar that is
+  part of the layout blurred when a home-screen app starts.
 - **Production:** Arch LXC, systemd unit, env file, library bind-mounted
   read-only, data folder on its own ZFS dataset (snapshot it). On bare metal the
   unit's `ReadOnlyPaths=` gives the same second guard without a container.
+  Units are `Type=notify`: once listening, the server sends `READY=1` and
+  `STATUS=photoRx X.Y.Z, serving <library>` (sd_notify), again after a
+  restart in place, so `systemctl status` shows the running version.
   A Docker/Podman image as well, since the brief says container.
 - **Phil's own server:** `docs/hosting.md` section 2. Port 4242 by default,
   beside glitchRx's 2323 (D-15).
