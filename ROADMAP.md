@@ -130,30 +130,26 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - ● **The Toolbox heading** (on `quarter-turns`): always green, with the
   changed-tab dot when it holds a mask or opacity, and "· masks &
   opacity" after it, saying what it holds. To glitchRx too (below).
-- ○ **The working line in Edit, as glitchRx's** (Phil, 2026-12-19: "I
-  want to match glitchRx in that regard"): glitchRx shows the app's
-  working line (the sweeping band along the top, `WorkingLine`) for
-  every render and zoomed patch (`app.busy`); photoRx's editor shows it
-  only while a photo opens (`app.working`), and a glass pill over the
-  photo for opening and exports. Do exactly as glitchRx does, the line
-  and which pills it keeps (Phil: match glitchRx's conventions, small
-  effects included).
-
-- ○ **Shift-click to deselect:** while shift-clicking a range in the
-  grid, shift-clicking a photo already selected takes it out.
-- ○ **The film strip's handle** (desktop, edit mode): a handle-like
-  button at the top center of the film strip, with a chevron, hides and
-  shows it.
-- ○ **The bottom bar's version tag, as glitchRx's,** with the photo's
-  size added.
-- ○ **The version in `systemctl --user status photorx`** (glitchRx has
-  the same item): the server tells systemd `STATUS=photoRx X.Y.Z,
-  serving <library>` (sd_notify, `Type=notify` in the unit), shown as
-  the `Status:` line: the running process's own version, not the
-  installed package's. Sent again after a restart in place. Until then,
-  by hand: `photorx --version` is the installed binary; `ls -l
-  /proc/$(pgrep -f 'photorx serve')/exe` showing `(deleted)` means the
-  running server predates the upgrade.
+- ▶ The rest are on `small-items` (from `fixed-top-bar`), green, for
+  Phil to check:
+  - **The working line in Edit, as glitchRx's:** it shows for every
+    render and zoomed patch (`app.busy`) as well as while a photo opens,
+    and the pills (export, ready, done, opening) step aside while a mask
+    is painted, as glitchRx's do. glitchRx's "too heavy live" pill has
+    no photoRx counterpart.
+  - **Shift-click to deselect:** Shift on a photo already selected takes
+    it out; the anchor stays.
+  - **The film strip's handle** (desktops): a small tab centered on the
+    strip's top edge, its chevron pointing the way the strip will go;
+    remembered on the device. Phones have no strip, so no handle.
+  - **The bottom bar, as glitchRx's:** the photo's size, upright ("at
+    WxH" after it when the crop changes it), and `photorx X.Y.Z` at the
+    right end: the running server's version, from `/api/status`.
+  - **The version in `systemctl --user status photorx`:** the unit is
+    `Type=notify` and the server sends `READY=1` and `STATUS=photoRx
+    X.Y.Z, serving <library>` once listening, again after a restart in
+    place (`notify.rs`, no new crate). The desktop app's own unit text
+    is the packaged file's, so it follows. glitchRx copies it (below).
 
 ### Surviving a panic (photoRx's own)
 
@@ -347,6 +343,11 @@ release's full plan is in `docs/archive/build-plans.md`.
     - Tabs that keep their own settings: glitchRx builds it first
       (0.17.0's section).
     - Zoom: load around the view, once photoRx has built it (above).
+    - The version in `systemctl status` (its 0.10.2 has the same item):
+      photoRx's `notify.rs`, `Type=notify` in the unit, `notify::ready`
+      once listening.
+    - The film strip's handle has no counterpart (glitchRx edits one
+      photo); the working line and the bottom bar were glitchRx's.
     - Quarter turns, only if glitchRx wants them: `lib/turn.ts`, the
       `turn` marker in the frame, and `CropTool`'s `spin` hook, which
       draws the last picture turned while the turned one comes.
