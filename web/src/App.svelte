@@ -1580,7 +1580,8 @@
        its content's width, so 512 px thumbnails pushed the page wider than
        a phone screen. */
     grid-template-columns: 280px minmax(0, 1fr);
-    /* The bar's row includes the status bar's height in a home-screen app. */
+    /* The bar's row includes the status bar's height in a home-screen app.
+       The bar itself is fixed (TopBar.svelte); the row holds its place. */
     grid-template-rows: calc(var(--bar-h) + env(safe-area-inset-top)) minmax(0, 1fr);
     grid-template-areas:
       'bar bar'
