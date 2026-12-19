@@ -97,6 +97,8 @@ export interface PhotoDetail extends Photo, Described {
   width: number | null;
   height: number | null;
   orientation: number | null;
+  /** Bits per channel an edit runs at (16 or 8); only from `getPhoto(id, true)`. */
+  depth?: number;
   /** A scanRx frame's facts (`.snrx`); absent for any other photo. */
   scan?: ScanFacts;
 }
@@ -305,7 +307,9 @@ export async function getBelow(folder: number, order: Order = 'oldest'): Promise
   return all;
 }
 
-export const getPhoto = (id: number) => getJson<PhotoDetail>(`/api/photos/${id}`);
+/** One photo's details; with `depth`, its bit depth too (the editor's bottom bar). */
+export const getPhoto = (id: number, depth = false) =>
+  getJson<PhotoDetail>(`/api/photos/${id}${depth ? '?depth=true' : ''}`);
 import type { DoubleTap } from './cull';
 
 /** Settings that follow the user between devices (SPEC D-23). */

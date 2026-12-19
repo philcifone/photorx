@@ -102,6 +102,8 @@ export interface Rendered {
   photoWidth: number;
   photoHeight: number;
   ms: number;
+  /** photoRx: the photo carries a color profile (the bottom bar's "ICC"). */
+  icc: boolean;
 }
 
 /** The live preview: the recipe (not saved) on the photo's preview
@@ -131,6 +133,7 @@ export async function preview(
     photoWidth: Number(res.headers.get('x-photo-width')),
     photoHeight: Number(res.headers.get('x-photo-height')),
     ms: Number(res.headers.get('x-render-ms')),
+    icc: res.headers.get('x-icc') === '1',
   };
 }
 

@@ -30,7 +30,8 @@
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
-  import { thumbUrl, type Photo } from '../lib/api';
+  import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
+  import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
   import StepStack from '../editor/components/StepStack.svelte';
@@ -84,6 +85,22 @@
   $effect(() => {
     void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind) });
   });
+
+  // The bottom bar's file facts (glitchRx's StatusBar): the format, depth,
+  // whether it was turned upright, and the file's size. Asked for once a
+  // photo; a later photo's answer wins.
+  let facts = $state<PhotoDetail | null>(null);
+  $effect(() => {
+    const id = photo.id;
+    facts = null;
+    getPhoto(id, true)
+      .then((d) => {
+        if (photo.id === id) facts = d;
+      })
+      .catch(() => {}); // the bar does without
+  });
+  const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
+  const mb = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */
   let stepStack = $state<StepStack>();
@@ -571,14 +588,24 @@
           {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
         </span>
       {/if}
+      {#if facts}
+        <!-- Wide screens only, as glitchRx's. -->
+        <span class="wide">
+          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''},
+          {mb(facts.size)}
+        </span>
+      {/if}
+      {#if RAW_KINDS.has(photo.kind) && app.recipe.develop}
+        <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop)}</span>
+      {/if}
+      {#if app.renderMs !== null}<span class="dim">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
         <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
-      {:else}
-        <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {:else if app.saving}
+        <span>{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
-      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
       <!-- The version tag, glitchRx's: the running server's, not the
            installed package's. -->
       {#if version}<span class="dim version">photorx {version}</span>{/if}

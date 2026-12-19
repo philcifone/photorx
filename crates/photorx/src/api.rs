@@ -2086,66 +2086,99 @@ struct PhotoDetail {
     /// A scanRx frame's facts (`.snrx`), read-only; absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     scan: Option<crate::glrx::ScanFacts>,
+    /// Bits per channel an edit runs at (16 or 8, `media::depth_of`), for
+    /// the editor's bottom bar; only when asked (`?depth=true`), as a
+    /// project's is read from its original, which may be big.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    depth: Option<u8>,
+}
+
+/// `GET /api/photos/{id}`'s options.
+#[derive(Deserialize, Default)]
+struct DetailQuery {
+    /// Add the depth (the editor asks; the loupe does not).
+    #[serde(default)]
+    depth: bool,
 }
 
 async fn photo_detail(
     State(st): State<Shared>,
     Path(id): Path<i64>,
+    Query(q): Query<DetailQuery>,
 ) -> ApiResult<Json<PhotoDetail>> {
-    let db = st.db.lock().unwrap();
-    let detail = db
-        .query_row(
-            "SELECT p.id, p.path, p.name, p.kind, p.size,
+    // The database in a block of its own: its lock must not be held over
+    // the wait for the depth below.
+    let (detail, described) = {
+        let db = st.db.lock().unwrap();
+        let detail = db
+            .query_row(
+                "SELECT p.id, p.path, p.name, p.kind, p.size,
                     p.taken_at, p.make, p.model, p.lens, p.iso, p.aperture, p.shutter,
                     p.focal_mm, p.width, p.height, p.orientation,
                     coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.seq
              FROM photos p
              LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
              WHERE p.id = ?1",
-            params![id, db::OWNER],
-            |r| {
-                Ok(PhotoDetail {
-                    id: r.get(0)?,
-                    path: r.get(1)?,
-                    name: r.get(2)?,
-                    kind: r.get(3)?,
-                    size: r.get(4)?,
-                    meta: crate::meta::Meta {
-                        taken_at: r.get(5)?,
-                        make: r.get(6)?,
-                        model: r.get(7)?,
-                        lens: r.get(8)?,
-                        iso: r.get(9)?,
-                        aperture: r.get(10)?,
-                        shutter: r.get(11)?,
-                        focal_mm: r.get(12)?,
-                        width: r.get(13)?,
-                        height: r.get(14)?,
-                        orientation: r.get(15)?,
-                        seq: r.get(19)?,
-                    },
-                    decision: db::Decision {
-                        flag: r.get(16)?,
-                        rating: r.get(17)?,
-                        color: r.get(18)?,
-                    },
-                    described: db::Described::default(),
-                    scan: None,
-                })
-            },
-        )
-        .optional()?
-        .ok_or_else(not_found)?;
-    let described = db::described(&db, id)?;
-    drop(db);
+                params![id, db::OWNER],
+                |r| {
+                    Ok(PhotoDetail {
+                        id: r.get(0)?,
+                        path: r.get(1)?,
+                        name: r.get(2)?,
+                        kind: r.get(3)?,
+                        size: r.get(4)?,
+                        meta: crate::meta::Meta {
+                            taken_at: r.get(5)?,
+                            make: r.get(6)?,
+                            model: r.get(7)?,
+                            lens: r.get(8)?,
+                            iso: r.get(9)?,
+                            aperture: r.get(10)?,
+                            shutter: r.get(11)?,
+                            focal_mm: r.get(12)?,
+                            width: r.get(13)?,
+                            height: r.get(14)?,
+                            orientation: r.get(15)?,
+                            seq: r.get(19)?,
+                        },
+                        decision: db::Decision {
+                            flag: r.get(16)?,
+                            rating: r.get(17)?,
+                            color: r.get(18)?,
+                        },
+                        described: db::Described::default(),
+                        scan: None,
+                        depth: None,
+                    })
+                },
+            )
+            .optional()?
+            .ok_or_else(not_found)?;
+        let described = db::described(&db, id)?;
+        (detail, described)
+    };
     // Read from the file, after the database is let go. A frame whose
     // facts do not read still shows the rest.
     let scan = (detail.kind == "snrx")
         .then(|| crate::glrx::scan_facts(&st.library.join(&detail.path)).ok())
         .flatten();
+    let depth = if q.depth {
+        let (path, kind) = (st.library.join(&detail.path), detail.kind.clone());
+        let d = tokio::task::spawn_blocking(move || media::depth_of(&path, &kind))
+            .await
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        Some(if d == glitchrx_core::raster::Depth::Sixteen {
+            16
+        } else {
+            8
+        })
+    } else {
+        None
+    };
     Ok(Json(PhotoDetail {
         described,
         scan,
+        depth,
         ..detail
     }))
 }
@@ -3603,41 +3636,42 @@ async fn preview(
     let (max_w, max_h) = (req.max_w, req.max_h);
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
-    let (bytes, w, h, full, ms) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        let t0 = Instant::now();
-        let (pic, icc) = edit_preview(&st2, id, recipe.as_ref())?;
-        let long = photo_long_edge(&st2, id);
-        // The photo's own size, upright, for the crop screen's readout:
-        // the preview's shape at the photo's long edge.
-        let (bw, bh) = pic.size();
-        let (bw, bh) = (bw as u32, bh as u32);
-        let big = bw.max(bh).max(1) as f64;
-        let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
-        // As the steps see it: turned (edit::frame).
-        let turns = recipe.as_ref().map_or(0, crate::edit::frame::turns_of);
-        let full = if turns % 2 == 1 {
-            (at(bh), at(bw))
-        } else {
-            (at(bw), at(bh))
-        };
-        let pic = match &recipe {
-            Some(r) => crate::edit::run_picture(r, &pic, long)?,
-            None => pic,
-        };
-        let img = crate::edit::to_rgb8(pic)?;
-        // Shrunk to the page's stage, if it said (glitchRx's fast render):
-        // the steps ran on the whole preview, so only the bytes sent shrink.
-        let img = match (max_w, max_h) {
-            (Some(w), Some(h)) => fit_within(img, w, h),
-            _ => img,
-        };
-        let (w, h) = img.dimensions();
-        let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
-        Ok((jpeg, w, h, full, t0.elapsed().as_millis()))
-    })
-    .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| bad(format!("{e:#}")))?;
+    let (bytes, w, h, full, ms, has_icc) =
+        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+            let t0 = Instant::now();
+            let (pic, icc) = edit_preview(&st2, id, recipe.as_ref())?;
+            let long = photo_long_edge(&st2, id);
+            // The photo's own size, upright, for the crop screen's readout:
+            // the preview's shape at the photo's long edge.
+            let (bw, bh) = pic.size();
+            let (bw, bh) = (bw as u32, bh as u32);
+            let big = bw.max(bh).max(1) as f64;
+            let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
+            // As the steps see it: turned (edit::frame).
+            let turns = recipe.as_ref().map_or(0, crate::edit::frame::turns_of);
+            let full = if turns % 2 == 1 {
+                (at(bh), at(bw))
+            } else {
+                (at(bw), at(bh))
+            };
+            let pic = match &recipe {
+                Some(r) => crate::edit::run_picture(r, &pic, long)?,
+                None => pic,
+            };
+            let img = crate::edit::to_rgb8(pic)?;
+            // Shrunk to the page's stage, if it said (glitchRx's fast render):
+            // the steps ran on the whole preview, so only the bytes sent shrink.
+            let img = match (max_w, max_h) {
+                (Some(w), Some(h)) => fit_within(img, w, h),
+                _ => img,
+            };
+            let (w, h) = img.dimensions();
+            let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
+            Ok((jpeg, w, h, full, t0.elapsed().as_millis(), icc.is_some()))
+        })
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| bad(format!("{e:#}")))?;
     Ok((
         [
             (header::CONTENT_TYPE, "image/jpeg".to_string()),
@@ -3655,6 +3689,12 @@ async fn preview(
             (
                 header::HeaderName::from_static("x-render-ms"),
                 ms.to_string(),
+            ),
+            // Whether the photo carries a color profile, for the bottom
+            // bar (glitchRx's "ICC").
+            (
+                header::HeaderName::from_static("x-icc"),
+                u8::from(has_icc).to_string(),
             ),
         ],
         bytes,
