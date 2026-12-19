@@ -25,9 +25,11 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Try `quarter-turns` on the branch server, then say merge.
+- Try `quarter-turns` on the branch server, then say merge. **DONE 2026-12-19 14:18** - merge if I haven’t said so already
 - The icon: remove glitchRx from the iPhone home screen and add it
-  again (ROADMAP 0.17.0, the icon's background).
+  again (ROADMAP 0.17.0, the icon's background). **DONE 2026-12-19 14:16** - no change ¯\\\_(ツ)\_/¯ all good no worries
+
+
 
 ## In progress
 
