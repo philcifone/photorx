@@ -21,6 +21,7 @@
     onedit,
     onexport,
     onkeywords,
+    onturn,
   }: {
     /** What every selected photo shares (see above). */
     decision: Decision;
@@ -31,6 +32,8 @@
     onedit: () => void;
     onexport: () => void;
     onkeywords: () => void;
+    /** photoRx: turn the selected photos a quarter turn clockwise. */
+    onturn?: () => void;
   } = $props();
 </script>
 
@@ -49,7 +52,7 @@
       <Tag size={19} strokeWidth={1.75} /> Keywords
     </button>
   </div>
-  <CullBar {decision} {ondecide} {canUndo} {onundo} />
+  <CullBar {decision} {ondecide} {canUndo} {onundo} {onturn} />
 </div>
 
 <style>

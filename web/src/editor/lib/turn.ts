@@ -10,7 +10,7 @@
 // Pixel distances are kept, so lengths stored as shares of the long side
 // (brush sizes, spot radii, a rectangle's size) stay as they are.
 
-import type { Crop, Frame, Mask, MaskOp } from './types';
+import type { Crop, Frame, Mask, MaskOp, RecipeDto, RecipeState } from './types';
 import { readSpots, writeSpots } from './spots';
 
 /** Clockwise (1) or counterclockwise (-1). */
@@ -98,4 +98,67 @@ export function turnFrame(f: Frame | undefined, dir: TurnDir): Frame | undefined
   set('vertical', nv);
   set('horizontal', nh);
   return Object.keys(next).length ? next : undefined;
+}
+
+/** Anything with steps' masks and Retouch's spots. */
+interface Placed {
+  effect: string;
+  params: Record<string, string>;
+  mask?: Mask;
+}
+
+/** Steps after a quarter turn: their masks and Retouch's spots move. */
+function turnSteps<T extends Placed>(steps: T[] | undefined, dir: TurnDir): T[] | undefined {
+  return steps?.map((s) => ({
+    ...s,
+    ...(s.mask ? { mask: turnMask(s.mask, dir) } : {}),
+    ...(s.effect === 'retouch' && s.params.spots ? { params: { ...s.params, spots: turnSpots(s.params.spots, dir) } } : {}),
+  }));
+}
+
+/** Groups after a quarter turn: a blending group's mask moves. */
+function turnGroups<T extends object>(groups: T[] | undefined, dir: TurnDir): T[] | undefined {
+  return groups?.map((g) => ('mask' in g && g.mask ? { ...g, mask: turnMask(g.mask as Mask, dir) } : g));
+}
+
+/** The parts of a saved edit a quarter turn moves: the setlist's and the
+ *  editor's list, each optional. */
+export interface TurnableEdit {
+  recipe: RecipeDto | null;
+  state: Partial<RecipeState> | null;
+}
+
+/**
+ * A saved edit turned a quarter turn, as the crop screen's Turn would
+ * leave it (the cull view's Turn key, Phil, 2026-12-19): the frame, the
+ * crop, every mask (smushed steps' included) and Retouch's spots, in the
+ * setlist and in the editor's list alike. With no edit, an edit holding
+ * only the turn. The smushed picture, if any, is the caller's to turn (it
+ * is on the server); a smush without its steps cannot be turned (null).
+ */
+export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): TurnableEdit | null {
+  const r = e.recipe ?? blank;
+  if (r.smush && !r.smush.jams?.length) return null;
+  const crop = (c: Crop | undefined) => (c ? { crop: turnRect(c, dir) } : {});
+  const frame = turnFrame(r.frame, dir);
+  const recipe: RecipeDto = {
+    ...r,
+    ...crop(r.crop),
+    frame,
+    steps: turnSteps(r.steps, dir) ?? [],
+    ...(r.groups ? { groups: turnGroups(r.groups, dir) } : {}),
+    ...(r.smush ? { smush: { ...r.smush, jams: turnSteps(r.smush.jams, dir) } } : {}),
+  };
+  if (!frame) delete recipe.frame;
+  const st = e.state;
+  const state = st && {
+    ...st,
+    ...crop(st.crop),
+    frame,
+    steps: turnSteps(st.steps, dir),
+    ...(st.groups ? { groups: turnGroups(st.groups, dir) } : {}),
+    ...(st.smush ? { smush: { ...st.smush, jams: turnSteps(st.smush.jams, dir) ?? [] } } : {}),
+  };
+  if (state && !frame) delete state.frame;
+  return { recipe, state };
 }

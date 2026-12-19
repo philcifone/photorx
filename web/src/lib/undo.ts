@@ -4,6 +4,7 @@
 // so a long session does not grow it forever.
 
 import type { Decision } from './api';
+import type { SavedEdit } from '../editor/lib/api';
 
 export interface UndoStep {
   /** The photo that was changed: undo goes back to it. */
@@ -17,6 +18,9 @@ export interface UndoStep {
    *  selection sheet, D-66): undo does the opposite to just those. The
    *  decision is unchanged then; `before` is kept for the shape. */
   keyword?: { path: string; added: boolean; ids: number[] };
+  /** photoRx: photos turned with Turn (lib/cullturn.ts), each with its
+   *  edit as it was: undo saves those back. The decision is unchanged. */
+  edits?: { id: number; before: SavedEdit }[];
 }
 
 export const UNDO_LIMIT = 500;
@@ -25,7 +29,12 @@ export const UNDO_LIMIT = 500;
  *  not change anything is not remembered. */
 export function remember(steps: UndoStep[], step: UndoStep, after: Decision): UndoStep[] {
   const same = (b: Decision) => b.flag === after.flag && b.rating === after.rating && b.color === after.color;
-  if (step.keyword ? !step.keyword.ids.length : same(step.before) && (step.also ?? []).every((o) => same(o.before))) return steps;
+  const nothing = step.keyword
+    ? !step.keyword.ids.length
+    : step.edits
+      ? !step.edits.length
+      : same(step.before) && (step.also ?? []).every((o) => same(o.before));
+  if (nothing) return steps;
   const next = [...steps, step];
   return next.length > UNDO_LIMIT ? next.slice(next.length - UNDO_LIMIT) : next;
 }

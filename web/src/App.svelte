@@ -35,6 +35,8 @@
   import { byName } from './lib/tree';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
+  import { restoreEdit, turnSaved } from './lib/cullturn';
+  import type { SavedEdit } from './editor/lib/api';
   import { stack, type Stack } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
@@ -981,6 +983,44 @@
     }
   }
 
+  /** photoRx: Turn (lib/cullturn.ts, Phil, 2026-12-19): a quarter turn
+   *  saved into each photo's edit; one undo step puts every edit back.
+   *  Turns wait for the one before, so two quick presses turn twice. */
+  let turning: Promise<void> = Promise.resolve();
+  function turnPhotos(targets: Photo[], dir: 1 | -1) {
+    if (!targets.length) return;
+    const lead = targets[0];
+    turning = turning.then(async () => {
+      const done: { id: number; before: SavedEdit }[] = [];
+      saving++;
+      try {
+        // A few at a time: each is a read and a save.
+        for (let i = 0; i < targets.length; i += 4) {
+          const part = targets.slice(i, i + 4);
+          const turned = await Promise.allSettled(part.map((p) => turnSaved(p.id, dir)));
+          turned.forEach((t, k) => {
+            if (t.status === 'fulfilled') {
+              part[k].edited = t.value.edited;
+              done.push({ id: part[k].id, before: t.value.before });
+            } else error = String(t.reason instanceof Error ? t.reason.message : t.reason);
+          });
+        }
+      } finally {
+        saving--;
+      }
+      const before = { flag: lead.flag, rating: lead.rating, color: lead.color };
+      undoStack = remember(undoStack, { id: lead.id, before, edits: done }, lead);
+    });
+  }
+
+  /** Turn the selected photos (the select bar, and [ ] in the grid). */
+  function turnSelected(dir: 1 | -1) {
+    turnPhotos(
+      shown.filter((p) => selected.has(p.id)),
+      dir,
+    );
+  }
+
   /** Undo the last change (D-32): go back to that photo (in the loupe it
    *  slides back; in the grid the highlight moves) and restore what it was.
    *  Returns whether there was anything to undo. */
@@ -1010,6 +1050,28 @@
         .catch((e) => {
           undoStack = [...undoStack, step];
           error = String(e);
+        })
+        .finally(() => saving--);
+      return true;
+    }
+    // photoRx: turned photos: each edit back as it was.
+    if (step.edits) {
+      const edits = step.edits;
+      saving++;
+      turning = turning
+        .then(() =>
+          Promise.all(
+            edits.map(async (e) => {
+              const stamp = await restoreEdit(e.id, e.before);
+              const p = photos.find((q) => q.id === e.id);
+              if (p) p.edited = stamp;
+            }),
+          ),
+        )
+        .then(() => undefined)
+        .catch((e) => {
+          undoStack = [...undoStack, step];
+          error = String(e instanceof Error ? e.message : e);
         })
         .finally(() => saving--);
       return true;
@@ -1131,6 +1193,10 @@
     } else if (e.code === 'KeyE' && !e.shiftKey) {
       e.preventDefault();
       if (!e.repeat) editSelection();
+    } else if (e.code === 'BracketRight' || e.code === 'BracketLeft') {
+      // photoRx: ] turns the selection right, [ left.
+      e.preventDefault();
+      if (!e.repeat) turnSelected(e.code === 'BracketRight' ? 1 : -1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button (Tab) handles its own Enter / Space.
       if (t?.closest('button, a')) return;
@@ -1400,6 +1466,7 @@
             onedit={editSelection}
             onexport={() => openExport(true)}
             onkeywords={keywordSelection}
+            onturn={() => turnSelected(1)}
           />
         {/if}
       {:else if photos.length}
@@ -1459,6 +1526,10 @@
     }}
     canUndo={undoStack.length > 0}
     onundo={undo}
+    onturn={(dir) => {
+      flushMove();
+      if (loupe !== null && shown[loupe]) turnPhotos([shown[loupe]], dir);
+    }}
     doubleTap={settings.double_tap}
   />
 {/if}
