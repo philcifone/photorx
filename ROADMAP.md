@@ -23,8 +23,8 @@ CHANGELOGs say so.
 
 **Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
 Phil's check); then (1) ● the PWA blur test page and the icon background,
-together; (2) the small items, matching glitchRx where it has them;
-(3) the tabs brief and options round here, then the handoff to glitchRx
+together; (2) ▶ the small items, matching glitchRx where it has them;
+(3) ▶ the tabs brief and options round here, then the handoff to glitchRx
 (it builds the tabs, the shared core first); (4) the engineering work
 last, possibly built in glitchRx first and copied here.
 
@@ -66,6 +66,10 @@ shows its scan and conversion; a project from one carries the positive.
 The `phrx` fuzz target below takes this reader too.
 
 ### Tabs that keep their own settings (glitchRx builds it first)
+
+Brief: `docs/briefs/tabs-own-settings.md`. Options round (2026-12-19),
+waiting on Phil: https://claude.ai/artifact/2nPMjKbvwL6aZPYpqTr5rQ, saved
+to `docs/options/2026-12-19-tabs.html` once decided.
 
 Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
 each tab should keep its own settings, with Hue EQ's dot on a changed

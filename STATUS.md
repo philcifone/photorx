@@ -25,27 +25,32 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Try `quarter-turns` on the branch server, then say merge. **DONE 2026-12-19 14:18** - merge if I haven’t said so already
-- The icon: remove glitchRx from the iPhone home screen and add it
-  again (ROADMAP 0.17.0, the icon's background). **DONE 2026-12-19 14:16** - no change ¯\\\_(ツ)\_/¯ all good no worries
-
-
+- Check `fixed-top-bar` and `small-items` on the branch server
+  (http://192.168.1.239:7980, `small-items` holds both), then say merge:
+  the fixed top bar (add the branch server to the home screen to see the
+  blur gone at start), the working line in Edit, shift-click to
+  deselect, the film strip handle, the bottom bar's size and version.
+  The `systemctl` Status line shows once a package with the new unit is
+  installed.
+- The tabs options round: https://claude.ai/artifact/2nPMjKbvwL6aZPYpqTr5rQ
+  (reply like "1A 2A 3A 4B").
+- Send back the glitchRx prompt before the handoff.
 
 ## In progress
 
-- **0.17.0** (ROADMAP). Opening `.snrx` is merged (Phil checked it,
-  2026-12-19). Quarter turns (Crop, culling's Turn key, while
-  smushed) and the Toolbox heading are on `quarter-turns`, green, not
-  merged, on the branch server (7980) for Phil to try. Next: the rest of the
-  plan.
+- **0.17.0** (ROADMAP). Merged: opening `.snrx`, quarter turns and the
+  Toolbox heading (2026-12-19). On branches, green: the fixed top bar
+  (`fixed-top-bar`; the family note is `~/.claude/patterns/pwa.md`) and
+  the small items (`small-items`, on top of it). The tabs brief is
+  written; its options round waits on Phil, then the glitchRx handoff.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
 ## Next up
 
-- **0.17.0, in ROADMAP's order:** the PWA blur test page and the icon;
-  the small items; the tabs brief, then the handoff to glitchRx; the
+- **0.17.0, in ROADMAP's order:** after Phil's picks, the handoff to
+  glitchRx (the tabs, the fixed top bar, the systemd status line); the
   engineering work last (perhaps glitchRx first). The release check run
   by hand on 2026-12-15 (a clean `git archive` of `main`, `npm ci`, the
   PKGBUILD's `cargo test --frozen --release`) passed with no raw
