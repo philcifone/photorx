@@ -1,9 +1,10 @@
 <!-- Edit mode (SPEC section 15, D-47): glitchRx's editor, laid out as
      glitchRx lays it out (its App.svelte, commit ec60229). On a desktop:
-     the photo, the steps panel beside it, and the tool rail at the right
-     edge. On a phone: the photo above, the steps as a bottom sheet with a
-     grabber (drag it up to expand, down to see only the photo), and the
-     add tab on the right edge. A status line runs along the foot.
+     the photo and the steps panel beside it, with the add tab on the
+     panel's right edge (Phil, 2026-12-19: one way to add a step, on both;
+     glitchRx's tool rail is gone). On a phone: the photo above, the steps
+     as a bottom sheet with a grabber (drag it up to expand, down to see
+     only the photo), and the add tab on the right edge. A status line runs along the foot.
 
      photoRx's parts: the photo comes from the open folder, the stage
      around it is neutral gray in both themes (D-20), and under the photo
@@ -35,7 +36,6 @@
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
   import StepStack from '../editor/components/StepStack.svelte';
-  import EffectRail from '../editor/components/EffectRail.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
@@ -102,8 +102,6 @@
   const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
   const mb = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
-  /** The steps panel: the rail adds steps through it, so the new card comes into view. */
-  let stepStack = $state<StepStack>();
   let editorEl = $state<HTMLElement>();
   let photoEl = $state<HTMLElement>();
 
@@ -143,10 +141,6 @@
   $effect(() => {
     if (app.busy || app.working) return work.begin();
   });
-  // The tool rail steps aside while steps are edited or the Raw toolbox is
-  // open (nothing to add then); on a desktop the panel widens into its
-  // column rather than leaving it empty (Phil, 2026-12-06).
-  const railAway = $derived(app.editingSteps || !!app.rawing);
 
   // The steps panel's width on a desktop: drag its left edge (or use the
   // arrow keys on it), double-click to reset. From glitchRx (its D-103).
@@ -255,7 +249,7 @@
   // --- keys -------------------------------------------------------------------
   //
   // Read in the capture phase, before the components' own handlers: the
-  // rail's menu and the add tab close on Escape themselves, so Escape
+  // add tab's palette closes on Escape itself, so Escape
   // leaves edit mode only when neither was open as the key went down.
 
   function onkey(e: KeyboardEvent) {
@@ -287,7 +281,7 @@
       return;
     }
     if (e.key === 'Escape') {
-      if (edgeTab.open || editorEl?.querySelector('.rail.picked')) return;
+      if (edgeTab.open) return;
       e.preventDefault();
       if (app.editingSteps) app.stopEditingSteps();
       else if (app.fullView) app.fullView = false;
@@ -394,7 +388,6 @@
   class="editor"
   class:expanded={sheetExpanded}
   class:full
-  class:rail-away={railAway}
   class:grabbing={dragShare !== null || resizing !== null}
   style:--panel-w={`${panelW}px`}
   style:grid-template-rows={dragRows}
@@ -559,13 +552,10 @@
       {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing}>
-        <StepStack bind:this={stepStack} />
+        <StepStack />
       </div>
     </div>
   </aside>
-
-  <!-- Desktops only: the tool groups at the right edge (glitchRx D-87). -->
-  <EffectRail away={railAway} onpick={(e) => stepStack?.add(e)} />
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
@@ -620,34 +610,24 @@
 
 <style>
   /* Under photoRx's top bar, whose green tab and back arrow serve edit
-     mode. The rest is glitchRx's grid: the photo, the steps panel and the
-     tool rail, over the status line. */
+     mode. The rest is glitchRx's grid: the photo and the steps panel, over
+     the status line (glitchRx's tool rail column is cut: the add tab sits
+     on the panel's edge on a desktop too). */
   .editor {
     --ease: cubic-bezier(0.32, 0.72, 0, 1); /* an iOS sheet's settle */
     position: fixed;
     inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px) 72px;
+    grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px);
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
-      'stage sheet rail'
-      'status status status';
+      'stage sheet'
+      'status status';
     background: var(--bg);
     transition:
       grid-template-rows 0.38s var(--ease),
       grid-template-columns 0.38s var(--ease);
-  }
-
-  /* The rail stepped aside: the photo takes its column, sliding over as
-     the columns change (the transition above); the panel keeps the width
-     chosen. As glitchRx (its D-103; Phil, 2026-12-07: "why didn't I think
-     of the picture getting bigger"); 0.14.0 gave it to the panel.
-     Desktops only; a phone has one column. */
-  @media (min-width: 761px) {
-    .editor.rail-away {
-      grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px) 0px;
-    }
   }
 
   /* The finger leads while dragging. */
