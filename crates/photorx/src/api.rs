@@ -497,6 +497,8 @@ type ApiResult<T> = Result<T, ApiError>;
 
 #[derive(Serialize)]
 struct Status {
+    /// The running server's version, for the editor's bottom bar.
+    version: &'static str,
     /// The library folder's own name, for the top of the folder tree.
     library: String,
     /// The library is on a read-only mount (SPEC 2.1).
@@ -526,6 +528,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
     };
     let scanning = st.scans.lock().unwrap().running;
     Ok(Json(Status {
+        version: env!("CARGO_PKG_VERSION"),
         library: st
             .library
             .file_name()

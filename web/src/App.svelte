@@ -79,6 +79,8 @@
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
   let libraryName = $state('Library');
+  /** The running server's version (from the status), for the editor's bottom bar. */
+  let serverVersion = $state('');
   let scanning = $state(false);
   // Whether the folder list, and the open folder's photos, have arrived.
   // Until they have, an empty list means "not yet", not "none", so the
@@ -1218,6 +1220,7 @@
 
   async function refresh() {
     const s = await getStatus();
+    serverVersion = s.version;
     libraryName = s.library;
     scanning = s.scanning;
     // The tree changes with either counter; a folder's photos only with
@@ -1497,6 +1500,7 @@
     onmove={(i) => (editing = i)}
     onclose={closeEdit}
     onsaved={editSaved}
+    version={serverVersion}
   />
 {:else if compare}
   <Compare

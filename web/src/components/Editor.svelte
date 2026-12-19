@@ -50,6 +50,7 @@
     onmove,
     onclose,
     onsaved,
+    version = '',
   }: {
     photos: Photo[];
     index: number;
@@ -58,6 +59,8 @@
     onclose: () => void;
     /** An edit was saved (or removed: null), for the grid's thumbnail. */
     onsaved: (id: number, edited: number | null) => void;
+    /** The running server's version, shown in the bottom bar as glitchRx does. */
+    version?: string;
   } = $props();
 
   const photo = $derived(photos[index]);
@@ -536,6 +539,15 @@
       <span class="ok" role="status">{app.notice}</span>
     {:else}
       <span class="name" title={photo.name}>{photo.name}</span>
+      <!-- The photo's size, upright, and the picture's after the crop when
+           that differs: glitchRx's StatusBar. -->
+      {#if app.photoSize}
+        {@const p = app.photoSize}
+        {@const c = app.canvasSize}
+        <span title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
+          {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
+        </span>
+      {/if}
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
@@ -544,6 +556,9 @@
         <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
       {/if}
       {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
+      <!-- The version tag, glitchRx's: the running server's, not the
+           installed package's. -->
+      {#if version}<span class="dim version">photorx {version}</span>{/if}
     {/if}
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
@@ -793,6 +808,11 @@
     z-index: 2;
     white-space: nowrap;
     overflow: hidden;
+  }
+
+  /* The version tag at the bar's right end. */
+  .status .version {
+    margin-left: auto;
   }
 
   .status .name {

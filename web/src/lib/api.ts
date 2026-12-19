@@ -3,6 +3,8 @@
 import { working } from './work.svelte';
 
 export interface Status {
+  /** The running server's version. */
+  version: string;
   library: string;
   library_read_only: boolean;
   scanning: boolean;
