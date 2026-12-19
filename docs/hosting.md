@@ -59,6 +59,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# photoRx tells systemd when it is listening, and its version and library
+# (the Status: line of systemctl status).
+Type=notify
 User=artist
 EnvironmentFile=/home/artist/.config/photorx/env
 ExecStart=/home/artist/photorx/target/release/photorx serve --host 0.0.0.0 --port 4242 --root /home/artist/media/photography
@@ -190,6 +193,9 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# photoRx tells systemd when it is listening, and its version and library
+# (the Status: line of systemctl status).
+Type=notify
 User=phil
 EnvironmentFile=/home/phil/.config/photorx/env
 ExecStart=/home/phil/photorx/target/release/photorx serve --host 0.0.0.0 --port 4242 --root /home/phil/media/photography
