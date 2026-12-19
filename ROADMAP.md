@@ -10,10 +10,11 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.16.1: surviving bad files, logs, a release check and fuzzing
+## 0.16.1: opening `.snrx`, surviving bad files, logs, a release check and fuzzing
 
-Engineering only: nothing in the app looks or works differently, and
-every render and export stays byte for byte the same. From the
+One release (Phil, 2026-12-19): opening scanRx's `.snrx` (below), and
+the engineering work, in which nothing in the app looks or works
+differently and every render and export stays byte for byte the same. From the
 senior-engineer review (Phil, 2026-12-15), the same review glitchRx had
 for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
 app builds a piece first is the original the other copies**, and both
@@ -47,6 +48,14 @@ CHANGELOGs say so.
 - **Out of scope.** Browser tests of the UI; crash reports sent anywhere;
   sandboxing the systemd unit (exports may go to any folder, which
   `ProtectSystem=strict` would have to list).
+
+### Opening `.snrx` (photoRx's own, from scanRx) ▶
+
+Brief: `docs/briefs/snrx-open.md`; behavior: SPEC 15.5. Built on
+`snrx-open`: a `.snrx` is a photo kind shown by its preview, with an SNRX
+label, never stacked; Edit opens its 16-bit positive; the info panel
+shows its scan and conversion; a project from one carries the positive.
+The `phrx` fuzz target below takes this reader too.
 
 ### Surviving a panic (photoRx's own)
 
@@ -235,30 +244,7 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ○ **Opening `.snrx`** as a third kind in the family's project
-  container, after scanRx's slice 6. scanRx's note for photoRx is
-  `~/coding/scanrx/docs/briefs/project.md`, "For photoRx (a note to carry
-  there)"; the format is scanRx's SPEC 6.1. In short:
-  - **Read** it (`mimetype` `application/vnd.scanrx.project`, `format =
-    "scanrx-project"`, version 1) with `.phrx`'s reader rules: only the
-    named entries (`mimetype`, `project.toml`, `conversion.toml`,
-    `negative.tif`, `positive.tif`, `preview.jpg`), no `..`, absolute
-    paths or links, sizes capped before unpacking (the TIFFs at 4 GB,
-    zip64; the TOML at 1 MB; the preview at 8 MB), an unknown version
-    refused. 0.16.1's `phrx` fuzz target takes this reader too.
-  - **The grid and loupe** show `preview.jpg`, as for a `.glrx`, with a
-    tag saying it is a scan (its look is Phil's call).
-  - **Editing** opens `positive.tif` as the original (16-bit sRGB, edited
-    at 16 bits like any 16-bit TIFF). Saving makes a `.phrx` beside it, as
-    for any photo; photoRx never writes a `.snrx`, so the library rule
-    holds unchanged. `negative.tif` is not read.
-  - **The info panel** shows the scan's facts from `conversion.toml`
-    (dpi, film, the conversion's settings), read-only.
-  - **Re-converting is scanRx's.** At most an "Open in scanRx".
-  - No `rx-film` for this.
-  - CLAUDE.md's "each app opens only its own projects" (`.phrx` /
-    `.glrx`) gains this exception when it is built, and SPEC its own
-    section beside `.phrx`'s.
+- ▶ **Opening `.snrx`**: in 0.16.1 (above).
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
 
@@ -317,6 +303,15 @@ matter.
 - ● ~~A detail equalizer~~: built in 0.10.0 as Detail EQ.
 
 ## Later, in no set order
+
+- ○ **Projects with originals over 1 GB** (Phil, 2026-12-19: photoRx
+  should take a 4x5 scan's positive, about 1.2 GB). Today saving such a
+  project is refused with a message (SPEC 15.5). The cap is glitchRx's
+  `project::MAX_ORIGINAL`, which photoRx's `.phrx` reader borrows. Since
+  glitchRx never opens a `.phrx`, photoRx can raise its own cap without
+  glitchRx; glitchRx raises its cap only if it wants the same for
+  `.glrx`. Mind the memory: the positive, its decode and the packed
+  project are each in memory at once.
 
 - ○ **Several photos in one window, in both apps** (Phil, 2026-12-09; a
   big feature, kept in parity with glitchRx). Starts with a single-instance

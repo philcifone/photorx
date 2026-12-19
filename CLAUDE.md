@@ -24,7 +24,7 @@ Precedence: this file, then `~/.claude/design.md`, then `~/.claude/CLAUDE.md`.
 The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look and practice (git, releases, gate, hosting docs).
 
 - photoRx copies glitchRx's server shell, token auth, embedded assets and design tokens. Read the original before changing a copy; note a change to a shared piece in both CHANGELOGs.
-- `glitchrx-core` is a git dependency pinned to a glitchRx tag; glitchRx takes `rx-develop` and `rx-raw` from a photoRx tag. Each app opens only its own projects (`.phrx` / `.glrx`).
+- `glitchrx-core` is a git dependency pinned to a glitchRx tag; glitchRx takes `rx-develop` and `rx-raw` from a photoRx tag. Each app opens only its own projects (`.phrx` / `.glrx`), except that photoRx opens scanRx's `.snrx` to edit its positive (never writing one).
 - When glitchRx needs a change, tell Phil "switch to glitchRx now, and do X there", with the steps. Pending items: ROADMAP, "To bring to glitchRx".
 - Shared UI patterns: `~/.claude/patterns/`. glitchRx's server is often on 7878: don't touch it.
 
