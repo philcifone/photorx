@@ -100,7 +100,7 @@
         <dd>{row.value}</dd>
       {/each}
     </dl>
-    {#if !detail.taken_at && !detail.model}
+    {#if !detail.taken_at && !detail.model && !detail.scan}
       <p class="none">No camera data in this file.</p>
     {/if}
   {:else if failed}

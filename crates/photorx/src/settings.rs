@@ -51,7 +51,8 @@ pub struct Settings {
     pub order: Order,
     /// The file kinds whose thumbnails wear a label (0.4.0; Phil,
     /// 2026-12-01: top right, over the photo, one switch per kind).
-    /// GLRX alone by default, since a project and its export look alike.
+    /// The projects by default (GLRX, PHRX, SNRX), since a project and
+    /// its export look alike.
     pub labels: Vec<String>,
     /// Show the files of one shot (same folder, same name, any type: a RAF
     /// and its JPEG) as one cell, decided together (D-22, D-46).
@@ -115,7 +116,7 @@ impl Default for Settings {
             double_tap: DoubleTap::Pick,
             excluded: Vec::new(),
             order: Order::Oldest,
-            labels: vec!["glrx".into(), "phrx".into()],
+            labels: vec!["glrx".into(), "phrx".into(), "snrx".into()],
             stacks: true,
             bursts: true,
         }

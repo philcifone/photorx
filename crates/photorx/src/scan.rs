@@ -99,6 +99,7 @@ impl Hooks for () {}
 /// Every kind `kind_of` gives, as the database and the GUI name them.
 pub const KINDS: &[&str] = &[
     "jpeg", "raf", "cr2", "dng", "png", "webp", "avif", "tiff", "bmp", "psd", "glrx", "phrx",
+    "snrx",
 ];
 
 pub fn kind_of(name: &str) -> Option<&'static str> {
@@ -120,6 +121,9 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
         "glrx" => "glrx",
         // photoRx projects (D-57): shown the same way, and open in edit mode.
         "phrx" => "phrx",
+        // scanRx's film frames: shown by their positive's preview, and
+        // edited from the positive.
+        "snrx" => "snrx",
         _ => return None,
     })
 }
@@ -1039,6 +1043,7 @@ mod tests {
         assert_eq!(kind_of("a.tif"), Some("tiff"));
         assert_eq!(kind_of("IMG_1-glitch.GLRX"), Some("glrx"));
         assert_eq!(kind_of("DSCF0042-edit.phrx"), Some("phrx"));
+        assert_eq!(kind_of("test-5-4.SNRX"), Some("snrx"));
         for name in [
             "a.jpg", "a.raf", "a.cr2", "a.png", "a.webp", "a.avif", "a.tif", "a.bmp", "a.psd",
             "a.psb", "a.glrx",

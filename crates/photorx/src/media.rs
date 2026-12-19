@@ -72,7 +72,7 @@ pub fn full_as_is(path: &Path, kind: &str) -> Result<Option<Vec<u8>>> {
     Ok(match kind {
         "jpeg" => Some(std::fs::read(path)?),
         "raf" => Some(raf_preview(path)?),
-        "glrx" | "phrx" => Some(crate::glrx::preview(path)?),
+        "glrx" | "phrx" | "snrx" => Some(crate::glrx::preview(path)?),
         _ => None,
     })
 }
@@ -89,6 +89,19 @@ const MAX_ALLOC: u64 = 3 << 30;
 /// cannot take every render slot and exhaust memory together.
 const BIG_FILE: u64 = 64 << 20;
 static BIG_DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Whether a photo of this kind is a project carrying the original an
+/// edit starts from: photoRx's own (with its steps) and scanRx's frame
+/// (its positive, no steps). A glitchRx project is only ever shown.
+pub fn holds_original(kind: &str) -> bool {
+    matches!(kind, "phrx" | "snrx")
+}
+
+/// The one-at-a-time guard for a project whose original is big, as for a
+/// big file (a scan's positive is hundreds of megabytes).
+fn big_original(o: &crate::glrx::Original) -> Option<std::sync::MutexGuard<'static, ()>> {
+    (o.bytes.len() as u64 > BIG_FILE).then(big_decode)
+}
 
 /// How much of each end of a file goes into its fingerprint.
 const FINGERPRINT_SPAN: u64 = 256 * 1024;
@@ -128,12 +141,13 @@ pub fn render(path: &Path, kind: &str, tier: Tier) -> Result<Vec<u8>> {
 /// is only read.
 pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
     Ok(match kind {
-        "jpeg" | "raf" | "cr2" | "glrx" | "phrx" => {
+        "jpeg" | "raf" | "cr2" | "glrx" | "phrx" | "snrx" => {
             let (data, orientation) = match kind {
                 "jpeg" => (std::fs::read(path)?, None),
                 "raf" => (raf_preview(path)?, None),
-                // A project: the finished picture inside (D-26, D-57).
-                "glrx" | "phrx" => (crate::glrx::preview(path)?, None),
+                // A project: the finished picture inside (D-26, D-57), for
+                // a scan its positive's preview.
+                "glrx" | "phrx" | "snrx" => (crate::glrx::preview(path)?, None),
                 // The rotation lives in the CR2's own tags, not in its preview.
                 _ => cr2_preview(path).map(|(j, o)| (j, Some(o)))?,
             };
@@ -151,11 +165,12 @@ pub fn decode(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<
 }
 
 /// What an edit starts from: the photo itself, as `decode` gives it, except
-/// for a photoRx project, whose original inside is decoded rather than
-/// its finished preview (the steps would otherwise run twice). Read into
-/// memory, never unpacked onto a disk.
+/// for a project holding its original (a photoRx project, a scanRx
+/// frame), whose original inside is decoded rather than its finished
+/// preview (the steps would otherwise run twice). Read into memory, never
+/// unpacked onto a disk.
 pub fn decode_source(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
-    if kind != "phrx" {
+    if !holds_original(kind) {
         return decode(path, kind, target);
     }
     let o = crate::glrx::original(path)?;
@@ -166,10 +181,15 @@ pub fn decode_source(path: &Path, kind: &str, target: u32) -> Result<(RgbImage, 
             Ok((decode_jpeg(jpeg, target, None)?, jpeg_icc(jpeg)))
         }
         "cr2" | "dng" => Ok((raw_picture(&o.bytes, target)?, None)),
-        _ => decode_reader(
-            ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?,
-            target,
-        ),
+        // Not around the raws above: `raw_picture` takes the same guard,
+        // and it is not reentrant.
+        _ => {
+            let _one_at_a_time = big_original(&o);
+            decode_reader(
+                ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?,
+                target,
+            )
+        }
     }
 }
 
@@ -322,7 +342,7 @@ pub fn long_edge(path: &Path, kind: &str, stored: Option<(u32, u32)>) -> Option<
     if is_raw(kind) {
         return raw_long(&std::fs::read(path).ok()?);
     }
-    if kind == "phrx" {
+    if holds_original(kind) {
         // The original inside, as the edit decodes it.
         let (inner, head) = crate::glrx::original_head(path, 2 << 20).ok()?;
         if is_raw(inner) {
@@ -576,7 +596,7 @@ pub fn depth_of(path: &Path, kind: &str) -> glitchrx_core::raster::Depth {
                 .map_err(Into::into)
                 .and_then(|r| r.with_guessed_format().map_err(Into::into)),
         ),
-        "phrx" => match crate::glrx::original(path) {
+        k if holds_original(k) => match crate::glrx::original(path) {
             Ok(o) if is_raw(o.kind) => true,
             Ok(o) if matches!(o.kind, "png" | "tiff") => ImageReader::new(Cursor::new(&o.bytes))
                 .with_guessed_format()
@@ -612,9 +632,10 @@ pub fn decode_picture(path: &Path, kind: &str) -> Result<(Picture, Option<Vec<u8
             };
             wide(ImageReader::open(path)?.with_guessed_format()?)
         }
-        "phrx" => {
+        k if holds_original(k) => {
             let o = crate::glrx::original(path)?;
             if matches!(o.kind, "png" | "tiff") {
+                let _one_at_a_time = big_original(&o);
                 // The reader's type differs from a file's: decoded here.
                 let (img, icc) =
                     read_upright(ImageReader::new(Cursor::new(&o.bytes)).with_guessed_format()?)?;
@@ -701,6 +722,42 @@ mod tests {
         let thumb = render(&p, "glrx", Tier::Grid).unwrap();
         let back = turbojpeg::decompress_image::<image::Rgb<u8>>(&thumb).unwrap();
         assert_eq!((back.width(), back.height()), (300, 200)); // never enlarged
+    }
+
+    #[test]
+    fn a_scanrx_frame_shows_its_preview_and_edits_its_16_bit_positive() {
+        // The positive a 40x30 16-bit TIFF (red), the preview 20x10 green.
+        let red = image::ImageBuffer::<image::Rgb<u16>, _>::from_fn(40, 30, |_, _| {
+            image::Rgb([50_000u16, 5_000, 5_000])
+        });
+        let mut tif = Cursor::new(Vec::new());
+        DynamicImage::from(red)
+            .write_to(&mut tif, image::ImageFormat::Tiff)
+            .unwrap();
+        let green = RgbImage::from_fn(20, 10, |_, _| image::Rgb([20, 200, 20]));
+        let preview = turbojpeg::compress_image(&green, 95, Subsamp::None)
+            .unwrap()
+            .to_vec();
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("test-5-4.snrx");
+        crate::glrx::tests::make_snrx(&path, tif.get_ref(), &preview, 1);
+
+        let (shown, _) = decode(&path, "snrx", 1000).unwrap();
+        assert_eq!(shown.dimensions(), (20, 10));
+        assert!(shown.get_pixel(5, 5).0[1] > 150);
+        let (source, _) = decode_source(&path, "snrx", 1000).unwrap();
+        assert_eq!(source.dimensions(), (40, 30));
+        assert!(source.get_pixel(5, 5).0[0] > 150);
+        // Edited at 16 bits, at the positive's full size.
+        assert!(matches!(
+            depth_of(&path, "snrx"),
+            glitchrx_core::raster::Depth::Sixteen
+        ));
+        let (full, _) = decode_picture(&path, "snrx").unwrap();
+        assert!(matches!(full, glitchrx_core::raster::Picture::Sixteen(_)));
+        assert_eq!(long_edge(&path, "snrx", Some((40, 30))), Some(40));
+        // The size, read from inside the zip without reading the positive.
+        assert_eq!(crate::glrx::original_dimensions(&path).unwrap(), (40, 30));
     }
 
     #[test]

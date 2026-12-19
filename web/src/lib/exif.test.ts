@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameraName, formatSize, formatTaken, infoRows } from './exif';
+import { cameraName, formatSize, formatTaken, infoRows, scanRows } from './exif';
 import type { PhotoDetail } from './api';
 
 describe('exif formatting', () => {
@@ -32,5 +32,26 @@ describe('exif formatting', () => {
     expect(rows.Exposure).toBe('1/180  ·  f/4.5  ·  ISO 100  ·  40 mm');
     expect(rows.Size).toBe('3648 × 5472  ·  20.0 MP');
     expect(rows.Folder).toBe('2020-04-26');
+  });
+
+  it('a scanRx frame shows its scan, film and conversion', () => {
+    const rows = Object.fromEntries(
+      scanRows({
+        scanrx: '0.1.0',
+        turns: 1,
+        scan: { dpi: 3200, frame_mm: [38.9, 123.4, 23.84, 35.4] },
+        conversion: { film: 'negative', method: 'density', contrast: 0.6, density: 0.075, balance: 'frame', bw: true },
+      }).map((r) => [r.label, r.value]),
+    );
+    // A quarter turn swaps the frame's sides.
+    expect(rows['Scan']).toBe('3200 dpi  ·  35.4 × 23.8 mm');
+    expect(rows['Film']).toBe('Negative  ·  B&W');
+    expect(rows['Conversion']).toBe('density  ·  contrast 0.6  ·  density 0.075  ·  balance frame');
+    expect(rows['Converted by']).toBe('scanRx 0.1.0');
+    expect(rows['Made from']).toBeUndefined();
+
+    // A project of an opened file: no scan, the file it came from.
+    const opened = scanRows({ made_from: 'roll-7.tif', conversion: null });
+    expect(opened).toEqual([{ label: 'Made from', value: 'roll-7.tif' }]);
   });
 });

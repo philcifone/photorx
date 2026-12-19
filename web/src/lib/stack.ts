@@ -13,10 +13,11 @@
 // whose thumbnail the cell shows, is the most widely readable one: a JPEG
 // before a PNG before a RAW.
 //
-// Projects (.glrx, .phrx) never stack (Phil, 2026-12-04): a project is the
-// editable document, not another format of the shot, and a picture
+// Projects (.glrx, .phrx, .snrx) never stack (Phil, 2026-12-04): a project
+// is the editable document, not another format of the shot, and a picture
 // exported from one takes its name, so they would otherwise always fold
-// together and Edit would open the picture.
+// together and Edit would open the picture. scanRx's Both output, a frame's
+// .snrx and its JPEG, shows as two cells for the same reason.
 
 import type { Decision, Photo } from './api';
 import { RAW_KINDS } from './filter';
@@ -33,7 +34,7 @@ export interface Stack {
 const COVER_ORDER = ['jpeg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'psd', 'raf', 'cr2', 'dng'];
 
 /** Kinds that always stand alone, in stacks and bursts. */
-export const ALONE: ReadonlySet<string> = new Set(['glrx', 'phrx']);
+export const ALONE: ReadonlySet<string> = new Set(['glrx', 'phrx', 'snrx']);
 
 function coverRank(p: Photo): number {
   const i = COVER_ORDER.indexOf(p.kind);
