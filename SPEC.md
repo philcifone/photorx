@@ -277,6 +277,12 @@ Views:
   name and size). It follows the photo as you move; open or closed is
   remembered per device.
 - **Compare:** two up, side by side.
+- **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
+  turns the photo (or every selected photo) a quarter turn clockwise
+  without opening Edit. The file is never touched: the turn goes into the
+  photo's edit as the crop screen's would (15.6), moving its crop, masks
+  and spots; a photo with no edit gets one holding only the turn. Undo
+  puts each edit back exactly as it was. In a stack, the file shown.
 - **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
@@ -295,6 +301,7 @@ Culling keys (Lightroom-like, because they are familiar; D-5):
 | Shift + arrows | in the grid, grow the selection from where it began (D-68) |
 | / | open Find, the cursor in its field (D-68) |
 | Z | 100% zoom |
+| ] / [ | turn right / left (Turn, above), the photo or the selection |
 
 Auto-advance is a setting. Phone gestures in the loupe (D-33): side taps
 move, a double tap picks, a flick down rejects.
@@ -596,8 +603,14 @@ same way.
   photo the right way up. A turn moves the crop, every mask, Retouch's
   spots and the tilts with the photo, so each still covers what it did;
   like the dials it is one undo step with Crop, and Cancel puts it back.
-  The original (hold to compare) stands the same way up. Not offered
-  while steps are smushed, whose picture was made the way up it was.
+  The original (hold to compare) stands the same way up. While steps are
+  smushed, the server turns the smushed picture with the photo (moving
+  pixels, no step runs again), and the smushed steps' masks turn too, so
+  Unsmush gives the same edit. Made again from its steps (after a
+  restart), the picture is the same for every step photoRx offers, none
+  of which works in one direction only. Not offered on a smush without
+  its steps (a project saved one-way), whose picture only the project
+  holds.
 
 ### 15.7 Export
 

@@ -30,8 +30,9 @@ Updated 2026-12-19.
 ## In progress
 
 - **0.17.0** (ROADMAP). Opening `.snrx` is merged (Phil checked it,
-  2026-12-19). Quarter turns are on `quarter-turns`, green, not merged,
-  on the branch server (7980) for Phil to try. Next: the rest of the
+  2026-12-19). Quarter turns (Crop, culling's Turn key, while
+  smushed) and the Toolbox heading are on `quarter-turns`, green, not
+  merged, on the branch server (7980) for Phil to try. Next: the rest of the
   plan.
 
 ## Usability Issues found in regular use

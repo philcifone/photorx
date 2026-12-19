@@ -82,15 +82,23 @@ tab. Needs a brief and an options round.
   most of what a combination does. Another HSL step is there for the
   rest.
 
-### Quarter turns in Crop (photoRx's own) ▶
+### Quarter turns, in Crop and in culling (photoRx's own) ▶
 
 Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
-the two arrows (Lucide `rotate-ccw`, `rotate-cw`). Built on
-`quarter-turns` (SPEC 15.6): the frame's `turns` apply as the photo is
-read, so the masks, spots, crop and tilts move with the photo. The
-buttons sit at the right of Crop | Straighten | Perspective, in Crop
-mode only. Left for later: glitchRx has no quarter turn; tell it when
-it wants one.
+the two arrows (Lucide `rotate-ccw`, `rotate-cw`), at the right of Crop |
+Straighten | Perspective. Built on `quarter-turns` (SPEC 15.6): the
+frame's `turns` apply as the photo is read, so the masks, spots, crop and
+tilts move with the photo. A turn shows at once (the last picture drawn
+turned while the new one comes). Also on that branch:
+
+- **Turn while smushed** (Phil: "if we can make it so"): the server turns
+  the smushed picture; not on a one-way smush.
+- **Turn in culling** (option A, Phil, 2026-12-19): one Turn key
+  (clockwise) before Undo on the loupe's cull bar and the select bar, `]`
+  and `[` on the keyboard; saved into the photo's edit, undone by Undo
+  (SPEC 7).
+
+glitchRx has no quarter turn; offered under "To bring to glitchRx".
 
 ### The PWA's blurred top bar on iPhone (shared: the family)
 
@@ -114,6 +122,18 @@ home-screen screenshot to see what differs on the phone (a stale icon
 from before the re-add, or the aperture's dark middle reading darker).
 
 ### Small items (Phil, from regular use; photoRx's own unless noted)
+
+- ● **The Toolbox heading** (on `quarter-turns`): always green, with the
+  changed-tab dot when it holds a mask or opacity, and "· masks &
+  opacity" after it, saying what it holds. To glitchRx too (below).
+- ○ **The working line in Edit, as glitchRx's** (Phil, 2026-12-19: "I
+  want to match glitchRx in that regard"): glitchRx shows the app's
+  working line (the sweeping band along the top, `WorkingLine`) for
+  every render and zoomed patch (`app.busy`); photoRx's editor shows it
+  only while a photo opens (`app.working`), and a glass pill over the
+  photo for opening and exports. Show the line for `app.busy` as
+  glitchRx does; which pills stay (exports keep theirs, with progress)
+  is Phil's call when it is built.
 
 - ○ **Shift-click to deselect:** while shift-clicking a range in the
   grid, shift-clicking a photo already selected takes it out.
@@ -312,6 +332,18 @@ release's full plan is in `docs/archive/build-plans.md`.
     there first): the soft-patch fix (its `cropKey` has photoRx 08b6e86's
     bug), the Lighting step (rx-develop `tone.rs`), and rendering zoom
     patches by region (photoRx `edit/part.rs`).
+  - From 0.17.0 (Phil, 2026-12-19: keep everything glitchRx needs here):
+    - The Toolbox heading: always green, the changed dot when in use,
+      and a subtitle of what it holds. glitchRx's is longer
+      ("encoding, channels, bands, opacity, masks"), so there the
+      heading wraps on a phone rather than cutting it off.
+    - The PWA's blurred top bar fix, once found (0.17.0's section).
+    - Tabs that keep their own settings: glitchRx builds it first
+      (0.17.0's section).
+    - Zoom: load around the view, once photoRx has built it (above).
+    - Quarter turns, only if glitchRx wants them: `lib/turn.ts`, the
+      `turn` marker in the frame, and `CropTool`'s `spin` hook, which
+      draws the last picture turned while the turned one comes.
 
 ## Alongside, any time: in step with glitchRx
 
@@ -320,7 +352,21 @@ other's files (D-65).
 
 - ○ **The shared crates and UI package** (D-9): the server shell, token
   auth, design tokens and the UI kit first; then the editor and masks,
-  copied today from glitchRx (D-50, D-64), so a fix lands in both.
+  copied today from glitchRx (D-50, D-64), so a fix lands in both. Phil,
+  2026-12-19: wants these as single modules rather than copies; the zoom
+  item below is a good first one to build that way.
+- ○ **Zoom: load around the view** (Phil, 2026-12-19; shared, photoRx
+  builds it first). Both apps render only the part of the photo on
+  screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
+  glitchRx's `Preview` patch). New: once that patch is in and the view
+  holds still, render a ring around it in the background, at the lowest
+  priority and cancelled by any edit or a new view, so panning lands on
+  pixels already there. Size to settle when built: the view grown by
+  half a screen each side (four times the pixels) is plenty on a phone;
+  a whole 3 x 3 ring at 100% on a high-density phone is most of a 26 MP
+  photo, which is a full render. Built as one module (a patch cache
+  that says what it covers, and the planner) meant for the shared
+  package; then to glitchRx with its notes.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
 
