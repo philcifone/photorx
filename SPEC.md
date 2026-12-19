@@ -588,6 +588,16 @@ same way.
 - **Geometry tools** (D-56, D-58): Crop in the Canvas card opens the crop
   screen, whose modes are Crop, Straighten and Perspective, with ruler
   dials. The turn and tilts are the edit's frame, not steps (D-59).
+- **Quarter turns:** Crop mode has Turn left and Turn right (Lucide
+  `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
+  clockwise). Unlike the angle and tilts, they say which way up the
+  photo is, as an orientation tag does, so they apply first, as the photo
+  is read: every step, mask, spot, the dials and the crop work on the
+  photo the right way up. A turn moves the crop, every mask, Retouch's
+  spots and the tilts with the photo, so each still covers what it did;
+  like the dials it is one undo step with Crop, and Cancel puts it back.
+  The original (hold to compare) stands the same way up. Not offered
+  while steps are smushed, whose picture was made the way up it was.
 
 ### 15.7 Export
 

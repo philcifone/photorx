@@ -82,15 +82,15 @@ tab. Needs a brief and an options round.
   most of what a combination does. Another HSL step is there for the
   rest.
 
-### Quarter turns in Crop (photoRx's own)
+### Quarter turns in Crop (photoRx's own) ▶
 
 Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
-the two arrows. Neither app has a quarter turn today. The frame (D-59)
-gains `turns` (0 to 3, clockwise, scanRx's word), composed before the
-angle and tilts. The crop turns with the photo; masks and spots stay put
-on the photo. Icons, Phil's call: Lucide `rotate-ccw` and `rotate-cw`
-are the obvious pair. Small; no options round unless where they sit is
-in doubt.
+the two arrows (Lucide `rotate-ccw`, `rotate-cw`). Built on
+`quarter-turns` (SPEC 15.6): the frame's `turns` apply as the photo is
+read, so the masks, spots, crop and tilts move with the photo. The
+buttons sit at the right of Crop | Straighten | Perspective, in Crop
+mode only. Left for later: glitchRx has no quarter turn; tell it when
+it wants one.
 
 ### The PWA's blurred top bar on iPhone (shared: the family)
 

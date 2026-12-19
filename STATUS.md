@@ -30,7 +30,9 @@ Updated 2026-12-19.
 ## In progress
 
 - **0.17.0** (ROADMAP). Opening `.snrx` is merged (Phil checked it,
-  2026-12-19). Next: the rest of the plan.
+  2026-12-19). Quarter turns are on `quarter-turns`, green, not merged,
+  on the branch server (7980) for Phil to try. Next: the rest of the
+  plan.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
