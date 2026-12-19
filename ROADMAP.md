@@ -23,10 +23,12 @@ CHANGELOGs say so.
 
 **Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
 Phil's check); then (1) ● the PWA blur test page and the icon background,
-together; (2) ▶ the small items, matching glitchRx where it has them;
-(3) ▶ the tabs brief and options round here, then the handoff to glitchRx
-(it builds the tabs, the shared core first); (4) the engineering work
-last, possibly built in glitchRx first and copied here.
+together; (2) ▶ the small items, matching glitchRx where it has them, with the
+bottom bar made the same in both and the add tab on the desktop (Phil,
+2026-12-19); (3) ● the tabs brief and options round here, then ▶ the
+handoff to glitchRx (it builds the tabs, the shared core first, and
+copies the rest under "To bring to glitchRx"), in one trip; (4) the
+engineering work last, possibly built in glitchRx first and copied here.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
@@ -67,9 +69,10 @@ The `phrx` fuzz target below takes this reader too.
 
 ### Tabs that keep their own settings (glitchRx builds it first)
 
-Brief: `docs/briefs/tabs-own-settings.md`. Options round (2026-12-19),
-waiting on Phil: https://claude.ai/artifact/2nPMjKbvwL6aZPYpqTr5rQ, saved
-to `docs/options/2026-12-19-tabs.html` once decided.
+Brief: `docs/briefs/tabs-own-settings.md`. Options round decided
+(Phil, 2026-12-19: 1A 2A 3A 4B, the recommendations):
+`docs/options/2026-12-19-tabs.html`. Handed to glitchRx; photoRx takes
+its tag.
 
 Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
 each tab should keep its own settings, with Hue EQ's dot on a changed
@@ -86,12 +89,10 @@ tab. Needs a brief and an options round.
   Curves and Levels hold an RGB curve or level plus one for each of red,
   green and blue, applied in that order; Hue and saturation holds a master
   plus one per color range.
-- Open, for the options round: Phil asked for every combination of color
-  ranges to be adjustable on its own. The recommendation is one value per
-  range instead, with several chips selected editing them together. Six
-  ranges make 63 combinations, and a range's own value already covers
-  most of what a combination does. Another HSL step is there for the
-  rest.
+- Decided: one value per color, several selected edited together, a
+  slider over different values showing "mixed"; All a rainbow dot, Hue
+  EQ's dot under a changed color; Curves draws the other changed curves
+  faintly. No color picker in Hue and saturation: that is Hue EQ's.
 
 ### Quarter turns, in Crop and in culling (photoRx's own) ▶
 
@@ -146,14 +147,26 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
   - **The film strip's handle** (desktops): a small tab centered on the
     strip's top edge, its chevron pointing the way the strip will go;
     remembered on the device. Phones have no strip, so no handle.
-  - **The bottom bar, as glitchRx's:** the photo's size, upright ("at
-    WxH" after it when the crop changes it), and `photorx X.Y.Z` at the
-    right end: the running server's version, from `/api/status`.
+  - **The bottom bar, the same as glitchRx's** (Phil, 2026-12-19:
+    everything glitchRx shows, laid out alike): the photo's size,
+    upright ("at WxH" after a crop); on wide screens the format,
+    16-bit, turned upright, ICC and file size, and a raw's settings in a
+    few words; the render time with exact or approximate, on phones
+    too; and `photorx X.Y.Z` at the right end, the running server's
+    version. glitchRx moves its version tag to match (below); its
+    "remembered" and "too heavy live" have no photoRx counterpart.
   - **The version in `systemctl --user status photorx`:** the unit is
     `Type=notify` and the server sends `READY=1` and `STATUS=photoRx
     X.Y.Z, serving <library>` once listening, again after a restart in
     place (`notify.rs`, no new crate). The desktop app's own unit text
     is the packaged file's, so it follows. glitchRx copies it (below).
+- ▶ **The add tab on the desktop** (on `desktop-add-tab`, from
+  `small-items`; Phil, 2026-12-19): the phone's add tab on the steps
+  panel's right edge in place of the tool rail, which is cut. A mouse
+  resting on the edge brings it out (hover intent, 120 ms) and it goes
+  back 1.2 s after the mouse leaves; the plus and the groups are clicked.
+  The tools row stays over the panel; the screen dims as on a phone. No
+  options round: it is the phone's layout. glitchRx copies it (below).
 
 ### Surviving a panic (photoRx's own)
 
@@ -345,14 +358,31 @@ release's full plan is in `docs/archive/build-plans.md`.
       left: 0; right: 0`, its grid row kept, empty (photoRx
       `TopBar.svelte`; `~/.claude/patterns/pwa.md`). scanRx too.
     - Tabs that keep their own settings: glitchRx builds it first
-      (0.17.0's section).
+      (0.17.0's section; the brief and the decided options page).
     - Zoom: load around the view, once photoRx has built it (above).
     - The version in `systemctl status` (its 0.10.2 has the same item):
       photoRx's `notify.rs`, `Type=notify` in the unit, `notify::ready`
       once listening.
     - The film strip's handle has no counterpart (glitchRx edits one
-      photo); the working line and the bottom bar were glitchRx's.
-    - Quarter turns, only if glitchRx wants them: `lib/turn.ts`, the
+      photo); the working line was glitchRx's.
+    - The bottom bar, the same in both (Phil, 2026-12-19): glitchRx's
+      order, which photoRx now follows (name, size and "at WxH", then
+      on wide screens the file facts and a raw's settings, then the
+      render time with exact or approximate), and photoRx's version tag
+      at the right end (`margin-left: auto`), dim, always, phones too:
+      not only when no photo is open. photoRx's Saved or Saving sits
+      before the tag; glitchRx's "too heavy live" where its render time
+      is. photoRx `Editor.svelte`, its `footer.status`.
+    - The add tab on a desktop, in place of the rail (Phil, 2026-12-19,
+      undoing glitchRx's D-87 in both): `EdgeTab` shown at every width
+      on the jam panel's right edge, its tools row stopping at the
+      panel's left edge (`--left`); a mouse resting 120 ms on the edge
+      brings it out and it goes back 1.2 s after leaving (hover intent,
+      `hoverIn`/`hoverOut`); the cards' room for it at every width; the
+      rail, its grid column, `lib/rail.ts` and the Escape check for its
+      menu cut; the group's `about` as its button's tooltip. photoRx
+      commit fa8c9dc.
+    - Quarter turns (Phil, 2026-12-19: build them): `lib/turn.ts`, the
       `turn` marker in the frame, and `CropTool`'s `spin` hook, which
       draws the last picture turned while the turned one comes.
 

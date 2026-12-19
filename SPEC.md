@@ -210,7 +210,7 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/folders/{id}` | one folder and its subfolders: the tree, a level at a time (D-37) |
 | `GET /api/folders/{id}/below` | every photo in the folder and below it, by capture date, as newline-delimited JSON in chunks (D-39) |
 | `GET /api/photos?folder=&cursor=&limit=` | a page of photos with their decisions |
-| `GET /api/photos/{id}` | one photo: EXIF, decisions, title, caption, notes, keywords |
+| `GET /api/photos/{id}` | one photo: EXIF, decisions, title, caption, notes, keywords; with `?depth=true`, the bits per channel an edit runs at |
 | `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
 | `GET /api/original/{id}` | the original bytes (loupe at 100%) |
 | `GET /api/status` | scanning, progress (folders and photos found), change counters |
@@ -493,7 +493,8 @@ same way.
   before anything is saved; no steps and no list removes the edit) and
   `DELETE /api/photos/{id}/edit`; `POST /api/photos/{id}/preview` renders
   an unsaved recipe on the cached preview (or the original), for the live
-  view; `POST /api/photos/{id}/histogram` counts the picture reaching a
+  view (its headers give the sizes, the render time and `x-icc`, whether
+  the photo carries a color profile); `POST /api/photos/{id}/histogram` counts the picture reaching a
   step, for levels and curves (with `colors`, also the photo's colors as
   Hue EQ and Neutrals EQ weigh them, D-67); `POST /api/photos/{id}/color`
   reads the color reaching a step at a spot on the picture as shown, for
@@ -580,19 +581,28 @@ same way.
 - **The mode switch** (D-49): the green tab is Edit, and Export moves to
   the filter rows; in edit mode the green tab is Export and the back
   chevron leaves. **Layout**: glitchRx's: the
-  photo, the steps column beside it, the tool groups' rail at the right
-  edge, a strip of the folder's photos below; on a phone the photo above,
-  the steps in a sheet, tools from a tab at the edge.
+  photo, the steps column beside it, a strip of the folder's photos
+  below; on a phone the photo above, the steps in a sheet. Tools are added
+  from the add tab on the right edge, on both (glitchRx's desktop rail is
+  cut): on a desktop it comes out when the mouse rests on the edge, goes
+  back a moment after it leaves, and its tools row stays over the panel.
 - **glitchRx's editor, copied** (D-50): its step cards (numbered, the
   on/off switch, fold, More info, move, duplicate, remove), its controls
   (sliders with number boxes, levels with its histogram and handles,
   curves with channel tabs and histogram, HSL's color dots), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
-  remove), the desktop tool rail, and on a phone the add tab at the edge
-  and the steps as a bottom sheet with a grabber. Undo, Redo and
+  remove), the add tab at the edge, and on a phone the steps as a bottom
+  sheet with a grabber. Undo, Redo and
   hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
+- **The bottom bar**, glitchRx's, in the same order: the photo's name,
+  its size (and the picture's after a crop), then on wide screens the
+  format, 16-bit, turned upright, ICC and the file's size, and a raw's
+  settings in a few words; the render time, exact (the sharp patch of the
+  newest change) or approximate (the preview picture's); Saved or
+  Saving; and the version tag at the right end, on phones too. Messages
+  take its place.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

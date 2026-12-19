@@ -44,19 +44,27 @@ moving between its tabs while looking at the photo.
    as effect upgrades do now. glitchRx says in its CHANGELOG if any old
    render changes at all, and where.
 
-**Open, for the options round.**
+**Decided** (options round, Phil, 2026-12-19: 1A 2A 3A 4B;
+`docs/options/2026-12-19-tabs.html`).
 
-- What selecting several colors means in Hue and saturation. Phil asked
-  for every combination to be adjustable on its own. The recommendation
-  is one value per color, with several selected edited together: six
-  colors make 63 combinations, a combination's values would overlap its
-  members' with no clear order, and a color's own value already covers
-  most of what a combination does. Another Hue and saturation step stays
-  for the rest.
-- With several selected and their values different, what a slider does.
-- How the color picker shows All and the changed mark beside the
-  selection it already shows.
-- Whether Curves shows the other channels' curves behind the open one.
+- **Several colors selected** in Hue and saturation: one value per
+  color, and the selected ones are edited together. No per-combination
+  values (six colors would make 63, overlapping with no clear order); a
+  second Hue and saturation step covers the rest.
+- **A slider over different values** (several selected, set apart) shows
+  "mixed", with the values in its help line ("Reds 10, Blues 30");
+  dragging it or typing a value sets them all alike.
+- **The color row**: All is a rainbow dot at the start of the same row
+  of dots, and a changed color gets Hue EQ's dot under it, clear of the
+  selection ring (the row is 11 px taller for the marks).
+- **Curves** draws the other changed curves faintly behind the open one;
+  only the open curve takes touches, and an unchanged curve draws
+  nothing, so a plain step looks as it does now.
+- **Color balance and Levels**: their tabs as now, each keeping its
+  values, with the dot; Keep luminosity stays one switch for the step.
+- **No color picker in Hue and saturation.** Picking a color off the
+  photo is Hue EQ's job (its pipette puts a point on the curve at that
+  color), so the two tools do not overlap.
 
 **Must keep.** The tools' names, places and the look of their controls
 (segmented tabs, the color dots, the curve and levels editors). Neutral

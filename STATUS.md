@@ -25,32 +25,33 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Check `fixed-top-bar` and `small-items` on the branch server
-  (http://192.168.1.239:7980, `small-items` holds both), then say merge:
-  the fixed top bar (add the branch server to the home screen to see the
-  blur gone at start), the working line in Edit, shift-click to
-  deselect, the film strip handle, the bottom bar's size and version.
-  The `systemctl` Status line shows once a package with the new unit is
+- Check on the branch server (http://192.168.1.239:7980; it runs
+  `desktop-add-tab`, which holds all three), then say merge:
+  `fixed-top-bar` (the PWA blur, confirmed fixed), `small-items` (the
+  working line, shift-click to deselect, the film strip handle, the
+  bottom bar with glitchRx's facts and the version) and
+  `desktop-add-tab` (the add tab on the desktop, the rail gone). The
+  `systemctl` Status line shows once a package with the new unit is
   installed.
-- The tabs options round: https://claude.ai/artifact/2nPMjKbvwL6aZPYpqTr5rQ
-  (reply like "1A 2A 3A 4B").
-- Send back the glitchRx prompt before the handoff.
+- Paste the glitchRx prompt (given 2026-12-19) into the glitchRx
+  conversation, after checking the add tab: glitchRx copies it as built.
 
 ## In progress
 
 - **0.17.0** (ROADMAP). Merged: opening `.snrx`, quarter turns and the
-  Toolbox heading (2026-12-19). On branches, green: the fixed top bar
-  (`fixed-top-bar`; the family note is `~/.claude/patterns/pwa.md`) and
-  the small items (`small-items`, on top of it). The tabs brief is
-  written; its options round waits on Phil, then the glitchRx handoff.
+  Toolbox heading (2026-12-19). On branches, green, each on the one
+  before: `fixed-top-bar`, `small-items`, `desktop-add-tab`. The tabs
+  options round is decided (`docs/options/2026-12-19-tabs.html`) and
+  the glitchRx handoff is written: glitchRx builds the tabs and tags a
+  release; photoRx then takes the pin and builds its fields.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
 ## Next up
 
-- **0.17.0, in ROADMAP's order:** after Phil's picks, the handoff to
-  glitchRx (the tabs, the fixed top bar, the systemd status line); the
+- **0.17.0, in ROADMAP's order:** once glitchRx tags the tabs, take
+  the pin and build photoRx's tabs (the brief's decided shape); the
   engineering work last (perhaps glitchRx first). The release check run
   by hand on 2026-12-15 (a clean `git archive` of `main`, `npm ci`, the
   PKGBUILD's `cargo test --frozen --release`) passed with no raw
