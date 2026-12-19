@@ -1,7 +1,7 @@
 // Turning a photo's EXIF into the lines the loupe's info panel shows.
 // Missing values drop out rather than showing as blanks.
 
-import type { PhotoDetail } from './api';
+import type { PhotoDetail, ScanFacts } from './api';
 
 export interface InfoRow {
   label: string;
@@ -63,7 +63,42 @@ export function infoRows(p: PhotoDetail): InfoRow[] {
     const [w, h] = turned ? [p.height, p.width] : [p.width, p.height];
     add('Size', `${w} × ${h}  ·  ${((w * h) / 1e6).toFixed(1)} MP`);
   }
+  if (p.scan) rows.push(...scanRows(p.scan));
   add('File', `${p.kind.toUpperCase()}  ·  ${formatSize(p.size)}`);
   add('Folder', p.path.includes('/') ? p.path.slice(0, p.path.lastIndexOf('/')) : null);
+  return rows;
+}
+
+/** A number as scanRx wrote it, to three places at most: 0.075, 1. */
+const short = (n: number) => String(+n.toFixed(3));
+
+/** A scanRx frame's facts (`.snrx`), as rows: the scan (or the file it was
+ *  made from), the film, and the conversion's settings. */
+export function scanRows(s: ScanFacts): InfoRow[] {
+  const rows: InfoRow[] = [];
+  const add = (label: string, parts: (string | null | undefined | false)[]) => {
+    const value = parts.filter(Boolean).join('  ·  ');
+    if (value) rows.push({ label, value });
+  };
+  const mm = s.scan?.frame_mm;
+  // The frame as it stands: a quarter turn swaps its sides.
+  const [w, h] = mm ? ((s.turns ?? 0) % 2 ? [mm[3], mm[2]] : [mm[2], mm[3]]) : [0, 0];
+  add('Scan', [
+    s.scan?.dpi ? `${s.scan.dpi} dpi` : null,
+    mm ? `${w.toFixed(1)} × ${h.toFixed(1)} mm` : null,
+  ]);
+  add('Made from', [s.made_from]);
+  const c = s.conversion;
+  if (c) {
+    const film = c.film ? c.film[0].toUpperCase() + c.film.slice(1) : null;
+    add('Film', [film, c.bw && 'B&W']);
+    add('Conversion', [
+      c.method,
+      c.contrast != null ? `contrast ${short(c.contrast)}` : null,
+      c.density != null ? `density ${short(c.density)}` : null,
+      c.balance ? `balance ${c.balance}` : null,
+    ]);
+  }
+  add('Converted by', [s.scanrx ? `scanRx ${s.scanrx}` : null]);
   return rows;
 }

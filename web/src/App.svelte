@@ -115,7 +115,7 @@
     double_tap: 'pick',
     excluded: [],
     order: 'oldest',
-    labels: ['glrx', 'phrx'],
+    labels: ['glrx', 'phrx', 'snrx'],
     stacks: true,
     bursts: true,
   });

@@ -10,10 +10,12 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.16.1: surviving bad files, logs, a release check and fuzzing
+## 0.17.0: opening `.snrx`, tabs that keep their settings, quarter turns, and surviving bad files, logs, a release check and fuzzing
 
-Engineering only: nothing in the app looks or works differently, and
-every render and export stays byte for byte the same. From the
+One release (Phil, 2026-12-19): opening scanRx's `.snrx`, the tweaks
+and the tool changes below, and the engineering work. In the engineering
+work nothing in the app looks or works differently and every render and
+export stays byte for byte the same. The engineering work comes from the
 senior-engineer review (Phil, 2026-12-15), the same review glitchRx had
 for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
 app builds a piece first is the original the other copies**, and both
@@ -48,6 +50,69 @@ CHANGELOGs say so.
   sandboxing the systemd unit (exports may go to any folder, which
   `ProtectSystem=strict` would have to list).
 
+### Opening `.snrx` (photoRx's own, from scanRx) ●
+
+Brief: `docs/briefs/snrx-open.md`; behavior: SPEC 15.5. Built on
+`snrx-open`, merged: a `.snrx` is a photo kind shown by its preview, with an SNRX
+label, never stacked; Edit opens its 16-bit positive; the info panel
+shows its scan and conversion; a project from one carries the positive.
+The `phrx` fuzz target below takes this reader too.
+
+### Tabs that keep their own settings (glitchRx builds it first)
+
+Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
+each tab should keep its own settings, with Hue EQ's dot on a changed
+tab. Today each of these tools is one step whose tab says what it
+targets (`tones`, `range`, `channel`), sharing one set of values, so
+switching tabs moves the edit. Hue EQ (photoRx's own) keeps a value per
+tab. Needs a brief and an options round.
+
+- The four are glitchRx's effects, in `glitchrx-core`: glitchRx changes
+  them (a setlist format version, with a migration that moves an old
+  step's values into the tab it targeted), tags a release, and photoRx
+  takes the pin and the editor's fields.
+- The likely shape: Color balance holds shadows, midtones and highlights;
+  Curves and Levels hold an RGB curve or level plus one for each of red,
+  green and blue, applied in that order; Hue and saturation holds a master
+  plus one per color range.
+- Open, for the options round: Phil asked for every combination of color
+  ranges to be adjustable on its own. The recommendation is one value per
+  range instead, with several chips selected editing them together. Six
+  ranges make 63 combinations, and a range's own value already covers
+  most of what a combination does. Another HSL step is there for the
+  rest.
+
+### Quarter turns in Crop (photoRx's own)
+
+Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
+the two arrows. Neither app has a quarter turn today. The frame (D-59)
+gains `turns` (0 to 3, clockwise, scanRx's word), composed before the
+angle and tilts. The crop turns with the photo; masks and spots stay put
+on the photo. Icons, Phil's call: Lucide `rotate-ccw` and `rotate-cw`
+are the obvious pair. Small; no options round unless where they sit is
+in doubt.
+
+### The PWA's blurred top bar on iPhone (shared: the family)
+
+The top bar draws blurred on start in home-screen mode. It clears while
+Settings is open (photoRx). In glitchRx it clears for good once Setlists
+has been opened and closed. Since the same blur shows in an unrelated
+PWA, it is likely iOS's own top-edge effect, which goes away once
+something resets how iOS reads the page's top. Investigate with a test
+page of candidate fixes Phil tries on his iPhone: a fixed, opaque top
+bar; the status bar style; the page's background; a dialog opened and
+closed on start (the glitchRx workaround, kept only if nothing cleaner
+works). The fix goes to glitchRx and scanRx, then into a family PWA note
+in `~/.claude/patterns/`.
+
+### The home-screen icon's background (photoRx's own)
+
+Phil, 2026-12-19: photoRx's icon looks darker than glitchRx's and
+libaraxia's. The files say photoRx and glitchRx match exactly (#1d2021,
+every version), and libaraxia is lighter (#282828). Waiting on a
+home-screen screenshot to see what differs on the phone (a stale icon
+from before the re-add, or the aperture's dark middle reading darker).
+
 ### Surviving a panic (photoRx's own)
 
 - **The background threads.** The scan and the header pass reset their
@@ -73,9 +138,17 @@ CHANGELOGs say so.
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
   layout as glitchRx's, so the family's logs read alike.
+- **Local only.** Logs go to the machine's own journal or a file in the
+  user's own folders, and nowhere else: no telemetry, no crash reports,
+  no metrics, nothing sent to Phil or anyone (SPEC 2, no network
+  calls).
 - **What is logged, at info:** the start (version, address, library,
-  data folder, whether a token is set), every request (method, path
-  without its query, status, milliseconds), each scan (folders, files
+  data folder, whether a token is set), requests that failed (4xx and
+  5xx) or took over a second (method, path without its query, status,
+  milliseconds; every request only at debug, since a grid scroll makes
+  thousands of thumbnail requests), a refused sign-in with the address
+  it came from (at warn: the one thing worth knowing about the LAN),
+  each scan (folders, files
   new, changed and missing, the time), the header pass, each export and
   render (the photo's size, the time), backups and migrations, files
   refused or skipped and why, settings that could not be read, the
@@ -83,7 +156,9 @@ CHANGELOGs say so.
   hits and misses, thumbnails made, the paths opened, the watcher's
   events.
 - **Never logged:** the token, the cookie, a URL's query string (the
-  token rides in `?token=`), a photo's contents. A test makes sure the
+  token rides in `?token=`), a photo's contents, and what Phil writes
+  about photos (titles, captions, notes, keywords). File and folder
+  names do appear, as paths. A test makes sure the
   token never reaches a log line. Already true of the banner: a token
   from a file or the environment is not printed.
 - **Where it goes.** `photorx serve` writes to stderr, which systemd
@@ -95,6 +170,13 @@ CHANGELOGs say so.
   syntax, so `PHOTORX_LOG=photorx::scan=debug` narrows it).
 - **Panics are logged** with where they happened (a panic hook through
   `tracing`).
+- **Documented for users**, in the README's own section and SPEC: that
+  nothing leaves the machine; where the logs are on Linux and macOS; how
+  to read them (`journalctl --user -u photorx`, no sudo: a user service's
+  journal is the user's own; the file is plain text, readable only by
+  its owner); what is and is not in them; how long they are kept (the
+  journal by the system's own settings, the file 7 days) and how to
+  delete them.
 - The startup banner people read in a terminal (the addresses, the
   library's mount, the token's note) stays as plain text.
 
@@ -235,30 +317,7 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ○ **Opening `.snrx`** as a third kind in the family's project
-  container, after scanRx's slice 6. scanRx's note for photoRx is
-  `~/coding/scanrx/docs/briefs/project.md`, "For photoRx (a note to carry
-  there)"; the format is scanRx's SPEC 6.1. In short:
-  - **Read** it (`mimetype` `application/vnd.scanrx.project`, `format =
-    "scanrx-project"`, version 1) with `.phrx`'s reader rules: only the
-    named entries (`mimetype`, `project.toml`, `conversion.toml`,
-    `negative.tif`, `positive.tif`, `preview.jpg`), no `..`, absolute
-    paths or links, sizes capped before unpacking (the TIFFs at 4 GB,
-    zip64; the TOML at 1 MB; the preview at 8 MB), an unknown version
-    refused. 0.16.1's `phrx` fuzz target takes this reader too.
-  - **The grid and loupe** show `preview.jpg`, as for a `.glrx`, with a
-    tag saying it is a scan (its look is Phil's call).
-  - **Editing** opens `positive.tif` as the original (16-bit sRGB, edited
-    at 16 bits like any 16-bit TIFF). Saving makes a `.phrx` beside it, as
-    for any photo; photoRx never writes a `.snrx`, so the library rule
-    holds unchanged. `negative.tif` is not read.
-  - **The info panel** shows the scan's facts from `conversion.toml`
-    (dpi, film, the conversion's settings), read-only.
-  - **Re-converting is scanRx's.** At most an "Open in scanRx".
-  - No `rx-film` for this.
-  - CLAUDE.md's "each app opens only its own projects" (`.phrx` /
-    `.glrx`) gains this exception when it is built, and SPEC its own
-    section beside `.phrx`'s.
+- ● **Opening `.snrx`**: in 0.17.0 (above).
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
 
@@ -318,6 +377,15 @@ matter.
 
 ## Later, in no set order
 
+- ○ **Projects with originals over 1 GB** (Phil, 2026-12-19: photoRx
+  should take a 4x5 scan's positive, about 1.2 GB). Today saving such a
+  project is refused with a message (SPEC 15.5). The cap is glitchRx's
+  `project::MAX_ORIGINAL`, which photoRx's `.phrx` reader borrows. Since
+  glitchRx never opens a `.phrx`, photoRx can raise its own cap without
+  glitchRx; glitchRx raises its cap only if it wants the same for
+  `.glrx`. Mind the memory: the positive, its decode and the packed
+  project are each in memory at once.
+
 - ○ **Several photos in one window, in both apps** (Phil, 2026-12-09; a
   big feature, kept in parity with glitchRx). Starts with a single-instance
   plugin, so a second double-clicked file reaches the running app (D-86's
@@ -347,11 +415,6 @@ matter.
   Check first what the V600 supports under SANE. Negative inversion was
   discussed and set aside (Phil: not convinced), density-based math and
   roll settings included.
-- ○ **Check: PWA blur on iPhone** (Phil, 2026-12-08). The blur at the top
-  of the screen appears in an unrelated RSS PWA he made too, so it is
-  iOS's standalone-PWA behavior and not photoRx's. A workaround to try:
-  a solid gray background for the first few pixels under the status bar.
-  Note only; nothing built.
 - ● (0.15.0, D-82) **The editor's panel width, by hand, from glitchRx** (Phil,
   2026-12-07: "make that sidebar bigger and smaller as needed"; glitchRx
   D-103). On a desktop, the panel's left edge is a resizer (an ARIA

@@ -154,7 +154,8 @@ batch a scan writes (reload the tree).
 **Supported:** JPEG, RAF, CR2 and DNG (raws developed in edit mode, 15.9),
 PNG, WebP, TIFF, BMP, AVIF, Photoshop `.psd` and `.psb` (the flattened
 picture), glitchRx `.glrx` and photoRx `.phrx` projects (their finished
-picture). Other RAW formats are listed but shown as placeholders. Hidden
+picture), and scanRx `.snrx` film frames (their positive's preview; 15.5).
+Projects never stack, and wear a label by default. Other RAW formats are listed but shown as placeholders. Hidden
 files, the data folder and `@eaDir`-style system folders are skipped.
 
 ### 3.5 Images
@@ -542,6 +543,26 @@ same way.
   inside; photoRx keeps it (D-60). photoRx's may hold a RAF original (D-57).
 - A `.phrx` opens only in photoRx, and a `.glrx` is edited only in
   glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures.
+- **A `.snrx` is scanRx's** (its SPEC 6.1): one film frame in the same
+  container, `mimetype` `application/vnd.scanrx.project`, `format =
+  "scanrx-project"`, version 1 (a newer one is refused). photoRx reads
+  `project.toml`, `conversion.toml`, `positive.tif` and `preview.jpg` by
+  name, each capped (the TIFF at 4 GB, the TOML at 1 MB, the preview at
+  8 MB); `negative.tif` is never read, and a `.snrx` is never written.
+  - The grid and loupe show `preview.jpg`. The size is the positive's,
+    read from its header inside the zip.
+  - Edit starts from `positive.tif` (16-bit sRGB, edited at 16 bits like
+    any 16-bit TIFF), with no steps. It saves like any photo; as a
+    project, the positive is the original, named for the frame
+    (`NAME.tif`).
+  - The info panel shows the frame's facts from `conversion.toml`,
+    read-only: the scan (dpi, the frame's size as it stands) or the file it
+    was made from, the film, the conversion's settings, the scanRx that
+    wrote it. Converting again is scanRx's.
+- **A project holds originals up to 1 GB** (glitchRx's cap, which
+  photoRx's reader keeps). Saving a project from a larger photo (a 4x5
+  scan's positive is about 1.2 GB) is refused before any work, with the
+  photo's size; it saves as a picture instead.
 
 ### 15.6 The GUI
 

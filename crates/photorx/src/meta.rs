@@ -68,9 +68,10 @@ pub fn read(path: &Path, kind: &str) -> Meta {
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
         // AVIF is HEIF-based: its EXIF item is found the HEIF way.
         "avif" => head(path).ok().and_then(from_container),
-        // A project, glitchRx's or photoRx's: the original inside, which
-        // for photoRx may be a RAF.
-        "glrx" | "phrx" => match crate::glrx::original_head(path, HEAD) {
+        // A project, glitchRx's, photoRx's or scanRx's: the original
+        // inside, which for photoRx may be a RAF and for scanRx is the
+        // frame's positive (a TIFF).
+        "glrx" | "phrx" | "snrx" => match crate::glrx::original_head(path, HEAD) {
             Ok(("jpeg", b)) => {
                 let exif = from_container(b.clone());
                 let mut m = exif.as_ref().map(from_exif).unwrap_or_default();
@@ -196,7 +197,7 @@ fn exif_of(path: &Path, kind: &str) -> Option<Exif> {
             .ok()
             .and_then(|i| i.exif)
             .and_then(|b| exif::Reader::new().read_raw(b).ok()),
-        "glrx" | "phrx" => match crate::glrx::original_head(path, HEAD).ok()? {
+        "glrx" | "phrx" | "snrx" => match crate::glrx::original_head(path, HEAD).ok()? {
             ("jpeg", b) => from_container(b),
             ("tiff" | "cr2" | "dng", b) => exif::Reader::new().read_raw(b).ok(),
             ("raf", b) => crate::media::raf_jpeg_start(&b).and_then(|j| from_container(j.to_vec())),
@@ -317,6 +318,9 @@ fn dimensions(path: &Path, kind: &str) -> Option<(u32, u32)> {
         }
         "raf" | "cr2" | "dng" => None, // the preview's size is not the photo's
         "glrx" | "phrx" => None,       // a zip: read above, from the original inside
+        // scanRx writes the positive's TIFF directory after its pixels, so
+        // the start read above has no size; it is read from the entry.
+        "snrx" => crate::glrx::original_dimensions(path).ok(),
         "psd" => crate::psd::info(path).ok().map(|i| (i.width, i.height)),
         _ => image::ImageReader::open(path)
             .ok()?

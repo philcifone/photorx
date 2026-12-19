@@ -95,6 +95,30 @@ export interface PhotoDetail extends Photo, Described {
   width: number | null;
   height: number | null;
   orientation: number | null;
+  /** A scanRx frame's facts (`.snrx`); absent for any other photo. */
+  scan?: ScanFacts;
+}
+
+/** What scanRx recorded about a frame (its `conversion.toml`, scanRx SPEC
+ *  6.1): read-only here, since converting again is scanRx's. Any of it
+ *  may be missing. */
+export interface ScanFacts {
+  /** The scanRx that wrote it ("0.1.0"). */
+  scanrx?: string | null;
+  /** A project of an opened file, not a scan: that file's name. */
+  made_from?: string | null;
+  /** Quarter turns from the scan to the frame as it stands. */
+  turns?: number | null;
+  /** Only for a scan. `frame_mm`: left, top, width, height on the glass. */
+  scan?: { dpi?: number | null; frame_mm?: [number, number, number, number] | null } | null;
+  conversion?: {
+    film?: string | null;
+    method?: string | null;
+    contrast?: number | null;
+    density?: number | null;
+    balance?: string | null;
+    bw?: boolean | null;
+  } | null;
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -319,6 +343,7 @@ export const KINDS: { id: string; label: string }[] = [
   { id: 'psd', label: 'PSD' },
   { id: 'glrx', label: 'GLRX' },
   { id: 'phrx', label: 'PHRX' },
+  { id: 'snrx', label: 'SNRX' },
 ];
 
 export interface BackupFile {

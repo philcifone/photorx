@@ -2080,6 +2080,9 @@ struct PhotoDetail {
     /// Title, caption, notes and keywords (SPEC 8).
     #[serde(flatten)]
     described: db::Described,
+    /// A scanRx frame's facts (`.snrx`), read-only; absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    scan: Option<crate::glrx::ScanFacts>,
 }
 
 async fn photo_detail(
@@ -2124,16 +2127,24 @@ async fn photo_detail(
                         color: r.get(18)?,
                     },
                     described: db::Described::default(),
+                    scan: None,
                 })
             },
         )
         .optional()?
         .ok_or_else(not_found)?;
-    let detail = PhotoDetail {
-        described: db::described(&db, id)?,
+    let described = db::described(&db, id)?;
+    drop(db);
+    // Read from the file, after the database is let go. A frame whose
+    // facts do not read still shows the rest.
+    let scan = (detail.kind == "snrx")
+        .then(|| crate::glrx::scan_facts(&st.library.join(&detail.path)).ok())
+        .flatten();
+    Ok(Json(PhotoDetail {
+        described,
+        scan,
         ..detail
-    };
-    Ok(Json(detail))
+    }))
 }
 
 /// Change a photo's flag, stars, color label, title, caption, notes or
@@ -3006,9 +3017,10 @@ fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Opti
         )
         .optional()?;
     let (rel, kind, fp) = row.ok_or_else(|| anyhow::anyhow!("no such photo"))?;
-    // A photoRx project's thumbnail is its finished picture; its edit
-    // starts from the original inside, cached apart as the empty edit.
-    let source = (kind == "phrx").then_some("");
+    // A photoRx project's thumbnail is its finished picture (a scanRx
+    // frame's, its positive's preview); its edit starts from the original
+    // inside, cached apart as the empty edit.
+    let source = media::holds_original(&kind).then_some("");
     let base = cached_thumb(st, id, &rel, &kind, fp, Tier::Preview, source)?;
     let icc = media::jpeg_icc(&base);
     Ok((turbojpeg::decompress_image::<image::Rgb<u8>>(&base)?, icc))
@@ -3023,7 +3035,7 @@ fn sensor(
     path: &std::path::Path,
     kind: &str,
 ) -> anyhow::Result<Option<Arc<rx_raw::Sensor>>> {
-    if !media::is_raw(kind) && kind != "phrx" {
+    if !media::is_raw(kind) && !media::holds_original(kind) {
         return Ok(None);
     }
     let kept = |st: &AppState| {
@@ -3042,7 +3054,7 @@ fn sensor(
     if let Some(s) = kept(st) {
         return Ok(s);
     }
-    let bytes = if kind == "phrx" {
+    let bytes = if media::holds_original(kind) {
         let o = crate::glrx::original(path)?;
         media::is_raw(o.kind).then_some(o.bytes)
     } else {
@@ -3958,10 +3970,16 @@ fn encode_edit(
             without_location(&dng)
         };
     }
-    if format.core().is_none() && kind != "phrx" && !crate::edit::phrx::can_hold(&kind) {
+    if format.core().is_none()
+        && !media::holds_original(&kind)
+        && !crate::edit::phrx::can_hold(&kind)
+    {
         anyhow::bail!(
             "a project holds JPEG, PNG, TIFF, RAF, CR2 and DNG photos; save this one as a picture"
         );
+    }
+    if format.core().is_none() {
+        fits_a_project(&path, &kind)?;
     }
     let (pic, icc) = edit_full(st, id, &path, &kind, Some(recipe))?;
     let picture = crate::edit::render_picture(recipe, &pic, job, 1.0)?;
@@ -3988,7 +4006,9 @@ fn encode_edit(
                 Picture::Sixteen(r) => glitchrx_core::project::preview(&r.to_8(), icc.as_deref())?,
             };
             let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-            let (name, kind, original) = if kind == "phrx" {
+            // A scanRx frame's original is its positive, named for the
+            // frame ("test-5-4.tif").
+            let (name, kind, original) = if media::holds_original(&kind) {
                 let o = crate::glrx::original(&path)?;
                 (
                     o.name.unwrap_or_else(|| file_name.into_owned()),
@@ -4026,6 +4046,29 @@ fn encode_edit(
     Ok(bytes)
 }
 
+/// Refuse, before any work, a project whose original is larger than a
+/// project can carry: glitchRx's cap (1 GB), which photoRx's reader keeps
+/// too, so a bigger one would save but never open. A large-format film
+/// scan can be over it (a 4x5 at 3200 dpi, about 1.2 GB); it saves as a
+/// picture instead.
+fn fits_a_project(path: &std::path::Path, kind: &str) -> anyhow::Result<()> {
+    let len = if media::holds_original(kind) {
+        crate::glrx::original_len(path)?
+    } else {
+        std::fs::metadata(path)?.len()
+    };
+    let cap = glitchrx_core::project::MAX_ORIGINAL;
+    if len > cap {
+        anyhow::bail!(
+            "this photo is {:.1} GB, and a project holds originals up to {} GB; \
+             save it as a picture (TIFF keeps its 16 bits)",
+            len as f64 / f64::from(1u32 << 30),
+            cap >> 30
+        );
+    }
+    Ok(())
+}
+
 /// A photo as DNG (D-60). A raw nobody has edited is the camera's data
 /// rewritten as a raw DNG (a DNG goes out as it is); anything else, the
 /// finished edit as a 16-bit linear DNG, in sRGB, carrying the raw's
@@ -4044,7 +4087,7 @@ fn dng_bytes(
     // The raw behind the photo, its kind and name, if there is one.
     let raw: Option<(&str, Vec<u8>, String)> = if media::is_raw(kind) {
         Some((kind, std::fs::read(path)?, file_name.into_owned()))
-    } else if kind == "phrx" {
+    } else if media::holds_original(kind) {
         let o = crate::glrx::original(path)?;
         media::is_raw(o.kind).then(|| (o.kind, o.bytes, o.name.unwrap_or_default()))
     } else {
