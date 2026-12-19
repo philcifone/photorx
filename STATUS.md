@@ -29,19 +29,17 @@ Updated 2026-12-19.
 
 ## In progress
 
-- **Opening `.snrx`** (0.16.1, ROADMAP), on `snrx-open`, green, not
-  merged: built and checked on the three frames in
-  `~/Pictures/filmscans/test` (tree, thumbnails, sizes, scan facts, the
-  editor from the 16-bit positive, a 400 MB project saved from a 6x7
-  frame). Waiting on Phil to look at it on the branch server.
+- **0.17.0** (ROADMAP). Opening `.snrx` is merged (Phil checked it,
+  2026-12-19). Next: the rest of the plan.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
 ## Next up (no order)
 
-- **0.16.1: the rest after `.snrx`, surviving bad files, logs, a release
-  check and fuzzing** (ROADMAP). Shared in part with glitchRx 0.10.2. The
+- **0.17.0's engineering: surviving bad files, logs, a release check and
+  fuzzing** (ROADMAP). Shared in part with glitchRx 0.10.2; photoRx
+  builds it first. The
   release check run by hand on 2026-12-15: a clean `git archive` of
   `main`, `npm ci`, then the PKGBUILD's `cargo test --frozen --release`,
   passed with no raw fixtures.
@@ -49,8 +47,8 @@ Updated 2026-12-19.
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
-- PWA blur on iPhone: a gray band under the status bar to try (ROADMAP,
-  Later).
+- The PWA blur, the icon, quarter turns and tabs that keep their
+  settings: in 0.17.0 (ROADMAP).
 - Several photos in one window, with glitchRx: single-instance plugin
   first (ROADMAP, Later).
 - shift click a batch selected image in the grid to deselect while in the “shift clicking to select” mode. you know what I mean?

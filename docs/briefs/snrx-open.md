@@ -1,4 +1,4 @@
-# Brief: opening a `.snrx` (in 0.16.1)
+# Brief: opening a `.snrx` (in 0.17.0)
 
 Size: feature. It adds a reader for a file format and writes none; there
 are no new screens. Phil decided (2026-12-19) to skip the options round:
