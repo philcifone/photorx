@@ -17,7 +17,7 @@
 //! edit::frame), before the angle, the tilts and the crop of the result,
 //! which run after the steps, and with the raw settings that developed it
 //! (fixed while smushed). A quarter turn while smushed turns the picture
-//! with the photo ([`Store::turned`]). A render at another size (a
+//! as it is read (edit::frame's `smush_turns`). A render at another size (a
 //! preview, a thumbnail) starts from the picture scaled to the canvas it
 //! has; those scaled copies are kept here too.
 
@@ -108,23 +108,6 @@ impl Store {
         Some(picture)
     }
 
-    /// The picture `id` turned `turns` quarter turns clockwise, held; its
-    /// fingerprint, or None if `id` is not held. A quarter turn (Crop,
-    /// edit::frame) turns the photo the steps start from, so the picture
-    /// they made turns with it: only moving pixels, no step runs again.
-    /// Made again from its kept steps, on the photo turned, it is the same
-    /// picture for every step photoRx offers (none works in one direction
-    /// only), give or take Grain's pattern.
-    pub fn turned(&self, id: &str, turns: u8) -> Option<String> {
-        use super::frame::turn_raster;
-        let picture = self.get(id)?;
-        let turned = match &*picture {
-            Picture::Eight(r) => Picture::Eight(turn_raster(r, turns)),
-            Picture::Sixteen(r) => Picture::Sixteen(turn_raster(r, turns)),
-        };
-        Some(self.hold(Arc::new(turned), None))
-    }
-
     /// Fill `recipe`'s smush with its picture, when held.
     pub fn load(&self, recipe: &mut Recipe) {
         if let Some(s) = &mut recipe.smush
@@ -181,6 +164,37 @@ impl Store {
     }
 }
 
+/// The recipe whose render is the picture of a smush through `through`
+/// steps of `recipe`: those steps, with the raw settings that shape what
+/// they start from, but without the frame and the crop of the result,
+/// which come after them. On the photo turned the way up a smush's picture
+/// is made (edit::frame): the photo's own turn for a new smush, or the one
+/// recorded for a smush made again from its kept steps. Smushing on top of
+/// a smush, that one's picture is read as it is in `recipe`.
+pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
+    let mut top = recipe.upto(through);
+    if let Some(d) = super::develop::take(&mut recipe.clone())? {
+        super::develop::put(&mut top, &d);
+    }
+    if recipe.smush.is_some() {
+        super::frame::keep_turn(recipe, &mut top);
+    } else {
+        super::frame::set_turns(&mut top, super::frame::smush_turns_of(recipe));
+    }
+    if top.crop_result {
+        top.crop = None;
+        top.crop_result = false;
+    }
+    Ok(top)
+}
+
+/// [`top_through`] of a smushed recipe: its kept steps, as they made its
+/// picture.
+pub fn top(recipe: &Recipe) -> Result<Recipe> {
+    let kept = recipe.smush.as_ref().map_or(0, |s| s.jams.len());
+    top_through(&recipe.unsmushed(), kept)
+}
+
 /// The picture the steps below start from, for a canvas of `size` at
 /// depth `S`: the smush's picture, scaled down to it when the render is
 /// smaller than the photo. None when the picture is not loaded.
@@ -216,18 +230,6 @@ mod tests {
         assert!(Arc::ptr_eq(&png, &store.png(&ids[3]).unwrap().unwrap()));
         let (id, back) = smush::decode(&png).unwrap();
         assert_eq!((id, &back), (ids[3].clone(), picture(103).as_ref()));
-    }
-
-    #[test]
-    fn a_turned_picture_is_held_and_four_turns_bring_it_back() {
-        let store = Store::new();
-        let bytes: Vec<u8> = (0..24).collect();
-        let id = store.hold(Arc::new(Picture::Eight(Raster::new(4, 2, bytes))), None);
-        let once = store.turned(&id, 1).unwrap();
-        assert_eq!(store.get(&once).unwrap().size(), (2, 4));
-        let back = store.turned(&store.turned(&once, 1).unwrap(), 2).unwrap();
-        assert_eq!(back, id, "the same picture, by fingerprint");
-        assert!(store.turned("not held", 1).is_none());
     }
 
     #[test]

@@ -6,6 +6,7 @@
 //! ```toml
 //! [frame]
 //! turns = 1          # quarter turns, clockwise, 0 to 3
+//! smush_turns = 0    # the turns a smushed picture was made at
 //! angle = 3.5        # degrees, clockwise
 //! vertical = -20     # -100 to 100
 //! horizontal = 0     # (a zero is left out)
@@ -20,6 +21,14 @@
 //! and the crop along when the turn changes. In memory the turn is a
 //! marker step (`turn`) at the end of the recipe that runs as nothing, as
 //! a raw's settings are (edit::develop).
+//!
+//! **A smushed picture** (edit::smush) was made on the photo the way up it
+//! was then: `smush_turns` (left out when the same as `turns`). A turn
+//! since turns the picture as it is read, by the difference, as it turns
+//! the photo, so a smush turns whether or not its steps were kept (a
+//! one-way smush's picture is only in its project, as it was made). The
+//! smushed steps' masks stay as they were made; the page turns them by
+//! the difference when they come back (Unsmush).
 //!
 //! Where they apply (option A of the brief): on the finished picture,
 //! after every step and before the crop cuts it, so the crop screen frames
@@ -50,6 +59,7 @@ const PERSPECTIVE: &str = "perspective";
 /// The marker step carrying the quarter turns in memory, and its setting.
 pub const TURN: &str = "turn";
 const TURNS: &str = "turns";
+const SMUSH_TURNS: &str = "smush";
 
 /// The turn and tilts. Zero is level; a level frame is not written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -58,6 +68,9 @@ pub struct Frame {
     /// Quarter turns, clockwise, 0 to 3: which way up the photo is.
     #[serde(default, skip_serializing_if = "is_zero_turns")]
     pub turns: u8,
+    /// The quarter turns a smushed picture was made at, when not `turns`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smush_turns: Option<u8>,
     /// Degrees, clockwise, -45 to 45.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub angle: f64,
@@ -106,16 +119,38 @@ pub fn turns_of(recipe: &Recipe) -> u8 {
         .map_or(0, |t| t % 4)
 }
 
+/// The quarter turns a recipe's smushed picture was made at (0 to 3):
+/// its own when recorded, else the photo's.
+pub fn smush_turns_of(recipe: &Recipe) -> u8 {
+    recipe
+        .steps
+        .iter()
+        .find(|s| is_turn(&s.effect))
+        .and_then(|s| s.params.get(SMUSH_TURNS))
+        .and_then(|v| v.parse::<u8>().ok())
+        .map_or_else(|| turns_of(recipe), |t| t % 4)
+}
+
+/// The quarter turns, clockwise, a recipe's smushed picture is turned as
+/// it is read: the photo's turn since the picture was made.
+pub fn after_smush(recipe: &Recipe) -> u8 {
+    (turns_of(recipe) + 4 - smush_turns_of(recipe)) % 4
+}
+
 /// Give `to` (a recipe cut from `from`: the steps up to one) the turn of
 /// `from`, which was cut away with the steps after it: the steps before
 /// any point still run on the photo the right way up.
 pub fn keep_turn(from: &Recipe, to: &mut Recipe) {
-    if turns_of(to) != turns_of(from)
-        && let Some(m) = from.steps.iter().find(|s| is_turn(&s.effect))
-    {
-        to.steps.retain(|s| !is_turn(&s.effect));
+    to.steps.retain(|s| !is_turn(&s.effect));
+    if let Some(m) = from.steps.iter().find(|s| is_turn(&s.effect)) {
         to.steps.push(m.clone());
     }
+}
+
+/// Set a recipe's quarter turns to `turns` alone (no smushed picture's).
+pub fn set_turns(recipe: &mut Recipe, turns: u8) {
+    recipe.steps.retain(|s| !is_turn(&s.effect));
+    put_turn(recipe, turns % 4, None);
 }
 
 /// A photo `w` x `h` after `turns` quarter turns.
@@ -190,6 +225,8 @@ pub fn take(recipe: &mut Recipe) -> Frame {
             .unwrap_or(0.0)
     };
     f.turns = turns_of(recipe);
+    let made = smush_turns_of(recipe);
+    f.smush_turns = (made != f.turns).then_some(made);
     for s in recipe.steps.iter().filter(|s| is_frame(&s.effect)) {
         if s.effect == STRAIGHTEN && !turned {
             f.angle = num(s, "angle");
@@ -235,21 +272,42 @@ pub fn put(recipe: &mut Recipe, f: &Frame) {
     if f.angle != 0.0 {
         recipe.steps.push(step(STRAIGHTEN, &[("angle", f.angle)]));
     }
-    if !f.turns.is_multiple_of(4) {
-        let mut marker = step(TURN, &[]);
-        marker.effect_version = 1;
-        marker
-            .params
-            .insert(TURNS.into(), (f.turns % 4).to_string());
-        recipe.steps.push(marker);
+    put_turn(recipe, f.turns % 4, f.smush_turns.map(|t| t % 4));
+}
+
+/// Push the quarter turns' marker, when there is anything to say.
+fn put_turn(recipe: &mut Recipe, turns: u8, smush: Option<u8>) {
+    let smush = smush.filter(|&t| t != turns);
+    if turns == 0 && smush.is_none() {
+        return;
     }
+    let mut params = BTreeMap::from([
+        (
+            super::steps::OWNER_KEY.to_string(),
+            super::steps::OWNER.to_string(),
+        ),
+        (TURNS.to_string(), turns.to_string()),
+    ]);
+    if let Some(t) = smush {
+        params.insert(SMUSH_TURNS.into(), t.to_string());
+    }
+    recipe.steps.push(Step {
+        effect: TURN.into(),
+        effect_version: 1,
+        seed: 0,
+        name: None,
+        params,
+        mask: None,
+        pull: Vec::new(),
+        group: None,
+    });
 }
 
 /// Read a setlist's `[frame]` table.
 pub fn from_value(v: toml::Value) -> Result<Frame> {
     let f: Frame = v.try_into().context("the frame")?;
-    if f.turns > 3 {
-        anyhow::bail!("the frame: turns is 0 to 3, not {}", f.turns);
+    if f.turns > 3 || f.smush_turns.is_some_and(|t| t > 3) {
+        anyhow::bail!("the frame: quarter turns are 0 to 3");
     }
     Ok(f)
 }
@@ -291,7 +349,7 @@ mod tests {
             angle: 2.5,
             vertical: 18.0,
             horizontal: -7.0,
-            turns: 0,
+            ..Default::default()
         };
         let mut r = Recipe::default();
         put(&mut r, &f);
@@ -355,7 +413,7 @@ mod tests {
                 angle: 3.0,
                 vertical: 20.0,
                 horizontal: 0.0,
-                turns: 0,
+                ..Default::default()
             })
         );
         assert_eq!(d.steps.len(), 1);

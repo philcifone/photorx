@@ -259,13 +259,16 @@ export interface SmushDto {
  *  is read (lib/turn.ts). A setting at zero is left out. */
 export interface Frame {
   turns?: number;
+  /** The turns a smushed picture was made at, when not `turns` (the
+   *  server turns the picture by the difference as it reads it). */
+  smush_turns?: number;
   angle?: number;
   vertical?: number;
   horizontal?: number;
 }
 
 /** The crop screen's dials. The turns have buttons of their own. */
-export type FrameSetting = Exclude<keyof Frame, 'turns'>;
+export type FrameSetting = Exclude<keyof Frame, 'turns' | 'smush_turns'>;
 
 /** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in
  *  stops (-5 to 5); highlights, shadows, whites and blacks -100 to 100,

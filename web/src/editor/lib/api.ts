@@ -188,18 +188,6 @@ export const maskView = (
 export const smush = (id: number, recipe: RecipeDto, through: number): Promise<{ picture: string; bytes: number }> =>
   post(`/api/photos/${id}/smush`, { recipe, through }).then((r) => r.json());
 
-/** photoRx: a held smushed picture turned `turns` quarter turns clockwise
- *  with the photo (Crop's quarter turns); null when it is not held. */
-export const smushTurn = async (picture: string, turns: number): Promise<string | null> => {
-  const r = await fetch(`/api/smush/${encodeURIComponent(picture)}/turn`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ turns }),
-  });
-  if (r.status === 404) return null;
-  return ((await check(r).then((x) => x.json())) as { picture: string }).picture;
-};
-
 /** Whether the server holds a smushed picture (it lets them go on a restart). */
 export const smushHeld = async (picture: string): Promise<boolean> =>
   (await fetch(`/api/smush/${encodeURIComponent(picture)}`)).ok;

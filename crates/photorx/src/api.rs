@@ -186,7 +186,6 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/photos/{id}/smush", post(smush))
         .route("/api/smush/{picture}", get(smush_held))
-        .route("/api/smush/{picture}/turn", post(smush_turn))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
@@ -2623,7 +2622,7 @@ async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit:
                     angle: d.angle,
                     vertical: d.vertical,
                     horizontal: d.horizontal,
-                    turns: now.turns,
+                    ..now
                 })
             },
             Dials {
@@ -2636,7 +2635,7 @@ async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit:
             angle: dials.angle,
             vertical: dials.vertical,
             horizontal: dials.horizontal,
-            turns: now.turns,
+            ..now
         })
     })
     .await
@@ -3311,9 +3310,9 @@ fn part_patch(
         (None, None) => return Ok(None),
     };
     // Quarter turns (edit::frame): the steps see the photo turned. A
-    // smush's picture already is.
+    // smush's picture is turned by the photo's turn since it was made.
     let turns = if recipe.smush.is_some() {
-        0
+        crate::edit::frame::after_smush(recipe)
     } else {
         crate::edit::frame::turns_of(recipe)
     };
@@ -3434,9 +3433,9 @@ fn prefix_picture(
         (None, Some(src)) => src.0.clone(),
         (None, None) => anyhow::bail!("nothing to render"),
     };
-    // Turned as `render` would (a smush's picture already is).
+    // Turned as `render` would (a smush's picture by the turn since).
     let turns = if recipe.smush.is_some() {
-        0
+        crate::edit::frame::after_smush(recipe)
     } else {
         crate::edit::frame::turns_of(recipe)
     };
@@ -5227,37 +5226,6 @@ async fn smush_held(Path(picture): Path<String>) -> StatusCode {
     }
 }
 
-#[derive(Deserialize)]
-struct SmushTurn {
-    /// Quarter turns, clockwise, 1 to 3.
-    turns: u8,
-}
-
-#[derive(Serialize)]
-struct SmushTurned {
-    picture: String,
-}
-
-/// A held smushed picture turned with the photo (quarter turns in Crop):
-/// the turned picture's fingerprint, or 404 when it is not held (the page
-/// then makes it again from its kept steps, on the photo turned).
-async fn smush_turn(
-    Path(picture): Path<String>,
-    Json(req): Json<SmushTurn>,
-) -> ApiResult<Json<SmushTurned>> {
-    if !(1..=3).contains(&req.turns) {
-        return Err(bad("turns is 1 to 3"));
-    }
-    let turned =
-        tokio::task::spawn_blocking(move || crate::edit::smush::STORE.turned(&picture, req.turns))
-            .await
-            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    match turned {
-        Some(picture) => Ok(Json(SmushTurned { picture })),
-        None => Err(not_found()),
-    }
-}
-
 /// The picture a smush through step `through` of `recipe` makes, held
 /// (edit::smush): its fingerprint and its PNG. The steps through it on
 /// the canvas at full size, with the raw settings, which shape the
@@ -5269,18 +5237,9 @@ fn smush_picture(
     recipe: &glitchrx_core::Recipe,
     through: usize,
 ) -> anyhow::Result<(String, Arc<Vec<u8>>)> {
-    use crate::edit::{develop, smush::STORE};
+    use crate::edit::smush::STORE;
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let mut top = recipe.upto(through);
-    if let Some(d) = develop::take(&mut recipe.clone())? {
-        develop::put(&mut top, &d);
-    }
-    // Smushed the right way up: the picture stands in for the turned photo.
-    crate::edit::frame::keep_turn(recipe, &mut top);
-    if top.crop_result {
-        top.crop = None;
-        top.crop_result = false;
-    }
+    let top = crate::edit::smush::top_through(recipe, through)?;
     let (pic, _) = edit_full(st, id, &path, &kind, Some(&top))?;
     let picture = crate::edit::render_picture(&top, &pic, None, 1.0)?;
     drop(pic);

@@ -75,7 +75,7 @@ describe('quarter turns', () => {
     expect(t.state).toBeNull();
   });
 
-  it("the cull view's Turn moves the crop, masks and smushed steps, in the setlist and the list", () => {
+  it("the cull view's Turn moves the crop and masks; a smush keeps its steps and records its turn", () => {
     const step = { effect: 'exposure', seed: '0', params: {}, mask: brush(0, 0.25) };
     const recipe = {
       ...blank,
@@ -83,26 +83,25 @@ describe('quarter turns', () => {
       crop_result: true,
       frame: { turns: 3 },
       steps: [step],
-      groups: [{ name: 'g', mask: brush(0, 0.25) }],
       smush: { picture: 'p', count: 1, jams: [step] },
     };
     const state = { steps: [{ ...step, uid: 'a', enabled: true }], smush: { picture: 'p', count: 1, jams: [{ ...step, uid: 'b', enabled: true }] } };
-    const t = turnEdit({ recipe, state }, 1, blank)!;
-    const moved = [0.75, 0];
-    expect(t.recipe!.frame).toBeUndefined(); // four turns: level
+    const t = turnEdit({ recipe, state }, 1, blank);
+    expect(t.recipe!.frame).toEqual({ smush_turns: 3 });
     expect(t.recipe!.crop).toEqual({ x: 0.3, y: 0.1, w: 0.5, h: 0.3 });
-    for (const s of [t.recipe!.steps[0], t.recipe!.smush!.jams![0], t.state!.steps![0], t.state!.smush!.jams[0]]) {
+    for (const s of [t.recipe!.steps[0], t.state!.steps![0]]) {
       const op = s.mask!.op![0];
-      expect(op.shape === 'brush' && op.stroke[0].points).toEqual(moved);
+      expect(op.shape === 'brush' && op.stroke[0].points).toEqual([0.75, 0]);
     }
-    const g = t.recipe!.groups![0].mask!.op![0];
-    expect(g.shape === 'brush' && g.stroke[0].points).toEqual(moved);
-    // The edit it came from is as it was (undo saves it back).
-    expect(recipe.crop).toEqual({ x: 0.1, y: 0.2, w: 0.3, h: 0.5 });
+    // The smushed steps stay as their picture was made.
+    expect(t.recipe!.smush!.jams![0]).toEqual(step);
+    // Turned back to where it was smushed: nothing to record.
+    expect(turnEdit(t, -1, blank).recipe!.frame).toEqual({ turns: 3 });
   });
 
-  it('a smush without its steps is not turned', () => {
-    expect(turnEdit({ recipe: { ...blank, smush: { picture: 'p', count: 2 } }, state: null }, 1, blank)).toBeNull();
+  it('a smush without its steps turns too', () => {
+    const t = turnEdit({ recipe: { ...blank, smush: { picture: 'p', count: 2 } }, state: null }, 1, blank);
+    expect(t.recipe!.frame).toEqual({ turns: 1, smush_turns: 0 });
   });
 });
 

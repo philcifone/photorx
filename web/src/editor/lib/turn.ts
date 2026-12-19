@@ -107,18 +107,47 @@ interface Placed {
   mask?: Mask;
 }
 
-/** Steps after a quarter turn: their masks and Retouch's spots move. */
-function turnSteps<T extends Placed>(steps: T[] | undefined, dir: TurnDir): T[] | undefined {
-  return steps?.map((s) => ({
-    ...s,
-    ...(s.mask ? { mask: turnMask(s.mask, dir) } : {}),
-    ...(s.effect === 'retouch' && s.params.spots ? { params: { ...s.params, spots: turnSpots(s.params.spots, dir) } } : {}),
-  }));
+/** Clockwise quarter turns from `from` to `to`, 0 to 3. */
+export const turnsBetween = (from: number, to: number): number => (((to - from) % 4) + 4) % 4;
+
+/** Steps after `n` quarter turns clockwise (or one `dir`): their masks
+ *  and Retouch's spots move. */
+export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, n = 1): T[] {
+  let out = steps;
+  for (let i = 0; i < n; i++)
+    out = out.map((s) => ({
+      ...s,
+      ...(s.mask ? { mask: turnMask(s.mask, dir) } : {}),
+      ...(s.effect === 'retouch' && s.params.spots ? { params: { ...s.params, spots: turnSpots(s.params.spots, dir) } } : {}),
+    }));
+  return out;
 }
 
-/** Groups after a quarter turn: a blending group's mask moves. */
-function turnGroups<T extends object>(groups: T[] | undefined, dir: TurnDir): T[] | undefined {
-  return groups?.map((g) => ('mask' in g && g.mask ? { ...g, mask: turnMask(g.mask as Mask, dir) } : g));
+/** Groups after `n` quarter turns clockwise (or one `dir`): a blending
+ *  group's mask moves, for the groups `which` says (all by default). */
+export function turnGroups<T extends object>(groups: T[], dir: TurnDir, n = 1, which: (g: T, i: number) => boolean = () => true): T[] {
+  return groups.map((g, i) => {
+    if (!which(g, i) || !('mask' in g) || !g.mask) return g;
+    let mask = g.mask as Mask;
+    for (let k = 0; k < n; k++) mask = turnMask(mask, dir);
+    return { ...g, mask };
+  });
+}
+
+/**
+ * The frame after a quarter turn with a smush (lib/turn.ts's turnFrame,
+ * plus): the smushed picture keeps the turn it was made at
+ * (`smush_turns`, the server turns it by the difference as it reads it),
+ * left out once the photo is back at that turn.
+ */
+export function turnFrameSmushed(f: Frame | undefined, dir: TurnDir): Frame | undefined {
+  const made = f?.smush_turns ?? f?.turns ?? 0;
+  const next = turnFrame(f, dir);
+  const turns = next?.turns ?? 0;
+  const out: Frame = { ...(next ?? {}) };
+  if (turns === made) delete out.smush_turns;
+  else out.smush_turns = made;
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The parts of a saved edit a quarter turn moves: the setlist's and the
@@ -131,33 +160,34 @@ export interface TurnableEdit {
 /**
  * A saved edit turned a quarter turn, as the crop screen's Turn would
  * leave it (the cull view's Turn key, Phil, 2026-12-19): the frame, the
- * crop, every mask (smushed steps' included) and Retouch's spots, in the
- * setlist and in the editor's list alike. With no edit, an edit holding
- * only the turn. The smushed picture, if any, is the caller's to turn (it
- * is on the server); a smush without its steps cannot be turned (null).
+ * crop, every mask and Retouch's spots, in the setlist and in the
+ * editor's list alike. With no edit, an edit holding only the turn. A
+ * smush keeps its picture and its steps as they were made: the frame
+ * records the turn the picture was made at (turnFrameSmushed), and groups
+ * of only smushed steps stay too.
  */
-export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): TurnableEdit | null {
+export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): TurnableEdit {
   const r = e.recipe ?? blank;
-  if (r.smush && !r.smush.jams?.length) return null;
   const crop = (c: Crop | undefined) => (c ? { crop: turnRect(c, dir) } : {});
-  const frame = turnFrame(r.frame, dir);
+  const frame = r.smush ? turnFrameSmushed(r.frame, dir) : turnFrame(r.frame, dir);
+  // A setlist's groups are numbered from 1 by its steps below a smush.
+  const below = new Set(r.steps.map((s) => s.group));
   const recipe: RecipeDto = {
     ...r,
     ...crop(r.crop),
     frame,
-    steps: turnSteps(r.steps, dir) ?? [],
-    ...(r.groups ? { groups: turnGroups(r.groups, dir) } : {}),
-    ...(r.smush ? { smush: { ...r.smush, jams: turnSteps(r.smush.jams, dir) } } : {}),
+    steps: turnSteps(r.steps, dir),
+    ...(r.groups ? { groups: turnGroups(r.groups, dir, 1, (_, i) => !r.smush || below.has(i + 1)) } : {}),
   };
   if (!frame) delete recipe.frame;
   const st = e.state;
+  const ids = new Set((st?.steps ?? []).map((s) => s.group));
   const state = st && {
     ...st,
     ...crop(st.crop),
     frame,
-    steps: turnSteps(st.steps, dir),
-    ...(st.groups ? { groups: turnGroups(st.groups, dir) } : {}),
-    ...(st.smush ? { smush: { ...st.smush, jams: turnSteps(st.smush.jams, dir) ?? [] } } : {}),
+    ...(st.steps ? { steps: turnSteps(st.steps, dir) } : {}),
+    ...(st.groups ? { groups: turnGroups(st.groups, dir, 1, (g) => !st.smush || ids.has(g.id)) } : {}),
   };
   if (state && !frame) delete state.frame;
   return { recipe, state };
