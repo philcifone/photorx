@@ -7,7 +7,8 @@
 //   select mode a tap selects or deselects, and deselecting the last photo
 //   ends it. Done (or Escape) ends it too.
 // - A click selects one photo; Ctrl (Cmd) click adds or removes one;
-//   Shift click adds the run from the last one clicked; a plain click on
+//   Shift click adds the run from the last one clicked, and takes out a
+//   photo already selected (Phil, 2026-12-19); a plain click on
 //   the only selected photo opens it, so a double click opens a photo too.
 //
 // The selection holds photo ids, not grid positions, so it survives the
@@ -20,7 +21,7 @@ export interface Choose {
   touch: boolean;
   /** Ctrl or Cmd held: add or remove one photo. */
   toggle: boolean;
-  /** Shift held: add the run from the anchor. */
+  /** Shift held: add the run from the anchor, or take out a selected photo. */
   range: boolean;
 }
 
@@ -53,6 +54,13 @@ export function choose(
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);
     return { selected: next, anchor: i };
+  }
+  // Shift on a photo already selected takes it out. The anchor stays, so
+  // the next Shift click still runs from it (none once nothing is left).
+  if (how.range && selected.has(id)) {
+    const next = new Set(selected);
+    next.delete(id);
+    return { selected: next, anchor: next.size ? anchor : null };
   }
   if (how.range && anchor !== null && anchor < ids.length) {
     const next = new Set(selected);
