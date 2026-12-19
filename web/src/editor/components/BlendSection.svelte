@@ -191,6 +191,8 @@
     <Toolbox size={16} strokeWidth={1.75} />
     <span class="section-label">Toolbox</span>
     {#if group}<span class="section-label tag">· group</span>{/if}
+    <!-- What it holds (Phil, 2026-12-19). -->
+    <span class="section-label tag">· masks &amp; opacity</span>
     {#if set}<span class="dot" aria-label="in use"></span>{/if}
     <span class="grow"></span>
     <span class="chev" class:open><ChevronDown size={16} strokeWidth={1.75} /></span>
