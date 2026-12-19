@@ -131,9 +131,9 @@ from before the re-add, or the aperture's dark middle reading darker).
   working line (the sweeping band along the top, `WorkingLine`) for
   every render and zoomed patch (`app.busy`); photoRx's editor shows it
   only while a photo opens (`app.working`), and a glass pill over the
-  photo for opening and exports. Show the line for `app.busy` as
-  glitchRx does; which pills stay (exports keep theirs, with progress)
-  is Phil's call when it is built.
+  photo for opening and exports. Do exactly as glitchRx does, the line
+  and which pills it keeps (Phil: match glitchRx's conventions, small
+  effects included).
 
 - ○ **Shift-click to deselect:** while shift-clicking a range in the
   grid, shift-clicking a photo already selected takes it out.
@@ -352,21 +352,20 @@ other's files (D-65).
 
 - ○ **The shared crates and UI package** (D-9): the server shell, token
   auth, design tokens and the UI kit first; then the editor and masks,
-  copied today from glitchRx (D-50, D-64), so a fix lands in both. Phil,
-  2026-12-19: wants these as single modules rather than copies; the zoom
-  item below is a good first one to build that way.
-- ○ **Zoom: load around the view** (Phil, 2026-12-19; shared, photoRx
-  builds it first). Both apps render only the part of the photo on
-  screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
-  glitchRx's `Preview` patch). New: once that patch is in and the view
-  holds still, render a ring around it in the background, at the lowest
-  priority and cancelled by any edit or a new view, so panning lands on
-  pixels already there. Size to settle when built: the view grown by
-  half a screen each side (four times the pixels) is plenty on a phone;
-  a whole 3 x 3 ring at 100% on a high-density phone is most of a 26 MP
-  photo, which is a full render. Built as one module (a patch cache
-  that says what it covers, and the planner) meant for the shared
-  package; then to glitchRx with its notes.
+  copied today from glitchRx (D-50, D-64), so a fix lands in both. How,
+  for three apps, was asked 2026-12-19; see the answer in STATUS's
+  "Waiting on Phil" until decided.
+- ○ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
+  photoRx builds it first). Both apps render only the part of the photo
+  on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
+  glitchRx's `Preview` patch): the first zoom stays first, as sharp and
+  quick as it is now. New: the zoomed picture is cut into tiles, as maps
+  are; the tiles on screen render first, then the ones around them in the
+  background, at the lowest priority, nearest first, stopped by any edit
+  or a new zoom. Panning shows tiles already made and asks only for the
+  missing ones. How far out: about half a screen each side to start
+  (four times the pixels); the whole photo at 100% is a full render.
+  Then to glitchRx with its notes.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
 
