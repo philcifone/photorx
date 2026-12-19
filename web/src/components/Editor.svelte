@@ -116,9 +116,11 @@
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
   const full = $derived(!!app.cropping || app.fullView);
-  // Opening a photo shows the app's working line (D-80).
+  // The app's working line (D-80) shows while a photo opens and while a
+  // render or a zoomed patch is under way, by its own timing rules, as in
+  // glitchRx (its Preview.svelte).
   $effect(() => {
-    if (app.working) return work.begin();
+    if (app.busy || app.working) return work.begin();
   });
   // The tool rail steps aside while steps are edited or the Raw toolbox is
   // open (nothing to add then); on a desktop the panel widens into its
@@ -397,8 +399,9 @@
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
          then, on a phone, the file ready to save; then how it ended, for a
-         moment. Over the photo, outside it, so a tap is not a compare. -->
-    {#if app.exportRun}
+         moment. Over the photo, outside it, so a tap is not a compare.
+         Like glitchRx's, the pills step aside while a mask is painted. -->
+    {#if app.exportRun && !app.drawing}
       {@const r = app.exportRun}
       {@const known = r.stage === 'render' && r.total > 0}
       <div class="working export" role="status">
@@ -410,7 +413,7 @@
           <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
         </span>
       </div>
-    {:else if app.ready}
+    {:else if app.ready && !app.drawing}
       <div class="working export" role="status">
         <span class="what">{app.ready.name} is ready</span>
         <button class="primary save" onclick={() => app.share()} title="Save" aria-label="Save">
@@ -420,12 +423,12 @@
           <Trash2 size={18} strokeWidth={1.75} />
         </button>
       </div>
-    {:else if app.exportNote}
+    {:else if app.exportNote && !app.drawing}
       <div class="working export" role="status">
         <Check size={16} strokeWidth={2} />
         <span class="what">{app.exportNote}</span>
       </div>
-    {:else if app.working}
+    {:else if app.working && !app.drawing}
       <!-- Opening a photo (glitchRx's loading screen): what it is waiting
            on. photoRx: the moving line is the app's working line (D-80). -->
       <div class="working" role="status">{app.working}</div>
