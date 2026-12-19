@@ -25,25 +25,20 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Check on the branch server (http://192.168.1.239:7980; it runs
-  `desktop-add-tab`, which holds all three), then say merge:
-  `fixed-top-bar` (the PWA blur, confirmed fixed), `small-items` (the
-  working line, shift-click to deselect, the film strip handle, the
-  bottom bar with glitchRx's facts and the version) and
-  `desktop-add-tab` (the add tab on the desktop, the rail gone). The
-  `systemctl` Status line shows once a package with the new unit is
-  installed.
 - Paste the glitchRx prompt (given 2026-12-19) into the glitchRx
-  conversation, after checking the add tab: glitchRx copies it as built.
+  conversation, and bring back the tag it makes for the tabs.
+- The `systemctl` Status line shows once a package with the new unit is
+  installed.
 
 ## In progress
 
-- **0.17.0** (ROADMAP). Merged: opening `.snrx`, quarter turns and the
-  Toolbox heading (2026-12-19). On branches, green, each on the one
-  before: `fixed-top-bar`, `small-items`, `desktop-add-tab`. The tabs
-  options round is decided (`docs/options/2026-12-19-tabs.html`) and
-  the glitchRx handoff is written: glitchRx builds the tabs and tags a
-  release; photoRx then takes the pin and builds its fields.
+- **0.17.0** (ROADMAP). Merged: opening `.snrx`, quarter turns, the
+  Toolbox heading, the fixed top bar (the PWA blur), the small items
+  (the bottom bar as glitchRx's) and the add tab on the desktop
+  (2026-12-19). The tabs are decided
+  (`docs/options/2026-12-19-tabs.html`) and handed to glitchRx, which
+  builds them and tags a release; photoRx then takes the pin and builds
+  its fields.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
