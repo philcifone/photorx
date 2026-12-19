@@ -25,7 +25,16 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Nothing.
+- **How the three apps share code** (asked 2026-12-19). Recommended:
+  keep three repos; Rust keeps sharing by crates pinned to tags, as now;
+  the web side gets one shared package (`rx-ui`, pinned the same way),
+  filled a piece at a time, starting with the next feature both apps
+  need (zoom prefetch); pieces copied today move only when one changes
+  in both. A single repo for all three is the alternative, only if the
+  cross-repo pin steps become the main pain.
+- **A one-way smush that turns** (asked 2026-12-19): proposed keeping
+  the turn the picture was made at in the frame and turning the picture
+  as it is read, for every smush; waiting on go.
 
 ## In progress
 
