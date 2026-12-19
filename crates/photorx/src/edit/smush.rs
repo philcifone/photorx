@@ -13,9 +13,11 @@
 //! that project, and it is read from there again when needed (`api.rs`).
 //!
 //! **The canvas.** The picture is the canvas at full size, as the steps
-//! above left it: before the frame (turn and tilts) and the crop of the
-//! result, which run after the steps, and with the raw settings that
-//! developed it (fixed while smushed). A render at another size (a
+//! above left it: on the photo turned the right way up (quarter turns,
+//! edit::frame), before the angle, the tilts and the crop of the result,
+//! which run after the steps, and with the raw settings that developed it
+//! (fixed while smushed). A quarter turn while smushed turns the picture
+//! with the photo ([`Store::turned`]). A render at another size (a
 //! preview, a thumbnail) starts from the picture scaled to the canvas it
 //! has; those scaled copies are kept here too.
 
@@ -104,6 +106,23 @@ impl Store {
         let picture = h.picture.clone();
         s.held.push_front(h);
         Some(picture)
+    }
+
+    /// The picture `id` turned `turns` quarter turns clockwise, held; its
+    /// fingerprint, or None if `id` is not held. A quarter turn (Crop,
+    /// edit::frame) turns the photo the steps start from, so the picture
+    /// they made turns with it: only moving pixels, no step runs again.
+    /// Made again from its kept steps, on the photo turned, it is the same
+    /// picture for every step photoRx offers (none works in one direction
+    /// only), give or take Grain's pattern.
+    pub fn turned(&self, id: &str, turns: u8) -> Option<String> {
+        use super::frame::turn_raster;
+        let picture = self.get(id)?;
+        let turned = match &*picture {
+            Picture::Eight(r) => Picture::Eight(turn_raster(r, turns)),
+            Picture::Sixteen(r) => Picture::Sixteen(turn_raster(r, turns)),
+        };
+        Some(self.hold(Arc::new(turned), None))
     }
 
     /// Fill `recipe`'s smush with its picture, when held.
@@ -197,6 +216,18 @@ mod tests {
         assert!(Arc::ptr_eq(&png, &store.png(&ids[3]).unwrap().unwrap()));
         let (id, back) = smush::decode(&png).unwrap();
         assert_eq!((id, &back), (ids[3].clone(), picture(103).as_ref()));
+    }
+
+    #[test]
+    fn a_turned_picture_is_held_and_four_turns_bring_it_back() {
+        let store = Store::new();
+        let bytes: Vec<u8> = (0..24).collect();
+        let id = store.hold(Arc::new(Picture::Eight(Raster::new(4, 2, bytes))), None);
+        let once = store.turned(&id, 1).unwrap();
+        assert_eq!(store.get(&once).unwrap().size(), (2, 4));
+        let back = store.turned(&store.turned(&once, 1).unwrap(), 2).unwrap();
+        assert_eq!(back, id, "the same picture, by fingerprint");
+        assert!(store.turned("not held", 1).is_none());
     }
 
     #[test]

@@ -186,6 +186,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/mask", post(mask_view))
         .route("/api/photos/{id}/smush", post(smush))
         .route("/api/smush/{picture}", get(smush_held))
+        .route("/api/smush/{picture}/turn", post(smush_turn))
         .route("/api/effects", get(effects))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
@@ -5223,6 +5224,37 @@ async fn smush_held(Path(picture): Path<String>) -> StatusCode {
         StatusCode::NO_CONTENT
     } else {
         StatusCode::NOT_FOUND
+    }
+}
+
+#[derive(Deserialize)]
+struct SmushTurn {
+    /// Quarter turns, clockwise, 1 to 3.
+    turns: u8,
+}
+
+#[derive(Serialize)]
+struct SmushTurned {
+    picture: String,
+}
+
+/// A held smushed picture turned with the photo (quarter turns in Crop):
+/// the turned picture's fingerprint, or 404 when it is not held (the page
+/// then makes it again from its kept steps, on the photo turned).
+async fn smush_turn(
+    Path(picture): Path<String>,
+    Json(req): Json<SmushTurn>,
+) -> ApiResult<Json<SmushTurned>> {
+    if !(1..=3).contains(&req.turns) {
+        return Err(bad("turns is 1 to 3"));
+    }
+    let turned =
+        tokio::task::spawn_blocking(move || crate::edit::smush::STORE.turned(&picture, req.turns))
+            .await
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    match turned {
+        Some(picture) => Ok(Json(SmushTurned { picture })),
+        None => Err(not_found()),
     }
 }
 

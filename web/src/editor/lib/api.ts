@@ -86,6 +86,13 @@ export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number):
 export const saveEdit = (id: number, recipe: RecipeDto, state: RecipeState | null): Promise<SavedEdit> =>
   post(`/api/photos/${id}/edit`, { recipe, state }, 'PUT').then((r) => r.json());
 
+/** photoRx: remove a photo's edit, back to the original (or a project's
+ *  own steps). */
+export const deleteEdit = (id: number): Promise<void> =>
+  fetch(`/api/photos/${id}/edit`, { method: 'DELETE' })
+    .then(check)
+    .then(() => undefined);
+
 /** A rendered preview and how long the server took. */
 export interface Rendered {
   blob: Blob;
@@ -180,6 +187,18 @@ export const maskView = (
  */
 export const smush = (id: number, recipe: RecipeDto, through: number): Promise<{ picture: string; bytes: number }> =>
   post(`/api/photos/${id}/smush`, { recipe, through }).then((r) => r.json());
+
+/** photoRx: a held smushed picture turned `turns` quarter turns clockwise
+ *  with the photo (Crop's quarter turns); null when it is not held. */
+export const smushTurn = async (picture: string, turns: number): Promise<string | null> => {
+  const r = await fetch(`/api/smush/${encodeURIComponent(picture)}/turn`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ turns }),
+  });
+  if (r.status === 404) return null;
+  return ((await check(r).then((x) => x.json())) as { picture: string }).picture;
+};
 
 /** Whether the server holds a smushed picture (it lets them go on a restart). */
 export const smushHeld = async (picture: string): Promise<boolean> =>

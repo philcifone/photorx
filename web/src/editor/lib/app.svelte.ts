@@ -2369,11 +2369,16 @@ export class App {
     this.setFrame('horizontal', f.horizontal ?? 0);
   }
 
-  /** Whether the photo can be turned: not while a smush holds a picture
-   *  made the way up it was. */
+  /** Whether the photo can be turned: not on a one-way smush, whose
+   *  picture comes only from the project it was opened from, as it was. */
   get canTurn(): boolean {
-    return !!this.cropping && !this.recipe.smush;
+    const s = this.recipe.smush;
+    return !!this.cropping && (!s || s.jams.length > 0);
   }
+
+  /** Smushed pictures turned one after another, so each turns the last. */
+  private turnChain: Promise<void> = Promise.resolve();
+  private turningSmush = 0;
 
   /**
    * photoRx: a quarter turn from the crop screen (lib/turn.ts). The crop,
@@ -2383,11 +2388,13 @@ export class App {
   turnPhoto(dir: TurnDir): void {
     const c = this.cropping;
     if (!c || !this.canTurn) return;
+    const smush = this.recipe.smush;
     const frame = turnFrame(this.recipe.frame, dir);
     if (frame) this.recipe.frame = frame;
     else delete this.recipe.frame;
     c.rect = turnRect(c.rect, dir);
-    for (const s of this.recipe.steps) {
+    // A smush's kept steps too: they run on the photo turned, as the rest.
+    for (const s of [...(smush?.jams ?? []), ...this.recipe.steps]) {
       if (s.mask) s.mask = turnMask(s.mask, dir);
       if (s.effect === 'retouch' && s.params.spots) s.params.spots = turnSpots(s.params.spots, dir);
     }
@@ -2400,12 +2407,35 @@ export class App {
     c.flatUrl = null;
     c.matrix = null;
     const fail = (e: unknown) => this.fail(e);
-    if (c.mode === 'crop') void this.renderCropping('url').catch(fail);
-    else {
-      c.stale = true;
-      void this.renderCropping('flatUrl').catch(fail);
-      void this.askMatrix().catch(fail);
-    }
+    const again = () => {
+      if (this.cropping !== c) return;
+      if (c.mode === 'crop') void this.renderCropping('url').catch(fail);
+      else {
+        c.stale = true;
+        void this.renderCropping('flatUrl').catch(fail);
+        void this.askMatrix().catch(fail);
+      }
+    };
+    if (!smush) return again();
+    // The smushed picture turns with the photo, on the server (moving
+    // pixels; no step runs again), before the picture is made again.
+    // Not held: the steps make it again on the photo as it now stands.
+    this.turningSmush++;
+    this.turnChain = this.turnChain.then(async () => {
+      try {
+        const id = await api.smushTurn(smush.picture, dir === 1 ? 1 : 3);
+        if (this.recipe.smush !== smush) return;
+        if (id) {
+          smush.picture = id;
+          this.smushChecked = id;
+        } else this.smushChecked = null;
+      } catch (e) {
+        fail(e);
+      } finally {
+        this.turningSmush--;
+      }
+      again();
+    });
   }
 
   setCropRect(r: Crop): void {
@@ -2431,7 +2461,10 @@ export class App {
   }
 
   /** Apply the frame (the whole photo removes the crop). One undo step. */
-  applyCrop(): void {
+  async applyCrop(): Promise<void> {
+    // A smushed picture still turning (turnPhoto) goes into the undo step
+    // turned, as the rest of the turn does.
+    if (this.turningSmush) await this.turnChain;
     const c = this.cropping;
     const size = this.photoSize;
     if (!c || !size) return this.endCrop();

@@ -261,7 +261,7 @@
     </div>
     <!-- photoRx: quarter turns (lib/turn.ts), in Crop mode (Phil, 2026-12-19). -->
     {#if mode === 'crop'}
-      {@const why = app.canTurn ? undefined : 'Not while steps are smushed'}
+      {@const why = app.canTurn ? undefined : 'Not on a picture smushed without its steps'}
       <button class="icon" onclick={() => app.turnPhoto(-1)} disabled={!app.canTurn} aria-label="Turn left" title={why ?? 'Turn left'}>
         <RotateCcw size={20} strokeWidth={1.75} />
       </button>
