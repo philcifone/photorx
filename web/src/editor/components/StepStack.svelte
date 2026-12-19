@@ -1,8 +1,8 @@
 <script lang="ts">
   // The step stack: the recipe-wide sample settings (Audacity's Import Raw
-  // Data choices) and the steps in order. Effects are added from the rail
-  // at the window's right edge on a desktop (EffectRail, D-87, through
-  // `add` below) and from the add tab on a phone (EdgeTab, D-86).
+  // Data choices) and the steps in order. Steps are added from the add tab
+  // on the panel's right edge (EdgeTab, D-86), on a phone and a desktop
+  // alike (photoRx, 2026-12-19: glitchRx's desktop rail, D-87, is cut).
   //
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
@@ -39,7 +39,7 @@
   /** The panel's area: the add tab sits at its foot. */
   let wrap = $state<HTMLDivElement>();
 
-  /** Add a step and bring its card into view. Also the rail's way in. */
+  /** Add a step and bring its card into view. */
   export async function add(effect: string) {
     app.addStep(effect);
     await tick();
@@ -52,7 +52,7 @@
 </script>
 
 <div class="wrap" bind:this={wrap}>
-<!-- On phones the cards make room for the add tab as it comes out. -->
+<!-- The cards make room for the add tab as it comes out. -->
 <div
   class="stack"
   class:editing
@@ -158,7 +158,7 @@
       {/if}
     {:else}
       <li class="dim none">
-        No steps yet. <span class="wide-only">Pick a group on the right, then a tool</span><span class="phone-only">Tap + on the right edge to add a tool</span>;
+        No steps yet. <span class="wide-only">Click + on the right edge to add a tool</span><span class="phone-only">Tap + on the right edge to add a tool</span>;
         steps run top to bottom.
       </li>
     {/each}
@@ -168,7 +168,7 @@
 
 <!-- Phones only. Away in Edit mode, and while painting a mask or a pull:
      it would sit on the painting tools. -->
-<EdgeTab anchor={wrap} away={editing || app.drawing} onpick={add} />
+<EdgeTab anchor={wrap} away={editing || app.drawing || !!app.rawing} onpick={add} />
 </div>
 
 <style>
@@ -213,24 +213,24 @@
     .phone-only {
       display: inline;
     }
+  }
 
-    /* Room for the add tab (D-86), left-justified: a narrow margin while
-       it is tucked away (its sliver and chevron sit in it), its width
-       (34px) and a gap while it is out. The cards follow the tab a moment
-       behind it; slower and even when it goes back on its own; under a
-       finger they follow the finger. */
-    .stack:not(.editing) {
-      padding-right: calc(20px + var(--room, 0) * 24px);
-      transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
-    }
+  /* Room for the add tab (D-86), on a phone and a desktop, left-justified:
+     a narrow margin while it is tucked away (its sliver and chevron sit in
+     it), its width (34px) and a gap while it is out. The cards follow the tab a moment
+     behind it; slower and even when it goes back on its own; under a
+     finger they follow the finger. */
+  .stack:not(.editing) {
+    padding-right: calc(20px + var(--room, 0) * 24px);
+    transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+  }
 
-    .stack.tab-gentle:not(.editing) {
-      transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
-    }
+  .stack.tab-gentle:not(.editing) {
+    transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
+  }
 
-    .stack.tab-drag:not(.editing) {
-      transition: none;
-    }
+  .stack.tab-drag:not(.editing) {
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

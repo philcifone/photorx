@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The options round for tabs that keep their own settings, 2026-12-19:
+     photoRx 0.17.0, built in glitchRx first. Static mock-ups in the apps'
+     dark theme. Brief: docs/briefs/tabs-own-settings.md. -->
+<title>Tabs that keep their settings</title>
+<meta name="claude:search" content="An options page for a photo editor's adjustment tools: static phone mock-ups of Hue and saturation, Curves, Color balance and Levels, where each tab keeps its own values and a dot marks changed tabs. Each question shows lettered choices side by side with one recommended, for picking a design.">
+<style>
+@font-face { font-family: 'Young Serif'; src: url('fonts/YoungSerif-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url('fonts/Outfit-Regular.ttf') format('truetype'); font-display: swap; }
+:root {
+  --bg: #f4efe0; --card: #fbf7ec; --fg: #3c3836; --fg-dim: #7c6f64;
+  --accent: #79740e; --accent-soft: rgb(121 116 14 / 0.14);
+  --m-bg: #1d2021; --m-card: #282828; --m-fg: #ebdbb2; --m-dim: #928374;
+  --m-line: #3a3735; --m-fill: rgb(235 219 178 / 0.08); --m-track: #504945;
+  --m-accent: #b8bb26;
+  --font-head: "Young Serif", Georgia, serif;
+  --font: "Outfit", system-ui, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+    --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141617; --card: #1d2021; --fg: #ebdbb2; --fg-dim: #a89984;
+  --accent: #b8bb26; --accent-soft: rgb(184 187 38 / 0.16);
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 var(--font); padding: 28px 16px 64px; overflow-x: clip; }
+main { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; margin: 0; text-wrap: balance; }
+h1 { font-size: 2rem; line-height: 1.1; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--fg-dim); }
+section { display: flex; flex-direction: column; gap: 14px; }
+ul { margin: 0; padding-left: 1.2em; max-width: 72ch; }
+li + li { margin-top: 6px; }
+code { font-size: 0.9em; }
+.reply { background: var(--card); border-radius: 14px; padding: 14px 16px; border: 1px solid var(--accent); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.choice { background: var(--card); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; border: 1px solid transparent; }
+.choice.rec { border-color: var(--accent); }
+.tag { font: 500 0.75rem var(--font); color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
+.pros { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.9rem; }
+.pros b { font-weight: 500; }
+.pros span { color: var(--fg-dim); }
+
+/* The phone: one step card at 360 px, the app's dark theme. */
+.ph { width: 100%; max-width: 340px; margin: 0 auto; background: var(--m-bg); color: var(--m-fg); border-radius: 22px; padding: 12px 10px; font-size: 13px; line-height: 1.35; }
+.cd { background: var(--m-card); border-radius: 14px; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 10px; }
+.ch { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--m-line); }
+.ch .n { color: var(--m-dim); font-size: 11px; width: 10px; }
+.ch .nm { font-family: var(--font-head); font-size: 15px; }
+.mdim { color: var(--m-dim); }
+.small { font-size: 11.5px; }
+
+/* Segmented tabs, as editor.css draws them, with Hue EQ's dot. */
+.seg { display: flex; background: var(--m-fill); border-radius: 9px; padding: 2px; }
+.seg span { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 2px; border-radius: 7px; font-size: 12px; }
+.seg span.on { background: var(--m-card); box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); font-weight: 600; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--m-accent); flex: none; }
+
+/* Sliders. */
+.sl { display: grid; grid-template-columns: 76px minmax(0, 1fr) 46px; align-items: center; gap: 10px; }
+.sl .l { font-weight: 500; }
+.track { height: 4px; border-radius: 2px; background: var(--m-track); position: relative; }
+.track i { position: absolute; top: 0; bottom: 0; background: var(--m-accent); border-radius: 2px; }
+.track b { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #fbf1c7; }
+.track b.hollow { background: var(--m-card); box-shadow: inset 0 0 0 2px #fbf1c7; }
+.track u { position: absolute; top: -5px; width: 3px; height: 14px; margin-left: -1.5px; border-radius: 2px; }
+.num { background: var(--m-fill); border-radius: 8px; padding: 3px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The color dots, as SetField draws them. */
+.dots { display: flex; align-items: flex-start; gap: 9px; flex-wrap: wrap; }
+.sw { position: relative; width: 30px; height: 30px; border-radius: 50%; background: var(--c); opacity: 0.45; display: grid; place-items: center; flex: none; }
+.sw.on { opacity: 1; box-shadow: 0 0 0 2px var(--m-card), 0 0 0 4px var(--c); }
+.sw.all { background: conic-gradient(#cc241d, #d79921, #98971a, #689d6a, #458588, #b16286, #cc241d); }
+.sw.all.on { box-shadow: 0 0 0 2px var(--m-card), 0 0 0 4px #a89984; }
+.sw svg { width: 14px; height: 14px; fill: none; stroke: #fbf1c7; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+/* The changed mark: under the dot (A), or a badge at its corner (B). */
+.wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.wrap .dot { visibility: hidden; }
+.wrap.ch2 .dot { visibility: visible; }
+.sw .badge { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--m-accent); box-shadow: 0 0 0 2px var(--m-card); }
+.pill { height: 30px; padding: 0 11px; border-radius: 15px; background: var(--m-fill); display: inline-flex; align-items: center; font-size: 12px; color: var(--m-dim); }
+.pill.on { background: var(--m-fg); color: var(--m-bg); font-weight: 600; }
+.what { font-size: 11.5px; color: var(--m-dim); }
+.what b { color: var(--m-fg); font-weight: 500; }
+
+/* Curves and levels. */
+.graph { width: 100%; aspect-ratio: 1; background: var(--m-bg); border-radius: 10px; display: block; }
+.combo { display: flex; flex-wrap: wrap; gap: 6px; }
+.combo span { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--m-fill); color: var(--m-dim); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+</svg>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <h1>Tabs that keep their own settings</h1>
+  <p class="lede">In Color balance, Hue and saturation, Curves and Levels, each tab will hold its own values, and a dot will mark a changed tab, as in Hue EQ. Old setlists keep their values in the tab that was selected. Four questions decide how it looks and works. glitchRx builds it first; the brief is <code>docs/briefs/tabs-own-settings.md</code>.</p>
+  <p class="reply"><b>Decided (Phil, 2026-12-19): 1A 2A 3A 4B</b>, the recommended choice in each (green outline). Color balance and Levels as shown. A color picker on the photo stays Hue EQ's (its pipette); Hue and saturation gets none.</p>
+</header>
+
+<!-- 1: what several selected colors mean -->
+<section>
+  <h2>1. Hue and saturation: what selecting several colors means</h2>
+  <p class="lede">You asked for every combination of colors to keep its own values. Here it is beside the simpler alternatives. In each mock-up, Reds and Blues are selected.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. One value per color; selected ones edit together <span class="tag">Recommended</span></h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">2</span><span class="nm">Hue and saturation</span></div>
+        <div class="dots" id="d1a"></div>
+        <p class="what">Editing <b>Reds and Blues</b> together</p>
+        <div class="sl"><span class="l">Hue</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="sl"><span class="l">Saturation</span><span class="track"><i style="left:50%;width:15%"></i><b style="left:65%"></b></span><span class="num">30</span></div>
+        <div class="sl"><span class="l">Lightness</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>Seven sets of values (All and six colors), all visible as dots. Selecting several is a shortcut for setting them alike. Moving between colors never surprises.</span>
+        <b>Against</b><span>A combination is not its own thing: Reds and Blues together is just both set alike. For anything else, a second Hue and saturation step.</span>
+      </div>
+    </div>
+    <div class="choice">
+      <h3>B. Every combination keeps its own values</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">2</span><span class="nm">Hue and saturation</span></div>
+        <div class="dots" id="d1b"></div>
+        <p class="what"><b>Reds + Blues</b>: their own values, one of 63 sets</p>
+        <div class="sl"><span class="l">Hue</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="sl"><span class="l">Saturation</span><span class="track"><i style="left:50%;width:15%"></i><b style="left:65%"></b></span><span class="num">30</span></div>
+        <div class="sl"><span class="l">Lightness</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="combo"><span>Also set: Reds</span><span>Reds + Yellows</span><span>Yellows</span></div>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>What you asked for: any group of colors can carry an edit of its own.</span>
+        <b>Against</b><span>A red pixel then gets Reds, Reds + Blues, Reds + Yellows and more, added up in some order. The dots can't show which of 63 sets are in use, so it needs a list like the one above. Hard to read back.</span>
+      </div>
+    </div>
+    <div class="choice">
+      <h3>C. One value per color, one color at a time</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">2</span><span class="nm">Hue and saturation</span></div>
+        <div class="dots" id="d1c"></div>
+        <p class="what">Editing <b>Reds</b>; tap another color to switch</p>
+        <div class="sl"><span class="l">Hue</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="sl"><span class="l">Saturation</span><span class="track"><i style="left:50%;width:15%"></i><b style="left:65%"></b></span><span class="num">30</span></div>
+        <div class="sl"><span class="l">Lightness</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>The simplest: the dots act like Hue EQ's tabs. Nothing to explain.</span>
+        <b>Against</b><span>Warming reds and yellows alike takes two passes. Old steps that targeted several colors still migrate fine.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2: several selected, different values -->
+<section>
+  <h2>2. Several colors selected, with different values: what a slider does</h2>
+  <p class="lede">Only if 1A. Reds' saturation is 10, Blues' is 30, and both are selected.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. Shows "mixed"; moving it sets them alike <span class="tag">Recommended</span></h3>
+      <div class="ph"><div class="cd">
+        <div class="sl"><span class="l">Saturation</span><span class="track"><b class="hollow" style="left:50%"></b></span><span class="num mdim">mixed</span></div>
+        <p class="what">Reds 10, Blues 30. Drag, or type a value, and both take it.</p>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>What you see is what they get. The usual way design tools show a mixed selection. Simple to build and to undo.</span>
+        <b>Against</b><span>Touching the slider throws away the difference between them.</span>
+      </div>
+    </div>
+    <div class="choice">
+      <h3>B. Moves them all by the same amount</h3>
+      <div class="ph"><div class="cd">
+        <div class="sl"><span class="l">Saturation</span><span class="track"><u style="left:55%;background:#cc241d"></u><u style="left:65%;background:#458588"></u><b style="left:60%"></b></span><span class="num">+0</span></div>
+        <p class="what">Ticks mark each color's value; drag +10 and they become 20 and 40.</p>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>Keeps the relationship you built between colors.</span>
+        <b>Against</b><span>The number is a change, not a value, unlike every other slider. At the ends one color stops and the other goes on, so the difference changes anyway.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3: the color picker -->
+<section>
+  <h2>3. Hue and saturation's picker: where All goes, and the changed mark</h2>
+  <p class="lede">The dots already show selection (full color, a ring and a check). A changed color needs a mark of its own, and All (the master) needs a place, now that it holds values of its own. Here Reds and Yellows are changed, and Reds is selected.</p>
+  <div class="choices">
+    <div class="choice rec">
+      <h3>A. A rainbow dot for All; Hue EQ's dot under a changed color <span class="tag">Recommended</span></h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">2</span><span class="nm">Hue and saturation</span></div>
+        <div class="dots" id="d3a"></div>
+        <p class="what">Editing <b>Reds</b></p>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>One row, one shape; All reads as "every color". The changed mark is Hue EQ's dot, so it means the same everywhere, and it stays clear of the selection ring.</span>
+        <b>Against</b><span>The row grows 11 px taller for the marks.</span>
+      </div>
+    </div>
+    <div class="choice">
+      <h3>B. An All pill; a badge on a changed color</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">2</span><span class="nm">Hue and saturation</span></div>
+        <div class="dots" id="d3b"></div>
+        <p class="what">Editing <b>Reds</b></p>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>"All" in words can't be misread. The row stays one dot high.</span>
+        <b>Against</b><span>The badge crowds the selection ring on a selected color, and on a phone it is small to see.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4: curves -->
+<section>
+  <h2>4. Curves: show the other channels' curves?</h2>
+  <p class="lede">RGB and Red are changed; Red is open. Levels follows the same tabs, with no overlay.</p>
+  <div class="choices">
+    <div class="choice">
+      <h3>A. Only the open curve</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">3</span><span class="nm">Curves</span></div>
+        <div class="seg"><span>RGB <i class="dot"></i></span><span class="on">Red <i class="dot"></i></span><span>Green</span><span>Blue</span></div>
+        <svg class="graph" viewBox="0 0 200 200" id="g4a"></svg>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>Exactly Hue EQ's behavior. Nothing to read but the curve you're shaping.</span>
+        <b>Against</b><span>To see the contrast curve under your red one, you switch tabs.</span>
+      </div>
+    </div>
+    <div class="choice rec">
+      <h3>B. The others faint behind the open one <span class="tag">Recommended</span></h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">3</span><span class="nm">Curves</span></div>
+        <div class="seg"><span>RGB <i class="dot"></i></span><span class="on">Red <i class="dot"></i></span><span>Green</span><span>Blue</span></div>
+        <svg class="graph" viewBox="0 0 200 200" id="g4b"></svg>
+      </div></div>
+      <div class="pros">
+        <b>For</b><span>The whole edit at a glance, as you shape one channel. Only changed curves show, so a plain step looks as it does now.</span>
+        <b>Against</b><span>A busier graph when several channels are bent. Only the open curve takes touches.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Settled: Color balance and Levels -->
+<section>
+  <h2>Settled unless you say otherwise: Color balance and Levels</h2>
+  <p class="lede">The tabs they have now, each keeping its values, with the dot. Keep luminosity stays one switch for the whole Color balance step.</p>
+  <div class="choices">
+    <div class="choice">
+      <h3>Color balance</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">4</span><span class="nm">Color balance</span></div>
+        <div class="seg"><span>Shadows <i class="dot"></i></span><span class="on">Midtones</span><span>Highlights <i class="dot"></i></span></div>
+        <div class="sl"><span class="l">Red</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="sl"><span class="l">Green</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <div class="sl"><span class="l">Blue</span><span class="track"><i style="left:50%;width:0"></i><b style="left:50%"></b></span><span class="num">0</span></div>
+        <p class="what">Shadows cool, highlights warm: one step now, not two.</p>
+      </div></div>
+    </div>
+    <div class="choice">
+      <h3>Levels</h3>
+      <div class="ph"><div class="cd">
+        <div class="ch"><span class="n">5</span><span class="nm">Levels</span></div>
+        <div class="seg"><span class="on">RGB <i class="dot"></i></span><span>Red</span><span>Green</span><span>Blue <i class="dot"></i></span></div>
+        <svg class="graph" viewBox="0 0 200 120" style="aspect-ratio:200/120" id="g5"></svg>
+        <p class="what">Black 12, gamma 1.10, white 240 on RGB; Blue has its own.</p>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+<script>
+{
+  // The color dots, as SetField draws them: [id, kind, color] rows.
+  const C = { all: '', reds: '#cc241d', yellows: '#d79921', greens: '#98971a', cyans: '#689d6a', blues: '#458588', magentas: '#b16286' };
+  const names = Object.keys(C).slice(1);
+  const check = '<svg><use href="#check"/></svg>';
+  const sw = (n, on, badge) =>
+    `<span class="sw${on ? ' on' : ''}" style="--c:${C[n]}" title="${n}">${on ? check : ''}${badge ? '<i class="badge"></i>' : ''}</span>`;
+  // Q1: Reds and Blues selected (B, C as each option has it).
+  document.getElementById('d1a').innerHTML =
+    '<span class="sw all"></span>' + names.map((n) => sw(n, n === 'reds' || n === 'blues')).join('');
+  document.getElementById('d1b').innerHTML =
+    '<span class="sw all"></span>' + names.map((n) => sw(n, n === 'reds' || n === 'blues')).join('');
+  document.getElementById('d1c').innerHTML = '<span class="sw all"></span>' + names.map((n) => sw(n, n === 'reds')).join('');
+  // Q3: Reds and Yellows changed, Reds selected.
+  const changed = new Set(['reds', 'yellows']);
+  document.getElementById('d3a').innerHTML =
+    '<span class="wrap"><span class="sw all"></span><i class="dot"></i></span>' +
+    names.map((n) => `<span class="wrap${changed.has(n) ? ' ch2' : ''}">${sw(n, n === 'reds')}<i class="dot"></i></span>`).join('');
+  document.getElementById('d3b').innerHTML =
+    '<span class="pill">All</span>' + names.map((n) => sw(n, n === 'reds', changed.has(n))).join('');
+
+  // Curves: a grid, the faint curves, then the open one with its points.
+  const grid =
+    '<g stroke="#3a3735" stroke-width="1">' +
+    [50, 100, 150].map((v) => `<line x1="${v}" y1="0" x2="${v}" y2="200"/><line x1="0" y1="${v}" x2="200" y2="${v}"/>`).join('') +
+    '</g><line x1="0" y1="200" x2="200" y2="0" stroke="#504945" stroke-dasharray="3 4"/>';
+  const rgb = 'M0,200 C50,192 70,135 100,100 C130,65 150,8 200,0';
+  const red = 'M0,200 C40,150 70,105 95,88 C125,68 165,30 200,0';
+  const pts = [[0, 200], [95, 88], [200, 0]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="#cc241d" stroke="#fbf1c7" stroke-width="1.5"/>`).join('');
+  const open = `<path d="${red}" fill="none" stroke="#e05a4f" stroke-width="2.5"/>${pts}`;
+  document.getElementById('g4a').innerHTML = grid + open;
+  document.getElementById('g4b').innerHTML = grid + `<path d="${rgb}" fill="none" stroke="#ebdbb2" stroke-opacity="0.35" stroke-width="2"/>` + open;
+
+  // Levels: a histogram and the three input handles.
+  const hist = Array.from({ length: 50 }, (_, i) => {
+    const x = i * 4;
+    const h = 8 + 70 * Math.exp(-(((i - 22) / 11) ** 2)) + 18 * Math.exp(-(((i - 40) / 4) ** 2));
+    return `${x},${92 - h} ${x + 4},${92 - h}`;
+  }).join(' ');
+  const tri = (x, f) => `<path d="M${x},100 l-7,12 h14 z" fill="${f}" stroke="#a89984"/>`;
+  document.getElementById('g5').innerHTML =
+    `<polygon points="0,92 ${hist} 200,92" fill="#665c54"/>` + tri(10, '#1d2021') + tri(104, '#928374') + tri(188, '#fbf1c7');
+}
+</script>
+</body>
+</html>
