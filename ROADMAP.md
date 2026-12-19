@@ -22,7 +22,7 @@ app builds a piece first is the original the other copies**, and both
 CHANGELOGs say so.
 
 **Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
-Phil's check); then (1) the PWA blur test page and the icon background,
+Phil's check); then (1) ● the PWA blur test page and the icon background,
 together; (2) the small items, matching glitchRx where it has them;
 (3) the tabs brief and options round here, then the handoff to glitchRx
 (it builds the tabs, the shared core first); (4) the engineering work
@@ -108,28 +108,22 @@ turned while the new one comes). Also on that branch:
 
 glitchRx has no quarter turn; offered under "To bring to glitchRx".
 
-### The PWA's blurred top bar on iPhone (shared: the family)
+### The PWA's blurred top bar on iPhone (shared: the family) ●
 
-The top bar draws blurred on start in home-screen mode. It clears while
-Settings is open (photoRx). In glitchRx it clears for good once Setlists
-has been opened and closed. Since the same blur shows in an unrelated
-PWA, it is likely iOS's own top-edge effect, which goes away once
-something resets how iOS reads the page's top. Investigate with a test
-page of candidate fixes Phil tries on his iPhone: a fixed, opaque top
-bar; the status bar style; the page's background; a dialog opened and
-closed on start (the glitchRx workaround, kept only if nothing cleaner
-works). The fix goes to glitchRx and scanRx, then into a family PWA note
-in `~/.claude/patterns/`.
+Found with a test page on Phil's iPhone (2026-12-19): a top bar that is
+part of the layout draws blurred on start in home-screen mode, and a
+`position: fixed` one does not; nothing else tried helped, and a dialog
+cleared it only for a while. Built on `fixed-top-bar`: the bar is fixed
+and the shell keeps its row, empty, so nothing moves (pixel-identical at
+390 and 1440 px). The family note is `~/.claude/patterns/pwa.md`;
+glitchRx and scanRx take the same change.
 
-### The home-screen icon's background (photoRx's own)
+### The home-screen icon's background (photoRx's own) ●
 
-Phil, 2026-12-19, with a home-screen screenshot of all four: photoRx's
-background is the one every app matches, on every build (PWA, favicons,
-Mac, Linux). The family note is `~/.claude/patterns/app-icon.md`. The
-files of photoRx, glitchRx and scanRx are already identical (#1d2021);
-on the phone glitchRx still looks lighter, likely an icon iOS stored
-when it was added. First step, Phil's: remove glitchRx from the home
-screen and add it again. libaraxia's files are #282828 and change.
+Every photoRx build is on #1d2021 (checked 2026-12-19: both SVGs, the
+manifest, the served PNGs, the Linux PNGs, the Mac icon's tile), as are
+glitchRx's. Re-adding glitchRx to the home screen changed nothing, and
+Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`).
 
 ### Small items (Phil, from regular use; photoRx's own unless noted)
 
@@ -347,7 +341,9 @@ release's full plan is in `docs/archive/build-plans.md`.
       and a subtitle of what it holds. glitchRx's is longer
       ("encoding, channels, bands, opacity, masks"), so there the
       heading wraps on a phone rather than cutting it off.
-    - The PWA's blurred top bar fix, once found (0.17.0's section).
+    - The PWA's blurred top bar: the bar `position: fixed; top: 0;
+      left: 0; right: 0`, its grid row kept, empty (photoRx
+      `TopBar.svelte`; `~/.claude/patterns/pwa.md`). scanRx too.
     - Tabs that keep their own settings: glitchRx builds it first
       (0.17.0's section).
     - Zoom: load around the view, once photoRx has built it (above).
