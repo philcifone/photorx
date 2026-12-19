@@ -25,55 +25,40 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- Nothing.
+- Try `quarter-turns` on the branch server, then say merge. **DONE 2026-12-19 14:18** - merge if I haven’t said so already
+- The icon: remove glitchRx from the iPhone home screen and add it
+  again (ROADMAP 0.17.0, the icon's background). **DONE 2026-12-19 14:16** - no change ¯\\\_(ツ)\_/¯ all good no worries
+
+
 
 ## In progress
 
 - **0.17.0** (ROADMAP). Opening `.snrx` is merged (Phil checked it,
-  2026-12-19). Next: the rest of the plan.
+  2026-12-19). Quarter turns (Crop, culling's Turn key, while
+  smushed) and the Toolbox heading are on `quarter-turns`, green, not
+  merged, on the branch server (7980) for Phil to try. Next: the rest of the
+  plan.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
-## Next up (no order)
+## Next up
 
-- **0.17.0's engineering: surviving bad files, logs, a release check and
-  fuzzing** (ROADMAP). Shared in part with glitchRx 0.10.2; photoRx
-  builds it first. The
-  release check run by hand on 2026-12-15: a clean `git archive` of
-  `main`, `npm ci`, then the PKGBUILD's `cargo test --frozen --release`,
-  passed with no raw fixtures.
+- **0.17.0, in ROADMAP's order:** the PWA blur test page and the icon;
+  the small items; the tabs brief, then the handoff to glitchRx; the
+  engineering work last (perhaps glitchRx first). The release check run
+  by hand on 2026-12-15 (a clean `git archive` of `main`, `npm ci`, the
+  PKGBUILD's `cargo test --frozen --release`) passed with no raw
+  fixtures.
+
+Later, no order:
+
 - Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 - The black and white group: three tools, brief and options round first
   (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
-- The PWA blur, the icon, quarter turns and tabs that keep their
-  settings: in 0.17.0 (ROADMAP).
 - Several photos in one window, with glitchRx: single-instance plugin
   first (ROADMAP, Later).
-- shift click a batch selected image in the grid to deselect while in the “shift clicking to select” mode. you know what I mean?
-- The film strip at the bottom of the image while editing on desktop should be toggleable on and off with a handle-like button in the top center with a chevron indicator.
-- Version tag bar in the bottom bar like glitchrx, add image size 
-- The version in `systemctl --user status photorx`, from the next release
-  on (no branch yet; glitchRx's STATUS has the same item). Way: the
-  server sends systemd a status line, `STATUS=photoRx 0.15.3, serving
-  `<library>` (sd_notify, `Type=notify` in the unit), which shows as a
-  `Status:` line and is the running process's own version. Not the
-  unit's Description: that is the installed package, wrong when the
-  server was not restarted after an upgrade. Send it again after a
-  restart in place. Until then, by hand: `photorx --version` is the
-  installed binary; `ls -l /proc/$(pgrep -f 'photorx serve')/exe`
-  showing `(deleted)` means the running server predates the upgrade.
-- **Groups and merging steps, from glitchRx** (its 0.10.0 builds them
-  first in glitchrx-core): select steps in edit mode and group them (one
-  switch, mask, opacity), and merge ("smush" in glitchRx) the steps above
-  a point into one picture, optionally keeping them in the `.phrx`. The
-  options round, shared by both apps, is
-  `docs/options/2026-12-11-groups-and-smush.html`; photoRx takes the
-  result with the glitchrx-core pin, then edit mode's bar. The word is
-  smush here too (Phil, 2026-12-12), unless it feels wrong in photoRx's
-  GUI: the GUI's word can change alone, the file's and code's stay.
-- 
 
 ## Open questions
 

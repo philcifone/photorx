@@ -13,9 +13,11 @@
 //! that project, and it is read from there again when needed (`api.rs`).
 //!
 //! **The canvas.** The picture is the canvas at full size, as the steps
-//! above left it: before the frame (turn and tilts) and the crop of the
-//! result, which run after the steps, and with the raw settings that
-//! developed it (fixed while smushed). A render at another size (a
+//! above left it: on the photo turned the right way up (quarter turns,
+//! edit::frame), before the angle, the tilts and the crop of the result,
+//! which run after the steps, and with the raw settings that developed it
+//! (fixed while smushed). A quarter turn while smushed turns the picture
+//! as it is read (edit::frame's `smush_turns`). A render at another size (a
 //! preview, a thumbnail) starts from the picture scaled to the canvas it
 //! has; those scaled copies are kept here too.
 
@@ -160,6 +162,37 @@ impl Store {
         s.scaled.truncate(SCALED);
         p
     }
+}
+
+/// The recipe whose render is the picture of a smush through `through`
+/// steps of `recipe`: those steps, with the raw settings that shape what
+/// they start from, but without the frame and the crop of the result,
+/// which come after them. On the photo turned the way up a smush's picture
+/// is made (edit::frame): the photo's own turn for a new smush, or the one
+/// recorded for a smush made again from its kept steps. Smushing on top of
+/// a smush, that one's picture is read as it is in `recipe`.
+pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
+    let mut top = recipe.upto(through);
+    if let Some(d) = super::develop::take(&mut recipe.clone())? {
+        super::develop::put(&mut top, &d);
+    }
+    if recipe.smush.is_some() {
+        super::frame::keep_turn(recipe, &mut top);
+    } else {
+        super::frame::set_turns(&mut top, super::frame::smush_turns_of(recipe));
+    }
+    if top.crop_result {
+        top.crop = None;
+        top.crop_result = false;
+    }
+    Ok(top)
+}
+
+/// [`top_through`] of a smushed recipe: its kept steps, as they made its
+/// picture.
+pub fn top(recipe: &Recipe) -> Result<Recipe> {
+    let kept = recipe.smush.as_ref().map_or(0, |s| s.jams.len());
+    top_through(&recipe.unsmushed(), kept)
 }
 
 /// The picture the steps below start from, for a canvas of `size` at

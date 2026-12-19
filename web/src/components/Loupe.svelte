@@ -52,6 +52,7 @@
     doubleTap,
     oncompare,
     onedit,
+    onturn,
   }: {
     photos: Photo[];
     index: number;
@@ -67,6 +68,8 @@
     oncompare: () => void;
     /** Open this photo in edit mode (D-49). */
     onedit: () => void;
+    /** photoRx: turn this photo a quarter turn (1 clockwise, -1 not). */
+    onturn?: (dir: 1 | -1) => void;
   } = $props();
 
   // The header's keys (X and Info), pressed like the cull bar's.
@@ -319,9 +322,11 @@
   });
 
   // Reset on every photo change, and warm the neighbors' previews so
-  // moving through a folder feels instant.
+  // moving through a folder feels instant. photoRx: and when its edit
+  // changes here (Turn), whose picture may be another shape.
   $effect(() => {
     void photo.id;
+    void photo.edited;
     sharp = false;
     soft = false;
     pic = null;
@@ -360,6 +365,15 @@
       if (!e.repeat) {
         bar?.press(keyFor(cull.patch, photo));
         decide(cull.patch, cull.advance);
+      }
+      return;
+    }
+    // photoRx: ] turns right, [ left (the deck's Turn key).
+    if ((e.code === 'BracketRight' || e.code === 'BracketLeft') && onturn) {
+      e.preventDefault();
+      if (!e.repeat) {
+        bar?.press('turn');
+        onturn(e.code === 'BracketRight' ? 1 : -1);
       }
       return;
     }
@@ -679,7 +693,14 @@
   {/if}
 
   <div class="cull">
-    <CullBar bind:this={bar} decision={photo} ondecide={(p) => decide(p, false)} {canUndo} onundo={undo} />
+    <CullBar
+      bind:this={bar}
+      decision={photo}
+      ondecide={(p) => decide(p, false)}
+      {canUndo}
+      onundo={undo}
+      onturn={onturn && (() => onturn(1))}
+    />
   </div>
 
   <button class="icon-btn glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>

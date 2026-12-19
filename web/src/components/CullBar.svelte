@@ -8,9 +8,14 @@
      on stays half down, tinted with its own color.
 
      Undo (D-32) is the last key: it reverses the last change and goes back
-     to that photo. Dimmed when there is nothing to undo. -->
+     to that photo. Dimmed when there is nothing to undo.
+
+     photoRx: Turn, before Undo, where a view gives `onturn` (the loupe and
+     the select bar, Phil, 2026-12-19): a quarter turn clockwise, saved in
+     the photo's edit (lib/cullturn.ts). On a phone it fills the second
+     row, which had one key fewer than the first. -->
 <script lang="ts">
-  import { Flag, FlagOff, Star, Undo2 } from '@lucide/svelte';
+  import { Flag, FlagOff, RotateCw, Star, Undo2 } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { Presser } from '../lib/press.svelte';
@@ -20,11 +25,14 @@
     ondecide,
     canUndo,
     onundo,
+    onturn,
   }: {
     decision: Decision;
     ondecide: (p: DecisionPatch) => void;
     canUndo: boolean;
     onundo: () => void;
+    /** photoRx: turn the photo (or the selection) a quarter turn clockwise. */
+    onturn?: () => void;
   } = $props();
 
   // The pressed look and touch handling live in lib/press.svelte.ts,
@@ -100,6 +108,17 @@
   </div>
 
   <div class="group">
+    {#if onturn}
+      <button
+        class="key"
+        class:pressing={presser.pressing === 'turn'}
+        aria-label="Turn right (])"
+        title="Turn right (]); [ turns left"
+        {...key('turn', onturn)}
+      >
+        <RotateCw size={19} strokeWidth={1.75} />
+      </button>
+    {/if}
     <button
       class="key undo"
       class:pressing={presser.pressing === 'undo'}

@@ -277,6 +277,12 @@ Views:
   name and size). It follows the photo as you move; open or closed is
   remembered per device.
 - **Compare:** two up, side by side.
+- **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
+  turns the photo (or every selected photo) a quarter turn clockwise
+  without opening Edit. The file is never touched: the turn goes into the
+  photo's edit as the crop screen's would (15.6), moving its crop, masks
+  and spots; a photo with no edit gets one holding only the turn. Undo
+  puts each edit back exactly as it was. In a stack, the file shown.
 - **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
@@ -295,6 +301,7 @@ Culling keys (Lightroom-like, because they are familiar; D-5):
 | Shift + arrows | in the grid, grow the selection from where it began (D-68) |
 | / | open Find, the cursor in its field (D-68) |
 | Z | 100% zoom |
+| ] / [ | turn right / left (Turn, above), the photo or the selection |
 
 Auto-advance is a setting. Phone gestures in the loupe (D-33): side taps
 move, a double tap picks, a flick down rejects.
@@ -588,6 +595,22 @@ same way.
 - **Geometry tools** (D-56, D-58): Crop in the Canvas card opens the crop
   screen, whose modes are Crop, Straighten and Perspective, with ruler
   dials. The turn and tilts are the edit's frame, not steps (D-59).
+- **Quarter turns:** Crop mode has Turn left and Turn right (Lucide
+  `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
+  clockwise). Unlike the angle and tilts, they say which way up the
+  photo is, as an orientation tag does, so they apply first, as the photo
+  is read: every step, mask, spot, the dials and the crop work on the
+  photo the right way up. A turn moves the crop, every mask, Retouch's
+  spots and the tilts with the photo, so each still covers what it did;
+  like the dials it is one undo step with Crop, and Cancel puts it back.
+  The original (hold to compare) stands the same way up. While steps are
+  smushed, the frame records the turn the smushed picture was made at
+  (`[frame] smush_turns`, left out when the same as `turns`) and the
+  server turns the picture by the difference as it reads it, a one-way
+  smush's included; the smushed steps keep their masks as made and turn
+  with Unsmush. Made again from its steps (after a
+  restart), the picture is the same for every step photoRx offers, none
+  of which works in one direction only.
 
 ### 15.7 Export
 

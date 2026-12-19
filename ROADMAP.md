@@ -21,6 +21,13 @@ for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
 app builds a piece first is the original the other copies**, and both
 CHANGELOGs say so.
 
+**Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
+Phil's check); then (1) the PWA blur test page and the icon background,
+together; (2) the small items, matching glitchRx where it has them;
+(3) the tabs brief and options round here, then the handoff to glitchRx
+(it builds the tabs, the shared core first); (4) the engineering work
+last, possibly built in glitchRx first and copied here.
+
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
   header pass (EXIF, keywords from files and sidecars) run on threads of
@@ -82,15 +89,24 @@ tab. Needs a brief and an options round.
   most of what a combination does. Another HSL step is there for the
   rest.
 
-### Quarter turns in Crop (photoRx's own)
+### Quarter turns, in Crop and in culling (photoRx's own) ▶
 
 Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
-the two arrows. Neither app has a quarter turn today. The frame (D-59)
-gains `turns` (0 to 3, clockwise, scanRx's word), composed before the
-angle and tilts. The crop turns with the photo; masks and spots stay put
-on the photo. Icons, Phil's call: Lucide `rotate-ccw` and `rotate-cw`
-are the obvious pair. Small; no options round unless where they sit is
-in doubt.
+the two arrows (Lucide `rotate-ccw`, `rotate-cw`), at the right of Crop |
+Straighten | Perspective. Built on `quarter-turns` (SPEC 15.6): the
+frame's `turns` apply as the photo is read, so the masks, spots, crop and
+tilts move with the photo. A turn shows at once (the last picture drawn
+turned while the new one comes). Also on that branch:
+
+- **Turn while smushed** (Phil: "if we can make it so"), one-way smushes
+  included: the frame records the turn the picture was made at
+  (`smush_turns`), and the server turns the picture as it reads it.
+- **Turn in culling** (option A, Phil, 2026-12-19): one Turn key
+  (clockwise) before Undo on the loupe's cull bar and the select bar, `]`
+  and `[` on the keyboard; saved into the photo's edit, undone by Undo
+  (SPEC 7).
+
+glitchRx has no quarter turn; offered under "To bring to glitchRx".
 
 ### The PWA's blurred top bar on iPhone (shared: the family)
 
@@ -107,11 +123,43 @@ in `~/.claude/patterns/`.
 
 ### The home-screen icon's background (photoRx's own)
 
-Phil, 2026-12-19: photoRx's icon looks darker than glitchRx's and
-libaraxia's. The files say photoRx and glitchRx match exactly (#1d2021,
-every version), and libaraxia is lighter (#282828). Waiting on a
-home-screen screenshot to see what differs on the phone (a stale icon
-from before the re-add, or the aperture's dark middle reading darker).
+Phil, 2026-12-19, with a home-screen screenshot of all four: photoRx's
+background is the one every app matches, on every build (PWA, favicons,
+Mac, Linux). The family note is `~/.claude/patterns/app-icon.md`. The
+files of photoRx, glitchRx and scanRx are already identical (#1d2021);
+on the phone glitchRx still looks lighter, likely an icon iOS stored
+when it was added. First step, Phil's: remove glitchRx from the home
+screen and add it again. libaraxia's files are #282828 and change.
+
+### Small items (Phil, from regular use; photoRx's own unless noted)
+
+- ● **The Toolbox heading** (on `quarter-turns`): always green, with the
+  changed-tab dot when it holds a mask or opacity, and "· masks &
+  opacity" after it, saying what it holds. To glitchRx too (below).
+- ○ **The working line in Edit, as glitchRx's** (Phil, 2026-12-19: "I
+  want to match glitchRx in that regard"): glitchRx shows the app's
+  working line (the sweeping band along the top, `WorkingLine`) for
+  every render and zoomed patch (`app.busy`); photoRx's editor shows it
+  only while a photo opens (`app.working`), and a glass pill over the
+  photo for opening and exports. Do exactly as glitchRx does, the line
+  and which pills it keeps (Phil: match glitchRx's conventions, small
+  effects included).
+
+- ○ **Shift-click to deselect:** while shift-clicking a range in the
+  grid, shift-clicking a photo already selected takes it out.
+- ○ **The film strip's handle** (desktop, edit mode): a handle-like
+  button at the top center of the film strip, with a chevron, hides and
+  shows it.
+- ○ **The bottom bar's version tag, as glitchRx's,** with the photo's
+  size added.
+- ○ **The version in `systemctl --user status photorx`** (glitchRx has
+  the same item): the server tells systemd `STATUS=photoRx X.Y.Z,
+  serving <library>` (sd_notify, `Type=notify` in the unit), shown as
+  the `Status:` line: the running process's own version, not the
+  installed package's. Sent again after a restart in place. Until then,
+  by hand: `photorx --version` is the installed binary; `ls -l
+  /proc/$(pgrep -f 'photorx serve')/exe` showing `(deleted)` means the
+  running server predates the upgrade.
 
 ### Surviving a panic (photoRx's own)
 
@@ -217,7 +265,12 @@ from before the re-add, or the aperture's dark middle reading darker).
   reader into a huge allocation). `just fuzz TARGET [MINUTES]`.
 - **What it finds gets fixed,** and the input that found it becomes a
   regression test in the normal suite, so the gate keeps it fixed with no
-  fuzzing. A first run: an hour a target. A crash inside rawler is
+  fuzzing. **How it runs** (Phil, 2026-12-19: not the machine at full
+  tilt for hours): one core, at the lowest priority (`nice -n 19`, so
+  anything else comes first), a set time per target. A first run: 15
+  minutes a target, about 75 minutes on one core of 16, started only
+  when Phil says go. It needs the nightly compiler and `cargo-fuzz`,
+  installed with Phil's OK. A crash inside rawler is
   caught and reported upstream; photoRx's side is that it cannot take
   the server down (above).
 
@@ -289,6 +342,18 @@ release's full plan is in `docs/archive/build-plans.md`.
     there first): the soft-patch fix (its `cropKey` has photoRx 08b6e86's
     bug), the Lighting step (rx-develop `tone.rs`), and rendering zoom
     patches by region (photoRx `edit/part.rs`).
+  - From 0.17.0 (Phil, 2026-12-19: keep everything glitchRx needs here):
+    - The Toolbox heading: always green, the changed dot when in use,
+      and a subtitle of what it holds. glitchRx's is longer
+      ("encoding, channels, bands, opacity, masks"), so there the
+      heading wraps on a phone rather than cutting it off.
+    - The PWA's blurred top bar fix, once found (0.17.0's section).
+    - Tabs that keep their own settings: glitchRx builds it first
+      (0.17.0's section).
+    - Zoom: load around the view, once photoRx has built it (above).
+    - Quarter turns, only if glitchRx wants them: `lib/turn.ts`, the
+      `turn` marker in the frame, and `CropTool`'s `spin` hook, which
+      draws the last picture turned while the turned one comes.
 
 ## Alongside, any time: in step with glitchRx
 
@@ -298,6 +363,22 @@ other's files (D-65).
 - ○ **The shared crates and UI package** (D-9): the server shell, token
   auth, design tokens and the UI kit first; then the editor and masks,
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
+  Decided (Phil, 2026-12-19): three repos stay; Rust shares by crates
+  pinned to tags, as now; the web side gets one shared package, `rx-ui`,
+  pinned to tags the same way, filled a piece at a time, starting with
+  the next feature both apps need (zoom prefetch). Pieces copied today
+  move only when one changes in both.
+- ○ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
+  photoRx builds it first). Both apps render only the part of the photo
+  on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
+  glitchRx's `Preview` patch): the first zoom stays first, as sharp and
+  quick as it is now. New: the zoomed picture is cut into tiles, as maps
+  are; the tiles on screen render first, then the ones around them in the
+  background, at the lowest priority, nearest first, stopped by any edit
+  or a new zoom. Panning shows tiles already made and asks only for the
+  missing ones. How far out: about half a screen each side to start
+  (four times the pixels); the whole photo at 100% is a full render.
+  Then to glitchRx with its notes.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
 

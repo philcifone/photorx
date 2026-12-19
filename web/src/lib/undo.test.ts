@@ -23,6 +23,11 @@ describe('undo steps', () => {
     const none = { id: 1, before: d(0), keyword: { path: 'museum', added: true, ids: [] } };
     expect(remember([], none, d(0))).toEqual([]);
   });
+  it('remembers turned photos, though no decision changed, and not a turn of none', () => {
+    const turned = { id: 1, before: d(0), edits: [{ id: 1, before: { recipe: null, state: null, updated_at: null } }] };
+    expect(remember([], turned, d(0))).toEqual([turned]);
+    expect(remember([], { id: 1, before: d(0), edits: [] }, d(0))).toEqual([]);
+  });
   it('keeps only the newest steps', () => {
     let s: UndoStep[] = [];
     for (let i = 0; i < UNDO_LIMIT + 5; i++) s = remember(s, { id: i, before: d(0) }, d(1));

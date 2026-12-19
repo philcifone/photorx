@@ -15,6 +15,8 @@
   // projective matrix is a 4 x 4 matrix3d with the z row and column left
   // alone. A dial waits only for that arithmetic, never for a render.
   import PenLine from '@lucide/svelte/icons/pen-line';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import CropTool from './CropTool.svelte';
   import Ruler from './Ruler.svelte';
   import { app, type GeometryMode } from '../lib/app.svelte';
@@ -249,12 +251,24 @@
 {/snippet}
 
 {#snippet modes()}
-  <div class="segmented modes" role="radiogroup" aria-label="Crop screen">
-    {#each MODES as m (m.id)}
-      <button role="radio" aria-checked={mode === m.id} class:on={mode === m.id} onclick={() => app.setGeometryMode(m.id)}>
-        {m.label}
+  <div class="mode-row">
+    <div class="segmented modes" role="radiogroup" aria-label="Crop screen">
+      {#each MODES as m (m.id)}
+        <button role="radio" aria-checked={mode === m.id} class:on={mode === m.id} onclick={() => app.setGeometryMode(m.id)}>
+          {m.label}
+        </button>
+      {/each}
+    </div>
+    <!-- photoRx: quarter turns (lib/turn.ts), in Crop mode (Phil, 2026-12-19). -->
+    {#if mode === 'crop'}
+      {@const why = app.canTurn ? undefined : 'Not on a picture smushed without its steps'}
+      <button class="icon" onclick={() => app.turnPhoto(-1)} disabled={!app.canTurn} aria-label="Turn left" title={why ?? 'Turn left'}>
+        <RotateCcw size={20} strokeWidth={1.75} />
       </button>
-    {/each}
+      <button class="icon" onclick={() => app.turnPhoto(1)} disabled={!app.canTurn} aria-label="Turn right" title={why ?? 'Turn right'}>
+        <RotateCw size={20} strokeWidth={1.75} />
+      </button>
+    {/if}
   </div>
 {/snippet}
 
@@ -266,6 +280,7 @@
   picture={moved ? drawn : undefined}
   overlay={mode === 'perspective' ? guideLines : undefined}
   onreset={reset}
+  spin={mode === 'crop' ? app.cropSpin : 0}
 />
 
 <style>
@@ -346,5 +361,17 @@
 
   .modes button {
     font-size: 0.85rem;
+  }
+
+  /* The modes, and in Crop the turn buttons at their right. */
+  .mode-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mode-row .modes {
+    flex: 1;
+    min-width: 0;
   }
 </style>

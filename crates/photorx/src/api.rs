@@ -2622,6 +2622,7 @@ async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit:
                     angle: d.angle,
                     vertical: d.vertical,
                     horizontal: d.horizontal,
+                    ..now
                 })
             },
             Dials {
@@ -2634,6 +2635,7 @@ async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit:
             angle: dials.angle,
             vertical: dials.vertical,
             horizontal: dials.horizontal,
+            ..now
         })
     })
     .await
@@ -3302,11 +3304,19 @@ fn part_patch(
         source = Some(smush_source(st, &s.picture, picture, icc));
         raw = None;
     }
-    let full = match (&raw, &source) {
+    let photo = match (&raw, &source) {
         (Some(s), _) => (s.width(), s.height()),
         (None, Some(src)) => src.0.size(),
         (None, None) => return Ok(None),
     };
+    // Quarter turns (edit::frame): the steps see the photo turned. A
+    // smush's picture is turned by the photo's turn since it was made.
+    let turns = if recipe.smush.is_some() {
+        crate::edit::frame::after_smush(recipe)
+    } else {
+        crate::edit::frame::turns_of(recipe)
+    };
+    let full = crate::edit::frame::turned_size(photo, turns);
     let size = recipe.output_size(full.0, full.1);
     let rect = patch_rect(c, size.0 as u32, size.1 as u32);
     let want = (
@@ -3320,6 +3330,14 @@ fn part_patch(
         return Ok(None);
     };
     let (x, y, w, h) = plan.start();
+    // A part of the turned photo is read from where it was, then turned.
+    let (bx, by, bw, bh) = crate::edit::frame::rect_before_turn((x, y, w, h), photo, turns);
+    use crate::edit::frame::turn_raster;
+    let cut_turned = |p: &Picture| match p {
+        Picture::Eight(r) => Picture::Eight(turn_raster(&r.crop(bx, by, bw, bh), turns)),
+        Picture::Sixteen(r) => Picture::Sixteen(turn_raster(&r.crop(bx, by, bw, bh), turns)),
+    };
+    // A kept prefix is the turned photo already.
     let cut = |p: &Picture| match p {
         Picture::Eight(r) => Picture::Eight(r.crop(x, y, w, h)),
         Picture::Sixteen(r) => Picture::Sixteen(r.crop(x, y, w, h)),
@@ -3329,12 +3347,13 @@ fn part_patch(
         // sensor, or from the photo.
         (None, Some(s), _) => {
             let d = crate::edit::develop::of(recipe)?;
-            let p = s.render_part(&d, plan.start())?;
-            Picture::Sixteen(glitchrx_core::raster::Raster::new16(
-                p.width, p.height, p.samples,
+            let p = s.render_part(&d, (bx, by, bw, bh))?;
+            Picture::Sixteen(turn_raster(
+                &glitchrx_core::raster::Raster::new16(p.width, p.height, p.samples),
+                turns,
             ))
         }
-        (None, None, Some(src)) => cut(&src.0),
+        (None, None, Some(src)) => cut_turned(&src.0),
         (Some(k), _, _) => cut(&*prefix_picture(
             st,
             id,
@@ -3391,9 +3410,10 @@ fn prefix_picture(
     source: Option<&FullSource>,
 ) -> anyhow::Result<Arc<glitchrx_core::raster::Picture>> {
     use glitchrx_core::raster::Picture;
-    // The steps up to k, and the raw's settings, which shape what they
-    // start from.
-    let upto = recipe.upto(k + 1);
+    // The steps up to k, and the raw's settings and the quarter turns,
+    // which shape what they start from.
+    let mut upto = recipe.upto(k + 1);
+    crate::edit::frame::keep_turn(recipe, &mut upto);
     let key = format!(
         "{}\n{:?}",
         crate::edit::steps::write(&upto),
@@ -3412,6 +3432,21 @@ fn prefix_picture(
         (Some(s), _) => develop_raw(s, Some(recipe), None)?,
         (None, Some(src)) => src.0.clone(),
         (None, None) => anyhow::bail!("nothing to render"),
+    };
+    // Turned as `render` would (a smush's picture by the turn since).
+    let turns = if recipe.smush.is_some() {
+        crate::edit::frame::after_smush(recipe)
+    } else {
+        crate::edit::frame::turns_of(recipe)
+    };
+    let whole = match whole {
+        Picture::Eight(r) if turns != 0 => {
+            Picture::Eight(crate::edit::frame::turn_raster(&r, turns))
+        }
+        Picture::Sixteen(r) if turns != 0 => {
+            Picture::Sixteen(crate::edit::frame::turn_raster(&r, turns))
+        }
+        p => p,
     };
     let made = Arc::new(match whole {
         Picture::Eight(r) => Picture::Eight(crate::edit::part::prefix(runs, plan, &r)?),
@@ -3548,7 +3583,9 @@ async fn preview(
         // A raw's original is the raw as shot.
         dto.develop = None;
     }
-    let recipe = if req.original && dto.crop.is_none() {
+    // Nor the turn: the original stands the same way up as the edit.
+    let turned = dto.frame.is_some_and(|f| !f.turns.is_multiple_of(4));
+    let recipe = if req.original && dto.crop.is_none() && !turned {
         None
     } else {
         Some(with_lens(
@@ -3573,7 +3610,13 @@ async fn preview(
         let (bw, bh) = (bw as u32, bh as u32);
         let big = bw.max(bh).max(1) as f64;
         let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
-        let full = (at(bw), at(bh));
+        // As the steps see it: turned (edit::frame).
+        let turns = recipe.as_ref().map_or(0, crate::edit::frame::turns_of);
+        let full = if turns % 2 == 1 {
+            (at(bh), at(bw))
+        } else {
+            (at(bw), at(bh))
+        };
         let pic = match &recipe {
             Some(r) => crate::edit::run_picture(r, &pic, long)?,
             None => pic,
@@ -5194,16 +5237,9 @@ fn smush_picture(
     recipe: &glitchrx_core::Recipe,
     through: usize,
 ) -> anyhow::Result<(String, Arc<Vec<u8>>)> {
-    use crate::edit::{develop, smush::STORE};
+    use crate::edit::smush::STORE;
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let mut top = recipe.upto(through);
-    if let Some(d) = develop::take(&mut recipe.clone())? {
-        develop::put(&mut top, &d);
-    }
-    if top.crop_result {
-        top.crop = None;
-        top.crop_result = false;
-    }
+    let top = crate::edit::smush::top_through(recipe, through)?;
     let (pic, _) = edit_full(st, id, &path, &kind, Some(&top))?;
     let picture = crate::edit::render_picture(&top, &pic, None, 1.0)?;
     drop(pic);

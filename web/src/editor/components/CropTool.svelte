@@ -21,7 +21,10 @@
   // fit on screen in the picture's pixels (larger than the picture, to show
   // what lies around it), `picture` draws the picture instead of the plain
   // image (given where the picture's top left is and the screen scale),
-  // and `onreset` runs with Reset.
+  // `onreset` runs with Reset, and `spin` is how many quarter turns,
+  // clockwise, the plain image is behind the frame's photo (a turn waits
+  // on the server's picture; meanwhile the last one is drawn turned, so a
+  // turn shows at once).
   import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
@@ -38,8 +41,18 @@
     /** photoRx: drawn over the frame, placed as `picture` is (guided upright's lines). */
     overlay?: Snippet<[{ x: number; y: number; scale: number }]>;
     onreset?: () => void;
+    /** photoRx: quarter turns, clockwise, the plain image is behind. */
+    spin?: number;
   }
-  let { row, tools, fine = false, fit = null, picture, overlay, onreset }: Props = $props();
+  let { row, tools, fine = false, fit = null, picture, overlay, onreset, spin = 0 }: Props = $props();
+
+  // photoRx: the plain image drawn as it is, then turned by `spin` into the
+  // photo's place. An odd turn swaps its sides: it sits in the box of the
+  // other shape, centred on the same point, and the turn lays it in place.
+  const shown = $derived.by(() => {
+    if (spin % 2 === 0) return { ...img, turn: spin * 90 };
+    return { x: img.x + (img.w - img.h) / 2, y: img.y + (img.h - img.w) / 2, w: img.h, h: img.w, turn: spin * 90 };
+  });
 
   const W = $derived(app.photoSize?.w ?? 1);
   const H = $derived(app.photoSize?.h ?? 1);
@@ -223,10 +236,11 @@
         src={app.cropping.url}
         alt="The whole edit, uncropped"
         draggable="false"
-        style:left="{img.x}px"
-        style:top="{img.y}px"
-        style:width="{img.w}px"
-        style:height="{img.h}px"
+        style:left="{shown.x}px"
+        style:top="{shown.y}px"
+        style:width="{shown.w}px"
+        style:height="{shown.h}px"
+        style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
       />
     {/if}
     <div

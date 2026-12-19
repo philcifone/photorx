@@ -211,21 +211,46 @@ pub fn render<S: Bits>(
     job: Option<&jobs::Job>,
     scale: f64,
 ) -> Result<Raster<S>> {
-    let size = (original.width, original.height);
+    // Quarter turns (edit::frame): the photo the right way up, before
+    // anything else, as a camera's orientation tag would have it.
+    let turns = frame::turns_of(recipe);
+    let turned;
+    let photo = if turns == 0 {
+        original
+    } else {
+        turned = frame::turn_raster(original, turns);
+        &turned
+    };
+    let size = (photo.width, photo.height);
     // A smush (edit::smush): the steps below start from its picture. Not
     // held, with its steps kept, the steps themselves make the same
     // picture; a one-way smush cannot do without it.
+    // The picture was made on the photo turned as it was then
+    // (`smush_turns`), and turns by the photo's turn since.
     let mut canvas = match &recipe.smush {
-        None => recipe.canvas(original),
+        None => recipe.canvas(photo),
         Some(s) => {
-            let at = recipe.canvas_size(size.0, size.1);
-            match smush::canvas(s, at)? {
+            let since = frame::after_smush(recipe);
+            let made = frame::turned_size(
+                (original.width, original.height),
+                frame::smush_turns_of(recipe),
+            );
+            let at = recipe.canvas_size(made.0, made.1);
+            let picture = match smush::canvas(s, at)? {
                 Some(c) => c,
-                None if s.kept() => return render(&recipe.unsmushed(), original, job, scale),
+                // Not held: its kept steps make it again, the way up
+                // they made it (the photo as given; the call turns it).
+                None if s.kept() => {
+                    if since == 0 {
+                        return render(&recipe.unsmushed(), original, job, scale);
+                    }
+                    render(&smush::top(recipe)?, original, None, scale)?
+                }
                 None => {
                     bail!("the smushed picture is missing: open the project it came from again")
                 }
-            }
+            };
+            frame::turn_raster(&picture, since)
         }
     };
     // glitchRx's way of saying so: the size this canvas would be at full
@@ -298,8 +323,9 @@ pub fn step_input(
         bail!("there is no step {}", index + 1);
     }
     // A group cut in half does not blend: inside a group the picture is
-    // its steps' own until its last.
-    let before = recipe.upto(index);
+    // its steps' own until its last. The photo keeps its turn.
+    let mut before = recipe.upto(index);
+    frame::keep_turn(recipe, &mut before);
     to_rgb8(run_picture(&before, pic, photo_long)?)
 }
 
@@ -407,7 +433,15 @@ pub fn zone_png(
             [v, v, v]
         })
         .collect();
-    let (vw, vh, view) = clip_view(recipe, &Picture::Eight(Raster::new(w, h, gray)), photo_long)?;
+    // The map was measured on the photo already turned (`whole_input`):
+    // only the angle, tilts and crop are left to apply.
+    let mut unturned = recipe.clone();
+    unturned.steps.retain(|s| !frame::is_turn(&s.effect));
+    let (vw, vh, view) = clip_view(
+        &unturned,
+        &Picture::Eight(Raster::new(w, h, gray)),
+        photo_long,
+    )?;
     let bytes: Vec<u8> = view.iter().map(|&v| (v * 255.0 + 0.5) as u8).collect();
     let img = image::GrayImage::from_raw(vw as u32, vh as u32, bytes).context("map size")?;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -502,11 +536,13 @@ pub fn mask_view(
         }
     };
     // The steps before it, on the whole photo: photoRx crops last (D-56).
-    let before = Recipe {
+    // The photo keeps its turn.
+    let mut before = Recipe {
         crop: None,
         crop_result: false,
         ..recipe.upto(index)
     };
+    frame::keep_turn(recipe, &mut before);
     let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
     let coverage = match mask {
@@ -931,6 +967,41 @@ mod tests {
             jams,
         ));
         (whole, smushed)
+    }
+
+    #[test]
+    fn a_smush_turns_with_the_photo_held_made_again_or_one_way() {
+        let src = Raster::new(3, 2, (0..18).map(|v| (v * 14) as u8).collect());
+        // Smushed the way up the photo was (no turn), then turned once:
+        // the picture turns as it is read.
+        let (whole, _) = smushed_pair(&src, false);
+        let want = frame::turn_raster(&super::render(&whole, &src, None, 1.0).unwrap(), 1);
+        let turned = |mut r: Recipe| {
+            let mut f = frame::take(&mut r);
+            f.turns = 1;
+            f.smush_turns = Some(0);
+            frame::put(&mut r, &f);
+            r
+        };
+        for one_way in [false, true] {
+            let smushed = turned(smushed_pair(&src, one_way).1);
+            let got = super::render(&smushed, &src, None, 1.0).unwrap();
+            assert_eq!((got.width, got.height), (2, 3));
+            assert_eq!(got.bytes, want.bytes, "one-way: {one_way}");
+        }
+        // Not held, the kept steps make it again the way up they made it.
+        let mut bare = turned(smushed_pair(&src, false).1);
+        bare.smush.as_mut().unwrap().loaded = Default::default();
+        assert_eq!(
+            super::render(&bare, &src, None, 1.0).unwrap().bytes,
+            want.bytes
+        );
+        // And the frame says so in the file, read back the same.
+        let back = steps::read(&steps::write(&bare)).unwrap();
+        assert_eq!(
+            (frame::turns_of(&back), frame::smush_turns_of(&back)),
+            (1, 0)
+        );
     }
 
     #[test]

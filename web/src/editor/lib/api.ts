@@ -86,6 +86,13 @@ export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number):
 export const saveEdit = (id: number, recipe: RecipeDto, state: RecipeState | null): Promise<SavedEdit> =>
   post(`/api/photos/${id}/edit`, { recipe, state }, 'PUT').then((r) => r.json());
 
+/** photoRx: remove a photo's edit, back to the original (or a project's
+ *  own steps). */
+export const deleteEdit = (id: number): Promise<void> =>
+  fetch(`/api/photos/${id}/edit`, { method: 'DELETE' })
+    .then(check)
+    .then(() => undefined);
+
 /** A rendered preview and how long the server took. */
 export interface Rendered {
   blob: Blob;
