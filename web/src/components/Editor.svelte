@@ -29,7 +29,7 @@
   import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
-  import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { thumbUrl, type Photo } from '../lib/api';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
@@ -42,6 +42,7 @@
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
+  import { storageGet, storageSet } from '../editor/lib/storage';
   import '../editor/editor.css';
 
   let {
@@ -357,6 +358,16 @@
     void index;
     stripEl?.querySelector('.current')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
+
+  // Desktops: the handle on the strip's top edge hides it, for more room
+  // for the photo, and shows it again (Phil, 2026-12-19). Remembered on
+  // this device. Phones have no strip, only the arrows, so no handle.
+  const STRIP_KEY = 'photorx.stripHidden';
+  let stripHidden = $state(storageGet(STRIP_KEY) === '1');
+  function toggleStrip() {
+    stripHidden = !stripHidden;
+    storageSet(STRIP_KEY, stripHidden ? '1' : '0');
+  }
 </script>
 
 <!-- A smaller window keeps the panel inside its limits. -->
@@ -437,8 +448,20 @@
       <div class="working" role="status">{app.working}</div>
     {/if}
 
+    <!-- The strip's handle: a tab on its top edge, centered (desktops). -->
+    <button
+      class="strip-handle"
+      class:down={stripHidden}
+      onclick={toggleStrip}
+      aria-expanded={!stripHidden}
+      aria-label={stripHidden ? 'Show the film strip' : 'Hide the film strip'}
+      title={stripHidden ? 'Show the film strip' : 'Hide the film strip'}
+    >
+      <ChevronDown size={16} strokeWidth={1.75} />
+    </button>
+
     <!-- Previous and next at the strip's ends, off the photo. -->
-    <nav class="strip-row" aria-label="Photos">
+    <nav class="strip-row" class:hidden={stripHidden} aria-label="Photos">
       <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
@@ -662,6 +685,53 @@
     color: var(--stage-fg);
   }
 
+  /* Hidden (desktops): the row folds away and the photo takes its room. */
+  .strip-row.hidden {
+    display: none;
+  }
+
+  /* The handle: a small tab standing on the strip's top edge, in the
+     stage's colors, its chevron pointing the way the strip will go. With
+     the strip hidden it stands on the status line instead. */
+  .strip-handle {
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    translate: -50% 0;
+    z-index: 2;
+    width: 44px;
+    height: 16px;
+    min-height: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: var(--stage);
+    color: var(--stage-fg);
+    opacity: 0.75;
+    transition: opacity 0.15s ease;
+  }
+  .strip-handle:hover,
+  .strip-handle:focus-visible {
+    opacity: 1;
+  }
+  .strip-handle.down {
+    bottom: 0;
+  }
+  .strip-handle :global(svg) {
+    transition: rotate 0.2s ease;
+  }
+  .strip-handle.down :global(svg) {
+    rotate: 180deg;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .strip-handle :global(svg) {
+      transition: none;
+    }
+  }
+
   .strip-row .icon-btn {
     flex: none;
     color: var(--stage-fg);
@@ -872,10 +942,16 @@
       inset: 4px;
     }
 
-    .strip-row {
+    .strip-row,
+    .strip-row.hidden {
+      display: flex;
       height: 40px;
       border-top: none;
       justify-content: space-between;
+    }
+
+    .strip-handle {
+      display: none;
     }
 
     .strip {
