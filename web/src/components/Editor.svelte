@@ -29,8 +29,9 @@
   import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
-  import { Check, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
-  import { thumbUrl, type Photo } from '../lib/api';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
+  import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
+  import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
   import StepStack from '../editor/components/StepStack.svelte';
@@ -42,6 +43,7 @@
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
+  import { storageGet, storageSet } from '../editor/lib/storage';
   import '../editor/editor.css';
 
   let {
@@ -50,6 +52,7 @@
     onmove,
     onclose,
     onsaved,
+    version = '',
   }: {
     photos: Photo[];
     index: number;
@@ -58,6 +61,8 @@
     onclose: () => void;
     /** An edit was saved (or removed: null), for the grid's thumbnail. */
     onsaved: (id: number, edited: number | null) => void;
+    /** The running server's version, shown in the bottom bar as glitchRx does. */
+    version?: string;
   } = $props();
 
   const photo = $derived(photos[index]);
@@ -80,6 +85,22 @@
   $effect(() => {
     void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind) });
   });
+
+  // The bottom bar's file facts (glitchRx's StatusBar): the format, depth,
+  // whether it was turned upright, and the file's size. Asked for once a
+  // photo; a later photo's answer wins.
+  let facts = $state<PhotoDetail | null>(null);
+  $effect(() => {
+    const id = photo.id;
+    facts = null;
+    getPhoto(id, true)
+      .then((d) => {
+        if (photo.id === id) facts = d;
+      })
+      .catch(() => {}); // the bar does without
+  });
+  const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
+  const mb = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
   /** The steps panel: the rail adds steps through it, so the new card comes into view. */
   let stepStack = $state<StepStack>();
@@ -116,9 +137,11 @@
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
   const full = $derived(!!app.cropping || app.fullView);
-  // Opening a photo shows the app's working line (D-80).
+  // The app's working line (D-80) shows while a photo opens and while a
+  // render or a zoomed patch is under way, by its own timing rules, as in
+  // glitchRx (its Preview.svelte).
   $effect(() => {
-    if (app.working) return work.begin();
+    if (app.busy || app.working) return work.begin();
   });
   // The tool rail steps aside while steps are edited or the Raw toolbox is
   // open (nothing to add then); on a desktop the panel widens into its
@@ -352,6 +375,16 @@
     void index;
     stripEl?.querySelector('.current')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   });
+
+  // Desktops: the handle on the strip's top edge hides it, for more room
+  // for the photo, and shows it again (Phil, 2026-12-19). Remembered on
+  // this device. Phones have no strip, only the arrows, so no handle.
+  const STRIP_KEY = 'photorx.stripHidden';
+  let stripHidden = $state(storageGet(STRIP_KEY) === '1');
+  function toggleStrip() {
+    stripHidden = !stripHidden;
+    storageSet(STRIP_KEY, stripHidden ? '1' : '0');
+  }
 </script>
 
 <!-- A smaller window keeps the panel inside its limits. -->
@@ -397,8 +430,9 @@
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;
          then, on a phone, the file ready to save; then how it ended, for a
-         moment. Over the photo, outside it, so a tap is not a compare. -->
-    {#if app.exportRun}
+         moment. Over the photo, outside it, so a tap is not a compare.
+         Like glitchRx's, the pills step aside while a mask is painted. -->
+    {#if app.exportRun && !app.drawing}
       {@const r = app.exportRun}
       {@const known = r.stage === 'render' && r.total > 0}
       <div class="working export" role="status">
@@ -410,7 +444,7 @@
           <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
         </span>
       </div>
-    {:else if app.ready}
+    {:else if app.ready && !app.drawing}
       <div class="working export" role="status">
         <span class="what">{app.ready.name} is ready</span>
         <button class="primary save" onclick={() => app.share()} title="Save" aria-label="Save">
@@ -420,19 +454,31 @@
           <Trash2 size={18} strokeWidth={1.75} />
         </button>
       </div>
-    {:else if app.exportNote}
+    {:else if app.exportNote && !app.drawing}
       <div class="working export" role="status">
         <Check size={16} strokeWidth={2} />
         <span class="what">{app.exportNote}</span>
       </div>
-    {:else if app.working}
+    {:else if app.working && !app.drawing}
       <!-- Opening a photo (glitchRx's loading screen): what it is waiting
            on. photoRx: the moving line is the app's working line (D-80). -->
       <div class="working" role="status">{app.working}</div>
     {/if}
 
+    <!-- The strip's handle: a tab on its top edge, centered (desktops). -->
+    <button
+      class="strip-handle"
+      class:down={stripHidden}
+      onclick={toggleStrip}
+      aria-expanded={!stripHidden}
+      aria-label={stripHidden ? 'Show the film strip' : 'Hide the film strip'}
+      title={stripHidden ? 'Show the film strip' : 'Hide the film strip'}
+    >
+      <ChevronDown size={16} strokeWidth={1.75} />
+    </button>
+
     <!-- Previous and next at the strip's ends, off the photo. -->
-    <nav class="strip-row" aria-label="Photos">
+    <nav class="strip-row" class:hidden={stripHidden} aria-label="Photos">
       <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
@@ -533,14 +579,36 @@
       <span class="ok" role="status">{app.notice}</span>
     {:else}
       <span class="name" title={photo.name}>{photo.name}</span>
+      <!-- The photo's size, upright, and the picture's after the crop when
+           that differs: glitchRx's StatusBar. -->
+      {#if app.photoSize}
+        {@const p = app.photoSize}
+        {@const c = app.canvasSize}
+        <span title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
+          {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
+        </span>
+      {/if}
+      {#if facts}
+        <!-- Wide screens only, as glitchRx's. -->
+        <span class="wide">
+          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''},
+          {mb(facts.size)}
+        </span>
+      {/if}
+      {#if RAW_KINDS.has(photo.kind) && app.recipe.develop}
+        <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop)}</span>
+      {/if}
+      {#if app.renderMs !== null}<span class="dim">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
         <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
-      {:else}
-        <span>{app.saving === 'saved' ? 'Saved' : app.saving ? 'Saving' : ''}</span>
+      {:else if app.saving}
+        <span>{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
-      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms</span>{/if}
+      <!-- The version tag, glitchRx's: the running server's, not the
+           installed package's. -->
+      {#if version}<span class="dim version">photorx {version}</span>{/if}
     {/if}
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
@@ -642,6 +710,53 @@
     padding: 0 4px;
     border-top: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
     color: var(--stage-fg);
+  }
+
+  /* Hidden (desktops): the row folds away and the photo takes its room. */
+  .strip-row.hidden {
+    display: none;
+  }
+
+  /* The handle: a small tab standing on the strip's top edge, in the
+     stage's colors, its chevron pointing the way the strip will go. With
+     the strip hidden it stands on the status line instead. */
+  .strip-handle {
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    translate: -50% 0;
+    z-index: 2;
+    width: 44px;
+    height: 16px;
+    min-height: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    background: var(--stage);
+    color: var(--stage-fg);
+    opacity: 0.75;
+    transition: opacity 0.15s ease;
+  }
+  .strip-handle:hover,
+  .strip-handle:focus-visible {
+    opacity: 1;
+  }
+  .strip-handle.down {
+    bottom: 0;
+  }
+  .strip-handle :global(svg) {
+    transition: rotate 0.2s ease;
+  }
+  .strip-handle.down :global(svg) {
+    rotate: 180deg;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .strip-handle :global(svg) {
+      transition: none;
+    }
   }
 
   .strip-row .icon-btn {
@@ -792,6 +907,11 @@
     overflow: hidden;
   }
 
+  /* The version tag at the bar's right end. */
+  .status .version {
+    margin-left: auto;
+  }
+
   .status .name {
     font-weight: 600;
     color: var(--fg);
@@ -849,10 +969,16 @@
       inset: 4px;
     }
 
-    .strip-row {
+    .strip-row,
+    .strip-row.hidden {
+      display: flex;
       height: 40px;
       border-top: none;
       justify-content: space-between;
+    }
+
+    .strip-handle {
+      display: none;
     }
 
     .strip {

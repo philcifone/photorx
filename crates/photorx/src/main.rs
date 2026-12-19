@@ -32,6 +32,7 @@ mod keywords;
 mod lists;
 mod media;
 mod meta;
+mod notify;
 mod psd;
 mod restart;
 mod scan;
@@ -372,6 +373,8 @@ fn serve(args: ServeArgs) -> Result<()> {
             &library,
             &library_data,
         );
+        // Listening: tell systemd, when it started us (the Status: line).
+        notify::ready(&library);
         // Answer at once; the first scan runs in the background, watching
         // each folder as it reads it, and the tree fills in as it goes.
         watch::listen(state.clone(), events);

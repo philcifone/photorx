@@ -13,6 +13,9 @@ Description=photoRx, serving your photo library
 Documentation=https://github.com/philcifone/photorx
 
 [Service]
+# The server says when it is listening, and its version and library, which
+# `systemctl --user status photorx` shows as Status: (sd_notify).
+Type=notify
 ExecStart=/usr/bin/photorx serve --desktop
 # photoRx starts itself again in place (the same process) when the
 # library or Open to other devices changes; systemd sees no restart.

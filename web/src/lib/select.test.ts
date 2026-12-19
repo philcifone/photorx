@@ -47,6 +47,11 @@ describe('choosing in the grid by mouse', () => {
     expect(choose(ids, new Set([11]), 1, 3, shift)).toEqual({ selected: new Set([11, 12, 13]), anchor: 1 });
     expect(set(choose(ids, new Set([13]), 3, 0, shift))).toEqual([10, 11, 12, 13]);
   });
+  it('takes a selected photo out with Shift, keeping the anchor', () => {
+    expect(choose(ids, new Set([11, 12, 13]), 1, 2, shift)).toEqual({ selected: new Set([11, 13]), anchor: 1 });
+    // In select mode too; the last one out ends it.
+    expect(choose(ids, new Set([12]), 2, 2, shift, true)).toEqual({ selected: new Set(), anchor: null });
+  });
   it('treats Shift with no anchor as a click', () => {
     expect(set(choose(ids, new Set(), null, 2, shift))).toEqual([12]);
   });

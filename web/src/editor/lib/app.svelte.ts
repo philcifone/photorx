@@ -1948,6 +1948,7 @@ export class App {
       this.imageRevision = rev;
       this.renderMs = res.ms;
       if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+      this.hasIcc = res.icc;
       this.previewSize = { w: res.width, h: res.height };
       this.error = null;
       this.settleSharp();
@@ -2030,6 +2031,15 @@ export class App {
     const p = this.previewSize;
     if (!g || !p || this.zoomed) return false;
     return p.w < g.fit.w * Math.min(this.box.dpr, 3) * 0.95;
+  }
+
+  /**
+   * What is on screen is the export's own pixels (glitchRx's `exact`): a
+   * sharp patch of the newest change, at fit or zoomed in. The preview
+   * picture's render (2048 px, shrunk to the stage) is approximate.
+   */
+  get exact(): boolean {
+    return !!this.patch && this.patch.rev >= this.imageRevision && (this.zoomed || this.softAtFit);
   }
 
   private settleSharp(): void {
@@ -2208,6 +2218,8 @@ export class App {
 
   /** The photo's own size, upright, from the last preview. */
   photoSize = $state<{ w: number; h: number } | null>(null);
+  /** The photo carries a color profile, from the last preview (the bottom bar's "ICC"). */
+  hasIcc = $state(false);
 
   /**
    * The crop screen while it is open: the frame as shares of the photo, and
