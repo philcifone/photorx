@@ -8,14 +8,14 @@ Updated 2026-12-19.
 
 ## Released
 
-- **0.17.0** (2026-12-19), merged and pushed: opening scanRx's `.snrx`,
+- **0.17.0** (2026-12-19), tagged, pushed, GitHub Release up: opening scanRx's `.snrx`,
   quarter turns (Crop, culling, smushed), tabs that keep their own
   settings (glitchrx-core `v0.11.0`), the zoom prefetch (`rx-ui`
   v0.1.0), the add tab on the desktop, the fixed top bar, the Toolbox
   heading, the bottom bar as glitchRx's, the `systemctl` Status line.
   The first `v0.17.0` tag's build failed (npm 12 refused the `rx-ui`
-  git pin); fixed on `main` (the tarball and `web/.npmrc`), CI green;
-  the tag waits to move to the fix, then the GitHub Release builds.
+  git pin); fixed (the tag's tarball and `web/.npmrc`), and the tag
+  moved to the fix (Phil, 2026-12-19).
 - **0.16.0** (2026-12-13), tagged and pushed: groups of steps and smush,
   from glitchRx 0.10.0; projects with a smush are version 3.
 - **0.15.3** (2026-12-12), tagged and pushed, alongside glitchRx 0.10.0:
@@ -26,16 +26,16 @@ Updated 2026-12-19.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- **Your desktop (prod) runs 0.16.0**, installed with pacman from
+- **Your desktop (prod) still runs 0.16.0**, installed with pacman from
   `~/aur/photorx` on 2026-12-13; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- Say whether to move the `v0.17.0` tag to the fixed `main`; then the
-  release builds and `just aur 0.17.0` runs, and you reinstall
-  (`makepkg -si` in `~/aur/photorx`, then restart `photorx.service`).
+- Install 0.17.0 on the desktop: "Release runbook: the desktop package"
+  below, with X.Y.Z = 0.17.0 (`just aur 0.17.0`, `makepkg -si`, restart
+  `photorx.service`, commit the PKGBUILD).
 - Push `rx-ui`'s README fix (one commit in `~/coding/rx-ui`: pin a tag
   as its tarball with `allow-remote=root`).
 - glitchRx 0.11.1 (the prompt given 2026-12-19): the zoom prefetch from
