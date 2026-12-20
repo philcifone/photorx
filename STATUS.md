@@ -85,7 +85,9 @@ On `release-X.Y.Z`, cut from `main`:
 1. Write the CHANGELOG section for the version from the merges since the
    last release; update the README and the site where they change.
 2. If `web/package.json` links `rx-ui` by path, tag `rx-ui` (its
-   README) and pin the tag (`npm install -D github:philcifone/rx-ui#vX.Y.Z`); the gate
+   README) and pin the tag's tarball (`npm install -D
+   https://github.com/philcifone/rx-ui/archive/refs/tags/vX.Y.Z.tar.gz`;
+   npm 11 refuses a git dependency); the gate
    warns until then.
 3. Bump the version in `Cargo.toml` (every crate takes it from the
    workspace; then `cargo update --workspace --offline`),

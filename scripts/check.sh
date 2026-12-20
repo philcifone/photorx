@@ -68,6 +68,12 @@ fi
 if grep -q '"rx-ui": "file:' web/package.json; then
     echo "==> rx-ui: WARNING linked from ../../rx-ui; tag it and pin the tag before merging"
 fi
+# A tag is pinned as its https tarball, not as a git dependency: npm 11
+# refuses git dependencies (EALLOWGIT), and npm writes them as git+ssh,
+# which CI cannot fetch. The 0.17.0 release build failed on this.
+if grep -Eq '"rx-ui": "(github:|git)' web/package.json; then
+    echo "==> rx-ui: WARNING pinned as a git dependency; pin the tag's tarball (STATUS.md, the release runbook)"
+fi
 
 # The docs and showcase site, likewise when installed (`just site`).
 if [ -d site/node_modules ]; then
