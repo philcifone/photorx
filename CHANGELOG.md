@@ -8,6 +8,18 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Shared with glitchRx
+
+- glitchRx 0.11.0 took from photoRx: the Toolbox heading, the top bar
+  fixed to the window (the iPhone home-screen blur), the bottom bar with
+  the version at its right end, the add tab on the desktop with hover
+  intent, the version in `systemctl status` (`Type=notify`), and quarter
+  turns (its setlist's `[frame] turns`).
+- photoRx takes glitchRx 0.11.0's tabs that keep their own settings
+  (Color balance, Hue and saturation, Curves, Levels), on glitchrx-core
+  `v0.11.0`, and its fix that puts the add tab away while cropping or in
+  full view.
+
 ## [0.16.0] - 2026-12-13
 
 ### Added

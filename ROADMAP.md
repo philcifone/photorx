@@ -17,7 +17,8 @@ and the tool changes below, and the engineering work. In the engineering
 work nothing in the app looks or works differently and every render and
 export stays byte for byte the same. The engineering work comes from the
 senior-engineer review (Phil, 2026-12-15), the same review glitchRx had
-for its 0.10.2. Most of it is shared with glitchRx 0.10.2: **whichever
+for its engineering release, now its 0.11.1. Most of it is shared with
+glitchRx 0.11.1: **whichever
 app builds a piece first is the original the other copies**, and both
 CHANGELOGs say so.
 
@@ -27,8 +28,9 @@ together; (2) ▶ the small items, matching glitchRx where it has them, with the
 bottom bar made the same in both and the add tab on the desktop (Phil,
 2026-12-19); (3) ● the tabs brief and options round here, then ▶ the
 handoff to glitchRx (it builds the tabs, the shared core first, and
-copies the rest under "To bring to glitchRx"), in one trip; (4) the
-engineering work last, possibly built in glitchRx first and copied here.
+copies the rest under "To bring to glitchRx"), in one trip, then ▶
+photoRx's fields on its `v0.11.0`; (4) the engineering work last: glitchRx
+0.11.1 builds it first, and photoRx copies it after.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
@@ -67,12 +69,13 @@ label, never stacked; Edit opens its 16-bit positive; the info panel
 shows its scan and conversion; a project from one carries the positive.
 The `phrx` fuzz target below takes this reader too.
 
-### Tabs that keep their own settings (glitchRx builds it first)
+### Tabs that keep their own settings (glitchRx builds it first) ▶
 
 Brief: `docs/briefs/tabs-own-settings.md`. Options round decided
 (Phil, 2026-12-19: 1A 2A 3A 4B, the recommendations):
-`docs/options/2026-12-19-tabs.html`. Handed to glitchRx; photoRx takes
-its tag.
+`docs/options/2026-12-19-tabs.html`. Built in glitchRx 0.11.0; photoRx's
+fields built on `tabs`, on glitchrx-core `v0.11.0` (its `TabbedFields`,
+`lib/tabs.ts` and the field props, as there).
 
 Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
 each tab should keep its own settings, with Hue EQ's dot on a changed
@@ -111,7 +114,7 @@ turned while the new one comes). Also on that branch:
   and `[` on the keyboard; saved into the photo's edit, undone by Undo
   (SPEC 7).
 
-glitchRx has no quarter turn; offered under "To bring to glitchRx".
+glitchRx took quarter turns in its 0.11.0.
 
 ### The PWA's blurred top bar on iPhone (shared: the family) ●
 
@@ -168,7 +171,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
   The tools row stays over the panel; the screen dims as on a phone. No
   options round: it is the phone's layout. glitchRx copies it (below).
 
-### Surviving a panic (photoRx's own)
+### Surviving a panic (shared: glitchRx 0.11.1's "Surviving a panic")
 
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
@@ -188,7 +191,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - A test per case: a reader that panics on one file in a test library,
   the rest still indexed; a poisoned lock, the next request answered.
 
-### Logs (shared: glitchRx 0.10.2's "Logs")
+### Logs (shared: glitchRx 0.11.1's "Logs")
 
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
@@ -235,7 +238,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - The startup banner people read in a terminal (the addresses, the
   library's mount, the token's note) stays as plain text.
 
-### The release check (shared: glitchRx 0.10.2's "The release check")
+### The release check (shared: glitchRx 0.11.1's "The release check")
 
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
@@ -247,7 +250,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - Run in CI on every push to `main` (a job of its own, after the gate),
   and as a step in the release runbook before tagging.
 
-### Fuzzing (shared: glitchRx 0.10.2's "Fuzzing")
+### Fuzzing (shared: glitchRx 0.11.1's "Fuzzing")
 
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
@@ -337,54 +340,25 @@ release's full plan is in `docs/archive/build-plans.md`.
     item.
   - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
     glitchRx runs rx-develop's warp, from a photoRx tag.
-  - The `[frame]` table (D-59): glitchRx's setlist reader learns it with
-    the warp, so a setlist from photoRx keeps its turn and tilts there.
+  - The `[frame]` table (D-59): glitchRx 0.11.0 reads its `turns` and
+    refuses tilts; the tilts come with the warp, so a setlist from photoRx
+    keeps them there.
   - The note on masks, once Phil has used them (the intersect jump in the
     list is a candidate; Phil, 2026-12-05: "leave it for now").
   - glitchRx opening projects from its library the same way photoRx does.
-  - From 0.16.1's review: if glitchRx has background threads with a
-    "running" flag or a lock a panic could poison, the same guards
-    (0.16.1, "Surviving a panic"). glitchRx's 0.10.2 has no such item.
   - Offered in earlier handoffs, not yet in glitchRx's CHANGELOG (check
     there first): the soft-patch fix (its `cropKey` has photoRx 08b6e86's
     bug), the Lighting step (rx-develop `tone.rs`), and rendering zoom
     patches by region (photoRx `edit/part.rs`).
   - From 0.17.0 (Phil, 2026-12-19: keep everything glitchRx needs here):
-    - The Toolbox heading: always green, the changed dot when in use,
-      and a subtitle of what it holds. glitchRx's is longer
-      ("encoding, channels, bands, opacity, masks"), so there the
-      heading wraps on a phone rather than cutting it off.
-    - The PWA's blurred top bar: the bar `position: fixed; top: 0;
-      left: 0; right: 0`, its grid row kept, empty (photoRx
-      `TopBar.svelte`; `~/.claude/patterns/pwa.md`). scanRx too.
-    - Tabs that keep their own settings: glitchRx builds it first
-      (0.17.0's section; the brief and the decided options page).
-    - Zoom: load around the view, once photoRx has built it (above).
-    - The version in `systemctl status` (its 0.10.2 has the same item):
-      photoRx's `notify.rs`, `Type=notify` in the unit, `notify::ready`
-      once listening.
+    - ✓ Taken in glitchRx 0.11.0: the Toolbox heading, the fixed top bar
+      (scanRx still to take it; `~/.claude/patterns/pwa.md`), the bottom
+      bar, the add tab on the desktop (hover intent), the version in
+      `systemctl status` (`notify.rs`, `Type=notify`), quarter turns, and
+      the tabs (built there first; photoRx's fields on its `v0.11.0`).
+    - Zoom: load around the view, from `rx-ui` (above).
     - The film strip's handle has no counterpart (glitchRx edits one
       photo); the working line was glitchRx's.
-    - The bottom bar, the same in both (Phil, 2026-12-19): glitchRx's
-      order, which photoRx now follows (name, size and "at WxH", then
-      on wide screens the file facts and a raw's settings, then the
-      render time with exact or approximate), and photoRx's version tag
-      at the right end (`margin-left: auto`), dim, always, phones too:
-      not only when no photo is open. photoRx's Saved or Saving sits
-      before the tag; glitchRx's "too heavy live" where its render time
-      is. photoRx `Editor.svelte`, its `footer.status`.
-    - The add tab on a desktop, in place of the rail (Phil, 2026-12-19,
-      undoing glitchRx's D-87 in both): `EdgeTab` shown at every width
-      on the jam panel's right edge, its tools row stopping at the
-      panel's left edge (`--left`); a mouse resting 120 ms on the edge
-      brings it out and it goes back 1.2 s after leaving (hover intent,
-      `hoverIn`/`hoverOut`); the cards' room for it at every width; the
-      rail, its grid column, `lib/rail.ts` and the Escape check for its
-      menu cut; the group's `about` as its button's tooltip. photoRx
-      commit fa8c9dc.
-    - Quarter turns (Phil, 2026-12-19: build them): `lib/turn.ts`, the
-      `turn` marker in the frame, and `CropTool`'s `spin` hook, which
-      draws the last picture turned while the turned one comes.
 
 ## Alongside, any time: in step with glitchRx
 
@@ -394,11 +368,8 @@ other's files (D-65).
 - ○ **The shared crates and UI package** (D-9): the server shell, token
   auth, design tokens and the UI kit first; then the editor and masks,
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
-  Decided (Phil, 2026-12-19): three repos stay; Rust shares by crates
-  pinned to tags, as now; the web side gets one shared package, `rx-ui`,
-  pinned to tags the same way, filled a piece at a time, starting with
-  the next feature both apps need (zoom prefetch). Pieces copied today
-  move only when one changes in both.
+  How: CLAUDE.md, "The family" (three repos, crates and `rx-ui` pinned
+  to tags). `rx-ui` v0.1.0 holds the zoom prefetch's tiles.
   - Candidates, from the "copied from glitchRx" notes in photoRx's code
     (not yet compared line by line: diff each against glitchRx's before
     moving it; ticked once it lives in `rx-ui` or the shared crates):
@@ -407,8 +378,9 @@ other's files (D-65).
     - [ ] The top bar (`~/.claude/patterns/top-bar.md`), now fixed in both.
     - [ ] The working line and its `work` signal.
     - [ ] The bottom bar's layout (now the same in both).
-    - [ ] The add tab (`EdgeTab`, `lib/edgetab.ts`), once glitchRx has
-      the desktop version.
+    - [ ] The add tab (`EdgeTab`, `lib/edgetab.ts`): both now have the
+      desktop version (glitchRx 0.11.0), away while cropping or in full
+      view.
     - [ ] The controls: sliders with number boxes, the curve editor
       (`CurveField`), levels, the color dots (`SetField`).
     - [ ] The step cards and list editing (`StepStack`): drifted (steps

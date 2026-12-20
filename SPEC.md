@@ -547,7 +547,10 @@ same way.
   show it locked ("only editable in photoRx") without knowing the tool,
   and photoRx shows glitch steps locked the same way. The crop is glitchRx's
   recipe-wide `[crop]` with `crop_result = true`; the turn and tilts are
-  photoRx's `[frame]` beside it (D-59).
+  photoRx's `[frame]` beside it (D-59). glitchRx 0.11.0 reads `[frame]
+  turns` itself but refuses tilts, so photoRx takes its `[frame]` out
+  before glitchRx's reader sees the setlist, and puts it back after
+  glitchRx's writer.
 - **`.phrx` and `.glrx` are one container** (D-45): the same zip and
   entries (glitchRx SPEC 8.1), with `mimetype` `application/vnd.photorx.project`
   and `format = "photorx-project"` in `project.toml`. Each app reads both
@@ -583,13 +586,14 @@ same way.
   chevron leaves. **Layout**: glitchRx's: the
   photo, the steps column beside it, a strip of the folder's photos
   below; on a phone the photo above, the steps in a sheet. Tools are added
-  from the add tab on the right edge, on both (glitchRx's desktop rail is
-  cut): on a desktop it comes out when the mouse rests on the edge, goes
+  from the add tab on the right edge, on both (the desktop rail is gone in
+  both apps): away while cropping or in full view, and on a desktop it comes out when the mouse rests on the edge, goes
   back a moment after it leaves, and its tools row stays over the panel.
 - **glitchRx's editor, copied** (D-50): its step cards (numbered, the
   on/off switch, fold, More info, move, duplicate, remove), its controls
   (sliders with number boxes, levels with its histogram and handles,
-  curves with channel tabs and histogram, HSL's color dots), list editing
+  curves with channel tabs and histogram, HSL's color dots; the tabs keep
+  their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge, and on a phone the steps as a bottom
   sheet with a grabber. Undo, Redo and
@@ -695,3 +699,32 @@ finished, as a 16-bit linear DNG.
   edit reads the picture back from the project when it is opened.
 - A setlist file loaded into a photo unsmushes: its kept steps come back
   as steps, and a one-way smush is dropped.
+
+### 15.11 Tabs that keep their own settings (from glitchRx 0.11.0)
+
+- Color balance (`balance`), Hue and saturation (`hsl`), Curves and
+  Levels are at effect version 3, with one parameter per tab: the master
+  tab's (RGB, All) under the plain names, the others' as `TAB_NAME`:
+  `shadows_red` to `highlights_blue`; `hue`, `saturation`, `lightness`
+  and `reds_hue` to `magentas_lightness`; `points` and `red_points` to
+  `blue_points`; `black` to `out_white` and `red_black` to
+  `blue_out_white`. Color balance has no master; its Keep luminosity is
+  one switch for the step. `GET /api/effects` lists each effect's `tabs`
+  (`names`, `master`, `params`, `multi`) and, on an upgrade, `into_tabs`
+  (`by`, `default`).
+- **Old edits keep their picture.** `glitchrx-core` upgrades an older
+  step on reading (setlists, `.phrx`, the database): its values move into
+  the tab its `tones`, `range` or `channel` named (`reds+blues` into
+  each), and those parameters are gone. A setlist with a tabbed step is
+  written as version 14. The editor's own list, kept beside the setlist,
+  is upgraded the same way in the page (`lib/upgrade.ts`); its steps are
+  saved with their effect version from 0.17.0, and an unversioned one of a
+  tabbed effect is moved into its tabs, which leaves a current step as it
+  is.
+- **The card** shows one tab's settings at a time (`TabbedFields`), with
+  an accent dot on each tab that changes something. Hue and saturation's
+  colors are a row of dots, All a rainbow first; several can be selected
+  and are edited together, and a slider over different values reads
+  "mixed", with each one's value in its help line, until moved. Curves
+  draws the other changed curves faintly behind the open one. The open
+  tab is the card's, not the recipe's: a card opens on its first tab.

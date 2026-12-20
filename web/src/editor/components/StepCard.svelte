@@ -19,7 +19,8 @@
   import { paramShown, shakes } from '../lib/palette';
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';
-  import LevelsField from './LevelsField.svelte';
+  import TabbedFields from './TabbedFields.svelte';
+  import { tabbedNames } from '../lib/tabs';
   import HueCurvesField from './HueCurvesField.svelte';
   import ZoneEqField from './ZoneEqField.svelte';
   import DetailEqField from './DetailEqField.svelte';
@@ -32,10 +33,11 @@
 
   const info = $derived(app.effect(step.effect));
   const own = $derived(info?.params.filter((p) => !p.placement) ?? []);
-  // Levels gets one editor for its points (histogram and handles, as in
-  // Photoshop); its other settings (channel) stay ordinary fields.
-  const LEVEL_POINTS = ['black', 'white', 'gamma', 'out_black', 'out_white'];
-  const levels = $derived(step.effect === 'levels' ? own.filter((p) => LEVEL_POINTS.includes(p.name)) : []);
+  // Tabs that keep their own settings (Color balance, Hue and saturation,
+  // Curves, Levels; glitchRx 0.11.0): their settings show a tab at a time,
+  // in TabbedFields; the rest (Color balance's luminosity) stay ordinary
+  // fields.
+  const tabbed = $derived(info?.tabs ? tabbedNames(info.tabs) : null);
   // photoRx: Hue EQ's and Neutrals EQ's curves share one editor, with tabs (D-67).
   const isCurveOfHue = (p: { kind: string }) => p.kind === 'hue-curve' || p.kind === 'brightness-curve';
   const hueCurves = $derived(own.filter(isCurveOfHue));
@@ -46,7 +48,7 @@
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
-    (levels.length ? own.filter((p) => !LEVEL_POINTS.includes(p.name)) : own).filter(
+    own.filter((p) => !tabbed?.has(p.name)).filter(
       (p) => !isCurveOfHue(p) && p.kind !== 'zone-curve' && p.kind !== 'detail-curve' && paramShown(info!, p.name, step.params),
     ),
   );
@@ -114,12 +116,10 @@
           {#if detailCurve}
             <DetailEqField uid={step.uid} spec={detailCurve} params={step.params} />
           {/if}
+          {#if info.tabs}<TabbedFields {step} {info} />{/if}
           {#each fields as spec (spec.name)}
             <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
           {/each}
-          {#if levels.length}
-            <LevelsField uid={step.uid} specs={levels} params={step.params} />
-          {/if}
           {#if hueCurves.length}
             <HueCurvesField uid={step.uid} specs={hueCurves} params={step.params} />
           {/if}

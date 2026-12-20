@@ -23,16 +23,51 @@
   import SpotsField from './SpotsField.svelte';
   import { DRAWINGS, drawn } from '../lib/waves';
   import { settingLabel } from '../lib/labels';
+  import { mixed } from '../lib/tabs';
 
-  let { uid, spec, value }: { uid: string; spec: ParamInfo; value: string | undefined } = $props();
+  let {
+    uid,
+    spec,
+    value,
+    label,
+    help,
+    targets,
+    labels = [],
+  }: {
+    uid: string;
+    spec: ParamInfo;
+    value: string | undefined;
+    /** The name shown, when not the parameter's own (a tab's `hue` for `reds_hue`). */
+    label?: string;
+    /** The help line, when not the parameter's own. */
+    help?: string;
+    /** Several settings edited together (Hue and saturation's colors), with
+     *  their tabs' names for the help line; `spec` is the first's. As
+     *  glitchRx 0.11.0's. */
+    targets?: string[];
+    labels?: string[];
+  } = $props();
 
-  const text = $derived(value ?? spec.default);
-  const overridden = $derived(value !== undefined);
+  /** The settings this field sets: one, or several alike. */
+  const names = $derived(targets?.length ? targets : [spec.name]);
+  /** Several with different values: the field reads "mixed" (option 2A). */
+  const mix = $derived.by(() => {
+    if (names.length < 2) return null;
+    const m = mixed(names, labels, spec, app.step(uid)?.params ?? {});
+    return m.value === null ? m : null;
+  });
+  const text = $derived(
+    names.length > 1 ? (mix ? spec.default : (app.step(uid)?.params[names[0]] ?? spec.default)) : (value ?? spec.default),
+  );
+  const overridden = $derived(
+    names.length > 1 ? names.some((n) => app.step(uid)?.params[n] !== undefined) : value !== undefined,
+  );
+  const shownHelp = $derived(mix ? mix.each : (help ?? spec.help));
   const id = $derived(`${uid}-${spec.name}`);
   /** Its name held: the picture (and the control) show the default. */
   const peeking = $derived(app.defaultPeek?.uid === uid && app.defaultPeek.name === spec.name);
   /** photoRx: a label of its own where the saved name reads poorly (labels.ts). */
-  const own = $derived(settingLabel(app.step(uid)?.effect, spec.name));
+  const own = $derived(settingLabel(app.step(uid)?.effect, label ?? spec.name));
 
   /** The help line shows in full after a tap; one line (cut short) otherwise. */
   let helpOpen = $state(false);
@@ -41,8 +76,10 @@
   const scale = $derived(numeric ? sliderScale(spec.min ?? 0, spec.max ?? 1, spec.kind === 'int') : null);
 
   /** Live update while dragging; history is recorded on `change`. */
-  const live = (v: string) => app.setParam(uid, spec.name, v, false);
-  const set = (v: string | null) => app.setParam(uid, spec.name, v, true);
+  const live = (v: string) =>
+    names.length > 1 ? app.setParams(uid, names, v, false) : app.setParam(uid, spec.name, v, false);
+  const set = (v: string | null) =>
+    names.length > 1 ? app.setParams(uid, names, v, true) : app.setParam(uid, spec.name, v, true);
 
   /**
    * Apply a typed value, then show the canonical one. Without the reset, a
@@ -140,12 +177,12 @@
          let go for the value again (a peek, not a change). -->
     <label
       for={id}
-      title={`${spec.help}\nHold to see the default`}
+      title={`${shownHelp}\nHold to see the default`}
       class:own={!!own}
       class:peeking
       class:moved={overridden || peeking}
       {@attach hold(() => app.peekDefault(uid, spec.name), { onend: () => app.endDefaultPeek() })}
-    >{own ?? spec.name}</label>
+    >{own ?? label ?? spec.name}</label>
     <!-- Cut to one line to keep the card short; a tap shows all of it
          (phones have no hover for the title). -->
     <button
@@ -154,9 +191,9 @@
       class:open={helpOpen}
       onclick={() => (helpOpen = !helpOpen)}
       aria-expanded={helpOpen}
-      title={spec.help}
+      title={shownHelp}
     >
-      {spec.help}
+      {shownHelp}
     </button>
     <!-- Sliders reset with a double tap (D-55), so only fields without
          one get a reset button. It stays when at the default (dimmed), so
@@ -189,7 +226,8 @@
         {id}
         class="num"
         type="number"
-        value={text}
+        value={mix ? '' : text}
+        placeholder={mix ? 'mixed' : undefined}
         min={spec.min}
         max={spec.max}
         step={spec.kind === 'int' ? 1 : 0.01}

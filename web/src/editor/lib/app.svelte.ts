@@ -17,6 +17,7 @@
 
 import { working } from '../../lib/work.svelte';
 import * as api from './api';
+import { upgrade } from './upgrade';
 import { History } from './history';
 import { LatestOnly } from './latest';
 import { Background, Cache, around, gap, grid, levelOf, pixels, type Grid } from 'rx-ui/tiles';
@@ -100,6 +101,16 @@ function migrated<T extends { mask?: Mask }>(s: T): T {
 }
 
 /**
+ * Each step of the editor's list with its effect's version written in, as
+ * it is saved, so a later version can tell an old step from a current one.
+ */
+function stamped(r: RecipeState, effect: (id: string) => EffectInfo | undefined): RecipeState {
+  const stamp = (list: StepState[]) =>
+    list.map((s) => (s.effect_version !== undefined ? s : { ...s, effect_version: effect(s.effect)?.version }));
+  return { ...r, steps: stamp(r.steps), ...(r.smush ? { smush: { ...r.smush, jams: stamp(r.smush.jams) } } : {}) };
+}
+
+/**
  * photoRx: a saved edit in the current shape. The editor's own list
  * (`state`) comes back as it was left, steps switched off included; an
  * edit with only a recipe (written elsewhere) becomes steps, all on.
@@ -124,7 +135,8 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
       list
         .filter(known)
         .map(migrated)
-        .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false, params: { ...(s.params ?? {}) } }));
+        .map((s) => upgrade({ ...s, params: { ...(s.params ?? {}) } }, effect(s.effect)))
+        .map((s) => ({ ...s, uid: newUid(), enabled: s.enabled !== false }));
     // A smush (0.16.0) as the editor left it; its kept steps come first,
     // as they will after Unsmush, so their groups are tidied with the rest.
     const smush = cleanSmush(state.smush);
@@ -138,6 +150,7 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     list
       .filter(known)
       .map(migrated)
+      .map((s) => upgrade(s, effect(s.effect)))
       .map(({ group: n, ...s }) => {
         const g = n ? own[n - 1]?.id : undefined;
         return { ...s, uid: newUid(), enabled: true, params: { ...s.params }, ...(g ? { group: g } : {}) };
@@ -1325,7 +1338,11 @@ export class App {
     if (!doc || this.unreadable === doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
-    this.pending = { id: doc.id, recipe: this.dto(true), state: r.steps.length || r.smush || r.crop || r.frame || r.develop ? r : null };
+    this.pending = {
+      id: doc.id,
+      recipe: this.dto(true),
+      state: r.steps.length || r.smush || r.crop || r.frame || r.develop ? stamped(r, (e) => this.effect(e)) : null,
+    };
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -1658,6 +1675,25 @@ export class App {
       delete s.params[name];
     } else {
       s.params[name] = value.trim();
+    }
+    this.changed(commit);
+  }
+
+  /**
+   * Set several settings of a step alike, as one change (Hue and
+   * saturation's colors edited together). As glitchRx 0.11.0's.
+   */
+  setParams(uid: string, names: string[], value: string | null, commit = true): void {
+    const s = this.step(uid);
+    if (!s) return;
+    const specs = this.effect(s.effect)?.params ?? [];
+    for (const name of names) {
+      const spec = specs.find((p) => p.name === name);
+      if (value === null || value.trim() === '' || value.trim() === spec?.default) {
+        delete s.params[name];
+      } else {
+        s.params[name] = value.trim();
+      }
     }
     this.changed(commit);
   }
