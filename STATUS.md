@@ -87,7 +87,8 @@ On `release-X.Y.Z`, cut from `main`:
 2. If `web/package.json` links `rx-ui` by path, tag `rx-ui` (its
    README) and pin the tag's tarball (`npm install -D
    https://github.com/philcifone/rx-ui/archive/refs/tags/vX.Y.Z.tar.gz`;
-   npm 11 refuses a git dependency); the gate
+   npm refuses a git dependency, and takes a URL one only because
+   `web/.npmrc` says `allow-remote=root`); the gate
    warns until then.
 3. Bump the version in `Cargo.toml` (every crate takes it from the
    workspace; then `cargo update --workspace --offline`),
