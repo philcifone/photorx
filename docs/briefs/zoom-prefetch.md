@@ -17,10 +17,11 @@ the picture around with one finger to check the whole frame.
 
 1. The first zoom is exactly as quick as now: one patch, the part on
    screen, asked for the same way.
-2. Once that patch is current and the edit and the view have held still
-   for 400 ms, the tiles around it render in the background, nearest
-   first, out to half a screen each side (about four times the pixels on
-   screen), one at a time.
+2. As soon as that patch is current, the tiles around it render in the
+   background, nearest first, out to half a screen each side (about four
+   times the pixels on screen), one at a time. After an edit they wait
+   until it is 300 ms old, since a slider may still be moving and a tile
+   rendering then would slow its next frame.
 3. Panning shows tiles already made. When the view settles, it asks only
    for the part of the screen still missing (one request, the box around
    the missing tiles), then the background tiles start again from the

@@ -213,9 +213,10 @@ const FIT_SETTLE_MS = 125;
  * zoom works as before, one patch for the screen.
  */
 const PREFETCH = true;
-/** The edit and the view hold still this long, with the screen sharp,
- *  before the background tiles start. */
-const PREFETCH_SETTLE_MS = 400;
+/** After an edit, the background tiles wait until it is this old (a
+ *  slider may still be moving: a tile rendering then would slow its next
+ *  frame). After a zoom or a pan they start as soon as the screen is sharp. */
+const PREFETCH_AFTER_EDIT_MS = 300;
 /** Sharp pieces kept around the view: about two screens' worth at 100%
  *  on a phone, each 512 px square at most. */
 const PIECES_MAX = 48;
@@ -1257,6 +1258,11 @@ export class App {
     this.saving = '';
     this.setImage(null);
     this.setOriginal(null, '');
+    // photoRx: the last photo's size is not this one's (it made the zoom
+    // fit the wrong shape until the first render).
+    this.photoSize = null;
+    this.previewSize = null;
+    this.zoomWhenSized = null;
     this.history = new History(this.snapshot());
     this.canUndo = this.canRedo = false;
     this.unreadable = null;
@@ -1951,6 +1957,7 @@ export class App {
       // photoRx (0.17.0): an edit stops the background tiles, and those
       // made show the edit before it.
       this.stopPrefetch();
+      this.editedAt = performance.now();
       const made = JSON.stringify(recipe);
       this.keepPieces((p) => p.recipe === made);
       clearTimeout(this.viewTimer);
@@ -1979,6 +1986,7 @@ export class App {
       this.previewSize = { w: res.width, h: res.height };
       this.error = null;
       this.settleSharp();
+      this.zoomIfAsked();
     } catch (e) {
       this.fail(e);
     }
@@ -2136,7 +2144,27 @@ export class App {
   toggleZoom(p?: Point): void {
     this.wake();
     const g = this.geometry;
-    if (g) this.setView(toggle(this.view, p ?? { x: g.box.w / 2, y: g.box.h / 2 }, g));
+    if (g) {
+      this.zoomWhenSized = null;
+      this.setView(toggle(this.view, p ?? { x: g.box.w / 2, y: g.box.h / 2 }, g));
+    } else if (this.doc) {
+      // photoRx: the picture's size comes with its first render (a
+      // dormant raw develops first, just woken above): the zoom waits for
+      // it rather than doing nothing. A second press takes it back.
+      this.zoomWhenSized = this.zoomWhenSized ? null : (p ?? 'middle');
+    }
+  }
+
+  /** photoRx: a zoom asked for before the picture's size was known, about
+   *  this stage point (or the middle); done by the first render. */
+  private zoomWhenSized: Point | 'middle' | null = null;
+
+  /** The zoom asked for early, now that the size is known. */
+  private zoomIfAsked(): void {
+    const p = this.zoomWhenSized;
+    if (!p || !this.geometry || this.zoomed) return;
+    this.zoomWhenSized = null;
+    this.toggleZoom(p === 'middle' ? undefined : p);
   }
 
   /**
@@ -2308,6 +2336,8 @@ export class App {
   private pieceSerial = 0;
   private background = new Background();
   private prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the last edit was rendered (performance.now). */
+  private editedAt = -Infinity;
 
   /** The tile grid at the zoom shown, when zoomed. */
   private tileGrid(): Grid | null {
@@ -2346,7 +2376,9 @@ export class App {
   private schedulePrefetch(): void {
     this.stopPrefetch();
     if (!PREFETCH) return;
-    this.prefetchTimer = setTimeout(() => this.startPrefetch(), PREFETCH_SETTLE_MS);
+    const wait = PREFETCH_AFTER_EDIT_MS - (performance.now() - this.editedAt);
+    if (wait <= 0) this.startPrefetch();
+    else this.prefetchTimer = setTimeout(() => this.startPrefetch(), wait);
   }
 
   private startPrefetch(): void {

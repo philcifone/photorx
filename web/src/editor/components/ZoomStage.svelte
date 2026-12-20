@@ -131,7 +131,10 @@
   }
 
   function down(e: PointerEvent) {
-    if (!g || (e.target as HTMLElement).closest('button')) return;
+    // photoRx: taps count before the size is known (a dormant raw), so a
+    // double tap can zoom it (app.toggleZoom waits for the size); moves
+    // need the size, and check for it.
+    if ((e.target as HTMLElement).closest('button')) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     // The first finger of a new touch (or the mouse): no other pointer can
     // be down, so any still listed lost their lift on the way (a lift
