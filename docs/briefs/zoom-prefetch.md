@@ -72,11 +72,11 @@ the picture around with one finger to check the whole frame.
   own store and stage, since photoRx's `ZoomStage` and glitchRx's
   `Preview` differ. Svelte components come later, a piece at a time.
 - **Pinned to a tag, as the Rust crates are.** At release, `web/package.json`
-  names `"rx-ui": "git+https://github.com/philcifone/rx-ui.git#v0.1.0"`
-  (npm's git dependency; the lockfile records the commit). `git+https`,
-  not the `github:` shorthand, which npm records as `git+ssh` and fails in
-  CI and in the package build without keys. The fetch happens at build
-  time (`npm ci`), never at run time.
+  names `"rx-ui": "github:philcifone/rx-ui#v0.1.0"` (npm's git
+  dependency, in the form npm writes it; the lockfile records the
+  commit). The lockfile says `git+ssh`, but for a public GitHub repo npm
+  falls back to HTTPS: a clean `npm ci` with SSH turned off installs it.
+  The fetch happens at build time (`npm ci`), never at run time.
 - **While developing: a local path.** A branch that changes `rx-ui`
   names `"rx-ui": "file:../../rx-ui"` (npm links the working copy, so an
   edit there shows at once in the dev server, as Cargo's `path` would).
