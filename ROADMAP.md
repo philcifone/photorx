@@ -422,8 +422,9 @@ other's files (D-65).
       geometry, so its hooks first).
     - [ ] Rust, not `rx-ui`: the server shell, token auth and embedded
       assets, as a shared crate.
-- ○ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
-  photoRx builds it first). Both apps render only the part of the photo
+- ▶ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
+  photoRx builds it first). Built in photoRx 0.17.0 on `rx-ui` v0.1.0's
+  `tiles` (`docs/briefs/zoom-prefetch.md`); glitchRx's side left. Both apps render only the part of the photo
   on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
   glitchRx's `Preview` patch): the first zoom stays first, as sharp and
   quick as it is now. New: the zoomed picture is cut into tiles, as maps
