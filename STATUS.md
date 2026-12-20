@@ -26,8 +26,9 @@ Updated 2026-12-19.
 ## Waiting on Phil
 
 - Check the zoom prefetch on the phone (branch `zoom-prefetch`, branch
-  server 7980), then say whether to create `github.com/philcifone/rx-ui`,
-  push it and tag `v0.1.0`; the branch merges only with that tag pinned.
+  server 7980). `github.com/philcifone/rx-ui` exists (made by Phil, empty,
+  set as `origin` locally); say when to push it and tag `v0.1.0`. The
+  branch merges only with that tag pinned.
 - Paste the glitchRx prompt (given 2026-12-19) into the glitchRx
   conversation, and bring back the tag it makes for the tabs.
 - The `systemctl` Status line shows once a package with the new unit is
