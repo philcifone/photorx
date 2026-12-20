@@ -166,9 +166,11 @@
   {/if}
 </div>
 
-<!-- Phones only. Away in Edit mode, and while painting a mask or a pull:
-     it would sit on the painting tools. -->
-<EdgeTab anchor={wrap} away={editing || app.drawing || !!app.rawing} onpick={add} />
+<!-- Away in Edit mode, and while painting a mask or a pull: it would sit
+     on the painting tools. Away in the Raw screen, and while the photo
+     fills the window (cropping, full view; as glitchRx 0.11.0): the cards
+     are hidden then, so a step added would land out of sight. -->
+<EdgeTab anchor={wrap} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
 </div>
 
 <style>
