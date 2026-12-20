@@ -38,7 +38,7 @@
     class="tool zoom"
     class:on={app.zoomed}
     onclick={() => app.toggleZoom()}
-    disabled={busy || !g}
+    disabled={busy || !app.doc}
     title={app.zoomed
       ? 'Back to fit (Z, or double tap)'
       : 'Zoom to 100% (Z, or double tap; pinch to zoom). Press and hold the photo for the original.'}

@@ -150,14 +150,17 @@ export async function patch(
   maxW: number,
   maxH: number,
   original = false,
+  /** photoRx (0.17.0): a background tile of the zoom prefetch, cancelled
+   *  by this signal, and quiet: the working line is for what was asked. */
+  background?: AbortSignal,
 ): Promise<{ blob: Blob; rect: { x: number; y: number; w: number; h: number }; ms: number; part: boolean }> {
-  const res = await working(
-    fetch(`/api/photos/${id}/preview`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
-    }).then(check),
-  );
+  const req = fetch(`/api/photos/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipe, original, crop, max_w: maxW, max_h: maxH }),
+    signal: background,
+  }).then(check);
+  const res = await (background ? req : working(req));
   const [x, y, w, h] = (res.headers.get('x-crop') ?? '0,0,1,1').split(',').map(Number);
   const cw = Number(res.headers.get('x-canvas-width')) || 1;
   const ch = Number(res.headers.get('x-canvas-height')) || 1;

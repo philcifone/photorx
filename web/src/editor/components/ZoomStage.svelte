@@ -131,7 +131,10 @@
   }
 
   function down(e: PointerEvent) {
-    if (!g || (e.target as HTMLElement).closest('button')) return;
+    // photoRx: taps count before the size is known (a dormant raw), so a
+    // double tap can zoom it (app.toggleZoom waits for the size); moves
+    // need the size, and check for it.
+    if ((e.target as HTMLElement).closest('button')) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     // The first finger of a new touch (or the mouse): no other pointer can
     // be down, so any still listed lost their lift on the way (a lift
@@ -303,6 +306,23 @@
       style:width="{rect.w}px"
       style:height="{rect.h}px"
     />
+    {#if app.zoomed && !app.comparing}
+      <!-- photoRx (0.17.0): sharp pieces made around the view (the zoom
+           prefetch), under the patch, so a pan shows them at once. -->
+      {#each app.pieces as piece (piece.url)}
+        <img
+          class="photo patch"
+          class:pixelated
+          src={piece.url}
+          alt=""
+          draggable="false"
+          style:left="{rect.x + piece.rect.x * rect.w}px"
+          style:top="{rect.y + piece.rect.y * rect.h}px"
+          style:width="{piece.rect.w * rect.w}px"
+          style:height="{piece.rect.h * rect.h}px"
+        />
+      {/each}
+    {/if}
     {#if patch}
       <!-- Part of the full-resolution render, placed over the same part of
            the picture; it moves with a pan until the next one arrives. -->

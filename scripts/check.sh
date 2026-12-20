@@ -61,6 +61,14 @@ else
     echo "==> web: skipped (run \`just web\` to install and build the GUI)"
 fi
 
+# rx-ui, the family's shared web package (docs/briefs/zoom-prefetch.md): a
+# branch changing it may link the working copy, but only a tag merges, since
+# CI and the package build have no ../../rx-ui. photoRx's own until glitchRx
+# takes rx-ui.
+if grep -q '"rx-ui": "file:' web/package.json; then
+    echo "==> rx-ui: WARNING linked from ../../rx-ui; tag it and pin the tag before merging"
+fi
+
 # The docs and showcase site, likewise when installed (`just site`).
 if [ -d site/node_modules ]; then
     step "site: astro check" bash -c 'cd site && npx --no-install astro check'
