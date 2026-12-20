@@ -10,26 +10,16 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.17.0: opening `.snrx`, tabs that keep their settings, quarter turns, and surviving bad files, logs, a release check and fuzzing
+## 0.17.1: surviving bad files, logs, a release check and fuzzing
 
-One release (Phil, 2026-12-19): opening scanRx's `.snrx`, the tweaks
-and the tool changes below, and the engineering work. In the engineering
-work nothing in the app looks or works differently and every render and
-export stays byte for byte the same. The engineering work comes from the
-senior-engineer review (Phil, 2026-12-15), the same review glitchRx had
-for its engineering release, now its 0.11.1. Most of it is shared with
-glitchRx 0.11.1: **whichever
-app builds a piece first is the original the other copies**, and both
+The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
+app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
+photoRx 0.17.1 with glitchRx 0.11.2). Nothing in the app looks or works
+differently and every render and export stays byte for byte the same.
+It comes from the senior-engineer review (Phil, 2026-12-15), the same
+review glitchRx had. Most of it is shared with glitchRx 0.11.2, which
+builds it first; photoRx copies it, with its own Migrations, and both
 CHANGELOGs say so.
-
-**Order** (Phil, 2026-12-19): ● `.snrx`; ● quarter turns; then (1) ● the
-PWA blur test page and the icon background, together; (2) ● the small items, matching glitchRx where it has them, with the
-bottom bar made the same in both and the add tab on the desktop (Phil,
-2026-12-19); (3) ● the tabs brief and options round here, then ● the
-handoff to glitchRx (it builds the tabs, the shared core first, and
-copies the rest under "To bring to glitchRx"), in one trip, then ●
-photoRx's fields on its `v0.11.0`; (4) ○ the engineering work last: glitchRx
-0.11.1 builds it first, and photoRx copies it after.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
@@ -60,116 +50,7 @@ photoRx's fields on its `v0.11.0`; (4) ○ the engineering work last: glitchRx
   sandboxing the systemd unit (exports may go to any folder, which
   `ProtectSystem=strict` would have to list).
 
-### Opening `.snrx` (photoRx's own, from scanRx) ●
-
-Brief: `docs/briefs/snrx-open.md`; behavior: SPEC 15.5. Built on
-`snrx-open`, merged: a `.snrx` is a photo kind shown by its preview, with an SNRX
-label, never stacked; Edit opens its 16-bit positive; the info panel
-shows its scan and conversion; a project from one carries the positive.
-The `phrx` fuzz target below takes this reader too.
-
-### Tabs that keep their own settings (glitchRx builds it first) ●
-
-Brief: `docs/briefs/tabs-own-settings.md`. Options round decided
-(Phil, 2026-12-19: 1A 2A 3A 4B, the recommendations):
-`docs/options/2026-12-19-tabs.html`. Built in glitchRx 0.11.0; photoRx's
-fields merged from `tabs`, on glitchrx-core `v0.11.0` (its `TabbedFields`,
-`lib/tabs.ts` and the field props, as there).
-
-Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
-each tab should keep its own settings, with Hue EQ's dot on a changed
-tab. Today each of these tools is one step whose tab says what it
-targets (`tones`, `range`, `channel`), sharing one set of values, so
-switching tabs moves the edit. Hue EQ (photoRx's own) keeps a value per
-tab. Needs a brief and an options round.
-
-- The four are glitchRx's effects, in `glitchrx-core`: glitchRx changes
-  them (a setlist format version, with a migration that moves an old
-  step's values into the tab it targeted), tags a release, and photoRx
-  takes the pin and the editor's fields.
-- The likely shape: Color balance holds shadows, midtones and highlights;
-  Curves and Levels hold an RGB curve or level plus one for each of red,
-  green and blue, applied in that order; Hue and saturation holds a master
-  plus one per color range.
-- Decided: one value per color, several selected edited together, a
-  slider over different values showing "mixed"; All a rainbow dot, Hue
-  EQ's dot under a changed color; Curves draws the other changed curves
-  faintly. No color picker in Hue and saturation: that is Hue EQ's.
-
-### Quarter turns, in Crop and in culling (photoRx's own) ●
-
-Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
-the two arrows (Lucide `rotate-ccw`, `rotate-cw`), at the right of Crop |
-Straighten | Perspective. Built on `quarter-turns` (SPEC 15.6): the
-frame's `turns` apply as the photo is read, so the masks, spots, crop and
-tilts move with the photo. A turn shows at once (the last picture drawn
-turned while the new one comes). Also on that branch:
-
-- **Turn while smushed** (Phil: "if we can make it so"), one-way smushes
-  included: the frame records the turn the picture was made at
-  (`smush_turns`), and the server turns the picture as it reads it.
-- **Turn in culling** (option A, Phil, 2026-12-19): one Turn key
-  (clockwise) before Undo on the loupe's cull bar and the select bar, `]`
-  and `[` on the keyboard; saved into the photo's edit, undone by Undo
-  (SPEC 7).
-
-glitchRx took quarter turns in its 0.11.0.
-
-### The PWA's blurred top bar on iPhone (shared: the family) ●
-
-Found with a test page on Phil's iPhone (2026-12-19): a top bar that is
-part of the layout draws blurred on start in home-screen mode, and a
-`position: fixed` one does not; nothing else tried helped, and a dialog
-cleared it only for a while. Built on `fixed-top-bar`: the bar is fixed
-and the shell keeps its row, empty, so nothing moves (pixel-identical at
-390 and 1440 px). The family note is `~/.claude/patterns/pwa.md`;
-glitchRx and scanRx take the same change.
-
-### The home-screen icon's background (photoRx's own) ●
-
-Every photoRx build is on #1d2021 (checked 2026-12-19: both SVGs, the
-manifest, the served PNGs, the Linux PNGs, the Mac icon's tile), as are
-glitchRx's. Re-adding glitchRx to the home screen changed nothing, and
-Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`).
-
-### Small items (Phil, from regular use; photoRx's own unless noted)
-
-- ● **The Toolbox heading** (on `quarter-turns`): always green, with the
-  changed-tab dot when it holds a mask or opacity, and "· masks &
-  opacity" after it, saying what it holds. To glitchRx too (below).
-- ● The rest, merged from `small-items`:
-  - **The working line in Edit, as glitchRx's:** it shows for every
-    render and zoomed patch (`app.busy`) as well as while a photo opens,
-    and the pills (export, ready, done, opening) step aside while a mask
-    is painted, as glitchRx's do. glitchRx's "too heavy live" pill has
-    no photoRx counterpart.
-  - **Shift-click to deselect:** Shift on a photo already selected takes
-    it out; the anchor stays.
-  - **The film strip's handle** (desktops): a small tab centered on the
-    strip's top edge, its chevron pointing the way the strip will go;
-    remembered on the device. Phones have no strip, so no handle.
-  - **The bottom bar, the same as glitchRx's** (Phil, 2026-12-19:
-    everything glitchRx shows, laid out alike): the photo's size,
-    upright ("at WxH" after a crop); on wide screens the format,
-    16-bit, turned upright, ICC and file size, and a raw's settings in a
-    few words; the render time with exact or approximate, on phones
-    too; and `photorx X.Y.Z` at the right end, the running server's
-    version. glitchRx moves its version tag to match (below); its
-    "remembered" and "too heavy live" have no photoRx counterpart.
-  - **The version in `systemctl --user status photorx`:** the unit is
-    `Type=notify` and the server sends `READY=1` and `STATUS=photoRx
-    X.Y.Z, serving <library>` once listening, again after a restart in
-    place (`notify.rs`, no new crate). The desktop app's own unit text
-    is the packaged file's, so it follows. glitchRx copies it (below).
-- ● **The add tab on the desktop** (merged from `desktop-add-tab`; Phil,
-  2026-12-19): the phone's add tab on the steps
-  panel's right edge in place of the tool rail, which is cut. A mouse
-  resting on the edge brings it out (hover intent, 120 ms) and it goes
-  back 1.2 s after the mouse leaves; the plus and the groups are clicked.
-  The tools row stays over the panel; the screen dims as on a phone. No
-  options round: it is the phone's layout. glitchRx copies it (below).
-
-### Surviving a panic (shared: glitchRx 0.11.1's "Surviving a panic")
+### Surviving a panic (shared: glitchRx 0.11.2's "Surviving a panic")
 
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
@@ -189,7 +70,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - A test per case: a reader that panics on one file in a test library,
   the rest still indexed; a poisoned lock, the next request answered.
 
-### Logs (shared: glitchRx 0.11.1's "Logs")
+### Logs (shared: glitchRx 0.11.2's "Logs")
 
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
@@ -236,7 +117,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - The startup banner people read in a terminal (the addresses, the
   library's mount, the token's note) stays as plain text.
 
-### The release check (shared: glitchRx 0.11.1's "The release check")
+### The release check (shared: glitchRx 0.11.2's "The release check")
 
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
@@ -248,7 +129,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - Run in CI on every push to `main` (a job of its own, after the gate),
   and as a step in the release runbook before tagging.
 
-### Fuzzing (shared: glitchRx 0.11.1's "Fuzzing")
+### Fuzzing (shared: glitchRx 0.11.2's "Fuzzing")
 
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
@@ -330,33 +211,38 @@ release's full plan is in `docs/archive/build-plans.md`.
   changes the shown file of each stack (a RAW+JPEG pair, D-22) or burst,
   not every file, as flags do; Phil, 2026-12-05: "fine for now, but that
   might be a revisit".
-- ○ **To bring to glitchRx** (from 0.6.0 and 0.8.0; photoRx says when to
-  switch):
-  - The crop screen's whole-pixel ratio fit, and its full-screen phone
-    layout (glitchRx's own code; any time).
-  - `CropTool`'s optional hooks (D-58), unused by glitchRx until the next
-    item.
-  - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
-    glitchRx runs rx-develop's warp, from a photoRx tag.
-  - The `[frame]` table (D-59): glitchRx 0.11.0 reads its `turns` and
-    refuses tilts; the tilts come with the warp, so a setlist from photoRx
-    keeps them there.
-  - The note on masks, once Phil has used them (the intersect jump in the
-    list is a candidate; Phil, 2026-12-05: "leave it for now").
-  - glitchRx opening projects from its library the same way photoRx does.
-  - Offered in earlier handoffs, not yet in glitchRx's CHANGELOG (check
-    there first): the soft-patch fix (its `cropKey` has photoRx 08b6e86's
-    bug), the Lighting step (rx-develop `tone.rs`), and rendering zoom
-    patches by region (photoRx `edit/part.rs`).
-  - From 0.17.0 (Phil, 2026-12-19: keep everything glitchRx needs here):
-    - ✓ Taken in glitchRx 0.11.0: the Toolbox heading, the fixed top bar
-      (scanRx still to take it; `~/.claude/patterns/pwa.md`), the bottom
-      bar, the add tab on the desktop (hover intent), the version in
-      `systemctl status` (`notify.rs`, `Type=notify`), quarter turns, and
-      the tabs (built there first; photoRx's fields on its `v0.11.0`).
-    - Zoom: load around the view, from `rx-ui` (above).
-    - The film strip's handle has no counterpart (glitchRx edits one
-      photo); the working line was glitchRx's.
+- ○ **To bring to glitchRx** (photoRx says when to switch):
+  - **In glitchRx 0.11.1**, to stand where photoRx 0.17.0 does:
+    - Zoom: load around the view, from `rx-ui` v0.1.0's `tiles`
+      (`docs/briefs/zoom-prefetch.md`; photoRx `ZoomStage`, `web/src/lib/zoom.ts`).
+    - The upgrade of jams kept in the browser: glitchRx's `upgrade()`
+      takes an unversioned jam as current, so one kept from before 0.11.0
+      with `tones`, `range` or `channel` does not move into its tabs
+      (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
+      with their version).
+  - **In glitchRx 0.11.2**, with the engineering (Phil, 2026-12-19):
+    - The crop screen's whole-pixel ratio fit, and its full-screen phone
+      layout (glitchRx's own code).
+    - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
+      geometry modes.
+    - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once
+      glitchRx runs rx-develop's warp, from a photoRx tag; with them the
+      `[frame]` tilts (D-59: glitchRx 0.11.0 reads `turns` and refuses
+      tilts).
+    - glitchRx opening projects from its library the same way photoRx
+      does.
+    - Offered in earlier handoffs, not yet in glitchRx's CHANGELOG (check
+      there first): the soft-patch fix (its `cropKey` has photoRx
+      08b6e86's bug), the Lighting step (rx-develop `tone.rs`), and
+      rendering zoom patches by region (photoRx `edit/part.rs`).
+    - Still on hold: the note on masks, once Phil has used them (the
+      intersect jump in the list is a candidate; Phil, 2026-12-05: "leave
+      it for now").
+  - ✓ Taken in glitchRx 0.11.0: the Toolbox heading, the fixed top bar
+    (scanRx still to take it; `~/.claude/patterns/pwa.md`), the bottom
+    bar, the add tab on the desktop (hover intent), the version in
+    `systemctl status`, quarter turns, and the tabs. The film strip's
+    handle has no counterpart (glitchRx edits one photo).
 
 ## Alongside, any time: in step with glitchRx
 
@@ -423,7 +309,7 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ● **Opening `.snrx`**: in 0.17.0 (above).
+- ● **Opening `.snrx`**: shipped in 0.17.0.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
 

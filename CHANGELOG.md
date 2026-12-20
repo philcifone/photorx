@@ -8,6 +8,61 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-19
+
+### Added
+
+- **Tabs that keep their own settings.** In Color balance, HSL, Curves
+  and Levels each tab holds its own values, so warm highlights and cool
+  shadows are one Color balance, and a red curve and a contrast curve one
+  Curves. A dot marks a tab that changes something. In HSL, All is a
+  rainbow dot at the start of the color row; select several colors to
+  edit them together, and a slider over colors set differently reads
+  "mixed" until you move it. Curves draws the other changed curves
+  faintly behind the one open. Edits made before keep their picture.
+- **Quarter turns.** Turn left and Turn right in the crop screen turn
+  the photo a quarter, with the crop, the masks and the spots moved
+  along. It shows at once. A smushed edit turns too.
+- **Turn while culling:** the Turn key on the photo view's and the
+  selection's bars, or `]` and `[`, turns the photo or every photo
+  selected; Undo puts it back.
+- **scanRx's frames** (`.snrx`) show in the library by their preview,
+  labeled SNRX. Edit opens the frame's 16-bit positive; the info panel
+  shows the scan and the conversion. A project made from one carries the
+  positive. photoRx never writes a `.snrx`.
+- **Zoom loads around the view.** After the first zoom, the parts of the
+  photo around the screen render in the background, nearest first, so
+  panning shows them at once instead of waiting.
+- A handle on the film strip hides it and shows it again, remembered on
+  the device.
+- Shift-click on a selected photo takes it out of the selection.
+- `systemctl --user status photorx` shows the version and the library
+  served, and systemd knows when the server is ready (`Type=notify`).
+
+### Changed
+
+- **The add tab on the desktop too**, in place of the tool rail: the same
+  green tab on the panel's right edge as on a phone. With a mouse it
+  comes out when the pointer rests on it and goes back a moment after it
+  leaves. It steps aside while cropping or in full view.
+- **The Toolbox heading** is always green, with a dot while it holds a
+  mask or a lowered opacity, and says what it holds.
+- **The bottom bar** shows what glitchRx's does: the photo's size, and on
+  wide screens its format, depth, color profile and file size and a raw's
+  settings; the render time, exact or approximate; and the version at
+  its right end, phones included.
+- The working line in Edit follows every render and zoomed patch, and
+  the notices step aside while a mask is painted.
+- photoRx's engine is now glitchRx 0.11.0's. A setlist with a tabbed step
+  is written as version 14; older edits, setlists and projects open as
+  they were made.
+
+### Fixed
+
+- Added to an iPhone's home screen, the app no longer starts with its
+  top bar blurred: the bar is fixed to the top of the window.
+- Zooming into a raw before it had finished developing showed nothing.
+
 ### Shared with glitchRx
 
 - glitchRx 0.11.0 took from photoRx: the Toolbox heading, the top bar
@@ -19,6 +74,10 @@ version always opens in a later one.
   (Color balance, Hue and saturation, Curves, Levels), on glitchrx-core
   `v0.11.0`, and its fix that puts the add tab away while cropping or in
   full view.
+
+### For code using rx-raw
+
+- No changes.
 
 ## [0.16.0] - 2026-12-13
 

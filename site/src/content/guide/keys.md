@@ -9,6 +9,7 @@
 | 6, 7, 8, 9 | Red, yellow, green, blue label |
 | Shift+6 | Purple label |
 | Shift with a flag or star key | Apply it and move on to the next photo |
+| ] / [ | Turn the photo (or the selection) right / left |
 | Ctrl+Z (Cmd+Z) | Undo, one change at a time |
 
 ## The grid
@@ -24,7 +25,8 @@
 | E | Edit the highlighted photo |
 
 With a mouse: click to highlight, double-click to open, Shift-click to
-select a run, Ctrl-click (Cmd-click) to add or remove one, and drag from
+select a run (Shift-click a selected photo to take it out), Ctrl-click
+(Cmd-click) to add or remove one, and drag from
 one photo to another to select everything between them. The grid scrolls
 by itself when you drag near its top or bottom.
 
@@ -59,5 +61,5 @@ culling keys act on.
 - **Photo view:** tap the left or right quarter of the photo to go back or
   on; swipe sideways to move; double tap to pick (or another action, in
   Settings); flick down to reject. Pinch to zoom, then drag to look around.
-- **Edit mode:** the tools come from the tab at the screen's edge, and the
+- **Edit mode:** the tools come from the green tab at the right edge, and the
   steps sit in a sheet you drag up or down.

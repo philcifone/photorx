@@ -7,8 +7,8 @@ it was, and the grid shows the edited picture.
 ## Steps
 
 An edit is a list of **steps**, run top to bottom, each working on the
-result of the one before. Add one from the tools at the right (on a phone,
-from the tab at the screen's edge): pick a group, then a tool. Every step
+result of the one before. Add one from the green tab at the panel's right
+edge (on a desktop, rest the pointer on it): pick a group, then a tool. Every step
 has an on/off switch, and its **Toolbox** holds its opacity and its mask.
 
 Hold a step to rearrange the list: select several, drag to reorder, rename,
@@ -28,9 +28,10 @@ back. A project can keep the smushed steps, or leave them out.
 
 - **Exposure**: brighter or darker, in stops.
 - **Levels**: the black point, white point and midtones, over the
-  histogram.
-- **Curves**: reshape the tones, for all channels or each of red, green
-  and blue.
+  histogram, for RGB and for each of red, green and blue.
+- **Curves**: reshape the tones: an RGB curve, then one each for red,
+  green and blue, each tab keeping its own. The others' curves show
+  faintly behind the one open.
 - **Dehaze**: takes away the haze over distant hills and skies; minus adds
   it, for a misty look.
 - **Vignette**: darken the corners to draw the eye in, or lighten them.
@@ -42,8 +43,10 @@ back. A project can keep the smushed steps, or leave them out.
   magenta (tint).
 - **Vibrance**: brings out muted colors and leaves strong ones and skin
   mostly alone; **Saturation**, beside it, moves every color alike.
-- **HSL**: the hue, saturation and lightness of each color.
-- **Color balance**: tint the shadows, midtones and highlights.
+- **HSL**: the hue, saturation and lightness of all colors (the rainbow
+  dot) and of each color. Select several colors to change them together.
+- **Color balance**: tint the shadows, midtones and highlights, each
+  with its own values.
 - **Invert**: a negative, and six other ways to turn colors over.
 
 **EQ**: four curve tools, each across something different.
@@ -58,6 +61,8 @@ back. A project can keep the smushed steps, or leave them out.
   make it more or less colorful, lighter or darker.
 - **Neutrals EQ**: tint only the grays at each brightness: cool shadows and
   warm highlights, or a cast taken out of the whites.
+
+A dot on a tab means that tab changes something.
 
 **Pixel**
 
@@ -81,7 +86,8 @@ back. A project can keep the smushed steps, or leave them out.
 
 The crop key above the steps opens the crop screen: Free or a fixed shape
 (Original, 1:1, 5:4, 16:9), **Straighten** to level a horizon, and
-**Perspective** to stand up walls that lean. They belong to the photo, not
+**Perspective** to stand up walls that lean. The two arrows at the right
+turn the photo a quarter left or right, with the crop and masks. They belong to the photo, not
 the step list, so moving the frame never changes a step.
 
 In Perspective, **Draw lines** lets you trace along two or more edges that
