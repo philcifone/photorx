@@ -22,14 +22,13 @@ glitchRx 0.11.1: **whichever
 app builds a piece first is the original the other copies**, and both
 CHANGELOGs say so.
 
-**Order** (Phil, 2026-12-19): ● `.snrx`; ▶ quarter turns (merge after
-Phil's check); then (1) ● the PWA blur test page and the icon background,
-together; (2) ▶ the small items, matching glitchRx where it has them, with the
+**Order** (Phil, 2026-12-19): ● `.snrx`; ● quarter turns; then (1) ● the
+PWA blur test page and the icon background, together; (2) ● the small items, matching glitchRx where it has them, with the
 bottom bar made the same in both and the add tab on the desktop (Phil,
-2026-12-19); (3) ● the tabs brief and options round here, then ▶ the
+2026-12-19); (3) ● the tabs brief and options round here, then ● the
 handoff to glitchRx (it builds the tabs, the shared core first, and
-copies the rest under "To bring to glitchRx"), in one trip, then ▶
-photoRx's fields on its `v0.11.0`; (4) the engineering work last: glitchRx
+copies the rest under "To bring to glitchRx"), in one trip, then ●
+photoRx's fields on its `v0.11.0`; (4) ○ the engineering work last: glitchRx
 0.11.1 builds it first, and photoRx copies it after.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
@@ -69,12 +68,12 @@ label, never stacked; Edit opens its 16-bit positive; the info panel
 shows its scan and conversion; a project from one carries the positive.
 The `phrx` fuzz target below takes this reader too.
 
-### Tabs that keep their own settings (glitchRx builds it first) ▶
+### Tabs that keep their own settings (glitchRx builds it first) ●
 
 Brief: `docs/briefs/tabs-own-settings.md`. Options round decided
 (Phil, 2026-12-19: 1A 2A 3A 4B, the recommendations):
 `docs/options/2026-12-19-tabs.html`. Built in glitchRx 0.11.0; photoRx's
-fields built on `tabs`, on glitchrx-core `v0.11.0` (its `TabbedFields`,
+fields merged from `tabs`, on glitchrx-core `v0.11.0` (its `TabbedFields`,
 `lib/tabs.ts` and the field props, as there).
 
 Phil, 2026-12-19: in Color balance, Hue and saturation, Curves and Levels,
@@ -97,7 +96,7 @@ tab. Needs a brief and an options round.
   EQ's dot under a changed color; Curves draws the other changed curves
   faintly. No color picker in Hue and saturation: that is Hue EQ's.
 
-### Quarter turns, in Crop and in culling (photoRx's own) ▶
+### Quarter turns, in Crop and in culling (photoRx's own) ●
 
 Phil, 2026-12-19: a turn-left and a turn-right button in Crop mode, just
 the two arrows (Lucide `rotate-ccw`, `rotate-cw`), at the right of Crop |
@@ -138,8 +137,7 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
 - ● **The Toolbox heading** (on `quarter-turns`): always green, with the
   changed-tab dot when it holds a mask or opacity, and "· masks &
   opacity" after it, saying what it holds. To glitchRx too (below).
-- ▶ The rest are on `small-items` (from `fixed-top-bar`), green, for
-  Phil to check:
+- ● The rest, merged from `small-items`:
   - **The working line in Edit, as glitchRx's:** it shows for every
     render and zoomed patch (`app.busy`) as well as while a photo opens,
     and the pills (export, ready, done, opening) step aside while a mask
@@ -163,8 +161,8 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
     X.Y.Z, serving <library>` once listening, again after a restart in
     place (`notify.rs`, no new crate). The desktop app's own unit text
     is the packaged file's, so it follows. glitchRx copies it (below).
-- ▶ **The add tab on the desktop** (on `desktop-add-tab`, from
-  `small-items`; Phil, 2026-12-19): the phone's add tab on the steps
+- ● **The add tab on the desktop** (merged from `desktop-add-tab`; Phil,
+  2026-12-19): the phone's add tab on the steps
   panel's right edge in place of the tool rail, which is cut. A mouse
   resting on the edge brings it out (hover intent, 120 ms) and it goes
   back 1.2 s after the mouse leaves; the plus and the groups are clicked.
