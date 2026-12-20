@@ -8,6 +8,14 @@ Updated 2026-12-19.
 
 ## Released
 
+- **0.17.0** (2026-12-19), merged and pushed: opening scanRx's `.snrx`,
+  quarter turns (Crop, culling, smushed), tabs that keep their own
+  settings (glitchrx-core `v0.11.0`), the zoom prefetch (`rx-ui`
+  v0.1.0), the add tab on the desktop, the fixed top bar, the Toolbox
+  heading, the bottom bar as glitchRx's, the `systemctl` Status line.
+  The first `v0.17.0` tag's build failed (npm 12 refused the `rx-ui`
+  git pin); fixed on `main` (the tarball and `web/.npmrc`), CI green;
+  the tag waits to move to the fix, then the GitHub Release builds.
 - **0.16.0** (2026-12-13), tagged and pushed: groups of steps and smush,
   from glitchRx 0.10.0; projects with a smush are version 3.
 - **0.15.3** (2026-12-12), tagged and pushed, alongside glitchRx 0.10.0:
@@ -25,43 +33,33 @@ Updated 2026-12-19.
 
 ## Waiting on Phil
 
-- glitchRx: its client `upgrade()` treats an unversioned step as current,
-  so a jam kept in the browser from 0.10 with `tones`, `range` or
-  `channel` would not move into its tabs. photoRx's fix is
-  `web/src/editor/lib/upgrade.ts` (bring to glitchRx 0.11.1).
+- Say whether to move the `v0.17.0` tag to the fixed `main`; then the
+  release builds and `just aur 0.17.0` runs, and you reinstall
+  (`makepkg -si` in `~/aur/photorx`, then restart `photorx.service`).
+- Push `rx-ui`'s README fix (one commit in `~/coding/rx-ui`: pin a tag
+  as its tarball with `allow-remote=root`).
+- glitchRx 0.11.1 (the prompt given 2026-12-19): the zoom prefetch from
+  `rx-ui` and the upgrade fix, then its engineering as 0.11.2
+  (ROADMAP, "To bring to glitchRx").
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
-- Push photoRx's `main` when ready (it holds the zoom prefetch and tabs
-  merges, not yet pushed).
 - The `systemctl` Status line shows once a package with the new unit is
   installed.
 
 ## In progress
 
-- **0.17.0** (ROADMAP). Merged: opening `.snrx`, quarter turns, the
-  Toolbox heading, the fixed top bar (the PWA blur), the small items
-  (the bottom bar as glitchRx's) and the add tab on the desktop
-  (2026-12-19), and the tabs (2026-12-19, on glitchrx-core `v0.11.0`).
-  Every feature of 0.17.0 is in; only the engineering work is left,
-  which glitchRx 0.11.1 builds first.
-- **Zoom prefetch and `rx-ui`**: merged 2026-12-19 (brief
-  `docs/briefs/zoom-prefetch.md`), with the fix for zooming a raw not yet
-  developed. `rx-ui` v0.1.0 is tagged and pushed
-  (`github.com/philcifone/rx-ui`, working copy `~/coding/rx-ui`) and
-  pinned in `web/package.json`. glitchRx takes the prefetch from that
-  tag later.
+- Nothing on a branch. **0.17.1**, the engineering release (ROADMAP),
+  waits for glitchRx 0.11.2 to build it first.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
 ## Next up
 
-- **0.17.0:** glitchRx 0.11.1 builds the engineering release
-  (surviving bad files, logs, the release check, fuzzing); photoRx copies
-  it, adds its own migrations safety, then cuts 0.17.0. The release check run
-  by hand on 2026-12-15 (a clean `git archive` of `main`, `npm ci`, the
-  PKGBUILD's `cargo test --frozen --release`) passed with no raw
-  fixtures.
+- **0.17.1:** glitchRx 0.11.1 takes the zoom prefetch; glitchRx 0.11.2
+  builds the engineering work (surviving bad files, logs, the release
+  check, fuzzing); photoRx copies it, adds its own migrations safety, and
+  cuts 0.17.1.
 
 Later, no order:
 
