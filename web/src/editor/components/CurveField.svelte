@@ -62,10 +62,12 @@
     eq = false,
     hue,
     histogram,
+    channel = 'rgb',
+    ghosts = [],
     oninput,
     onchange,
   }: {
-    /** The step, for its histogram and channel. */
+    /** The step, for its histogram. */
     uid: string;
     text: string;
     /** The `eq` effect's gain curve rather than a tone curve. */
@@ -75,6 +77,12 @@
     /** Where the histogram comes from, if not the step's input (the Raw
      *  screen's curve: the raw before its curve). */
     histogram?: () => Promise<Histogram | null>;
+    /** Which channel's histogram shows behind the curve (Curves' open tab). */
+    channel?: string;
+    /** The step's other changed curves, drawn faintly behind this one
+     *  (Curves' tabs, option 4B, as glitchRx 0.11.0's); only this one
+     *  takes touches. */
+    ghosts?: { text: string; channel: string }[];
     /** Live change while dragging. */
     oninput: (v: string) => void;
     /** A finished change, recorded in history. */
@@ -123,16 +131,24 @@
   /** The point under a finger right now. */
   let pressed = $state(-1);
 
-  /** The curve as an SVG path, sampled every two input steps. */
-  const path = $derived.by(() => {
-    const f = draw(points);
+  /** A curve as an SVG path, sampled every two input steps. */
+  function pathOf(pts: CurvePoint[]): string {
+    const f = draw(pts);
     let d = '';
     for (let x = 0; x <= 256; x += 2) {
       const xi = Math.min(x, 255);
       d += `${d ? 'L' : 'M'}${xi},${sy(f(xi)).toFixed(2)}`;
     }
     return d;
-  });
+  }
+  const path = $derived(pathOf(points));
+  /** The other changed curves, as faint paths in their channel's color. */
+  const ghostPaths = $derived(
+    ghosts.flatMap((g) => {
+      const pts = parseCurve(g.text);
+      return pts ? [{ d: pathOf(pts), channel: g.channel }] : [];
+    }),
+  );
 
   // The histogram of the picture reaching this step, behind the curve, as
   // in Photoshop: refreshed a moment after each new preview, since the
@@ -155,7 +171,6 @@
     return () => clearTimeout(histTimer);
   });
 
-  const channel = $derived(app.step(uid)?.params.channel ?? 'rgb');
   /** The histogram as a filled shape under a 255 x 255 box. */
   const histPath = $derived(hist && !flat ? histogramPath(countsFor(hist, channel), 255) : '');
 
@@ -451,6 +466,7 @@
       {:else}
         <line class="diag" x1="0" y1="255" x2="255" y2="0" />
       {/if}
+      {#each ghostPaths as g (g.channel)}<path class="ghost {g.channel}" d={g.d} />{/each}
       <path class="line" d={path} />
       {#each points as [x, y], i (i)}
         {#if marks.includes(i)}<circle class="ring" cx={x} cy={sy(y)} r="11" />{/if}
@@ -641,6 +657,27 @@
     stroke-width: 0.75;
     stroke-dasharray: 3 4;
     opacity: 0.6;
+  }
+
+  /* Another tab's curve: thin and faint, in its channel's color. */
+  .ghost {
+    fill: none;
+    stroke: var(--fg-dim);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+    opacity: 0.55;
+  }
+
+  .ghost.red {
+    stroke: #cc241d;
+  }
+
+  .ghost.green {
+    stroke: #98971a;
+  }
+
+  .ghost.blue {
+    stroke: #458588;
   }
 
   .line {
