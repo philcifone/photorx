@@ -427,6 +427,25 @@ mod tests {
         assert!(read(&bad).is_err());
     }
 
+    /// glitchrx-core 0.11.0's tabs: an older Color balance or Hue and
+    /// saturation step read by photoRx moves into the tab it targeted, and
+    /// the setlist is written back as version 14.
+    #[test]
+    fn an_old_tabbed_step_moves_into_its_tab() {
+        let text = format!(
+            "{HEAD}\n[[jam]]\neffect = \"balance\"\neffect_version = 2\nseed = 0\ntones = \"shadows\"\nred = 10\n\
+             \n[[jam]]\neffect = \"hsl\"\neffect_version = 2\nseed = 0\nrange = \"reds+blues\"\nsaturation = 30\n"
+        );
+        let r = read(&text).unwrap();
+        let p = |i: usize, k: &str| r.steps[i].params.get(k).map(String::as_str);
+        assert_eq!(p(0, "shadows_red"), Some("10"));
+        assert_eq!((p(0, "tones"), p(0, "red")), (None, None));
+        assert_eq!(p(1, "reds_saturation"), Some("30"));
+        assert_eq!(p(1, "blues_saturation"), Some("30"));
+        assert_eq!(p(1, "range"), None);
+        assert!(write(&r).contains("version = 14"));
+    }
+
     /// A raw's setlist as glitchRx 0.7.0 writes it (version 12, its
     /// `[develop]` table, a glitch step), as written by its command line.
     #[test]
