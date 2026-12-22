@@ -8,6 +8,47 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-22
+
+### Changed
+
+- **A look with depth**, shared with glitchRx and ScanRx (`rx-ui` 0.2.2):
+  bars, windows and cards are raised, fields and tracks are sunk, and every
+  button is a key that goes down when pressed. Photos are never shaded; they
+  cast a shadow on a neutral gray, a little lighter in dark. Color labels
+  glow when on.
+- **Scrolling areas are wells:** the folder list, the steps, the Raw toolbox
+  and the windows scroll over a darker floor, under a shade from the bars.
+- **One folder list** for the library, a folder's subfolders and the folder
+  picker: a raised card with grooves between its rows.
+- **One head for every window:** X at the left, the green key at the right.
+  Settings, Find and a selection's keywords change only on Save or Done; X
+  and Escape cancel.
+- **Edit mode as glitchRx's:** Done is a green key with a check mark, at the
+  top and in the bar at the foot. The Toolbox's heading says what it holds,
+  and its line stays put as it opens. A group's panel matches too.
+- **The Raw toolbox's header stays at the top**, with the gray point, the
+  tone curve and Done, and the settings scroll under it.
+- The website has the same look, new screenshots, and code that is readable
+  in light mode.
+
+### Fixed
+
+- Opening a folder or a photo on a phone no longer reloads the page, which
+  flashed blank first.
+- Edit mode's bar fits a phone: Remove ran off the edge on narrow screens.
+- A long list no longer squashes Edit mode's header, which left Done
+  sticking out below it.
+- The position marker under the top bar ends at the green tab, so it still
+  shows at the last photo, and the working line passes behind the tab.
+
+### Shared with glitchRx
+
+- glitchRx 0.11.1 took from photoRx 0.17.0: the zoom prefetch (`rx-ui`
+  v0.1.0's tiles, pinned as the tag's tarball) and the upgrade of jams
+  kept in the browser (`upgrade.ts`, with steps saved with their effect
+  version).
+
 ## [0.17.0] - 2026-12-19
 
 ### Added
@@ -944,7 +985,10 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.15.3...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/philcifone/photorx/compare/v0.17.0...v0.17.1
+[0.17.0]: https://github.com/philcifone/photorx/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/philcifone/photorx/compare/v0.15.3...v0.16.0
 [0.15.3]: https://github.com/philcifone/photorx/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/philcifone/photorx/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/philcifone/photorx/compare/v0.15.0...v0.15.1

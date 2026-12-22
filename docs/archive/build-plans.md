@@ -705,3 +705,11 @@ Phil let it go. libaraxia's files are #282828 (`~/.claude/patterns/app-icon.md`)
   back 1.2 s after the mouse leaves; the plus and the groups are clicked.
   The tools row stays over the panel; the screen dims as on a phone. No
   options round: it is the phone's layout. glitchRx copies it (below).
+
+#### 0.17.1: the family's depth ✓ released 2026-12-22
+
+- ● ScanRx's look (`~/.claude/patterns/depth.md`), with one folder list and
+  one window head. How it behaves is SPEC section 7.
+- ● Edit mode, the Toolbox and the group panel as glitchRx 0.11.2's, on
+  `rx-ui`'s first components (0.2.0 to 0.2.2); scrolling areas as wells; the
+  Raw toolbox's header stays put; the depth on the site.

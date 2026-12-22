@@ -8,6 +8,10 @@ Updated 2026-12-22.
 
 ## Released
 
+- **0.17.1** (2026-12-22), tagged and pushed: the family's depth, one
+  folder list and window head, edit mode as glitchRx's (`rx-ui` 0.2.2),
+  scrolling areas as wells, the Raw toolbox's fixed header, no page reload
+  on a phone.
 - **0.17.0** (2026-12-19), tagged, pushed, GitHub Release up: opening scanRx's `.snrx`,
   quarter turns (Crop, culling, smushed), tabs that keep their own
   settings (glitchrx-core `v0.11.0`), the zoom prefetch (`rx-ui`
@@ -33,13 +37,12 @@ Updated 2026-12-22.
 
 ## Waiting on Phil
 
-- **Release 0.17.1**: merge `glitchrx-0.11.2-back` first, then say
-  "release 0.17.1" here.
-- **glitchRx 0.11.2, the depth**: the prompt was given 2026-12-22 and runs
-  in glitchRx's own session. Its engineering is 0.11.3 (ROADMAP, "To bring
-  to glitchRx").
-- ScanRx still has its own copy of `depth.css`, the same as `rx-ui`
-  0.1.1's: import `rx-ui/depth.css` there when next working in it.
+- **Install 0.17.1 on the desktop** (it has 0.17.0): the package runbook
+  below, once the GitHub Release is up.
+- **glitchRx 0.11.2** is released from its own session. Its engineering is
+  0.11.3 (ROADMAP, "To bring to glitchRx").
+- ScanRx still has its own copy of `depth.css`, without the wells: Phil has
+  the prompt that moves it onto `rx-ui` 0.2.2.
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
 - The `systemctl` Status line shows once a package with the new unit is
@@ -47,13 +50,7 @@ Updated 2026-12-22.
 
 ## In progress
 
-- **Branch `glitchrx-0.11.2-back`**, green, waiting for the word to merge:
-  no page reload on a phone when a folder or photo opens; edit mode as
-  glitchRx's, on `rx-ui` 0.2.2's components; scrolling areas are wells, and
-  the Raw toolbox's header stays put; the depth on the site.
-- **0.17.1, the family's depth**, is on `main`, not
-  released: `rx-ui` 0.1.1 pinned, gate green. It is cut when Phil says
-  (the release runbook).
+Nothing.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
