@@ -20,7 +20,9 @@
     left: 0;
     right: 0;
     height: 2px;
-    z-index: 3; /* over the position line and the editor */
+    z-index: 1; /* over the position line and the editor, which come before
+                   it in the page; behind the top bar's tabs (2), whose
+                   domed foot it would cross */
     overflow: hidden;
     pointer-events: none;
     opacity: 0;

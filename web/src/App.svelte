@@ -491,6 +491,8 @@
 
   // Where the grid's position line puts its marker: the scroll position.
   // (The photo view draws its own, under its header.)
+  /** Where the position line stops: at the top bar's green tab (TopBar). */
+  let tabEdge = $state(0);
   const position = $derived(shown.length < 2 || loupe !== null ? null : scrolled);
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
@@ -1398,6 +1400,7 @@
         }}
     onback={editing !== null ? closeEdit : null}
     tools={editing !== null ? editKeys : null}
+    bind:tabEdge
   />
 
   {#snippet editKeys()}<EditKeys />{/snippet}
@@ -1562,7 +1565,7 @@
   />
 {/if}
 
-<PositionLine at={position} />
+<PositionLine at={position} end={tabEdge} />
 <WorkingLine />
 
 <svelte:window onkeydown={onGridKey} />

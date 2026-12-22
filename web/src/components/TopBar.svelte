@@ -16,7 +16,7 @@
 <script lang="ts">
   import { ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import HangingTab from './HangingTab.svelte';
-  import { hangingCurve } from '../lib/edgetab';
+  import { hangingCurve, lineEnd } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
 
@@ -32,6 +32,7 @@
     action,
     onback = null,
     tools = null,
+    tabEdge = $bindable(0),
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
@@ -51,6 +52,8 @@
     onback?: (() => void) | null;
     /** In edit mode: its keys (compare, undo, redo), where Rescan is. */
     tools?: Snippet | null;
+    /** Out: where the position line stops, px from the right (lineEnd). */
+    tabEdge?: number;
   } = $props();
 
   // The tabs are measured, because their depth changes in a home-screen app
@@ -63,6 +66,9 @@
   let nameW = $state(140);
   // The curve leaves the green tab room for its icon on phones.
   const curve = $derived(hangingCurve(tabH, Math.min(52, endW - 24)));
+  $effect(() => {
+    tabEdge = lineEnd(endW, curve.s);
+  });
 
   // On phones, the folder's own name rather than a path cut off midway.
   const leaf = $derived(where.slice(where.lastIndexOf('/') + 1));

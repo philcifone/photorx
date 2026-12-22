@@ -31,7 +31,7 @@
   import { work, DELAY_MS } from '../lib/work.svelte';
   import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
   import HangingTab from './HangingTab.svelte';
-  import { hangingCurve } from '../lib/edgetab';
+  import { hangingCurve, lineEnd } from '../lib/edgetab';
   import { tick } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
@@ -651,6 +651,7 @@
     >
       <Info size={19} strokeWidth={1.75} />
     </button>
+    <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} end={lineEnd(editW, editCurve.s)} under />
     <!-- Edit, as the top bar's green tab: hanging from the top right. -->
     <button
       class="edit-tab tab end"
@@ -666,7 +667,6 @@
         <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
       </HangingTab>
     </button>
-    <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} under />
   </header>
 
   {#if zoomed || pendingZ}
