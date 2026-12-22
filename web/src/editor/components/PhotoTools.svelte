@@ -25,7 +25,7 @@
 <section class="card tools" aria-label="Canvas">
   <div class="line">
   <button
-    class="tool"
+    class="tool raised"
     class:on={!!app.recipe.crop}
     onclick={() => app.startCrop()}
     disabled={busy}
@@ -35,7 +35,7 @@
     <CropIcon size={18} strokeWidth={1.75} />
   </button>
   <button
-    class="tool zoom"
+    class="tool raised zoom"
     class:on={app.zoomed}
     onclick={() => app.toggleZoom()}
     disabled={busy || !app.doc}
@@ -57,7 +57,9 @@
 
 <style>
   .card {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: var(--radius-lg);
     padding: 10px 12px;
   }
@@ -73,7 +75,7 @@
   .line {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
   }
 
   .tool {
@@ -84,7 +86,6 @@
     min-width: 40px;
     justify-content: center;
     padding: 4px 10px;
-    border-radius: 999px;
     font-size: 0.9rem;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
@@ -97,7 +98,6 @@
 
   /* On: the photo is cropped, or zoomed in. */
   .tool.on {
-    background: var(--accent-soft);
     color: var(--accent);
   }
 </style>

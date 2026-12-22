@@ -10,11 +10,17 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.17.1: surviving bad files, logs, a release check and fuzzing
+## 0.17.1: the family's depth
+
+✓ ScanRx's look (`~/.claude/patterns/depth.md`), with one folder list and
+one window head: built and on `main`, waiting to be released. How it
+behaves is SPEC section 7. Next: the same in glitchRx.
+
+## 0.17.2: surviving bad files, logs, a release check and fuzzing
 
 The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
 app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
-photoRx 0.17.1 with glitchRx 0.11.2). Nothing in the app looks or works
+photoRx 0.17.2 with glitchRx's engineering release). Nothing in the app looks or works
 differently and every render and export stays byte for byte the same.
 It comes from the senior-engineer review (Phil, 2026-12-15), the same
 review glitchRx had. Most of it is shared with glitchRx 0.11.2, which
@@ -177,6 +183,27 @@ CHANGELOGs say so.
   keywords and paths come through. Today migrations are only ever run
   on an empty database.
 
+### Two windows on one server (a bug, found in ScanRx: fix first)
+
+○ **Problem.** Started a second time (a double-clicked `.phrx` while the
+app is open, or the launcher), `photorx-desktop` opens a second window,
+which joins the first one's server (`Source::Join` in
+`crates/photorx-desktop/src/main.rs`). Close the first window and its
+server stops under the second, which then fails every request ("Load
+failed"), with nothing said. Keep running turned off in one window
+starts a server there, which the other window then uses unawares; and an
+export running on it is cut short when that window closes. Found in
+ScanRx's copy of this app (its slice 14), where a preview was cut short.
+
+○ **Fix, as ScanRx did** (ScanRx's `crates/scanrx-desktop/src/main.rs`,
+`second_start`; read it first): one app at a time on the default data
+folder, with `tauri-plugin-single-instance` (2.4), registered first and
+only when `--data` is not given, so a development copy still runs beside
+it. A second start hands the running app its file (the `launch_file`
+path, then the page's `photorx-launch` event, as macOS's open event
+already does) and brings the window forward; the new copy quits. A
+relative file argument is taken from the second start's own folder.
+
 ## Left from shipped releases
 
 Open items that came up during a release and did not ship with it; the
@@ -253,7 +280,8 @@ other's files (D-65).
   auth, design tokens and the UI kit first; then the editor and masks,
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
   How: CLAUDE.md, "The family" (three repos, crates and `rx-ui` pinned
-  to tags). `rx-ui` v0.1.0 holds the zoom prefetch's tiles.
+  to tags). `rx-ui` holds the zoom prefetch's tiles and, from 0.1.1,
+  `depth.css`.
   - Candidates, from the "copied from glitchRx" notes in photoRx's code
     (not yet compared line by line: diff each against glitchRx's before
     moving it; ticked once it lives in `rx-ui` or the shared crates):
@@ -312,6 +340,11 @@ side. Each needs a brief here when its turn comes.
 - ● **Opening `.snrx`**: shipped in 0.17.0.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
+- ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
+  setting by setting.** Nothing starts until he names one. (The keys
+  themselves came with 0.17.1; the color labels' circles glow as the LEDs
+  do.) For reference: `~/.claude/patterns/keys.md`, and scanRx's
+  `NamingDialog.svelte`.
 
 ## Postponed
 

@@ -165,8 +165,8 @@
         aria-pressed={filter.colors.includes(c)}
         aria-label={`${c} label`}
         title={`${c[0].toUpperCase()}${c.slice(1)} label`}
-        onclick={() => toggleColor(c)}
-      ></button>
+        onclick={() => toggleColor(c)}><span class="label-dot"></span></button
+      >
     {/each}
   </div>
 
@@ -300,7 +300,6 @@
   .star {
     width: 32px;
     height: 30px;
-    border-radius: 8px;
     --tint: var(--label-yellow);
   }
   /* Lit stars as on the cull bar: Gruvbox's darker yellow on a light key. */
@@ -325,7 +324,6 @@
     min-width: 76px;
     height: 34px;
     padding: 0 12px;
-    border-radius: 9px;
     font-size: 0.9rem;
   }
   .keyseg {
@@ -341,7 +339,6 @@
     height: 34px;
     padding: 0 9px;
     gap: 5px;
-    border-radius: 9px;
     font-size: 0.85rem;
   }
   .findkey {
@@ -358,22 +355,14 @@
     gap: 7px;
     border-radius: 9px;
   }
-  /* A key per color: an outlined dot when off, filled when on. */
+  /* A key per color, its circle as the cull bar's (app.css .label-dot). */
   .dot {
     width: 34px;
     height: 34px;
-    border-radius: 9px;
   }
-  .dot::before {
-    content: '';
+  .dot .label-dot {
     width: 14px;
     height: 14px;
-    border-radius: 50%;
-    border: 2px solid var(--c);
-    box-sizing: border-box;
-  }
-  .dot.on::before {
-    background: var(--c);
   }
   /* The part of the filter that photos on screen now contradict (Phil,
      2026-12-01): outlined in Gruvbox red. */
@@ -397,7 +386,6 @@
     height: 34px;
     gap: 6px;
     padding: 0 12px;
-    border-radius: 9px;
     font-size: 0.9rem;
   }
   .exportkey:disabled {

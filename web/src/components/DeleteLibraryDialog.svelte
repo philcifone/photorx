@@ -3,6 +3,7 @@
      but the one in use. Wording Phil's (2026-12-01), lightly edited. -->
 <script lang="ts">
   import type { SettingsView } from '../lib/api';
+  import XMark from './XMark.svelte';
 
   type Library = { path: string; name: string };
 
@@ -39,8 +40,12 @@
 
 <dialog bind:this={dialog} aria-labelledby="delete-library-title">
   {#if library}
-    <div class="body">
+    <div class="window-head">
+      <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
       <h2 id="delete-library-title">Delete {library.name}?</h2>
+      <button class="button danger" onclick={confirm} disabled={busy}>{busy ? 'Deleting...' : 'Delete'}</button>
+    </div>
+    <div class="body">
       <p class="mono dim small">{library.path}</p>
       <p>
         <strong>This does not delete your images.</strong> It deletes the database that holds all of your
@@ -51,12 +56,6 @@
         <p class="error small" role="alert">{error}</p>
       {/if}
     </div>
-    <div class="foot">
-      <button class="button" onclick={() => dialog.close()}>Cancel</button>
-      <button class="button danger" onclick={confirm} disabled={busy}>
-        {busy ? 'Deleting...' : 'Delete'}
-      </button>
-    </div>
   {/if}
 </dialog>
 
@@ -66,10 +65,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-  h2 {
-    font-size: 1.2rem;
-    overflow-wrap: anywhere;
   }
   p {
     margin: 0;
@@ -87,12 +82,5 @@
   }
   .error {
     color: var(--danger);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 10px var(--pad);
-    border-top: var(--hairline);
   }
 </style>

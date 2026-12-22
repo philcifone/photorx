@@ -316,6 +316,37 @@ unsupported file, missing file (moved or unmounted), 10,000-photo folder,
 
 Style: D-18 to D-21. Stars are visible on grid cells and in the loupe (D-5).
 
+Windows share one head (`.window-head`, `app.css`): X at the left, the title,
+and the green key at the right that does it (red for a delete). X and Escape
+leave everything as it was: Settings and a selection's keywords are sent only
+by Save, and Find goes back to the filter it opened with. At once, without
+Save: the theme, switching or deleting a library, a backup, and what other
+devices may reach. A window with nothing to save (Export, the keyword list)
+has only an X, at the right. An X is never outlined.
+
+Depth, the family's look (`rx-ui`'s `depth.css`, shared unchanged; photoRx's
+own differences in `web/src/depth-photorx.css`):
+
+- **Raised:** the filter, cull and select bars, dialogs, floating panels and
+  menus; half as high, the cards in a dialog and the editor's step cards.
+- **Sunk:** the tracks of segmented controls, text fields, dropdowns, the
+  editor's film strip. The info panel's title, caption, keywords and notes
+  are plain text until written in, then sunk.
+- **Keys:** every button with a word on it, the filter, cull and select
+  bars' buttons, Find's values. Pressed, a key's cap goes down; on, it is
+  tinted and stays level. The green ones, and the green tabs, are domed.
+- **Folder lists** are one card and one row (`FolderRow.svelte`): the tree,
+  the open folder's subfolders and the folder picker. The card is a raised
+  plate with a light line round its edge; grooves part the rows; a row
+  pressed, or the one the grid shows, sinks in. A chevron at the right leads
+  into the folder; in the tree it opens the folder in place instead.
+- **The smush line** is a flat line; its handle is a key, green while held.
+- **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
+- **Color labels** on keys are a ring; on, the circle fills and glows.
+- **Photos are never shaded.** In the grid each casts a shadow on the stage,
+  drawn outside it. The stage is a neutral gray: `#c8c8c8` in light,
+  `#2f2f2f` in dark.
+
 ## 8. Metadata
 
 Keywords are hierarchical (`places/philly`). Title, caption and notes are plain text. All of it lives

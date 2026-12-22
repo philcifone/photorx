@@ -38,7 +38,7 @@
   <h3 class="section-label">Raw toolbox</h3>
   <section class="card" aria-label="Raw toolbox">
     <button
-      class="tool"
+      class="tool raised"
       class:on={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping || smushed}
@@ -56,7 +56,9 @@
 <style>
   /* As the Canvas card beside it (PhotoTools). */
   .card {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: var(--radius-lg);
     padding: 10px;
   }
@@ -68,7 +70,6 @@
     min-height: 36px;
     max-width: 100%;
     padding: 4px 12px 4px 10px;
-    border-radius: 999px;
     font-size: 0.9rem;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
@@ -87,7 +88,6 @@
 
   /* On: the raw is developed differently from the camera's settings. */
   .tool.on {
-    background: var(--accent-soft);
     color: var(--accent);
   }
 </style>

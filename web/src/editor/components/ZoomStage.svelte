@@ -296,7 +296,7 @@
 >
   {#if rect}
     <img
-      class="photo"
+      class="picture"
       class:sharpen={waitedLong}
       src={shown}
       alt=""
@@ -311,7 +311,7 @@
            prefetch), under the patch, so a pan shows them at once. -->
       {#each app.pieces as piece (piece.url)}
         <img
-          class="photo patch"
+          class="picture patch"
           class:pixelated
           src={piece.url}
           alt=""
@@ -327,7 +327,7 @@
       <!-- Part of the full-resolution render, placed over the same part of
            the picture; it moves with a pan until the next one arrives. -->
       <img
-        class="photo patch"
+        class="picture patch"
         class:pixelated
         src={patch.url}
         alt=""
@@ -418,7 +418,7 @@
   }
 
   /* Placed by the view; may be far larger than the stage when zoomed. */
-  .photo {
+  .picture {
     position: absolute;
     max-width: none;
     display: block;
@@ -446,7 +446,7 @@
       filter: blur(3px);
     }
   }
-  .photo.sharpen {
+  .picture.sharpen {
     animation: sharpen 0.35s ease-out both;
   }
   @keyframes sharpen {
@@ -463,7 +463,7 @@
       animation: none;
       filter: blur(3px);
     }
-    .photo.sharpen {
+    .picture.sharpen {
       animation: none;
     }
   }

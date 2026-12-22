@@ -50,11 +50,12 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Buttons. The default is a soft filled button; `.primary` is the one solid
-   call to action; `.icon` and `.plain` are bare, tinted with the accent, like
-   iOS toolbar buttons. */
+   Buttons. A button with a word on it is a key: `.button`, `.primary` the
+   green one, or `.raised` (app.css, depth.css), which the rules here leave
+   alone. `.icon` and `.plain` are bare, tinted with the accent, like iOS
+   toolbar buttons. */
 
-:where(.editor, body > .edge) button {
+:where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)) {
   min-height: 34px;
   padding: 6px 14px;
   background: var(--fill);
@@ -76,13 +77,8 @@
 /* Hover effects only where a pointer really hovers (Safari keeps a tapped
    element in :hover). */
 @media (hover: hover) {
-  :where(.editor, body > .edge) button:hover:not(:disabled) {
+  :where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)):hover:not(:disabled) {
     background: var(--fill-strong);
-  }
-
-  :where(.editor, body > .edge) button.primary:hover:not(:disabled) {
-    background: var(--accent);
-    filter: brightness(1.08);
   }
 
   :where(.editor, body > .edge) button.icon:hover:not(:disabled),
@@ -91,19 +87,13 @@
   }
 }
 
-:where(.editor, body > .edge) button:active:not(:disabled) {
+:where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)):active:not(:disabled) {
   opacity: 0.6;
 }
 
 :where(.editor, body > .edge) button:disabled {
   opacity: 0.35;
   cursor: default;
-}
-
-:where(.editor, body > .edge) button.primary {
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-weight: 600;
 }
 
 :where(.editor, body > .edge) button.icon,
@@ -138,18 +128,10 @@
 :where(.editor, body > .edge) select {
   min-height: 34px;
   padding: 6px 10px;
-  background: var(--fill);
   border: none;
   border-radius: 8px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
-}
-
-:where(.editor, body > .edge) input[type='text']:focus,
-:where(.editor, body > .edge) input[type='number']:focus,
-:where(.editor, body > .edge) select:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* No spinner arrows: sliders and handles do that job, and the arrows cut
@@ -197,11 +179,8 @@
   background: none;
 }
 
-:where(.editor, body > .edge) .segmented button.on,
-:where(.editor, body > .edge) .segmented button.on:hover:not(:disabled) {
-  background: var(--card);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
-  font-weight: 600;
+:where(.editor, body > .edge) .segmented button:active:not(:disabled) {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------------------
@@ -227,6 +206,10 @@
   :where(.editor, body > .edge) input[type='text'],
   :where(.editor, body > .edge) input[type='number'],
   :where(.editor, body > .edge) select {
+    min-height: var(--touch);
+  }
+
+  :where(.editor, body > .edge) .button {
     min-height: var(--touch);
   }
 

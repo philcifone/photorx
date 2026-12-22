@@ -11,10 +11,12 @@
      Export becomes an icon, and the theme toggle leaves the bar (it is in
      Settings).
 
-     The tab's shape and measuring are as in glitchRx's TopBar.svelte. -->
+     The tabs are drawn by HangingTab.svelte; measuring them is as in
+     glitchRx's TopBar.svelte. -->
 <script lang="ts">
   import { ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
-  import { hangingCurve, hangingPath } from '../lib/edgetab';
+  import HangingTab from './HangingTab.svelte';
+  import { hangingCurve } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
 
@@ -58,11 +60,9 @@
   const DEPTH = 48; // px below the safe area: the bar's 44, and 4 more (the family's 44/48, as glitchRx, 2026-12-01; was 52/58)
   let tabH = $state(DEPTH);
   let endW = $state(140);
+  let nameW = $state(140);
   // The curve leaves the green tab room for its icon on phones.
-  const curve = $derived.by(() => {
-    const { s, k } = hangingCurve(tabH, Math.min(52, endW - 24));
-    return { s, path: hangingPath(tabH, s, k), box: `0 0 ${(s + 1).toFixed(2)} ${tabH}` };
-  });
+  const curve = $derived(hangingCurve(tabH, Math.min(52, endW - 24)));
 
   // On phones, the folder's own name rather than a path cut off midway.
   const leaf = $derived(where.slice(where.lastIndexOf('/') + 1));
@@ -80,20 +80,17 @@
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
-  <a class="tab name" href="#/" title="All folders">
-    <svg viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"
-      ><path d={curve.path} /></svg
-    >
-    <h1>photoRx</h1>
+  <a class="tab name" href="#/" title="All folders" bind:clientWidth={nameW}>
+    <HangingTab id="tab-name" w={nameW} h={tabH} visible={DEPTH}><h1>photoRx</h1></HangingTab>
   </a>
 
   <div class="middle">
     {#if onback}
-      <button class="icon-btn back always" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
+      <button class="icon-btn flat back always" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
     {:else if inFolder}
-      <a class="icon-btn back" href={upHref} aria-label="Up one folder">
+      <a class="icon-btn flat back" href={upHref} aria-label="Up one folder">
         <ChevronLeft size={22} strokeWidth={1.75} />
       </a>
     {/if}
@@ -109,7 +106,7 @@
       {@render tools()}
     {:else}
     <button
-      class="icon-btn"
+      class="icon-btn flat"
       class:spinning={scanning}
       aria-label={scanning ? 'Scanning the library' : 'Rescan the library'}
       title={scanning ? 'Scanning...' : 'Rescan the library'}
@@ -120,7 +117,7 @@
     </button>
     {/if}
     <button
-      class="icon-btn theme"
+      class="icon-btn flat theme"
       aria-label={dark ? 'Light theme' : 'Dark theme'}
       title={dark ? 'Light theme' : 'Dark theme'}
       onclick={toggleTheme}
@@ -131,7 +128,7 @@
         <Moon size={20} strokeWidth={1.75} />
       {/if}
     </button>
-    <button class="icon-btn" aria-label="Settings" title="Settings" onclick={onsettings}>
+    <button class="icon-btn flat" aria-label="Settings" title="Settings" onclick={onsettings}>
       <Settings size={20} strokeWidth={1.75} />
     </button>
   </div>
@@ -146,16 +143,13 @@
     title={action.title}
     aria-label={action.kind === 'edit' ? 'Edit' : 'Export'}
   >
-    <svg viewBox={curve.box} preserveAspectRatio="none" aria-hidden="true"
-      ><path d={curve.path} /></svg
-    >
-    <span class="in">
+    <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
         <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
       {:else}
         <Download size={18} strokeWidth={2} /><span class="label">Export</span>
       {/if}
-    </span>
+    </HangingTab>
   </button>
 </header>
 
@@ -200,6 +194,7 @@
     z-index: -1;
     border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--card) 78%, transparent);
+    box-shadow: var(--cast);
     backdrop-filter: saturate(180%) blur(20px);
   }
   @supports not (backdrop-filter: blur(1px)) {
@@ -208,51 +203,30 @@
     }
   }
 
-  /* ---- The name tab ---------------------------------------------- */
+  /* ---- The tabs -------------------------------------------------- */
 
   .tab {
     position: relative;
     align-self: start;
+    width: 100%;
     /* Up through the safe area (home-screen mode) and down past the bar. */
     margin-top: calc(-1 * var(--safe-top));
     height: calc(var(--tab-h) + var(--safe-top));
-    padding-top: var(--safe-top);
-    display: grid;
-    align-items: center;
-    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
-  }
-  /* The flat part, up to where the curve starts... */
-  .tab::before {
-    content: '';
-    position: absolute;
-    inset: 0 var(--flare) 0 0;
-    background: var(--fill);
-  }
-  /* ...and the curve, its own fixed length. */
-  .tab svg {
-    position: absolute;
-    top: 0;
-    left: calc(100% - var(--flare) - 1px);
-    width: calc(var(--flare) + 1px);
-    height: 100%;
-    fill: var(--fill);
+    /* The words: level with the bar's, in its middle rather than the
+       tab's, and centered on the visible body, the screen's edge to the
+       curve's middle. */
+    --foot: calc(var(--tab-h) - var(--bar-h));
   }
 
-  /* The dark page color and a light grey, the same in both themes.
-     Centered on the visible body: the screen edge to the curve's middle. */
+  /* The dark page color and a light grey, the same in both themes. */
   .name {
-    --fill: #1d2021;
+    --tab-face: #1d2021;
+    --cap-pad: var(--safe-top) calc(var(--flare) / 2) var(--foot) var(--safe-left);
     grid-column: 1;
-    padding-left: var(--safe-left);
-    padding-right: calc(var(--flare) / 2);
-    justify-items: center;
     color: #d5c4a1;
     text-decoration: none;
   }
-  /* Level with the bar's words: in the bar's middle, not the tab's. */
   .name h1 {
-    position: relative;
-    margin: 0 0 calc(var(--tab-h) - var(--bar-h));
     font-size: 1.15rem;
     white-space: nowrap;
   }
@@ -265,26 +239,16 @@
     border-radius: 6px;
   }
 
-  /* ---- Export: the name tab's mirror image, in the accent ---------- */
-
+  /* The main action: the name tab's mirror image, in the accent. */
   .end {
-    --fill: var(--accent);
+    --tab-face: var(--accent);
+    --cap-pad: var(--safe-top) var(--safe-right) var(--foot) calc(var(--flare) / 2);
     grid-column: 3;
     grid-row: 1;
-    padding: var(--safe-top) var(--safe-right) 0 calc(var(--flare) / 2);
-    justify-items: center;
-    /* Safari does not lay a button's contents out as a grid, so the label
-       would sit at the start; centered text centers it there too (the
-       label is inline-flex). */
-    text-align: center;
     color: var(--accent-fg);
     font-weight: 600;
-    /* Only the painted tab takes taps, not the empty corner above its
-       curve. (Taps on the parts still reach the button's handler.) */
+    /* Only the painted tab takes taps (HangingTab.svelte). */
     pointer-events: none;
-  }
-  .end::before {
-    inset: 0 0 0 var(--flare);
   }
   /* The tab's word in the heading face, as glitchRx's (its D-104;
      Phil, 2026-12-07). */
@@ -292,33 +256,15 @@
     font-family: var(--font-head);
     font-weight: 400;
   }
-  .end svg {
-    left: 0;
-    transform: scaleX(-1);
-  }
-  .end::before,
-  .end svg path,
-  .end .in {
-    pointer-events: auto;
-  }
-  .end .in {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: calc(var(--tab-h) - var(--bar-h));
-  }
   .end:disabled {
-    --fill: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
+    --tab-face: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
+    color: color-mix(in srgb, var(--accent-fg) 60%, transparent);
     cursor: default;
-  }
-  .end:disabled .in {
-    opacity: 0.6;
   }
   .end:focus-visible {
     outline: none;
   }
-  .end:focus-visible .in {
+  .end:focus-visible :global(.words) {
     outline: 2px solid var(--accent-fg);
     outline-offset: 4px;
     border-radius: 6px;

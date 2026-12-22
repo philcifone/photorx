@@ -371,7 +371,7 @@
   <!-- Group the selected steps, or with one group of the user's selected
        whole, ungroup it (0.16.0, as glitchRx 0.10.0). -->
   <button
-    class="plain act"
+    class="button act"
     onclick={group}
     disabled={!whole && !groupable}
     title={whole ? 'Keep the steps, drop the group' : 'Group the selected steps: one switch, one blend'}
@@ -381,7 +381,7 @@
   <!-- Smush through the selection, all of it, or back (0.16.0). -->
   <div class="smush">
     <button
-      class="plain act"
+      class="button act"
       onclick={() => (smushMenu = !smushMenu)}
       disabled={!app.doc || app.smushing || (!app.recipe.steps.length && !kept)}
       aria-haspopup="menu"
@@ -458,7 +458,9 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: 12px;
     min-height: 48px;
     padding: 0 4px;
@@ -470,7 +472,9 @@
   /* Selected: a green ring inside the edge, and the row sinks a little,
      as iOS does when it picks up an item. Neither changes the layout. */
   .row.sel {
-    box-shadow: inset 0 0 0 2.5px var(--accent);
+    box-shadow:
+      inset 0 0 0 2.5px var(--accent),
+      var(--raised-low);
     transform: scale(0.975);
   }
 
@@ -556,7 +560,7 @@
     gap: 2px;
   }
 
-  /* No outline while typing (Phil, 2026-11-27): the fill alone says it is
+  /* No outline while typing (Phil, 2026-11-27): the well alone says it is
      a field. The effect's name is hidden until the name is kept. */
   .rename-field input,
   .rename-field input:focus,
@@ -567,11 +571,10 @@
     /* 16px, not 1rem (15px): iOS zooms into a field with smaller text and
        stays zoomed (app.css sets this for fields, but this rule outranks it). */
     font-size: 16px;
-    background: var(--fill);
     border: none;
     border-radius: 8px;
     outline: none;
-    box-shadow: none;
+    box-shadow: var(--field);
   }
 
   .rename {
@@ -646,6 +649,7 @@
     margin-top: auto;
     background: var(--bg);
     border-top: var(--hairline);
+    --under: var(--bg);
     z-index: 2;
   }
 
@@ -658,7 +662,6 @@
     gap: 6px;
     min-height: 40px;
     padding: 4px 12px;
-    background: var(--fill);
     color: var(--accent);
     font-size: 0.9rem;
   }
@@ -691,9 +694,7 @@
     border-radius: 16px;
     background: color-mix(in srgb, var(--card) 97%, transparent);
     backdrop-filter: saturate(180%) blur(22px);
-    box-shadow:
-      0 2px 6px rgb(0 0 0 / 0.12),
-      0 12px 32px rgb(0 0 0 / 0.2);
+    box-shadow: var(--raised);
     display: flex;
     flex-direction: column;
     gap: 1px;

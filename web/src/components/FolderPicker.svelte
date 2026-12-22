@@ -10,8 +10,9 @@
      New folder makes one inside the folder shown and opens it; only when
      asked, the app never makes folders by itself. -->
 <script lang="ts">
-  import { FolderPlus, X } from '@lucide/svelte';
+  import { FolderPlus } from '@lucide/svelte';
   import DirList from './DirList.svelte';
+  import XMark from './XMark.svelte';
   import { listDirs, newDir, type DirListing } from '../lib/api';
   import { nativeFolders, pickFolderNatively } from '../lib/desktop';
 
@@ -92,12 +93,12 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="folder-title" onclose={() => finish(null)}>
-  <div class="head">
-    <button class="icon-btn" onclick={() => finish(null)} title="Cancel" aria-label="Cancel"
-      ><X size={20} strokeWidth={1.75} /></button
+  <div class="window-head">
+    <button class="icon-btn flat" onclick={() => finish(null)} title="Cancel" aria-label="Cancel"
+      ><XMark /></button
     >
     <h2 id="folder-title">{title}</h2>
-    <button class="choose" onclick={() => finish(listing?.path ?? null)} disabled={!listing}
+    <button class="button primary" onclick={() => finish(listing?.path ?? null)} disabled={!listing}
       >Choose</button
     >
   </div>
@@ -140,8 +141,8 @@
             onkeydown={(e) =>
               e.key === 'Escape' && (e.stopPropagation(), e.preventDefault(), (newName = null))}
           />
-          <button type="button" class="icon-btn" onclick={() => (newName = null)} title="Cancel" aria-label="Cancel"
-            ><X size={20} strokeWidth={1.75} /></button
+          <button type="button" class="icon-btn flat" onclick={() => (newName = null)} title="Cancel" aria-label="Cancel"
+            ><XMark /></button
           >
           <button type="submit" class="button primary" disabled={!newName.trim()}>Make</button>
         </form>
@@ -153,34 +154,11 @@
 </dialog>
 
 <style>
-  .head {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 10px 4px 4px;
-    border-bottom: var(--hairline);
-  }
-  .head h2 {
-    font-size: 1.1rem;
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .choose {
-    color: var(--accent);
-    font-weight: 600;
-    padding: 8px 6px;
-  }
-  .choose:disabled {
-    color: var(--fg-dim);
-    cursor: default;
-  }
   .body {
     padding: var(--pad);
     overflow-y: auto;
     max-height: calc(100dvh - 120px);
+    --under: var(--bg);
     background: var(--bg);
   }
   .places {

@@ -11,8 +11,8 @@
      page) is closed; opening Export again while it runs shows its
      progress. Nothing is ever overwritten (export.rs). -->
 <script lang="ts">
+  import XMark from './XMark.svelte';
   import { nativeFolders } from '../lib/desktop';
-  import { X } from '@lucide/svelte';
   import FolderPicker from './FolderPicker.svelte';
   import {
     cancelExport,
@@ -321,8 +321,8 @@
         Export finished
       {/if}
     </h2>
-    <button class="icon-btn" onclick={close} title="Close" aria-label="Close">
-      <X size={20} strokeWidth={1.75} />
+    <button class="icon-btn flat" onclick={close} title="Close" aria-label="Close">
+      <XMark />
     </button>
   </div>
 
@@ -634,16 +634,19 @@
     {#if step === 'form' && what === 'xmp'}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !chosen.length}>
+        {#if busy}<i class="run"></i>{/if}
         {busy ? 'Writing...' : `Write ${chosen.length.toLocaleString()}`}
       </button>
     {:else if step === 'form' && what === 'list'}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button primary" class:busy onclick={downloadList} disabled={busy || !chosen.length}>
+        {#if busy}<i class="run"></i>{/if}
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form' && what === 'sheet'}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button primary" class:busy onclick={downloadSheet} disabled={busy || !chosenCells.length || !box}>
+        {#if busy}<i class="run"></i>{/if}
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form'}
@@ -713,6 +716,7 @@
     gap: 8px;
     overflow-y: auto;
     max-height: calc(100dvh - 180px);
+    --under: var(--bg);
     background: var(--bg);
   }
   .body > p {
@@ -722,7 +726,9 @@
     margin: 10px 4px 0;
   }
   .group {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: 12px;
     padding: 4px 14px;
     display: flex;
@@ -801,6 +807,7 @@
     display: flex;
     align-items: center;
     background: var(--card);
+    box-shadow: var(--field);
     border: 1.5px solid var(--accent);
     border-radius: 10px;
     padding: 0 12px;
@@ -812,6 +819,7 @@
     min-width: 0;
     border: none;
     background: none;
+    box-shadow: none; /* the field is the box around it */
     padding: 0;
     font: inherit;
     font-size: 1rem;

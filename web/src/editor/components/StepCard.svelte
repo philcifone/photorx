@@ -180,7 +180,9 @@
 
   /* A grouped card, as in iOS Settings. */
   article {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: var(--radius-lg);
     overflow: hidden;
     transition:

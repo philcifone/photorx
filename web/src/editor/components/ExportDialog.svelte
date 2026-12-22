@@ -1,4 +1,5 @@
 <script lang="ts">
+  import XMark from '../../components/XMark.svelte';
   import { nativeFolders } from '../../lib/desktop';
   // photoRx: glitchRx's Export sheet, copied from ec60229 (D-53), cut to
   // what an edit of a library photo needs. Cut, each for a reason:
@@ -18,7 +19,6 @@
   // on this device. One name, at the top, for every way of saving: it
   // suggests the name the photo was last exported under, or NAME-edit the
   // first time, until it is typed over.
-  import X from '@lucide/svelte/icons/x';
   import Download from '@lucide/svelte/icons/download';
   import Save from '@lucide/svelte/icons/save';
   import Folder from '@lucide/svelte/icons/folder';
@@ -192,9 +192,9 @@
 {/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="export-title">
-  <div class="head">
+  <div class="window-head closes">
     <h2 id="export-title">Export</h2>
-    <button class="icon" onclick={() => dialog.close()} title="Close" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
+    <button class="icon-btn flat" onclick={() => dialog.close()} title="Close" aria-label="Close"><XMark /></button>
   </div>
 
   <div class="body">
@@ -251,7 +251,7 @@
         </label>
       {/if}
       <div class="buttons">
-        <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
+        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
           <Download size={18} strokeWidth={2} /> Download
         </button>
       </div>
@@ -294,7 +294,7 @@
       {/if}
 
       <div class="buttons">
-        <button class="primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
+        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
           <Download size={18} strokeWidth={2} /> Download
         </button>
       </div>
@@ -337,7 +337,7 @@
       </div>
       <div class="buttons">
         <button
-          class="primary"
+          class="button primary"
           onclick={() => run(() => app.saveTo(opts, folder, name.trim(), withRecipe && !project))}
           disabled={!doc || !name.trim()}
         >
@@ -361,8 +361,8 @@
         Every step and setting, as glitchRx's setlist file: load it here on another photo, or open it in glitchRx.
       </p>
       <div class="buttons">
-        <button onclick={() => run(() => app.downloadRecipe())} disabled={app.recipe.steps.length === 0}>Download setlist</button>
-        <button onclick={() => recipeInput.click()}>Load setlist</button>
+        <button class="button" onclick={() => run(() => app.downloadRecipe())} disabled={app.recipe.steps.length === 0}>Download setlist</button>
+        <button class="button" onclick={() => recipeInput.click()}>Load setlist</button>
         <!-- No accept filter: iOS has no file type for .toml and would grey the
              setlist out. The server checks what is picked. -->
         <input bind:this={recipeInput} type="file" class="visually-hidden" onchange={loadRecipe} tabindex="-1" />
@@ -379,18 +379,6 @@
     padding-inline: 4px;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 10px 10px var(--pad);
-    border-bottom: var(--hairline);
-  }
-
-  .head h2 {
-    font-size: 1.2rem;
-  }
-
   .body {
     padding: 8px var(--pad) var(--pad);
     display: flex;
@@ -398,6 +386,7 @@
     gap: 8px;
     overflow-y: auto;
     max-height: calc(100dvh - 120px);
+    --under: var(--bg);
     background: var(--bg);
   }
 
@@ -453,7 +442,9 @@
   }
 
   .group {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: 12px;
     padding: 14px;
     display: flex;
@@ -466,7 +457,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: 12px;
     padding: 12px 14px;
     cursor: pointer;

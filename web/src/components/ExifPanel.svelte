@@ -119,10 +119,9 @@
     border-radius: var(--radius-lg);
     /* Frosted like the loupe's top bar (Phil, 2026-12-01): the cards'
        color, so it shows in both themes against the gray stage. */
-    border: 1px solid var(--line);
     background: color-mix(in srgb, var(--card) 78%, transparent);
     backdrop-filter: saturate(180%) blur(20px);
-    box-shadow: 0 6px 20px var(--deck-shadow);
+    box-shadow: var(--raised);
     color: var(--fg);
     font-size: 0.85rem;
   }

@@ -25,8 +25,8 @@
   // clockwise, the plain image is behind the frame's photo (a turn waits
   // on the server's picture; meanwhile the last one is drawn turned, so a
   // turn shows at once).
+  import XMark from '../../components/XMark.svelte';
   import type { Snippet } from 'svelte';
-  import X from '@lucide/svelte/icons/x';
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
   import FlipVertical from '@lucide/svelte/icons/rectangle-vertical';
   import { app } from '../lib/app.svelte';
@@ -298,10 +298,10 @@
       {@render tools()}
     {/if}
     <div class="row">
-      <button class="icon" onclick={() => app.cancelCrop()} title="Cancel" aria-label="Cancel"><X size={20} strokeWidth={1.75} /></button>
+      <button class="icon-btn flat" onclick={() => app.cancelCrop()} title="Cancel" aria-label="Cancel"><XMark /></button>
       <button class="plain" onclick={reset}>Reset</button>
       <span class="size dim">{px.w}x{px.h}</span>
-      <button class="primary" onclick={() => app.applyCrop()}>Crop</button>
+      <button class="button primary" onclick={() => app.applyCrop()}>Crop</button>
     </div>
   </div>
 </div>
@@ -516,7 +516,9 @@
     padding: 8px 12px 10px;
     /* photoRx: --bar, the translucent bar; photoRx's --glass is the dark
        tint of controls floating on a photo. */
+    --under: var(--card);
     background: var(--bar);
+    box-shadow: var(--raised);
     backdrop-filter: saturate(180%) blur(16px);
     border-top: var(--hairline);
   }

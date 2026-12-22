@@ -20,7 +20,7 @@
   import { app } from '../lib/app.svelte';
 
   interface Props {
-    /** The element holding the stage's pictures (`.photo`). */
+    /** The element holding the stage's pictures (`.picture`). */
     host: HTMLElement;
     /** What to do with the spot, in shares of the picture as shown. */
     onpick: (x: number, y: number) => void;
@@ -50,7 +50,7 @@
 
   /** The base picture's box on screen, relative to the host. */
   function pictureBox(): DOMRect | null {
-    const img = host.querySelector<HTMLImageElement>('img.photo:not(.patch)');
+    const img = host.querySelector<HTMLImageElement>('img.picture:not(.patch)');
     return img ? img.getBoundingClientRect() : null;
   }
 
@@ -83,7 +83,7 @@
     const sy = p.top + at.y * p.height;
     // The sharpest picture under the spot: the patch if it covers it.
     let src: { url: string; box: DOMRect; w: number; h: number } | null = null;
-    for (const img of host.querySelectorAll<HTMLImageElement>('img.photo')) {
+    for (const img of host.querySelectorAll<HTMLImageElement>('img.picture')) {
       const b = img.getBoundingClientRect();
       if (!img.naturalWidth || sx < b.left || sx > b.right || sy < b.top || sy > b.bottom) continue;
       // Later images lie on top (the patch over the preview).

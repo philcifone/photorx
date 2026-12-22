@@ -190,7 +190,7 @@
 
   function grabDown(e: PointerEvent) {
     const handle = e.currentTarget as HTMLElement;
-    const stage = editorEl?.querySelector('.photo')?.getBoundingClientRect();
+    const stage = editorEl?.querySelector('.picture')?.getBoundingClientRect();
     const sheet = handle.closest('.sheet')?.getBoundingClientRect();
     if (!stage || !sheet) return;
     const span = stage.height + sheet.height;
@@ -295,7 +295,7 @@
       app.compare(true);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       // Not while a control has the keys (a slider, a levels handle).
-      if (t && t !== document.body && !t.closest('.photo, .strip')) return;
+      if (t && t !== document.body && !t.closest('.picture, .strip')) return;
       const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
       if (to < 0 || to >= photos.length) return;
       e.preventDefault();
@@ -395,7 +395,7 @@
   bind:this={editorEl}
 >
   <div class="stage">
-    <div class="photo" bind:this={photoEl}>
+    <div class="picture" bind:this={photoEl}>
       <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
       <div class="zoom-area">
         {#key photo.id}
@@ -440,7 +440,7 @@
     {:else if app.ready && !app.drawing}
       <div class="working export" role="status">
         <span class="what">{app.ready.name} is ready</span>
-        <button class="primary save" onclick={() => app.share()} title="Save" aria-label="Save">
+        <button class="button primary save" onclick={() => app.share()} title="Save" aria-label="Save">
           <Save size={18} strokeWidth={2} />
         </button>
         <button class="icon danger" onclick={() => (app.ready = null)} title="Discard" aria-label="Discard">
@@ -472,7 +472,7 @@
 
     <!-- Previous and next at the strip's ends, off the photo. -->
     <nav class="strip-row" class:hidden={stripHidden} aria-label="Photos">
-      <button class="icon-btn" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
+      <button class="icon-btn flat" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
       <div class="strip" bind:this={stripEl}>
@@ -486,7 +486,7 @@
       <!-- Phones: the photo's place in the list, in the strip's room. -->
       <span class="place">{index + 1} of {photos.length}</span>
       <button
-        class="icon-btn"
+        class="icon-btn flat"
         aria-label="Next photo"
         title="Next photo (Right)"
         disabled={index === photos.length - 1}
@@ -563,7 +563,7 @@
     {#if app.error}
       <span class="err" role="alert">
         {app.error}
-        <button class="dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
+        <button class="button dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
       </span>
     {:else if app.notice}
       <span class="ok" role="status">{app.notice}</span>
@@ -651,7 +651,7 @@
     position: relative;
   }
 
-  .photo {
+  .picture {
     flex: 1;
     min-height: 0;
     position: relative;
@@ -682,13 +682,16 @@
   /* The strip, with the arrows at its ends. Photo-view colors: it sits on
      the neutral stage. */
   .strip-row {
+    /* A well (depth.css), as ScanRx's page strip. */
+    --under: color-mix(in srgb, #000 calc(var(--well-floor) * 30%), var(--stage));
+    background: var(--under);
+    box-shadow: var(--well);
     flex: none;
     display: flex;
     align-items: center;
     gap: 4px;
     height: 84px;
     padding: 0 4px;
-    border-top: 1px solid color-mix(in srgb, var(--stage-fg) 12%, transparent);
     color: var(--stage-fg);
   }
 
@@ -766,6 +769,7 @@
     border-radius: 6px;
     overflow: hidden;
     background: none;
+    box-shadow: var(--cast);
     opacity: 0.7;
   }
 
@@ -793,6 +797,7 @@
     min-width: 0;
     overflow: hidden;
     border-left: var(--hairline);
+    --under: var(--bg);
     background: var(--bg);
     display: flex;
     flex-direction: column;
@@ -916,7 +921,6 @@
   .dismiss {
     min-height: 24px;
     padding: 0 10px;
-    border-radius: 999px;
   }
 
   /* Phone: the steps become a bottom sheet under the photo. Its row never
@@ -952,7 +956,14 @@
     .strip-row,
     .strip-row.hidden {
       display: flex;
-      height: 40px;
+      /* It runs on under the sheet, into the room the stage keeps there, so
+         it shows behind the rounded corners and the sheet floats over it: a
+         well with no lower lip, which drew a line across. */
+      height: calc(40px + var(--radius-lg));
+      padding-bottom: var(--radius-lg);
+      margin-bottom: calc(-1 * var(--radius-lg));
+      box-shadow: inset calc(var(--light-x) * var(--well-y)) var(--well-y) var(--well-blur)
+        rgb(0 0 0 / var(--well-shade));
       border-top: none;
       justify-content: space-between;
     }
@@ -980,7 +991,8 @@
       border-left: none;
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       margin-top: calc(-1 * var(--radius-lg));
-      box-shadow: 0 -4px 20px rgb(0 0 0 / 0.12);
+      /* Raised, its shadow falling up, over the photo. */
+      box-shadow: var(--rims), 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
       position: relative;
       z-index: 1;
     }
@@ -1067,6 +1079,7 @@
   }
 
   .export .save {
+    --under: #282828; /* the dark glass, in both themes */
     border-radius: 999px;
     padding: 0 10px;
   }

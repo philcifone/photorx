@@ -1594,7 +1594,8 @@
   .folders {
     grid-area: folders;
     overflow-y: auto;
-    background: var(--card);
+    /* The page color: the folders' card stands on it. */
+    background: var(--bg);
     border-right: var(--hairline);
   }
   /* Select mode's header: a row of the filter deck, the count centered. */
