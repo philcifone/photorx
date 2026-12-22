@@ -49,7 +49,7 @@ Updated 2026-12-22.
 
 - **Branch `glitchrx-0.11.2-back`**, green, waiting for the word to merge:
   no page reload on a phone when a folder or photo opens; edit mode as
-  glitchRx's, on `rx-ui` 0.2.0's components; the depth on the site.
+  glitchRx's, on `rx-ui` 0.2.1's components; the depth on the site.
 - **0.17.1, the family's depth**, is on `main`, not
   released: `rx-ui` 0.1.1 pinned, gate green. It is cut when Phil says
   (the release runbook).
