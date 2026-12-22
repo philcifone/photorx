@@ -93,7 +93,7 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="folder-title" onclose={() => finish(null)}>
-  <div class="window-head">
+  <div class="window-head lip">
     <button class="icon-btn flat" onclick={() => finish(null)} title="Cancel" aria-label="Cancel"
       ><XMark /></button
     >
@@ -102,7 +102,7 @@
       >Choose</button
     >
   </div>
-  <div class="body">
+  <div class="body scroll-well">
     {#if listing && listing.places.length > 1}
       <!-- Home and the folders listed in config's browse (D-76). -->
       <div class="segmented places" role="radiogroup" aria-label="Place">
@@ -158,8 +158,6 @@
     padding: var(--pad);
     overflow-y: auto;
     max-height: calc(100dvh - 120px);
-    --under: var(--bg);
-    background: var(--bg);
   }
   .places {
     margin-bottom: 8px;

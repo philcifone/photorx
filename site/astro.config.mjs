@@ -10,6 +10,9 @@ export default defineConfig({
   server: { host: '0.0.0.0', port: 4341 },
   // No telemetry, no prefetching from other hosts: a quiet static site.
   devToolbar: { enabled: false },
+  // Code blocks: colors for both looks (the docs page picks by the
+  // system's). One theme alone, a dark one, was pale text on cream.
+  markdown: { shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' } } },
   // Astro's cache (encoded pictures) kept out of node_modules, which
   // `npm ci` wipes; gitignored. As glitchRx's.
   cacheDir: './.cache/astro',

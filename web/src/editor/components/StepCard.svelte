@@ -8,7 +8,7 @@
   // sample settings, placement and seed (glitch tools), the pull section
   // and the mask switch (masks come in 0.8.0). Steps, not jams, and the
   // tools' plain names.
-  import Shuffle from '@lucide/svelte/icons/shuffle';
+  import ShakeRow from 'rx-ui/ShakeRow.svelte';
     import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
@@ -104,11 +104,7 @@
           <!-- Inside the card, not on its header, where it was easy to bump.
                No "Settings" heading (Phil, 2026-12-05: "it's obvious what
                these are"); Shake sits alone at the right. -->
-          {#if own.length && shakes(info)}<div class="shake-row">
-            <button class="plain" onclick={() => app.shake(step.uid)} title="Random settings for this step" aria-label="Shake settings">
-              <Shuffle size={16} strokeWidth={1.75} /> Shake
-            </button>
-          </div>{/if}
+          {#if own.length && shakes(info)}<ShakeRow title="Random settings for this step" onclick={() => app.shake(step.uid)} />{/if}
           {#if zoneCurve}
             <!-- Zone EQ: the curve first, Size under it (layout C). -->
             <ZoneEqField uid={step.uid} spec={zoneCurve} params={step.params} />
@@ -163,19 +159,6 @@
     font-family: var(--font);
     font-variant-numeric: lining-nums tabular-nums;
     font-size: 0.9em;
-  }
-
-  .shake-row {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    margin: -4px 0 2px;
-  }
-
-  .shake-row .plain {
-    gap: 6px;
-    font-size: 0.9rem;
-    min-height: 34px;
   }
 
   /* A grouped card, as in iOS Settings. */

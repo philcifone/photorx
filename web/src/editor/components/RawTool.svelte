@@ -29,6 +29,11 @@
   // the steps' style, Light, Color, Detail and Highlights, each folding to
   // a line saying what it changed; which are open is remembered on the
   // device.
+  //
+  // Its header stays put, as Edit mode's Steps header does, so the gray
+  // point, the curve and Done are always in reach; the settings scroll
+  // under it as a well (depth.css).
+  import DoneKey from 'rx-ui/DoneKey.svelte';
   import Pipette from '@lucide/svelte/icons/pipette';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
@@ -38,7 +43,7 @@
   import type { RawSetting } from '../lib/types';
 
   /** photoRx: in a phone's bottom sheet (Editor.svelte): the sheet is the
-   *  panel, and it scrolls. Otherwise the desktop's step pane, in cards. */
+   *  panel. Otherwise the desktop's step pane, in cards. */
   let { sheet = false }: { sheet?: boolean } = $props();
 
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
@@ -182,8 +187,8 @@
 
 <svelte:window onkeydown={key} />
 
-<div class="bar" class:sheet class:pane={!sheet} role="group" aria-label="Raw toolbox">
-  <div class="row head">
+<div class="tool" class:sheet role="group" aria-label="Raw toolbox">
+  <div class="head lip">
     <h3 class="section-label">Raw toolbox</h3>
     {#if app.rawing?.note}<span class="note" role="status">{app.rawing.note}</span>{/if}
     <button
@@ -211,8 +216,9 @@
       <CurvesIcon size={20} strokeWidth={1.75} />
       {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
-    <!-- The foot's Done again, in reach without scrolling to it. -->
-    <button class="button primary" onclick={() => app.applyRaw()}>Done</button>
+    <!-- The foot's Done again, in reach without scrolling to it: the same
+         green key as Edit mode's (rx-ui). -->
+    <DoneKey title="Done: keep the settings and go back to the steps" onclick={() => app.applyRaw()} />
   </div>
   {#snippet slider(k: RawSetting)}
     {@const sp = SPECS[k]}
@@ -263,6 +269,7 @@
     </label>
   {/snippet}
 
+  <div class="settings scroll-well">
   {#if !app.rawWhite}
     <!-- The raw is being read (it develops on the first touch, about two
          seconds): its settings start from the camera's, so they wait. -->
@@ -318,33 +325,62 @@
     <span class="grow"></span>
     <button class="button primary" onclick={() => app.applyRaw()}>Done</button>
   </div>
+  </div>
 </div>
 
 <style>
-  /* The bar's own look, for its head and foot. */
-  .bar {
+  /* The panel: the header, then the settings scrolling under it. */
+  .tool {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 12px 10px;
-    --under: var(--card);
-    background: var(--bar);
-    backdrop-filter: saturate(180%) blur(16px);
-    border-top: var(--hairline);
-    z-index: 3;
+    position: relative;
   }
 
-  /* In the desktop's step pane: its background, scrolling, the cards
-     with the steps' spacing; Reset and Done stay at the foot. */
-  .bar.pane {
+  /* The shade at the panel's foot, as over the steps: .well-frame's lower
+     edge alone, since the header casts the upper one. */
+  .tool::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 0;
+    height: var(--lip-depth);
+    pointer-events: none;
+    box-shadow: var(--lip-shade-up);
+  }
+
+  /* As Edit mode's Steps header (StepStack), to the pixel. */
+  .head {
+    flex: none;
+    position: relative; /* its shade falls over the settings */
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 38px;
+    padding: 12px var(--pad) 6px calc(var(--pad) + 4px);
+    --under: var(--bg);
+    background: var(--bg);
+  }
+
+  /* In the desktop's step pane: the cards, with the steps' spacing. */
+  .settings {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    background: none;
-    backdrop-filter: none;
-    border-top: none;
-    padding: 8px 10px 10px;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-strong) transparent;
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+    padding: 14px var(--pad) calc(var(--pad) + env(safe-area-inset-bottom));
+  }
+
+  /* In a phone's sheet: the sliders themselves, closer together. */
+  .sheet .settings {
+    gap: 6px;
   }
 
   .cards {
@@ -428,17 +464,6 @@
     }
   }
 
-  /* In the sheet: its background, and scrolling when it is pulled low. */
-  .bar.sheet {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    background: none;
-    backdrop-filter: none;
-    border-top: none;
-    padding-top: 0;
-  }
-
   .row {
     display: flex;
     align-items: center;
@@ -447,7 +472,6 @@
 
   .head .section-label {
     flex: 1;
-    margin: 0 4px;
   }
 
   .note {

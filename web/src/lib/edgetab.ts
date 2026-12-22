@@ -36,6 +36,14 @@ export function hangingCurve(d: number, max = 52): { s: number; k: number } {
   return { s, k };
 }
 
+/**
+ * Where a thin line along the bar's foot stops, px from the screen's right:
+ * at the green tab's edge, about 4 px under it. The tab is `w` wide with an
+ * S `s` long; at the bar's foot, just above the tab's own, its edge is about
+ * 0.3 of the way along the S.
+ */
+export const lineEnd = (w: number, s: number) => Math.max(0, w - 0.8 * s);
+
 /** How thick a tab is: how far its side shows under its face, px. */
 export const TAB_THICK = 4;
 

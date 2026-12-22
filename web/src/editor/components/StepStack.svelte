@@ -7,7 +7,7 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
-  import Check from '@lucide/svelte/icons/check';
+  import DoneKey from 'rx-ui/DoneKey.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -51,10 +51,12 @@
 
 </script>
 
-<div class="wrap" bind:this={wrap}>
+<!-- The list is a well (depth.css): its shade comes from the edges here, or
+     in Edit mode from the header and the bar at the foot. -->
+<div class="wrap" class:well-frame={!editing} bind:this={wrap}>
 <!-- The cards make room for the add tab as it comes out. -->
 <div
-  class="stack"
+  class="stack scroll-well"
   class:editing
   class:tab-drag={edgeTab.drag !== null}
   class:tab-gentle={edgeTab.gentle}
@@ -73,13 +75,14 @@
   <!-- Editing the list is a focus mode (Phil, 2026-11-27, D-81): the
        cards step aside, and the Steps bar stays pinned. -->
 
-  <div class="head">
+  <div class="head" class:lip={editing}>
     <h2 class="section-label">Steps</h2>
     <!-- How many are selected in Edit mode (0.16.0, as glitchRx 0.10.0:
          up here, which leaves the bar room for Group). -->
     {#if editing && app.pickedLive.length}<span class="count">· {app.pickedLive.length} selected</span>{/if}
     {#if editing}
-      <button class="icon" onclick={() => app.stopEditingSteps()} title="Done: back to the cards (or hold a step)" aria-label="Done"><Check size={20} strokeWidth={1.75} /></button>
+      <!-- The same green key as at the foot (rx-ui). -->
+      <DoneKey title="Done: back to the cards (or hold a step)" onclick={() => app.stopEditingSteps()} />
     {:else if app.recipe.steps.length}
       <!-- Fold every card shut or open them all, and Edit mode, which
            holding a step also starts (Phil, 2026-11-25). -->
@@ -223,7 +226,7 @@
      behind it; slower and even when it goes back on its own; under a
      finger they follow the finger. */
   .stack:not(.editing) {
-    padding-right: calc(20px + var(--room, 0) * 24px);
+    padding-right: calc(24px + var(--room, 0) * 20px);
     transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
   }
 
@@ -293,13 +296,14 @@
   /* In focus mode the Steps bar stays at the top of the panel while the
      list scrolls under it; the selection bar does the same at the foot. */
   .stack.editing .head {
+    flex: none; /* or a long list squashes it to min-height, and Done sticks out */
     position: sticky;
     top: -12px; /* the panel's top padding: flush with its edge */
     z-index: 2;
     margin: -12px calc(-1 * var(--pad)) 0;
     padding: 12px var(--pad) 6px calc(var(--pad) + 4px);
+    --under: var(--bg);
     background: var(--bg);
-    border-bottom: var(--hairline);
   }
 
   .steps {

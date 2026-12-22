@@ -143,8 +143,12 @@ const TOUR = [
         </div>
         <!-- On a phone: selecting a run by holding and sliding, and one photo. -->
         <div class="phones">
-          <Image src={shotSelect} alt="photoRx on a phone: six photos selected, with the keys to flag, star or label them all at once" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
-          <Image src={shotPhone} alt="photoRx on a phone: one photo, with the culling keys under it" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
+          <div class="shot">
+            <Image src={shotSelect} alt="photoRx on a phone: six photos selected, with the keys to flag, star or label them all at once" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
+          </div>
+          <div class="shot">
+            <Image src={shotPhone} alt="photoRx on a phone: one photo, with the culling keys under it" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
+          </div>
         </div>
       </div>
     </div>
@@ -224,8 +228,9 @@ const TOUR = [
     max-width: 26em;
   }
 
-  .pitch .note {
-    margin: 16px 0 0;
+  /* The buttons leave 12px under them. */
+  .pitch > p.note {
+    margin: 4px 0 0;
     font-size: 0.9rem;
   }
 
@@ -266,13 +271,6 @@ const TOUR = [
 
   .stop.flip .shot {
     order: 2;
-  }
-
-  .shot img {
-    width: 100%;
-    height: auto;
-    border-radius: 12px;
-    border: 1px solid var(--line);
   }
 
   .words h3 {
@@ -364,8 +362,6 @@ const TOUR = [
   /* The phones' own picture: not stretched by the band's rule above. */
   .end .phones img {
     height: auto;
-    border-radius: 14px;
-    border: 1px solid var(--line);
   }
 
   .viewer {
@@ -417,10 +413,6 @@ const TOUR = [
 
     .tour-head {
       margin-top: 72px;
-    }
-
-    .btn + .btn {
-      margin-left: 8px;
     }
   }
 </style>

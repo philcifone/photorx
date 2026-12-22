@@ -149,7 +149,7 @@
     <h2 id="find-title">Find</h2>
     <button class="button primary" onclick={done}>Done</button>
   </div>
-  <div class="head">
+  <div class="head lip">
     <label class="field">
       <Search size={17} strokeWidth={1.75} />
       <input
@@ -184,7 +184,7 @@
     </p>
   </div>
 
-  <div class="body">
+  <div class="body scroll-well">
     {#if lists}
       {#each SECTIONS as sec (sec.key)}
         {@const list = withChosen(lists[sec.key], filter[sec.key])}
@@ -247,7 +247,7 @@
     {/if}
   </div>
 
-  <div class="foot">
+  <div class="foot lip-up">
     <span class="shown" role="status">
       {shown.toLocaleString()}
       {shown === 1 ? 'photo' : 'photos'}
@@ -267,7 +267,8 @@
     display: flex;
   }
   .head {
-    padding: var(--pad) var(--pad) 6px;
+    padding: var(--pad) var(--pad) 10px;
+    position: relative; /* its shade falls over the body (depth.css's .lip) */
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -331,6 +332,9 @@
   section {
     padding: 10px 0 12px;
     border-top: var(--hairline);
+  }
+  section:first-child {
+    border-top: none;
   }
   h3 {
     margin: 0 0 8px;
@@ -417,7 +421,7 @@
     justify-content: flex-end;
     gap: 8px;
     padding: 10px var(--pad);
-    border-top: var(--hairline);
+    position: relative; /* and its shade up over it (.lip-up) */
   }
   .shown {
     margin-right: auto;
