@@ -46,9 +46,9 @@ Updated 2026-12-22.
 
 ## In progress
 
-- **0.17.1, the family's depth**: committed on the branch `depth`, gate
-  green, approved by Phil. `rx-ui` 0.1.1 is merged and tagged, and waits
-  for Phil's push; then its tarball is pinned here and `depth` merges.
+- Nothing on a branch. **0.17.1, the family's depth**, is on `main`, not
+  released: `rx-ui` 0.1.1 pinned, gate green. It is cut when Phil says
+  (the release runbook).
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?

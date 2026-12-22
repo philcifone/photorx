@@ -12,11 +12,9 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ## 0.17.1: the family's depth
 
-ScanRx's look (`~/.claude/patterns/depth.md`), built on the branch `depth`;
-how it behaves is SPEC section 7. Left before it merges:
-
-- ▶ `rx-ui` 0.1.1 (`depth.css`) is tagged; once it is pushed, its tarball
-  is pinned here in place of the path link.
+✓ ScanRx's look (`~/.claude/patterns/depth.md`), with one folder list and
+one window head: built and on `main`, waiting to be released. How it
+behaves is SPEC section 7. Next: the same in glitchRx.
 
 ## 0.17.2: surviving bad files, logs, a release check and fuzzing
 
