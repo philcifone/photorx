@@ -56,7 +56,7 @@
         <FolderOpen size={17} strokeWidth={1.75} />Show in folder
       </button>
     {/if}
-    <button class="icon-btn close" onclick={() => delivery.dismiss()} aria-label="Close" title="Close">
+    <button class="icon-btn flat close" onclick={() => delivery.dismiss()} aria-label="Close" title="Close">
       <X size={17} strokeWidth={1.75} />
     </button>
   </div>
@@ -77,8 +77,7 @@
     border-radius: 14px;
     background: var(--card);
     color: var(--fg);
-    border: 1px solid var(--line);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+    box-shadow: var(--raised);
     animation: rise 0.18s ease-out;
   }
   @keyframes rise {

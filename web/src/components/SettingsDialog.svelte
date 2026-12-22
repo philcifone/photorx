@@ -5,7 +5,8 @@
 
      Appearance is a display preference, so it is per device (this
      browser). Culling, export and backups are stored on the server and
-     follow you between devices. -->
+     follow you between devices; they change on Save (X leaves them as
+     they were), as ScanRx's settings do. -->
 <script lang="ts">
   import {
     keepRunning,
@@ -14,7 +15,7 @@
     setKeepRunning,
     type KeepRunning,
   } from '../lib/desktop';
-  import { Check, ChevronRight, Trash2, X } from '@lucide/svelte';
+  import { ChevronRight, Trash2 } from '@lucide/svelte';
   import {
     backupNow,
     deleteLibrary,
@@ -34,6 +35,7 @@
   import { COLORS, type DoubleTap } from '../lib/cull';
   import DeleteLibraryDialog from './DeleteLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
+  import XMark from './XMark.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
   let { onchange }: { onchange: (s: Settings) => void } = $props();
@@ -48,8 +50,8 @@
   /** Choose the export folder in the folder browser (SPEC D-30). */
   async function chooseExportFolder() {
     if (!view || !picker) return;
-    const rel = await picker.pick('Export folder', view.export.rel, view.export.dir);
-    if (rel !== null) await change('export_dir', rel);
+    const rel = await picker.pick('Export folder', draft.export_dir ?? view.export.rel, view.export.dir);
+    if (rel !== null) set('export_dir', rel);
   }
 
   // The folders beyond home other devices may browse (D-76): the desktop
@@ -78,8 +80,8 @@
   /** Choose the desktop app's Downloads folder (D-74). */
   async function chooseDownloads() {
     if (!view?.downloads || !picker) return;
-    const rel = await picker.pick('Downloads folder', view.downloads.rel, view.downloads.dir);
-    if (rel !== null) await change('downloads_dir', rel);
+    const rel = await picker.pick('Downloads folder', draft.downloads_dir ?? view.downloads.rel, view.downloads.dir);
+    if (rel !== null) set('downloads_dir', rel);
   }
 
   // Switching the library (D-41): photoRx starts again with it, so the
@@ -243,6 +245,7 @@
   /** Open the dialog, with fresh settings and the current backup list. */
   export function show(): void {
     error = '';
+    draft = {};
     confirmNewToken = false;
     dialog.showModal();
     getSettings()
@@ -259,19 +262,35 @@
     { id: 'system', label: 'System' },
   ];
 
-  /** Change one setting at once on screen, then save it; on failure the
-   *  old value comes back and the error shows. */
-  async function change<K extends keyof Settings>(key: K, value: Settings[K]) {
-    if (!view) return;
-    const before = view.settings[key];
-    view.settings[key] = value;
+  /** Changes not saved yet: Save sends them, X leaves them behind. What is
+   *  not a setting acts at once, as it always did: the theme, the library,
+   *  a backup, and what other devices may reach. */
+  let draft = $state<Partial<Settings>>({});
+  let saving = $state(false);
+  /** The settings as the window shows them. */
+  const now = $derived(view ? { ...view.settings, ...draft } : null);
+
+  function set<K extends keyof Settings>(key: K, value: Settings[K]) {
+    draft = { ...draft, [key]: value };
+  }
+
+  /** A folder chosen but not saved yet, as the rows show it: from the
+   *  folder browser it is relative to home, from the system's dialog full. */
+  const shownFolder = (rel: string) => (rel.startsWith('/') ? rel : `~/${rel}`);
+
+  async function save() {
+    if (!Object.keys(draft).length) return dialog.close();
+    saving = true;
     error = '';
     try {
-      view = await updateSettings({ [key]: value });
+      view = await updateSettings($state.snapshot(draft) as Partial<Settings>);
+      draft = {};
       onchange(view.settings);
+      dialog.close();
     } catch (e) {
-      view.settings[key] = before;
       error = String(e);
+    } finally {
+      saving = false;
     }
   }
 
@@ -303,13 +322,14 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="settings-title">
-  <div class="head">
+  <div class="window-head">
+    <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
     <h2 id="settings-title">Settings</h2>
-    <button class="icon-btn" onclick={() => dialog.close()} title="Done" aria-label="Done">
-      <Check size={20} strokeWidth={1.75} />
-    </button>
+    <button class="button primary" onclick={save} disabled={!view || saving}>Save</button>
   </div>
 
+  <!-- Under the head, in sight wherever the page is scrolled to. -->
+  {#if error}<p class="error small alert" role="alert">{error}</p>{/if}
   <div class="body">
     <h3 class="section-label">Appearance</h3>
     <div class="segmented" role="radiogroup" aria-label="Appearance">
@@ -324,7 +344,7 @@
     </div>
     <p class="dim small note">This device only.</p>
 
-    {#if view}
+    {#if view && now}
       <h3 class="section-label">Library</h3>
       <section class="group">
         <div class="row">
@@ -356,7 +376,7 @@
             {/if}
             <!-- Delete (D-42): its database, never its photos; asks first. -->
             <button
-              class="icon-btn delete"
+              class="icon-btn flat delete"
               onclick={() => deleter?.show(other)}
               disabled={switching !== null}
               title={`Delete ${other.name} from photoRx`}
@@ -390,8 +410,8 @@
           <input
             type="checkbox"
             class="switch"
-            checked={view.settings.auto_advance}
-            onchange={(e) => change('auto_advance', e.currentTarget.checked)}
+            checked={now.auto_advance}
+            onchange={(e) => set('auto_advance', e.currentTarget.checked)}
           />
         </label>
         <label class="row">
@@ -400,8 +420,8 @@
             <span class="dim small">On a photo, by touch. Again to clear</span>
           </span>
           <select
-            value={view.settings.double_tap}
-            onchange={(e) => change('double_tap', e.currentTarget.value as DoubleTap)}
+            value={now.double_tap}
+            onchange={(e) => set('double_tap', e.currentTarget.value as DoubleTap)}
           >
             <optgroup label="Flag">
               <option value="pick">Pick</option>
@@ -434,8 +454,8 @@
           <input
             type="checkbox"
             class="switch"
-            checked={view.settings.stacks}
-            onchange={(e) => change('stacks', e.currentTarget.checked)}
+            checked={now.stacks}
+            onchange={(e) => set('stacks', e.currentTarget.checked)}
           />
         </label>
         <label class="row">
@@ -446,14 +466,14 @@
           <input
             type="checkbox"
             class="switch"
-            checked={view.settings.bursts}
-            onchange={(e) => change('bursts', e.currentTarget.checked)}
+            checked={now.bursts}
+            onchange={(e) => set('bursts', e.currentTarget.checked)}
           />
         </label>
         <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
           <span class="text">
             <span>File labels</span>
-            <span class="dim small">{labelSummary(view.settings.labels)}</span>
+            <span class="dim small">{labelSummary(now.labels)}</span>
           </span>
           <ChevronRight size={18} strokeWidth={1.75} class="chev" />
         </button>
@@ -464,11 +484,11 @@
             <input
               type="checkbox"
               class="switch"
-              checked={view.settings.labels.includes(k.id)}
+              checked={now.labels.includes(k.id)}
               onchange={(e) => {
                 const on = e.currentTarget.checked;
-                const rest = view!.settings.labels.filter((x) => x !== k.id);
-                change('labels', on ? [...rest, k.id] : rest);
+                const rest = now!.labels.filter((x) => x !== k.id);
+                set('labels', on ? [...rest, k.id] : rest);
               }}
             />
           </label>
@@ -479,15 +499,15 @@
 
       <h3 class="section-label">Excluded folders</h3>
       <section class="group">
-        {#each view.settings.excluded as path (path)}
+        {#each now.excluded as path (path)}
           <div class="row">
             <span class="mono small">{path}</span>
             <button
               class="action"
               onclick={() =>
-                change(
+                set(
                   'excluded',
-                  view!.settings.excluded.filter((p) => p !== path),
+                  now!.excluded.filter((p) => p !== path),
                 )}>Include</button
             >
           </div>
@@ -505,16 +525,16 @@
         <div class="row">
           <span class="text">
             <span>Export folder</span>
-            <span class="dim small mono">{view.export.dir}</span>
+            <span class="dim small mono">{draft.export_dir ? shownFolder(draft.export_dir) : draft.export_dir === null ? 'The default folder' : view.export.dir}</span>
           </span>
           {#if view.export.can_browse || nativeFolders()}
             <button class="action" onclick={chooseExportFolder}>Change</button>
           {/if}
         </div>
-        {#if !view.export.default}
+        {#if draft.export_dir !== undefined ? draft.export_dir !== null : !view.export.default}
           <div class="row">
             <span class="dim small">The default is the data folder's exports folder.</span>
-            <button class="action" onclick={() => change('export_dir', null)}>Use default</button>
+            <button class="action" onclick={() => set('export_dir', null)}>Use default</button>
           </div>
         {/if}
       </section>
@@ -529,14 +549,14 @@
           <div class="row">
             <span class="text">
               <span>Downloads folder</span>
-              <span class="dim small mono">{d.dir}</span>
+              <span class="dim small mono">{draft.downloads_dir ? shownFolder(draft.downloads_dir) : draft.downloads_dir === null ? 'The default folder' : d.dir}</span>
             </span>
             <button class="action" onclick={chooseDownloads}>Change</button>
           </div>
-          {#if !d.default}
+          {#if draft.downloads_dir !== undefined ? draft.downloads_dir !== null : !d.default}
             <div class="row">
               <span class="dim small">The default is your Downloads folder.</span>
-              <button class="action" onclick={() => change('downloads_dir', null)}>Use default</button>
+              <button class="action" onclick={() => set('downloads_dir', null)}>Use default</button>
             </div>
           {/if}
         </section>
@@ -645,8 +665,8 @@
           {#each view.browse.folders as f (f)}
             <div class="row">
               <span class="mono small path">{f}</span>
-              <button class="icon-btn" onclick={() => removePlace(f)} title="Remove" aria-label={`Remove ${f}`}
-                ><X size={18} strokeWidth={1.75} /></button
+              <button class="icon-btn flat" onclick={() => removePlace(f)} title="Remove" aria-label={`Remove ${f}`}
+                ><XMark size={18} /></button
               >
             </div>
           {/each}
@@ -670,8 +690,8 @@
           <input
             type="checkbox"
             class="switch"
-            checked={view.settings.backups}
-            onchange={(e) => change('backups', e.currentTarget.checked)}
+            checked={now.backups}
+            onchange={(e) => set('backups', e.currentTarget.checked)}
           />
         </label>
         <div class="row">
@@ -695,9 +715,6 @@
       <p class="dim small note">Loading...</p>
     {/if}
 
-    {#if error}
-      <p class="error small note" role="alert">{error}</p>
-    {/if}
   </div>
 </dialog>
 
@@ -710,15 +727,10 @@
 />
 
 <style>
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 4px 4px var(--pad);
+  .alert {
+    margin: 0;
+    padding: 8px var(--pad);
     border-bottom: var(--hairline);
-  }
-  .head h2 {
-    font-size: 1.2rem;
   }
   .body {
     padding: 8px var(--pad) var(--pad);
@@ -727,13 +739,16 @@
     gap: 8px;
     overflow-y: auto;
     max-height: calc(100dvh - 120px);
+    --under: var(--bg);
     background: var(--bg);
   }
   .section-label {
     margin: 10px 4px 0;
   }
   .group {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: 12px;
     padding: 4px 14px;
     display: flex;

@@ -10,11 +10,19 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.17.1: surviving bad files, logs, a release check and fuzzing
+## 0.17.1: the family's depth
+
+ScanRx's look (`~/.claude/patterns/depth.md`), built on the branch `depth`;
+how it behaves is SPEC section 7. Left before it merges:
+
+- ▶ `rx-ui` 0.1.1 (`depth.css`) is tagged; once it is pushed, its tarball
+  is pinned here in place of the path link.
+
+## 0.17.2: surviving bad files, logs, a release check and fuzzing
 
 The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
 app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
-photoRx 0.17.1 with glitchRx 0.11.2). Nothing in the app looks or works
+photoRx 0.17.2 with glitchRx's engineering release). Nothing in the app looks or works
 differently and every render and export stays byte for byte the same.
 It comes from the senior-engineer review (Phil, 2026-12-15), the same
 review glitchRx had. Most of it is shared with glitchRx 0.11.2, which
@@ -274,7 +282,8 @@ other's files (D-65).
   auth, design tokens and the UI kit first; then the editor and masks,
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
   How: CLAUDE.md, "The family" (three repos, crates and `rx-ui` pinned
-  to tags). `rx-ui` v0.1.0 holds the zoom prefetch's tiles.
+  to tags). `rx-ui` holds the zoom prefetch's tiles and, from 0.1.1,
+  `depth.css`.
   - Candidates, from the "copied from glitchRx" notes in photoRx's code
     (not yet compared line by line: diff each against glitchRx's before
     moving it; ticked once it lives in `rx-ui` or the shared crates):
@@ -333,16 +342,11 @@ side. Each needs a brief here when its turn comes.
 - ● **Opening `.snrx`**: shipped in 0.17.0.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
   "Import a shoot or a card" (Later) to choose where the copies go.
-- ○ **Maybe, someday: the buttons and settings, as scanRx's** (Phil,
-  2026-12-20; an idea for Phil to go over, not a plan).
-  **Hold: nothing here starts until Phil asks for it, and then only what
-  he names.** He considers this app's look finished and delicate: no key,
-  button or settings change on the strength of this note, scanRx's look
-  or the keys pattern. Its hardware keys (LEDs) are his call, setting by
-  setting.
-  For reference only: `~/.claude/patterns/keys.md`, "One key for
-  everything", and scanRx's `NamingDialog.svelte` (the head's check as
-  Save, an X at the top left).
+- ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
+  setting by setting.** Nothing starts until he names one. (The keys
+  themselves came with 0.17.1; the color labels' circles glow as the LEDs
+  do.) For reference: `~/.claude/patterns/keys.md`, and scanRx's
+  `NamingDialog.svelte`.
 
 ## Postponed
 

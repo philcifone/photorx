@@ -2,12 +2,13 @@
      action opens it for every selected photo. Keywords on all of them are
      ordinary chips (x takes it off all); those on only some are dashed
      chips saying how many ("3/7"), and a tap puts it on all. A keyword
-     typed here goes on all. Each change saves at once and is one undo
-     step (Ctrl+Z, or the undo key, once the sheet is closed). -->
+     typed here goes on all. Save sends the changes, each one undo step
+     (Ctrl+Z, or the undo key); X leaves them behind. -->
 <script lang="ts">
   import { keywordsOf, updatePhotos, type KeywordHolders } from '../lib/api';
   import { keywords as library, sameKeyword } from '../lib/keywords.svelte';
   import KeywordField from './KeywordField.svelte';
+  import XMark from './XMark.svelte';
 
   interface Props {
     /** A keyword went on (`added`) or came off these photos: for undo. */
@@ -22,6 +23,9 @@
   let holders = $state<KeywordHolders[]>([]);
   let loading = $state(false);
   let error = $state('');
+  let saving = $state(false);
+  /** What Save will send, in the order it was done. */
+  let changes = $state<{ path: string; added: boolean; ids: number[] }[]>([]);
 
   const onAll = $derived(holders.filter((h) => h.ids.length >= ids.length).map((h) => h.path));
   const onSome = $derived(
@@ -34,6 +38,7 @@
     ids = selection;
     holders = [];
     error = '';
+    changes = [];
     loading = true;
     dialog.showModal();
     library.want();
@@ -52,44 +57,63 @@
   const holderOf = (path: string) => holders.find((h) => sameKeyword(h.path, path));
 
   /** Put `path` on every selected photo that lacks it. */
-  async function putOnAll(path: string) {
+  function putOnAll(path: string) {
     const have = new Set(holderOf(path)?.ids ?? []);
     const to = ids.filter((id) => !have.has(id));
     if (!to.length) return;
-    // On screen at once; the server's answer replaces it.
     const h = holderOf(path);
     if (h) h.ids = [...ids];
     else holders = [...holders, { path, ids: [...ids] }];
-    await save(path, true, to);
+    changes.push({ path, added: true, ids: to });
   }
 
   /** Take `path` off every selected photo that has it. */
-  async function takeOff(path: string) {
+  function takeOff(path: string) {
     const h = holderOf(path);
     if (!h) return;
     holders = holders.filter((x) => x !== h);
-    await save(h.path, false, h.ids);
+    changes.push({ path: h.path, added: false, ids: [...h.ids] });
   }
 
-  async function save(path: string, added: boolean, to: number[]) {
+  /** Send the changes one after another, each its own undo step. One that
+   *  fails stays, with those after it, for another Save. */
+  async function save() {
+    field?.commit(); // a keyword typed but not entered yet
+    saving = true;
     error = '';
     try {
-      await updatePhotos(to.map((id) => ({ id, ...(added ? { keywords_add: [path] } : { keywords_remove: [path] }) })));
-      onchanged({ path, added, ids: to });
-      void library.refresh();
+      while (changes.length) {
+        const c = $state.snapshot(changes[0]);
+        await updatePhotos(
+          c.ids.map((id) => ({ id, ...(c.added ? { keywords_add: [c.path] } : { keywords_remove: [c.path] }) })),
+        );
+        changes.shift();
+        onchanged(c);
+      }
+      dialog.close();
     } catch (e) {
       error = `Not saved: ${e instanceof Error ? e.message : e}`;
+    } finally {
+      saving = false;
+      void library.refresh();
     }
-    await reload();
   }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="keywords-title">
-  <div class="body">
+  <!-- A press here leaves the cursor in the field: losing it closes the
+       suggestions, and the sheet, shrinking from the top, would take the
+       buttons out from under the finger. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="window-head" onmousedown={(e) => e.preventDefault()}>
+    <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
     <h2 id="keywords-title">
       Keywords for {ids.length.toLocaleString()}
       {ids.length === 1 ? 'photo' : 'photos'}
     </h2>
+    <button class="button primary" onclick={save} disabled={loading || saving}>Save</button>
+  </div>
+  <div class="body">
     {#if loading}
       <p class="dim small">Loading...</p>
     {:else}
@@ -108,9 +132,6 @@
     {/if}
     {#if error}<p class="error small" role="alert">{error}</p>{/if}
   </div>
-  <div class="foot">
-    <button class="button primary" onclick={() => dialog.close()}>Done</button>
-  </div>
 </dialog>
 
 <style>
@@ -119,9 +140,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  h2 {
-    font-size: 1.2rem;
   }
   p {
     margin: 0;
@@ -134,11 +152,5 @@
   }
   .error {
     color: var(--danger);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: 10px var(--pad);
-    border-top: var(--hairline);
   }
 </style>

@@ -216,15 +216,15 @@
     border-bottom: var(--hairline);
   }
 
-  /* Quiet until used: plain text, a line under it while it has the cursor. */
+  /* Quiet until used: plain text, a shallow well while it has the cursor. */
   input,
   textarea {
     width: 100%;
     padding: 3px 2px;
     border: none;
-    border-bottom: 1px solid transparent;
-    border-radius: 0;
+    border-radius: 6px;
     background: none;
+    box-shadow: none;
     color: var(--fg);
     font: inherit;
     resize: none;
@@ -233,7 +233,8 @@
   input:focus,
   textarea:focus {
     outline: none;
-    border-bottom-color: var(--accent);
+    background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
+    box-shadow: var(--field);
   }
 
   input::placeholder,

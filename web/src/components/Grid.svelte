@@ -276,8 +276,14 @@
 
   // A label sits on the photo's own top-right corner, not the square's:
   // the thumbnail is fit inside the square, so its corner is known only
-  // from its shape. Each labeled thumbnail's width / height, once loaded.
+  // from its shape. Each thumbnail's width / height, once loaded.
   const shapes = new SvelteMap<number, number>();
+
+  /** The photo's own box in its square, for the shadow it casts: the
+   *  square's insets, from its shape. */
+  function lifted(r: number): string {
+    return r >= 1 ? `${(50 - 50 / r).toFixed(2)}% 0` : `0 ${(50 - 50 * r).toFixed(2)}%`;
+  }
 
   /** Where a label goes in the square, as CSS percentages of its side. */
   function corner(id: number): { top: string; right: string } | null {
@@ -488,7 +494,9 @@
             {:else}
               <!-- A stack or burst is its cover with a label; the card-pile
                    look was tried and dropped (Phil, 2026-12-03). -->
+              {@const shape = shapes.get(photo.id)}
               <span class="pile">
+                {#if shape}<span class="lift" style:inset={lifted(shape)}></span>{/if}
                 <img
                   draggable="false"
                   src={thumbUrl(photo, 'g')}
@@ -497,7 +505,7 @@
                   use:fadeIn
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
-                    if ((g || labelOf(photo)) && img.naturalHeight)
+                    if (img.naturalHeight)
                       shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
                   }}
                   onerror={() => (failed = new Set(failed).add(photo.id))}
@@ -701,6 +709,13 @@
     position: absolute;
     inset: 0;
   }
+  /* The shadow a photo casts on the stage (rx-ui's depth.css --cast): a box
+     of the photo's own shape under it, so nothing lies on the picture. A
+     box-shadow, not a drop-shadow filter, which would slow scrolling. */
+  .lift {
+    position: absolute;
+    box-shadow: var(--cast);
+  }
   /* Over the cell where its square is, for the stack's label key. */
   .over {
     position: absolute;
@@ -741,7 +756,8 @@
     backdrop-filter: blur(4px);
   }
   /* Off looks off (design.md rule 8): rejected photos are dimmed. */
-  .rejected img {
+  .rejected img,
+  .rejected .lift {
     opacity: 0.35;
   }
   .badges {

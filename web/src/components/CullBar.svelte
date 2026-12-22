@@ -3,9 +3,9 @@
      shows its state and changes it (design.md rule 1): tapping the lit pick
      flag clears it.
 
-     Soft keys on a deck (style B, Phil, 2026-12-01; D-31): a key goes down
-     when pressed, by finger, mouse or keyboard (`press`), and a key that is
-     on stays half down, tinted with its own color.
+     Keys on a deck (rx-ui's depth.css): a key goes down when pressed, by
+     finger, mouse or keyboard (`press`), and one that is on is tinted with
+     its own color. A color label's circle also lights (app.css .label-dot).
 
      Undo (D-32) is the last key: it reverses the last change and goes back
      to that photo. Dimmed when there is nothing to undo.
@@ -102,7 +102,7 @@
         title={`${c} (${i < 4 ? i + 6 : 'Shift+6'})`}
         {...key(`color-${c}`, () => ondecide({ color: decision.color === c ? null : c }))}
       >
-        <span class="dot" class:on={decision.color === c} style:--c={`var(--label-${c})`}></span>
+        <span class="label-dot" style:--c={`var(--label-${c})`}></span>
       </button>
     {/each}
   </div>
@@ -172,20 +172,10 @@
       color: var(--label-yellow);
     }
   }
-  /* Off looks off (design.md rule 8): nothing to undo, dimmed and flat. */
+  /* Off looks off (design.md rule 8): nothing to undo, dimmed. */
   .undo:disabled {
     opacity: 0.4;
-    box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-edge);
     cursor: default;
-  }
-  .dot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 2px solid var(--c);
-  }
-  .dot.on {
-    background: var(--c);
   }
   /* Phones: slightly smaller keys, so each group stays on one line. */
   @media (max-width: 430px) {

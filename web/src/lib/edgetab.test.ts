@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAB_BEND, bendRadius, hangingCurve, hangingPath } from './edgetab';
+import { TAB_BEND, bendRadius, TAB_THICK, hangingCurve, tabShape } from './edgetab';
 
 // The same checks as glitchRx's, so the two stay in step.
 describe('hanging tabs (the top bar)', () => {
@@ -17,9 +17,15 @@ describe('hanging tabs (the top bar)', () => {
     }
   });
 
-  it('starts at the foot and ends on the top edge', () => {
-    const p = hangingPath(58, 47, 0.7);
-    expect(p.startsWith('M 0 0 L 0 58 L 1 58 C ')).toBe(true);
-    expect(p.endsWith(' 48 0 Z')).toBe(true);
+  it('ends its face on the top edge, its side thicker below', () => {
+    const { face, line, side } = tabShape(140, 48, { s: 47, k: 0.7 }, false);
+    expect(face).toBe('M -8 0 L -8 48 L 93 48 C 125.9 48 107.1 0 140 0 Z');
+    expect(line.endsWith(' 140 0')).toBe(true);
+    expect(side.startsWith(`M -8 0 L -8 ${48 + TAB_THICK} `)).toBe(true);
+    expect(side.endsWith(' 140 0 Z')).toBe(true);
+  });
+
+  it('shows its side along the curve too, leaning', () => {
+    expect(tabShape(140, 48, { s: 47, k: 0.7 }, true).side.endsWith(' 143.4 0 Z')).toBe(true);
   });
 });

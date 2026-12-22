@@ -199,7 +199,7 @@
 >
   {#key photo.id}
     <img
-      class="photo"
+      class="picture"
       class:placed
       style={place(placed)}
       src={thumbUrl(photo, 'g')}
@@ -211,7 +211,7 @@
       }}
     />
     <img
-      class="photo sharp"
+      class="picture sharp"
       class:placed
       class:shown={sharp}
       style={place(placed)}
@@ -222,7 +222,7 @@
     />
     {#if wantFull}
       <img
-        class="photo sharp"
+        class="picture sharp"
         class:placed
         class:shown={fullShown}
         style={place(placed)}
@@ -264,7 +264,7 @@
   .pane.zoomed {
     cursor: grab;
   }
-  .photo {
+  .picture {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -273,7 +273,7 @@
     max-width: none;
     pointer-events: none;
   }
-  .photo.placed {
+  .picture.placed {
     inset: auto;
   }
   .sharp {

@@ -4,6 +4,7 @@
      excluded folders to bring them back. Wording is a draft for Phil. -->
 <script lang="ts">
   import type { Folder } from '../lib/api';
+  import XMark from './XMark.svelte';
   import { nameOf } from '../lib/tree';
 
   let { onconfirm }: { onconfirm: (folder: Folder) => Promise<void> } = $props();
@@ -40,8 +41,12 @@
 
 <dialog bind:this={dialog} aria-labelledby="exclude-title">
   {#if folder}
-    <div class="body">
+    <div class="window-head">
+      <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
       <h2 id="exclude-title">Exclude {nameOf(folder.path)}?</h2>
+      <button class="button primary" onclick={confirm} disabled={busy}>Exclude</button>
+    </div>
+    <div class="body">
       <p class="mono dim small">{folder.path}</p>
       <p>
         Its {folder.total.toLocaleString()}
@@ -52,10 +57,6 @@
         <p class="error small" role="alert">{error}</p>
       {/if}
     </div>
-    <div class="foot">
-      <button class="button" onclick={() => dialog.close()}>Cancel</button>
-      <button class="button primary" onclick={confirm} disabled={busy}>Exclude</button>
-    </div>
   {/if}
 </dialog>
 
@@ -65,10 +66,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-  h2 {
-    font-size: 1.2rem;
-    overflow-wrap: anywhere;
   }
   p {
     margin: 0;
@@ -83,12 +80,5 @@
   }
   .error {
     color: var(--danger);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 10px var(--pad);
-    border-top: var(--hairline);
   }
 </style>

@@ -12,7 +12,7 @@
 </script>
 
 <button
-  class="icon-btn compare"
+  class="icon-btn flat compare"
   class:on={app.comparing}
   onpointerdown={(e) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -27,10 +27,10 @@
 >
   <span class="disc"><SquareSplitHorizontal size={20} strokeWidth={1.75} /></span>
 </button>
-<button class="icon-btn" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+<button class="icon-btn flat" onclick={() => app.undo()} disabled={!app.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
   <Undo2 size={20} strokeWidth={1.75} />
 </button>
-<button class="icon-btn" onclick={() => app.redo()} disabled={!app.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+<button class="icon-btn flat" onclick={() => app.redo()} disabled={!app.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
   <Redo2 size={20} strokeWidth={1.75} />
 </button>
 

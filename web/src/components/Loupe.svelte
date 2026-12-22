@@ -30,7 +30,8 @@
 <script lang="ts">
   import { work, DELAY_MS } from '../lib/work.svelte';
   import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
-  import { hangingCurve, hangingPath } from '../lib/edgetab';
+  import HangingTab from './HangingTab.svelte';
+  import { hangingCurve } from '../lib/edgetab';
   import { tick } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
@@ -80,10 +81,7 @@
   // grows with the safe area in a home-screen app.
   let editH = $state(56);
   let editW = $state(124);
-  const editCurve = $derived.by(() => {
-    const { s, k } = hangingCurve(editH, Math.min(52, editW - 24));
-    return { s, path: hangingPath(editH, s, k), box: `0 0 ${(s + 1).toFixed(2)} ${editH}` };
-  });
+  const editCurve = $derived(hangingCurve(editH, Math.min(52, editW - 24)));
   const CLOSE_MS = 160;
   let closing = false;
 
@@ -553,7 +551,7 @@
            stamp): Svelte stops updating a block on its way out. -->
       <div class="slide" in:drift={{ dx: dir }} out:drift={{ dx: -dir }}>
         <img
-          class="photo"
+          class="picture"
           class:placed
           class:soft={soft && !sharp}
           style={place(placed)}
@@ -567,7 +565,7 @@
           }}
         />
         <img
-          class="photo sharp"
+          class="picture sharp"
           class:placed
           class:shown={sharp}
           class:soft={softZoom}
@@ -579,7 +577,7 @@
         />
         {#if wantFull}
           <img
-            class="photo sharp"
+            class="picture sharp"
             class:placed
             class:shown={fullShown}
             style={place(placed)}
@@ -615,7 +613,7 @@
 
   <header>
     <button
-      class="icon-btn"
+      class="icon-btn flat"
       class:pressing={header.pressing === 'close'}
       aria-label="Back to the grid (Escape)"
       title="Back to the grid (Escape)"
@@ -633,7 +631,7 @@
       {/if}
     </div>
     <button
-      class="icon-btn"
+      class="icon-btn flat"
       class:pressing={header.pressing === 'compare'}
       disabled={index + 1 >= photos.length}
       aria-label="Compare with the next (C)"
@@ -643,7 +641,7 @@
       <Columns2 size={19} strokeWidth={1.75} />
     </button>
     <button
-      class="icon-btn"
+      class="icon-btn flat"
       class:on={info}
       class:pressing={header.pressing === 'info'}
       aria-pressed={info}
@@ -655,7 +653,7 @@
     </button>
     <!-- Edit, as the top bar's green tab: hanging from the top right. -->
     <button
-      class="edit-tab"
+      class="edit-tab tab end"
       class:pressing={header.pressing === 'edit'}
       style:--flare="{editCurve.s.toFixed(2)}px"
       bind:clientHeight={editH}
@@ -664,8 +662,9 @@
       title="Edit (E)"
       {...header.key('edit', edit)}
     >
-      <svg viewBox={editCurve.box} preserveAspectRatio="none" aria-hidden="true"><path d={editCurve.path} /></svg>
-      <span class="in"><PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span></span>
+      <HangingTab id="tab-edit" w={editW} h={editH} visible={48} flip>
+        <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
+      </HangingTab>
     </button>
     <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} under />
   </header>
@@ -703,11 +702,11 @@
     />
   </div>
 
-  <button class="icon-btn glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>
+  <button class="icon-btn flat glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>
     <ChevronLeft size={26} strokeWidth={1.75} />
   </button>
   <button
-    class="icon-btn glass side right"
+    class="icon-btn flat glass side right"
     aria-label="Next"
     disabled={index === photos.length - 1}
     onclick={() => go(1)}
@@ -749,19 +748,19 @@
   }
   /* The photo fills the box until its shape is known, then is placed
      exactly (lib/zoom.ts), drawn at its size so zoom stays sharp. */
-  .photo,
+  .picture,
   .stamp-area {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
   }
-  .photo {
+  .picture {
     object-fit: contain;
     max-width: none;
     -webkit-user-drag: none;
   }
-  .photo.placed {
+  .picture.placed {
     inset: auto;
   }
   .stamp-area {
@@ -835,18 +834,18 @@
     opacity: 0;
   }
   /* One rule for both, so neither transition overrides the other. */
-  .photo {
+  .picture {
     transition:
       filter 0.3s ease-out,
       opacity 0.26s ease-out;
   }
   /* Slightly soft while the better picture comes (see `soft`). */
-  .photo.soft {
+  .picture.soft {
     filter: blur(3px);
   }
   @media (prefers-reduced-motion: reduce) {
     .sharp,
-    .photo {
+    .picture {
       transition: none;
     }
   }
@@ -869,6 +868,7 @@
     color: var(--fg);
     /* The family's translucent bar: the cards' color, frosted. */
     border-bottom: 1px solid var(--line);
+    box-shadow: var(--cast);
     background: color-mix(in srgb, var(--card) 78%, transparent);
     backdrop-filter: saturate(180%) blur(20px);
   }
@@ -889,9 +889,10 @@
     padding-right: calc(var(--edit-w) + env(safe-area-inset-right) + 4px);
   }
 
-  /* ---- Edit: the top bar's green tab (TopBar.svelte's .end) ------- */
+  /* ---- Edit: the top bar's green tab (HangingTab.svelte) ---------- */
   .edit-tab {
-    --fill: var(--accent);
+    --tab-face: var(--accent);
+    --cap-pad: env(safe-area-inset-top) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
     position: absolute;
     top: 0;
     right: 0;
@@ -899,58 +900,15 @@
        as the top bar's tabs do. */
     height: calc(100% + 4px);
     width: calc(var(--edit-w) + env(safe-area-inset-right));
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
-    display: grid;
-    justify-items: center;
-    align-items: center;
-    border: none;
-    background: none;
     color: var(--accent-fg);
-    font: inherit;
     font-weight: 600;
-    cursor: pointer;
-    filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
     /* Only the painted tab takes taps, not the corner above its curve. */
     pointer-events: none;
-  }
-  /* The flat part, after the curve... */
-  .edit-tab::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 0 var(--flare);
-    background: var(--fill);
-  }
-  /* ...and the curve, mirrored: it opens toward the keys. */
-  .edit-tab svg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: calc(var(--flare) + 1px);
-    height: 100%;
-    fill: var(--fill);
-    transform: scaleX(-1);
-  }
-  .edit-tab::before,
-  .edit-tab svg path,
-  .edit-tab .in {
-    pointer-events: auto;
-  }
-  .edit-tab .in {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: transform 0.08s;
-  }
-  /* Pressed: the words go down a step, as a key does. */
-  .edit-tab.pressing .in {
-    transform: translateY(1px);
-    opacity: 0.8;
   }
   .edit-tab:focus-visible {
     outline: none;
   }
-  .edit-tab:focus-visible .in {
+  .edit-tab:focus-visible :global(.words) {
     outline: 2px solid var(--accent-fg);
     outline-offset: 4px;
     border-radius: 6px;
@@ -997,9 +955,6 @@
   /* Info, when open, sits on the accent's soft fill (it shows its state). */
   header .icon-btn.on {
     background: var(--accent-soft);
-  }
-  header .icon-btn.pressing {
-    background: var(--fill-strong);
   }
   .info {
     position: absolute;

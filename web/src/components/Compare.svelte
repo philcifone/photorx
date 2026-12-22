@@ -156,7 +156,7 @@
 
 <div class="compare" role="dialog" aria-modal="true" aria-label="Compare" tabindex="-1">
   <header>
-    <button class="icon-btn" aria-label="Back to the photo (Escape)" title="Back to the photo (Escape)" onclick={() => onclose(photos[left])}>
+    <button class="icon-btn flat" aria-label="Back to the photo (Escape)" title="Back to the photo (Escape)" onclick={() => onclose(photos[left])}>
       <X size={21} strokeWidth={1.75} />
     </button>
     <div class="title">
@@ -247,6 +247,7 @@
     padding: max(6px, env(safe-area-inset-top)) 10px 6px;
     color: var(--fg);
     border-bottom: 1px solid var(--line);
+    box-shadow: var(--cast);
     background: color-mix(in srgb, var(--card) 78%, transparent);
     backdrop-filter: saturate(180%) blur(20px);
   }
@@ -320,6 +321,7 @@
     backdrop-filter: blur(12px);
   }
   .end {
+    --under: var(--stage);
     display: grid;
     place-content: center;
     gap: 8px;
@@ -347,6 +349,7 @@
     cursor: pointer;
   }
   .bottom {
+    --under: var(--stage);
     display: flex;
     align-items: center;
     justify-content: center;

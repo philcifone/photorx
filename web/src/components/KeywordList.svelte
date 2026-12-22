@@ -9,6 +9,8 @@
   import { deleteKeyword, renameKeyword } from '../lib/api';
   import { cleanKeyword, fold, keywords as library, sameKeyword } from '../lib/keywords.svelte';
 
+  import XMark from './XMark.svelte';
+
   interface Props {
     /** The keyword the filter shows, if any. */
     current?: string;
@@ -139,8 +141,11 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="keywordlist-title">
-  <div class="head">
+  <div class="window-head closes">
     <h2 id="keywordlist-title">Keywords</h2>
+    <button class="icon-btn flat" onclick={() => dialog.close()} title="Close" aria-label="Close"><XMark /></button>
+  </div>
+  <div class="head">
     <input
       class="search"
       type="search"
@@ -235,9 +240,6 @@
     {/each}
   </ul>
   {#if error}<p class="error small" role="alert">{error}</p>{/if}
-  <div class="foot">
-    <button class="button" onclick={() => dialog.close()}>Close</button>
-  </div>
 </dialog>
 
 <style>
@@ -254,15 +256,11 @@
     flex-direction: column;
     gap: 8px;
   }
-  h2 {
-    font-size: 1.2rem;
-  }
   .search {
     width: 100%;
     padding: 7px 10px;
-    border-radius: var(--radius-md, 10px);
-    border: 1px solid var(--line);
-    background: var(--bg);
+    border-radius: 8px;
+    border: none;
     color: var(--fg);
     font: inherit;
   }
@@ -335,8 +333,7 @@
     width: 100%;
     padding: 6px 8px;
     border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg);
+    border: none;
     color: var(--fg);
     font: inherit;
   }
@@ -360,12 +357,6 @@
   .error {
     margin: 0 var(--pad) 8px;
     color: var(--danger);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: 10px var(--pad);
-    border-top: var(--hairline);
   }
   /* iPhones zoom into fields under 16px (see MetaFields). */
   @media (pointer: coarse) {

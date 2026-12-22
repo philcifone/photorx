@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-19.
+Updated 2026-12-22.
 
 ## Released
 
@@ -36,8 +36,6 @@ Updated 2026-12-19.
 - Install 0.17.0 on the desktop: "Release runbook: the desktop package"
   below, with X.Y.Z = 0.17.0 (`just aur 0.17.0`, `makepkg -si`, restart
   `photorx.service`, commit the PKGBUILD).
-- Push `rx-ui`'s README fix (one commit in `~/coding/rx-ui`: pin a tag
-  as its tarball with `allow-remote=root`).
 - glitchRx 0.11.1 (the prompt given 2026-12-19): the zoom prefetch from
   `rx-ui` and the upgrade fix, then its engineering as 0.11.2
   (ROADMAP, "To bring to glitchRx").
@@ -48,18 +46,19 @@ Updated 2026-12-19.
 
 ## In progress
 
-- Nothing on a branch. **0.17.1**, the engineering release (ROADMAP),
-  waits for glitchRx 0.11.2 to build it first.
+- **0.17.1, the family's depth**: committed on the branch `depth`, gate
+  green, approved by Phil. `rx-ui` 0.1.1 is merged and tagged, and waits
+  for Phil's push; then its tarball is pinned here and `depth` merges.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
 ## Next up
 
-- **0.17.1:** glitchRx 0.11.1 takes the zoom prefetch; glitchRx 0.11.2
+- **0.17.2:** glitchRx 0.11.1 takes the zoom prefetch; glitchRx 0.11.2
   builds the engineering work (surviving bad files, logs, the release
   check, fuzzing); photoRx copies it, adds its own migrations safety, and
-  cuts 0.17.1.
+  cuts 0.17.2.
 
 Later, no order:
 

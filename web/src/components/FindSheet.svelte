@@ -23,6 +23,8 @@
     type Judge,
   } from '../lib/filter';
 
+  import XMark from './XMark.svelte';
+
   interface Props {
     filter: Filter;
     /** The photos open (files, not cells): what the lists are made of. */
@@ -41,10 +43,15 @@
   let text = $state('');
   let typing: ReturnType<typeof setTimeout> | undefined;
   const TYPE_MS = 300;
+  /** The filter as the sheet opened: X goes back to it. */
+  let before: Filter | null = null;
+  let keep = false;
 
   export function show(): void {
     if (dialog.open) return;
     text = filter.text ?? '';
+    before = $state.snapshot(filter) as Filter;
+    keep = false;
     open = true;
     dialog.showModal();
     // The words first: what most finds start with.
@@ -52,9 +59,22 @@
     field?.select();
   }
 
+  /** Done keeps the find; X and Escape put back the one before it. The grid
+   *  behind follows as you choose, either way. */
   function closed() {
     open = false;
-    sendText(); // anything still waiting goes now
+    if (keep) sendText(); // anything still waiting goes now
+    else {
+      clearTimeout(typing);
+      typing = undefined;
+      if (before && JSON.stringify(before) !== JSON.stringify(filter)) onchange(before);
+    }
+    before = null;
+  }
+
+  function done() {
+    keep = true;
+    dialog.close();
   }
 
   function typed() {
@@ -112,7 +132,7 @@
   function fieldKey(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
-      dialog.close();
+      done();
     }
   }
 
@@ -124,8 +144,12 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="find-title" onclose={closed}>
-  <div class="head">
+  <div class="window-head">
+    <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
     <h2 id="find-title">Find</h2>
+    <button class="button primary" onclick={done}>Done</button>
+  </div>
+  <div class="head">
     <label class="field">
       <Search size={17} strokeWidth={1.75} />
       <input
@@ -171,7 +195,7 @@
               {#each list as c (c.value)}
                 {@const on = !!filter[sec.key]?.includes(c.value)}
                 <button
-                  class="chip"
+                  class="chip raised"
                   class:on
                   class:none={c.count === 0}
                   aria-pressed={on}
@@ -192,7 +216,7 @@
           <div class="chips" role="group" aria-label="Year">
             {#each lists.years as y (y.value)}
               {@const on = yearOn(y.value)}
-              <button class="chip" class:on aria-pressed={on} onclick={() => toggleYear(y.value)}>
+              <button class="chip raised" class:on aria-pressed={on} onclick={() => toggleYear(y.value)}>
                 <span class="name">{y.value}</span>
                 <span class="n">{y.count.toLocaleString()}</span>
               </button>
@@ -231,7 +255,6 @@
     {#if finds(filter) || text}
       <button class="button" onclick={clearAll}>Clear</button>
     {/if}
-    <button class="button primary" onclick={() => dialog.close()}>Done</button>
   </div>
 </dialog>
 
@@ -249,21 +272,20 @@
     flex-direction: column;
     gap: 8px;
   }
-  h2 {
-    font-size: 1.2rem;
-  }
   .field {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 0 6px 0 10px;
-    border-radius: var(--radius-md, 10px);
-    border: 1px solid var(--line);
-    background: var(--bg);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
+    box-shadow: var(--field);
     color: var(--fg-dim);
   }
   .field:focus-within {
-    border-color: var(--accent);
+    box-shadow:
+      var(--field),
+      0 0 0 3px var(--accent-soft);
   }
   .field input {
     flex: 1;
@@ -271,6 +293,7 @@
     padding: 8px 0;
     border: none;
     background: none;
+    box-shadow: none; /* the field is the box around it */
     color: var(--fg);
     font: inherit;
     outline: none;
@@ -306,7 +329,7 @@
     padding: 0 var(--pad) 8px;
   }
   section {
-    padding: 10px 0 4px;
+    padding: 10px 0 12px;
     border-top: var(--hairline);
   }
   h3 {
@@ -321,27 +344,20 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 9px;
   }
-  /* A value to tap: a pill with its count, lit when chosen. */
+  /* A value to tap: a key with its count, tinted when chosen. */
   .chip {
     display: inline-flex;
     align-items: baseline;
     gap: 6px;
     max-width: 100%;
     padding: 6px 11px;
-    border-radius: 999px;
-    background: var(--fill);
     color: var(--fg);
     font-size: 0.9rem;
   }
-  .chip:hover {
-    background: var(--fill-strong);
-  }
   .chip.on {
-    background: var(--accent-soft);
     color: var(--accent);
-    box-shadow: inset 0 0 0 1.5px var(--accent);
     font-weight: 600;
   }
   .chip.none:not(.on) {
@@ -388,8 +404,7 @@
     padding: 6px 10px;
     text-align: left;
     border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg);
+    border: none;
     color: var(--fg);
     font: inherit;
   }

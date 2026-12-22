@@ -1,8 +1,9 @@
-<!-- The chosen folder's subfolders that hold photos, as a grouped list on
-     the stage. Shown above the grid, so a folder with no photos of its own
+<!-- The chosen folder's subfolders that hold photos, as a card on the
+     stage. Shown above the grid, so a folder with no photos of its own
      (upload/, a year folder) leads somewhere instead of an empty page. -->
 <script lang="ts">
-  import { ChevronRight, Folder, Images } from '@lucide/svelte';
+  import { Images } from '@lucide/svelte';
+  import FolderRow from './FolderRow.svelte';
   import type { Folder as FolderInfo } from '../lib/api';
   import { nameOf } from '../lib/tree';
 
@@ -21,74 +22,21 @@
   } = $props();
 </script>
 
-<ul class="group" aria-label="Subfolders">
+<ul class="listcard" aria-label="Subfolders">
   <!-- First: every photo below, in one grid (D-39; wording Phil, 2026-12-01). -->
   <li>
-    <button onclick={onall}>
-      <Images size={20} strokeWidth={1.75} />
-      <span class="name">View all pictures in this folder</span>
-      <span class="count">{total.toLocaleString()}</span>
-      <ChevronRight size={18} strokeWidth={1.75} />
-    </button>
+    <FolderRow name="View all pictures in this folder" icon={Images} count={total} go onopen={onall} />
   </li>
   {#each nodes as node (node.id)}
     <li>
-      <button onclick={() => onselect(node.id)}>
-        <Folder size={20} strokeWidth={1.75} />
-        <span class="name">{nameOf(node.path)}</span>
-        <span class="count">{node.total.toLocaleString()}</span>
-        <ChevronRight size={18} strokeWidth={1.75} />
-      </button>
+      <FolderRow name={nameOf(node.path)} count={node.total} go onopen={() => onselect(node.id)} />
     </li>
   {/each}
 </ul>
 
 <style>
-  .group {
-    list-style: none;
+  ul {
     margin: 12px;
-    padding: 0;
-    background: var(--card);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
     max-width: 640px;
-  }
-  li + li {
-    border-top: var(--hairline);
-  }
-  button {
-    width: 100%;
-    min-height: var(--touch);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 0 12px 0 16px;
-    text-align: left;
-    color: var(--fg);
-  }
-  button > :global(svg:first-child) {
-    color: var(--accent);
-    flex: none;
-  }
-  button > :global(svg:last-child) {
-    color: var(--fg-dim);
-    flex: none;
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .count {
-    color: var(--fg-dim);
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
-  }
-  @media (hover: hover) {
-    button:hover {
-      background: var(--fill);
-    }
   }
 </style>

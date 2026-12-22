@@ -7,10 +7,9 @@
   // raw can bring back; switching steps off shows the raw alone), sharp,
   // zoomable, and held for the original as ever. Every move re-renders it.
   // Leaving always keeps the settings, as one undo step (Phil, 2026-12-05:
-  // no Cancel; what is set here is never thrown away on the way out): the
-  // aperture key at the top (the Raw toolbox card's own icon, so it opens and
-  // closes the same screen), Done at the foot, or Escape. Reset is the raw
-  // as the camera shot it; Undo after leaving takes the whole visit back.
+  // no Cancel; what is set here is never thrown away on the way out):
+  // Done, at the top and at the foot, or Escape. Reset is the raw as
+  // the camera shot it; Undo after leaving takes the whole visit back.
   //
   // The pipette arms the gray-point picker: a loupe over the picture
   // (Loupe.svelte), dragged onto something neutral grey and confirmed with
@@ -30,7 +29,6 @@
   // the steps' style, Light, Color, Detail and Highlights, each folding to
   // a line saying what it changed; which are open is remembered on the
   // device.
-  import Aperture from '@lucide/svelte/icons/aperture';
   import Pipette from '@lucide/svelte/icons/pipette';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
@@ -213,11 +211,8 @@
       <CurvesIcon size={20} strokeWidth={1.75} />
       {#if curve && !curveOpen}<span class="dot" aria-label="changed"></span>{/if}
     </button>
-    <!-- The Raw toolbox card's icon (aperture), lit while the screen is open: it closes it,
-         keeping the settings, as Done does. -->
-    <button class="icon on" onclick={() => app.applyRaw()} title="Close, keeping the settings" aria-label="Close the raw toolbox">
-      <Aperture size={20} strokeWidth={1.75} />
-    </button>
+    <!-- The foot's Done again, in reach without scrolling to it. -->
+    <button class="button primary" onclick={() => app.applyRaw()}>Done</button>
   </div>
   {#snippet slider(k: RawSetting)}
     {@const sp = SPECS[k]}
@@ -321,7 +316,7 @@
   <div class="row">
     <button class="plain" onclick={() => app.resetRaw()}>Reset</button>
     <span class="grow"></span>
-    <button class="primary" onclick={() => app.applyRaw()}>Done</button>
+    <button class="button primary" onclick={() => app.applyRaw()}>Done</button>
   </div>
 </div>
 
@@ -332,6 +327,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px 12px 10px;
+    --under: var(--card);
     background: var(--bar);
     backdrop-filter: saturate(180%) blur(16px);
     border-top: var(--hairline);
@@ -359,7 +355,9 @@
 
   /* A grouped card, as a step's (StepCard). */
   .card {
+    --under: var(--card);
     background: var(--card);
+    box-shadow: var(--raised-low);
     border-radius: var(--radius-lg);
     overflow: hidden;
   }

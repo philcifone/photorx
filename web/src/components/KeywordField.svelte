@@ -44,6 +44,11 @@
     input?.focus();
   }
 
+  /** Add what is typed, as Enter would (the selection sheet's Save). */
+  export function commit() {
+    if (typed.trim()) add(typed);
+  }
+
   function add(raw: string) {
     const k = cleanKeyword(raw);
     typed = '';
@@ -235,16 +240,17 @@
     min-width: 7em;
     padding: 3px 2px;
     border: none;
-    border-bottom: 1px solid transparent;
-    border-radius: 0;
+    border-radius: 6px;
     background: none;
+    box-shadow: none;
     color: var(--fg);
     font: inherit;
   }
 
   input:focus {
     outline: none;
-    border-bottom-color: var(--accent);
+    background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
+    box-shadow: var(--field);
   }
 
   /* iPhones zoom the page into any field set under 16px (see MetaFields). */
