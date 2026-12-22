@@ -55,7 +55,9 @@ Updated 2026-12-22.
 
 ## Next up
 
-- **0.17.2:** glitchRx 0.11.3
+- **0.17.2:** first, the two-windows bug (closing one window stops the
+  server under the other; ROADMAP, "Two windows on one server"), fixed as
+  ScanRx did; glitchRx fixes its own in 0.11.3. Then glitchRx 0.11.3
   builds the engineering work (surviving bad files, logs, the release
   check, fuzzing); photoRx copies it, adds its own migrations safety, and
   cuts 0.17.2.

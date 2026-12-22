@@ -21,7 +21,9 @@ behaves is SPEC section 7. Next: the same in glitchRx, as its 0.11.2.
 The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
 app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
 photoRx 0.17.1 with glitchRx 0.11.2, the depth, and 0.17.2 with 0.11.3).
-Nothing in the app looks or works differently and every render and export stays byte for byte the same.
+Apart from the two-windows fix below, which comes first, nothing in the
+app looks or works differently, and every render and export stays byte
+for byte the same.
 It comes from the senior-engineer review (Phil, 2026-12-15), the same
 review glitchRx had. Most of it is shared with glitchRx 0.11.3, which
 builds it first; photoRx copies it, with its own Migrations, and both
