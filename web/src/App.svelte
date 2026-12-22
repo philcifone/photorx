@@ -559,7 +559,7 @@
     const view = await updateSettings({ excluded: [...now, f.path] });
     settings = view.settings;
     if (folder && (folder.path === f.path || folder.path.startsWith(`${f.path}/`))) {
-      location.hash = '#/';
+      goTo('#/');
     }
     setTimeout(poll, 300);
   }
@@ -663,6 +663,28 @@
     filter = NO_FILTER;
     members = null;
     gridEl?.scrollTo(0, 0);
+  }
+
+  /** Go to an address inside the app, as a new entry in the history. Not
+   *  `location.hash = ...`: that is a navigation, as a tapped link is, and
+   *  a phone's browser may answer one with a full page load (Firefox on
+   *  iOS did: the page went blank and came back between the grid and the
+   *  photo). pushState only changes the address; it fires no hashchange,
+   *  so the address is applied here. Back and Forward still fire one. */
+  function goTo(hash: string) {
+    if (hash === location.hash) return;
+    history.pushState(null, '', hash);
+    void applyHash();
+  }
+
+  /** The app's own links (the top bar's name and back arrow) go the same
+   *  way. A click meant for a new tab or window is left to the browser. */
+  function followLink(e: MouseEvent) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const href = (e.target as Element | null)?.closest?.('a[href^="#/"]')?.getAttribute('href');
+    if (!href) return;
+    e.preventDefault();
+    goTo(href);
   }
 
   async function applyHash() {
@@ -796,7 +818,7 @@
   }
 
   function openFolder(id: number) {
-    location.hash = `#/f/${id}`;
+    goTo(`#/f/${id}`);
   }
 
   /** All photos (0.11.0): every photo below the library's root in one
@@ -805,7 +827,7 @@
   function openAll(keepFilter = false) {
     if (!root) return;
     const q = keepFilter ? toQuery(filter) : '';
-    location.hash = `#/f/${root.id}/all${q ? `?${q}` : ''}`;
+    goTo(`#/f/${root.id}/all${q ? `?${q}` : ''}`);
   }
 
   function openPhoto(i: number) {
@@ -846,10 +868,10 @@
     if (i < 0) return; // gone from the grid meanwhile
     pushedPhoto = true;
     cursor = i;
-    // The loupe shows on this very frame; the address follows (its
-    // hashchange finds the loupe already there).
+    // The loupe shows on this very frame; the address follows, and finds
+    // the loupe already there.
     loupe = i;
-    location.hash = hashFor(photo.id);
+    goTo(hashFor(photo.id));
   }
 
   // A decision in the loupe that moves on waits a beat first (HOLD_MS), so
@@ -1318,12 +1340,14 @@
       .catch((e) => (error = String(e)))
       .finally(() => (timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS)));
     window.addEventListener('hashchange', applyHash);
+    document.addEventListener('click', followLink);
     window.addEventListener('photorx-launch', openLaunched);
     document.addEventListener('visibilitychange', poll);
     return () => {
       window.removeEventListener('photorx-launch', openLaunched);
       clearTimeout(timer);
       window.removeEventListener('hashchange', applyHash);
+      document.removeEventListener('click', followLink);
       document.removeEventListener('visibilitychange', poll);
     };
   });
@@ -1413,7 +1437,7 @@
           nodes={subfolders}
           total={folder?.total ?? 0}
           onselect={openFolder}
-          onall={() => (location.hash = `#/f/${folderId}/all`)}
+          onall={() => goTo(`#/f/${folderId}/all`)}
         />
       {/if}
       {#if photos.length}
