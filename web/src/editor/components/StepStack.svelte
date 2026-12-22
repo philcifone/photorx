@@ -7,7 +7,7 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
-  import Check from '@lucide/svelte/icons/check';
+  import DoneKey from 'rx-ui/DoneKey.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -79,7 +79,8 @@
          up here, which leaves the bar room for Group). -->
     {#if editing && app.pickedLive.length}<span class="count">· {app.pickedLive.length} selected</span>{/if}
     {#if editing}
-      <button class="icon" onclick={() => app.stopEditingSteps()} title="Done: back to the cards (or hold a step)" aria-label="Done"><Check size={20} strokeWidth={1.75} /></button>
+      <!-- The same green key as at the foot (rx-ui). -->
+      <DoneKey title="Done: back to the cards (or hold a step)" onclick={() => app.stopEditingSteps()} />
     {:else if app.recipe.steps.length}
       <!-- Fold every card shut or open them all, and Edit mode, which
            holding a step also starts (Phil, 2026-11-25). -->
@@ -223,7 +224,7 @@
      behind it; slower and even when it goes back on its own; under a
      finger they follow the finger. */
   .stack:not(.editing) {
-    padding-right: calc(20px + var(--room, 0) * 24px);
+    padding-right: calc(24px + var(--room, 0) * 20px);
     transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
   }
 

@@ -28,8 +28,7 @@
   import X from '@lucide/svelte/icons/x';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Apple from '@lucide/svelte/icons/apple';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import Toolbox from '@lucide/svelte/icons/toolbox';
+  import Toolbox from 'rx-ui/Toolbox.svelte';
   import { OFF_PATHS } from '../lib/icons';
   import MaskToggle from './MaskToggle.svelte';
   import Slashed from './Slashed.svelte';
@@ -55,10 +54,6 @@
     if (step) app.setOpacity(uid, v, false);
     else app.setGroupOpacity(uid, v, false);
   }
-  // Folded shut unless opened (Phil, 2026-12-05: the cards took too much
-  // room); open while its mask is being edited on the stage. The header
-  // still shows a mask's badge and an opacity under 100%.
-  const open = $derived(!!app.toolboxOpen[uid] || editing);
   /** Something in it differs from a new step's: a dot says so, as on a
    *  changed tab (Phil, 2026-12-19; it was gray against green before), so
    *  a closed Toolbox says whether to look inside. */
@@ -186,18 +181,16 @@
   </div>
 {/snippet}
 
-<section class="group" class:shut={!open} aria-label={group ? 'Group toolbox' : 'Toolbox'} bind:this={section}>
-  <button class="toolbox-head" onclick={() => app.toggleToolbox(uid)} aria-expanded={open} disabled={editing}>
-    <Toolbox size={16} strokeWidth={1.75} />
-    <span class="section-label">Toolbox</span>
-    {#if group}<span class="section-label tag">· group</span>{/if}
-    <!-- What it holds (Phil, 2026-12-19). -->
-    <span class="section-label tag">· masks &amp; opacity</span>
-    {#if set}<span class="dot" aria-label="in use"></span>{/if}
-    <span class="grow"></span>
-    <span class="chev" class:open><ChevronDown size={16} strokeWidth={1.75} /></span>
-  </button>
-  {#if open}
+<div bind:this={section}>
+<Toolbox
+  open={!!app.toolboxOpen[uid]}
+  ontoggle={() => app.toggleToolbox(uid)}
+  held={editing}
+  {set}
+  tag={group ? 'group' : undefined}
+  holds="masks &amp; opacity"
+>
+  <div class="body">
 
   <div class="row">
     <span class="lbl">Opacity</span>
@@ -463,8 +456,9 @@
       {@render addButtons()}
     {/if}
   {/if}
-  {/if}
-</section>
+  </div>
+</Toolbox>
+</div>
 
 <style>
   .kind {
@@ -475,72 +469,14 @@
     gap: 4px;
   }
 
-  .group {
+  /* What the Toolbox holds, under a hairline of its own (rx-ui's Toolbox
+     says why). */
+  .body {
     border-top: var(--hairline);
     padding: 12px 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-
-  /* Shut, it is one quiet row. */
-  .group.shut {
-    padding-bottom: 4px;
-  }
-
-  /* The Toolbox heading is its toggle: the whole row takes the tap. */
-  .toolbox-head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    margin: -6px 0 0;
-    padding: 0 2px;
-    background: none;
-    color: var(--accent);
-    border-radius: var(--radius-sm, 8px);
-  }
-
-  /* In use: the changed-tab dot (HueCurvesField's). */
-  .dot {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  /* Hover only where there is a mouse: iOS keeps a tapped element
-     "hovered" until the next tap elsewhere, which left it lit. */
-  @media (hover: hover) {
-    .toolbox-head:hover:not(:disabled) {
-      background: none;
-      filter: brightness(1.1);
-    }
-  }
-
-  .toolbox-head:disabled {
-    opacity: 1;
-    cursor: default;
-  }
-
-  .toolbox-head .section-label {
-    color: inherit;
-  }
-
-  .chev {
-    display: inline-flex;
-    transition: transform 0.15s ease;
-  }
-
-  .chev.open {
-    transform: rotate(180deg);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .chev {
-      transition: none;
-    }
   }
 
   .row {
@@ -674,11 +610,6 @@
      (a "stretched link"; a button cannot hold buttons). */
   .head {
     position: relative;
-  }
-
-  /* "· group" after a group's Toolbox heading. */
-  .toolbox-head .tag {
-    opacity: 0.75;
   }
 
   .head .pick::after {

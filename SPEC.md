@@ -707,6 +707,8 @@ finished, as a 16-bit linear DNG.
   mask, blending its steps as one with what came before; a group
   switched off leaves its steps out. Edit mode's Group and
   Ungroup; the stack shows a group as a panel with its own Toolbox. The
+  panel, the Toolbox and edit mode's bar are `rx-ui`'s, shared with
+  glitchRx; the bar fits any panel from 288 px. The
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
 - **Smush**: `[smush]` in the setlist (`picture`, `count`, and the kept
