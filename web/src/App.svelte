@@ -1405,7 +1405,9 @@
 
   {#snippet editKeys()}<EditKeys />{/snippet}
 
-  <aside class="folders">
+  <!-- A well (depth.css): the frame casts the shade, the list scrolls in it. -->
+  <aside class="folders well-frame">
+    <div class="list scroll-well">
     {#if root && root.total > 0}
       <FolderTree
         {root}
@@ -1426,6 +1428,7 @@
     {:else}
       <p class="note later">Loading...</p>
     {/if}
+    </div>
   </aside>
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
@@ -1620,10 +1623,13 @@
   }
   .folders {
     grid-area: folders;
-    overflow-y: auto;
-    /* The page color: the folders' card stands on it. */
-    background: var(--bg);
+    position: relative;
+    min-height: 0;
     border-right: var(--hairline);
+  }
+  .folders .list {
+    height: 100%;
+    overflow-y: auto;
   }
   /* Select mode's header: a row of the filter deck, the count centered. */
   .selecthead {

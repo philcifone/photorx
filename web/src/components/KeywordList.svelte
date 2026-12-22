@@ -145,7 +145,7 @@
     <h2 id="keywordlist-title">Keywords</h2>
     <button class="icon-btn flat" onclick={() => dialog.close()} title="Close" aria-label="Close"><XMark /></button>
   </div>
-  <div class="head">
+  <div class="head lip">
     <input
       class="search"
       type="search"
@@ -157,7 +157,7 @@
       spellcheck="false"
     />
   </div>
-  <ul class="list">
+  <ul class="list scroll-well">
     {#if !search}
       <li>
         <button class="row-pick" class:on={!current} onclick={() => pick(null)}>
@@ -251,7 +251,8 @@
     display: flex;
   }
   .head {
-    padding: var(--pad) var(--pad) 8px;
+    padding: var(--pad) var(--pad) 10px;
+    position: relative; /* its shade falls over the body (depth.css's .lip) */
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -267,7 +268,7 @@
   .list {
     list-style: none;
     margin: 0;
-    padding: 0 8px 8px;
+    padding: 8px;
     overflow-y: auto;
     min-height: 0;
     flex: 1;

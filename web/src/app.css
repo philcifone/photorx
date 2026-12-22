@@ -425,6 +425,11 @@ dialog::backdrop {
   padding: 8px 10px;
   border-bottom: var(--hairline);
 }
+/* Over a scrolling body (depth.css's .lip): its shade in place of the line. */
+.window-head.lip {
+  position: relative;
+  border-bottom: none;
+}
 .window-head h2 {
   font-size: 1.2rem;
   text-align: center;

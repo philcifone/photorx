@@ -303,7 +303,7 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="export-title" onclose={() => clearTimeout(timer)}>
-  <div class="head">
+  <div class="head lip">
     <h2 id="export-title">
       {#if step === 'form' && what === 'xmp'}
         Sidecars for {plural(count, 'photo')}
@@ -326,7 +326,7 @@
     </button>
   </div>
 
-  <div class="body">
+  <div class="body scroll-well">
     {#if step === 'form'}
       <div class="what segmented" role="radiogroup" aria-label="What to export">
         {#each [['photos', 'Photos'], ['xmp', 'XMP'], ['list', 'List'], ['sheet', 'Sheet']] as [id, label] (id)}
@@ -630,7 +630,7 @@
     {/if}
   </div>
 
-  <div class="foot">
+  <div class="foot lip-up">
     {#if step === 'form' && what === 'xmp'}
       <button class="button" onclick={close}>Cancel</button>
       <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !chosen.length}>
@@ -704,7 +704,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 4px 4px 4px var(--pad);
-    border-bottom: var(--hairline);
+    position: relative; /* its shade falls over the body (depth.css's .lip) */
   }
   .head h2 {
     font-size: 1.2rem;
@@ -716,8 +716,6 @@
     gap: 8px;
     overflow-y: auto;
     max-height: calc(100dvh - 180px);
-    --under: var(--bg);
-    background: var(--bg);
   }
   .body > p {
     margin: 4px;
@@ -869,6 +867,6 @@
     justify-content: flex-end;
     gap: 10px;
     padding: 10px var(--pad);
-    border-top: var(--hairline);
+    position: relative; /* and its shade up over it (.lip-up) */
   }
 </style>
