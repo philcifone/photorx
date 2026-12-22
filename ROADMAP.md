@@ -10,12 +10,6 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.17.1: the family's depth
-
-✓ ScanRx's look (`~/.claude/patterns/depth.md`), with one folder list and
-one window head: built and on `main`, waiting to be released. How it
-behaves is SPEC section 7. Next: the same in glitchRx, as its 0.11.2.
-
 ## 0.17.2: surviving bad files, logs, a release check and fuzzing
 
 The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
