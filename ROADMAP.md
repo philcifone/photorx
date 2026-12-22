@@ -251,7 +251,7 @@ release's full plan is in `docs/archive/build-plans.md`.
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
   - **`rx-ui`'s next feature release**, after photoRx 0.17.1 and glitchRx
-    0.11.2: the dropdown rule into `depth.css`, `hold.ts`, the shared
+    0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`
     (glitchRx's copy differs, and is reconciled then) and the top bar.
   - **In glitchRx 0.11.3**, with the engineering (Phil, 2026-12-19):
