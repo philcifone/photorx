@@ -14,16 +14,16 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ✓ ScanRx's look (`~/.claude/patterns/depth.md`), with one folder list and
 one window head: built and on `main`, waiting to be released. How it
-behaves is SPEC section 7. Next: the same in glitchRx.
+behaves is SPEC section 7. Next: the same in glitchRx, as its 0.11.2.
 
 ## 0.17.2: surviving bad files, logs, a release check and fuzzing
 
 The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
 app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
-photoRx 0.17.2 with glitchRx's engineering release). Nothing in the app looks or works
-differently and every render and export stays byte for byte the same.
+photoRx 0.17.1 with glitchRx 0.11.2, the depth, and 0.17.2 with 0.11.3).
+Nothing in the app looks or works differently and every render and export stays byte for byte the same.
 It comes from the senior-engineer review (Phil, 2026-12-15), the same
-review glitchRx had. Most of it is shared with glitchRx 0.11.2, which
+review glitchRx had. Most of it is shared with glitchRx 0.11.3, which
 builds it first; photoRx copies it, with its own Migrations, and both
 CHANGELOGs say so.
 
@@ -56,7 +56,7 @@ CHANGELOGs say so.
   sandboxing the systemd unit (exports may go to any folder, which
   `ProtectSystem=strict` would have to list).
 
-### Surviving a panic (shared: glitchRx 0.11.2's "Surviving a panic")
+### Surviving a panic (shared: glitchRx 0.11.3's "Surviving a panic")
 
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
@@ -76,7 +76,7 @@ CHANGELOGs say so.
 - A test per case: a reader that panics on one file in a test library,
   the rest still indexed; a poisoned lock, the next request answered.
 
-### Logs (shared: glitchRx 0.11.2's "Logs")
+### Logs (shared: glitchRx 0.11.3's "Logs")
 
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
@@ -123,7 +123,7 @@ CHANGELOGs say so.
 - The startup banner people read in a terminal (the addresses, the
   library's mount, the token's note) stays as plain text.
 
-### The release check (shared: glitchRx 0.11.2's "The release check")
+### The release check (shared: glitchRx 0.11.3's "The release check")
 
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
@@ -135,7 +135,7 @@ CHANGELOGs say so.
 - Run in CI on every push to `main` (a job of its own, after the gate),
   and as a step in the release runbook before tagging.
 
-### Fuzzing (shared: glitchRx 0.11.2's "Fuzzing")
+### Fuzzing (shared: glitchRx 0.11.3's "Fuzzing")
 
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
@@ -247,7 +247,7 @@ release's full plan is in `docs/archive/build-plans.md`.
       with `tones`, `range` or `channel` does not move into its tabs
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
-  - **In glitchRx 0.11.2**, with the engineering (Phil, 2026-12-19):
+  - **In glitchRx 0.11.3**, with the engineering (Phil, 2026-12-19):
     - The crop screen's whole-pixel ratio fit, and its full-screen phone
       layout (glitchRx's own code).
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the

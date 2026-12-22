@@ -26,19 +26,19 @@ Updated 2026-12-22.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- **Your desktop (prod) still runs 0.16.0**, installed with pacman from
-  `~/aur/photorx` on 2026-12-13; the Keep running service runs it.
+- **Your desktop (prod) runs 0.17.0**, installed with pacman from
+  `~/aur/photorx`; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- Install 0.17.0 on the desktop: "Release runbook: the desktop package"
-  below, with X.Y.Z = 0.17.0 (`just aur 0.17.0`, `makepkg -si`, restart
-  `photorx.service`, commit the PKGBUILD).
-- glitchRx 0.11.1 (the prompt given 2026-12-19): the zoom prefetch from
-  `rx-ui` and the upgrade fix, then its engineering as 0.11.2
-  (ROADMAP, "To bring to glitchRx").
+- **Release 0.17.1** when you like: say "release 0.17.1" here.
+- **glitchRx 0.11.2, the depth**: the prompt was given 2026-12-22 and runs
+  in glitchRx's own session. Its engineering is 0.11.3 (ROADMAP, "To bring
+  to glitchRx").
+- ScanRx still has its own copy of `depth.css`, the same as `rx-ui`
+  0.1.1's: import `rx-ui/depth.css` there when next working in it.
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
 - The `systemctl` Status line shows once a package with the new unit is
@@ -55,7 +55,7 @@ Updated 2026-12-22.
 
 ## Next up
 
-- **0.17.2:** glitchRx 0.11.1 takes the zoom prefetch; glitchRx 0.11.2
+- **0.17.2:** glitchRx 0.11.3
   builds the engineering work (surviving bad files, logs, the release
   check, fuzzing); photoRx copies it, adds its own migrations safety, and
   cuts 0.17.2.
