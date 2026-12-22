@@ -93,6 +93,7 @@ async function context(browser, phone) {
   // The dark theme: the app's own setting (lib/theme.svelte.ts).
   await ctx.addInitScript(() => localStorage.setItem('photorx.theme', 'dark'));
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => console.error('page error:', e.message));
   return page;
 }
@@ -125,10 +126,23 @@ async function nudge(page, label, presses) {
 }
 
 async function addStep(page, group, tool) {
+  // The groups are on the add tab, tucked into the panel's right edge.
+  // The mouse moves off first, so the tab of the step before has gone back;
+  // resting on the edge brings it out.
+  await page.mouse.move(300, 500);
+  await page.waitForTimeout(1500);
+  const plus = page.locator('button.tab[aria-expanded]');
+  if ((await plus.getAttribute('tabindex')) !== '0') {
+    await page.getByRole('button', { name: 'Show the add tab' }).hover();
+    await page.locator('button.tab[aria-expanded][tabindex="0"]').waitFor();
+    await page.waitForTimeout(400);
+  }
+  await plus.click();
+  await page.waitForTimeout(400);
   await page.getByRole('button', { name: group, exact: true }).click();
   await page.waitForTimeout(300);
-  // The group's tools are a menu.
-  await page.getByRole('menuitem', { name: new RegExp('^' + tool) }).first().click();
+  // The group's tools slide out in a row beside it; picking one shuts the tab.
+  await page.getByRole('navigation', { name: group + ' tools' }).getByRole('button', { name: tool, exact: true }).click();
   await page.waitForTimeout(500);
 }
 
@@ -179,7 +193,9 @@ async function desktop(browser) {
   await addStep(page, 'Light', 'Exposure');
   await addStep(page, 'Color', 'Vibrance');
   await addStep(page, 'EQ', 'Zone EQ');
-  await page.waitForTimeout(1200);
+  // Off the add tab, so it goes back before the picture.
+  await page.mouse.move(300, 500);
+  await page.waitForTimeout(1800);
   await shoot(page, 'app-edit');
   await page.context().close();
 }
