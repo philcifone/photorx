@@ -42,6 +42,8 @@
 //!   glitchRx's). macOS passes no argument: it sends the app an "open these
 //!   files" event instead, at startup or while it runs (`RunEvent::Opened`),
 //!   which lands in the same place.
+//! - One app at a time (`second_start`): started again, the running app
+//!   opens the file it was given and comes forward.
 //! - The window opens at once (D-80) on the bundled opening page
 //!   (`loading/index.html`), whose aperture opens while the server starts,
 //!   and then goes to the server. If the server cannot start, the page
@@ -286,7 +288,12 @@ fn launch_file(launch: tauri::State<'_, LaunchFile>) -> Option<String> {
 /// The file named on the command line (a file manager's `%f`): the first
 /// argument that is neither a flag nor `--data`'s folder, if it is a file.
 fn launch_arg() -> Option<PathBuf> {
-    let mut args = std::env::args_os().skip(1);
+    file_arg(std::env::args_os().skip(1), Path::new("."))
+}
+
+/// The first argument of `args` that is neither a flag nor `--data`'s
+/// folder, if it is a file; a relative one is taken from `cwd`.
+fn file_arg(mut args: impl Iterator<Item = OsString>, cwd: &Path) -> Option<PathBuf> {
     while let Some(a) = args.next() {
         if a == "--data" {
             args.next();
@@ -295,17 +302,44 @@ fn launch_arg() -> Option<PathBuf> {
         if a.to_str().is_some_and(|a| a.starts_with("--")) {
             continue;
         }
-        let p = PathBuf::from(a);
+        let p = cwd.join(a);
         return p.is_file().then(|| p.canonicalize().unwrap_or(p));
     }
     None
 }
 
+/// photoRx started again while it runs (a `.phrx` double-clicked, or the
+/// launcher): the running app takes it instead, and that copy quits
+/// (tauri-plugin-single-instance; as ScanRx's). The file opens in this
+/// window and the window comes forward. One window: two would share one
+/// server, and closing the first stopped it under the second.
+fn second_start(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    let args = argv.into_iter().skip(1).map(OsString::from);
+    if let Some(path) = file_arg(args, Path::new(&cwd)) {
+        open_file(app, path);
+    }
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Open `path` in the running app: it becomes the launch file, and a page
+/// already open is told to ask for it. A page still on its way asks anyway
+/// as it starts (`launch_file` hands it out only once, so the two cannot
+/// both open it).
+fn open_file(app: &AppHandle, path: PathBuf) {
+    *app.state::<LaunchFile>().0.lock().unwrap() = Some(path);
+    if let Some(w) = app.get_webview_window(MAIN) {
+        // Only the app's page listens; on the opening page this does nothing.
+        let _ = w.eval("window.dispatchEvent(new Event('photorx-launch'))");
+    }
+}
+
 /// macOS: a `.phrx` double-clicked in Finder (or dropped on the Dock
-/// icon). The first file becomes the launch file, as an argument would on
-/// Linux. A page already open is told to ask for it; a page still on its
-/// way asks anyway as it starts (`launch_file` hands it out only once, so
-/// the two cannot both open it). As glitchRx's (its 7e0add1).
+/// icon). The first file opens, as an argument would on Linux. As
+/// glitchRx's (its 7e0add1).
 #[cfg(target_os = "macos")]
 fn opened(app: &AppHandle, urls: Vec<tauri::Url>) {
     let Some(path) = urls
@@ -316,11 +350,7 @@ fn opened(app: &AppHandle, urls: Vec<tauri::Url>) {
     else {
         return;
     };
-    *app.state::<LaunchFile>().0.lock().unwrap() = Some(path);
-    if let Some(w) = app.get_webview_window(MAIN) {
-        // Only the app's page listens; on the opening page this does nothing.
-        let _ = w.eval("window.dispatchEvent(new Event('photorx-launch'))");
-    }
+    open_file(app, path);
 }
 
 /// `--data DIR` from this app's arguments, if given.
@@ -792,7 +822,16 @@ async fn set_keep_running(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // One app at a time on the default data folder (first, as the plugin
+    // asks). With `--data`, a development copy runs beside the installed
+    // one.
+    if data_arg().is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            second_start(app, argv, cwd)
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             keep_running,
@@ -852,6 +891,28 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_start_names_its_file_from_its_own_folder() {
+        let dir = std::env::temp_dir().join(format!("photorx-second-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("lake.phrx"), "").unwrap();
+        let args = |a: &[&str]| a.iter().map(OsString::from).collect::<Vec<_>>().into_iter();
+        let want = dir.join("lake.phrx").canonicalize().unwrap();
+        // Relative to where it was started, past flags and --data's folder.
+        assert_eq!(
+            file_arg(args(&["--data", "x", "--y", "lake.phrx"]), &dir),
+            Some(want.clone())
+        );
+        // A full path stays as it is; nothing, or no such file, is none.
+        assert_eq!(
+            file_arg(args(&[want.to_str().unwrap()]), Path::new("/")),
+            Some(want)
+        );
+        assert_eq!(file_arg(args(&[]), &dir), None);
+        assert_eq!(file_arg(args(&["gone.phrx"]), &dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn an_error_is_a_safe_javascript_string() {

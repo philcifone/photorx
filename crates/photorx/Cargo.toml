@@ -40,6 +40,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync", "time"] }
+# Only its answer to a panic in a request.
+tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
 turbojpeg = { version = "1", default-features = false, features = ["pkg-config", "image"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2"] }
 subsetter = { version = "0.2", default-features = false }

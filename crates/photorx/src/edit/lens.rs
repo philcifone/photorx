@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
+use crate::sound::Hold;
 use glitchrx_core::Recipe;
 
 /// The Lens step's id, its choice and its profile setting.
@@ -30,14 +31,14 @@ fn cache() -> &'static Mutex<HashMap<Key, Option<String>>> {
 pub fn profile_of(path: &Path) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     let key = (path.to_path_buf(), meta.len(), meta.modified().ok());
-    if let Some(p) = cache().lock().unwrap().get(&key) {
+    if let Some(p) = cache().hold().get(&key) {
         return p.clone();
     }
     let p = std::fs::read(path)
         .ok()
         .and_then(|b| rx_raw::lens_profile(&b))
         .map(|p| p.to_text());
-    let mut c = cache().lock().unwrap();
+    let mut c = cache().hold();
     // A handful of raws is all an editing session touches.
     if c.len() > 256 {
         c.clear();

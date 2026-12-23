@@ -50,7 +50,14 @@ Updated 2026-12-22.
 
 ## In progress
 
-Nothing.
+0.18.0, part 1, two branches waiting for Phil to say merge:
+
+- `rx-ui-0.2.3`: the pin moved, the copies it replaces gone, the shared
+  web pieces marked `RX-UI:`.
+- `engineering`: two windows, surviving a panic, migrations. **To try in
+  the real app:** open photoRx twice, and double-click a `.phrx` with it
+  open. Still to do: the `raw` fuzz target; then Logs, the release check
+  and the fuzzing setup, taken from glitchRx once built there.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?

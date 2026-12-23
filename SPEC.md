@@ -86,6 +86,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   config.toml          the chosen library, the known ones, settings (D-41)
   photorx.db           SQLite, WAL mode: every decision (the first library's)
   backups/photorx-YYYY-MM-DD.db         its daily copies (D-24)
+  backups/before-schema-N.db            as it was before moving to schema N
   libraries/2/photorx.db                each later library's own database
   libraries/2/backups/                  and its backups
   cache/thumbs/ab/<fingerprint>-g.jpg    grid tier, 512 px long edge
@@ -101,6 +102,17 @@ folder are left alone. `photorx backup [--data DIR] [--out FILE]` does the same
 from the command line. To restore: stop the server, copy the backup over
 `photorx.db`, delete `photorx.db-wal` and `photorx.db-shm` if present, start
 it. An older backup opens like any old database (migrations bring it forward).
+
+**Migrations.** An existing database older than the build is first copied to
+`backups/before-schema-N.db` (N: the first version it moves to), which pruning
+never takes; no copy, no migration. Each step is one transaction, so a failed
+one leaves the database at the last version that worked.
+
+**A panic stays small** (`sound.rs`). A handler that panics answers 500. Locks
+are taken whether poisoned or not. A photo whose reader panics keeps an empty
+header, its keywords unread, and is not tried again until the file changes. A
+scan that panics ends alone; queued ones run. The desktop app runs one at a
+time on the default data folder: a second start hands over its file.
 
 Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size:
 50 KB per grid thumbnail (5 GB at 100k photos), previews only for photos opened.

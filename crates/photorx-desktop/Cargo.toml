@@ -18,5 +18,7 @@ tauri-build = { version = "2.6", features = [] }
 # As glitchRx's desktop app (its D-35), at the same versions.
 tauri = { version = "2.11", features = [] }
 tauri-plugin-dialog = "2.7"
+# One app at a time: a second start hands over its file. As ScanRx's.
+tauri-plugin-single-instance = "2.4"
 libc = "0.2"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
+use crate::sound::{Finally, Hold};
 use serde::Serialize;
 
 /// What happened to one file.
@@ -187,7 +188,7 @@ impl Job {
     }
 
     pub fn progress(&self) -> Progress {
-        let errors = self.errors.lock().unwrap();
+        let errors = self.errors.hold();
         Progress {
             dest: self.dest.to_string_lossy().into_owned(),
             total: self.total,
@@ -207,6 +208,8 @@ impl Job {
     /// Copy `photos` (library paths, `None` for a photo gone missing, with
     /// its name), one at a time, until done or cancelled.
     pub fn run(&self, photos: Vec<(String, Option<PathBuf>)>, sidecars: bool) {
+        // Over on any way out, or no other export could ever start.
+        let _over = Finally(|| self.finished.store(true, Ordering::Relaxed));
         for (name, src) in photos {
             if self.cancel.load(Ordering::Relaxed) {
                 break;
@@ -248,12 +251,11 @@ impl Job {
             }
             self.done.fetch_add(1, Ordering::Relaxed);
         }
-        self.finished.store(true, Ordering::Relaxed);
     }
 
     fn fail(&self, what: &str, e: &io::Error) {
         let name = what.rsplit('/').next().unwrap_or(what);
-        self.errors.lock().unwrap().push(format!("{name}: {e}"));
+        self.errors.hold().push(format!("{name}: {e}"));
     }
 }
 

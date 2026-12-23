@@ -22,6 +22,8 @@ use serde::Serialize;
 pub const KEEP: usize = 14;
 const PREFIX: &str = "photorx-";
 const SUFFIX: &str = ".db";
+/// The copies made before a schema change, one per version moved to.
+const BEFORE: &str = "before-schema-";
 
 /// The backups folder inside a data folder.
 pub fn dir(data: &Path) -> PathBuf {
@@ -55,6 +57,13 @@ pub fn today() -> String {
         tm.tm_mon + 1,
         tm.tm_mday
     )
+}
+
+/// Where the copy goes that is made before the database at `db` moves to
+/// schema `version` (db.rs). Not named as the daily backups are, so
+/// pruning never takes it.
+pub fn before_schema(db: &Path, version: i64) -> PathBuf {
+    dir(db.parent().unwrap_or(Path::new(""))).join(format!("{BEFORE}{version}{SUFFIX}"))
 }
 
 /// Copy the database at `db` to `out`, replacing `out` if it exists. The

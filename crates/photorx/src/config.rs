@@ -34,6 +34,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::sound::Hold;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
@@ -140,6 +141,10 @@ pub fn delete_library_files(home: &Path) -> Result<usize> {
     for b in crate::backup::list(&backups) {
         remove(backups.join(&b.name))?;
     }
+    // And the copies made before schema changes.
+    for version in 1..=crate::db::SCHEMA_VERSION {
+        remove(crate::backup::before_schema(&db, version))?;
+    }
     // Empty folders go too (remove_dir refuses a folder with anything in
     // it), but never the data folder itself: the first library's home.
     let _ = std::fs::remove_dir(&backups);
@@ -193,7 +198,7 @@ impl Store {
     }
 
     pub fn get(&self) -> Config {
-        self.values.lock().unwrap().clone()
+        self.values.hold().clone()
     }
 
     /// Change the config and write it, if `f` succeeds. The file is
@@ -203,7 +208,7 @@ impl Store {
         &self,
         f: impl FnOnce(&mut Config) -> Result<T, E>,
     ) -> Result<T, E> {
-        let mut values = self.values.lock().unwrap();
+        let mut values = self.values.hold();
         let mut next = values.clone();
         let out = f(&mut next)?;
         if next != *values {
@@ -279,10 +284,11 @@ mod tests {
             "photorx.db-shm",
             "backups/photorx-2026-12-01.db",
             "backups/photorx-2026-11-30.db",
+            "backups/before-schema-6.db",
         ] {
             std::fs::write(home.join(f), b"x").unwrap();
         }
-        assert_eq!(delete_library_files(&home).unwrap(), 5);
+        assert_eq!(delete_library_files(&home).unwrap(), 6);
         assert!(!home.exists()); // emptied, so removed
 
         // Someone else's file stays, and so does its folder.

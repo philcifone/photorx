@@ -8,6 +8,21 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- Before a new version changes the database, it copies the old one to
+  `backups/before-schema-N.db`. If the copy cannot be made, nothing changes.
+
+### Fixed
+
+- The desktop app opens one window at a time. Closing one of two used to
+  stop the server under the other. Starting it again, or double-clicking a
+  `.phrx`, now brings the open window forward.
+- A photo file that crashes its reader is passed over and logged, and the
+  rest still load. It could keep the background pass repeating the same
+  photos, or stop new photos from appearing until a restart.
+- An error inside one request no longer makes every later one fail.
+
 ## [0.17.1] - 2026-12-22
 
 ### Changed

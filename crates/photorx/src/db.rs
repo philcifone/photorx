@@ -166,7 +166,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     // When one holds the write lock, a writer here waits for it instead of
     // failing at once.
     conn.busy_handler(Some(wait_for_lock))?;
-    migrate(&mut conn)?;
+    migrate_file(&mut conn, path)?;
     Ok(conn)
 }
 
@@ -187,19 +187,45 @@ fn wait_for_lock(tries: i32) -> bool {
 pub fn open_in_memory() -> Result<Connection> {
     let mut conn = Connection::open_in_memory()?;
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
-    migrate(&mut conn)?;
+    migrate(&mut conn, SCHEMA_VERSION)?;
     Ok(conn)
 }
 
-fn migrate(conn: &mut Connection) -> Result<()> {
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+fn version_of(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+/// Bring the database at `path` up to date, with a copy of it as it was
+/// put in `backups/` first. A new database needs none. No copy, no
+/// migration: a full disk stops here, with nothing changed.
+fn migrate_file(conn: &mut Connection, path: &Path) -> Result<()> {
+    let version = version_of(conn)?;
+    if version == 0 || version >= SCHEMA_VERSION {
+        return migrate(conn, SCHEMA_VERSION);
+    }
+    let copy = crate::backup::before_schema(path, version + 1);
+    crate::backup::copy_to(path, &copy)
+        .context("the database needs an update, and could not be copied first")?;
+    migrate(conn, SCHEMA_VERSION).with_context(|| {
+        format!(
+            "updating the database; a copy of it as it was is at {}",
+            copy.display()
+        )
+    })
+}
+
+/// Run the migrations up to version `to` (every one, but in tests). Each
+/// is one transaction, so one that fails leaves the database as it found it.
+fn migrate(conn: &mut Connection, to: i64) -> Result<()> {
+    let version = version_of(conn)?;
     if version > SCHEMA_VERSION {
         bail!(
             "the database is schema version {version}, newer than this build understands \
              ({SCHEMA_VERSION}); use a newer photorx"
         );
     }
-    for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
+    let steps = MIGRATIONS.iter().enumerate().take(to as usize);
+    for (i, sql) in steps.skip(version as usize) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
         // user_version cannot take a bound parameter.
@@ -1146,6 +1172,115 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A row in every table each version added, as that version wrote them.
+    const ROWS: &[&str] = &[
+        "INSERT INTO folders (id, path, last_seen) VALUES (1, '', 1);
+         INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+           VALUES (7, 1, 'a.raf', 'a.raf', 'raf', 5, 1, 1, 1);
+         INSERT INTO decisions (photo_id, flag, rating, color, title, caption, notes, updated_at)
+           VALUES (7, 1, 4, 'green', 'Dawn', 'The lake', 'Print it', 9);",
+        "UPDATE photos SET header_at = 2, make = 'FUJIFILM', taken_at = '2026-01-02 03:04:05';",
+        "INSERT INTO settings (key, value) VALUES ('backups', 'false');",
+        "UPDATE photos SET seq = 3;",
+        "INSERT INTO edits (photo_id, setlist, state, updated_at) VALUES (7, 'steps', '{}', 9);
+         INSERT INTO written (path, photo_id, kind, size, mtime_ns, saved_at)
+           VALUES ('/x/a.tif', 7, 'tiff', 1, 2, 3);",
+        "INSERT INTO keywords (id, path) VALUES (1, 'travel/dc');
+         INSERT INTO photo_keywords (photo_id, keyword_id) VALUES (7, 1);",
+    ];
+
+    /// The database as version `v` left it, rows and all.
+    fn old_database(path: &Path, v: i64) {
+        let mut conn = Connection::open(path).unwrap();
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
+            .unwrap();
+        for i in 1..=v {
+            migrate(&mut conn, i).unwrap();
+            conn.execute_batch(ROWS[i as usize - 1]).unwrap();
+        }
+    }
+
+    #[test]
+    fn every_past_version_comes_through_with_its_data() {
+        // A new migration needs its rows here.
+        assert_eq!(ROWS.len() as i64, SCHEMA_VERSION);
+        for v in 1..=SCHEMA_VERSION {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join(DB_FILE);
+            old_database(&path, v);
+            let conn = open(&path).unwrap();
+            assert_eq!(version_of(&conn).unwrap(), SCHEMA_VERSION);
+            let has = |sql: &str| {
+                let n: i64 = conn.query_row(sql, [], |r| r.get(0)).unwrap();
+                assert_eq!(n, 1, "from version {v}: {sql}");
+            };
+            has(
+                "SELECT count(*) FROM photos p JOIN folders f ON f.id = p.folder_id
+                 WHERE p.id = 7 AND p.path = 'a.raf'",
+            );
+            has(
+                "SELECT count(*) FROM decisions WHERE photo_id = 7 AND flag = 1 AND rating = 4
+                 AND color = 'green' AND title = 'Dawn' AND caption = 'The lake'
+                 AND notes = 'Print it'",
+            );
+            if v >= 2 {
+                has("SELECT count(*) FROM photos WHERE taken_at = '2026-01-02 03:04:05'");
+            }
+            if v >= 3 {
+                has("SELECT count(*) FROM settings WHERE key = 'backups' AND value = 'false'");
+            }
+            if v >= 4 {
+                has("SELECT count(*) FROM photos WHERE seq = 3");
+            }
+            if v >= 5 {
+                has("SELECT count(*) FROM edits WHERE photo_id = 7 AND setlist = 'steps'");
+                has("SELECT count(*) FROM written WHERE path = '/x/a.tif' AND photo_id = 7");
+            }
+            if v >= 6 {
+                has(
+                    "SELECT count(*) FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
+                     WHERE pk.photo_id = 7 AND k.path = 'travel/dc'",
+                );
+            }
+            // The copy: the database as it was; none when nothing changed.
+            let copy = crate::backup::before_schema(&path, v + 1);
+            assert_eq!(copy.exists(), v < SCHEMA_VERSION);
+            if copy.exists() {
+                let old = Connection::open(&copy).unwrap();
+                assert_eq!(version_of(&old).unwrap(), v);
+                let title: String = old
+                    .query_row("SELECT title FROM decisions", [], |r| r.get(0))
+                    .unwrap();
+                assert_eq!(title, "Dawn");
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_migration_changes_nothing_and_says_where_the_copy_is() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join(DB_FILE);
+        old_database(&path, 5);
+        // In the way of 5 -> 6, which makes this table.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE photo_keywords (x)")
+            .unwrap();
+        let err = format!("{:#}", open(&path).unwrap_err());
+        assert!(err.contains("before-schema-6.db"), "{err}");
+        let conn = Connection::open(&path).unwrap();
+        assert_eq!(version_of(&conn).unwrap(), 5);
+        let half: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'keywords'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(half, 0);
+        assert!(tmp.path().join("backups/before-schema-6.db").exists());
+    }
+
     #[test]
     fn written_files_are_remembered_newest_first() {
         let conn = open_in_memory().unwrap();
@@ -1236,7 +1371,7 @@ mod tests {
     /// An in-memory database with one folder and one photo (id 1).
     fn with_photo() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
-        migrate(&mut conn).unwrap();
+        migrate(&mut conn, SCHEMA_VERSION).unwrap();
         conn.execute_batch(
             "INSERT INTO folders (id, path, last_seen) VALUES (1, '', 0);
              INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)

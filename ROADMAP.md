@@ -73,6 +73,11 @@ copied:
 
 #### Surviving a panic (shared with glitchRx)
 
+● Built (branch `engineering`), in `sound.rs`: glitchRx copies that. What
+it found: a header reader's panic also made the pass repeat the same batch
+forever, and an export that panicked blocked every later one.
+
+
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
   next change on disk starts them again. Each file is read inside
@@ -186,6 +191,9 @@ copied:
 
 #### Migrations (photoRx's own)
 
+● Built (branch `engineering`); tried on copies of version 1, 2 and 5
+databases.
+
 - **A copy before every migration:** when an existing database is
   older than the build, `VACUUM INTO <data>/backups/before-schema-N.db`
   first (named outside the daily backups' pattern, so pruning never
@@ -210,8 +218,9 @@ starts a server there, which the other window then uses unawares; and an
 export running on it is cut short when that window closes. Found in
 ScanRx's copy of this app (its slice 14), where a preview was cut short.
 
-○ **Fix, as ScanRx did** (ScanRx's `crates/scanrx-desktop/src/main.rs`,
-`second_start`; read it first): one app at a time on the default data
+● **Fix, as ScanRx did** (built, branch `engineering`; still to try in the
+real app) (ScanRx's `crates/scanrx-desktop/src/main.rs`,
+`second_start`): one app at a time on the default data
 folder, with `tauri-plugin-single-instance` (2.4), registered first and
 only when `--data` is not given, so a development copy still runs beside
 it. A second start hands the running app its file (the `launch_file`
