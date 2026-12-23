@@ -34,8 +34,11 @@ fn the_log_says_what_happened_and_never_a_secret() {
     let s = Server::start(
         dir,
         "trace",
-        &["--token-file", token_file.to_str().unwrap()],
+        &["--desktop", "--token-file", token_file.to_str().unwrap()],
     );
+    // The desktop app's own secret, sent as its window sends it.
+    let key = std::fs::read_to_string(dir.join("data/desktop-key")).unwrap();
+    let key = key.trim();
     let stderr = dir.join("stderr");
     wait_for(&stderr, "read headers");
 
@@ -47,6 +50,10 @@ fn the_log_says_what_happened_and_never_a_secret() {
         401
     );
     assert_eq!(s.send("GET", "/api/status", true, "").0, 200);
+    let cookie = format!("Cookie: photorx_token_{}={TOKEN}", s.port);
+    let window = format!("X-PhotoRx-Desktop: {key}");
+    let (status, said) = s.ask("GET", "/api/settings", &[&cookie, &window], "");
+    assert!(status == 200 && said.contains("\"serving\":{"), "{said}");
 
     // What is written about photos.
     let written = r#"{"title":"Zanzibar","caption":"Yarrow","notes":"Xylophone"}"#;
@@ -69,6 +76,7 @@ fn the_log_says_what_happened_and_never_a_secret() {
     let log = wait_for(&stderr, "status=415");
     for secret in [
         TOKEN,
+        key,
         "?token=tok",
         "Zanzibar",
         "Yarrow",
