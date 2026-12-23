@@ -141,19 +141,18 @@ pub fn linear(picture: &Picture, source: Option<&[u8]>, software: &str) -> Resul
     dng.thumbnail(&small).map_err(dng_error)?;
 
     // The camera's metadata, when the picture came from a raw.
-    if let Some(bytes) = source {
-        let src = RawSource::new_from_slice(bytes);
-        if let Ok(decoder) = rawler::get_decoder(&src) {
-            let params = RawDecodeParams::default();
-            if let Ok(meta) = decoder.raw_metadata(&src, &params) {
-                dng.load_metadata(&meta).map_err(dng_error)?;
-            }
-            if let Ok(r) = crate::sensor::raw_image(decoder.as_ref(), &src, true) {
-                dng.root_ifd_mut()
-                    .add_tag(TiffCommonTag::Make, r.clean_make.as_str());
-                dng.root_ifd_mut()
-                    .add_tag(TiffCommonTag::Model, r.clean_model.as_str());
-            }
+    if let Some(bytes) = source
+        && let Ok((src, decoder)) = crate::sensor::open(bytes)
+    {
+        let params = RawDecodeParams::default();
+        if let Ok(meta) = decoder.raw_metadata(&src, &params) {
+            dng.load_metadata(&meta).map_err(dng_error)?;
+        }
+        if let Ok(r) = crate::sensor::raw_image(decoder.as_ref(), &src, true) {
+            dng.root_ifd_mut()
+                .add_tag(TiffCommonTag::Make, r.clean_make.as_str());
+            dng.root_ifd_mut()
+                .add_tag(TiffCommonTag::Model, r.clean_model.as_str());
         }
     }
 

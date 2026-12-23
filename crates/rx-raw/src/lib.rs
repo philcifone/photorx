@@ -52,7 +52,6 @@ pub use points::Points;
 pub use sensor::{Info, Sensor, probe};
 
 use rawler::decoders::RawDecodeParams;
-use rawler::rawsource::RawSource;
 
 /// What went wrong, in a sentence fit to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,9 +96,7 @@ pub fn develop(bytes: &[u8], settings: &Develop) -> Result<Picture> {
 /// milliseconds: no raw decoding). A RAF's and a CR2's are JPEGs the
 /// camera made with its own look; a phone's DNG may have none.
 pub fn preview(bytes: &[u8]) -> Result<Option<Preview>> {
-    let src = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&src)
-        .map_err(|_| Error("not a raw photo this version reads".into()))?;
+    let (src, decoder) = sensor::open(bytes)?;
     let params = RawDecodeParams::default();
     let image = match decoder.preview_image(&src, &params) {
         Ok(Some(i)) => Some(i),

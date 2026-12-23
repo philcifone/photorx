@@ -12,8 +12,9 @@ publish.workspace = true
 [dependencies]
 # The decoder behind dnglab (LGPL-2.1, which GPL-3.0 allows). Pinned
 # exactly: its decoding and demosaicing are part of what a raw looks like,
-# so a new version is a deliberate change with new golden hashes.
-rawler = "=0.8.0"
+# so a new version is a deliberate change with new golden hashes. Our copy
+# of 0.8.0 adds fixes from its repository (vendor/rawler/PHOTORX.md).
+rawler = { path = "../../vendor/rawler", version = "=0.8.0" }
 # The preview inside a written DNG (rawler's own image version).
 image = { version = "0.25", default-features = false }
 rayon = "1"
