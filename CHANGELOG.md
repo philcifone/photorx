@@ -49,6 +49,8 @@ version always opens in a later one.
   another photo.
 - The photo no longer looks stretched for a moment after a crop, a turn or
   an undo.
+- After a long scroll, the photos you stopped at load first. They used to wait
+  for every photo passed on the way.
 - A right click on the smush line no longer leaves it stuck to the mouse.
 - The desktop app opens one window at a time. Closing one of two used to
   stop the server under the other. Starting it again, or double-clicking a

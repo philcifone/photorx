@@ -332,7 +332,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         pinned,
         token: token.clone(),
         db: Mutex::new(conn),
-        renders: tokio::sync::Semaphore::new(renders),
+        renders: Arc::new(tokio::sync::Semaphore::new(renders)),
         scans: Mutex::new(api::ScanQueue::default()),
         scan_folders: AtomicU64::new(0),
         scan_photos: AtomicU64::new(0),
