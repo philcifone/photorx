@@ -442,6 +442,9 @@ release's full plan is in `docs/archive/build-plans.md`.
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`
     (glitchRx's copy differs, and is reconciled then) and the top bar.
+  - **The stretched photo** after a crop or an undo: its `Preview.svelte` puts
+    the old render in the new crop's shape too (photoRx `shownCanvas` and
+    `standIn`, branch `crop-warp`).
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.
