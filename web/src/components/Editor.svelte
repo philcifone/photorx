@@ -41,7 +41,7 @@
   import { formatSize, type InfoRow } from '../lib/exif';
   import { splitName } from '../lib/shortname';
   import { tick } from 'svelte';
-  import { settle } from '../lib/ease';
+  import { sineInOut } from 'svelte/easing';
   import ExifPanel from './ExifPanel.svelte';
   import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
@@ -138,13 +138,13 @@
   let footH = $state(0);
 
   /** The drawer starts with its line exactly on the closed bar's, and rises
-   *  by the rest of its height. `--lift` (0 to 1) flips the chevron and
-   *  brings in the shadow along the way. */
+   *  by the rest of its height. `--lift` (0 to 1) flips the chevron
+   *  along the way. */
   function drawer(_: Element) {
     return {
       // A desktop's has about twice as far to go.
-      duration: calm ? 0 : phone ? 460 : 600,
-      easing: settle,
+      duration: calm ? 0 : phone ? 600 : 750,
+      easing: sineInOut,
       css: (t: number, u: number) => `transform: translateY(calc((100% - ${footH}px) * ${u})); --lift: ${t}`,
     };
   }
@@ -1052,7 +1052,7 @@
     flex-direction: column;
     background: linear-gradient(var(--bar), var(--bar)) var(--bg);
     /* Lifted off the steps, as the steps' sheet is off the photo. */
-    box-shadow: 0 -4px 20px rgb(0 0 0 / calc(var(--raised-shadow) * var(--lift)));
+    box-shadow: 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
     will-change: transform;
   }
 
