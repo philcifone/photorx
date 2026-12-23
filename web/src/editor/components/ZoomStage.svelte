@@ -1,3 +1,4 @@
+<!-- RX-UI: zoom and gestures, from glitchRx's Preview.svelte, drifted. -->
 <script lang="ts">
   import { DELAY_MS } from '../../lib/work.svelte';
   // The photo on the stage, at the current zoom, with the gestures on it.

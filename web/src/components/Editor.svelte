@@ -39,6 +39,8 @@
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
+  import Handle from 'rx-ui/Handle.svelte';
+  import type { Place } from 'rx-ui/pane';
   import Loupe from '../editor/components/Loupe.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
@@ -110,10 +112,8 @@
   // --- the bottom sheet (phones), as glitchRx's ----------------------------
   //
   // The panel follows the finger, and the photo grows or shrinks with it;
-  // on release it eases to the nearest of three places: expanded, normal,
-  // or down to just its grabber (full view), as an iOS sheet does. A tap
-  // expands or shrinks it, or, in full view, brings it back. Places are the
-  // stage's share of the stage and panel together, in fr out of 100.
+  // let go, it settles expanded, normal, or down to just its grabber (full
+  // view). The grabber and its rules are rx-ui's Handle; the rows are here.
 
   let sheetExpanded = $state(false);
   // A phone's layout (the sheet), as the CSS below decides it.
@@ -177,63 +177,14 @@
     e.preventDefault();
     saveWidth(panelW);
   }
-  type Place = 'expanded' | 'normal' | 'full';
-  const SHARE: Record<Place, number> = { expanded: 22, normal: 52, full: 100 };
-  const ORDER: Place[] = ['expanded', 'normal', 'full'];
-  const SWIPE = 36;
-  const TAP = 6;
-  let grab: { y: number; from: Place; share: number; span: number } | null = null;
   /** The stage's share while a finger drags the panel. */
   let dragShare = $state<number | null>(null);
+  let sheetEl = $state<HTMLElement>();
 
-  const place = $derived<Place>(full ? 'full' : sheetExpanded ? 'expanded' : 'normal');
-
-  function grabDown(e: PointerEvent) {
-    const handle = e.currentTarget as HTMLElement;
-    const stage = editorEl?.querySelector('.picture')?.getBoundingClientRect();
-    const sheet = handle.closest('.sheet')?.getBoundingClientRect();
-    if (!stage || !sheet) return;
-    const span = stage.height + sheet.height;
-    grab = { y: e.clientY, from: place, share: (stage.height / span) * 100, span };
-    handle.setPointerCapture(e.pointerId);
-  }
-
-  function grabMove(e: PointerEvent) {
-    if (!grab) return;
-    const dy = e.clientY - grab.y;
-    if (dragShare === null && Math.abs(dy) < TAP) return;
-    dragShare = Math.min(100, Math.max(12, grab.share + (dy / grab.span) * 100));
-  }
-
-  function grabUp(e: PointerEvent) {
-    if (!grab) return;
-    const dy = e.clientY - grab.y;
-    const from = grab.from;
-    const at = dragShare;
-    grab = null;
-    dragShare = null;
-    if (at === null) {
-      tapHandle(from);
-      return;
-    }
-    // The nearest place; a real swipe that would land back where it
-    // started goes one place on, in its direction.
-    let to = ORDER.reduce((a, b) => (Math.abs(SHARE[b] - at) < Math.abs(SHARE[a] - at) ? b : a));
-    if (to === from && Math.abs(dy) > SWIPE) {
-      const i = ORDER.indexOf(from) + Math.sign(dy);
-      to = ORDER[Math.min(ORDER.length - 1, Math.max(0, i))];
-    }
-    goTo(to);
-  }
-
-  /** A tap on the grabber: back from full view, else expand or shrink. */
-  function tapHandle(from: Place) {
-    if (from === 'full') goTo('normal');
-    else sheetExpanded = !sheetExpanded;
-  }
+  const place = $derived<Place>(full ? 'down' : sheetExpanded ? 'expanded' : 'normal');
 
   function goTo(p: Place) {
-    if (p === 'full') {
+    if (p === 'down') {
       app.fullView = true;
       return;
     }
@@ -497,7 +448,7 @@
     </nav>
   </div>
 
-  <aside class="sheet" aria-label="Steps">
+  <aside class="sheet" bind:this={sheetEl} aria-label="Steps">
     <!-- Desktops: drag to make the panel wider or narrower. A focusable
          separator with a value is ARIA's resizable splitter, which the
          checker does not count as interactive. -->
@@ -523,30 +474,21 @@
       }}
       onkeydown={resizeKey}
     ></div>
-    <button
-      class="handle"
-      aria-label={full
-        ? rawInSheet
-          ? 'Show the raw settings'
-          : 'Show the steps'
-        : sheetExpanded
-          ? 'Shrink the panel'
-          : 'Expand the panel'}
-      aria-expanded={full ? false : sheetExpanded}
-      onpointerdown={grabDown}
-      onpointermove={grabMove}
-      onpointerup={grabUp}
-      onpointercancel={() => {
-        grab = null;
-        dragShare = null;
-      }}
-      onclick={(e) => {
-        // Pointer taps are handled on pointerup; this is the keyboard.
-        if (e.detail === 0) tapHandle(place);
-      }}
-    >
-      <span></span>
-    </button>
+    <!-- Phones: the sheet's grabber (hidden on wider screens). -->
+    <div class="grabber">
+      <Handle
+        {place}
+        onplace={goTo}
+        ondrag={(share) => (dragShare = share)}
+        picture={photoEl}
+        pane={sheetEl}
+        labels={{
+          down: rawInSheet ? 'Show the raw settings' : 'Show the steps',
+          expanded: 'Shrink the panel',
+          normal: 'Expand the panel',
+        }}
+      />
+    </div>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body">
       {#if app.rawing}<RawTool sheet={phone} />{/if}
@@ -803,7 +745,7 @@
     flex-direction: column;
   }
 
-  .handle {
+  .grabber {
     display: none;
   }
 
@@ -997,28 +939,9 @@
       z-index: 1;
     }
 
-    .handle {
-      display: flex;
-      min-height: 22px;
-      padding: 0;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      background: none;
-      width: 100%;
+    .grabber {
+      display: block;
       flex: none;
-      /* The drag is ours, not a scroll. */
-      touch-action: none;
-      cursor: grab;
-    }
-
-    .handle:hover:not(:disabled) {
-      background: none;
-    }
-
-    .handle span {
-      width: 36px;
-      height: 5px;
-      border-radius: 3px;
-      background: var(--fill-strong);
     }
   }
 

@@ -1,3 +1,4 @@
+<!-- RX-UI: a smush's card, a near copy of glitchRx's. -->
 <script lang="ts">
   // The smushed steps (0.16.0, copied from glitchRx 0.10.0's card): one
   // card at the top of the list, standing for the picture they were

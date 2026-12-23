@@ -1,3 +1,4 @@
+// RX-UI: moving older jams forward, a near copy of glitchRx's.
 // Steps saved by an older build made current in the page (D-56), for the
 // editor's own list (`state`), which the server keeps as the page left it.
 // The setlist the server reads is upgraded by glitchrx-core itself.

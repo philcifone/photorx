@@ -1,3 +1,4 @@
+// RX-UI: the panel's width by hand, a near copy of glitchRx's.
 // The steps panel's width on a desktop, set by dragging its left edge.
 // Copied from glitchRx (its D-103, 2026-12-07; SPEC D-9). Kept per device
 // in localStorage, as the theme is: a convenience, so a blocked or empty

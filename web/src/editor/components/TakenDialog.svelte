@@ -1,3 +1,4 @@
+<!-- RX-UI: the name-taken question, a near copy of glitchRx's. -->
 <script lang="ts">
   // photoRx: copied from glitchRx ec60229 (D-53). Replace is offered only
   // where the file is photoRx's own export, unchanged since (D-54).

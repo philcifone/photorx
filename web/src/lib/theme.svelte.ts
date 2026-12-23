@@ -1,3 +1,4 @@
+// RX-UI: light, dark or system, copied in all three apps.
 // Light, dark, or the system's (CSS prefers-color-scheme). A choice is
 // stored per browser (a display preference, SPEC D-23) and set on <html>
 // as data-theme; System clears it. Copied from glitchRx (lib/theme.ts,

@@ -1,3 +1,4 @@
+<!-- RX-UI: saving a file on a phone, a near copy of glitchRx's. -->
 <script lang="ts">
   // photoRx: copied from glitchRx ec60229 unchanged (D-53).
   // The save viewer (D-92). Over plain HTTP a phone has no share sheet

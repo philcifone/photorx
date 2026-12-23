@@ -1,3 +1,4 @@
+<!-- RX-UI: the folder picker, copied in all three apps. -->
 <!-- Pick a folder on the server, inside a place it may open: home, and
      the folders in config's `browse` (D-76). Copied from glitchRx's
      FolderPicker.svelte (SPEC D-9), folders only. `pick` resolves with the

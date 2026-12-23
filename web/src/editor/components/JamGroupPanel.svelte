@@ -1,3 +1,4 @@
+<!-- RX-UI: a group in the list, over rx-ui's GroupPanel, a near copy of glitchRx's. -->
 <script lang="ts">
   // A group of the user's own (0.16.0): the family's group panel (rx-ui)
   // around its steps' cards, with the Toolbox a step has, which here says

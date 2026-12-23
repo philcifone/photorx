@@ -1,3 +1,4 @@
+// RX-UI: scrolling into view, the same in glitchRx.
 // Bring an element into view by scrolling only its nearest scrolling box.
 //
 // Element.scrollIntoView() scrolls every scrollable ancestor, the page
