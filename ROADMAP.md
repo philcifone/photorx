@@ -207,6 +207,12 @@ targets. The first timed run, 15 minutes each (2026-12-22), found no bug.
   installed with Phil's OK. A crash inside rawler is
   caught: photoRx's side is that it cannot take the server down (above).
 
+#### Small fixes from glitchRx
+
+● Built (branch `glitchrx-fixes`): the smush line coming loose, crop ratios
+on whole pixels, the phone's crop screen, the crop key's LED, and Secure
+cookies.
+
 #### Migrations (photoRx's own)
 
 ● Built (branch `engineering`); tried on copies of version 1, 2 and 5
@@ -437,8 +443,6 @@ release's full plan is in `docs/archive/build-plans.md`.
     colors, fonts and base styles, then the add tab with `edgetab.ts`
     (glitchRx's copy differs, and is reconciled then) and the top bar.
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
-    - The crop screen's whole-pixel ratio fit, and its full-screen phone
-      layout (glitchRx's own code).
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.
     - The geometry modes and ruler dials (`GeometryTool`, `Ruler`), once

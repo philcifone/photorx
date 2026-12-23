@@ -15,8 +15,20 @@ version always opens in a later one.
 - A log of what photoRx did and what failed, kept on this computer only. The
   README says where it is and what is in it.
 
+### Changed
+
+- **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
+  and the status line step aside, and the photo is larger, most of all in
+  Perspective.
+- The Crop key has a light, on while the photo is cropped.
+- Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser
+  never sends it unencrypted.
+
 ### Fixed
 
+- A crop with a fixed shape lands on whole pixels. Original could lose a pixel
+  at some photo sizes, and a dragged corner could be a pixel off.
+- A right click on the smush line no longer leaves it stuck to the mouse.
 - The desktop app opens one window at a time. Closing one of two used to
   stop the server under the other. Starting it again, or double-clicking a
   `.phrx`, now brings the open window forward.

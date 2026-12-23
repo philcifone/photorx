@@ -256,8 +256,8 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   that failed or took a second. Every request at debug.
 - **How much:** info; `PHOTORX_LOG=debug`, or a part of it
   (`photorx::headers=debug`).
-- **Never:** the token, cookies, a URL's query, a download link's id, a
-  photo's contents, titles, captions, notes, keywords. An error's text goes
+- **Never:** the token, the desktop app's key, cookies, a URL's query, a
+  download link's id, a photo's contents, titles, captions, notes, keywords. An error's text goes
   into the log, so it must not repeat any of these. `tests/logs.rs` checks.
 
 ## 6. Access and deployment
@@ -265,7 +265,11 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
 - **Token** (copied from glitchRx): `--token`, `--token-file` or
   `PHOTORX_TOKEN`; a bare `--token` generates one and prints the full URL.
   `?token=...` sets an HttpOnly, SameSite=Strict cookie and redirects to the
-  clean URL. Compared in constant time.
+  clean URL. Compared in constant time. Behind an HTTPS proxy
+  (`X-Forwarded-Proto: https`, the first name when there are several) the
+  cookie is also Secure, under its own name (`__Secure-photorx_token_PORT`):
+  a page over plain HTTP cannot replace a Secure cookie, so one shared name
+  would stop that host signing in at its LAN port. Either name signs in.
 - **Local only:** `--host 127.0.0.1` and no token.
 - **LAN / WireGuard:** `--host 0.0.0.0 --token`. The startup banner lists every
   address, as glitchRx's does.
@@ -677,7 +681,12 @@ same way.
   the arrows and the photo's place ("5 of 860").
 - **Geometry tools** (D-56, D-58): Crop in the Canvas card opens the crop
   screen, whose modes are Crop, Straighten and Perspective, with ruler
-  dials. The turn and tilts are the edit's frame, not steps (D-59).
+  dials. The turn and tilts are the edit's frame, not steps (D-59). The
+  Crop key's LED is lit while the photo is cropped. The frame is kept on
+  the photo's whole pixels as it is dragged, a ratio to within half a
+  pixel, and Original is the whole photo. On a phone the crop screen takes
+  the whole screen, over the top bar and the status line, which comes back
+  only for an error.
 - **Quarter turns:** Crop mode has Turn left and Turn right (Lucide
   `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
   clockwise). Unlike the angle and tilts, they say which way up the

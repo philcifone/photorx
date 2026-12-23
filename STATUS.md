@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-22.
+Updated 2026-12-23.
 
 ## Released
 
@@ -37,6 +37,15 @@ Updated 2026-12-22.
 
 ## Waiting on Phil
 
+- **On the phone, from the home-screen app:** the crop screen fills the
+  screen, with the frame's top handles clear of the status bar and Crop clear
+  of the home bar; Draw lines in Perspective lands under the finger.
+- **After pushing `ci-speed`:** delete the two old 5 GB caches (`gh cache
+  list`), which nothing uses any more.
+- **glitchRx's `rx-raw` pin** moves from `v0.14.0` to `v0.18.0` once that is
+  tagged: it is the first tag with the rawler memory fix (`vendor/rawler`).
+- **glitchRx's CI** skips `CHANGELOG.md`, which its site's What's new page is
+  built from: add it to the paths in its `check.yml`, as here.
 - **Install 0.17.1 on the desktop** (it has 0.17.0): the package runbook
   below, once the GitHub Release is up.
 - **glitchRx 0.11.2** is released from its own session. Its engineering is
@@ -65,9 +74,17 @@ Updated 2026-12-22.
 - `logs`: the log, and `just package-check`, which passes.
 - `fuzz-memory`: the fuzzing script only.
 
-Part 1 is built. Its first timed fuzzing run found no bug in photoRx. Next:
-glitchRx's small fixes and its faster CI, once Phil sends the prompt for
-them.
+Built, gated and **waiting for Phil to merge:**
+
+- `glitchrx-fixes`: the smush line, crop ratios on whole pixels, the phone's
+  crop screen (option A, `docs/options/2026-12-22-crop-screen.html`), the
+  crop key's LED, Secure sign-in cookies, and the log test covering the
+  desktop app's key.
+- `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
+  only after the first push.
+
+With these merged, part 1 is finished. Next: part 2, masks (a brief and an
+options round first).
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
