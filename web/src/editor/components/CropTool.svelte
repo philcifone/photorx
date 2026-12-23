@@ -222,53 +222,53 @@
   <div
     class="area"
     bind:this={area}
-    bind:clientWidth={aw}
-    bind:clientHeight={ah}
     onpointermove={move}
     onpointerup={up}
     onpointercancel={up}
     role="presentation"
   >
-    {#if picture}
-      {@render picture({ x: img.x, y: img.y, scale })}
-    {:else if app.cropping?.url}
-      <img
-        src={app.cropping.url}
-        alt="The whole edit, uncropped"
-        draggable="false"
-        style:left="{shown.x}px"
-        style:top="{shown.y}px"
-        style:width="{shown.w}px"
-        style:height="{shown.h}px"
-        style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
-      />
-    {/if}
-    <div
-      class="frame"
-      class:fine
-      style:left="{frame.x}px"
-      style:top="{frame.y}px"
-      style:width="{frame.w}px"
-      style:height="{frame.h}px"
-      onpointerdown={(e) => down(e, 'move')}
-      role="button"
-      tabindex="-1"
-      aria-label="Crop frame: drag to move"
-    >
-      <span class="third v1"></span><span class="third v2"></span>
-      <span class="third h1"></span><span class="third h2"></span>
-      {#if ratio === null}
-        {#each EDGES as g (g)}
-          <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
-        {/each}
+    <div class="room" bind:clientWidth={aw} bind:clientHeight={ah}>
+      {#if picture}
+        {@render picture({ x: img.x, y: img.y, scale })}
+      {:else if app.cropping?.url}
+        <img
+          src={app.cropping.url}
+          alt="The whole edit, uncropped"
+          draggable="false"
+          style:left="{shown.x}px"
+          style:top="{shown.y}px"
+          style:width="{shown.w}px"
+          style:height="{shown.h}px"
+          style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
+        />
       {/if}
-      {#each CORNERS as g (g)}
-        <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
-      {/each}
+      <div
+        class="frame"
+        class:fine
+        style:left="{frame.x}px"
+        style:top="{frame.y}px"
+        style:width="{frame.w}px"
+        style:height="{frame.h}px"
+        onpointerdown={(e) => down(e, 'move')}
+        role="button"
+        tabindex="-1"
+        aria-label="Crop frame: drag to move"
+      >
+        <span class="third v1"></span><span class="third v2"></span>
+        <span class="third h1"></span><span class="third h2"></span>
+        {#if ratio === null}
+          {#each EDGES as g (g)}
+            <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+          {/each}
+        {/if}
+        {#each CORNERS as g (g)}
+          <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+        {/each}
+      </div>
+      {#if overlay}
+        {@render overlay({ x: img.x, y: img.y, scale })}
+      {/if}
     </div>
-    {#if overlay}
-      {@render overlay({ x: img.x, y: img.y, scale })}
-    {/if}
   </div>
 
   <div class="bar">
@@ -324,6 +324,14 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* Where the photo is fitted: on a phone the area runs on under the status
+     bar (--crop-head, from Editor.svelte), and the frame's top handles stay
+     below it. */
+  .room {
+    position: absolute;
+    inset: var(--crop-head, 0px) 0 0;
   }
 
   img {
@@ -513,7 +521,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 12px 10px;
+    padding: 8px 12px var(--crop-foot, 10px);
     /* photoRx: --bar, the translucent bar; photoRx's --glass is the dark
        tint of controls floating on a photo. */
     --under: var(--card);
