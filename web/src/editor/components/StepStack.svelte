@@ -1,3 +1,4 @@
+<!-- RX-UI: the list of steps, also in glitchRx, drifted. -->
 <script lang="ts">
   // The step stack: the recipe-wide sample settings (Audacity's Import Raw
   // Data choices) and the steps in order. Steps are added from the add tab
@@ -13,7 +14,7 @@
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
   import Pencil from '@lucide/svelte/icons/pencil';
-  import { tip } from '../lib/hold';
+  import { tip } from 'rx-ui/hold';
   import { blocksOf, isPreset } from '../lib/groups';
   import JamGroupPanel from './JamGroupPanel.svelte';
   import { tick } from 'svelte';

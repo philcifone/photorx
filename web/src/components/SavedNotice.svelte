@@ -1,3 +1,4 @@
+<!-- RX-UI: the saved-file notice, also in glitchRx, drifted. -->
 <!-- photoRx 0.14.0 (D-74; options page 3, A): where a download went. A
      short notice at the bottom of the window: in the desktop app, the
      file's name and folder with Show in folder; in a browser, that the

@@ -1,3 +1,4 @@
+// RX-UI: the canvas size, a near copy of glitchRx's.
 // photoRx: copied from glitchRx 0.5.0's lib/canvas.ts, the crop parts only
 // (D-56); work sizes are glitchRx's and cut. `validCrop` is from its
 // app.svelte.ts. The crop in whole pixels is worked out as the server does

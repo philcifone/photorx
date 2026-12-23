@@ -1,3 +1,4 @@
+// RX-UI: zoom and pan, a near copy of glitchRx's.
 // photoRx: copied from glitchRx 0.5.0's lib/view.ts, unchanged (D-56 zoom).
 // Zoom and pan (SPEC 9.6). Pure geometry, kept apart from the components so
 // it can be tested without a browser: where the picture sits on the stage

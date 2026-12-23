@@ -1,3 +1,4 @@
+// RX-UI: steps' names, the same in glitchRx.
 // Step names: the effect's name, numbered when the stack holds more than
 // one of it (echo-0, echo-1, ...). A step keeps its number for life, so it
 // stays "echo-1" when moved; a new step takes the next number after the

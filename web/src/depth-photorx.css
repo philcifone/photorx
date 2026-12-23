@@ -2,14 +2,12 @@
  * shared unchanged), loaded right after it. Only what the shared file has no
  * answer for belongs here. */
 
-/* Fields it does not name: dropdowns, search and date fields. */
-select,
+/* Fields it does not name: search and date fields. */
 input[type='search'],
 input[type='date'] {
   background-color: color-mix(in srgb, var(--track) var(--track-ink), transparent);
   box-shadow: var(--field);
 }
-select:focus,
 input[type='search']:focus,
 input[type='date']:focus {
   outline: none;

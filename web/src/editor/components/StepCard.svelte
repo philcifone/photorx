@@ -1,3 +1,4 @@
+<!-- RX-UI: a step's card, also in glitchRx, drifted. -->
 <script lang="ts">
   // One step of the recipe: header (icon, name, on/off, shake, re-roll)
   // and, when open, its parameters, sample settings, placement (always
@@ -15,7 +16,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { app } from '../lib/app.svelte';
   import { iconFor } from '../lib/icons';
-  import { hold, tip } from '../lib/hold';
+  import { hold, tip } from 'rx-ui/hold';
   import { paramShown, shakes } from '../lib/palette';
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';

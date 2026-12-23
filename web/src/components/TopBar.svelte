@@ -1,3 +1,4 @@
+<!-- RX-UI: the bar and its tabs, copied in all three apps. -->
 <!-- The family top bar (~/.claude/patterns/top-bar.md; chosen by Phil,
      2026-11-30): "photoRx" in a dark tab hanging from the top-left corner,
      then a frosted bar in the cards' color with the folder, its count,

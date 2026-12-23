@@ -1,3 +1,4 @@
+// RX-UI: thumbnails fading in, copied in all three apps.
 // A thumbnail that arrives fades in, briefly, instead of popping in (Phil,
 // 2026-12-01: "subtle"). One the browser already had (scrolling back,
 // a folder seen before) shows at once: a fade there would only make the

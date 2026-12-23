@@ -1,3 +1,4 @@
+// RX-UI: the saved-file notice's state, also in glitchRx, drifted.
 // photoRx 0.14.0 (D-74): what happens when a file is ready to download,
 // and the notice that says where it went.
 //

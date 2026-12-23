@@ -1,3 +1,4 @@
+// RX-UI: export's kept choices, a near copy of glitchRx's.
 // photoRx: copied from glitchRx ec60229 (web/src/lib/exportprefs.ts), D-53.
 // A project (.phrx, D-57) is sent as the format 'phrx'; the picture format
 // stays what it was, for when Picture is chosen again.
