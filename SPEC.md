@@ -680,10 +680,13 @@ same way.
 - **The bar opens** by the chevron, a tap on it, or I, to the info panel of
   the photo view (`ExifPanel`: title, caption, keywords and notes to edit,
   then the file's details), with the crop's size, the render time and the
-  version added. Notes written there are the photo's notes. It rises over
-  the steps and takes exactly their room, so the photo does not move. It has
-  the bar's surface, square corners and no handle, so it does not read as
-  the steps' panel. It stays open from photo to photo. Escape closes it, and
+  version added. Notes written there are the photo's notes. It is a drawer
+  whose front is the bar's own line: the line rides up over the steps with
+  the name and the chevron, which flips on the way, and draws the details up
+  behind it. On a desktop the front is as wide as the steps, and the bar's
+  facts stay below. It takes exactly the steps' room, so the photo does not
+  move. It has the bar's surface, square corners and no handle, so it does
+  not read as the steps' panel. It stays open from photo to photo. Escape closes it, and
   so do full view and cropping. On a phone it stands as tall as the expanded
   steps while a text field has the cursor, clear of the keyboard. photoRx
   only: glitchRx edits no metadata.

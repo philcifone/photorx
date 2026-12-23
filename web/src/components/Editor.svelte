@@ -23,8 +23,9 @@
 
      The bottom bar opens (its chevron, a tap on it, or I) to the photo's
      details, with its title, caption, keywords and notes to edit: the
-     loupe's info panel. It rises over the steps, square and plain as the
-     bar is, so it never reads as the steps' own panel.
+     loupe's info panel. The bar's line rides up over the steps and draws the
+     details behind it, square and plain, so it never reads as the steps'
+     own panel.
 
      Keys: Escape back to the photos (or out of full view, or closes the bar); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
@@ -39,8 +40,8 @@
   import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
   import { formatSize, type InfoRow } from '../lib/exif';
   import { splitName } from '../lib/shortname';
-  import { fly } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { tick } from 'svelte';
+  import { settle } from '../lib/ease';
   import ExifPanel from './ExifPanel.svelte';
   import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
@@ -124,8 +125,28 @@
   function toggleInfo() {
     // It takes the steps' room, which full view gives to the photo.
     if (!info) app.fullView = false;
+    const held = document.activeElement?.closest('.opener');
     info = !info;
     writing = false;
+    // The chevron rides on the drawer: the keyboard's focus goes along.
+    if (held) void tick().then(() => (info ? drawerEl : footEl)?.querySelector<HTMLElement>('.opener')?.focus());
+  }
+
+  let drawerEl = $state<HTMLElement>();
+  let footEl = $state<HTMLElement>();
+  /** The closed bar's height: how much of the drawer shows as it sets off. */
+  let footH = $state(0);
+
+  /** The drawer starts with its line exactly on the closed bar's, and rises
+   *  by the rest of its height. `--lift` (0 to 1) flips the chevron and
+   *  brings in the shadow along the way. */
+  function drawer(_: Element) {
+    return {
+      // A desktop's has about twice as far to go.
+      duration: calm ? 0 : phone ? 460 : 600,
+      easing: settle,
+      css: (t: number, u: number) => `transform: translateY(calc((100% - ${footH}px) * ${u})); --lift: ${t}`,
+    };
   }
 
   // The photo filling the screen (full view, cropping) closes it.
@@ -152,7 +173,7 @@
     const c = app.canvasSize;
     if (p && c && (c.w !== p.w || c.h !== p.h)) rows.push({ label: 'Cropped to', value: `${c.w} × ${c.h}` });
     if (app.renderMs !== null) rows.push({ label: 'Preview', value: `${app.renderMs} ms, ${app.exact ? 'exact' : 'approximate'}` });
-    if (version) rows.push({ label: 'Version', value: `photoRx ${version}` });
+    if (version && phone) rows.push({ label: 'Version', value: `photoRx ${version}` });
     return rows;
   });
 
@@ -559,35 +580,8 @@
     </div>
   </aside>
 
-  {#if info}
-    <!-- The bar, opened: it rises from behind the foot line. -->
-    <div class="details" id="photo-details">
-      <div
-        class="rise"
-        transition:fly={{ y: '100%', opacity: 1, duration: calm ? 0 : 300, easing: cubicOut }}
-        onfocusin={(e) => (writing = phone && isField(e.target))}
-        onfocusout={(e) => {
-          if (!isField(e.relatedTarget)) writing = false;
-        }}
-      >
-        <ExifPanel
-          bare
-          id={photo.id}
-          near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
-          onnext={(dir) => {
-            if (photos[index + dir]) onmove(index + dir);
-          }}
-          extra={barRows}
-        />
-      </div>
-    </div>
-  {/if}
-
-  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
-       kept, and how long the last preview took; messages take its place. -->
-  <!-- A tap on it opens it; the keyboard has the chevron and I. -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <footer class="status" class:error={!!app.error} class:open={info} onclick={barTap}>
+  <!-- The line's own parts: on the closed bar, and riding on the opened one. -->
+  {#snippet lineFacts()}
     {#if app.error}
       <span class="err" role="alert">
         {app.error}
@@ -596,7 +590,7 @@
     {:else if app.notice}
       <span class="ok" role="status">{app.notice}</span>
     {:else}
-      <span class="name" title={photo.name}><span class="head">{nameParts[0]}</span><span class="tail">{nameParts[1]}</span></span>
+      {@render fileName()}
       <!-- The photo's size, upright, and the picture's after the crop when
            that differs: glitchRx's StatusBar. -->
       {#if app.photoSize}
@@ -628,6 +622,11 @@
            installed package's. -->
       {#if version}<span class="dim wide version">photorx {version}</span>{/if}
     {/if}
+  {/snippet}
+  {#snippet fileName()}
+    <span class="name" title={photo.name}><span class="head">{nameParts[0]}</span><span class="tail">{nameParts[1]}</span></span>
+  {/snippet}
+  {#snippet opener()}
     <button
       class="opener"
       aria-label="Photo info (I)"
@@ -636,8 +635,60 @@
       aria-controls={info ? 'photo-details' : undefined}
       onclick={toggleInfo}
     >
-      {#if info}<ChevronDown size={20} strokeWidth={1.75} />{:else}<ChevronUp size={20} strokeWidth={1.75} />{/if}
+      <ChevronUp size={20} strokeWidth={1.75} />
     </button>
+  {/snippet}
+
+  {#if info}
+    <!-- The bar, opened: a drawer whose front is the bar's own line. -->
+    <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="line" onclick={barTap}>
+        {#if phone}
+          {@render lineFacts()}
+        {:else}
+          <!-- A desktop's bar is wider than the drawer: its facts stay. -->
+          {@render fileName()}
+          {#if version}<span class="dim wide version">photorx {version}</span>{/if}
+        {/if}
+        {@render opener()}
+      </div>
+      <div
+        class="inside"
+        onfocusin={(e) => (writing = phone && isField(e.target))}
+        onfocusout={(e) => {
+          if (!isField(e.relatedTarget)) writing = false;
+        }}
+      >
+        <ExifPanel
+          bare
+          id={photo.id}
+          near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
+          onnext={(dir) => {
+            if (photos[index + dir]) onmove(index + dir);
+          }}
+          extra={barRows}
+        />
+      </div>
+    </div>
+  {/if}
+
+  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
+       kept, and how long the last preview took; messages take its place.
+       A tap on it opens it; the keyboard has the chevron and I. On a phone
+       the opened bar covers it. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <footer
+    class="status line"
+    class:error={!!app.error}
+    class:open={info}
+    inert={info && phone}
+    bind:this={footEl}
+    bind:offsetHeight={footH}
+    onclick={barTap}
+  >
+    {@render lineFacts()}
+    {@render opener()}
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
@@ -915,46 +966,55 @@
 
   .status {
     grid-area: status;
+    background: var(--bar);
+    position: relative;
+    z-index: 2;
+  }
+
+  /* A desktop's chevron has gone up with the drawer. */
+  .status.open .opener,
+  .status.open .version {
+    visibility: hidden;
+  }
+
+  .line {
     display: flex;
     align-items: center;
     gap: 14px;
     padding: 6px var(--pad);
     padding-bottom: max(6px, env(safe-area-inset-bottom));
     border-top: var(--hairline);
-    background: var(--bar);
     color: var(--fg-dim);
     font-size: 0.78rem;
     font-variant-numeric: tabular-nums;
     min-height: 30px;
-    position: relative;
-    z-index: 2;
     white-space: nowrap;
     overflow: hidden;
   }
 
   /* Only the name gives way. */
-  .status > :global(*) {
+  .line > :global(*) {
     flex: none;
   }
 
-  .status > .err:not(.kept),
-  .status > .ok {
+  .line > .err:not(.kept),
+  .line > .ok {
     flex: 0 1 auto;
   }
 
   /* The bar's right end: the version tag, then the chevron. */
-  .status .version,
-  .status .opener {
+  .line .version,
+  .line .opener {
     margin-left: auto;
   }
 
-  .status .version + .opener {
+  .line .version + .opener {
     margin-left: 0;
   }
 
   /* As wide as a fingertip, and as tall as the bar, whose height it must
      not change. Its size is held against the editor's button style. */
-  .status .opener {
+  .line .opener {
     align-self: stretch;
     display: grid;
     place-items: center;
@@ -969,33 +1029,48 @@
     position: relative;
   }
 
-  .status .opener::after {
+  .line .opener::after {
     content: '';
     position: absolute;
     inset: -6px 0 calc(-1 * max(6px, env(safe-area-inset-bottom)));
   }
 
-  /* The opened bar: over the steps, in the bar's own surface with square
-     corners, so the two are one shape and not the steps' panel. It clips
-     the rising part, and covers the hairline between it and the bar. */
-  .details {
-    grid-area: sheet;
+  .line .opener :global(svg) {
+    transform: scaleY(calc(1 - 2 * var(--lift, 0)));
+  }
+
+  /* The opened bar: over the steps and the bar's own row, in the bar's
+     surface with square corners, so it does not read as the steps' panel.
+     The window's foot hides what has not risen yet. */
+  .drawer {
+    --lift: 1;
+    grid-row: sheet-start / status-end;
+    grid-column: sheet;
     z-index: 3;
     min-height: 0;
-    margin-bottom: -1px;
-    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(var(--bar), var(--bar)) var(--bg);
+    /* Lifted off the steps, as the steps' sheet is off the photo. */
+    box-shadow: 0 -4px 20px rgb(0 0 0 / calc(var(--raised-shadow) * var(--lift)));
+    will-change: transform;
   }
 
-  .rise {
-    height: 100%;
+  .drawer .line {
+    flex: none;
+    padding-bottom: 6px;
+  }
+
+  .inside {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-top: 1px solid var(--line);
-    border-left: var(--hairline);
-    background: linear-gradient(var(--bar), var(--bar)) var(--bg);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: var(--hairline);
   }
 
-  .status .name {
+  .line .name {
     flex: 0 1 auto;
     display: flex;
     font-weight: 600;
@@ -1122,25 +1197,21 @@
       display: none;
     }
 
-    .status .kept {
+    .line .kept {
       margin-left: auto;
     }
 
-    .status .version + .opener {
+    .line .version + .opener {
       margin-left: auto;
     }
 
-    .status .kept ~ .opener {
+    .line .kept ~ .opener {
       margin-left: 0;
     }
 
     /* Over the steps sheet's rounded top too. */
-    .details {
+    .drawer {
       margin-top: calc(-1 * var(--radius-lg));
-    }
-
-    .rise {
-      border-left: none;
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */
