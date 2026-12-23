@@ -29,7 +29,6 @@ use crate::{assets, browse, export, logs, scan, watch};
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
 
-/// Name of the cookie that carries the access token.
 /// The token cookie's name before 0.15.0, still read so nobody is signed
 /// out by the update. Browsers keep cookies per host, not per port, so two
 /// photoRx servers on one computer (the installed app and a development
@@ -5387,8 +5386,15 @@ pub(crate) fn same_secret(a: &str, b: &str) -> bool {
             == 0
 }
 
+/// What the token cookie's name starts with when it is set over HTTPS. A
+/// browser takes a name like this only with the `Secure` flag. The name
+/// must differ from plain HTTP's: a page over HTTP may not replace a Secure
+/// cookie, so one shared name would keep a host once used over HTTPS from
+/// ever signing in at its LAN port.
+const SECURE_PREFIX: &str = "__Secure-";
+
 /// The tokens the request's cookies carry for this server: its own
-/// cookie's, then the old shared name's.
+/// cookie's (set over HTTPS or not), then the old shared name's.
 fn cookie_tokens<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Item = &'a str> {
     let pairs = || {
         headers
@@ -5399,9 +5405,34 @@ fn cookie_tokens<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Ite
             .filter_map(|kv| kv.trim().split_once('='))
     };
     pairs()
-        .filter(move |(k, _)| *k == name)
+        .filter(move |(k, _)| k.strip_prefix(SECURE_PREFIX).unwrap_or(k) == name)
         .chain(pairs().filter(|(k, _)| *k == OLD_TOKEN_COOKIE))
         .map(|(_, v)| v)
+}
+
+/// Whether the browser reached us over HTTPS: a proxy in front (Cloudflare
+/// Tunnel, Caddy) ends the encryption and says so in `X-Forwarded-Proto`;
+/// behind several, the first name is the browser's own side. Only the
+/// cookie's `Secure` flag hangs on it, so a client that makes it up can
+/// only lose its own cookie over plain HTTP.
+fn over_https(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"))
+}
+
+/// The `Set-Cookie` that signs a browser in for a year. Over HTTPS it never
+/// travels in the clear. Over plain HTTP, as on the LAN, a browser would
+/// refuse the flag and could not sign in.
+fn sign_in_cookie(name: &str, token: &str, https: bool) -> String {
+    let (prefix, secure) = if https {
+        (SECURE_PREFIX, "; Secure")
+    } else {
+        ("", "")
+    };
+    format!("{prefix}{name}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000{secure}")
 }
 
 fn query_token(req: &Request) -> Option<String> {
@@ -5506,10 +5537,7 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
                 && req.uri().path().starts_with(DOWNLOAD_PREFIX));
         if !from_cookie && !public {
             if query_token(&req).is_some_and(|t| same_secret(&t, token)) {
-                let cookie = format!(
-                    "{}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000",
-                    st.cookie
-                );
+                let cookie = sign_in_cookie(&st.cookie, token, over_https(req.headers()));
                 let mut res = Response::new(Body::empty());
                 *res.status_mut() = StatusCode::SEE_OTHER;
                 let location = req.uri().path().to_string();

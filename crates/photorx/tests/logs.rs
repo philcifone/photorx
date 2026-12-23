@@ -1,90 +1,12 @@
 //! What the log says, and what it must never say: the real program, run on
 //! a small library with everything logged, and asked for things over HTTP.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+mod common;
+
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const TOKEN: &str = "tok-5ecret-5ecret-5ecret-5ecret-5ecret";
-
-/// The server, stopped when the test ends, however it ends.
-struct Server {
-    child: Child,
-    port: u16,
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-impl Server {
-    /// Start on a free port, with `more` arguments, its stderr in
-    /// `dir/stderr`; back once it answers.
-    fn start(dir: &Path, level: &str, more: &[&str]) -> Server {
-        let free = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = free.local_addr().unwrap().port();
-        drop(free);
-        let child = Command::new(env!("CARGO_BIN_EXE_photorx"))
-            .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()])
-            .arg("--root")
-            .arg(dir.join("library"))
-            .arg("--data")
-            .arg(dir.join("data"))
-            .args(more)
-            .env("PHOTORX_LOG", level)
-            .env("HOME", dir)
-            .env("XDG_STATE_HOME", dir.join("state"))
-            .env_remove("JOURNAL_STREAM")
-            .env_remove("NOTIFY_SOCKET")
-            .env_remove("PHOTORX_PARENT")
-            .stderr(std::fs::File::create(dir.join("stderr")).unwrap())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let server = Server { child, port };
-        let start = Instant::now();
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(start.elapsed() < Duration::from_secs(30), "never answered");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        server
-    }
-
-    /// Send a request; its status and the whole answer as text.
-    fn send(&self, method: &str, path: &str, signed: bool, body: &str) -> (u16, String) {
-        let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-        let cookie = match signed {
-            true => format!("Cookie: photorx_token_{}={TOKEN}\r\n", self.port),
-            false => String::new(),
-        };
-        write!(
-            s,
-            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{cookie}Connection: close\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
-            self.port,
-            body.len()
-        )
-        .unwrap();
-        let mut out = Vec::new();
-        s.read_to_end(&mut out).unwrap();
-        let text = String::from_utf8_lossy(&out).into_owned();
-        (text[9..12].parse().unwrap(), text)
-    }
-}
-
-/// A library of one good photo and one that is not a photo at all.
-fn library(dir: &Path) {
-    std::fs::create_dir_all(dir.join("library")).unwrap();
-    std::fs::create_dir_all(dir.join("data")).unwrap();
-    let img = image::RgbImage::from_pixel(64, 48, image::Rgb([90, 120, 60]));
-    img.save(dir.join("library/lake.png")).unwrap();
-    std::fs::write(dir.join("library/broken.png"), b"no").unwrap();
-}
+use common::{Server, TOKEN, library};
 
 /// Wait for `text` in the file, and give back all of it.
 fn wait_for(file: &Path, text: &str) -> String {
@@ -112,8 +34,11 @@ fn the_log_says_what_happened_and_never_a_secret() {
     let s = Server::start(
         dir,
         "trace",
-        &["--token-file", token_file.to_str().unwrap()],
+        &["--desktop", "--token-file", token_file.to_str().unwrap()],
     );
+    // The desktop app's own secret, sent as its window sends it.
+    let key = std::fs::read_to_string(dir.join("data/desktop-key")).unwrap();
+    let key = key.trim();
     let stderr = dir.join("stderr");
     wait_for(&stderr, "read headers");
 
@@ -125,6 +50,10 @@ fn the_log_says_what_happened_and_never_a_secret() {
         401
     );
     assert_eq!(s.send("GET", "/api/status", true, "").0, 200);
+    let cookie = format!("Cookie: photorx_token_{}={TOKEN}", s.port);
+    let window = format!("X-PhotoRx-Desktop: {key}");
+    let (status, said) = s.ask("GET", "/api/settings", &[&cookie, &window], "");
+    assert!(status == 200 && said.contains("\"serving\":{"), "{said}");
 
     // What is written about photos.
     let written = r#"{"title":"Zanzibar","caption":"Yarrow","notes":"Xylophone"}"#;
@@ -147,6 +76,7 @@ fn the_log_says_what_happened_and_never_a_secret() {
     let log = wait_for(&stderr, "status=415");
     for secret in [
         TOKEN,
+        key,
         "?token=tok",
         "Zanzibar",
         "Yarrow",

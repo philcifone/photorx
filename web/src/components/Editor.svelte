@@ -339,6 +339,7 @@
   class="editor"
   class:expanded={sheetExpanded}
   class:full
+  class:cropping={!!app.cropping}
   class:grabbing={dragShare !== null || resizing !== null}
   style:--panel-w={`${panelW}px`}
   style:grid-template-rows={dragRows}
@@ -501,7 +502,7 @@
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
-  <footer class="status">
+  <footer class="status" class:error={!!app.error}>
     {#if app.error}
       <span class="err" role="alert">
         {app.error}
@@ -883,6 +884,32 @@
 
     .editor.full {
       grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr) auto;
+    }
+
+    /* Cropping: the crop screen takes the whole phone, as glitchRx's: over
+       the top bar, whose keys wait for Crop or Cancel, and down over the
+       panel's grabber and the status line. The crop screen keeps its
+       handles and buttons clear of the phone's own status and home bars. */
+    .editor.cropping {
+      --peek: 0px;
+      --crop-head: env(safe-area-inset-top);
+      --crop-foot: max(10px, env(safe-area-inset-bottom));
+      inset: 0;
+      z-index: 3; /* the top bar is 2 */
+    }
+
+    .editor.cropping .stage {
+      padding-bottom: 0;
+    }
+
+    .editor.cropping .sheet {
+      margin-top: 0;
+      box-shadow: none;
+    }
+
+    /* Errors are shown there, so it comes back for one. */
+    .editor.cropping .status:not(.error) {
+      display: none;
     }
 
     /* The sheet's rounded top overlaps the stage by its radius: the

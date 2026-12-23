@@ -7,8 +7,9 @@
   // crop and zoom on top, the work size below, then More info.
   //
   // photoRx: copied from glitchRx 0.5.0 (D-56), crop and zoom: the work
-  // size (a glitch setting) and its More info are cut. Crop lights while
-  // the photo is cropped, and opens the crop screen again to change it.
+  // size (a glitch setting) and its More info are cut. Crop is a hardware
+  // key (~/.claude/patterns/keys.md, as glitchRx's): its LED is lit while the
+  // photo is cropped, and it opens the crop screen again to change it.
   import CropIcon from '@lucide/svelte/icons/crop';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import ZoomOut from '@lucide/svelte/icons/zoom-out';
@@ -25,13 +26,14 @@
 <section class="card tools" aria-label="Canvas">
   <div class="line">
   <button
-    class="tool raised"
-    class:on={!!app.recipe.crop}
+    class="tool raised hk"
+    class:lit={!!app.recipe.crop}
     onclick={() => app.startCrop()}
     disabled={busy}
     title="Crop: keep part of the photo"
     aria-label="Crop"
   >
+    <i class="led"></i>
     <CropIcon size={18} strokeWidth={1.75} />
   </button>
   <button
@@ -96,8 +98,33 @@
     flex: none;
   }
 
-  /* On: the photo is cropped, or zoomed in. */
+  /* On: zoomed in. */
   .tool.on {
     color: var(--accent);
+  }
+
+  /* Crop: the icon under an LED bar, which only a crop lights. */
+  .hk {
+    position: relative;
+    padding: 10px 10px 2px;
+  }
+
+  .led {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 14px;
+    height: 3px;
+    margin-left: -7px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--fg) 24%, transparent);
+    transition:
+      background 0.1s,
+      box-shadow 0.1s;
+  }
+
+  .lit .led {
+    background: var(--accent);
+    box-shadow: 0 0 6px 1px var(--accent);
   }
 </style>

@@ -5,8 +5,9 @@
   // and, free of a ratio, an edge to move that side. Ratio, Reset, Cancel
   // and Crop sit under the photo; Enter and Escape work too.
   //
-  // The frame is worked out in the photo's own pixels, so a ratio holds
-  // exactly whatever the screen size, and stored as shares of the photo.
+  // The frame is worked out in the photo's own whole pixels, so a ratio
+  // holds to the pixel whatever the screen size, and stored as shares of
+  // the photo.
   //
   // photoRx: copied from glitchRx 0.5.0 (D-56). photoRx always frames the
   // finished picture (glitchRx's Result, D-69), so its Photo | Result row
@@ -31,7 +32,7 @@
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
   import FlipVertical from '@lucide/svelte/icons/rectangle-vertical';
   import { app } from '../lib/app.svelte';
-  import { CROP_RATIOS, cropRect, ratioLabel, ratioValue } from '../lib/canvas';
+  import { CROP_RATIOS, cropRect, ratioLabel, ratioSize, ratioValue } from '../lib/canvas';
 
   interface Props {
     row?: Snippet;
@@ -94,24 +95,22 @@
 
   type Px = { x: number; y: number; w: number; h: number };
 
+  /** Keep the frame on whole pixels: each edge rounded, as the crop itself is. */
   function store(p: Px) {
-    app.setCropRect({ x: p.x / W, y: p.y / H, w: p.w / W, h: p.h / H });
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const w = Math.round(p.x + p.w) - x;
+    const h = Math.round(p.y + p.h) - y;
+    app.setCropRect({ x: x / W, y: y / H, w: w / W, h: h / H });
   }
 
   /** The largest frame of `rr` inside the photo, centred where the frame is. */
   function fitRatio(rr: number | null) {
     if (rr === null) return;
-    // photoRx: in whole pixels, so 1:1 is square to the pixel (glitchRx's
-    // fractional frame could round to 2942x2943).
-    let w = Math.min(W, Math.floor(H * rr));
-    let h = Math.round(w / rr);
-    if (h > H) {
-      h = H;
-      w = Math.min(W, Math.round(h * rr));
-    }
+    const { w, h } = ratioSize(rr, W, H);
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
-    store({ x: Math.round(clamp(cx - w / 2, 0, W - w)), y: Math.round(clamp(cy - h / 2, 0, H - h)), w, h });
+    store({ x: clamp(cx - w / 2, 0, W - w), y: clamp(cy - h / 2, 0, H - h), w, h });
   }
 
   function pick(c: string) {
@@ -171,7 +170,7 @@
         // Follow whichever way the finger went further.
         nw = Math.max(nw, nh * ratio);
         nw = clamp(nw, min * Math.max(1, ratio), Math.min(maxW, maxH * ratio));
-        nh = nw / ratio;
+        ({ w: nw, h: nh } = ratioSize(ratio, nw, maxH));
       } else {
         nw = clamp(nw, min, maxW);
         nh = clamp(nh, min, maxH);
@@ -223,53 +222,53 @@
   <div
     class="area"
     bind:this={area}
-    bind:clientWidth={aw}
-    bind:clientHeight={ah}
     onpointermove={move}
     onpointerup={up}
     onpointercancel={up}
     role="presentation"
   >
-    {#if picture}
-      {@render picture({ x: img.x, y: img.y, scale })}
-    {:else if app.cropping?.url}
-      <img
-        src={app.cropping.url}
-        alt="The whole edit, uncropped"
-        draggable="false"
-        style:left="{shown.x}px"
-        style:top="{shown.y}px"
-        style:width="{shown.w}px"
-        style:height="{shown.h}px"
-        style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
-      />
-    {/if}
-    <div
-      class="frame"
-      class:fine
-      style:left="{frame.x}px"
-      style:top="{frame.y}px"
-      style:width="{frame.w}px"
-      style:height="{frame.h}px"
-      onpointerdown={(e) => down(e, 'move')}
-      role="button"
-      tabindex="-1"
-      aria-label="Crop frame: drag to move"
-    >
-      <span class="third v1"></span><span class="third v2"></span>
-      <span class="third h1"></span><span class="third h2"></span>
-      {#if ratio === null}
-        {#each EDGES as g (g)}
-          <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
-        {/each}
+    <div class="room" bind:clientWidth={aw} bind:clientHeight={ah}>
+      {#if picture}
+        {@render picture({ x: img.x, y: img.y, scale })}
+      {:else if app.cropping?.url}
+        <img
+          src={app.cropping.url}
+          alt="The whole edit, uncropped"
+          draggable="false"
+          style:left="{shown.x}px"
+          style:top="{shown.y}px"
+          style:width="{shown.w}px"
+          style:height="{shown.h}px"
+          style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
+        />
       {/if}
-      {#each CORNERS as g (g)}
-        <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
-      {/each}
+      <div
+        class="frame"
+        class:fine
+        style:left="{frame.x}px"
+        style:top="{frame.y}px"
+        style:width="{frame.w}px"
+        style:height="{frame.h}px"
+        onpointerdown={(e) => down(e, 'move')}
+        role="button"
+        tabindex="-1"
+        aria-label="Crop frame: drag to move"
+      >
+        <span class="third v1"></span><span class="third v2"></span>
+        <span class="third h1"></span><span class="third h2"></span>
+        {#if ratio === null}
+          {#each EDGES as g (g)}
+            <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+          {/each}
+        {/if}
+        {#each CORNERS as g (g)}
+          <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+        {/each}
+      </div>
+      {#if overlay}
+        {@render overlay({ x: img.x, y: img.y, scale })}
+      {/if}
     </div>
-    {#if overlay}
-      {@render overlay({ x: img.x, y: img.y, scale })}
-    {/if}
   </div>
 
   <div class="bar">
@@ -325,6 +324,14 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* Where the photo is fitted: on a phone the area runs on under the status
+     bar (--crop-head, from Editor.svelte), and the frame's top handles stay
+     below it. */
+  .room {
+    position: absolute;
+    inset: var(--crop-head, 0px) 0 0;
   }
 
   img {
@@ -514,7 +521,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 12px 10px;
+    padding: 8px 12px var(--crop-foot, 10px);
     /* photoRx: --bar, the translucent bar; photoRx's --glass is the dark
        tint of controls floating on a photo. */
     --under: var(--card);
