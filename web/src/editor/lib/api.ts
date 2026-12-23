@@ -81,17 +81,33 @@ export async function rawInfo(id: number): Promise<RawWhite | null> {
 export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number): Promise<RawWhite> =>
   working(post(`/api/photos/${id}/raw/neutral`, { recipe, x, y })).then((r) => r.json());
 
-/** Save a photo's edit. An empty recipe with no list takes the photo back
- *  to its original. */
-export const saveEdit = (id: number, recipe: RecipeDto, state: RecipeState | null): Promise<SavedEdit> =>
-  post(`/api/photos/${id}/edit`, { recipe, state }, 'PUT').then((r) => r.json());
+/** A browser sends at most 64 KB for a page that is going away. */
+const KEEPALIVE_MAX = 30_000;
+
+/** Save a photo's edit, over the one stamped `base` (its `updated_at` as
+ *  read; null for a photo that had none). The server refuses with a 409 if
+ *  the edit is no longer that one, so an edit never seen is never replaced.
+ *  An empty recipe with no list takes the photo back to its original. Call
+ *  it through saves.ts, which keeps saves in order. */
+export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState | null, base: number | null): Promise<SavedEdit> {
+  const body = JSON.stringify({ recipe, state, base });
+  const res = await fetch(`/api/photos/${id}/edit`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    // Finished even if the page is closed meanwhile.
+    keepalive: new Blob([body]).size < KEEPALIVE_MAX,
+  });
+  if (!res.ok) throw new ApiError(res.status, (await res.text()) || `${res.status} ${res.statusText}`);
+  return res.json();
+}
 
 /** photoRx: remove a photo's edit, back to the original (or a project's
- *  own steps). */
-export const deleteEdit = (id: number): Promise<void> =>
-  fetch(`/api/photos/${id}/edit`, { method: 'DELETE' })
-    .then(check)
-    .then(() => undefined);
+ *  own steps): the one stamped `base`, as in `saveEdit`. */
+export async function deleteEdit(id: number, base: number | null): Promise<void> {
+  const res = await fetch(`/api/photos/${id}/edit${base === null ? '' : `?base=${base}`}`, { method: 'DELETE' });
+  if (!res.ok) throw new ApiError(res.status, (await res.text()) || `${res.status} ${res.statusText}`);
+}
 
 /** A rendered preview and how long the server took. */
 export interface Rendered {

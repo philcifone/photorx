@@ -37,6 +37,8 @@
   import { remember, type UndoStep } from './lib/undo';
   import { restoreEdit, turnSaved } from './lib/cullturn';
   import type { SavedEdit } from './editor/lib/api';
+  import { app as editStore } from './editor/lib/app.svelte';
+  import { anyUnsaved } from './editor/lib/saves';
   import { stack, type Stack } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
@@ -1092,7 +1094,7 @@
     if (!targets.length) return;
     const lead = targets[0];
     turning = turning.then(async () => {
-      const done: { id: number; before: SavedEdit }[] = [];
+      const done: { id: number; before: SavedEdit; edited: number | null }[] = [];
       saving++;
       try {
         // A few at a time: each is a read and a save.
@@ -1102,7 +1104,7 @@
           turned.forEach((t, k) => {
             if (t.status === 'fulfilled') {
               part[k].edited = t.value.edited;
-              done.push({ id: part[k].id, before: t.value.before });
+              done.push({ id: part[k].id, ...t.value });
             } else error = String(t.reason instanceof Error ? t.reason.message : t.reason);
           });
         }
@@ -1161,18 +1163,24 @@
       saving++;
       turning = turning
         .then(() =>
-          Promise.all(
+          Promise.allSettled(
             edits.map(async (e) => {
-              const stamp = await restoreEdit(e.id, e.before);
+              const stamp = await restoreEdit(e.id, e.before, e.edited);
               const p = photos.find((q) => q.id === e.id);
               if (p) p.edited = stamp;
             }),
           ),
         )
-        .then(() => undefined)
-        .catch((e) => {
-          undoStack = [...undoStack, step];
-          error = String(e instanceof Error ? e.message : e);
+        .then((done) => {
+          // Edited since the turn (409): that edit stays, and asking again
+          // would not change it. Anything else can be undone once more.
+          const again = edits.filter((_, i) => {
+            const d = done[i];
+            return d.status === 'rejected' && d.reason?.status !== 409;
+          });
+          if (again.length) undoStack = [...undoStack, { ...step, edits: again }];
+          const why = done.find((d) => d.status === 'rejected')?.reason;
+          if (why) delivery.say('Not undone', why.status === 409 ? 'The photo was edited since the turn. That edit is kept.' : String(why.message ?? why));
         })
         .finally(() => saving--);
       return true;
@@ -1429,7 +1437,24 @@
     document.addEventListener('click', followLink);
     window.addEventListener('photorx-launch', openLaunched);
     document.addEventListener('visibilitychange', poll);
+    // An edit's last change waits a moment before it is saved: not when the
+    // page goes away (a phone may never come back to it), and a page that
+    // still holds one the server does not have asks before it closes.
+    const leaving = () => void editStore.flush();
+    const asks = (e: BeforeUnloadEvent) => {
+      leaving();
+      if (anyUnsaved()) e.preventDefault();
+    };
+    document.addEventListener('visibilitychange', leaving);
+    window.addEventListener('pagehide', leaving);
+    window.addEventListener('beforeunload', asks);
+    // A save that fails after its photo was left has no editor to say so.
+    editStore.ontrouble = (name, why) => delivery.say(name, why);
     return () => {
+      document.removeEventListener('visibilitychange', leaving);
+      window.removeEventListener('pagehide', leaving);
+      window.removeEventListener('beforeunload', asks);
+      editStore.ontrouble = null;
       window.removeEventListener('photorx-launch', openLaunched);
       clearTimeout(timer);
       window.removeEventListener('hashchange', applyHash);

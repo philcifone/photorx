@@ -2997,6 +2997,29 @@ struct SaveEdit {
     recipe: RecipeDto,
     #[serde(default)]
     state: Option<serde_json::Value>,
+    /// The `updated_at` of the edit this replaces, as read; none for a photo
+    /// that had no edit. Another edit by now, and it is refused (409).
+    #[serde(default)]
+    base: Option<i64>,
+}
+
+/// The same for removing an edit.
+#[derive(Deserialize)]
+struct EditBase {
+    #[serde(default)]
+    base: Option<i64>,
+}
+
+/// The stamp of an edit just set, or why it was not.
+fn edit_set(did: db::SetEdit) -> ApiResult<Option<i64>> {
+    match did {
+        db::SetEdit::Done(stamp) => Ok(stamp),
+        db::SetEdit::NoPhoto => Err(not_found()),
+        db::SetEdit::Changed => Err(ApiError(
+            StatusCode::CONFLICT,
+            "this photo's edit was changed somewhere else".into(),
+        )),
+    }
 }
 
 /// The longest editor list kept: far more than any real edit.
@@ -3032,27 +3055,27 @@ async fn put_edit(
         || r.crop.is_some()
         || r.frame.is_some()
         || r.develop.is_some();
-    let saved = db::set_edit(
+    let stamp = edit_set(db::set_edit(
         &st.db(),
         id,
+        body.base,
         keep.then_some((setlist.as_str(), state.as_deref())),
         now,
-    )?;
-    if !saved {
-        return Err(not_found());
-    }
+    )?)?;
     Ok(Json(EditBody {
         recipe: keep.then_some(body.recipe),
         state: if keep { body.state } else { None },
-        updated_at: keep.then_some(now),
+        updated_at: stamp,
     }))
 }
 
 /// Remove a photo's edit: back to the original.
-async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
-    if !db::set_edit(&st.db(), id, None, scan::now_ms())? {
-        return Err(not_found());
-    }
+async fn delete_edit(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Query(q): Query<EditBase>,
+) -> ApiResult<StatusCode> {
+    edit_set(db::set_edit(&st.db(), id, q.base, None, scan::now_ms())?)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -58,6 +58,7 @@ describe('a saved edit still on its way', () => {
     offline = true;
     const app = new App();
     void app.open({ id: 1, name: 'a.jpg' });
+    await settle();
     answer({ state: { steps: [{ effect: 'levels', params: {} }] }, recipe: { crop } });
     await settle();
     offline = false;

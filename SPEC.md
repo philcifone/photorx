@@ -338,7 +338,8 @@ Views:
   without opening Edit. The file is never touched: the turn goes into the
   photo's edit as the crop screen's would (15.6), moving its crop, masks
   and spots; a photo with no edit gets one holding only the turn. Undo
-  puts each edit back exactly as it was. In a stack, the file shown.
+  puts each edit back exactly as it was, unless the photo was edited since
+  the turn: that edit is kept, and undo says so. In a stack, the file shown.
 - **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
@@ -591,7 +592,19 @@ same way.
   for decisions: in memory, per visit. An edit the server cannot read (a
   setting this build does not know) is never saved over: the editor says
   so, shows "Not saved", and keeps the stored edit as it was; its
-  thumbnail falls back to the photo as it is, uncached.
+  thumbnail falls back to the photo as it is, uncached. The same for an
+  edit with a step this build does not have.
+- **An edit is replaced only by someone who has read it.** `PUT` carries
+  `base` and `DELETE` `?base=`: the `updated_at` of the edit being
+  replaced, none for a photo that had no edit. If the photo's edit is
+  another by now, the server answers 409 and writes nothing; the editor
+  shows "Not saved" and says the edit was changed elsewhere. The same edit
+  sent again (its answer was lost) is accepted and keeps its stamp.
+- **A change is held until the server has it** (`saves.ts`): saves of one
+  photo go in order, one that does not get through is tried again, also
+  after moving to another photo, and opening that photo again meanwhile
+  shows the held edit. Leaving the page saves at once; a page still holding
+  an edit asks before it closes, where the browser allows it.
 - **A `.phrx`** is the portable form: saving or sharing an edit, archiving
   and backing it up, moving work between the server and a desktop app.
 - **Exports** render the edit into a new file in the export folder (or a

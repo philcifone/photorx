@@ -17,6 +17,7 @@
 
 import { working } from '../../lib/work.svelte';
 import * as api from './api';
+import { openEdit, type OpenEdit } from './saves';
 import { upgrade } from './upgrade';
 import { History } from './history';
 import { LatestOnly } from './latest';
@@ -64,6 +65,8 @@ export const MAX_JAM_NAME = 60;
 const REGION_LINGER_MS = 900;
 /** photoRx: how long after the last settled change the edit is saved. */
 const SAVE_MS = 600;
+/** How a save that is tried again says so, until it gets through. */
+const NOT_YET = 'Not saved yet';
 
 let uidCounter = 0;
 const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
@@ -114,6 +117,18 @@ function stamped(r: RecipeState, effect: (id: string) => EffectInfo | undefined)
   const stamp = (list: StepState[]) =>
     list.map((s) => (s.effect_version !== undefined ? s : { ...s, effect_version: effect(s.effect)?.version }));
   return { ...r, steps: stamp(r.steps), ...(r.smush ? { smush: { ...r.smush, jams: stamp(r.smush.jams) } } : {}) };
+}
+
+/** The first thing in a saved edit that `fromSaved` would leave out, or
+ *  null: a step this build does not have, or a smush that does not read.
+ *  Such an edit is not opened, since the next save would drop it. */
+function unknownIn(saved: api.SavedEdit, known: (effect: string) => boolean): string | null {
+  const { recipe, state } = saved;
+  const smush = state?.smush;
+  if (smush && !cleanSmush(smush)) return 'a smush';
+  const lists: ({ effect: string }[] | undefined)[] = [recipe?.steps, recipe?.smush?.jams, state?.steps, smush?.jams];
+  const odd = lists.flatMap((l) => (Array.isArray(l) ? l : [])).find((s) => !known(s.effect));
+  return odd ? `a step called ${odd.effect}` : null;
 }
 
 /**
@@ -692,8 +707,8 @@ export class App {
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private regionTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
-  /** photoRx: the edit waiting to be saved, and for which photo. */
-  private pending: { id: number; recipe: RecipeDto; state: RecipeState | null } | null = null;
+  /** photoRx: the open photo's edit, once read: the only way to save it. */
+  private edit: OpenEdit | null = null;
 
   /** Load the effect registry (once). */
   async init(): Promise<void> {
@@ -1294,6 +1309,7 @@ export class App {
     // started one (Phil, 2026-12-06). The first photo opens at once.
     const moving = this.doc !== null;
     void this.flush();
+    this.edit = null;
     this.dormant = false;
     this.rawFailed = false;
     this.endCrop();
@@ -1302,6 +1318,7 @@ export class App {
     this.stopMasking();
     this.stopRetouching();
     this.doc = photo;
+    this.names.set(photo.id, photo.name);
     this.working = `Opening ${photo.name}`;
     this.endRaw();
     this.rawWhite = null;
@@ -1328,7 +1345,9 @@ export class App {
     const reading = { done: new Promise<void>((ok) => (read = ok)) };
     this.reading = reading;
     try {
-      await this.readEdit(photo, moving);
+      // Not just "is it this photo": opened, left and opened again, the
+      // first time's answer must not pass for the second's.
+      await this.readEdit(photo, moving, () => this.reading === reading && this.doc?.id === photo.id);
     } finally {
       if (this.reading === reading) this.reading = null;
       read();
@@ -1339,10 +1358,10 @@ export class App {
   private reading: { done: Promise<void> } | null = null;
 
   /** The rest of `open`: the photo's saved edit, and its first render. */
-  private async readEdit(photo: EditPhoto, moving: boolean): Promise<void> {
+  private async readEdit(photo: EditPhoto, moving: boolean, still: () => boolean): Promise<void> {
     if (moving) {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
-      if (this.doc?.id !== photo.id) return; // moved on meanwhile
+      if (!still()) return; // moved on meanwhile
     }
     // photoRx: a raw is not developed until a tool is touched (Phil,
     // 2026-12-06): until then the stage shows its preview picture, as the
@@ -1351,10 +1370,13 @@ export class App {
     if (photo.raw) this.dormant = true;
     else void this.loadRaw(photo.id);
     try {
-      const [saved] = await Promise.all([api.getEdit(photo.id), this.init()]);
-      if (this.doc?.id !== photo.id) return; // moved on meanwhile
+      const [{ saved, edit }] = await Promise.all([openEdit(photo.id, this.saves), this.init()]);
+      if (!still()) return; // moved on meanwhile
       // Without the tools' list every step would look unknown, and be left out.
       if (!this.config) throw new Error('the tools did not load');
+      const odd = unknownIn(saved, (id) => !!this.effect(id));
+      if (odd) throw new Error(`it has ${odd}, which this version does not know`);
+      this.edit = edit;
       this.recipe = fromSaved(saved, (e) => this.effect(e));
       const numbered = numberSteps(this.recipe.steps);
       if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
@@ -1363,7 +1385,7 @@ export class App {
       if (this.dormant) this.working = null;
       else this.render();
     } catch (e) {
-      if (this.doc?.id !== photo.id) return;
+      if (!still()) return;
       // The saved edit could not be read (a setting this build does not
       // know, a damaged project): the editor starts empty, and saving that
       // would replace the edit for good. So nothing is saved for this photo
@@ -1374,10 +1396,47 @@ export class App {
     }
   }
 
-  /** A photo whose saved edit could not be read: never saved over. */
+  /** What became of a save (saves.ts), for a photo still open or not. */
+  private saves = {
+    saved: (id: number, stamp: number | null) => {
+      this.onsaved?.(id, stamp);
+      if (this.edit?.id !== id) return;
+      this.saving = 'saved';
+      if (this.error?.startsWith(NOT_YET)) this.error = null;
+    },
+    waiting: (id: number, why: string) => this.trouble(id, `${NOT_YET}: ${why}. Trying again.`),
+    refused: (id: number, why: string, elsewhere: boolean) => {
+      if (this.doc?.id === id) {
+        this.saving = '';
+        // Whatever is changed next is on top of an edit the server no
+        // longer has: not saved until the photo is opened again.
+        if (elsewhere) this.unreadable = id;
+      }
+      this.trouble(
+        id,
+        elsewhere
+          ? "This photo's edit was changed somewhere else since it was opened here. That edit is kept, and changes here are not saved. Open the photo again to go on from it."
+          : `Not saved: ${why}`,
+      );
+    },
+  };
+
+  /** Told of a failed save when its photo is no longer open here. */
+  ontrouble: ((name: string, why: string) => void) | null = null;
+
+  /** The names of the photos opened, for that. */
+  private names = new Map<number, string>();
+
+  private trouble(id: number, why: string): void {
+    if (this.doc?.id === id) this.fail(new Error(why));
+    else this.ontrouble?.(this.names.get(id) ?? 'A photo', why);
+  }
+
+  /** A photo whose saved edit could not be read, or was changed somewhere
+   *  else since: never saved over. */
   private unreadable = $state<number | null>(null);
 
-  /** Whether this photo's changes are not being saved (its edit was unreadable). */
+  /** Whether this photo's changes are not being saved (`unreadable`). */
   get notSaving(): boolean {
     return this.doc !== null && this.unreadable === this.doc.id;
   }
@@ -1387,6 +1446,7 @@ export class App {
     void this.flush();
     this.endCrop();
     this.endRaw();
+    this.edit = null;
     this.doc = null;
     this.editingSteps = false;
     this.comparing = false;
@@ -1398,14 +1458,13 @@ export class App {
   private scheduleSave(): void {
     const doc = this.doc;
     // Nor before its saved edit has been read: this would replace it.
-    if (!doc || this.unreadable === doc.id || this.reading) return;
+    if (!doc || this.unreadable === doc.id || this.reading || this.edit?.id !== doc.id) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
-    this.pending = {
-      id: doc.id,
+    this.edit.hold({
       recipe: this.dto(true),
       state: r.steps.length || r.smush || r.crop || r.frame || r.develop ? stamped(r, (e) => this.effect(e)) : null,
-    };
+    });
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush(), SAVE_MS);
@@ -1414,18 +1473,9 @@ export class App {
   /** Save what is waiting, now. */
   async flush(): Promise<void> {
     clearTimeout(this.saveTimer);
-    const p = this.pending;
-    this.pending = null;
-    if (!p) return;
-    if (this.doc?.id === p.id) this.saving = 'saving';
-    try {
-      const saved = await api.saveEdit(p.id, p.recipe, p.state);
-      this.onsaved?.(p.id, saved.updated_at);
-      if (this.doc?.id === p.id && !this.pending) this.saving = 'saved';
-    } catch (e) {
-      this.fail(new Error(`Not saved: ${e instanceof Error ? e.message : e}`));
-      if (this.doc?.id === p.id) this.saving = '';
-    }
+    if (!this.edit?.held) return;
+    this.saving = 'saving';
+    await this.edit.flush();
   }
 
   // -------------------------------------------------------------------------

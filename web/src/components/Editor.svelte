@@ -610,7 +610,7 @@
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
-        <span class="err kept" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
+        <span class="err kept" title="The edit saved for this photo is kept as it is: it could not be read, or was changed somewhere else">Not saved</span>
       {:else if app.saving}
         <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
