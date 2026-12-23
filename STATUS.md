@@ -106,7 +106,8 @@ On `release-X.Y.Z`, cut from `main`:
 4. Move the version's plan from `ROADMAP.md` to
    `docs/archive/build-plans.md`; open items stay under "Left from
    shipped releases".
-5. `just check`, commit `chore(release): X.Y.Z`. When Phil asks: merge as
+5. `just check`, commit `chore(release): X.Y.Z`, then `just package-check`
+   (it checks what is committed). When Phil asks: merge as
    `Merge branch 'release-X.Y.Z': photoRx X.Y.Z` and tag the merge
    `git tag -a vX.Y.Z -m "photoRx X.Y.Z"` (Phil tags unless he asks).
    Pushing the tag runs `.github/workflows/release.yml` (the GitHub

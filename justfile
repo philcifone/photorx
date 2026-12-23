@@ -5,6 +5,10 @@
 check:
     scripts/check.sh
 
+# Build and test HEAD the way the package does, before tagging a release.
+package-check:
+    scripts/package-check.sh
+
 # Feed one file reader mangled files for some minutes, on one core at the
 # lowest priority: `just fuzz raw 15`. Needs nightly Rust and cargo-fuzz.
 fuzz target minutes="15":
