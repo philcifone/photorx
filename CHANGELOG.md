@@ -53,6 +53,12 @@ version always opens in a later one.
   the raw was developed. The moving line shows until the photo is rendered.
 - A photo's edit could be lost by tapping Crop, or making a change, in the
   moment before the saved edit had loaded: most likely on a slow connection.
+- Other ways an edit could be lost are closed. A save that fails is tried
+  again until it gets through, also after you move on. The last change is
+  saved if you close the page or switch apps at once. A photo edited in two
+  tabs, or on a phone and a computer, is no longer overwritten by the one
+  opened first: it says so instead. Undoing a turn no longer removes edits
+  made after it.
 - On a slow connection the editor shows the photo's small picture at once,
   rather than nothing until the larger one has downloaded.
 - After a long scroll, the photos you stopped at load first. They used to wait

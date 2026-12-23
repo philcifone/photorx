@@ -24,7 +24,7 @@ describe('undo steps', () => {
     expect(remember([], none, d(0))).toEqual([]);
   });
   it('remembers turned photos, though no decision changed, and not a turn of none', () => {
-    const turned = { id: 1, before: d(0), edits: [{ id: 1, before: { recipe: null, state: null, updated_at: null } }] };
+    const turned = { id: 1, before: d(0), edits: [{ id: 1, before: { recipe: null, state: null, updated_at: null }, edited: 5 }] };
     expect(remember([], turned, d(0))).toEqual([turned]);
     expect(remember([], { id: 1, before: d(0), edits: [] }, d(0))).toEqual([]);
   });

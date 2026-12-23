@@ -1,0 +1,64 @@
+//! A saved edit is replaced only by someone who has read it.
+
+mod common;
+
+use common::{Server, TOKEN, library};
+
+#[test]
+fn an_edit_never_read_is_never_replaced() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    // The first scan runs behind the server's back: wait for a photo.
+    let edit = |x: f64, base: &str| {
+        format!(
+            r#"{{"recipe":{{"channels":1,"steps":[],"crop":{{"x":{x},"y":0,"w":0.25,"h":1}}}},"state":{{"steps":[]}}{base}}}"#
+        )
+    };
+    let put = |body: &str| s.send("PUT", "/api/photos/1/edit", true, body);
+    let start = std::time::Instant::now();
+    let (mut status, mut said) = put(&edit(0.1, ""));
+    while status == 404 && start.elapsed().as_secs() < 30 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        (status, said) = put(&edit(0.1, ""));
+    }
+    assert_eq!(status, 200, "{said}");
+    let stamp = |said: &str| -> i64 {
+        let at = said.find(r#""updated_at":"#).unwrap() + 13;
+        said[at..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>()
+            .parse()
+            .unwrap()
+    };
+    let first = stamp(&said);
+
+    // A page that never read it (or one from before this rule), and an old
+    // one: both refused, whether they save, save nothing, or remove.
+    let nothing = r#"{"recipe":{"channels":1,"steps":[]},"state":null}"#;
+    assert_eq!(put(&edit(0.2, "")).0, 409);
+    assert_eq!(put(&edit(0.2, r#","base":null"#)).0, 409);
+    assert_eq!(put(&edit(0.2, r#","base":5"#)).0, 409);
+    assert_eq!(put(nothing).0, 409);
+    assert_eq!(s.send("DELETE", "/api/photos/1/edit", true, "").0, 409);
+    let (_, now) = s.send("GET", "/api/photos/1/edit", true, "");
+    assert!(now.contains(r#""x":0.1"#), "{now}");
+    assert_eq!(stamp(&now), first);
+
+    // One that did read it replaces it; its second try changes nothing.
+    let next = edit(0.3, &format!(r#","base":{first}"#));
+    let (status, said) = put(&next);
+    assert_eq!(status, 200, "{said}");
+    let second = stamp(&said);
+    assert!(second > first);
+    assert_eq!(stamp(&put(&next).1), second);
+    let gone = format!("/api/photos/1/edit?base={second}");
+    assert_eq!(s.send("DELETE", &gone, true, "").0, 204);
+}

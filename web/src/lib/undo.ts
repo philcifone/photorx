@@ -19,8 +19,9 @@ export interface UndoStep {
    *  decision is unchanged then; `before` is kept for the shape. */
   keyword?: { path: string; added: boolean; ids: number[] };
   /** photoRx: photos turned with Turn (lib/cullturn.ts), each with its
-   *  edit as it was: undo saves those back. The decision is unchanged. */
-  edits?: { id: number; before: SavedEdit }[];
+   *  edit as it was and the turned edit's stamp: undo saves those back,
+   *  unless the photo was edited since. The decision is unchanged. */
+  edits?: { id: number; before: SavedEdit; edited: number | null }[];
 }
 
 export const UNDO_LIMIT = 500;

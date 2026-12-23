@@ -17,7 +17,7 @@
     if (!n || hovering) return;
     const t = setTimeout(() => {
       if (delivery.notice?.n === n.n) delivery.dismiss();
-    }, n.kind === 'failed' ? STAY_MS * 2 : STAY_MS);
+    }, n.kind === 'failed' || n.kind === 'edit' ? STAY_MS * 2 : STAY_MS);
     return () => clearTimeout(t);
   });
 
@@ -29,7 +29,7 @@
   {@const n = delivery.notice}
   <div
     class="notice"
-    class:failed={n.kind === 'failed'}
+    class:failed={n.kind === 'failed' || n.kind === 'edit'}
     role="status"
     aria-live="polite"
     onpointerenter={() => (hovering = true)}
@@ -48,6 +48,7 @@
       <span>
         {#if n.kind === 'saved'}Saved <b class="name">{n.name}</b>
         {:else if n.kind === 'downloading'}Downloading <b class="name">{n.name}</b>
+        {:else if n.kind === 'edit'}{n.name}
         {:else}Could not save{n.name ? ` ${n.name}` : ''}{/if}
       </span>
       <span class="dim small">{n.kind === 'saved' ? tilde(n.detail) : n.detail}</span>

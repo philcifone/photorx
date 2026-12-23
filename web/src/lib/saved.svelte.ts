@@ -13,7 +13,9 @@ import { reveal, saveDownload, type SavedFile } from './api';
 export interface Notice {
   /** Bumped for each notice, so a new one restarts the timer. */
   n: number;
-  kind: 'saved' | 'downloading' | 'failed';
+  /** `edit`: a photo's edit that was not saved or put back; `name` is the
+   *  whole headline then. */
+  kind: 'saved' | 'downloading' | 'failed' | 'edit';
   name: string;
   /** Where it went (desktop), or the error. */
   detail: string;
@@ -29,6 +31,11 @@ class Delivery {
 
   private show(kind: Notice['kind'], name: string, detail: string, path: string | null = null) {
     this.notice = { n: ++this.n, kind, name, detail, path };
+  }
+
+  /** Say what became of a photo's edit, over whatever is on screen. */
+  say(headline: string, detail: string) {
+    this.show('edit', headline, detail);
   }
 
   dismiss() {

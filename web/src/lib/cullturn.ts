@@ -6,8 +6,9 @@
 // masks and Retouch's spots with the photo). A photo with no edit gets one
 // holding only the turn. Undo puts the edit back exactly as it was.
 
-import { deleteEdit, getEdit, saveEdit, type SavedEdit } from '../editor/lib/api';
+import type { SavedEdit } from '../editor/lib/api';
 import { DEFAULT_ENCODING } from '../editor/lib/app.svelte';
+import { changeEdit, putBack } from '../editor/lib/saves';
 import { turnEdit, type TurnDir } from '../editor/lib/turn';
 import type { RecipeState } from '../editor/lib/types';
 
@@ -17,21 +18,25 @@ export interface Turned {
   edited: number | null;
 }
 
+/** An edit put back by undo is the same edit under a new stamp: what each
+ *  old stamp is now, so that the turn before it can be undone too. */
+const restamped = new Map<string, number>();
+
 /** Turn photo `id`'s edit a quarter turn (1 clockwise, -1 not) and save
  *  it. Throws on an edit that cannot be read. */
 export async function turnSaved(id: number, dir: TurnDir): Promise<Turned> {
-  const before = await getEdit(id);
-  const turned = turnEdit(before, dir, { encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
-  const saved = await saveEdit(id, turned.recipe!, (turned.state as RecipeState | null) ?? null);
+  const { before, saved } = await changeEdit(id, (was) => {
+    const turned = turnEdit(was, dir, { encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
+    return { recipe: turned.recipe!, state: (turned.state as RecipeState | null) ?? null };
+  });
   return { before, edited: saved.updated_at };
 }
 
-/** Put photo `id`'s edit back as `before` was (undo); its new edit stamp. */
-export async function restoreEdit(id: number, before: SavedEdit): Promise<number | null> {
-  if (before.updated_at === null || !before.recipe) {
-    await deleteEdit(id);
-    return null;
-  }
-  const saved = await saveEdit(id, before.recipe, (before.state as RecipeState | null) ?? null);
-  return saved.updated_at;
+/** Put photo `id`'s edit back as `before` was (undo), if nothing has
+ *  changed it since the turn, which left it stamped `edited`; its new edit
+ *  stamp. */
+export async function restoreEdit(id: number, before: SavedEdit, edited: number | null): Promise<number | null> {
+  const stamp = await putBack(id, before, restamped.get(`${id}:${edited}`) ?? edited);
+  if (stamp !== null) restamped.set(`${id}:${before.updated_at}`, stamp);
+  return stamp;
 }

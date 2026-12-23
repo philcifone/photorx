@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// The database's file name, in the data folder.
@@ -477,24 +477,58 @@ pub fn written_for(conn: &Connection, photo_id: i64) -> Result<Vec<Written>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// What came of `set_edit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetEdit {
+    /// Saved, or already so: the edit's `updated_at` now (None: no edit).
+    Done(Option<i64>),
+    /// The photo's edit is not the one the caller read. Nothing is written.
+    Changed,
+    NoPhoto,
+}
+
 /// Save a photo's edit (the setlist and the editor's list), replacing the
-/// one before; `None` removes it (the photo is back to its original). False
-/// if there is no such photo. The setlist is checked by the caller.
+/// one before; `None` removes it (the photo is back to its original). The
+/// setlist is checked by the caller.
+///
+/// `base` is the `updated_at` of the edit the caller read and is replacing
+/// (None: it had none). If the photo's edit is another by now, or the caller
+/// never read it, nothing is written: this is the one place an edit is
+/// replaced, so no page, however wrong, can wipe out an edit it has not
+/// seen. The same edit sent twice (its first answer was lost) is fine.
 pub fn set_edit(
     conn: &Connection,
     photo_id: i64,
-    edit: Option<(&str, Option<&str>)>,
+    base: Option<i64>,
+    new: Option<(&str, Option<&str>)>,
     now_ms: i64,
-) -> Result<bool> {
+) -> Result<SetEdit> {
+    // Read and written as one, also against another program on this file.
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let conn = &tx;
     let known: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM photos WHERE id = ?1)",
         [photo_id],
         |r| r.get(0),
     )?;
     if !known {
-        return Ok(false);
+        return Ok(SetEdit::NoPhoto);
     }
-    match edit {
+    let old = edit(conn, photo_id)?;
+    let stamp = old.as_ref().map(|e| e.updated_at);
+    if old
+        .as_ref()
+        .map(|e| (e.setlist.as_str(), e.state.as_deref()))
+        == new
+    {
+        return Ok(SetEdit::Done(stamp));
+    }
+    if stamp != base {
+        return Ok(SetEdit::Changed);
+    }
+    // Always a new stamp, whatever the clock does: it names the edit.
+    let now_ms = stamp.map_or(now_ms, |s| now_ms.max(s + 1));
+    match new {
         Some((setlist, state)) => conn.execute(
             "INSERT INTO edits (owner_id, photo_id, setlist, state, updated_at)
              VALUES (1, ?1, ?2, ?3, ?4)
@@ -507,7 +541,8 @@ pub fn set_edit(
             [photo_id],
         )?,
     };
-    Ok(true)
+    tx.commit()?;
+    Ok(SetEdit::Done(new.map(|_| now_ms)))
 }
 
 /// Several changes at once, all or none: a stack's files are decided
@@ -928,7 +963,7 @@ mod tests {
         let path = "/home/me/Desktop/edit.phrx";
         let id = open_loose(&conn, path, "edit.phrx", 100, 5).unwrap();
         assert_eq!(open_loose(&conn, path, "edit.phrx", 100, 5).unwrap(), id);
-        set_edit(&conn, id, Some(("[[step]]", None)), 1).unwrap();
+        set_edit(&conn, id, None, Some(("[[step]]", None)), 1).unwrap();
         assert!(edit(&conn, id).unwrap().is_some());
         // Unchanged: the edit stays.
         open_loose(&conn, path, "edit.phrx", 100, 5).unwrap();
@@ -1325,17 +1360,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edit(&conn, 7).unwrap(), None);
-        assert!(set_edit(&conn, 7, Some(("one", None)), 10).unwrap());
-        assert!(set_edit(&conn, 7, Some(("two", Some("{}"))), 20).unwrap());
+        let set = |base, new, now| set_edit(&conn, 7, base, new, now).unwrap();
+        assert_eq!(set(None, Some(("one", None)), 10), SetEdit::Done(Some(10)));
+        let two = Some(("two", Some("{}")));
+        assert_eq!(set(Some(10), two, 20), SetEdit::Done(Some(20)));
+        // Sent again, its answer lost: the same edit, under the same stamp.
+        assert_eq!(set(Some(10), two, 25), SetEdit::Done(Some(20)));
+        // From someone who read an older edit, or none: refused.
+        for stale in [None, Some(10), Some(21)] {
+            assert_eq!(set(stale, Some(("three", None)), 30), SetEdit::Changed);
+            assert_eq!(set(stale, None, 30), SetEdit::Changed);
+        }
         let e = edit(&conn, 7).unwrap().unwrap();
         assert_eq!(
             (e.setlist.as_str(), e.state.as_deref(), e.updated_at),
             ("two", Some("{}"), 20)
         );
-        assert!(set_edit(&conn, 7, None, 30).unwrap());
+        // A clock set back still gives a new stamp.
+        assert_eq!(
+            set(Some(20), Some(("four", None)), 5),
+            SetEdit::Done(Some(21))
+        );
+        assert_eq!(set(Some(21), None, 30), SetEdit::Done(None));
         assert_eq!(edit(&conn, 7).unwrap(), None);
+        // Removed elsewhere: an edit made on top of it does not bring it back.
+        assert_eq!(set(Some(21), two, 40), SetEdit::Changed);
         // No such photo: nothing is written.
-        assert!(!set_edit(&conn, 8, Some(("x", None)), 40).unwrap());
+        assert_eq!(
+            set_edit(&conn, 8, None, Some(("x", None)), 40).unwrap(),
+            SetEdit::NoPhoto
+        );
     }
 
     #[test]
