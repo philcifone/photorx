@@ -204,6 +204,12 @@ fn migrate_file(conn: &mut Connection, path: &Path) -> Result<()> {
         return migrate(conn, SCHEMA_VERSION);
     }
     let copy = crate::backup::before_schema(path, version + 1);
+    tracing::info!(
+        from = version,
+        to = SCHEMA_VERSION,
+        "updating the database; its copy goes to {}",
+        copy.display()
+    );
     crate::backup::copy_to(path, &copy)
         .context("the database needs an update, and could not be copied first")?;
     migrate(conn, SCHEMA_VERSION).with_context(|| {

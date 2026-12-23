@@ -8,6 +8,7 @@
 //! - [`db`]: SQLite schema and migrations
 //! - [`glrx`]: reading glitchRx projects in the library
 //! - [`headers`]: the background EXIF and fingerprint pass
+//! - [`logs`]: the log, and what never goes into it
 //! - [`psd`]: the flattened picture in Photoshop files
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
@@ -35,6 +36,7 @@ mod glrx;
 mod headers;
 mod keywords;
 mod lists;
+mod logs;
 mod media;
 mod meta;
 mod notify;
@@ -232,6 +234,9 @@ fn serve(args: ServeArgs) -> Result<()> {
         Some(d) => d,
         None => default_data_dir()?,
     };
+    // The desktop app's server has no terminal to say things on, so it also
+    // keeps a file; one that systemd runs has the journal.
+    logs::init(args.desktop && std::env::var_os("JOURNAL_STREAM").is_none());
     std::fs::create_dir_all(&data).with_context(|| format!("--data {}", data.display()))?;
     let data = data.canonicalize()?;
     let (store, created) = config::Store::open(&data)?;
@@ -380,6 +385,14 @@ fn serve(args: ServeArgs) -> Result<()> {
             &library,
             &library_data,
         );
+        tracing::info!(
+            version = env!("CARGO_PKG_VERSION"),
+            address = %addr,
+            library = %library.display(),
+            data = %library_data.display(),
+            token = token.is_some(),
+            "started"
+        );
         // Listening: tell systemd, when it started us (the Status: line).
         notify::ready(&library);
         // Answer at once; the first scan runs in the background, watching
@@ -409,10 +422,12 @@ fn serve(args: ServeArgs) -> Result<()> {
                 }
             }
         });
-        axum::serve(listener, api::router(state))
+        // With each caller's address, for a refused sign-in in the log.
+        let app = api::router(state).into_make_service_with_connect_info::<SocketAddr>();
+        axum::serve(listener, app)
             .with_graceful_shutdown(async {
                 let _ = tokio::signal::ctrl_c().await;
-                eprintln!("\nphotorx: stopped");
+                tracing::info!("stopping");
             })
             .await?;
         Ok(())
@@ -438,7 +453,7 @@ fn watch_parent() {
         loop {
             // SAFETY: getppid has no arguments and cannot fail.
             if unsafe { libc::getppid() } != app {
-                eprintln!("photorx: the desktop app is gone; stopping");
+                tracing::info!("the desktop app is gone; stopping");
                 std::process::exit(0);
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -581,8 +596,8 @@ fn read_token_file(path: &Path) -> Result<String> {
         if let Ok(meta) = std::fs::metadata(path)
             && meta.permissions().mode() & 0o077 != 0
         {
-            eprintln!(
-                "photorx: warning: {} can be read by other users (chmod 600 it)",
+            tracing::warn!(
+                "{} can be read by other users (chmod 600 it)",
                 path.display()
             );
         }

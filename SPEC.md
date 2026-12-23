@@ -242,6 +242,24 @@ new mount point is a config change. Every decision change also bumps
 
 Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
 
+### 5.1 The log
+
+`crates/photorx/src/logs.rs`, through `tracing`; kept the same as glitchRx's.
+
+- **Where:** stderr, which systemd keeps in the journal. The desktop app's
+  own server (`serve --desktop`, not run by systemd) also writes
+  `~/.local/state/photorx/photorx.YYYY-MM-DD.log` (`$XDG_STATE_HOME`; macOS:
+  `~/Library/Logs/photoRx/`), a new file each day, the last 7 kept, in a
+  folder only its owner can read. Nowhere else.
+- **What:** the start, scans, the header pass, exports and saves, backups and
+  database updates, refused sign-ins with their address, panics, and requests
+  that failed or took a second. Every request at debug.
+- **How much:** info; `PHOTORX_LOG=debug`, or a part of it
+  (`photorx::headers=debug`).
+- **Never:** the token, cookies, a URL's query, a download link's id, a
+  photo's contents, titles, captions, notes, keywords. An error's text goes
+  into the log, so it must not repeat any of these. `tests/logs.rs` checks.
+
 ## 6. Access and deployment
 
 - **Token** (copied from glitchRx): `--token`, `--token-file` or

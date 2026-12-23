@@ -62,9 +62,10 @@ Updated 2026-12-22.
   (`vendor/rawler/PHOTORX.md`); a damaged Photoshop file likewise; the other
   four fuzz targets.
 
-Left in part 1: the first timed fuzzing run (15 minutes a target, started
-2026-12-22) and fixing what it finds, then Logs and the release check from
-glitchRx.
+On branches, green, waiting for Phil's word to merge: `fuzz-memory` (the
+fuzzing script only) and `logs` (the log, and `just package-check`, which
+passes). With those, part 1 is built. Its first timed fuzzing run found no
+bug in photoRx.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
@@ -106,7 +107,8 @@ On `release-X.Y.Z`, cut from `main`:
 4. Move the version's plan from `ROADMAP.md` to
    `docs/archive/build-plans.md`; open items stay under "Left from
    shipped releases".
-5. `just check`, commit `chore(release): X.Y.Z`. When Phil asks: merge as
+5. `just check`, commit `chore(release): X.Y.Z`, then `just package-check`
+   (it checks what is committed). When Phil asks: merge as
    `Merge branch 'release-X.Y.Z': photoRx X.Y.Z` and tag the merge
    `git tag -a vX.Y.Z -m "photoRx X.Y.Z"` (Phil tags unless he asks).
    Pushing the tag runs `.github/workflows/release.yml` (the GitHub

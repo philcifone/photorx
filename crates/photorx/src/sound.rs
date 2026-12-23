@@ -51,7 +51,7 @@ pub fn survive<R>(what: &str, f: impl FnOnce() -> R) -> Option<R> {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(r) => Some(r),
         Err(p) => {
-            eprintln!("photorx: {what}: panicked: {}", reason(&*p));
+            tracing::error!("{what}: panicked: {}", reason(&*p));
             None
         }
     }

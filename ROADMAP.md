@@ -98,6 +98,9 @@ forever, and an export that panicked blocked every later one.
 
 #### Logs (shared with glitchRx)
 
+● Built (`crates/photorx/src/logs.rs`, from glitchRx's), and in SPEC 3.1
+and the README.
+
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
   layout as glitchRx's, so the family's logs read alike.
@@ -145,6 +148,8 @@ forever, and an export that panicked blocked every later one.
 
 #### The release check (shared with glitchRx)
 
+● Built: `just package-check`, and a CI job on `main`.
+
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
   the web build, then the PKGBUILD's own test command (`cargo test
@@ -157,8 +162,8 @@ forever, and an export that panicked blocked every later one.
 
 #### Fuzzing (shared with glitchRx)
 
-▶ Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
-targets. The first timed run, 15 minutes each, started 2026-12-22.
+● Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
+targets. The first timed run, 15 minutes each (2026-12-22), found no bug.
 
 - ● **The rawler memory bug:** a damaged header made rawler 0.8.0 ask for up
   to 32 GB, which ends the whole program. rawler's authors had fixed it on

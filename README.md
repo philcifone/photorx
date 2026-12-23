@@ -240,6 +240,21 @@ read-only.
   device. So saving over a project or DNG with the switch off takes out a
   location it held. WebP and AVIF exports carry no metadata yet.
 
+### The log
+
+photoRx keeps a log of what it did and what failed, on this computer only:
+
+- **Run as a service** (Keep running): `journalctl --user -u photorx`. The
+  system decides how long it is kept.
+- **The desktop app:** a text file for each day in `~/.local/state/photorx/`
+  (macOS: `~/Library/Logs/photoRx/`). The last 7 are kept, and you can delete
+  them at any time.
+
+It holds file and folder names, times, errors, and the address of any device
+that tried a wrong token. It never holds the token, your photos, or your
+titles, captions, notes and keywords. For more detail, start it with
+`PHOTORX_LOG=debug`.
+
 ## Development
 
 ```

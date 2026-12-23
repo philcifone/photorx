@@ -40,6 +40,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync", "time"] }
+# The log (logs.rs): local only, as glitchRx's.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "env-filter", "fmt", "std", "tracing-log"] }
+tracing-appender = "0.2"
 # Only its answer to a panic in a request.
 tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
 turbojpeg = { version = "1", default-features = false, features = ["pkg-config", "image"] }

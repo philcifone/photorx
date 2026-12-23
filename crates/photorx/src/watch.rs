@@ -75,7 +75,7 @@ impl Watch {
         let watcher = match notify::recommended_watcher(tx) {
             Ok(w) => Some(w),
             Err(e) => {
-                eprintln!("photorx: cannot watch for changes ({e}); relying on periodic scans");
+                tracing::warn!("cannot watch for changes ({e}); relying on periodic scans");
                 None
             }
         };
@@ -98,8 +98,8 @@ impl Watch {
             && matches!(e.kind, notify::ErrorKind::MaxFilesWatch)
         {
             self.limit_hit.store(true, Ordering::Relaxed);
-            eprintln!(
-                "photorx: reached the kernel's limit on watched folders; changes in the \
+            tracing::warn!(
+                "reached the kernel's limit on watched folders; changes in the \
                  rest show up at the next periodic scan. Raise fs.inotify.max_user_watches \
                  (on the host, for a container) to watch them all."
             );
@@ -145,7 +145,7 @@ pub fn listen(st: Shared, events: Events) {
             }
         });
     if let Err(e) = spawned {
-        eprintln!("photorx: cannot watch for changes ({e}); relying on periodic scans");
+        tracing::warn!("cannot watch for changes ({e}); relying on periodic scans");
     }
 }
 
