@@ -450,13 +450,13 @@ release's full plan is in `docs/archive/build-plans.md`.
     `StepCard.svelte`, `.hk` and `.led`). A group's switch is in `rx-ui`'s
     `GroupPanel`: change it there once, for both apps, in its next release.
   - **The add tab's room** (Phil, 2026-12-23): the top cards keep their width,
-    and the tab leaves before it reaches them (photoRx `clearsTop` in
-    `edgetab.ts`, `EdgeTab.svelte`, `StepStack.svelte`).
+    and the tab leaves before it reaches them (photoRx `clearsTop` and
+    `crowdsTop` in `edgetab.ts`, `EdgeTab.svelte`, `StepStack.svelte`).
   - **Its bottom bar, opened, as an idea** (Phil, 2026-12-23): not photoRx's
     metadata editing, which stays out of glitchRx, but its own readings:
     render times, what the engine is doing, some facts about the image. A
-    brief and an options round there first (photoRx `Editor.svelte`,
-    `.details`).
+    brief and an options round there first (photoRx `BarLine.svelte`,
+    and the drawer in `Editor.svelte`).
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.

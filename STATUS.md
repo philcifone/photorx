@@ -80,15 +80,13 @@ Updated 2026-12-23.
 - `step-key`: a step's on/off switch as a hardware key.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
+- `bottom-bar`: the editor's bottom bar opens to the photo's details, and the
+  grid and the photo view have the same bar. **To try on the phone:** write a
+  note with the keyboard up in each (the field should stay above it), and tap
+  the chevron, close to the iPhone's home bar.
 
-On the branch `bottom-bar`, green, for Phil to try and merge: the editor's
-bottom bar opens to the photo's details, and the grid and the photo view have
-the same bar. **On the phone:** write a note with the keyboard up in each (the
-field should stay above it), and tap the chevron, close to the iPhone's home
-bar.
-
-Part 1 is finished. Next, after that merge: part 2, masks (a brief and an options
-round first).
+Part 1 is finished. Next: part 2, masks (a brief and an options round
+first).
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
