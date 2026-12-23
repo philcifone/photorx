@@ -28,6 +28,8 @@ version always opens in a later one.
 
 - A crop with a fixed shape lands on whole pixels. Original could lose a pixel
   at some photo sizes, and a dragged corner could be a pixel off.
+- The photo no longer looks stretched for a moment after a crop, a turn or
+  an undo.
 - A right click on the smush line no longer leaves it stuck to the mouse.
 - The desktop app opens one window at a time. Closing one of two used to
   stop the server under the other. Starting it again, or double-clicking a

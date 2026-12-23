@@ -23,7 +23,7 @@
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
   import { photoRect } from '../lib/mask';
-  import { pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
+  import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from './MaskPainter.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
@@ -63,6 +63,16 @@
   const g = $derived(app.geometry);
   /** Where the picture sits on the stage, in CSS pixels. */
   const rect = $derived(g ? placement(app.view, g) : null);
+  /** photoRx: the same for the picture shown, which keeps its own shape until
+   *  the render of a new crop, turn or frame replaces it (`rect` is already
+   *  the new one's). */
+  const shownRect = $derived.by(() => {
+    const sg = app.shownGeometry;
+    return sg ? placement(clampView(app.view, sg), sg) : null;
+  });
+  /** Whether a part made for this canvas lies right on the picture shown. */
+  const fits = (c: { w: number; h: number } | null | undefined) =>
+    !c || !app.shownCanvas || (c.w === app.shownCanvas.w && c.h === app.shownCanvas.h);
   /** The whole photo's place on the stage, reaching past a crop: masks are shares of the photo. */
   const maskRect = $derived(rect && app.maskFrame ? photoRect(rect, app.maskFrame) : rect);
   // Sharpen-in (D-80, options page 8 B): while the first render comes
@@ -86,7 +96,10 @@
         ? app.zoomed
           ? app.originalPatch
           : null
-        : app.patch && (app.patch.rev >= app.imageRevision || app.patch.live)
+        : app.patch &&
+            fits(app.patch.canvas) &&
+            (app.patch.rev >= app.imageRevision || app.patch.live) &&
+            (!app.standIn || app.patch.rev >= app.standIn.rev)
           ? app.patch
           : null,
   );
@@ -295,19 +308,42 @@
   role="img"
   aria-label={alt}
 >
-  {#if rect}
-    <img
-      class="picture"
-      class:sharpen={waitedLong}
-      src={shown}
-      alt=""
-      draggable="false"
-      style:left="{rect.x}px"
-      style:top="{rect.y}px"
-      style:width="{rect.w}px"
-      style:height="{rect.h}px"
-    />
-    {#if app.zoomed && !app.comparing}
+  {#if rect && shownRect}
+    {#if app.standIn && !(app.comparing && app.originalUrl)}
+      <!-- photoRx: just cropped: the crop screen's picture, cut here. -->
+      {@const s = app.standIn}
+      <div
+        class="picture cut"
+        style:left="{shownRect.x}px"
+        style:top="{shownRect.y}px"
+        style:width="{shownRect.w}px"
+        style:height="{shownRect.h}px"
+      >
+        <img
+          src={s.url}
+          alt=""
+          draggable="false"
+          style:width="{s.size.w}px"
+          style:height="{s.size.h}px"
+          style:transform="scale({shownRect.w / s.crop.w}) translate({-s.crop.x}px, {-s.crop.y}px) {s.matrix
+            ? matrix3d(levelMatrix(s.matrix))
+            : ''}"
+        />
+      </div>
+    {:else}
+      <img
+        class="picture"
+        class:sharpen={waitedLong}
+        src={shown}
+        alt=""
+        draggable="false"
+        style:left="{shownRect.x}px"
+        style:top="{shownRect.y}px"
+        style:width="{shownRect.w}px"
+        style:height="{shownRect.h}px"
+      />
+    {/if}
+    {#if app.zoomed && !app.comparing && fits(app.canvasSize)}
       <!-- photoRx (0.17.0): sharp pieces made around the view (the zoom
            prefetch), under the patch, so a pan shows them at once. -->
       {#each app.pieces as piece (piece.url)}
@@ -333,10 +369,10 @@
         src={patch.url}
         alt=""
         draggable="false"
-        style:left="{rect.x + patch.rect.x * rect.w}px"
-        style:top="{rect.y + patch.rect.y * rect.h}px"
-        style:width="{patch.rect.w * rect.w}px"
-        style:height="{patch.rect.h * rect.h}px"
+        style:left="{shownRect.x + patch.rect.x * shownRect.w}px"
+        style:top="{shownRect.y + patch.rect.y * shownRect.h}px"
+        style:width="{patch.rect.w * shownRect.w}px"
+        style:height="{patch.rect.h * shownRect.h}px"
       />
     {/if}
     {#if app.rawing && app.clipped.show && app.clipped.url && !app.comparing}
@@ -424,6 +460,18 @@
     max-width: none;
     display: block;
     pointer-events: none;
+  }
+
+  .cut {
+    overflow: hidden;
+  }
+
+  .cut img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: none;
+    transform-origin: 0 0;
   }
 
   .patch.pixelated {

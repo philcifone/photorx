@@ -22,7 +22,7 @@ import { History } from './history';
 import { LatestOnly } from './latest';
 import { Background, Cache, around, gap, grid, levelOf, pixels, type Grid } from 'rx-ui/tiles';
 import { cropRect, validCrop } from './canvas';
-import { FIT, clampView, geometry, isZoomed, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
+import { FIT, clampView, geometry, isZoomed, spinMatrix, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
 import { shakeParams } from './shake';
@@ -258,6 +258,27 @@ export interface Patch {
    *  whether it still counts as made for the zoom prefetch. */
   level?: number;
   recipe?: string;
+  /** photoRx: the size of the canvas it is a part of. */
+  canvas?: { w: number; h: number };
+}
+
+/** The frame's angle and tilts, to compare: not its turns. */
+function tiltsOf(f: RecipeDto['frame'] | null): string {
+  return JSON.stringify([f?.angle ?? 0, f?.vertical ?? 0, f?.horizontal ?? 0].map(Number));
+}
+
+/**
+ * photoRx: what the stage shows from Crop being pressed until the new render
+ * comes: the crop screen's own picture, cut by the page. `matrix` (picture
+ * pixel to photo pixel) turns or tilts it, `size` is the picture's, `crop`
+ * the part kept, in photo pixels.
+ */
+export interface StandIn {
+  url: string;
+  size: { w: number; h: number };
+  matrix: number[][] | null;
+  crop: Rect;
+  rev: number;
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
@@ -286,6 +307,15 @@ export class App {
   /** Blob URLs of the latest edited preview and of the original. */
   imageUrl = $state<string | null>(null);
   originalUrl = $state<string | null>(null);
+  /**
+   * photoRx: the canvas each picture was rendered for. A crop, a turn or an
+   * undo changes the canvas at once and the picture only when its render
+   * comes; until then it keeps its own shape, or it would be stretched into
+   * the new one.
+   */
+  private imageCanvas = $state<{ w: number; h: number } | null>(null);
+  private originalCanvas = $state<{ w: number; h: number } | null>(null);
+  standIn = $state<StandIn | null>(null);
   /** Showing the original (before/after). */
   comparing = $state(false);
   /** A setting shown at its default while its name is held (a default
@@ -2013,11 +2043,12 @@ export class App {
       if (rev < this.imageRevision) return; // a newer picture is showing
       const url = URL.createObjectURL(res.blob);
       await preload(url);
-      this.setImage(url);
+      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+      this.setImage(url, this.canvasOf(recipe));
+      if (this.standIn && rev >= this.standIn.rev) this.setStandIn(null);
       this.working = null;
       this.imageRevision = rev;
       this.renderMs = res.ms;
-      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
       this.hasIcc = res.icc;
       this.previewSize = { w: res.width, h: res.height };
       this.error = null;
@@ -2048,26 +2079,35 @@ export class App {
     const key = JSON.stringify([doc.id, this.unframed ? null : (this.recipe.crop ?? null)]);
     if (key === this.originalKey) return;
     this.originalKey = key;
+    const recipe = this.stageDto();
     try {
-      const res = await api.preview(doc.id, this.stageDto(), true);
+      const res = await api.preview(doc.id, recipe, true);
       if (this.originalKey !== key) return;
       const url = URL.createObjectURL(res.blob);
       await preload(url);
-      this.setOriginal(url, key);
+      this.setOriginal(url, key, this.canvasOf(recipe));
     } catch (e) {
       this.originalKey = '';
       this.fail(e);
     }
   }
 
-  private setImage(url: string | null): void {
+  private setImage(url: string | null, canvas: { w: number; h: number } | null = null): void {
     if (this.imageUrl) URL.revokeObjectURL(this.imageUrl);
     this.imageUrl = url;
+    this.imageCanvas = canvas;
+    if (!url) this.setStandIn(null);
   }
 
-  private setOriginal(url: string | null, key: string): void {
+  private setStandIn(s: StandIn | null): void {
+    if (this.standIn) URL.revokeObjectURL(this.standIn.url);
+    this.standIn = s;
+  }
+
+  private setOriginal(url: string | null, key: string, canvas: { w: number; h: number } | null = null): void {
     if (this.originalUrl) URL.revokeObjectURL(this.originalUrl);
     this.originalUrl = url;
+    this.originalCanvas = canvas;
     this.originalKey = key;
   }
 
@@ -2132,6 +2172,29 @@ export class App {
     if (!p) return null;
     const c = cropRect(this.unframed ? undefined : this.recipe.crop, p.w, p.h);
     return { w: c.w, h: c.h };
+  }
+
+  /** The canvas a render of `recipe` fills. */
+  private canvasOf(recipe: RecipeDto): { w: number; h: number } | null {
+    const p = this.photoSize;
+    if (!p) return null;
+    const c = cropRect(recipe.crop ?? undefined, p.w, p.h);
+    return { w: c.w, h: c.h };
+  }
+
+  /** The canvas of the picture on screen now, which a new render may be
+   *  about to replace; `canvasSize` is the recipe's. */
+  get shownCanvas(): { w: number; h: number } | null {
+    if (this.comparing && this.originalUrl) return this.originalCanvas ?? this.canvasSize;
+    if (this.standIn) return { w: this.standIn.crop.w, h: this.standIn.crop.h };
+    return (this.imageUrl && this.imageCanvas) || this.canvasSize;
+  }
+
+  /** `geometry`, for the picture on screen now. */
+  get shownGeometry(): Geometry | null {
+    const c = this.photoSize && this.shownCanvas;
+    if (!c || this.box.w <= 0 || this.box.h <= 0) return null;
+    return geometry(this.box, c, this.box.dpr);
   }
 
   /** How masks (shares of the whole photo) sit on the cropped canvas; null without a crop. */
@@ -2294,7 +2357,7 @@ export class App {
       }
       this.shownPatchKey = key;
       const made = JSON.stringify(recipe);
-      const next: Patch = { url, rect: res.rect, rev, live: res.part, level: this.targetLevel(t), recipe: made };
+      const next: Patch = { url, rect: res.rect, rev, live: res.part, level: this.targetLevel(t), recipe: made, canvas: this.canvasOf(recipe) ?? undefined };
       // photoRx (0.17.0): the patch it replaces, of the same edit and
       // sharp enough, stays as a piece (a pan's gap covers only part of
       // the screen).
@@ -2479,6 +2542,8 @@ export class App {
     url: string | null;
     /** photoRx: the quarter turns `url` was made with (see `cropSpin`). */
     urlTurns: number;
+    /** photoRx: the angle and tilts `url` was made with (`tiltsOf`). */
+    urlTilts: string;
     flatUrl: string | null;
     matrix: number[][] | null;
     stale: boolean;
@@ -2500,6 +2565,7 @@ export class App {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
       url: null,
       urlTurns: this.recipe.frame?.turns ?? 0,
+      urlTilts: '',
       flatUrl: null,
       matrix: null,
       stale: false,
@@ -2531,11 +2597,15 @@ export class App {
     const res = await api.preview(doc.id, recipe);
     const url = URL.createObjectURL(res.blob);
     await preload(url);
-    if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+    // First: a turned picture landing after Cancel must not turn the size.
     if (this.cropping !== c) return URL.revokeObjectURL(url);
+    if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
     const old = c[which];
     c[which] = url;
-    if (which === 'url') c.urlTurns = turns;
+    if (which === 'url') {
+      c.urlTurns = turns;
+      c.urlTilts = tiltsOf(frame);
+    }
     if (old) URL.revokeObjectURL(old);
   }
 
@@ -2604,6 +2674,7 @@ export class App {
     const c = this.cropping;
     if (!c) return;
     const v = Math.round(value * 100) / 100;
+    if (v === this.frameValue(k)) return; // Reset, with nothing to undo
     const f = { ...(this.recipe.frame ?? {}) };
     if (v === 0) delete f[k];
     else f[k] = v;
@@ -2611,6 +2682,13 @@ export class App {
     else delete this.recipe.frame;
     c.stale = true;
     void this.askMatrix().catch((e) => this.fail(e));
+  }
+
+  /** photoRx: after Reset, the framed picture again when the dials moved it
+   *  (the other modes draw the picture through the matrix instead). */
+  refreshCrop(): void {
+    const c = this.cropping;
+    if (c?.stale && c.mode === 'crop') void this.renderCropping('url').catch((e) => this.fail(e));
   }
 
   /**
@@ -2694,10 +2772,10 @@ export class App {
     if (this.cropping) this.cropping.rect = r;
   }
 
-  private endCrop(): void {
+  /** Close the crop screen, letting go of its pictures but for `keep`. */
+  private endCrop(keep?: string): void {
     const c = this.cropping;
-    if (c?.url) URL.revokeObjectURL(c.url);
-    if (c?.flatUrl) URL.revokeObjectURL(c.flatUrl);
+    for (const url of [c?.url, c?.flatUrl]) if (url && url !== keep) URL.revokeObjectURL(url);
     this.cropping = null;
   }
 
@@ -2722,7 +2800,8 @@ export class App {
     // Shares rounded to 6 places: plenty for 100 megapixels, and a tidy recipe.
     const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
     const next = whole ? null : { x: r6(c.rect.x), y: r6(c.rect.y), w: r6(c.rect.w), h: r6(c.rect.h) };
-    this.endCrop();
+    const standIn = this.cropStandIn(px);
+    this.endCrop(standIn?.url);
     if (next) {
       this.recipe.crop = next;
       this.recipe.crop_result = true;
@@ -2731,7 +2810,28 @@ export class App {
       delete this.recipe.crop_result;
     }
     // The frame and the dials, one undo step; nothing if nothing changed.
-    if (this.snapshot() !== c.before) this.changed();
+    if (this.snapshot() !== c.before) {
+      this.changed();
+      if (standIn) this.setStandIn({ ...standIn, rev: this.revision });
+    } else if (standIn) URL.revokeObjectURL(standIn.url);
+  }
+
+  /**
+   * photoRx: the crop screen's picture as the result, until it is rendered:
+   * the framed one while it is current (behind by a turn, it is turned), else
+   * the one without the frame, moved as the dials' screen moves it.
+   */
+  private cropStandIn(crop: Rect): Omit<StandIn, 'rev'> | null {
+    const c = this.cropping;
+    const p = this.photoSize;
+    if (!c || !p) return null;
+    if (c.url && c.urlTilts === tiltsOf(this.recipe.frame)) {
+      const n = this.cropSpin;
+      const size = n % 2 ? { w: p.h, h: p.w } : { ...p };
+      return { url: c.url, size, matrix: n ? spinMatrix(n, size) : null, crop };
+    }
+    if (c.flatUrl && c.matrix) return { url: c.flatUrl, size: { ...p }, matrix: $state.snapshot(c.matrix) as number[][], crop };
+    return null;
   }
 
   // -------------------------------------------------------------------------

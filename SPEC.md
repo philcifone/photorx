@@ -687,6 +687,10 @@ same way.
   pixel, and Original is the whole photo. On a phone the crop screen takes
   the whole screen, over the top bar and the status line, which comes back
   only for an error.
+- **A picture keeps the shape it was rendered for** until the render of a
+  new crop, turn or frame replaces it, and is never stretched into the new
+  one. After Crop, the stage shows the crop screen's own picture, cut and
+  moved by the page, until that render comes.
 - **Quarter turns:** Crop mode has Turn left and Turn right (Lucide
   `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
   clockwise). Unlike the angle and tilts, they say which way up the
