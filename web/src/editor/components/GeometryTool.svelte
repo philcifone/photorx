@@ -280,7 +280,7 @@
   picture={moved ? drawn : undefined}
   overlay={mode === 'perspective' ? guideLines : undefined}
   onreset={reset}
-  spin={mode === 'crop' ? app.cropSpin : 0}
+  spin={moved ? 0 : app.cropSpin}
 />
 
 <style>

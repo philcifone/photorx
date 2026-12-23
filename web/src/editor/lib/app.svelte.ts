@@ -82,6 +82,9 @@ export interface EditPhoto {
   name: string;
   /** A camera raw: opened without developing it (see `dormant`). */
   raw?: boolean;
+  /** Its cached preview picture, saved edit included: what the stage shows
+   *  until the first render, and the crop screen too. */
+  preview?: string;
 }
 
 /** The mask brush's settings (size, hardness, paint or erase, overlay shown). */
@@ -1309,6 +1312,8 @@ export class App {
     // photoRx: the last photo's size is not this one's (it made the zoom
     // fit the wrong shape until the first render).
     this.sized = null;
+    this.stored = null;
+    if (photo.preview) void this.measureStored(photo.preview);
     this.previewSize = null;
     this.zoomWhenSized = null;
     this.history = new History(this.snapshot());
@@ -2554,6 +2559,16 @@ export class App {
     if (res.photoWidth && res.photoHeight) this.sized = { w: res.photoWidth, h: res.photoHeight, turns: frame?.turns ?? 0 };
   }
 
+  /** The photo's cached preview picture and its own size, once loaded. */
+  private stored = $state<{ url: string; w: number; h: number } | null>(null);
+
+  private async measureStored(url: string): Promise<void> {
+    const img = new Image();
+    img.src = url;
+    await img.decode().catch(() => {}); // then the crop screen waits for its render
+    if (this.doc?.preview === url && img.naturalWidth) this.stored = { url, w: img.naturalWidth, h: img.naturalHeight };
+  }
+
   /** The photo's size, as `frame` turns it. */
   private sizeFor(frame: RecipeDto['frame']): { w: number; h: number } | null {
     const s = this.sized;
@@ -2582,6 +2597,8 @@ export class App {
     flatUrl: string | null;
     matrix: number[][] | null;
     stale: boolean;
+    /** photoRx: opened over the cached picture, before any render. */
+    onStored: boolean;
     mode: GeometryMode;
     before: string;
   } | null>(null);
@@ -2604,6 +2621,7 @@ export class App {
       flatUrl: null,
       matrix: null,
       stale: false,
+      onStored: !this.imageUrl,
       mode: 'crop',
       before: this.snapshot(),
     };
@@ -2642,6 +2660,39 @@ export class App {
       c.urlTilts = tiltsOf(frame);
     }
     if (old) URL.revokeObjectURL(old);
+    // Straighten or Perspective, opened before the size was known.
+    if (c.mode !== 'crop' && !c.matrix) void this.askMatrix().catch((e) => this.fail(e));
+  }
+
+  /**
+   * photoRx: what the crop screen shows until its own picture is rendered:
+   * the one the stage was showing, in the part of the photo it covers (the
+   * crop the screen opened with). A raw's first render takes a second or
+   * more, and an empty frame would stand there meanwhile.
+   */
+  get cropCover(): { url: string; rect: Crop } | null {
+    const c = this.cropping;
+    if (!c || c.url) return null;
+    const { crop, frame } = JSON.parse(c.before) as RecipeState;
+    const rect = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    // Once it is up it stays, rather than change twice.
+    if (c.onStored && this.stored) return { url: this.stored.url, rect };
+    return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect } : null;
+  }
+
+  /**
+   * photoRx: the photo's size for the crop screen. Before the first render
+   * says it, one of the right shape, from the cached picture: the frame is
+   * kept in shares of the photo, so only the shape matters.
+   */
+  get cropSize(): { w: number; h: number } | null {
+    if (this.photoSize) return this.photoSize;
+    const c = this.cropping;
+    const s = this.stored;
+    if (!c || !s) return null;
+    const { crop } = JSON.parse(c.before) as RecipeState;
+    const whole = { w: Math.round(s.w / (crop?.w ?? 1)), h: Math.round(s.h / (crop?.h ?? 1)) };
+    return turnSize(whole, turnsBetween(c.urlTurns, this.recipe.frame?.turns ?? 0));
   }
 
   /** photoRx: quarter turns, clockwise, the crop screen's picture is
@@ -2827,7 +2878,7 @@ export class App {
   /** Apply the frame (the whole photo removes the crop). One undo step. */
   applyCrop(): void {
     const c = this.cropping;
-    const size = this.photoSize;
+    const size = this.cropSize;
     if (!c || !size) return this.endCrop();
     const px = cropRect(c.rect, size.w, size.h);
     const whole = px.w === size.w && px.h === size.h;
