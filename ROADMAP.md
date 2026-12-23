@@ -568,6 +568,10 @@ matter.
 
 ## Later, in no set order
 
+- ○ **A development copy of the desktop app beside the installed one:**
+  glitchRx's `instance_name` (`crates/glitchrx-desktop/src/main.rs`), a
+  D-Bus name from the settings folder. Today the second hands over to the
+  first.
 - ○ **The editor's bottom bar opens** (Phil, 2026-12-23): on a phone it cuts
   off the file name and leaves out the format and size. A drag up, a double
   tap or a small chevron button would slide it open to the photo's metadata,
