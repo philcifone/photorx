@@ -49,7 +49,7 @@ import { toggleSmooth } from './shapes';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
-import { turnFrame, turnFrameSmushed, turnGroups, turnRect, turnSteps, turnsBetween, type TurnDir } from './turn';
+import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
 import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
@@ -258,8 +258,9 @@ export interface Patch {
    *  whether it still counts as made for the zoom prefetch. */
   level?: number;
   recipe?: string;
-  /** photoRx: the size of the canvas it is a part of. */
-  canvas?: { w: number; h: number };
+  /** photoRx: how the photo lay in the picture it is a part of (`placeOf`):
+   *  over one framed another way it would be stretched, or the wrong part. */
+  place?: string;
 }
 
 /** The frame's angle and tilts, to compare: not its turns. */
@@ -279,6 +280,8 @@ export interface StandIn {
   matrix: number[][] | null;
   crop: Rect;
   rev: number;
+  /** How it frames the photo (`placeOf`). */
+  place: string;
 }
 
 /** A fresh export id: 16 hex digits. Not crypto.randomUUID, which plain-http LAN pages lack. */
@@ -314,6 +317,8 @@ export class App {
    * the new one.
    */
   private imageCanvas = $state<{ w: number; h: number } | null>(null);
+  /** How the photo lies in that picture (`placeOf`). */
+  private imagePlace = $state<string | null>(null);
   private originalCanvas = $state<{ w: number; h: number } | null>(null);
   standIn = $state<StandIn | null>(null);
   /** Showing the original (before/after). */
@@ -1303,7 +1308,7 @@ export class App {
     this.setOriginal(null, '');
     // photoRx: the last photo's size is not this one's (it made the zoom
     // fit the wrong shape until the first render).
-    this.photoSize = null;
+    this.sized = null;
     this.previewSize = null;
     this.zoomWhenSized = null;
     this.history = new History(this.snapshot());
@@ -2043,8 +2048,8 @@ export class App {
       if (rev < this.imageRevision) return; // a newer picture is showing
       const url = URL.createObjectURL(res.blob);
       await preload(url);
-      if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
-      this.setImage(url, this.canvasOf(recipe));
+      this.setSize(res, recipe.frame);
+      this.setImage(url, this.canvasOf(recipe), placeOf(recipe));
       if (this.standIn && rev >= this.standIn.rev) this.setStandIn(null);
       this.working = null;
       this.imageRevision = rev;
@@ -2092,10 +2097,11 @@ export class App {
     }
   }
 
-  private setImage(url: string | null, canvas: { w: number; h: number } | null = null): void {
+  private setImage(url: string | null, canvas: { w: number; h: number } | null = null, place: string | null = null): void {
     if (this.imageUrl) URL.revokeObjectURL(this.imageUrl);
     this.imageUrl = url;
     this.imageCanvas = canvas;
+    this.imagePlace = place;
     if (!url) this.setStandIn(null);
   }
 
@@ -2176,7 +2182,7 @@ export class App {
 
   /** The canvas a render of `recipe` fills. */
   private canvasOf(recipe: RecipeDto): { w: number; h: number } | null {
-    const p = this.photoSize;
+    const p = this.sizeFor(recipe.frame);
     if (!p) return null;
     const c = cropRect(recipe.crop ?? undefined, p.w, p.h);
     return { w: c.w, h: c.h };
@@ -2188,6 +2194,18 @@ export class App {
     if (this.comparing && this.originalUrl) return this.originalCanvas ?? this.canvasSize;
     if (this.standIn) return { w: this.standIn.crop.w, h: this.standIn.crop.h };
     return (this.imageUrl && this.imageCanvas) || this.canvasSize;
+  }
+
+  /** Whether part of a picture framed as `place` (`placeOf`) lies right on
+   *  the one on screen now. */
+  fitsShown(place: string | undefined): boolean {
+    const now = this.standIn ? this.standIn.place : this.imageUrl && this.imagePlace;
+    return !place || !now || place === now;
+  }
+
+  /** How the stage's own recipe frames the photo: what the pieces show. */
+  get stagePlace(): string {
+    return placeOf(this.stageDto());
   }
 
   /** `geometry`, for the picture on screen now. */
@@ -2357,7 +2375,7 @@ export class App {
       }
       this.shownPatchKey = key;
       const made = JSON.stringify(recipe);
-      const next: Patch = { url, rect: res.rect, rev, live: res.part, level: this.targetLevel(t), recipe: made, canvas: this.canvasOf(recipe) ?? undefined };
+      const next: Patch = { url, rect: res.rect, rev, live: res.part, level: this.targetLevel(t), recipe: made, place: placeOf(recipe) };
       // photoRx (0.17.0): the patch it replaces, of the same edit and
       // sharp enough, stays as a piece (a pan's gap covers only part of
       // the screen).
@@ -2523,7 +2541,24 @@ export class App {
   // the steps do.
 
   /** The photo's own size, upright, from the last preview. */
-  photoSize = $state<{ w: number; h: number } | null>(null);
+  get photoSize(): { w: number; h: number } | null {
+    return this.sizeFor(this.recipe.frame);
+  }
+
+  /** The size as a render gave it, and the turns that render had. A render
+   *  asked for before a turn can land after it, so the size is never kept
+   *  without saying which way up it is. */
+  private sized = $state<{ w: number; h: number; turns: number } | null>(null);
+
+  private setSize(res: { photoWidth?: number | null; photoHeight?: number | null }, frame: RecipeDto['frame']): void {
+    if (res.photoWidth && res.photoHeight) this.sized = { w: res.photoWidth, h: res.photoHeight, turns: frame?.turns ?? 0 };
+  }
+
+  /** The photo's size, as `frame` turns it. */
+  private sizeFor(frame: RecipeDto['frame']): { w: number; h: number } | null {
+    const s = this.sized;
+    return s && turnSize(s, turnsBetween(s.turns, frame?.turns ?? 0));
+  }
   /** The photo carries a color profile, from the last preview (the bottom bar's "ICC"). */
   hasIcc = $state(false);
 
@@ -2599,7 +2634,7 @@ export class App {
     await preload(url);
     // First: a turned picture landing after Cancel must not turn the size.
     if (this.cropping !== c) return URL.revokeObjectURL(url);
-    if (res.photoWidth && res.photoHeight) this.photoSize = { w: res.photoWidth, h: res.photoHeight };
+    this.setSize(res, frame);
     const old = c[which];
     c[which] = url;
     if (which === 'url') {
@@ -2735,7 +2770,6 @@ export class App {
       const below = new Set(r.steps.map((s) => s.group));
       r.groups = turnGroups(r.groups, dir, 1, (g) => !r.smush || below.has(g.id));
     }
-    if (this.photoSize) this.photoSize = { w: this.photoSize.h, h: this.photoSize.w };
     // The pictures were the other way up: made again as they are needed.
     if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
     c.flatUrl = null;
@@ -2812,7 +2846,7 @@ export class App {
     // The frame and the dials, one undo step; nothing if nothing changed.
     if (this.snapshot() !== c.before) {
       this.changed();
-      if (standIn) this.setStandIn({ ...standIn, rev: this.revision });
+      if (standIn) this.setStandIn({ ...standIn, rev: this.revision, place: this.stagePlace });
     } else if (standIn) URL.revokeObjectURL(standIn.url);
   }
 
@@ -2821,7 +2855,7 @@ export class App {
    * the framed one while it is current (behind by a turn, it is turned), else
    * the one without the frame, moved as the dials' screen moves it.
    */
-  private cropStandIn(crop: Rect): Omit<StandIn, 'rev'> | null {
+  private cropStandIn(crop: Rect): Omit<StandIn, 'rev' | 'place'> | null {
     const c = this.cropping;
     const p = this.photoSize;
     if (!c || !p) return null;
