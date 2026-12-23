@@ -56,9 +56,16 @@ Updated 2026-12-22.
   web pieces marked `RX-UI:`.
 - `engineering`: two windows, surviving a panic, migrations. **To try in
   the real app:** open photoRx twice, and double-click a `.phrx` with it
-  open. The fuzzing setup and its `raw` target are in too, and found
-  a memory bug in rawler (ROADMAP, Fuzzing). Still to do: that fix, the
-  other fuzz targets, then Logs and the release check from glitchRx.
+  open. The fuzzing setup and its `raw` target are in too.
+
+On the branch `fuzz-targets`, green, waiting for Phil's word to merge:
+
+- The rawler memory bug fixed, in our own copy of 0.8.0
+  (`vendor/rawler/PHOTORX.md`); a damaged Photoshop file likewise.
+- The other four fuzz targets, each run for under a minute.
+
+Left in part 1: the timed fuzzing runs (Phil says when), then Logs and the
+release check from glitchRx.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?

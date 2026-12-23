@@ -16,6 +16,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+photorx = { path = "../crates/photorx" }
 rx-raw = { path = "../crates/rx-raw" }
 
 # rawler wraps some indexes below zero on purpose (the main Cargo.toml).
@@ -25,6 +26,34 @@ overflow-checks = false
 [[bin]]
 name = "raw"
 path = "fuzz_targets/raw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "previews"
+path = "fuzz_targets/previews.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xmp"
+path = "fuzz_targets/xmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "phrx"
+path = "fuzz_targets/phrx.rs"
 test = false
 doc = false
 bench = false

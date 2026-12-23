@@ -14,6 +14,9 @@
 //! - [`restart`]: starting again in place, after a library switch
 //! - [`scan`]: walking the library into the index
 //! - [`watch`]: rescanning when the library changes
+//!
+//! A library with one public function, [`run`], so that the fuzz targets
+//! (`fuzz/`) can reach the file readers; `main.rs` is the program.
 
 mod api;
 mod assets;
@@ -26,6 +29,8 @@ mod exif_out;
 mod export;
 mod find;
 mod folders;
+#[cfg(fuzzing)]
+pub mod fuzzing;
 mod glrx;
 mod headers;
 mod keywords;
@@ -146,7 +151,8 @@ struct ServeArgs {
     desktop: bool,
 }
 
-fn main() -> ExitCode {
+/// The whole program: `main.rs` only calls this.
+pub fn run() -> ExitCode {
     // Before any thread starts: only the main thread holds it.
     restart::note_parent_death();
     let cli = Cli::parse();

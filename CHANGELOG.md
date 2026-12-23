@@ -22,6 +22,8 @@ version always opens in a later one.
   rest still load. It could keep the background pass repeating the same
   photos, or stop new photos from appearing until a restart.
 - An error inside one request no longer makes every later one fail.
+- A damaged raw or Photoshop file can no longer ask for gigabytes of memory,
+  which could close photoRx.
 
 ## [0.17.1] - 2026-12-22
 

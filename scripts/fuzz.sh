@@ -15,10 +15,18 @@ minutes=${2:-15}
 corpus=fuzz/corpus/$target
 mkdir -p "$corpus"
 
-# Where to start from: the raw fixtures' first part. Whole ones are tens of
+# Where to start from. The app's own readers get small files the target
+# writes itself (photorx's fuzzing.rs), plus an AVIF, which photoRx can read
+# but the `image` crate cannot write. `raw` gets the raw fixtures' first part. Whole ones are tens of
 # megabytes, too slow to mangle by the thousand, and the headers, which say
 # how to read the rest, are at the start.
+export FUZZ_SEEDS=$PWD/$corpus
 case $target in
+decode | previews)
+    # The site's build has some; without it, no AVIF seed.
+    avif=$(find site/dist -name '*.avif' -size -40k 2>/dev/null | sort | head -n 1)
+    [ -z "$avif" ] || [ -f "$corpus/seed-avif" ] || cp "$avif" "$corpus/seed-avif"
+    ;;
 raw)
     for f in crates/rx-raw/fixtures/*.{RAF,CR2,dng}; do
         [ -f "$f" ] || continue

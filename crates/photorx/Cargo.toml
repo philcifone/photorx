@@ -58,3 +58,7 @@ turbojpeg = { version = "1", default-features = false, features = ["cmake"] }
 [dev-dependencies]
 tempfile = "3"
 walkdir = "2"
+
+# cargo-fuzz sets `fuzzing`: only then is `fuzzing.rs` built.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
