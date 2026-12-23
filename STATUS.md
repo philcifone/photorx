@@ -85,19 +85,17 @@ Updated 2026-12-23.
   note with the keyboard up in each (the field should stay above it), and tap
   the chevron, close to the iPhone's home bar.
 
-Three fixes, each on a branch, for Phil to try and merge:
+- `turn-stretch`, `crop-opens`, `grid-catch-up`: no stretched photo after a
+  turn, Crop opens on the photo at once with the moving line on top, and the
+  thumbnails in view load first.
 
-- `turn-stretch`: no stretched photo after turning it in the editor.
-- `crop-opens` (on top of `turn-stretch`): Crop opens on the photo at once,
-  not on an empty square.
-- `grid-catch-up`: after a long scroll, the thumbnails in view load first.
-  **On the phone:** fling to the foot of a big folder not opened before.
+On a branch, for Phil to merge:
+
+- `edits-safe`: a saved edit is never lost to a failed save, a page closed
+  too soon, a second tab or device, or undoing a turn.
 
 Part 1 is finished. Next: part 2, masks (a brief and an options round
-first).
-
-## Usability Issues found in regular use
-- Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
+first; the round as local pages to play with, in `docs/options/masks/`).
 
 ## Next up
 
@@ -115,7 +113,9 @@ Later, no order:
 
 ## Open questions
 
-- None.
+- A `.phrx` opened from outside the library drops the edits photoRx holds for
+  it if the file has changed on disk since, and opens the file's own steps.
+  Keep it, or ask first?
 
 ## Release runbook: the release branch (agent)
 
