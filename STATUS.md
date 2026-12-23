@@ -81,12 +81,20 @@ Updated 2026-12-23.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
 
-Part 1 is finished. Next: the editor's bottom bar that opens
-(`docs/briefs/bottom-bar.md`; its options round waits for Phil's pick), then part 2, masks (a brief and an options
+On the branch `bottom-bar`, green, for Phil to try and merge: the editor's
+bottom bar opens to the photo's details. **On the phone:** write a note with
+the keyboard up (the field should stay above it), and tap the chevron, close
+to the iPhone's home bar.
+
+Part 1 is finished. Next, after that merge: part 2, masks (a brief and an options
 round first).
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
+
+- After turning a photo a second time, it can still look stretched for about
+  half a second: the old sharp patch (`.picture.patch`) is drawn in the new
+  shape. `crop-warp` fixed the preview, not the patch. On `main` too.
 
 ## Next up
 

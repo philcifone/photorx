@@ -669,13 +669,24 @@ same way.
   hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
-- **The bottom bar**, glitchRx's, in the same order: the photo's name,
-  its size (and the picture's after a crop), then on wide screens the
-  format, 16-bit, turned upright, ICC and the file's size, and a raw's
-  settings in a few words; the render time, exact (the sharp patch of the
-  newest change) or approximate (the preview picture's); Saved or
-  Saving; and the version tag at the right end, on phones too. Messages
-  take its place.
+- **The bottom bar**, in glitchRx's order: the photo's name, its size (and
+  the picture's after a crop), the format, 16-bit, turned upright, ICC and
+  the file's size, and a raw's settings in a few words; the render time,
+  exact (the sharp patch of the newest change) or approximate (the preview
+  picture's); Saved or Saving; the version tag and a chevron at the right
+  end. A phone keeps the name, format, file size, Saved and the chevron. A
+  name too long is shortened in its middle: its last 14 characters always
+  show. Messages take the facts' place, never the chevron's.
+- **The bar opens** by the chevron, a tap on it, or I, to the info panel of
+  the photo view (`ExifPanel`: title, caption, keywords and notes to edit,
+  then the file's details), with the crop's size, the render time and the
+  version added. Notes written there are the photo's notes. It rises over
+  the steps and takes exactly their room, so the photo does not move. It has
+  the bar's surface, square corners and no handle, so it does not read as
+  the steps' panel. It stays open from photo to photo. Escape closes it, and
+  so do full view and cropping. On a phone it stands as tall as the expanded
+  steps while a text field has the cursor, clear of the keyboard. photoRx
+  only: glitchRx edits no metadata.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").
