@@ -327,6 +327,8 @@ Views:
   - In the grid it shows the current photo, or opens on the first in view.
     While it is open a finger's tap works as a click: it shows that photo,
     and a second tap opens it. Closing it on a phone clears the ring.
+    Starting select mode closes it; it can be opened again there.
+    With no photo chosen its line reads METADATA & KEYWORDING.
 - **Compare:** two up, side by side.
 - **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
   turns the photo (or every selected photo) a quarter turn clockwise

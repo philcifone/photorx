@@ -455,9 +455,13 @@
    *  select mode, adding it, so a hold and slide adds a run, 0.11.0). */
   function onhold(i: number) {
     touchUI = true;
+    const starting = !selectMode;
     selected = selectMode ? new Set(selected).add(shown[i].id) : new Set([shown[i].id]);
     selectMode = true;
     cursor = i;
+    // The bottom bar closes: with the selection's own bar there too, it
+    // would leave about one row of photos to choose from.
+    if (starting && info) toggleInfo();
   }
 
   // Sweeping (0.11.0): a drag across the grid selects the run it covers,

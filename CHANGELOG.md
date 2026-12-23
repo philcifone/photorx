@@ -20,7 +20,8 @@ version always opens in a later one.
 - **The same bar in the grid and the photo view.** It stays open as you move
   from photo to photo, and from the grid into the photo view and back. In the
   grid on a phone, a tap shows a photo's details while it is open, and a
-  second tap opens the photo. I and K now work in the grid too.
+  second tap opens the photo. Holding a photo to start selecting closes it.
+  I and K now work in the grid too.
 
 ### Changed
 

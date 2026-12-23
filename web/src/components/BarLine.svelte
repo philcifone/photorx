@@ -33,8 +33,8 @@
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
   <button
     class="opener"
-    aria-label="Photo info (I)"
-    title="Photo info (I)"
+    aria-label="Metadata & keywording (I)"
+    title="Metadata & keywording (I)"
     aria-expanded={open}
     aria-controls={controls}
     onclick={ontoggle}
