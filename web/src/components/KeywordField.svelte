@@ -224,6 +224,7 @@
     place-items: center;
     width: 20px;
     height: 20px;
+    min-height: 0;
     padding: 0;
     border-radius: 50%;
     background: none;
@@ -235,9 +236,11 @@
     background: var(--fill-strong);
   }
 
-  input {
+  /* Through `.field`, to outrank the editor's own field styles. */
+  .field input {
     flex: 1;
     min-width: 7em;
+    min-height: 0;
     padding: 3px 2px;
     border: none;
     border-radius: 6px;
@@ -247,7 +250,7 @@
     font: inherit;
   }
 
-  input:focus {
+  .field input:focus {
     outline: none;
     background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
     box-shadow: var(--field);
@@ -255,7 +258,7 @@
 
   /* iPhones zoom the page into any field set under 16px (see MetaFields). */
   @media (pointer: coarse) {
-    input {
+    .field input {
       font-size: max(16px, 1em);
     }
   }
@@ -272,6 +275,7 @@
   .suggest button {
     display: block;
     width: 100%;
+    min-height: 0;
     padding: 6px 8px;
     border-radius: 6px;
     background: none;

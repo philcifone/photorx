@@ -21,7 +21,12 @@
      Crop (in the Geometry group) covers the photo with glitchRx's crop
      screen until Crop or Cancel.
 
-     Keys: Escape back to the photos (or out of full view); Left and Right,
+     The bottom bar opens (its chevron, a tap on it, or I) to the photo's
+     details, with its title, caption, keywords and notes to edit: the
+     loupe's info panel. It rises over the steps, square and plain as the
+     bar is, so it never reads as the steps' own panel.
+
+     Keys: Escape back to the photos (or out of full view, or closes the bar); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
      and redo; hold \ (or press and hold the photo) to see the original;
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
@@ -30,8 +35,13 @@
   import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
-  import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Save, Trash2, X } from '@lucide/svelte';
   import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
+  import { formatSize, type InfoRow } from '../lib/exif';
+  import { splitName } from '../lib/shortname';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import ExifPanel from './ExifPanel.svelte';
   import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
@@ -102,7 +112,51 @@
       .catch(() => {}); // the bar does without
   });
   const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
-  const mb = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+
+  // --- the opened bottom bar ------------------------------------------------
+
+  let info = $state(false);
+  /** A phone: a text field in it has the cursor, so it stands taller, clear
+   *  of the keyboard. */
+  let writing = $state(false);
+  const nameParts = $derived(splitName(photo.name));
+
+  function toggleInfo() {
+    // It takes the steps' room, which full view gives to the photo.
+    if (!info) app.fullView = false;
+    info = !info;
+    writing = false;
+  }
+
+  // The photo filling the screen (full view, cropping) closes it.
+  $effect(() => {
+    if (full) {
+      info = false;
+      writing = false;
+    }
+  });
+
+  /** A tap anywhere on the bar, but not on its buttons, nor the end of
+   *  selecting its text. */
+  function barTap(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest('button') || getSelection()?.toString()) return;
+    toggleInfo();
+  }
+
+  const isField = (t: EventTarget | null) => t instanceof HTMLElement && t.matches('input, textarea');
+
+  /** What the closed bar has no room for on a phone. */
+  const barRows = $derived.by(() => {
+    const rows: InfoRow[] = [];
+    const p = app.photoSize;
+    const c = app.canvasSize;
+    if (p && c && (c.w !== p.w || c.h !== p.h)) rows.push({ label: 'Cropped to', value: `${c.w} × ${c.h}` });
+    if (app.renderMs !== null) rows.push({ label: 'Preview', value: `${app.renderMs} ms, ${app.exact ? 'exact' : 'approximate'}` });
+    if (version) rows.push({ label: 'Version', value: `photoRx ${version}` });
+    return rows;
+  });
+
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let editorEl = $state<HTMLElement>();
   let photoEl = $state<HTMLElement>();
@@ -236,7 +290,12 @@
       e.preventDefault();
       if (app.editingSteps) app.stopEditingSteps();
       else if (app.fullView) app.fullView = false;
+      else if (info) toggleInfo();
       else onclose();
+    } else if ((e.key === 'i' || e.key === 'I') && !e.repeat) {
+      // As in the photo view.
+      e.preventDefault();
+      toggleInfo();
     } else if ((e.key === 'z' || e.key === 'Z') && !e.repeat) {
       // Fit to 100% and back, as in glitchRx.
       e.preventDefault();
@@ -337,7 +396,7 @@
 
 <section
   class="editor"
-  class:expanded={sheetExpanded}
+  class:expanded={sheetExpanded || writing}
   class:full
   class:cropping={!!app.cropping}
   class:grabbing={dragShare !== null || resizing !== null}
@@ -476,7 +535,7 @@
       onkeydown={resizeKey}
     ></div>
     <!-- Phones: the sheet's grabber (hidden on wider screens). -->
-    <div class="grabber">
+    <div class="grabber" inert={info}>
       <Handle
         {place}
         onplace={goTo}
@@ -491,18 +550,44 @@
       />
     </div>
     <!-- Fades while the panel is down to its grabber. -->
-    <div class="sheet-body">
+    <div class="sheet-body" inert={info}>
       {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing}>
-        <StepStack />
+        <StepStack covered={info} />
       </div>
     </div>
   </aside>
 
+  {#if info}
+    <!-- The bar, opened: it rises from behind the foot line. -->
+    <div class="details" id="photo-details">
+      <div
+        class="rise"
+        transition:fly={{ y: '100%', opacity: 1, duration: calm ? 0 : 300, easing: cubicOut }}
+        onfocusin={(e) => (writing = phone && isField(e.target))}
+        onfocusout={(e) => {
+          if (!isField(e.relatedTarget)) writing = false;
+        }}
+      >
+        <ExifPanel
+          bare
+          id={photo.id}
+          near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
+          onnext={(dir) => {
+            if (photos[index + dir]) onmove(index + dir);
+          }}
+          extra={barRows}
+        />
+      </div>
+    </div>
+  {/if}
+
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place. -->
-  <footer class="status" class:error={!!app.error}>
+  <!-- A tap on it opens it; the keyboard has the chevron and I. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <footer class="status" class:error={!!app.error} class:open={info} onclick={barTap}>
     {#if app.error}
       <span class="err" role="alert">
         {app.error}
@@ -511,38 +596,48 @@
     {:else if app.notice}
       <span class="ok" role="status">{app.notice}</span>
     {:else}
-      <span class="name" title={photo.name}>{photo.name}</span>
+      <span class="name" title={photo.name}><span class="head">{nameParts[0]}</span><span class="tail">{nameParts[1]}</span></span>
       <!-- The photo's size, upright, and the picture's after the crop when
            that differs: glitchRx's StatusBar. -->
       {#if app.photoSize}
         {@const p = app.photoSize}
         {@const c = app.canvasSize}
-        <span title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
+        <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
           {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
         </span>
       {/if}
       {#if facts}
-        <!-- Wide screens only, as glitchRx's. -->
-        <span class="wide">
-          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''},
-          {mb(facts.size)}
+        <!-- A phone has the format and the file's size only. -->
+        <span>
+          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
+          {formatSize(facts.size)}
         </span>
       {/if}
       {#if RAW_KINDS.has(photo.kind) && app.recipe.develop}
         <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop)}</span>
       {/if}
-      {#if app.renderMs !== null}<span class="dim">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
+      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
-        <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
+        <span class="err kept" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
       {:else if app.saving}
-        <span>{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
+        <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
       <!-- The version tag, glitchRx's: the running server's, not the
            installed package's. -->
-      {#if version}<span class="dim version">photorx {version}</span>{/if}
+      {#if version}<span class="dim wide version">photorx {version}</span>{/if}
     {/if}
+    <button
+      class="opener"
+      aria-label="Photo info (I)"
+      title="Photo info (I)"
+      aria-expanded={info}
+      aria-controls={info ? 'photo-details' : undefined}
+      onclick={toggleInfo}
+    >
+      {#if info}<ChevronDown size={20} strokeWidth={1.75} />{:else}<ChevronUp size={20} strokeWidth={1.75} />{/if}
+    </button>
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
@@ -793,6 +888,8 @@
   }
 
   .sheet-body {
+    /* Its own layers (the smush line's) stay under the opened bar. */
+    isolation: isolate;
     flex: 1;
     min-height: 0;
     display: flex;
@@ -835,17 +932,87 @@
     overflow: hidden;
   }
 
-  /* The version tag at the bar's right end. */
-  .status .version {
+  /* Only the name gives way. */
+  .status > :global(*) {
+    flex: none;
+  }
+
+  .status > .err:not(.kept),
+  .status > .ok {
+    flex: 0 1 auto;
+  }
+
+  /* The bar's right end: the version tag, then the chevron. */
+  .status .version,
+  .status .opener {
     margin-left: auto;
   }
 
+  .status .version + .opener {
+    margin-left: 0;
+  }
+
+  /* As wide as a fingertip, and as tall as the bar, whose height it must
+     not change. Its size is held against the editor's button style. */
+  .status .opener {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 0;
+    height: 18px;
+    padding: 0;
+    margin-right: -12px;
+    background: none;
+    box-shadow: none;
+    color: var(--accent);
+    position: relative;
+  }
+
+  .status .opener::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0 calc(-1 * max(6px, env(safe-area-inset-bottom)));
+  }
+
+  /* The opened bar: over the steps, in the bar's own surface with square
+     corners, so the two are one shape and not the steps' panel. It clips
+     the rising part, and covers the hairline between it and the bar. */
+  .details {
+    grid-area: sheet;
+    z-index: 3;
+    min-height: 0;
+    margin-bottom: -1px;
+    overflow: hidden;
+  }
+
+  .rise {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--line);
+    border-left: var(--hairline);
+    background: linear-gradient(var(--bar), var(--bar)) var(--bg);
+  }
+
   .status .name {
+    flex: 0 1 auto;
+    display: flex;
     font-weight: 600;
     color: var(--fg);
     overflow: hidden;
+    min-width: 0;
+    white-space: pre;
+  }
+
+  .name .head {
+    overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
+  }
+
+  .name .tail {
+    flex: none;
   }
 
   .err {
@@ -953,6 +1120,27 @@
 
     .wide {
       display: none;
+    }
+
+    .status .kept {
+      margin-left: auto;
+    }
+
+    .status .version + .opener {
+      margin-left: auto;
+    }
+
+    .status .kept ~ .opener {
+      margin-left: 0;
+    }
+
+    /* Over the steps sheet's rounded top too. */
+    .details {
+      margin-top: calc(-1 * var(--radius-lg));
+    }
+
+    .rise {
+      border-left: none;
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */

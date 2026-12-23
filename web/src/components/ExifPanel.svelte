@@ -3,7 +3,10 @@
      file details.
      It follows the photo as you move. Details are fetched once per photo
      and kept for the session. Placement is provisional: a card under the
-     loupe's header, right-aligned on wide screens. -->
+     loupe's header, right-aligned on wide screens.
+
+     The editor's bottom bar opens to it too, `bare`: no card of its own,
+     as it fills the opened bar. -->
 <script lang="ts" module>
   import type { PhotoDetail } from '../lib/api';
 
@@ -25,7 +28,7 @@
 
 <script lang="ts">
   import { getPhoto, type Described } from '../lib/api';
-  import { infoRows } from '../lib/exif';
+  import { infoRows, type InfoRow } from '../lib/exif';
   import MetaFields from './MetaFields.svelte';
 
   interface Props {
@@ -35,8 +38,12 @@
     near?: number[];
     /** Enter in an empty keyword field (MetaFields). */
     onnext?: (dir: 1 | -1) => void;
+    /** No card: no surface, width or shadow of its own. */
+    bare?: boolean;
+    /** More rows, after the photo's own. */
+    extra?: InfoRow[];
   }
-  let { id, near = [], onnext }: Props = $props();
+  let { id, near = [], onnext, bare = false, extra = [] }: Props = $props();
 
   // Raw: the details are replaced whole, never changed in place, so they
   // need no deep proxy.
@@ -73,7 +80,7 @@
     }
   });
 
-  const rows = $derived(detail ? infoRows(detail) : []);
+  const rows = $derived(detail ? [...infoRows(detail), ...extra] : []);
 
   /** A save came back: keep the cache current (the photo may be left by now). */
   function saved(photo: number, d: Described) {
@@ -89,7 +96,7 @@
   }
 </script>
 
-<section class="panel" aria-label="Photo info">
+<section class="panel" class:bare aria-label="Photo info">
   <!-- Always in place, so its keyword field keeps the cursor from photo
        to photo; it waits while a photo's details load. -->
   <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
@@ -129,6 +136,16 @@
     .panel {
       background: var(--card);
     }
+  }
+  .panel.bare {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 10px var(--pad) 16px;
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
   }
   dl {
     display: grid;

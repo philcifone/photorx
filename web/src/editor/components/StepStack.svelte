@@ -29,6 +29,9 @@
   import SmushedCard from './SmushedCard.svelte';
   import SmushLine from './SmushLine.svelte';
 
+  // photoRx: the opened bottom bar lies over the steps, so the add tab goes.
+  let { covered = false }: { covered?: boolean } = $props();
+
   let list = $state<HTMLOListElement>();
   /** Edit mode (held on a step): one line per step, select several, drag to reorder. */
   const editing = $derived(app.editingSteps);
@@ -174,7 +177,7 @@
      on the painting tools. Away in the Raw screen, and while the photo
      fills the window (cropping, full view; as glitchRx 0.11.0): the cards
      are hidden then, so a step added would land out of sight. -->
-<EdgeTab anchor={wrap} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
+<EdgeTab anchor={wrap} away={covered || editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
 </div>
 
 <style>
