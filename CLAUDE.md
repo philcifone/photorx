@@ -26,6 +26,9 @@ The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look a
 - photoRx copies glitchRx's server shell, token auth, embedded assets and design tokens. Read the original before changing a copy; note a change to a shared piece in both CHANGELOGs.
 - `glitchrx-core` is a git dependency pinned to a glitchRx tag; glitchRx takes `rx-develop` and `rx-raw` from a photoRx tag. Each app opens only its own projects (`.phrx` / `.glrx`), except that photoRx opens scanRx's `.snrx` to edit its positive (never writing one).
 - How the family shares code: three repos stay. Rust is shared by crates pinned to tags (`glitchrx-core`, `rx-develop`, `rx-raw`); the web side by one package, `rx-ui` (`~/coding/rx-ui`, `github.com/philcifone/rx-ui`), pinned to tags the same way and filled a piece at a time. A piece copied between the apps today moves into `rx-ui` or a shared crate only when it next changes in both. Before building something glitchRx already has, read its version and reuse it, or say why not.
+- **Do first, in the next session here that touches code** (then delete this item):
+  1. Mark every web piece copied from or into a sister app with a one-line comment starting `RX-UI:`, saying what it is (examples: `just shared` in `~/coding/scanrx`, which lists them for all the apps). The comments are the list of what could move to `rx-ui`: keep no other (ROADMAP's "Candidates" checklist goes once they are in), and delete each comment with its copy.
+  2. Move to `rx-ui` 0.2.3 or later: its CHANGELOG says which copies here each piece replaces.
 - When glitchRx needs a change, tell Phil "switch to glitchRx now, and do X there", with the steps. Pending items: ROADMAP, "To bring to glitchRx".
 - Shared UI patterns: `~/.claude/patterns/`. glitchRx's server is often on 7878: don't touch it.
 
