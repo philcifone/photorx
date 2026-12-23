@@ -62,10 +62,12 @@ Updated 2026-12-22.
   (`vendor/rawler/PHOTORX.md`); a damaged Photoshop file likewise; the other
   four fuzz targets.
 
-On branches, green, waiting for Phil's word to merge: `fuzz-memory` (the
-fuzzing script only) and `logs` (the log, and `just package-check`, which
-passes). With those, part 1 is built. Its first timed fuzzing run found no
-bug in photoRx.
+- `logs`: the log, and `just package-check`, which passes.
+- `fuzz-memory`: the fuzzing script only.
+
+Part 1 is built. Its first timed fuzzing run found no bug in photoRx. Next:
+glitchRx's small fixes and its faster CI, once Phil sends the prompt for
+them.
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
