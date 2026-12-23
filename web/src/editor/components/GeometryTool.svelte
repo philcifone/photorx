@@ -21,6 +21,7 @@
   import Ruler from './Ruler.svelte';
   import { app, type GeometryMode } from '../lib/app.svelte';
   import { MAX_LINES, invert, mapLine, type Line } from '../lib/upright';
+  import { levelMatrix, matrix3d } from '../lib/view';
 
   const MODES: { id: GeometryMode; label: string }[] = [
     { id: 'crop', label: 'Crop' },
@@ -41,16 +42,14 @@
     const c = app.cropping;
     const size = app.photoSize;
     if (!c || !size || mode === 'crop' || !c.flatUrl || !c.matrix) return null;
-    const m = c.matrix.map((row) => row.map((v) => v / c.matrix![2][2]));
+    const m = levelMatrix(c.matrix);
     // The frame stays put while a dial moves, with room around it for what
     // the turn cuts away (as Photos does): fitting the moved photo's
     // outline instead would zoom in and out under the finger. A hard tilt's
     // far corners may run off the screen.
     const { w, h } = size;
     const fit = { x: -MARGIN * w, y: -MARGIN * h, w: w * (1 + 2 * MARGIN), h: h * (1 + 2 * MARGIN) };
-    // matrix3d lists columns: x, y, z (untouched), then the constants.
-    const css = [m[0][0], m[1][0], 0, m[2][0], m[0][1], m[1][1], 0, m[2][1], 0, 0, 1, 0, m[0][2], m[1][2], 0, m[2][2]];
-    return { url: c.flatUrl, w, h, fit, m, matrix: `matrix3d(${css.join(',')})` };
+    return { url: c.flatUrl, w, h, fit, m, matrix: matrix3d(m) };
   });
 
   // ---------------------------------------------------------------------
@@ -154,6 +153,7 @@
     app.setFrame('angle', 0);
     app.setFrame('vertical', 0);
     app.setFrame('horizontal', 0);
+    app.refreshCrop();
   }
 </script>
 
