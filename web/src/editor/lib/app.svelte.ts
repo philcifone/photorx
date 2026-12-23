@@ -2337,6 +2337,9 @@ export class App {
   /** Ask for the sharp patch covering the zoomed view. */
   private requestPatch(): void {
     clearTimeout(this.viewTimer);
+    // The crop screen hides the stage: once it closes (`cancelCrop`,
+    // `applyCrop`). The working line would run for nothing anyone sees.
+    if (this.cropping) return;
     const doc = this.doc;
     let t = this.patchTarget();
     if (!doc || !t) return;
@@ -2683,9 +2686,16 @@ export class App {
     const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
     const turns = frame?.turns ?? 0;
-    const res = await api.preview(doc.id, recipe);
-    const url = URL.createObjectURL(res.blob);
-    await preload(url);
+    // The working line shows until the picture is here to change, not only
+    // until the server answers: over a slow connection that is much later.
+    const { res, url } = await working(
+      (async () => {
+        const res = await api.preview(doc.id, recipe);
+        const url = URL.createObjectURL(res.blob);
+        await preload(url);
+        return { res, url };
+      })(),
+    );
     // First: a turned picture landing after Cancel must not turn the size.
     if (this.cropping !== c) return URL.revokeObjectURL(url);
     this.setSize(res, frame);
@@ -2706,13 +2716,13 @@ export class App {
    * crop the screen opened with). A raw's first render takes a second or
    * more, and an empty frame would stand there meanwhile.
    */
-  get cropCover(): { url: string; rect: Crop } | null {
+  get cropCover(): { url: string; under?: string; rect: Crop } | null {
     const c = this.cropping;
     if (!c || c.url) return null;
     const { crop, frame } = JSON.parse(c.before) as RecipeState;
     const rect = crop ?? { x: 0, y: 0, w: 1, h: 1 };
     // Once it is up it stays, rather than change twice.
-    if (c.onStored && this.stored) return { url: this.stored.url, rect };
+    if (c.onStored && this.stored) return { url: this.stored.url, under: this.doc?.small, rect };
     return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect } : null;
   }
 
@@ -2909,6 +2919,7 @@ export class App {
       this.revision++;
       this.render();
     }
+    this.settleSharp();
   }
 
   /** Apply the frame (the whole photo removes the crop). One undo step. */
@@ -2934,7 +2945,10 @@ export class App {
     if (this.snapshot() !== c.before) {
       this.changed();
       if (standIn) this.setStandIn({ ...standIn, rev: this.revision, place: this.stagePlace });
-    } else if (standIn) URL.revokeObjectURL(standIn.url);
+    } else {
+      if (standIn) URL.revokeObjectURL(standIn.url);
+      this.settleSharp();
+    }
   }
 
   /**

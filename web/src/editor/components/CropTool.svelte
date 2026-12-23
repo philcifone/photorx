@@ -271,15 +271,19 @@
           style:height="{shown.h}px"
           style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
         >
-          <img
-            src={c.url}
-            alt=""
-            draggable="false"
-            style:left="{c.rect.x * 100}%"
-            style:top="{c.rect.y * 100}%"
-            style:width="{c.rect.w * 100}%"
-            style:height="{c.rect.h * 100}%"
-          />
+          <!-- The small one under the larger: a phone may have to fetch or
+               decode the larger one again, and would show nothing meanwhile. -->
+          {#each new Set([c.under ?? c.url, c.url]) as src (src)}
+            <img
+              {src}
+              alt=""
+              draggable="false"
+              style:left="{c.rect.x * 100}%"
+              style:top="{c.rect.y * 100}%"
+              style:width="{c.rect.w * 100}%"
+              style:height="{c.rect.h * 100}%"
+            />
+          {/each}
         </div>
       {/if}
       {#if app.cropSize}

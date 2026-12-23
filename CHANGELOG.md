@@ -50,7 +50,7 @@ version always opens in a later one.
 - The photo no longer looks stretched for a moment after a crop, a turn or
   an undo.
 - Crop opens on the photo at once. On a raw it opened as an empty square until
-  the raw was developed.
+  the raw was developed. The moving line shows until the photo is rendered.
 - A photo's edit could be lost by tapping Crop, or making a change, in the
   moment before the saved edit had loaded: most likely on a slow connection.
 - On a slow connection the editor shows the photo's small picture at once,

@@ -3,7 +3,8 @@
      busy with something you are waiting for (lib/work.svelte.ts), a short
      green segment glides along the stage's top edge, under the top bar,
      where the position line sits. One signal for the whole app; it never
-     covers the photo. With reduced motion it stands still, at half
+     covers the photo. On a phone the crop screen covers the top bar, so the
+     line goes to the top of the screen meanwhile. With reduced motion it stands still, at half
      strength, in the middle. -->
 <script lang="ts">
   import { work } from '../lib/work.svelte';
@@ -28,6 +29,12 @@
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.2s ease;
+  }
+  @media (max-width: 760px) {
+    :global(body:has(.editor.cropping)) .line {
+      top: env(safe-area-inset-top); /* below the phone's own clock */
+      z-index: 4; /* the crop screen is 3 (Editor.svelte) */
+    }
   }
   .line.on {
     opacity: 1;
