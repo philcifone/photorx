@@ -209,7 +209,7 @@ targets. The first timed run, 15 minutes each (2026-12-22), found no bug.
 
 #### Small fixes from glitchRx
 
-● Built (branch `glitchrx-fixes`): the smush line coming loose, crop ratios
+● Built: the smush line coming loose, crop ratios
 on whole pixels, the phone's crop screen, the crop key's LED, and Secure
 cookies.
 
@@ -444,7 +444,7 @@ release's full plan is in `docs/archive/build-plans.md`.
     (glitchRx's copy differs, and is reconciled then) and the top bar.
   - **The stretched photo** after a crop or an undo: its `Preview.svelte` puts
     the old render in the new crop's shape too (photoRx `shownCanvas` and
-    `standIn`, branch `crop-warp`).
+    `standIn`).
   - **The step's on/off key** (Phil, 2026-12-23): the switch on a step's
     header as a hardware key on its side, a light and no symbol (photoRx
     `StepCard.svelte`, `.hk` and `.led`). A group's switch is in `rx-ui`'s
@@ -573,7 +573,6 @@ matter.
   tap or a small chevron button would slide it open to the photo's metadata,
   with keywords and notes to edit (the loupe's `ExifPanel` and `MetaFields`
   do both already). Options round first.
-
 - ○ **Projects with originals over 1 GB** (Phil, 2026-12-19: photoRx
   should take a 4x5 scan's positive, about 1.2 GB). Today saving such a
   project is refused with a message (SPEC 15.5). The cap is glitchRx's

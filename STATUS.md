@@ -40,7 +40,7 @@ Updated 2026-12-23.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
-- **After pushing `ci-speed`:** delete the two old 5 GB caches (`gh cache
+- **After pushing `main`:** delete the two old 5 GB caches (`gh cache
   list`), which nothing uses any more.
 - **glitchRx's `rx-raw` pin** moves from `v0.14.0` to `v0.18.0` once that is
   tagged: it is the first tag with the rawler memory fix (`vendor/rawler`).
@@ -74,22 +74,16 @@ Updated 2026-12-23.
 - `logs`: the log, and `just package-check`, which passes.
 - `fuzz-memory`: the fuzzing script only.
 
-Built, gated and **waiting for Phil to merge:**
-
 - `glitchrx-fixes`: the smush line, crop ratios on whole pixels, the phone's
-  crop screen (option A, `docs/options/2026-12-22-crop-screen.html`), the
-  crop key's LED, Secure sign-in cookies, and the log test covering the
-  desktop app's key.
-- `crop-warp` (on top of `glitchrx-fixes`): no more stretched photo after a
-  crop, a turn or an undo.
-- `step-key` (on top of `crop-warp`): a step's on/off switch as a hardware
-  key, **to try**: A is built, B and C are in
-  `docs/options/2026-12-23-step-key.html`.
+  crop screen, the crop key's LED, Secure sign-in cookies.
+- `crop-warp`: no more stretched photo after a crop, a turn or an undo.
+- `step-key`: a step's on/off switch as a hardware key.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
 
-With these merged, part 1 is finished. Next: part 2, masks (a brief and an
-options round first).
+Part 1 is finished. Next: the editor's bottom bar that opens (ROADMAP,
+Later; an options round first), then part 2, masks (a brief and an options
+round first).
 
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
