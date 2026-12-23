@@ -82,6 +82,9 @@ Built, gated and **waiting for Phil to merge:**
   desktop app's key.
 - `crop-warp` (on top of `glitchrx-fixes`): no more stretched photo after a
   crop, a turn or an undo.
+- `step-key` (on top of `crop-warp`): a step's on/off switch as a hardware
+  key, **to try**: A is built, B and C are in
+  `docs/options/2026-12-23-step-key.html`.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
 

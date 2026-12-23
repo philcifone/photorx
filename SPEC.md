@@ -659,7 +659,7 @@ same way.
   both apps): away while cropping or in full view, and on a desktop it comes out when the mouse rests on the edge, goes
   back a moment after it leaves, and its tools row stays over the panel.
 - **glitchRx's editor, copied** (D-50): its step cards (numbered, the
-  on/off switch, fold, More info, move, duplicate, remove), its controls
+  on/off key, its LED lit while the step is on, fold, More info, move, duplicate, remove), its controls
   (sliders with number boxes, levels with its histogram and handles,
   curves with channel tabs and histogram, HSL's color dots; the tabs keep
   their own settings, 15.11), list editing
