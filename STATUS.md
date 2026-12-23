@@ -81,8 +81,8 @@ Updated 2026-12-23.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
 
-Part 1 is finished. Next: the editor's bottom bar that opens (ROADMAP,
-Later; an options round first), then part 2, masks (a brief and an options
+Part 1 is finished. Next: the editor's bottom bar that opens
+(`docs/briefs/bottom-bar.md`; its options round waits for Phil's pick), then part 2, masks (a brief and an options
 round first).
 
 ## Usability Issues found in regular use
