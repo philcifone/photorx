@@ -59,16 +59,18 @@ Nothing.
 
 - **0.17.2:** first, the two-windows bug (closing one window stops the
   server under the other; ROADMAP, "Two windows on one server"), fixed as
-  ScanRx did; glitchRx fixes its own in 0.11.3. Then glitchRx 0.11.3
-  builds the engineering work (surviving bad files, logs, the release
-  check, fuzzing); photoRx copies it, adds its own migrations safety, and
-  cuts 0.17.2.
+  ScanRx did; glitchRx fixes its own in 0.11.3. Then the engineering work
+  (surviving bad files, logs, the release check, fuzzing, migrations
+  safety), which can go on in both apps at once: who builds what first is
+  in ROADMAP, 0.17.2.
+- **0.17.3:** masks polished and shared through `rx-ui`, and duplicating a
+  piece of a photo. Brief and options round first.
+- **0.17.4:** black and white, made for scanned film. Brief and options
+  round first.
 
 Later, no order:
 
 - Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
-- The black and white group: three tools, brief and options round first
-  (ROADMAP).
 - Import a shoot or a card (ROADMAP, Later).
 - Several photos in one window, with glitchRx: single-instance plugin
   first (ROADMAP, Later).

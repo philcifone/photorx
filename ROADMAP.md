@@ -19,9 +19,19 @@ Apart from the two-windows fix below, which comes first, nothing in the
 app looks or works differently, and every render and export stays byte
 for byte the same.
 It comes from the senior-engineer review (Phil, 2026-12-15), the same
-review glitchRx had. Most of it is shared with glitchRx 0.11.3, which
-builds it first; photoRx copies it, with its own Migrations, and both
-CHANGELOGs say so.
+review glitchRx had. Most of it is shared with glitchRx 0.11.3, and both
+CHANGELOGs say so. None of it needs `rx-ui` or a new shared crate.
+
+**Working on both apps at once** is fine, in two sessions, if each piece
+is built in one app and then copied:
+
+- photoRx, without waiting: the two-windows fix, Surviving a panic (the
+  model for glitchRx's), Migrations, the `raw` fuzz target.
+- glitchRx, without waiting: its own two-windows fix, Logs, the release
+  check, the fuzzing setup with its `project` and `setlist` targets.
+- Then each takes the other's. Fuzz one app at a time (one core). If
+  fuzzing changes `glitchrx-core`, glitchRx tags first and photoRx pins
+  that tag before 0.17.2 is cut.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
@@ -200,6 +210,132 @@ path, then the page's `photorx-launch` event, as macOS's open event
 already does) and brings the window forward; the new copy quits. A
 relative file argument is taken from the second start's own folder.
 
+## 0.17.3: masks, polished, and duplicating a piece
+
+○ Phil, 2026-12-22. Shared with glitchRx throughout. A brief and an
+options round first (names, layout and icons are Phil's); this section is
+what they start from.
+
+- **Problem.** A stroke being painted is a flat red line: hardness,
+  opacity and feather do not show until the finger lifts and the server's
+  overlay replaces it, so it jumps. The eraser paints cream rather than
+  taking red away. Beyond that, masks stop at hand-drawn shapes and
+  brightness, and nothing can be lifted out of a photo and placed again.
+- **Must keep.** Masks stay lists of editable parts, not images; the same
+  mask lands the same in a preview, a zoomed patch and an export; setlists
+  from before open and render unchanged.
+
+### Where each part lives
+
+- **Engine: `glitchrx-core`**, as now (`mask.rs`). New mask kinds and the
+  duplicating step are built in glitchRx's repository, tagged, and pinned
+  here.
+- **Screen: `rx-ui`.** `MaskPainter`, `MaskToggle`, `lib/mask.ts` and
+  `lib/shapes.ts` are identical in both apps (2026-12-22); `BlendSection`
+  differs by a few lines. They read each app's store today, so moving them
+  means state in as props and changes out as callbacks.
+
+### Order of work
+
+1. **Here, with `rx-ui` linked:** the mask tools move to `rx-ui`, with the
+   live brush, cursor and mask views (no engine or format change). Tag and
+   push `rx-ui`; pin the tag here.
+2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
+   to its store. Then the engine work below, and a glitchRx tag. The new
+   setlist version should land before glitchRx 0.12.0 publishes the
+   `.glrx` format.
+3. **Here:** pin that `glitchrx-core`; the new parts' controls go in
+   `rx-ui`, and both apps move their pins.
+
+### The brush and the overlay (screen only)
+
+- ○ **A true live brush:** the stroke drawn with its hardness, the part's
+  opacity and its feather, so nothing jumps on release. Erasing and a
+  subtracting part take red away as they paint; Paint out is respected.
+- ○ **The cursor** shows hardness: an inner ring where the brush is full,
+  the outer one where it ends.
+- ○ **Mask views:** the red overlay, black and white, or the cutout on
+  gray; and a choice of overlay color, for red subjects.
+
+### New in the mask engine (a new setlist version)
+
+These say *where* a step shows, so they are parts or settings of a mask,
+not effects.
+
+- ○ **Refine edge:** a rough mask follows the photo's own edges (hair, a
+  skyline), with a guided filter; no machine learning. The biggest gain in
+  quality.
+- ○ **Color range:** tap a color, the mask follows it.
+- ○ **Flow, and pen pressure:** paint built up stroke by stroke.
+- ○ **Grow or shrink** a part's edge.
+- ○ **Lasso:** a freehand outline, kept as a pen path.
+- ○ **Ovals:** radial is only a circle now.
+
+### Duplicating a piece (its own step)
+
+Phil, 2026-12-22: collage, not repair. The original stays where it is, and
+a copy of the piece is placed: doubling a figure, glitching only the
+piece, or everything but the piece. It changes pixels, so it is a step.
+
+- **The name must not sound destructive** ("cut" and "move" do). Proposed:
+  **Duplicate**. Others: Copy piece, Lift. "Clone" would be confused with
+  retouching. Phil picks.
+- ○ **How it works.** The step's mask is the *source*: outline the piece
+  with any mask tool, then drag, scale, turn or flip the copy. A feathered
+  mask gives a soft-edged piece. It stays editable, and several copies are
+  several steps (or a count, in the brief).
+- ○ **Glitching only the piece, or all but it:** a mask part that means
+  "the piece from that step" and follows it when it is dragged; Paint out
+  gives everything else. The brief settles how a mask names a step so that
+  reordering, grouping, smushing or deleting it is safe.
+- ○ **What it needs:** an engine step that reads one place and writes
+  another (a mask today only limits where a result lands); the cutout sent
+  to the browser with its transparency, so dragging is smooth; zoomed
+  patches rendered with the source area too.
+- **Out of scope:** filling the hole behind a moved piece; pieces from
+  another photo (Later, "Several photos in one window").
+
+## 0.17.4: black and white
+
+○ Phil, 2026-12-08 and 2026-12-22. A detailed black and white area, which
+must work really well on **scanned black and white film** (scanRx's
+`.snrx` positives and older scans), not only on color photos made gray.
+Brief and options round first, tried on Phil's own scans.
+
+- **A scan is already gray**, so Conversion does nothing for it. Tone and
+  toning carry the film side, and get the most care.
+- ○ **Tone by zone:** the Zone System (zones 0 to X) and paper grade (0 to
+  5), in a darkroom's words. Reuse Zone EQ's engine and Curves where they
+  fit rather than build a second one.
+- ○ **Toning:** split toning for shadows and highlights, with darkroom
+  presets (selenium, sepia, platinum, cyanotype) and a paper base tint.
+- ○ **Conversion**, for color photos: a mixer (how bright each color
+  becomes in gray) with presets: lens filters (red, orange, yellow, green,
+  blue), film responses (panchromatic, orthochromatic, infrared-like;
+  could follow Ilford's and Kodak's published spectral sensitivity
+  curves), and a manual per-hue mode.
+- Film grain exists already and sits with the group; real film has its
+  own, so it is never added unasked. Check Sharpen and noise on scanned
+  grain.
+
+### The tool list on a gray picture
+
+○ Phil's idea: tools that cannot help a gray picture get out of the way,
+so the list does not grow cluttered. Not a second view: the same list,
+filtered.
+
+- **Out of the way:** White balance, Vibrance, HSL, Color balance, Hue EQ,
+  Neutrals EQ, Conversion. The black and white group comes first. Light,
+  Detail EQ and Pixel stay.
+- **Hidden behind "Show all", or dimmed:** options round. Proposed:
+  hidden, since dimmed tools still clutter.
+- **Never locked:** steps already in an edit always show and run; only
+  adding is filtered.
+- **How it knows:** measured from the pixels with some tolerance (a gray
+  scan is often stored as RGB, sometimes with a slight cast); scanRx's
+  film type could settle it for `.snrx`. A color photo with a Conversion
+  step counts as gray after it. The user can override.
+
 ## Left from shipped releases
 
 Open items that came up during a release and did not ship with it; the
@@ -303,8 +439,8 @@ other's files (D-65).
     - [ ] Small helpers: `lib/storage`, `lib/hold` (tips), `lib/latest`
       (latest-wins queue), `lib/history` (undo), the tool groups
       (`lib/palette`) and icons.
-    - [ ] The mask painter and the crop tool (photoRx's crop has grown
-      geometry, so its hooks first).
+    - [ ] The mask tools: in 0.17.3.
+    - [ ] The crop tool (photoRx's has grown geometry, so its hooks first).
     - [ ] Rust, not `rx-ui`: the server shell, token auth and embedded
       assets, as a shared crate.
 - ▶ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
@@ -382,20 +518,6 @@ matter.
 - ○ **Wider color**: export in Display P3 or a wider space, profile
   embedded.
 - ○ **Soft proofing** with a paper's profile (with the print work, postponed).
-- ○ **A black and white group** (Phil, 2026-12-08, brainstorm, no brief or
-  spec yet; a Topaz B&W Effects-style category, three tools, kept modest).
-  Its own tool group beside Light, Color and Pixel (D-52); name, presets and
-  layout go through an options round first. Build Conversion first.
-  1. **Conversion**: the black and white mixer (how bright each color
-     becomes in gray) with photographic presets: lens filters (red, orange,
-     yellow, green, blue), film responses (panchromatic, orthochromatic,
-     infrared-like; could follow the published spectral sensitivity curves
-     of Ilford and Kodak stocks) and a manual per-hue mode.
-  2. **Tone by zone**: the Zone System (zones 0 to X) and paper grade
-     (0 to 5), as curves in a darkroom's words.
-  3. **Toning**: split toning for shadows and highlights, with darkroom
-     presets (selenium, sepia, platinum, cyanotype) and a paper base tint.
-  Film grain (0.13.0) already exists and would sit with the group.
 - ○ **LUTs** (`.cube` files) as a step.
 - → **Vignette and grain, spot healing and lens corrections**: moved up
   to 0.13.0 (Phil, 2026-12-05).
@@ -418,7 +540,8 @@ matter.
   gap on Linux), and a tab for a second image in the one window. A
   glitchRx effect already brainstormed needs a second image. Then, built
   on it: copy a mask from one photo to another, copy a step (a jam) from
-  one to another, and a cut tool that moves the pixels inside a mask.
+  one to another, and placing a piece from one photo in another (within one
+  photo: 0.17.3).
   Note only; a brief of its own when it comes.
 - ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
   photos, or a shoot's folder, into the library from within photoRx. The
