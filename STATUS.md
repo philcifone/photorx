@@ -80,6 +80,8 @@ Built, gated and **waiting for Phil to merge:**
   crop screen (option A, `docs/options/2026-12-22-crop-screen.html`), the
   crop key's LED, Secure sign-in cookies, and the log test covering the
   desktop app's key.
+- `crop-warp` (on top of `glitchrx-fixes`): no more stretched photo after a
+  crop, a turn or an undo.
 - `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
   only after the first push.
 
