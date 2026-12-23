@@ -1,7 +1,9 @@
 # Brief: the editor's bottom bar opens (0.18.0)
 
 Size: feature. Options round:
-`docs/options/2026-12-23-bottom-bar.html`, waiting for Phil's pick.
+`docs/options/2026-12-23-bottom-bar.html`, chosen: 1A's place
+and behavior in 1C's look (the bar's surface, square corners, no handle),
+with 2B, 3A and 4A. photoRx only.
 
 **Problem.** On a phone the bar under the editor cuts the file name off, and
 leaves out the format and file size. With a crop, the sizes, render time,
@@ -35,7 +37,7 @@ note for the edit would need a schema version.
 - An error or notice while it is open.
 - Keyboard only: focus, Escape, and typing that triggers no editor key.
 
-## Found on the way
+## Found on the way, and fixed
 
 - The editor works the photo's size out from the preview's shape, so it can
   be a pixel off: 6240x4159 for a 6240x4160 file. The panel has the exact one.

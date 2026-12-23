@@ -15,8 +15,22 @@ version always opens in a later one.
 - A log of what photoRx did and what failed, kept on this computer only. The
   README says where it is and what is in it.
 
+- **The editor's bottom bar opens** to the photo's details, with its title,
+  caption, keywords and notes to edit: the chevron, a tap on the bar, or I.
+- **The same bar in the grid and the photo view.** It stays open as you move
+  from photo to photo, and from the grid into the photo view and back. In the
+  grid on a phone, a tap shows a photo's details while it is open, and a
+  second tap opens the photo. Holding a photo to start selecting closes it.
+  I and K now work in the grid too.
+
 ### Changed
 
+- The photo view's info button is gone: the bottom bar has its place. The
+  photo now makes room for the details instead of being covered by them.
+- On a phone, the editor's bottom bar shows the file's name, format and size.
+  The rest is in the opened bar.
+- The Canvas card keeps its full width while the add tab is out, and dragging
+  the steps down puts the tab away before it reaches that card.
 - **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
   and the status line step aside, and the photo is larger, most of all in
   Perspective.
@@ -29,6 +43,10 @@ version always opens in a later one.
 
 - A crop with a fixed shape lands on whole pixels. Original could lose a pixel
   at some photo sizes, and a dragged corner could be a pixel off.
+- The editor could show a photo's size a pixel off, and crop to it.
+- The editor's bottom bar and the photo's details give the same file size.
+- A long note or caption is no longer cut to one line when you move to
+  another photo.
 - The photo no longer looks stretched for a moment after a crop, a turn or
   an undo.
 - A right click on the smush line no longer leaves it stuck to the mouse.

@@ -8,8 +8,9 @@
      setting (D-34); pick by default.
 
      The header is one translucent bar (Phil, 2026-12-01) holding X, the
-     name and Info; X and Info are soft keys standing on it, like the cull
-     bar's on their deck. X stays down a moment (CLOSE_MS) before the loupe
+     name and Compare. The photo's details are in the bottom bar (InfoBar),
+     which App draws over this view and the grid alike: the photo and the
+     cull bar stand above it, and move up as it opens (`foot`). X stays down a moment (CLOSE_MS) before the loupe
      closes, so the press is seen.
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives.
@@ -29,17 +30,16 @@
      The math is in lib/zoom.ts. -->
 <script lang="ts">
   import { work, DELAY_MS } from '../lib/work.svelte';
-  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, Info, PencilSparkles, Undo2, X } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, PencilSparkles, Undo2, X } from '@lucide/svelte';
   import HangingTab from './HangingTab.svelte';
   import { hangingCurve, lineEnd } from '../lib/edgetab';
-  import { tick } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
   import { doubleTapPatch, keyAction, keyFor, stampFor, type DoubleTap, type Stamp } from '../lib/cull';
   import { Presser } from '../lib/press.svelte';
   import CullBar from './CullBar.svelte';
-  import ExifPanel from './ExifPanel.svelte';
+  import { SLIDE } from './InfoBar.svelte';
   import PositionLine from './PositionLine.svelte';
 
   let {
@@ -54,6 +54,10 @@
     oncompare,
     onedit,
     onturn,
+    foot,
+    info,
+    oninfo,
+    onkeywords,
   }: {
     photos: Photo[];
     index: number;
@@ -70,6 +74,13 @@
     /** Open this photo in edit mode (D-49). */
     onedit: () => void;
     /** photoRx: turn this photo a quarter turn (1 clockwise, -1 not). */
+    /** Room to keep at the foot for the bottom bar, in px. */
+    foot: number;
+    /** The bottom bar is open. */
+    info: boolean;
+    oninfo: () => void;
+    /** Open it with the cursor in the keyword field. */
+    onkeywords: () => void;
     onturn?: (dir: 1 | -1) => void;
   } = $props();
 
@@ -171,27 +182,6 @@
     };
   }
 
-  // The info panel stays open or closed across photos and visits, per
-  // device. Storage can be unavailable (private mode); then it just
-  // starts closed.
-  const INFO_KEY = 'photorx.info';
-  let info = $state(readInfo());
-  let panel = $state<ReturnType<typeof ExifPanel>>();
-  function readInfo(): boolean {
-    try {
-      return localStorage.getItem(INFO_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-  function toggleInfo() {
-    info = !info;
-    try {
-      localStorage.setItem(INFO_KEY, info ? '1' : '0');
-    } catch {
-      /* not remembered; fine */
-    }
-  }
   let sharp = $state(false); // the preview tier has loaded
   // Sharpen-in (D-80, options page 8 B): when the better picture takes
   // longer than 200 ms, the one under it goes slightly soft and the better
@@ -348,7 +338,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    // Typing in the info panel (a title, a keyword) is the field's own:
+    // Typing in the bottom bar (a title, a keyword) is the field's own:
     // no culling key, arrow or Escape may act on it.
     if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
@@ -357,6 +347,8 @@
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // A button of the bottom bar with the focus has its own Enter and Space.
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement | null)?.closest?.('#info-bar button')) return;
     const cull = keyAction(e.code, e.shiftKey, photo);
     if (cull) {
       e.preventDefault();
@@ -387,17 +379,12 @@
     } else if (e.key === 'Escape' && (zoomed || pendingZ)) {
       unzoom();
     } else if (e.code === 'KeyI') {
-      header.press('info');
-      toggleInfo();
+      if (!e.repeat) oninfo();
     } else if (e.code === 'KeyK') {
-      // Keywords (D-66): the info panel opens if need be, the cursor in
-      // its keyword field.
-      if (!info) {
-        header.press('info');
-        toggleInfo();
-      }
-      void tick().then(() => panel?.focusKeywords());
-    }
+      // Keywords (D-66): the bar opens if need be, the cursor in its
+      // keyword field.
+      onkeywords();
+    } else if (e.key === 'Escape' && info) oninfo();
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
     else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') close();
@@ -408,7 +395,7 @@
   // --- touch gestures (D-33), drags and pinches ---------------------------
   //
   // One finger on the photo, read when it lifts. Touches that start on a
-  // control (the bars, the info panel) are the control's own. A second
+  // control (the bars) are the control's own. A second
   // finger makes it a pinch. Zoomed, one finger (or the mouse) drags the
   // photo instead, and only the double tap still acts.
   const SWIPE = 50; // px sideways to move
@@ -429,7 +416,7 @@
   }
 
   function down(e: PointerEvent) {
-    const onControl = (e.target as Element).closest('button, a, header, .cull, .info');
+    const onControl = (e.target as Element).closest('button, a, header, .cull');
     if (onControl) return;
     if (e.pointerType === 'mouse') {
       if (e.button !== 0 || !zoomed) return;
@@ -531,6 +518,10 @@
 <div
   class="loupe"
   class:zoomed
+  style:--foot="{foot}px"
+  style:--phone-slide="{SLIDE.phone}ms"
+  style:--desktop-slide="{SLIDE.desktop}ms"
+  aria-owns="info-bar"
   role="dialog"
   aria-modal="true"
   aria-label={photo.name}
@@ -640,17 +631,6 @@
     >
       <Columns2 size={19} strokeWidth={1.75} />
     </button>
-    <button
-      class="icon-btn flat"
-      class:on={info}
-      class:pressing={header.pressing === 'info'}
-      aria-pressed={info}
-      aria-label="Photo info (I)"
-      title="Photo info (I)"
-      {...header.key('info', toggleInfo)}
-    >
-      <Info size={19} strokeWidth={1.75} />
-    </button>
     <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} end={lineEnd(editW, editCurve.s)} under />
     <!-- Edit, as the top bar's green tab: hanging from the top right. -->
     <button
@@ -680,17 +660,6 @@
     </button>
   {/if}
 
-  {#if info}
-    <div class="info">
-      <ExifPanel
-        bind:this={panel}
-        id={photo.id}
-        near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
-        onnext={go}
-      />
-    </div>
-  {/if}
-
   <div class="cull">
     <CullBar
       bind:this={bar}
@@ -717,6 +686,7 @@
 
 <style>
   .loupe {
+    --slide: var(--desktop-slide);
     position: fixed;
     inset: 0;
     z-index: 10;
@@ -740,7 +710,23 @@
     top: calc(env(safe-area-inset-top) + var(--bar-h) + 8px);
     left: 8px;
     right: 8px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(84px + var(--foot));
+  }
+  /* In step with the bottom bar as it opens and closes (InfoBar). */
+  .box,
+  .cull {
+    transition: bottom var(--slide) cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  @media (max-width: 760px) {
+    .loupe {
+      --slide: var(--phone-slide);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .box,
+    .cull {
+      transition: none;
+    }
   }
   .slide {
     position: absolute;
@@ -952,29 +938,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Info, when open, sits on the accent's soft fill (it shows its state). */
-  header .icon-btn.on {
-    background: var(--accent-soft);
-  }
-  .info {
-    position: absolute;
-    top: calc(env(safe-area-inset-top) + var(--bar-h) + 10px);
-    right: 8px;
-    left: 8px;
-    bottom: calc(72px + env(safe-area-inset-bottom));
-    display: flex;
-    justify-content: flex-end;
-    align-items: flex-start;
-    pointer-events: none;
-  }
-  .info > :global(*) {
-    pointer-events: auto;
-  }
-  @media (max-width: 560px) {
-    .info {
-      bottom: calc(118px + env(safe-area-inset-bottom));
-    }
-  }
   .glass {
     color: #eee;
     background: var(--glass);
@@ -984,20 +947,21 @@
     position: absolute;
     left: 8px;
     right: 8px;
-    bottom: max(10px, env(safe-area-inset-bottom));
+    bottom: calc(10px + var(--foot));
     display: flex;
     justify-content: center;
   }
   /* Narrow screens: the bar wraps to two rows, so leave it more room. */
   @media (max-width: 560px) {
     .box {
-      bottom: calc(124px + env(safe-area-inset-bottom));
+      bottom: calc(124px + var(--foot));
     }
   }
   .side {
     position: absolute;
-    top: 50%;
+    top: calc(50% - var(--foot) / 2);
     transform: translateY(-50%);
+    transition: top var(--slide) cubic-bezier(0.37, 0, 0.63, 1);
   }
   .left {
     left: 8px;

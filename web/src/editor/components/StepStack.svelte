@@ -29,6 +29,9 @@
   import SmushedCard from './SmushedCard.svelte';
   import SmushLine from './SmushLine.svelte';
 
+  // photoRx: the opened bottom bar lies over the steps and the add tab.
+  let { covered = false }: { covered?: boolean } = $props();
+
   let list = $state<HTMLOListElement>();
   /** Edit mode (held on a step): one line per step, select several, drag to reorder. */
   const editing = $derived(app.editingSteps);
@@ -39,6 +42,8 @@
   });
   /** The panel's area: the add tab sits at its foot. */
   let wrap = $state<HTMLDivElement>();
+  /** The cards above the steps. */
+  let top = $state<HTMLDivElement>();
 
   /** Add a step and bring its card into view. */
   export async function add(effect: string) {
@@ -68,7 +73,7 @@
   {#if !editing && app.doc}
     <!-- photoRx: on a raw, the Raw card (D-62) where glitchRx has its
          Encoding card, left of Canvas. -->
-    <div class="top" class:two={app.isRaw}>
+    <div class="top" class:two={app.isRaw} class:clear={!edgeTab.tight} bind:this={top}>
       {#if app.isRaw}<RawCard />{/if}
       <PhotoTools />
     </div>
@@ -174,7 +179,7 @@
      on the painting tools. Away in the Raw screen, and while the photo
      fills the window (cropping, full view; as glitchRx 0.11.0): the cards
      are hidden then, so a step added would land out of sight. -->
-<EdgeTab anchor={wrap} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
+<EdgeTab anchor={wrap} {top} under={covered} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
 </div>
 
 <style>
@@ -235,12 +240,28 @@
     transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
   }
 
+  /* photoRx: the top cards stand above the tab, so they keep their width:
+     they take back the room the list gives up, in step with it. */
+  .stack:not(.editing) .top.clear {
+    margin-right: calc(var(--room, 0) * -20px);
+    transition: margin-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+  }
+
+  .stack.tab-gentle:not(.editing) .top.clear {
+    transition: margin-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
+  }
+
+  .stack.tab-drag:not(.editing) .top.clear {
+    transition: none;
+  }
+
   .stack.tab-drag:not(.editing) {
     transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .stack:not(.editing) {
+    .stack:not(.editing),
+    .stack:not(.editing) .top.clear {
       transition: none;
     }
   }

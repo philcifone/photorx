@@ -6,7 +6,7 @@ your photos, and go out with your [exports](/docs/export/).
 
 ## Writing them
 
-In the photo view, press I (or the info key) for the info panel, or K to go
+In the photo view, press I (or tap the bottom bar) for the photo's details, or K to go
 straight to the keywords, and type. Everything saves as you go.
 
 - **Title and caption** are for people: what the photo is.

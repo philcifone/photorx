@@ -66,7 +66,7 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    padding: 8px 8px max(10px, env(safe-area-inset-bottom));
+    padding: 8px 8px 10px; /* the bottom bar is below it */
     pointer-events: none; /* the grid stays tappable between the bars */
   }
   .selectbar > :global(*) {

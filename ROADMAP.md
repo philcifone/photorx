@@ -449,6 +449,14 @@ release's full plan is in `docs/archive/build-plans.md`.
     header as a hardware key on its side, a light and no symbol (photoRx
     `StepCard.svelte`, `.hk` and `.led`). A group's switch is in `rx-ui`'s
     `GroupPanel`: change it there once, for both apps, in its next release.
+  - **The add tab's room** (Phil, 2026-12-23): the top cards keep their width,
+    and the tab leaves before it reaches them (photoRx `clearsTop` in
+    `edgetab.ts`, `EdgeTab.svelte`, `StepStack.svelte`).
+  - **Its bottom bar, opened, as an idea** (Phil, 2026-12-23): not photoRx's
+    metadata editing, which stays out of glitchRx, but its own readings:
+    render times, what the engine is doing, some facts about the image. A
+    brief and an options round there first (photoRx `Editor.svelte`,
+    `.details`).
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.
@@ -572,11 +580,6 @@ matter.
   glitchRx's `instance_name` (`crates/glitchrx-desktop/src/main.rs`), a
   D-Bus name from the settings folder. Today the second hands over to the
   first.
-- ○ **The editor's bottom bar opens** (Phil, 2026-12-23): on a phone it cuts
-  off the file name and leaves out the format and size. A drag up, a double
-  tap or a small chevron button would slide it open to the photo's metadata,
-  with keywords and notes to edit (the loupe's `ExifPanel` and `MetaFields`
-  do both already). Options round first.
 - ○ **Projects with originals over 1 GB** (Phil, 2026-12-19: photoRx
   should take a 4x5 scan's positive, about 1.2 GB). Today saving such a
   project is refused with a message (SPEC 15.5). The cap is glitchRx's

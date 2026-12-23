@@ -21,7 +21,13 @@
      Crop (in the Geometry group) covers the photo with glitchRx's crop
      screen until Crop or Cancel.
 
-     Keys: Escape back to the photos (or out of full view); Left and Right,
+     The bottom bar opens (its chevron, a tap on it, or I) to the photo's
+     details, with its title, caption, keywords and notes to edit: the
+     loupe's info panel. The bar's line rides up over the steps and draws the
+     details behind it, square and plain, so it never reads as the steps'
+     own panel.
+
+     Keys: Escape back to the photos (or out of full view, or closes the bar); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
      and redo; hold \ (or press and hold the photo) to see the original;
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
@@ -32,6 +38,12 @@
   import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
+  import { formatLabel, formatSize, type InfoRow } from '../lib/exif';
+  import { tick } from 'svelte';
+  import { sineInOut } from 'svelte/easing';
+  import BarLine from './BarLine.svelte';
+  import ExifPanel from './ExifPanel.svelte';
+  import FileName from './FileName.svelte';
   import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
@@ -101,8 +113,67 @@
       })
       .catch(() => {}); // the bar does without
   });
-  const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
-  const mb = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+
+  // --- the opened bottom bar ------------------------------------------------
+
+  let info = $state(false);
+  /** A phone: a text field in it has the cursor, so it stands taller, clear
+   *  of the keyboard. */
+  let writing = $state(false);
+
+  function toggleInfo() {
+    if (edgeTab.open) return; // the add tab's palette is up
+    // It takes the steps' room, which full view gives to the photo.
+    if (!info) app.fullView = false;
+    const held = document.activeElement?.closest('.opener');
+    info = !info;
+    writing = false;
+    // The chevron rides on the drawer: the keyboard's focus goes along.
+    if (held) void tick().then(() => (info ? drawerEl : footEl)?.querySelector<HTMLElement>('.opener')?.focus());
+  }
+
+  /** The drawer is on screen, on its way shut included. */
+  let drawn = $state(false);
+
+  let drawerEl = $state<HTMLElement>();
+  let footEl = $state<HTMLElement>();
+  /** The closed bar's height: how much of the drawer shows as it sets off. */
+  let footH = $state(0);
+
+  /** The drawer starts with its line exactly on the closed bar's, and rises
+   *  by the rest of its height. `--lift` (0 to 1) flips the chevron
+   *  along the way. */
+  function drawer(_: Element) {
+    return {
+      // A desktop's has about twice as far to go.
+      duration: calm ? 0 : phone ? 300 : 375,
+      easing: sineInOut,
+      css: (t: number, u: number) => `transform: translateY(calc((100% - ${footH}px) * ${u})); --lift: ${t}`,
+    };
+  }
+
+  // The photo filling the screen (full view, cropping) closes it.
+  $effect(() => {
+    if (full) {
+      info = false;
+      writing = false;
+    }
+  });
+
+  const isField = (t: EventTarget | null) => t instanceof HTMLElement && t.matches('input, textarea');
+
+  /** What the closed bar has no room for on a phone. */
+  const barRows = $derived.by(() => {
+    const rows: InfoRow[] = [];
+    const p = app.photoSize;
+    const c = app.canvasSize;
+    if (p && c && (c.w !== p.w || c.h !== p.h)) rows.push({ label: 'Cropped to', value: `${c.w} × ${c.h}` });
+    if (app.renderMs !== null) rows.push({ label: 'Preview', value: `${app.renderMs} ms, ${app.exact ? 'exact' : 'approximate'}` });
+    if (version && phone) rows.push({ label: 'Version', value: `photoRx ${version}` });
+    return rows;
+  });
+
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let editorEl = $state<HTMLElement>();
   let photoEl = $state<HTMLElement>();
@@ -236,7 +307,12 @@
       e.preventDefault();
       if (app.editingSteps) app.stopEditingSteps();
       else if (app.fullView) app.fullView = false;
+      else if (info) toggleInfo();
       else onclose();
+    } else if ((e.key === 'i' || e.key === 'I') && !e.repeat) {
+      // As in the photo view.
+      e.preventDefault();
+      toggleInfo();
     } else if ((e.key === 'z' || e.key === 'Z') && !e.repeat) {
       // Fit to 100% and back, as in glitchRx.
       e.preventDefault();
@@ -337,7 +413,7 @@
 
 <section
   class="editor"
-  class:expanded={sheetExpanded}
+  class:expanded={sheetExpanded || writing}
   class:full
   class:cropping={!!app.cropping}
   class:grabbing={dragShare !== null || resizing !== null}
@@ -476,7 +552,7 @@
       onkeydown={resizeKey}
     ></div>
     <!-- Phones: the sheet's grabber (hidden on wider screens). -->
-    <div class="grabber">
+    <div class="grabber" inert={info}>
       <Handle
         {place}
         onplace={goTo}
@@ -491,57 +567,114 @@
       />
     </div>
     <!-- Fades while the panel is down to its grabber. -->
-    <div class="sheet-body">
+    <div class="sheet-body" inert={info}>
       {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing}>
-        <StepStack />
+        <StepStack covered={info || drawn} />
       </div>
     </div>
   </aside>
 
-  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
-       kept, and how long the last preview took; messages take its place. -->
-  <footer class="status" class:error={!!app.error}>
+  <!-- The line's own parts: on the closed bar, and riding on the opened one. -->
+  {#snippet lineFacts()}
     {#if app.error}
-      <span class="err" role="alert">
+      <span class="err message" role="alert">
         {app.error}
         <button class="button dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
       </span>
     {:else if app.notice}
-      <span class="ok" role="status">{app.notice}</span>
+      <span class="ok message" role="status">{app.notice}</span>
     {:else}
-      <span class="name" title={photo.name}>{photo.name}</span>
+      <FileName name={photo.name} />
       <!-- The photo's size, upright, and the picture's after the crop when
            that differs: glitchRx's StatusBar. -->
       {#if app.photoSize}
         {@const p = app.photoSize}
         {@const c = app.canvasSize}
-        <span title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
+        <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
           {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
         </span>
       {/if}
       {#if facts}
-        <!-- Wide screens only, as glitchRx's. -->
-        <span class="wide">
-          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''},
-          {mb(facts.size)}
+        <!-- A phone has the format and the file's size only. -->
+        <span>
+          {formatLabel(facts.kind)}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
+          {formatSize(facts.size)}
         </span>
       {/if}
       {#if RAW_KINDS.has(photo.kind) && app.recipe.develop}
         <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop)}</span>
       {/if}
-      {#if app.renderMs !== null}<span class="dim">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
+      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
       {#if app.notSaving}
         <!-- Lasting, unlike the error it came with: a preview that works
              clears that, but changes here are still not saved. -->
-        <span class="err" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
+        <span class="err kept" title="Its saved edit could not be read, so it is kept as it was">Not saved</span>
       {:else if app.saving}
-        <span>{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
+        <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
-      <!-- The version tag, glitchRx's: the running server's, not the
-           installed package's. -->
-      {#if version}<span class="dim version">photorx {version}</span>{/if}
+    {/if}
+  {/snippet}
+  <!-- The version tag, glitchRx's: the running server's, not the installed
+       package's. -->
+  {#snippet versionTag()}
+    {#if version}<span class="dim wide version">photorx {version}</span>{/if}
+  {/snippet}
+
+  {#if info}
+    <!-- The bar, opened: a drawer whose front is the bar's own line. -->
+    <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer onintrostart={() => (drawn = true)} onoutroend={() => (drawn = false)}>
+      <div class="front">
+        <BarLine open={info} ontoggle={toggleInfo} controls="photo-details">
+          {#if phone}
+            {@render lineFacts()}
+          {:else}
+            <!-- A desktop's bar is wider than the drawer: its facts stay. -->
+            <FileName name={photo.name} />
+            {@render versionTag()}
+          {/if}
+        </BarLine>
+      </div>
+      <div
+        class="inside"
+        onfocusin={(e) => (writing = phone && isField(e.target))}
+        onfocusout={(e) => {
+          if (!isField(e.relatedTarget)) writing = false;
+        }}
+      >
+        <ExifPanel
+          id={photo.id}
+          near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
+          onnext={(dir) => {
+            if (photos[index + dir]) onmove(index + dir);
+          }}
+          extra={barRows}
+        />
+      </div>
+    </div>
+  {/if}
+
+  <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
+       kept, and how long the last preview took; messages take its place.
+       On a phone the opened bar covers it. On a desktop its chevron stands
+       under the steps, whose place the opened bar takes. -->
+  <footer
+    class="status"
+    class:error={!!app.error}
+    class:open={info}
+    inert={info && phone}
+    bind:this={footEl}
+    bind:offsetHeight={footH}
+  >
+    {#if phone}
+      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined}>
+        {@render lineFacts()}
+      </BarLine>
+    {:else}
+      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined} lead={lineFacts}>
+        {@render versionTag()}
+      </BarLine>
     {/if}
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
@@ -793,6 +926,8 @@
   }
 
   .sheet-body {
+    /* Its own layers (the smush line's) stay under the opened bar. */
+    isolation: isolate;
     flex: 1;
     min-height: 0;
     display: flex;
@@ -818,34 +953,48 @@
 
   .status {
     grid-area: status;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 6px var(--pad);
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-    border-top: var(--hairline);
     background: var(--bar);
-    color: var(--fg-dim);
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-    min-height: 30px;
     position: relative;
     z-index: 2;
-    white-space: nowrap;
-    overflow: hidden;
   }
 
-  /* The version tag at the bar's right end. */
-  .status .version {
+  /* A desktop's chevron has gone up with the drawer. */
+  .status.open :global(.opener),
+  .status.open .version {
+    visibility: hidden;
+  }
+
+  .version {
     margin-left: auto;
   }
 
-  .status .name {
-    font-weight: 600;
-    color: var(--fg);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+  /* The opened bar: over the steps and the bar's own row, in the bar's
+     surface with square corners, so it does not read as the steps' panel.
+     The window's foot hides what has not risen yet. */
+  .drawer {
+    --lift: 1;
+    grid-row: sheet-start / status-end;
+    grid-column: sheet;
+    z-index: 51; /* the add tab is 50 */
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(var(--bar), var(--bar)) var(--bg);
+    will-change: transform;
+  }
+
+  .front {
+    --line-foot: 6px;
+    flex: none;
+  }
+
+  .inside {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: var(--hairline);
   }
 
   .err {
@@ -953,6 +1102,15 @@
 
     .wide {
       display: none;
+    }
+
+    .kept {
+      margin-left: auto;
+    }
+
+    /* Over the steps sheet's rounded top too. */
+    .drawer {
+      margin-top: calc(-1 * var(--radius-lg));
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */

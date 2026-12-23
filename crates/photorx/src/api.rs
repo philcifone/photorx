@@ -3071,6 +3071,40 @@ fn photo_long_edge(st: &AppState, id: i64) -> Option<u32> {
     Some(long)
 }
 
+/// A photo's size at full size, upright, given its preview's. The preview's
+/// shape at the photo's long edge can be a pixel or so off, as its short side
+/// was rounded, so the size the scan stored is used when it is the same
+/// picture: the same long edge, and a short one within a preview pixel. It is
+/// stored as the file holds it, so either way round.
+fn full_size(preview: (u32, u32), long: Option<u32>, stored: Option<(u32, u32)>) -> (u32, u32) {
+    let big = preview.0.max(preview.1).max(1);
+    let long = long.unwrap_or(big);
+    let at = |n: u32| (n as f64 * long as f64 / big as f64).round() as u32;
+    let scaled = (at(preview.0), at(preview.1));
+    let slack = long.div_ceil(big);
+    let off = |s: (u32, u32)| s.0.abs_diff(scaled.0).max(s.1.abs_diff(scaled.1));
+    stored
+        .into_iter()
+        .flat_map(|(w, h)| [(w, h), (h, w)])
+        .filter(|&s| s.0.max(s.1) == long && off(s) <= slack)
+        .min_by_key(|&s| off(s))
+        .unwrap_or(scaled)
+}
+
+/// The size the scan stored for a photo, as its file holds it.
+fn stored_size(st: &AppState, id: i64) -> Option<(u32, u32)> {
+    let size: (Option<u32>, Option<u32>) = st
+        .db
+        .hold()
+        .query_row(
+            "SELECT width, height FROM photos WHERE id = ?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()?;
+    size.0.zip(size.1)
+}
+
 fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Option<Vec<u8>>)> {
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>)> = st
@@ -3659,19 +3693,12 @@ async fn preview(
             let t0 = Instant::now();
             let (pic, icc) = edit_preview(&st2, id, recipe.as_ref())?;
             let long = photo_long_edge(&st2, id);
-            // The photo's own size, upright, for the crop screen's readout:
-            // the preview's shape at the photo's long edge.
+            // The photo's own size, upright, for the crop screen's readout.
             let (bw, bh) = pic.size();
-            let (bw, bh) = (bw as u32, bh as u32);
-            let big = bw.max(bh).max(1) as f64;
-            let at = |n: u32| (n as f64 * long.unwrap_or(bw.max(bh)) as f64 / big).round() as u32;
+            let (fw, fh) = full_size((bw as u32, bh as u32), long, stored_size(&st2, id));
             // As the steps see it: turned (edit::frame).
             let turns = recipe.as_ref().map_or(0, crate::edit::frame::turns_of);
-            let full = if turns % 2 == 1 {
-                (at(bh), at(bw))
-            } else {
-                (at(bw), at(bh))
-            };
+            let full = if turns % 2 == 1 { (fh, fw) } else { (fw, fh) };
             let pic = match &recipe {
                 Some(r) => crate::edit::run_picture(r, &pic, long)?,
                 None => pic,
@@ -5585,6 +5612,32 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_full_size_is_the_files_own_when_it_fits() {
+        // 6240x4160 has a preview of 2048x1365, which alone gives 4159.
+        let long = Some(6240);
+        assert_eq!(full_size((2048, 1365), long, None), (6240, 4159));
+        assert_eq!(
+            full_size((2048, 1365), long, Some((6240, 4160))),
+            (6240, 4160)
+        );
+        // Upright, though stored on its side.
+        assert_eq!(
+            full_size((1365, 2048), long, Some((6240, 4160))),
+            (4160, 6240)
+        );
+        // Another picture's size (an embedded one, another shape) is not it.
+        assert_eq!(
+            full_size((2048, 1365), long, Some((1920, 1280))),
+            (6240, 4159)
+        );
+        assert_eq!(
+            full_size((2048, 1365), long, Some((6240, 3512))),
+            (6240, 4159)
+        );
+        assert_eq!(full_size((800, 600), None, Some((800, 600))), (800, 600));
+    }
 
     #[test]
     fn a_request_that_panics_answers_500_and_the_next_one_is_served() {

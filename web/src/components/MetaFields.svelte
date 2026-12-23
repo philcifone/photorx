@@ -9,7 +9,7 @@
      per photo), so the keyword field keeps the cursor, and a phone its
      keyboard, while Phil keywords one photo after another. -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { updatePhoto, type Described } from '../lib/api';
   import { keywords as library } from '../lib/keywords.svelte';
   import KeywordField from './KeywordField.svelte';
@@ -127,12 +127,16 @@
   $effect(() => {
     void texts.caption;
     void texts.notes;
-    for (const el of [captionEl, notesEl]) {
-      if (el) {
-        el.style.height = 'auto';
-        el.style.height = `${el.scrollHeight}px`;
+    // After the new text is in the boxes: measured before, a long note kept
+    // the last photo's height and was cut off.
+    void tick().then(() => {
+      for (const el of [captionEl, notesEl]) {
+        if (el) {
+          el.style.height = 'auto';
+          el.style.height = `${el.scrollHeight}px`;
+        }
       }
-    }
+    });
   });
 
   /** Enter in the title saves it and leaves; Escape leaves. */
@@ -213,13 +217,15 @@
     gap: 6px;
     padding-bottom: 10px;
     margin-bottom: 10px;
-    border-bottom: var(--hairline);
+    border-bottom: var(--meta-line, var(--hairline)); /* none beside the file's rows */
   }
 
-  /* Quiet until used: plain text, a shallow well while it has the cursor. */
-  input,
-  textarea {
+  /* Quiet until used: plain text, a shallow well while it has the cursor.
+     Named through `.meta` to outrank the editor's own field styles. */
+  .meta input,
+  .meta textarea {
     width: 100%;
+    min-height: 0;
     padding: 3px 2px;
     border: none;
     border-radius: 6px;
@@ -230,8 +236,8 @@
     resize: none;
   }
 
-  input:focus,
-  textarea:focus {
+  .meta input:focus,
+  .meta textarea:focus {
     outline: none;
     background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
     box-shadow: var(--field);
@@ -242,18 +248,18 @@
     color: var(--fg-dim);
   }
 
-  .title {
+  .meta .title {
     font-family: var(--font-head);
     font-size: 1rem;
   }
 
   /* Three lines, then it scrolls. */
-  textarea {
+  .meta textarea {
     max-height: calc(3lh + 6px);
     overflow-y: auto;
   }
 
-  .notes {
+  .meta .notes {
     font-style: italic;
   }
 
@@ -262,9 +268,9 @@
      15px, so the title's 1rem needs this too (named here, as its own rule
      above outranks a plain `input`). */
   @media (pointer: coarse) {
-    input,
-    textarea,
-    .title {
+    .meta input,
+    .meta textarea,
+    .meta .title {
       font-size: max(16px, 1em);
     }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TAB, TAB_BEND, TAB_HEIGHT, bendRadius, hangingCurve, hangingPath, roomFor, settlesOut, tabPath } from './edgetab';
+import { TAB, TAB_BEND, TAB_HEIGHT, bendRadius, clearsTop, crowdsTop, hangingCurve, hangingPath, roomFor, settlesOut, tabPath } from './edgetab';
 
 /** The numbers in a path, in order. */
 const nums = (d: string) => d.match(/-?\d+(\.\d+)?/g)!.map(Number);
@@ -75,5 +75,25 @@ describe('hanging tabs (the top bar)', () => {
     const p = hangingPath(58, 47, 0.7);
     expect(p.startsWith('M 0 0 L 0 58 L 1 58 C ')).toBe(true);
     expect(p.endsWith(' 48 0 Z')).toBe(true);
+  });
+});
+
+describe('crowdsTop', () => {
+  it('lets the thin tip beside the cards, not the tab itself', () => {
+    expect(crowdsTop(276, 86)).toBe(false); // level with their end
+    expect(crowdsTop(254, 86)).toBe(false);
+    expect(crowdsTop(253, 86)).toBe(true);
+  });
+});
+
+describe('clearsTop', () => {
+  it('wants a gap between the cards and the tab', () => {
+    // The tab's top is 190 above the foot; the cards end 86 down.
+    expect(clearsTop(325, 86)).toBe(true);
+    expect(clearsTop(300, 86)).toBe(true);
+    expect(clearsTop(299, 86)).toBe(false);
+  });
+  it('is easier with nothing above', () => {
+    expect(clearsTop(214, 0)).toBe(true);
   });
 });

@@ -32,18 +32,25 @@
   import { app } from '../lib/app.svelte';
   import { groupIconFor, iconFor } from '../lib/icons';
   import { groupEffects } from '../lib/palette';
-  import { TAB, TAB_HEIGHT, settlesOut, tabPath } from '../lib/edgetab';
+  import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
 
   let {
     anchor,
     away,
+    under = false,
+    top,
     onpick,
   }: {
     /** The jam panel's area: the tab sits at its foot, on the right. */
     anchor: HTMLElement | undefined;
     /** Not now: Edit mode, or painting a mask or a pull. */
     away: boolean;
+    /** photoRx: the opened bottom bar passes over it. It stays where it is,
+     *  one layer down, out of reach. */
+    under?: boolean;
+    /** photoRx: the cards above the steps, which the tab keeps clear of. */
+    top?: HTMLElement;
     onpick: (effect: string) => void;
   } = $props();
 
@@ -53,9 +60,11 @@
   /** A mouse, or a trackpad: the tab comes out on hover. */
   const hover = new MediaQuery('(hover: hover) and (pointer: fine)');
 
-  /** Moves the element to <body> while it lives (see above). */
+  /** Moves the element to <body> while it lives (see above); while `under`,
+   *  to the editor, whose drawer can then lie over it. */
   function portal(node: HTMLElement) {
-    document.body.appendChild(node);
+    const home = under ? anchor?.closest('.editor') : null;
+    (home ?? document.body).appendChild(node);
     return () => node.remove();
   }
 
@@ -69,18 +78,41 @@
   let fits = $state(false);
   $effect(() => {
     const el = anchor;
+    const cards = top;
     if (!el) return;
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    // photoRx: clear of the cards at the top, it shows. Where a short screen
+    // has the panel rest closer than that, it still shows, and they make
+    // room only if it is truly beside them (`tight`). Dragged down, it leaves
+    // before it reaches them, and it does not flash by as the panel settles.
+    let near = false;
+    const place = (h: number) => {
+      clearTimeout(settling);
+      const end = cards ? cards.offsetTop + cards.offsetHeight : 0;
+      if (clearsTop(h, end)) {
+        fits = true;
+        near = edgeTab.tight = false;
+      } else if (h < TAB_HEIGHT + 24) fits = false;
+      else if (el.closest('.grabbing')) fits = fits && near && (edgeTab.tight || !crowdsTop(h, end));
+      else
+        settling = setTimeout(() => {
+          fits = near = true;
+          edgeTab.tight = crowdsTop(h, end);
+        }, 150);
+    };
     const measure = () => {
       const r = el.getBoundingClientRect();
       bottom = Math.max(0, window.innerHeight - r.bottom);
       left = phone.current ? 0 : Math.max(0, r.left);
-      fits = r.height >= TAB_HEIGHT + 24;
+      place(r.height);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
+    if (cards) ro.observe(cards);
     window.addEventListener('resize', measure);
     return () => {
+      clearTimeout(settling);
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
@@ -164,6 +196,16 @@
     });
   });
 
+  // photoRx: covered by the opened bottom bar, it keeps as it was, out or
+  // tucked, and is found so when the bar closes; then the usual pause.
+  $effect(() => {
+    const covered = under;
+    untrack(() => {
+      if (covered) cancelLater();
+      else if (edgeTab.shown && hasJams && !edgeTab.open && !pending && !held) later(() => show(false, true), 4000);
+    });
+  });
+
   // -- Hover (a desktop) -----------------------------------------------------
 
   /** How long the mouse rests on the edge before the tab comes out. */
@@ -190,7 +232,7 @@
     if (e.pointerType !== 'mouse' || !hover.current) return;
     hovering = false;
     clearTimeout(hoverTimer);
-    if (edgeTab.shown && hasJams && !edgeTab.open && !held && !drag) {
+    if (!under && edgeTab.shown && hasJams && !edgeTab.open && !held && !drag) {
       later(() => !edgeTab.open && !hovering && show(false, true), LEAVE_MS);
     }
   }
@@ -347,6 +389,7 @@
     onfocusin={focusIn}
     onfocusout={focusOut}
     class:present
+    inert={under}
     class:shown={edgeTab.shown}
     class:open={edgeTab.open}
     class:picked={picked !== null}
@@ -357,6 +400,7 @@
     style:--left="{left}px"
     style:--tab-w="{TAB.width}px"
     style:--tab-h="{TAB_HEIGHT}px"
+    style:--tab-foot="{TAB_FOOT}px"
     style:--flare="{TAB.flare}px"
     style:--sliver="{TAB.sliver}px"
     {@attach portal}
@@ -482,7 +526,7 @@
     --ease-in: cubic-bezier(0.4, 0, 0.9, 0.6);
     --ease-even: cubic-bezier(0.37, 0, 0.63, 1); /* a sine in and out */
     --col-w: 72px;
-    --foot: calc(var(--bottom) + 14px);
+    --foot: calc(var(--bottom) + var(--tab-foot));
     /* How far out the tab is: 0 tucked (the sliver showing), 1 out; a
        drag sets it inline. */
     --reveal: 0;

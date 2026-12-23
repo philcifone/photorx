@@ -310,10 +310,25 @@ Views:
   stack applies to the stack. A small format label on the cell says what it
   holds.
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
-- **EXIF panel:** an info button (and the I key) in the loupe's header opens
-  a card of the photo's EXIF (date, camera, lens, exposure, dimensions, file
-  name and size). It follows the photo as you move; open or closed is
-  remembered per device.
+- **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
+  and the loupe: a chevron at its left end, then the photo's name, size,
+  format and file size (a phone leaves the size out). The chevron, a tap on
+  the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
+  keywords and notes to edit, then the EXIF and file details); K opens it
+  with the cursor in the keywords. Its line rides up as the drawer's front,
+  as the editor's does (15), but across the whole window; on a desktop the
+  panel stands in columns.
+  - It covers nothing once open. The loupe's photo and cull bar move up with
+    it. It passes over the grid, which gives up the room when it arrives, and
+    scrolls only if the current photo would be hidden.
+  - It has a set height, and stays open from photo to photo and between the
+    grid and the loupe; open or closed is remembered per device. Escape
+    closes it first.
+  - In the grid it shows the current photo, or opens on the first in view.
+    While it is open a finger's tap works as a click: it shows that photo,
+    and a second tap opens it. Closing it on a phone clears the ring.
+    Starting select mode closes it; it can be opened again there.
+    With no photo chosen its line reads METADATA & KEYWORDING.
 - **Compare:** two up, side by side.
 - **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
   turns the photo (or every selected photo) a quarter turn clockwise
@@ -669,13 +684,34 @@ same way.
   hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
-- **The bottom bar**, glitchRx's, in the same order: the photo's name,
-  its size (and the picture's after a crop), then on wide screens the
-  format, 16-bit, turned upright, ICC and the file's size, and a raw's
-  settings in a few words; the render time, exact (the sharp patch of the
-  newest change) or approximate (the preview picture's); Saved or
-  Saving; and the version tag at the right end, on phones too. Messages
-  take its place.
+- **The bottom bar**, in glitchRx's order: the photo's name, its size (and
+  the picture's after a crop), the format, 16-bit, turned upright, ICC and
+  the file's size, and a raw's settings in a few words; the render time,
+  exact (the sharp patch of the newest change) or approximate (the preview
+  picture's); Saved or Saving; the version tag at the right end. A chevron
+  stands at the left end on a phone, and on a desktop where the steps' panel
+  begins, under what it opens. A phone keeps the name, format, file size, Saved and the chevron. A
+  name too long is shortened in its middle: its last 14 characters always
+  show. Messages take the facts' place, never the chevron's.
+- **The bar opens** by the chevron, a tap on it, or I, to the info panel
+  (`ExifPanel`: title, caption, keywords and notes to edit,
+  then the file's details), with the crop's size, the render time and the
+  version added. Notes written there are the photo's notes. It is a drawer
+  whose front is the bar's own line: the line rides up over the steps with
+  the name and the chevron, which flips on the way, and draws the details up
+  behind it. On a desktop the front is as wide as the steps, and the bar's
+  facts stay below. It takes exactly the steps' room, so the photo does not
+  move, and passes over the steps and the add tab, which stay as they were.
+  It has the bar's surface, square corners and no handle, so it does
+  not read as the steps' panel. It stays open from photo to photo. Escape closes it, and
+  so do full view and cropping. On a phone it stands as tall as the expanded
+  steps while a text field has the cursor, clear of the keyboard. photoRx
+  only: glitchRx edits no metadata.
+- **The add tab's room:** the steps narrow for the tab while it is out. The
+  cards above them (Canvas, Raw) stand above it and keep their width. As the
+  panel is dragged down, the tab leaves when it comes within 24 px of them.
+  Where a short screen rests the panel closer than that, the tab stays, and
+  those cards narrow only if more than its thin tip is beside them.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

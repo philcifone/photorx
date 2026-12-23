@@ -439,18 +439,27 @@
   });
 
   // Keep the current photo in view, so closing the loupe lands on it.
-  // Scrolls only when the photo's row is off screen.
+  // Scrolls only when the photo's row is off screen; again when the grid
+  // gets shorter (the bottom bar opened over it).
+  let lastHeight = 0;
   $effect(() => {
+    const shorter = viewHeight < lastHeight;
+    lastHeight = viewHeight;
+    if (shorter) untrack(showCurrent);
+  });
+  $effect(() => {
+    void current;
+    void scroller;
+    untrack(showCurrent);
+  });
+  function showCurrent() {
     const i = current;
     if (i === null || !scroller) return;
-    untrack(() => {
-      const top = boxTop + Math.floor(i / cols) * rowH;
-      const el = scroller!;
-      if (top < el.scrollTop + topInset) el.scrollTop = top - topInset;
-      else if (top + rowH > el.scrollTop + el.clientHeight)
-        el.scrollTop = top + rowH - el.clientHeight;
-    });
-  });
+    const top = boxTop + Math.floor(i / cols) * rowH;
+    if (top < scroller.scrollTop + topInset) scroller.scrollTop = top - topInset;
+    else if (top + rowH > scroller.scrollTop + scroller.clientHeight)
+      scroller.scrollTop = top + rowH - scroller.clientHeight;
+  }
 </script>
 
 <div
