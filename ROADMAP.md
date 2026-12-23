@@ -157,6 +157,18 @@ forever, and an export that panicked blocked every later one.
 
 #### Fuzzing (shared with glitchRx)
 
+▶ The setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and the `raw` target
+are built. The other targets, and the timed runs, are left.
+
+- ○ **Found by a 30-second smoke test:** a DNG whose header claims a tag
+  with billions of values makes rawler 0.8.0 ask for that much memory
+  (7 GB) before looking at the file's size (`formats/tiff/entry.rs`, while
+  parsing any TIFF header). Where the memory is refused, Rust ends the
+  whole program, which no panic guard can catch. Only a damaged or hostile
+  file does it. Fix: a check against the file's length in rawler, reported
+  upstream and carried as a pinned patch until released. The file is kept
+  in `fuzz/artifacts/raw/` (not in git): `cargo +nightly fuzz run raw FILE`.
+
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
   - `raw`: rx-raw's `probe`, `preview` and `develop` on any bytes
