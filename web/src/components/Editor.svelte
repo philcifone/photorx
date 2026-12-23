@@ -143,7 +143,7 @@
   function drawer(_: Element) {
     return {
       // A desktop's has about twice as far to go.
-      duration: calm ? 0 : phone ? 600 : 750,
+      duration: calm ? 0 : phone ? 300 : 375,
       easing: sineInOut,
       css: (t: number, u: number) => `transform: translateY(calc((100% - ${footH}px) * ${u})); --lift: ${t}`,
     };
@@ -1051,8 +1051,6 @@
     display: flex;
     flex-direction: column;
     background: linear-gradient(var(--bar), var(--bar)) var(--bg);
-    /* Lifted off the steps, as the steps' sheet is off the photo. */
-    box-shadow: 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
     will-change: transform;
   }
 
