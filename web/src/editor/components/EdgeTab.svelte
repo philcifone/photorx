@@ -38,12 +38,16 @@
   let {
     anchor,
     away,
+    under = false,
     onpick,
   }: {
     /** The jam panel's area: the tab sits at its foot, on the right. */
     anchor: HTMLElement | undefined;
     /** Not now: Edit mode, or painting a mask or a pull. */
     away: boolean;
+    /** photoRx: the opened bottom bar passes over it. It stays where it is,
+     *  one layer down, out of reach. */
+    under?: boolean;
     onpick: (effect: string) => void;
   } = $props();
 
@@ -53,9 +57,11 @@
   /** A mouse, or a trackpad: the tab comes out on hover. */
   const hover = new MediaQuery('(hover: hover) and (pointer: fine)');
 
-  /** Moves the element to <body> while it lives (see above). */
+  /** Moves the element to <body> while it lives (see above); while `under`,
+   *  to the editor, whose drawer can then lie over it. */
   function portal(node: HTMLElement) {
-    document.body.appendChild(node);
+    const home = under ? anchor?.closest('.editor') : null;
+    (home ?? document.body).appendChild(node);
     return () => node.remove();
   }
 
@@ -164,6 +170,16 @@
     });
   });
 
+  // photoRx: covered by the opened bottom bar, it keeps as it was, out or
+  // tucked, and is found so when the bar closes; then the usual pause.
+  $effect(() => {
+    const covered = under;
+    untrack(() => {
+      if (covered) cancelLater();
+      else if (edgeTab.shown && hasJams && !edgeTab.open && !pending && !held) later(() => show(false, true), 4000);
+    });
+  });
+
   // -- Hover (a desktop) -----------------------------------------------------
 
   /** How long the mouse rests on the edge before the tab comes out. */
@@ -190,7 +206,7 @@
     if (e.pointerType !== 'mouse' || !hover.current) return;
     hovering = false;
     clearTimeout(hoverTimer);
-    if (edgeTab.shown && hasJams && !edgeTab.open && !held && !drag) {
+    if (!under && edgeTab.shown && hasJams && !edgeTab.open && !held && !drag) {
       later(() => !edgeTab.open && !hovering && show(false, true), LEAVE_MS);
     }
   }
@@ -347,6 +363,7 @@
     onfocusin={focusIn}
     onfocusout={focusOut}
     class:present
+    inert={under}
     class:shown={edgeTab.shown}
     class:open={edgeTab.open}
     class:picked={picked !== null}

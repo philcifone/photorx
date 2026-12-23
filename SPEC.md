@@ -685,7 +685,8 @@ same way.
   the name and the chevron, which flips on the way, and draws the details up
   behind it. On a desktop the front is as wide as the steps, and the bar's
   facts stay below. It takes exactly the steps' room, so the photo does not
-  move. It has the bar's surface, square corners and no handle, so it does
+  move, and passes over the steps and the add tab, which stay as they were.
+  It has the bar's surface, square corners and no handle, so it does
   not read as the steps' panel. It stays open from photo to photo. Escape closes it, and
   so do full view and cropping. On a phone it stands as tall as the expanded
   steps while a text field has the cursor, clear of the keyboard. photoRx

@@ -123,6 +123,7 @@
   const nameParts = $derived(splitName(photo.name));
 
   function toggleInfo() {
+    if (edgeTab.open) return; // the add tab's palette is up
     // It takes the steps' room, which full view gives to the photo.
     if (!info) app.fullView = false;
     const held = document.activeElement?.closest('.opener');
@@ -131,6 +132,9 @@
     // The chevron rides on the drawer: the keyboard's focus goes along.
     if (held) void tick().then(() => (info ? drawerEl : footEl)?.querySelector<HTMLElement>('.opener')?.focus());
   }
+
+  /** The drawer is on screen, on its way shut included. */
+  let drawn = $state(false);
 
   let drawerEl = $state<HTMLElement>();
   let footEl = $state<HTMLElement>();
@@ -575,7 +579,7 @@
       {#if app.rawing}<RawTool sheet={phone} />{/if}
       <!-- Kept while the raw settings are up, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing}>
-        <StepStack covered={info} />
+        <StepStack covered={info || drawn} />
       </div>
     </div>
   </aside>
@@ -641,7 +645,7 @@
 
   {#if info}
     <!-- The bar, opened: a drawer whose front is the bar's own line. -->
-    <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer>
+    <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer onintrostart={() => (drawn = true)} onoutroend={() => (drawn = false)}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="line" onclick={barTap}>
         {#if phone}
@@ -1046,7 +1050,7 @@
     --lift: 1;
     grid-row: sheet-start / status-end;
     grid-column: sheet;
-    z-index: 3;
+    z-index: 51; /* the add tab is 50 */
     min-height: 0;
     display: flex;
     flex-direction: column;
