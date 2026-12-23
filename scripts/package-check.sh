@@ -6,8 +6,9 @@
 # glitchRx 0.10.1's package) and a Cargo.lock that does not match (--frozen).
 #
 # Only what is committed is checked. Run it before tagging a release; CI
-# runs it on every push to main. Works in target/package-check, where the
-# compiled dependencies are kept, so a second run is much quicker.
+# runs it on pushes to main that change more than docs. Works in
+# target/package-check, where the compiled dependencies are kept, so a
+# second run is much quicker.
 #
 #   scripts/package-check.sh [STEP...]    (default: prepare build check)
 set -euo pipefail
