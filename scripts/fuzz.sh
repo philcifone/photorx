@@ -35,8 +35,13 @@ raw)
     ;;
 esac
 
-# Several seconds on one input is a hang; 2 GB for one is a header lying
-# about its size. RAYON_NUM_THREADS keeps the reader itself to one core too.
+# Any single request for over 2 GB is refused, as a machine short of memory
+# would: a reader that takes no for an answer (the AVIF one does) carries on,
+# and one that does not ends the program, which is the finding. (One MB
+# under libFuzzer's own limit below, which stops at the asking.)
+export ASAN_OPTIONS=allocator_may_return_null=1:max_allocation_size_mb=2047
+# Several seconds on one input is a hang, and 2 GB held at once is too much.
+# RAYON_NUM_THREADS keeps the reader itself to one core too.
 export RAYON_NUM_THREADS=1
 exec nice -n 19 cargo +nightly fuzz run "$target" -- \
     -max_total_time="${FUZZ_SECONDS:-$((minutes * 60))}" \
