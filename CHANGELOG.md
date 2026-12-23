@@ -23,6 +23,8 @@ version always opens in a later one.
 
 - On a phone, the editor's bottom bar shows the file's name, format and size.
   The rest is in the opened bar.
+- The Canvas card keeps its full width while the add tab is out, and dragging
+  the steps down puts the tab away before it reaches that card.
 - **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
   and the status line step aside, and the photo is larger, most of all in
   Perspective.

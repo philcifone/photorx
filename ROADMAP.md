@@ -449,6 +449,9 @@ release's full plan is in `docs/archive/build-plans.md`.
     header as a hardware key on its side, a light and no symbol (photoRx
     `StepCard.svelte`, `.hk` and `.led`). A group's switch is in `rx-ui`'s
     `GroupPanel`: change it there once, for both apps, in its next release.
+  - **The add tab's room** (Phil, 2026-12-23): the top cards keep their width,
+    and the tab leaves before it reaches them (photoRx `clearsTop` in
+    `edgetab.ts`, `EdgeTab.svelte`, `StepStack.svelte`).
   - **Its bottom bar, opened, as an idea** (Phil, 2026-12-23): not photoRx's
     metadata editing, which stays out of glitchRx, but its own readings:
     render times, what the engine is doing, some facts about the image. A

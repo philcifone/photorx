@@ -691,6 +691,11 @@ same way.
   so do full view and cropping. On a phone it stands as tall as the expanded
   steps while a text field has the cursor, clear of the keyboard. photoRx
   only: glitchRx edits no metadata.
+- **The add tab's room:** the steps narrow for the tab while it is out. The
+  cards above them (Canvas, Raw) stand above it and keep their width. As the
+  panel is dragged down, the tab leaves when it comes within 24 px of them.
+  On a phone too short for the tab to stand clear at rest, it stays, and
+  those cards narrow too.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

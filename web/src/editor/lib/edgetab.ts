@@ -13,6 +13,20 @@ export const TAB = { width: 34, pressed: 27, flare: 46, side: 84, sliver: 3 } as
 /** The tab's whole height, its ends included. */
 export const TAB_HEIGHT = 2 * TAB.flare + TAB.side;
 
+/** How far the tab stands above the panel's foot (the CSS's --foot). */
+export const TAB_FOOT = 14;
+
+/** The least room left between the tab and the cards above the steps. */
+const TAB_GAP = 24;
+
+/**
+ * photoRx: whether the tab, at the foot of a panel this tall, stands clear
+ * below the cards at its top (`topEnd`: where they end, unscrolled). Then
+ * they need not make room for it; and as the panel is dragged down, the tab
+ * leaves before it reaches them.
+ */
+export const clearsTop = (panel: number, topEnd: number) => panel - TAB_FOOT - TAB_HEIGHT - topEnd >= TAB_GAP;
+
 /** Two decimals are plenty for a path, and keep it short. */
 const n = (v: number) => +v.toFixed(2);
 

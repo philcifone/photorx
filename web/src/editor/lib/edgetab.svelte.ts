@@ -14,6 +14,9 @@ class EdgeTabState {
   gentle = $state(false);
   /** The palette's columns are open. */
   open = $state(false);
+  /** photoRx: the panel is too short for it to stand below the top cards,
+   *  so they make room for it too. */
+  tight = $state(false);
 
   /** How much room the jam cards make for it, 0 to 1. */
   get room(): number {
