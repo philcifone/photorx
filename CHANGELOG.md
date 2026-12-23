@@ -20,7 +20,8 @@ version always opens in a later one.
 - **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
   and the status line step aside, and the photo is larger, most of all in
   Perspective.
-- The Crop key has a light, on while the photo is cropped.
+- The Crop key has a light, on while the photo is cropped. A step's on/off
+  switch is a key with a light too.
 - Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser
   never sends it unencrypted.
 

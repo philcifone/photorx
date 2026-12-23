@@ -442,6 +442,13 @@ release's full plan is in `docs/archive/build-plans.md`.
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`
     (glitchRx's copy differs, and is reconciled then) and the top bar.
+  - **The stretched photo** after a crop or an undo: its `Preview.svelte` puts
+    the old render in the new crop's shape too (photoRx `shownCanvas` and
+    `standIn`, branch `crop-warp`).
+  - **The step's on/off key** (Phil, 2026-12-23): the switch on a step's
+    header as a hardware key on its side, a light and no symbol (photoRx
+    `StepCard.svelte`, `.hk` and `.led`). A group's switch is in `rx-ui`'s
+    `GroupPanel`: change it there once, for both apps, in its next release.
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.
@@ -560,6 +567,12 @@ matter.
 - ● ~~A detail equalizer~~: built in 0.10.0 as Detail EQ.
 
 ## Later, in no set order
+
+- ○ **The editor's bottom bar opens** (Phil, 2026-12-23): on a phone it cuts
+  off the file name and leaves out the format and size. A drag up, a double
+  tap or a small chevron button would slide it open to the photo's metadata,
+  with keywords and notes to edit (the loupe's `ExifPanel` and `MetaFields`
+  do both already). Options round first.
 
 - ○ **Projects with originals over 1 GB** (Phil, 2026-12-19: photoRx
   should take a 4x5 scan's positive, about 1.2 GB). Today saving such a
