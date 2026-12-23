@@ -158,7 +158,7 @@ forever, and an export that panicked blocked every later one.
 #### Fuzzing (shared with glitchRx)
 
 ▶ Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
-targets. Left: the timed runs, 15 minutes each, when Phil says go.
+targets. The first timed run, 15 minutes each, started 2026-12-22.
 
 - ● **The rawler memory bug:** a damaged header made rawler 0.8.0 ask for up
   to 32 GB, which ends the whole program. rawler's authors had fixed it on
@@ -379,8 +379,9 @@ are under [Later](#later-in-no-set-order).
 
 ## 1.0.0: the file formats made official
 
-`.phrx`, with glitchRx's `.glrx` and scanRx's `.snrx` (Phil, 2026-12-22;
-glitchRx's roadmap, 1.0.0, has the model).
+The goal everything before it works toward: `.phrx`, with glitchRx's
+`.glrx` and scanRx's `.snrx`, published as official formats. The plan is
+in glitchRx's `docs/roadmap.md`, 1.0.0.
 
 ## Left from shipped releases
 
