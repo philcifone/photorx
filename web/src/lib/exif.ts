@@ -22,6 +22,11 @@ export function formatTaken(taken: string): string {
   }).format(date);
 }
 
+const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
+
+/** A file kind as people write it: "JPEG", "RAF". */
+export const formatLabel = (kind: string): string => FORMATS[kind] ?? kind.toUpperCase();
+
 /** Bytes as people read them: "24.1 MB". */
 export function formatSize(bytes: number): string {
   const units = ['B', 'KB', 'MB', 'GB'];

@@ -217,7 +217,7 @@
     gap: 6px;
     padding-bottom: 10px;
     margin-bottom: 10px;
-    border-bottom: var(--hairline);
+    border-bottom: var(--meta-line, var(--hairline)); /* none beside the file's rows */
   }
 
   /* Quiet until used: plain text, a shallow well while it has the cursor.

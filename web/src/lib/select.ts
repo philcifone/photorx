@@ -10,6 +10,8 @@
 //   Shift click adds the run from the last one clicked, and takes out a
 //   photo already selected (Phil, 2026-12-19); a plain click on
 //   the only selected photo opens it, so a double click opens a photo too.
+// - With the bottom bar open, a tap does as a click: it shows that photo's
+//   details, and a second tap opens it.
 //
 // The selection holds photo ids, not grid positions, so it survives the
 // grid changing around it (a filter, a stack opening). Pure functions here;
@@ -31,7 +33,7 @@ export type Chosen = { open: number } | { selected: Set<number>; anchor: number 
 /**
  * Choose cell `i` of `ids` (the grid's photo ids, in order), given the
  * current selection and the anchor (the last cell chosen, where a Shift
- * run starts).
+ * run starts). `info`: the bottom bar is open.
  */
 export function choose(
   ids: readonly number[],
@@ -40,6 +42,7 @@ export function choose(
   i: number,
   how: Choose,
   selecting = false,
+  info = false,
 ): Chosen {
   const id = ids[i];
   // Select mode: a tap or a plain click selects or deselects (Shift still
@@ -49,7 +52,7 @@ export function choose(
     if (!next.delete(id)) next.add(id);
     return { selected: next, anchor: next.size ? i : null };
   }
-  if (how.touch) return { open: i };
+  if (how.touch && !info) return { open: i };
   if (how.toggle) {
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);

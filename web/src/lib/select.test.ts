@@ -73,3 +73,12 @@ describe('sweeping across the grid', () => {
     expect([...sweep(ids, new Set([10]), 3, 9)].sort()).toEqual([10, 13, 14]);
   });
 });
+
+describe('with the bottom bar open', () => {
+  const tap = { touch: true, toggle: false, range: false };
+  it('shows a tapped photo there, and opens it on a second tap', () => {
+    expect(choose(ids, new Set([10]), 0, 2, tap, false, true)).toEqual({ selected: new Set([12]), anchor: 2 });
+    expect(choose(ids, new Set([12]), 2, 2, tap, false, true)).toEqual({ open: 2 });
+    expect(choose(ids, new Set([10]), 0, 2, tap)).toEqual({ open: 2 });
+  });
+});

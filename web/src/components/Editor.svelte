@@ -36,13 +36,14 @@
   import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
-  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Save, Trash2, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
-  import { formatSize, type InfoRow } from '../lib/exif';
-  import { splitName } from '../lib/shortname';
+  import { formatLabel, formatSize, type InfoRow } from '../lib/exif';
   import { tick } from 'svelte';
   import { sineInOut } from 'svelte/easing';
+  import BarLine from './BarLine.svelte';
   import ExifPanel from './ExifPanel.svelte';
+  import FileName from './FileName.svelte';
   import { describeDevelop } from '../editor/lib/develop';
   import { app } from '../editor/lib/app.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
@@ -112,7 +113,6 @@
       })
       .catch(() => {}); // the bar does without
   });
-  const FORMATS: Record<string, string> = { jpeg: 'JPEG', webp: 'WebP', phrx: 'photoRx project', snrx: 'scanRx frame' };
 
   // --- the opened bottom bar ------------------------------------------------
 
@@ -120,7 +120,6 @@
   /** A phone: a text field in it has the cursor, so it stands taller, clear
    *  of the keyboard. */
   let writing = $state(false);
-  const nameParts = $derived(splitName(photo.name));
 
   function toggleInfo() {
     if (edgeTab.open) return; // the add tab's palette is up
@@ -160,13 +159,6 @@
       writing = false;
     }
   });
-
-  /** A tap anywhere on the bar, but not on its buttons, nor the end of
-   *  selecting its text. */
-  function barTap(e: MouseEvent) {
-    if ((e.target as HTMLElement).closest('button') || getSelection()?.toString()) return;
-    toggleInfo();
-  }
 
   const isField = (t: EventTarget | null) => t instanceof HTMLElement && t.matches('input, textarea');
 
@@ -587,14 +579,14 @@
   <!-- The line's own parts: on the closed bar, and riding on the opened one. -->
   {#snippet lineFacts()}
     {#if app.error}
-      <span class="err" role="alert">
+      <span class="err message" role="alert">
         {app.error}
         <button class="button dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
       </span>
     {:else if app.notice}
-      <span class="ok" role="status">{app.notice}</span>
+      <span class="ok message" role="status">{app.notice}</span>
     {:else}
-      {@render fileName()}
+      <FileName name={photo.name} />
       <!-- The photo's size, upright, and the picture's after the crop when
            that differs: glitchRx's StatusBar. -->
       {#if app.photoSize}
@@ -607,7 +599,7 @@
       {#if facts}
         <!-- A phone has the format and the file's size only. -->
         <span>
-          {FORMATS[facts.kind] ?? facts.kind.toUpperCase()}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
+          {formatLabel(facts.kind)}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
           {formatSize(facts.size)}
         </span>
       {/if}
@@ -622,40 +614,27 @@
       {:else if app.saving}
         <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
       {/if}
-      <!-- The version tag, glitchRx's: the running server's, not the
-           installed package's. -->
-      {#if version}<span class="dim wide version">photorx {version}</span>{/if}
     {/if}
   {/snippet}
-  {#snippet fileName()}
-    <span class="name" title={photo.name}><span class="head">{nameParts[0]}</span><span class="tail">{nameParts[1]}</span></span>
-  {/snippet}
-  {#snippet opener()}
-    <button
-      class="opener"
-      aria-label="Photo info (I)"
-      title="Photo info (I)"
-      aria-expanded={info}
-      aria-controls={info ? 'photo-details' : undefined}
-      onclick={toggleInfo}
-    >
-      <ChevronUp size={20} strokeWidth={1.75} />
-    </button>
+  <!-- The version tag, glitchRx's: the running server's, not the installed
+       package's. -->
+  {#snippet versionTag()}
+    {#if version}<span class="dim wide version">photorx {version}</span>{/if}
   {/snippet}
 
   {#if info}
     <!-- The bar, opened: a drawer whose front is the bar's own line. -->
     <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer onintrostart={() => (drawn = true)} onoutroend={() => (drawn = false)}>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="line" onclick={barTap}>
-        {#if phone}
-          {@render lineFacts()}
-        {:else}
-          <!-- A desktop's bar is wider than the drawer: its facts stay. -->
-          {@render fileName()}
-          {#if version}<span class="dim wide version">photorx {version}</span>{/if}
-        {/if}
-        {@render opener()}
+      <div class="front">
+        <BarLine open={info} ontoggle={toggleInfo} controls="photo-details">
+          {#if phone}
+            {@render lineFacts()}
+          {:else}
+            <!-- A desktop's bar is wider than the drawer: its facts stay. -->
+            <FileName name={photo.name} />
+            {@render versionTag()}
+          {/if}
+        </BarLine>
       </div>
       <div
         class="inside"
@@ -665,7 +644,6 @@
         }}
       >
         <ExifPanel
-          bare
           id={photo.id}
           near={[photos[index + 1]?.id, photos[index - 1]?.id].filter((n) => n !== undefined)}
           onnext={(dir) => {
@@ -679,20 +657,25 @@
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place.
-       A tap on it opens it; the keyboard has the chevron and I. On a phone
-       the opened bar covers it. -->
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+       On a phone the opened bar covers it. On a desktop its chevron stands
+       under the steps, whose place the opened bar takes. -->
   <footer
-    class="status line"
+    class="status"
     class:error={!!app.error}
     class:open={info}
     inert={info && phone}
     bind:this={footEl}
     bind:offsetHeight={footH}
-    onclick={barTap}
   >
-    {@render lineFacts()}
-    {@render opener()}
+    {#if phone}
+      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined}>
+        {@render lineFacts()}
+      </BarLine>
+    {:else}
+      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined} lead={lineFacts}>
+        {@render versionTag()}
+      </BarLine>
+    {/if}
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
@@ -976,71 +959,13 @@
   }
 
   /* A desktop's chevron has gone up with the drawer. */
-  .status.open .opener,
+  .status.open :global(.opener),
   .status.open .version {
     visibility: hidden;
   }
 
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 6px var(--pad);
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-    border-top: var(--hairline);
-    color: var(--fg-dim);
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-    min-height: 30px;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-
-  /* Only the name gives way. */
-  .line > :global(*) {
-    flex: none;
-  }
-
-  .line > .err:not(.kept),
-  .line > .ok {
-    flex: 0 1 auto;
-  }
-
-  /* The bar's right end: the version tag, then the chevron. */
-  .line .version,
-  .line .opener {
+  .version {
     margin-left: auto;
-  }
-
-  .line .version + .opener {
-    margin-left: 0;
-  }
-
-  /* As wide as a fingertip, and as tall as the bar, whose height it must
-     not change. Its size is held against the editor's button style. */
-  .line .opener {
-    align-self: stretch;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    min-height: 0;
-    height: 18px;
-    padding: 0;
-    margin-right: -12px;
-    background: none;
-    box-shadow: none;
-    color: var(--accent);
-    position: relative;
-  }
-
-  .line .opener::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0 calc(-1 * max(6px, env(safe-area-inset-bottom)));
-  }
-
-  .line .opener :global(svg) {
-    transform: scaleY(calc(1 - 2 * var(--lift, 0)));
   }
 
   /* The opened bar: over the steps and the bar's own row, in the bar's
@@ -1058,9 +983,9 @@
     will-change: transform;
   }
 
-  .drawer .line {
+  .front {
+    --line-foot: 6px;
     flex: none;
-    padding-bottom: 6px;
   }
 
   .inside {
@@ -1070,26 +995,6 @@
     overscroll-behavior: contain;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: var(--hairline);
-  }
-
-  .line .name {
-    flex: 0 1 auto;
-    display: flex;
-    font-weight: 600;
-    color: var(--fg);
-    overflow: hidden;
-    min-width: 0;
-    white-space: pre;
-  }
-
-  .name .head {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-
-  .name .tail {
-    flex: none;
   }
 
   .err {
@@ -1199,16 +1104,8 @@
       display: none;
     }
 
-    .line .kept {
+    .kept {
       margin-left: auto;
-    }
-
-    .line .version + .opener {
-      margin-left: auto;
-    }
-
-    .line .kept ~ .opener {
-      margin-left: 0;
     }
 
     /* Over the steps sheet's rounded top too. */

@@ -82,9 +82,10 @@ Updated 2026-12-23.
   only after the first push.
 
 On the branch `bottom-bar`, green, for Phil to try and merge: the editor's
-bottom bar opens to the photo's details. **On the phone:** write a note with
-the keyboard up (the field should stay above it), and tap the chevron, close
-to the iPhone's home bar.
+bottom bar opens to the photo's details, and the grid and the photo view have
+the same bar. **On the phone:** write a note with the keyboard up in each (the
+field should stay above it), and tap the chevron, close to the iPhone's home
+bar.
 
 Part 1 is finished. Next, after that merge: part 2, masks (a brief and an options
 round first).

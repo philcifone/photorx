@@ -1,18 +1,35 @@
-<!-- The loupe's info panel (SPEC 7): what Phil wrote about the photo
+<!-- The info panel (SPEC 7): what Phil wrote about the photo
      (title, caption, keywords, notes; MetaFields, D-66), then its EXIF and
      file details.
      It follows the photo as you move. Details are fetched once per photo
-     and kept for the session. Placement is provisional: a card under the
-     loupe's header, right-aligned on wide screens.
+     and kept for the session.
 
-     The editor's bottom bar opens to it too, `bare`: no card of its own,
-     as it fills the opened bar. -->
+     It fills the opened bottom bar, the editor's (Editor) or the grid's and
+     photo view's (InfoBar), so it has no surface of its own. In a wide bar
+     (a container named `info`) it stands in columns. -->
 <script lang="ts" module>
-  import type { PhotoDetail } from '../lib/api';
+  import { getPhoto, type PhotoDetail } from '../lib/api';
 
   // Module level, so it outlives the panel: closing and reopening it, or
   // moving back to a photo, shows the details at once.
   const cache = new Map<number, PhotoDetail>();
+
+  /** On their way: the bar's line and the panel ask for the same photo. */
+  const asked = new Map<number, Promise<PhotoDetail>>();
+
+  /** A photo's details, from here if they were fetched before. */
+  export async function details(id: number): Promise<PhotoDetail> {
+    const hit = cache.get(id);
+    if (hit) return hit;
+    let p = asked.get(id);
+    if (!p) {
+      p = getPhoto(id).finally(() => asked.delete(id));
+      asked.set(id, p);
+    }
+    const d = await p;
+    if (!cache.has(id)) cache.set(id, d);
+    return d;
+  }
 
   /** Drop these photos' details (changed elsewhere: the selection sheet,
    *  an undo), so the panel fetches them again. */
@@ -27,7 +44,7 @@
 </script>
 
 <script lang="ts">
-  import { getPhoto, type Described } from '../lib/api';
+  import type { Described } from '../lib/api';
   import { infoRows, type InfoRow } from '../lib/exif';
   import MetaFields from './MetaFields.svelte';
 
@@ -38,12 +55,10 @@
     near?: number[];
     /** Enter in an empty keyword field (MetaFields). */
     onnext?: (dir: 1 | -1) => void;
-    /** No card: no surface, width or shadow of its own. */
-    bare?: boolean;
     /** More rows, after the photo's own. */
     extra?: InfoRow[];
   }
-  let { id, near = [], onnext, bare = false, extra = [] }: Props = $props();
+  let { id, near = [], onnext, extra = [] }: Props = $props();
 
   // Raw: the details are replaced whole, never changed in place, so they
   // need no deep proxy.
@@ -59,9 +74,8 @@
     failed = false;
     detail = hit ?? null;
     if (hit) return;
-    getPhoto(want)
+    details(want)
       .then((d) => {
-        cache.set(want, d);
         if (id === want) detail = d;
       })
       .catch(() => {
@@ -72,11 +86,7 @@
   // Fetch the neighbors ahead, quietly (a failure shows when one is opened).
   $effect(() => {
     for (const n of near) {
-      if (!cache.has(n)) {
-        getPhoto(n)
-          .then((d) => cache.set(n, d))
-          .catch(() => {});
-      }
+      details(n).catch(() => {});
     }
   });
 
@@ -96,56 +106,36 @@
   }
 </script>
 
-<section class="panel" class:bare aria-label="Photo info">
+<section class="panel" aria-label="Photo info">
   <!-- Always in place, so its keyword field keeps the cursor from photo
        to photo; it waits while a photo's details load. -->
-  <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
-  {#if detail}
-    <dl>
-      {#each rows as row (row.label)}
-        <dt>{row.label}</dt>
-        <dd>{row.value}</dd>
-      {/each}
-    </dl>
-    {#if !detail.taken_at && !detail.model && !detail.scan}
-      <p class="none">No camera data in this file.</p>
+  <div class="written">
+    <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
+  </div>
+  <div class="file">
+    {#if detail}
+      <dl>
+        {#each rows as row (row.label)}
+          <dt>{row.label}</dt>
+          <dd>{row.value}</dd>
+        {/each}
+      </dl>
+      {#if !detail.taken_at && !detail.model && !detail.scan}
+        <p class="none">No camera data in this file.</p>
+      {/if}
+    {:else if failed}
+      <p class="none">Could not load the details.</p>
+    {:else}
+      <p class="none">Loading...</p>
     {/if}
-  {:else if failed}
-    <p class="none">Could not load the details.</p>
-  {:else}
-    <p class="none">Loading...</p>
-  {/if}
+  </div>
 </section>
 
 <style>
   .panel {
-    width: min(340px, 100%);
-    max-height: 100%;
-    overflow-y: auto;
-    padding: 10px 14px;
-    border-radius: var(--radius-lg);
-    /* Frosted like the loupe's top bar (Phil, 2026-12-01): the cards'
-       color, so it shows in both themes against the gray stage. */
-    background: color-mix(in srgb, var(--card) 78%, transparent);
-    backdrop-filter: saturate(180%) blur(20px);
-    box-shadow: var(--raised);
+    padding: 10px var(--pad) 16px;
     color: var(--fg);
     font-size: 0.85rem;
-  }
-  @supports not (backdrop-filter: blur(1px)) {
-    .panel {
-      background: var(--card);
-    }
-  }
-  .panel.bare {
-    width: auto;
-    max-height: none;
-    overflow: visible;
-    padding: 10px var(--pad) 16px;
-    border-radius: 0;
-    background: none;
-    backdrop-filter: none;
-    box-shadow: none;
   }
   dl {
     display: grid;
@@ -164,5 +154,21 @@
   .none {
     margin: 0;
     color: var(--fg-dim);
+  }
+
+  /* A wide bar: what was written at the left, the file's rows beside it. */
+  @container info (min-width: 760px) {
+    .panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+      gap: 0 40px;
+    }
+    .written {
+      --meta-line: none;
+    }
+    dl {
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 6px 16px;
+    }
   }
 </style>

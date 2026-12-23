@@ -56,6 +56,7 @@
   import FilterBar from './components/FilterBar.svelte';
   import FolderTree from './components/FolderTree.svelte';
   import Grid from './components/Grid.svelte';
+  import InfoBar from './components/InfoBar.svelte';
   import Loupe from './components/Loupe.svelte';
   import Compare from './components/Compare.svelte';
   import Editor from './components/Editor.svelte';
@@ -276,7 +277,7 @@
     if (i !== null) {
       cursor = i;
       // Back in the grid on the photo last edited, unless several were.
-      if (byTouch()) clearSelection();
+      if (byTouch() && !info) clearSelection();
       else if (selected.size <= 1) selected = new Set([shown[i].id]);
     }
     editing = null;
@@ -371,13 +372,83 @@
   function onchoose(i: number, how: Choose) {
     touchUI = how.touch;
     shiftFrom = null;
-    const r = choose(shownIds(), selected, cursor, i, how, selectMode);
+    const r = choose(shownIds(), selected, cursor, i, how, selectMode, info);
     if ('open' in r) {
       openPhoto(r.open);
       return;
     }
     selected = r.selected;
     cursor = r.anchor ?? cursor;
+  }
+
+  // The bottom bar (InfoBar): one for the grid and the photo view, so it
+  // stays open from photo to photo and between the two. Open or closed is
+  // kept per device; storage can be unavailable (private mode), and then it
+  // just starts closed.
+  const INFO_KEY = 'photorx.infobar';
+  let info = $state(readInfo());
+  let infoBar = $state<InfoBar>();
+  let infoRoom = $state(0);
+  let infoSettled = $state(0);
+  const infoShown = $derived(folderId !== null && shown.length > 0 && editing === null && !compare);
+  const infoAt = $derived(loupe ?? cursor);
+  const infoNear = $derived.by(() => {
+    if (infoAt === null) return [];
+    const list = loupeIn ?? shown;
+    const at = list.indexOf(shown[infoAt]);
+    return [list[at + 1]?.id, list[at - 1]?.id].filter((n) => n !== undefined);
+  });
+  function readInfo(): boolean {
+    try {
+      return localStorage.getItem(INFO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function toggleInfo() {
+    info = !info;
+    try {
+      localStorage.setItem(INFO_KEY, info ? '1' : '0');
+    } catch {
+      /* not remembered; fine */
+    }
+    if (loupe !== null || selectMode) return;
+    // In the grid it needs a photo: the current one, or the first in view.
+    if (info && infoAt === null) showInfoOf(Math.max(0, gridFirstVisible));
+    // Closed on a phone: a clear grid again, where a tap opens.
+    else if (!info && byTouch()) clearSelection();
+  }
+
+  /** On a phone the ring is only the open bar's photo, not a selection to
+   *  clear: the filter deck says nothing of it, or it would grow a row and
+   *  push the grid down as the bar opens. */
+  const infoRing = $derived(info && selected.size === 1 && byTouch());
+
+  /** The grid's photo in the bar, wearing the ring. */
+  function showInfoOf(i: number) {
+    if (!shown[i]) return;
+    cursor = i;
+    selected = new Set([shown[i].id]);
+  }
+
+  /** The bar, open, with the cursor in its keyword field (K). */
+  function infoKeywords() {
+    if (!info) toggleInfo();
+    void infoBar?.focusKeywords();
+  }
+
+  /** Enter in an empty keyword field: the next photo, or the one before. */
+  function infoStep(dir: 1 | -1) {
+    if (infoAt === null) return;
+    if (loupe === null) {
+      showInfoOf(infoAt + dir);
+      return;
+    }
+    const list = loupeIn ?? shown;
+    const to = list[list.indexOf(shown[loupe]) + dir];
+    const i = to ? cellOf(to) : null;
+    if (i !== null) movePhoto(i);
   }
 
   /** A cell was held down: select mode, starting with it (or, already in
@@ -1135,7 +1206,7 @@
     // works on it), unless several were selected before.
     if (loupe !== null && shown[loupe]) {
       cursor = loupe;
-      if (byTouch()) clearSelection();
+      if (byTouch() && !info) clearSelection();
       else if (selected.size <= 1) selected = new Set([shown[loupe].id]);
     }
     loupeList = null;
@@ -1205,7 +1276,16 @@
       return;
     }
     if (e.key === 'Escape') {
-      clearSelection();
+      if (info) toggleInfo();
+      else clearSelection();
+      return;
+    }
+    if (e.code === 'KeyI' || e.code === 'KeyK') {
+      // The bottom bar, as in the photo view.
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.code === 'KeyI') toggleInfo();
+      else infoKeywords();
       return;
     }
     if (!selected.size || cursor === null) return;
@@ -1369,7 +1449,7 @@
   </div>
 {/snippet}
 
-<div class="app" class:has-folder={folderId !== null}>
+<div class="app" class:has-folder={folderId !== null} style:--foot="{infoShown ? infoSettled : 0}px">
   <TopBar
     where={folderLabel}
     count={shown.length}
@@ -1461,7 +1541,7 @@
           onfind={() => findSheet?.show()}
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
-          selectedCount={selectMode ? 0 : selected.size}
+          selectedCount={selectMode || infoRing ? 0 : selected.size}
           off={selectMode}
           head={selectMode ? selectHead : undefined}
           onclearselection={clearSelection}
@@ -1565,6 +1645,24 @@
       if (loupe !== null && shown[loupe]) turnPhotos([shown[loupe]], dir);
     }}
     doubleTap={settings.double_tap}
+    foot={infoRoom}
+    {info}
+    oninfo={toggleInfo}
+    onkeywords={infoKeywords}
+  />
+{/if}
+
+<!-- Over the grid and the photo view alike. -->
+{#if infoShown}
+  <InfoBar
+    bind:this={infoBar}
+    photo={infoAt !== null ? (shown[infoAt] ?? null) : null}
+    near={infoNear}
+    onnext={infoStep}
+    open={info}
+    ontoggle={toggleInfo}
+    bind:room={infoRoom}
+    bind:settledRoom={infoSettled}
   />
 {/if}
 
@@ -1617,6 +1715,9 @@
     /* The bar's row includes the status bar's height in a home-screen app.
        The bar itself is fixed (TopBar.svelte); the row holds its place. */
     grid-template-rows: calc(var(--bar-h) + env(safe-area-inset-top)) minmax(0, 1fr);
+    /* Room for the bottom bar (InfoBar), which is fixed there. */
+    box-sizing: border-box;
+    padding-bottom: var(--foot);
     grid-template-areas:
       'bar bar'
       'folders stage';
