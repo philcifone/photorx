@@ -10,28 +10,37 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.17.2: surviving bad files, logs, a release check and fuzzing
+## 0.18.0: solid ground, masks, and black and white
 
-The engineering release (Phil, 2026-12-19: split from 0.17.0, so each
-app's releases pair up: photoRx 0.17.0 with glitchRx 0.11.0 and 0.11.1,
-photoRx 0.17.1 with glitchRx 0.11.2, the depth, and 0.17.2 with 0.11.3).
-Apart from the two-windows fix below, which comes first, nothing in the
-app looks or works differently, and every render and export stays byte
-for byte the same.
-It comes from the senior-engineer review (Phil, 2026-12-15), the same
-review glitchRx had. Most of it is shared with glitchRx 0.11.3, and both
-CHANGELOGs say so. None of it needs `rx-ui` or a new shared crate.
+Phil, 2026-12-22: fewer, bigger releases. A release is several finished
+pieces of work, each its own branch, merged to `main` when done and
+tried there; the version goes out when Phil says. A bug that bites in the
+meantime can still get a small fix release of its own. Three parts, in
+this order:
 
-**Working on both apps at once** is fine, in two sessions, if each piece
-is built in one app and then copied:
+1. [Engineering](#part-1-engineering)
+2. [Masks, and duplicating a piece](#part-2-masks-and-duplicating-a-piece)
+3. [Black and white](#part-3-black-and-white)
 
-- photoRx, without waiting: the two-windows fix, Surviving a panic (the
-  model for glitchRx's), Migrations, the `raw` fuzz target.
-- glitchRx, without waiting: its own two-windows fix, Logs, the release
-  check, the fuzzing setup with its `project` and `setlist` targets.
+### Part 1: engineering
+
+Apart from the two-windows fix, which comes first, nothing in the app
+looks or works differently, and every render and export stays byte for
+byte the same. From the senior-engineer review (Phil, 2026-12-15), the
+same one glitchRx had. Most of it is shared with glitchRx's engineering
+(its 0.11.3 section), and both CHANGELOGs say so. None of it needs `rx-ui`
+or a new shared crate.
+
+**Both apps at once**, in two sessions, each piece built in one and then
+copied:
+
+- photoRx builds: Surviving a panic, Migrations, the `raw` fuzz target.
+- glitchRx builds: Logs, the release check, the fuzzing setup with its
+  `decode`, `peek`, `project` and `setlist` targets.
+- Each fixes its own two windows, after ScanRx's.
 - Then each takes the other's. Fuzz one app at a time (one core). If
   fuzzing changes `glitchrx-core`, glitchRx tags first and photoRx pins
-  that tag before 0.17.2 is cut.
+  that tag.
 
 - **Problem.** One file that makes a reader panic can quietly stop the
   server's background work until it is restarted: the scan and the
@@ -62,7 +71,7 @@ is built in one app and then copied:
   sandboxing the systemd unit (exports may go to any folder, which
   `ProtectSystem=strict` would have to list).
 
-### Surviving a panic (shared: glitchRx 0.11.3's "Surviving a panic")
+#### Surviving a panic (shared with glitchRx)
 
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
@@ -82,7 +91,7 @@ is built in one app and then copied:
 - A test per case: a reader that panics on one file in a test library,
   the rest still indexed; a poisoned lock, the next request answered.
 
-### Logs (shared: glitchRx 0.11.3's "Logs")
+#### Logs (shared with glitchRx)
 
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
@@ -129,7 +138,7 @@ is built in one app and then copied:
 - The startup banner people read in a terminal (the addresses, the
   library's mount, the token's note) stays as plain text.
 
-### The release check (shared: glitchRx 0.11.3's "The release check")
+#### The release check (shared with glitchRx)
 
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and
@@ -141,7 +150,7 @@ is built in one app and then copied:
 - Run in CI on every push to `main` (a job of its own, after the gate),
   and as a step in the release runbook before tagging.
 
-### Fuzzing (shared: glitchRx 0.11.3's "Fuzzing")
+#### Fuzzing (shared with glitchRx)
 
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
@@ -175,7 +184,7 @@ is built in one app and then copied:
   caught and reported upstream; photoRx's side is that it cannot take
   the server down (above).
 
-### Migrations (photoRx's own)
+#### Migrations (photoRx's own)
 
 - **A copy before every migration:** when an existing database is
   older than the build, `VACUUM INTO <data>/backups/before-schema-N.db`
@@ -189,7 +198,7 @@ is built in one app and then copied:
   keywords and paths come through. Today migrations are only ever run
   on an empty database.
 
-### Two windows on one server (a bug, found in ScanRx: fix first)
+#### Two windows on one server (a bug, found in ScanRx: fix first)
 
 ○ **Problem.** Started a second time (a double-clicked `.phrx` while the
 app is open, or the launcher), `photorx-desktop` opens a second window,
@@ -210,7 +219,7 @@ path, then the page's `photorx-launch` event, as macOS's open event
 already does) and brings the window forward; the new copy quits. A
 relative file argument is taken from the second start's own folder.
 
-## 0.17.3: masks, polished, and duplicating a piece
+### Part 2: masks, and duplicating a piece
 
 ○ Phil, 2026-12-22. Shared with glitchRx throughout. A brief and an
 options round first (names, layout and icons are Phil's); this section is
@@ -225,7 +234,7 @@ what they start from.
   mask lands the same in a preview, a zoomed patch and an export; setlists
   from before open and render unchanged.
 
-### Where each part lives
+#### Where each part lives
 
 - **Engine: `glitchrx-core`**, as now (`mask.rs`). New mask kinds and the
   duplicating step are built in glitchRx's repository, tagged, and pinned
@@ -235,19 +244,18 @@ what they start from.
   differs by a few lines. They read each app's store today, so moving them
   means state in as props and changes out as callbacks.
 
-### Order of work
+#### Order of work
 
 1. **Here, with `rx-ui` linked:** the mask tools move to `rx-ui`, with the
    live brush, cursor and mask views (no engine or format change). Tag and
    push `rx-ui`; pin the tag here.
 2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
    to its store. Then the engine work below, and a glitchRx tag. The new
-   setlist version should land before glitchRx 0.12.0 publishes the
-   `.glrx` format.
+   setlist version lands well before 1.0.0 makes the formats official.
 3. **Here:** pin that `glitchrx-core`; the new parts' controls go in
    `rx-ui`, and both apps move their pins.
 
-### The brush and the overlay (screen only)
+#### The brush and the overlay (screen only)
 
 - ○ **A true live brush:** the stroke drawn with its hardness, the part's
   opacity and its feather, so nothing jumps on release. Erasing and a
@@ -257,7 +265,7 @@ what they start from.
 - ○ **Mask views:** the red overlay, black and white, or the cutout on
   gray; and a choice of overlay color, for red subjects.
 
-### New in the mask engine (a new setlist version)
+#### New in the mask engine (a new setlist version)
 
 These say *where* a step shows, so they are parts or settings of a mask,
 not effects.
@@ -271,7 +279,7 @@ not effects.
 - ○ **Lasso:** a freehand outline, kept as a pen path.
 - ○ **Ovals:** radial is only a circle now.
 
-### Duplicating a piece (its own step)
+#### Duplicating a piece (its own step)
 
 Phil, 2026-12-22: collage, not repair. The original stays where it is, and
 a copy of the piece is placed: doubling a figure, glitching only the
@@ -295,7 +303,7 @@ piece, or everything but the piece. It changes pixels, so it is a step.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 
-## 0.17.4: black and white
+### Part 3: black and white
 
 ○ Phil, 2026-12-08 and 2026-12-22. A detailed black and white area, which
 must work really well on **scanned black and white film** (scanRx's
@@ -318,7 +326,7 @@ Brief and options round first, tried on Phil's own scans.
   own, so it is never added unasked. Check Sharpen and noise on scanned
   grain.
 
-### The tool list on a gray picture
+#### The tool list on a gray picture
 
 ○ Phil's idea: tools that cannot help a gray picture get out of the way,
 so the list does not grow cluttered. Not a second view: the same list,
@@ -335,6 +343,22 @@ filtered.
   scan is often stored as RGB, sometimes with a slight cast); scanRx's
   film type could settle it for `.snrx`. A color photo with a Conversion
   step counts as gray after it. The user can override.
+
+## 0.19.0: several photos, and getting them in
+
+The second big release. Briefs and options rounds first; the longer notes
+are under [Later](#later-in-no-set-order).
+
+- ○ Several photos in one window, on 0.18.0's one app at a time; then
+  copying steps and masks between photos, and placing a piece of one photo
+  in another.
+- ○ Import a shoot or a card.
+- ○ Compare over a whole burst (below).
+
+## 1.0.0: the file formats made official
+
+`.phrx`, with glitchRx's `.glrx` and scanRx's `.snrx` (Phil, 2026-12-22;
+glitchRx's roadmap, 1.0.0, has the model).
 
 ## Left from shipped releases
 
@@ -384,7 +408,7 @@ release's full plan is in `docs/archive/build-plans.md`.
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`
     (glitchRx's copy differs, and is reconciled then) and the top bar.
-  - **In glitchRx 0.11.3**, with the engineering (Phil, 2026-12-19):
+  - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - The crop screen's whole-pixel ratio fit, and its full-screen phone
       layout (glitchRx's own code).
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
@@ -419,30 +443,10 @@ other's files (D-65).
   How: CLAUDE.md, "The family" (three repos, crates and `rx-ui` pinned
   to tags). `rx-ui` holds the zoom prefetch's tiles and, from 0.1.1,
   `depth.css`.
-  - Candidates, from the "copied from glitchRx" notes in photoRx's code
-    (not yet compared line by line: diff each against glitchRx's before
-    moving it; ticked once it lives in `rx-ui` or the shared crates):
-    - [ ] The design tokens (`app.css`) and the editor's control styles
-      (`editor.css`).
-    - [ ] The top bar (`~/.claude/patterns/top-bar.md`), now fixed in both.
-    - [ ] The working line and its `work` signal.
-    - [ ] The bottom bar's layout (now the same in both).
-    - [ ] The add tab (`EdgeTab`, `lib/edgetab.ts`): both now have the
-      desktop version (glitchRx 0.11.0), away while cropping or in full
-      view.
-    - [ ] The controls: sliders with number boxes, the curve editor
-      (`CurveField`), levels, the color dots (`SetField`).
-    - [ ] The step cards and list editing (`StepStack`): drifted (steps
-      and jams, photoRx's Raw and Canvas cards); likely last.
-    - [ ] Zoom and pan (`lib/view.ts`, the zoomed patch); the tiled
-      prefetch is built there from the start.
-    - [ ] Small helpers: `lib/storage`, `lib/hold` (tips), `lib/latest`
-      (latest-wins queue), `lib/history` (undo), the tool groups
-      (`lib/palette`) and icons.
-    - [ ] The mask tools: in 0.17.3.
-    - [ ] The crop tool (photoRx's has grown geometry, so its hooks first).
-    - [ ] Rust, not `rx-ui`: the server shell, token auth and embedded
-      assets, as a shared crate.
+  - What could move to `rx-ui`: the web's `RX-UI:` comments (`just
+    shared` in `~/coding/scanrx`). The mask tools go in 0.18.0.
+  - Rust, not `rx-ui`: the server shell, token auth and embedded assets,
+    as a shared crate.
 - ▶ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
   photoRx builds it first). Built in photoRx 0.17.0 on `rx-ui` v0.1.0's
   `tiles` (`docs/briefs/zoom-prefetch.md`); glitchRx's side left. Both apps render only the part of the photo
@@ -541,7 +545,7 @@ matter.
   glitchRx effect already brainstormed needs a second image. Then, built
   on it: copy a mask from one photo to another, copy a step (a jam) from
   one to another, and placing a piece from one photo in another (within one
-  photo: 0.17.3).
+  photo: 0.18.0).
   Note only; a brief of its own when it comes.
 - ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
   photos, or a shoot's folder, into the library from within photoRx. The

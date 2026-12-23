@@ -57,16 +57,10 @@ Nothing.
 
 ## Next up
 
-- **0.17.2:** first, the two-windows bug (closing one window stops the
-  server under the other; ROADMAP, "Two windows on one server"), fixed as
-  ScanRx did; glitchRx fixes its own in 0.11.3. Then the engineering work
-  (surviving bad files, logs, the release check, fuzzing, migrations
-  safety), which can go on in both apps at once: who builds what first is
-  in ROADMAP, 0.17.2.
-- **0.17.3:** masks polished and shared through `rx-ui`, and duplicating a
-  piece of a photo. Brief and options round first.
-- **0.17.4:** black and white, made for scanned film. Brief and options
-  round first.
+- **0.18.0**, one big release (ROADMAP): the engineering, then masks and
+  duplicating a piece, then black and white. Masks and black and white
+  each start with a brief and an options round.
+- **0.19.0:** several photos in one window, and importing a card.
 
 Later, no order:
 
@@ -77,9 +71,7 @@ Later, no order:
 
 ## Open questions
 
-- Versioning rule: Phil leaned toward patch for tweaks and small features,
-  minor for big features and any format change. Not yet written into
-  either CLAUDE.md.
+- None.
 
 ## Release runbook: the release branch (agent)
 
