@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { turnEdit, turnFrame, turnMask, turnPoint, turnRect, turnSpots } from './turn';
+import { placeOf, turnEdit, turnFrame, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
 import { readSpots, writeSpots } from './spots';
 import type { Mask } from './types';
 
@@ -105,3 +105,19 @@ describe('quarter turns', () => {
   });
 });
 
+
+describe('what a render shows', () => {
+  it('knows its size the way up it was asked for', () => {
+    const s = { w: 6240, h: 4160 };
+    expect(turnSize(s, 1)).toEqual({ w: 4160, h: 6240 });
+    expect(turnSize(s, 2)).toEqual(s);
+  });
+
+  it('lines up only with a picture framed the same', () => {
+    const crop = { x: 0, y: 0, w: 0.5, h: 1 };
+    expect(placeOf({ crop })).toBe(placeOf({ crop: { ...crop }, frame: null }));
+    expect(placeOf({ crop })).not.toBe(placeOf({}));
+    // Upside down has the same shape, and still does not line up.
+    expect(placeOf({ frame: { turns: 2 } })).not.toBe(placeOf({}));
+  });
+});

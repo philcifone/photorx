@@ -70,9 +70,6 @@
     const sg = app.shownGeometry;
     return sg ? placement(clampView(app.view, sg), sg) : null;
   });
-  /** Whether a part made for this canvas lies right on the picture shown. */
-  const fits = (c: { w: number; h: number } | null | undefined) =>
-    !c || !app.shownCanvas || (c.w === app.shownCanvas.w && c.h === app.shownCanvas.h);
   /** The whole photo's place on the stage, reaching past a crop: masks are shares of the photo. */
   const maskRect = $derived(rect && app.maskFrame ? photoRect(rect, app.maskFrame) : rect);
   // Sharpen-in (D-80, options page 8 B): while the first render comes
@@ -97,7 +94,7 @@
           ? app.originalPatch
           : null
         : app.patch &&
-            fits(app.patch.canvas) &&
+            app.fitsShown(app.patch.place) &&
             (app.patch.rev >= app.imageRevision || app.patch.live) &&
             (!app.standIn || app.patch.rev >= app.standIn.rev)
           ? app.patch
@@ -343,7 +340,7 @@
         style:height="{shownRect.h}px"
       />
     {/if}
-    {#if app.zoomed && !app.comparing && fits(app.canvasSize)}
+    {#if app.zoomed && !app.comparing && app.fitsShown(app.stagePlace)}
       <!-- photoRx (0.17.0): sharp pieces made around the view (the zoom
            prefetch), under the patch, so a pan shows them at once. -->
       {#each app.pieces as piece (piece.url)}

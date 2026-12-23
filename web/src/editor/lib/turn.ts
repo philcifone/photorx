@@ -110,6 +110,15 @@ interface Placed {
 /** Clockwise quarter turns from `from` to `to`, 0 to 3. */
 export const turnsBetween = (from: number, to: number): number => (((to - from) % 4) + 4) % 4;
 
+/** A photo's size after `n` quarter turns. */
+export const turnSize = (s: { w: number; h: number }, n: number): { w: number; h: number } =>
+  n % 2 ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
+
+/** How a recipe lays the photo in its picture: its crop and frame, as text
+ *  to compare. Two pictures with the same one line up exactly. */
+export const placeOf = (r: { crop?: object | null; frame?: object | null }): string =>
+  JSON.stringify([r.crop ?? null, r.frame ?? null]);
+
 /** Steps after `n` quarter turns clockwise (or one `dir`): their masks
  *  and Retouch's spots move. */
 export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, n = 1): T[] {

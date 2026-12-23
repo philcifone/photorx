@@ -91,10 +91,6 @@ first).
 ## Usability Issues found in regular use
 - Scrolling further in a large directory that’s loading still seems to load from the top? Can we like restart loading for images in viewport?
 
-- After turning a photo a second time, it can still look stretched for about
-  half a second: the old sharp patch (`.picture.patch`) is drawn in the new
-  shape. `crop-warp` fixed the preview, not the patch. On `main` too.
-
 ## Next up
 
 - **0.18.0**, one big release (ROADMAP): the engineering, then masks and
