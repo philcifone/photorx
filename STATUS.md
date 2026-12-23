@@ -85,9 +85,11 @@ Updated 2026-12-23.
   note with the keyboard up in each (the field should stay above it), and tap
   the chevron, close to the iPhone's home bar.
 
-Two fixes, each on a branch, for Phil to try and merge:
+Three fixes, each on a branch, for Phil to try and merge:
 
 - `turn-stretch`: no stretched photo after turning it in the editor.
+- `crop-opens` (on top of `turn-stretch`): Crop opens on the photo at once,
+  not on an empty square.
 - `grid-catch-up`: after a long scroll, the thumbnails in view load first.
   **On the phone:** fling to the foot of a big folder not opened before.
 
