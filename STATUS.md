@@ -88,9 +88,6 @@ Updated 2026-12-23.
 - `turn-stretch`, `crop-opens`, `grid-catch-up`: no stretched photo after a
   turn, Crop opens on the photo at once with the moving line on top, and the
   thumbnails in view load first.
-
-On a branch, for Phil to merge:
-
 - `edits-safe`: a saved edit is never lost to a failed save, a page closed
   too soon, a second tab or device, or undoing a turn.
 
