@@ -157,17 +157,17 @@ forever, and an export that panicked blocked every later one.
 
 #### Fuzzing (shared with glitchRx)
 
-▶ The setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and the `raw` target
-are built. The other targets, and the timed runs, are left.
+▶ Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
+targets. Left: the timed runs, 15 minutes each, when Phil says go.
 
-- ○ **Found by a 30-second smoke test:** a DNG whose header claims a tag
-  with billions of values makes rawler 0.8.0 ask for that much memory
-  (7 GB) before looking at the file's size (`formats/tiff/entry.rs`, while
-  parsing any TIFF header). Where the memory is refused, Rust ends the
-  whole program, which no panic guard can catch. Only a damaged or hostile
-  file does it. Fix: a check against the file's length in rawler, reported
-  upstream and carried as a pinned patch until released. The file is kept
-  in `fuzz/artifacts/raw/` (not in git): `cargo +nightly fuzz run raw FILE`.
+- ● **The rawler memory bug:** a damaged header made rawler 0.8.0 ask for up
+  to 32 GB, which ends the whole program. rawler's authors had fixed it on
+  their side (12 November 2026) but not released it, so photoRx carries
+  0.8.0 with that fix and two like it: `vendor/rawler/PHOTORX.md`, which
+  also says when to drop it. Nothing to report upstream. rawler does not
+  aim to survive every damaged file, and turns down changes made only for a
+  fuzzer (its README), so what fuzzing finds there is guarded on our side,
+  or fixed in our copy if it can end the program.
 
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
@@ -177,14 +177,16 @@ are built. The other targets, and the timed runs, are left.
   - `decode`: `media::decode_reader` on any bytes (PNG, TIFF, WebP,
     AVIF, BMP) and the JPEG path through turbojpeg.
   - `previews`: the RAF and CR2 preview readers, the PSD reader, and the
-    EXIF and dimension reads of the header pass. They read from a path
-    today; they take any `Read + Seek` instead, as glitchRx's `peek.rs`
-    will (the two are near copies; one way of doing it for both).
+    EXIF and dimension reads of the header pass. They still take a path:
+    the target writes each input to a file in memory (`/dev/shm`), so
+    nothing in the app had to change for it.
   - `xmp`: the keyword reader (`keywords.rs`, embedded XMP and
     sidecars) on any text, and the export's XMP embedding into JPEG, PNG
     and TIFF bytes it did not write.
   - `phrx`: `glrx.rs`'s readers (the zip, its manifest, the original and
-    preview entries) on any bytes, from a `Read + Seek` likewise.
+    preview entries) on any bytes, likewise.
+  The last four call `crates/photorx/src/fuzzing.rs`, built only for
+  fuzzing; the app's code moved from `main.rs` to a library for it.
   The setlist and project formats are glitchrx-core's: glitchRx's
   `setlist` and `project` targets cover them for both apps.
 - Each starts from the test fixtures, with a time limit per input
@@ -198,8 +200,7 @@ are built. The other targets, and the timed runs, are left.
   minutes a target, about 75 minutes on one core of 16, started only
   when Phil says go. It needs the nightly compiler and `cargo-fuzz`,
   installed with Phil's OK. A crash inside rawler is
-  caught and reported upstream; photoRx's side is that it cannot take
-  the server down (above).
+  caught: photoRx's side is that it cannot take the server down (above).
 
 #### Migrations (photoRx's own)
 

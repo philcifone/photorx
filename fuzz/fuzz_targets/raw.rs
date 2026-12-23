@@ -23,7 +23,9 @@ const ABSURD: usize = 1_000_000_000;
 fn let_rawler_panic() {
     let stop = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let ours = info.location().is_none_or(|l| !l.file().contains("/rawler-"));
+        let ours = info
+            .location()
+            .is_none_or(|l| !l.file().contains("vendor/rawler/"));
         if ours {
             stop(info);
         }

@@ -37,6 +37,14 @@ const RES_ICC: u16 = 1039;
 const RES_EXIF: u16 = 1058;
 /// Resources are small; anything claiming more is damaged.
 const MAX_RESOURCE: u32 = 16 << 20;
+/// The longest side of a PSD and of a PSB, and the most channels, by
+/// Adobe's specification: past these the header is damaged, and would
+/// have the reader ask for memory no picture needs.
+const MAX_SIDE: u32 = 30_000;
+const MAX_SIDE_BIG: u32 = 300_000;
+const MAX_CHANNELS: u16 = 56;
+/// Pixels in an embedded thumbnail (Photoshop's are 160 px long).
+const MAX_THUMBNAIL: usize = 4_000_000;
 
 /// What the header and resources say.
 pub struct Info {
@@ -85,6 +93,10 @@ fn head(r: &mut (impl Read + Seek)) -> Result<Info> {
     let mode = u16_of(r)?;
     if width == 0 || height == 0 || channels == 0 {
         bail!("damaged Photoshop file");
+    }
+    let side = if version == 2 { MAX_SIDE_BIG } else { MAX_SIDE };
+    if width.max(height) > side || channels > MAX_CHANNELS {
+        bail!("damaged Photoshop file: {width}x{height}, {channels} channels");
     }
 
     let palette = u32_of(r)?;
@@ -167,6 +179,10 @@ pub fn render(path: &Path, target: u32) -> Result<(RgbImage, Option<Vec<u8>>)> {
         // No composite we can read: the small thumbnail beats nothing.
         Err(e) => {
             let jpeg = info.thumbnail.context(e)?;
+            let h = turbojpeg::read_header(&jpeg)?;
+            if h.width.saturating_mul(h.height) > MAX_THUMBNAIL {
+                bail!("the thumbnail is too large: {}x{}", h.width, h.height);
+            }
             let img = turbojpeg::decompress_image::<image::Rgb<u8>>(&jpeg)?;
             Ok((img, None))
         }
@@ -222,7 +238,13 @@ fn composite(r: &mut BufReader<File>, info: &Info, target: u32) -> Result<RgbIma
             if compression == 0 {
                 r.read_exact(&mut row)?;
             } else {
-                packed.resize(lengths[plane * h + y] as usize, 0);
+                // Packing at worst adds a byte for every 128; twice the row
+                // is a damaged table, not a row.
+                let len = lengths[plane * h + y] as usize;
+                if len > 2 * row.len() + 16 {
+                    bail!("damaged row table");
+                }
+                packed.resize(len, 0);
                 r.read_exact(&mut packed)?;
                 unpack_bits(&packed, &mut row)?;
             }
@@ -343,6 +365,35 @@ mod tests {
             }
         }
         std::fs::write(path, f).unwrap();
+    }
+
+    /// Sizes no picture has are refused before any memory is asked for: a
+    /// header of four billion pixels a side, and a PSB row of 4 GB.
+    #[test]
+    fn a_damaged_header_or_row_table_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = tmp.path().join("t.psd");
+        tiny(&p);
+        let good = std::fs::read(&p).unwrap();
+        // Channels at 12, height at 14, width at 18.
+        for (at, bytes) in [
+            (12, vec![0xFF; 2]),
+            (14, vec![0xFF; 4]),
+            (18, vec![0xFF; 4]),
+        ] {
+            let mut bad = good.clone();
+            bad[at..at + bytes.len()].copy_from_slice(&bytes);
+            std::fs::write(&p, bad).unwrap();
+            assert!(info(&p).is_err());
+            assert!(render(&p, 512).is_err());
+        }
+        // The six row lengths, 24 bytes before the end: the first one long.
+        let mut bad = good.clone();
+        let at = good.len() - 24;
+        bad[at..at + 2].copy_from_slice(&[0xFF; 2]);
+        std::fs::write(&p, bad).unwrap();
+        let e = render(&p, 512).unwrap_err();
+        assert!(format!("{e:#}").contains("row table"), "{e:#}");
     }
 
     #[test]

@@ -72,11 +72,23 @@ fn rawler_error(e: impl std::fmt::Display) -> Error {
     Error(e.to_string())
 }
 
-/// The decoder for a file's bytes.
-fn open(bytes: &[u8]) -> Result<(RawSource, Box<dyn rawler::decoders::Decoder + 'static>)> {
+/// The decoder for a file's bytes. Only what this crate reads gets as far
+/// as rawler: a RAF by its magic, a CR2 or DNG as the TIFF it is. rawler
+/// tries a dozen more formats, whose readers trust a damaged file more.
+pub(crate) fn open(
+    bytes: &[u8],
+) -> Result<(RawSource, Box<dyn rawler::decoders::Decoder + 'static>)> {
+    let not_ours = || Error("not a raw photo this version reads".into());
+    let known: [&[u8]; 3] = [b"FUJIFILMCCD-RAW", b"II*\0", b"MM\0*"];
+    if !known.iter().any(|magic| bytes.starts_with(magic)) {
+        return Err(not_ours());
+    }
     let src = RawSource::new_from_slice(bytes);
-    let decoder = rawler::get_decoder(&src)
-        .map_err(|_| Error("not a raw photo this version reads".into()))?;
+    // A panic inside rawler is a file it did not expect, as in `raw_image`.
+    let decoder =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rawler::get_decoder(&src)))
+            .map_err(|_| not_ours())?
+            .map_err(|_| not_ours())?;
     // The decoder borrows nothing from `src` past this call (it keeps its
     // own copies of the parsed headers).
     Ok((src, decoder))
