@@ -29,6 +29,7 @@ use notify::event::{EventKind, MetadataKind, ModifyKind};
 use notify::{RecursiveMode, Watcher};
 
 use crate::api::{self, Shared};
+use crate::sound::Hold;
 
 /// Quiet time after the last event before scanning.
 const SETTLE: Duration = Duration::from_millis(1500);
@@ -91,7 +92,7 @@ impl Watch {
         if self.limit_hit.load(Ordering::Relaxed) {
             return;
         }
-        let mut guard = self.watcher.lock().unwrap();
+        let mut guard = self.watcher.hold();
         let Some(w) = guard.as_mut() else { return };
         if let Err(e) = w.watch(dir, RecursiveMode::NonRecursive)
             && matches!(e.kind, notify::ErrorKind::MaxFilesWatch)

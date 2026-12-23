@@ -23,6 +23,7 @@ use tokio::sync::Semaphore;
 use crate::db::{self, DB_FILE, DecisionPatch};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
+use crate::sound::{self, Finally, Hold, HoldRw};
 use crate::{assets, browse, export, scan, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
@@ -146,6 +147,12 @@ pub struct AppState {
 pub type Shared = Arc<AppState>;
 
 impl AppState {
+    /// The requests' database connection, whatever happened to the last
+    /// request that held it (sound.rs).
+    pub fn db(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.db.hold()
+    }
+
     /// This library's database file.
     pub fn db_file(&self) -> PathBuf {
         self.library_data.join(DB_FILE)
@@ -217,13 +224,26 @@ pub fn router(state: Shared) -> Router {
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
+        // Outermost: a handler that panics answers 500 instead of dropping
+        // the connection.
+        .layer(CatchPanicLayer::custom(panicked))
         .with_state(state)
+}
+
+/// The answer to a request whose handler panicked.
+fn panicked(p: Box<dyn std::any::Any + Send>) -> Response {
+    eprintln!("photorx: a request panicked: {}", sound::reason(&*p));
+    ApiError(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "something went wrong inside photoRx".into(),
+    )
+    .into_response()
 }
 
 /// Make today's backup if backups are on and it is not made yet.
 pub async fn daily_backup(st: Shared) {
     let on = {
-        let db = st.db.lock().unwrap();
+        let db = st.db();
         crate::settings::load(&db, &st.config.get())
             .map(|s| s.backups)
             .unwrap_or(true)
@@ -253,7 +273,7 @@ pub struct ScanQueue {
 
 /// Ask for a scan of the whole library.
 pub fn request_full(st: &Shared) {
-    let mut q = st.scans.lock().unwrap();
+    let mut q = st.scans.hold();
     q.full = true;
     run_scans(st, q);
 }
@@ -261,7 +281,7 @@ pub fn request_full(st: &Shared) {
 /// Ask for a rescan of what changed at these paths (relative to the
 /// library; "" means everything).
 pub fn request_changes(st: &Shared, changed: Vec<String>) {
-    let mut q = st.scans.lock().unwrap();
+    let mut q = st.scans.hold();
     if changed.iter().any(|c| c.is_empty()) {
         q.full = true;
     }
@@ -284,7 +304,7 @@ fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
         .spawn(move || scan_thread(st2));
     if let Err(e) = spawned {
         eprintln!("photorx: cannot start scanning: {e}");
-        st.scans.lock().unwrap().running = false;
+        st.scans.hold().running = false;
     }
 }
 
@@ -297,7 +317,7 @@ impl scan::Hooks for ScanHooks<'_> {
         if dir == self.0.data {
             return true;
         }
-        let excluded = self.0.excluded.read().unwrap();
+        let excluded = self.0.excluded.hold_read();
         !excluded.is_empty()
             && dir
                 .strip_prefix(&self.0.library)
@@ -317,19 +337,27 @@ impl scan::Hooks for ScanHooks<'_> {
 
 /// Run queued scans until none are left, then read headers.
 fn scan_thread(st: Shared) {
+    // Should this thread die, the next change starts a new one. (Not
+    // reset on the usual way out: by then it is off already, and another
+    // thread may have turned it on again.)
+    let _running = Finally(|| {
+        if std::thread::panicking() {
+            st.scans.hold().running = false;
+        }
+    });
     // A connection of its own, so the rest of the server never waits on a
     // scan (scan.rs).
     let conn = match db::open(&st.db_file()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("photorx: cannot scan: {e:#}");
-            st.scans.lock().unwrap().running = false;
+            st.scans.hold().running = false;
             return;
         }
     };
     loop {
         let (full, changed) = {
-            let mut q = st.scans.lock().unwrap();
+            let mut q = st.scans.hold();
             if !q.full && q.changed.is_empty() {
                 q.running = false;
                 // While a scan runs, the folder index is rebuilt at most
@@ -348,13 +376,17 @@ fn scan_thread(st: Shared) {
         } else {
             scan::resolve(&conn, &st.library, &changed)
         };
-        let result = scopes.and_then(|s| scan::scan(&conn, &st.library, &s, &mut ScanHooks(&st)));
+        // A panic ends this scan, not the ones queued after it.
+        let result = sound::survive("scanning", || {
+            scopes.and_then(|s| scan::scan(&conn, &st.library, &s, &mut ScanHooks(&st)))
+        });
         match result {
-            Ok(r) => finished(&st, r),
-            Err(e) => eprintln!("photorx: scan failed: {e:#}"),
+            Some(Ok(r)) => finished(&st, r),
+            Some(Err(e)) => eprintln!("photorx: scan failed: {e:#}"),
+            None => {}
         }
     }
-    start_headers(st);
+    start_headers(st.clone());
 }
 
 /// Log a scan and tell the pages about it.
@@ -375,13 +407,13 @@ fn finished(st: &AppState, r: scan::Report) {
     } else {
         format!(", {}", news.join(", "))
     };
-    let mut last = st.last_scan.lock().unwrap();
+    let mut last = st.last_scan.hold();
     if r.full {
         eprintln!(
             "photorx: scanned {} photos in {} folders ({} ms){news}",
             r.photos, r.folders, r.millis
         );
-        *st.last_full.lock().unwrap() = Some((Instant::now(), Duration::from_millis(r.millis)));
+        *st.last_full.hold() = Some((Instant::now(), Duration::from_millis(r.millis)));
     } else if !news.is_empty() {
         eprintln!(
             "photorx: rescanned {} folders ({} ms){news}",
@@ -400,12 +432,11 @@ fn finished(st: &AppState, r: scan::Report) {
 
 /// Whether the safety-net full scan is due (watch::safety_interval).
 pub fn full_scan_due(st: &AppState) -> bool {
-    if st.scans.lock().unwrap().running {
+    if st.scans.hold().running {
         return false;
     }
     st.last_full
-        .lock()
-        .unwrap()
+        .hold()
         .is_some_and(|(ended, took)| ended.elapsed() >= watch::safety_interval(took))
 }
 
@@ -416,9 +447,9 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
         st.tree_generation.load(Ordering::SeqCst),
     );
     // Held while rebuilding, so a burst of requests rebuilds once.
-    let mut cached = st.folder_index.lock().unwrap();
+    let mut cached = st.folder_index.hold();
     if let Some(ix) = cached.as_ref() {
-        let scanning = st.scans.lock().unwrap().running;
+        let scanning = st.scans.hold().running;
         // One built before the top folder existed is never kept.
         let fresh =
             ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING);
@@ -443,6 +474,7 @@ pub fn start_headers(st: Shared) {
         .name("photorx-headers".into())
         .spawn(move || {
             let st = st2;
+            let _done = Finally(|| st.reading_headers.store(false, Ordering::SeqCst));
             match crate::headers::run(&st) {
                 // New capture dates can reorder a folder.
                 Ok(n) if n > 0 => {
@@ -451,7 +483,6 @@ pub fn start_headers(st: Shared) {
                 Ok(_) => {}
                 Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
             }
-            st.reading_headers.store(false, Ordering::SeqCst);
         });
     if spawned.is_err() {
         st.reading_headers.store(false, Ordering::SeqCst);
@@ -526,7 +557,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .await
             .map_err(|e| anyhow::anyhow!(e))??
     };
-    let scanning = st.scans.lock().unwrap().running;
+    let scanning = st.scans.hold().running;
     Ok(Json(Status {
         version: env!("CARGO_PKG_VERSION"),
         library: st
@@ -540,7 +571,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             folders: st.scan_folders.load(Ordering::Relaxed),
             photos: st.scan_photos.load(Ordering::Relaxed),
         }),
-        last_scan: st.last_scan.lock().unwrap().clone(),
+        last_scan: st.last_scan.hold().clone(),
         photos: ix.root().map_or(0, |r| r.total),
         generation: st.generation.load(Ordering::SeqCst),
         tree_generation: st.tree_generation.load(Ordering::SeqCst),
@@ -626,7 +657,7 @@ async fn folder_photos(
     Path(id): Path<i64>,
     Query(order): Query<OrderQuery>,
 ) -> ApiResult<Json<Vec<Photo>>> {
-    let db = st.db.lock().unwrap();
+    let db = st.db();
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
@@ -1063,7 +1094,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
         path: st.library.to_string_lossy().into_owned(),
         name: folder_name(&st.library),
         pinned: st.pinned,
-        rel: st.places.read().unwrap().wire(&st.library),
+        rel: st.places.hold_read().wire(&st.library),
         others: st
             .config
             .get()
@@ -1078,7 +1109,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
             .collect(),
     };
     let out = export_dir(st, &settings);
-    let places = st.places.read().unwrap();
+    let places = st.places.hold_read();
     let export = ExportView {
         dir: out.to_string_lossy().into_owned(),
         default: settings.export_dir.is_none(),
@@ -1123,7 +1154,7 @@ async fn get_settings(
     State(st): State<Shared>,
     headers: HeaderMap,
 ) -> ApiResult<Json<SettingsView>> {
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1334,7 +1365,7 @@ async fn open_project(
             .unwrap_or_else(|_| st.library.clone());
         if let Ok(rel) = path.strip_prefix(&library) {
             let rel = rel.to_string_lossy();
-            let conn = st.db.lock().unwrap();
+            let conn = st.db();
             let id: Option<i64> = conn
                 .query_row(
                     "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL",
@@ -1355,7 +1386,7 @@ async fn open_project(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let conn = st.db.lock().unwrap();
+        let conn = st.db();
         let id = db::open_loose(&conn, &path.to_string_lossy(), &name, size, mtime_ns)?;
         let photo = photo_by_id(&conn, id)?.ok_or_else(|| {
             ApiError(
@@ -1392,7 +1423,7 @@ fn chosen_folder(st: &AppState, headers: &HeaderMap, path: &str) -> Result<PathB
     let found = if path.starts_with('/') && from_app(st, headers) {
         std::path::Path::new(path).canonicalize().ok()
     } else {
-        st.places.read().unwrap().resolve(path)
+        st.places.hold_read().resolve(path)
     };
     found
         .filter(|p| p.is_dir())
@@ -1430,7 +1461,7 @@ async fn patch_settings(
         patch.insert("excluded".into(), serde_json::json!(clean));
     }
     let settings = {
-        let mut db = st.db.lock().unwrap();
+        let mut db = st.db();
         st.config
             .update(|cfg| crate::settings::update(&mut db, cfg, &patch))
             .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?
@@ -1448,7 +1479,7 @@ async fn patch_settings(
 fn apply_exclusions(st: &Shared, list: &[String]) {
     let new: std::collections::HashSet<String> = list.iter().cloned().collect();
     let changed: Vec<String> = {
-        let mut excluded = st.excluded.write().unwrap();
+        let mut excluded = st.excluded.hold_write();
         let changed = excluded.symmetric_difference(&new).cloned().collect();
         *excluded = new;
         changed
@@ -1485,8 +1516,7 @@ async fn switch_library(
     }
     if st
         .export
-        .lock()
-        .unwrap()
+        .hold()
         .as_ref()
         .is_some_and(|j| !j.finished.load(Ordering::Relaxed))
     {
@@ -1586,7 +1616,7 @@ async fn delete_library(
         "photorx: deleted the library {} from photoRx ({gone} files; its photos untouched)",
         target.display()
     );
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1597,7 +1627,7 @@ async fn backup_now(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<J
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1645,8 +1675,8 @@ async fn set_browse(
             Ok(())
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    *st.places.write().unwrap() = browse::Places::new(st.home.clone(), &list);
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    *st.places.hold_write() = browse::Places::new(st.home.clone(), &list);
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1665,7 +1695,7 @@ async fn list_dirs(
     State(st): State<Shared>,
     Query(q): Query<DirQuery>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let places = st.places.read().unwrap().clone();
+    let places = st.places.hold_read().clone();
     tokio::task::spawn_blocking(move || places.list(&q.path))
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -1686,7 +1716,7 @@ async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let places = st.places.read().unwrap().clone();
+    let places = st.places.hold_read().clone();
     let name = req.name.trim().to_owned();
     if !browse::plain_name(&name) {
         return Err(bad(
@@ -1739,7 +1769,7 @@ async fn start_export(
     State(st): State<Shared>,
     Json(req): Json<ExportRequest>,
 ) -> ApiResult<Json<export::Progress>> {
-    if let Some(job) = st.export.lock().unwrap().as_ref()
+    if let Some(job) = st.export.hold().as_ref()
         && !job.finished.load(Ordering::Relaxed)
     {
         return Err(ApiError(
@@ -1757,7 +1787,7 @@ async fn start_export(
         ));
     }
 
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     let base = export_dir(&st, &settings);
     if settings.export_dir.is_none() {
         std::fs::create_dir_all(&base).map_err(|e| anyhow::anyhow!("{}: {e}", base.display()))?;
@@ -1793,7 +1823,7 @@ async fn start_export(
 
     // The photos' files, in the order given.
     let photos = {
-        let conn = st.db.lock().unwrap();
+        let conn = st.db();
         let mut q = conn
             .prepare_cached("SELECT path, name, missing_since IS NULL FROM photos WHERE id = ?1")?;
         let mut out = Vec::with_capacity(req.ids.len());
@@ -1811,7 +1841,7 @@ async fn start_export(
     };
 
     let job = Arc::new(export::Job::new(dest, photos.len()));
-    *st.export.lock().unwrap() = Some(job.clone());
+    *st.export.hold() = Some(job.clone());
     let runner = job.clone();
     let sidecars = req.sidecars;
     tokio::task::spawn_blocking(move || runner.run(photos, sidecars));
@@ -1850,7 +1880,7 @@ async fn write_sidecars(
     let st2 = st.clone();
     let counts = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         // Read under the lock, written without it: the files take longest.
-        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        let photos = crate::lists::load(&st2.db(), &req.ids)?;
         Ok(crate::lists::write_sidecars(&root, &photos))
     })
     .await
@@ -1890,7 +1920,7 @@ async fn download_list(
     }
     let st2 = st.clone();
     let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
-        let photos = crate::lists::load(&st2.db.lock().unwrap(), &req.ids)?;
+        let photos = crate::lists::load(&st2.db(), &req.ids)?;
         Ok(match ext {
             "csv" => crate::lists::csv(&photos),
             _ => crate::lists::json(&photos, &crate::lists::utc_stamp(crate::scan::now_ms())),
@@ -2011,7 +2041,7 @@ async fn download_sheet(
     let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
         // One name per id, in order (an id not in the index prints blank).
         let names: Vec<String> = {
-            let conn = st2.db.lock().unwrap();
+            let conn = st2.db();
             let mut q = conn.prepare_cached("SELECT name FROM photos WHERE id = ?1")?;
             let mut names = Vec::with_capacity(req.ids.len());
             for id in &req.ids {
@@ -2056,12 +2086,12 @@ async fn download_sheet(
 
 /// The running or last export, if any.
 async fn export_progress(State(st): State<Shared>) -> Json<Option<export::Progress>> {
-    Json(st.export.lock().unwrap().as_ref().map(|j| j.progress()))
+    Json(st.export.hold().as_ref().map(|j| j.progress()))
 }
 
 /// Stop after the file being copied now; what is copied stays.
 async fn cancel_export(State(st): State<Shared>) -> Json<Option<export::Progress>> {
-    let guard = st.export.lock().unwrap();
+    let guard = st.export.hold();
     if let Some(job) = guard.as_ref() {
         job.cancel.store(true, Ordering::Relaxed);
     }
@@ -2109,7 +2139,7 @@ async fn photo_detail(
     // The database in a block of its own: its lock must not be held over
     // the wait for the depth below.
     let (detail, described) = {
-        let db = st.db.lock().unwrap();
+        let db = st.db();
         let detail = db
             .query_row(
                 "SELECT p.id, p.path, p.name, p.kind, p.size,
@@ -2194,7 +2224,7 @@ async fn update_photo(
     patch
         .validate()
         .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
-    let mut conn = st.db.lock().unwrap();
+    let mut conn = st.db();
     let decision = db::update_decision(&mut conn, id, &patch, scan::now_ms())
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
         .ok_or_else(not_found)?;
@@ -2257,7 +2287,7 @@ async fn update_photos(
         .map(|c| c.id)
         .collect();
     let list: Vec<(i64, DecisionPatch)> = changes.into_iter().map(|c| (c.id, c.patch)).collect();
-    let mut conn = st.db.lock().unwrap();
+    let mut conn = st.db();
     let done = db::update_decisions(&mut conn, &list, scan::now_ms())
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
         .ok_or_else(not_found)?;
@@ -2282,7 +2312,7 @@ async fn update_photos(
 
 /// Every keyword with how many photos have it.
 async fn list_keywords(State(st): State<Shared>) -> ApiResult<Json<Vec<db::KeywordCount>>> {
-    let conn = st.db.lock().unwrap();
+    let conn = st.db();
     Ok(Json(db::keyword_counts(&conn)?))
 }
 
@@ -2299,7 +2329,7 @@ async fn keywords_of(
     if req.ids.len() > MAX_CHANGES {
         return Err(bad(format!("at most {MAX_CHANGES} photos at once")));
     }
-    let conn = st.db.lock().unwrap();
+    let conn = st.db();
     Ok(Json(db::keywords_of(&conn, &req.ids)?))
 }
 
@@ -2315,7 +2345,7 @@ async fn keyword_photos(
 ) -> ApiResult<Json<Vec<i64>>> {
     let path = crate::keywords::clean(&q.path)
         .ok_or_else(|| bad(format!("{:?} is not a keyword", q.path)))?;
-    let conn = st.db.lock().unwrap();
+    let conn = st.db();
     Ok(Json(db::photos_with_keyword(&conn, &path)?))
 }
 
@@ -2348,7 +2378,7 @@ async fn search_photos(
         folder_path: &path,
         below: q.below,
     };
-    let conn = st.db.lock().unwrap();
+    let conn = st.db();
     Ok(Json(crate::find::search(&conn, db::OWNER, &scope, &terms)?))
 }
 
@@ -2381,7 +2411,7 @@ async fn rename_keyword(
     {
         return Err(bad(format!("{from} cannot move under itself")));
     }
-    let mut conn = st.db.lock().unwrap();
+    let mut conn = st.db();
     let changed = db::rename_keyword(&mut conn, &from, &to)?;
     if changed == 0 {
         return Err(not_found());
@@ -2401,7 +2431,7 @@ async fn delete_keyword(
 ) -> ApiResult<Json<KeywordsChanged>> {
     let path = crate::keywords::clean(&req.path)
         .ok_or_else(|| bad(format!("{:?} is not a keyword", req.path)))?;
-    let mut conn = st.db.lock().unwrap();
+    let mut conn = st.db();
     let changed = db::delete_keyword(&mut conn, &path)?;
     if changed == 0 {
         return Err(not_found());
@@ -2443,8 +2473,7 @@ fn thumb_of(st: &AppState, id: i64, tier: Tier) -> anyhow::Result<Option<Vec<u8>
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>, Option<String>)> = st
         .db
-        .lock()
-        .unwrap()
+        .hold()
         .query_row(
             "SELECT p.path, p.kind, p.fingerprint, e.setlist FROM photos p
              LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -2487,7 +2516,7 @@ fn cached_thumb(
         Some(fp) => fp,
         None => {
             let fp = media::fingerprint(&src)?.to_vec();
-            st.db.lock().unwrap().execute(
+            st.db().execute(
                 "UPDATE photos SET fingerprint = ?1 WHERE id = ?2",
                 params![fp, id],
             )?;
@@ -2576,6 +2605,7 @@ fn cached_thumb(
 // open document.
 
 use crate::edit::dto::{self as edto, RecipeDto};
+use tower_http::catch_panic::CatchPanicLayer;
 
 /// The tools, as glitchRx lists its effects (`GET /api/effects`).
 /// The crop screen's question (D-58): where do the geometry steps move the
@@ -2873,7 +2903,7 @@ struct EditBody {
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
-    let e = db::edit(&st.db.lock().unwrap(), id)?;
+    let e = db::edit(&st.db(), id)?;
     Ok(Json(match e {
         Some(e) => EditBody {
             recipe: Some(crate::edit::dto_of(&e.setlist)?),
@@ -2914,7 +2944,7 @@ fn remember_project(st: &AppState, id: i64) {
     if kind != "phrx" {
         return;
     }
-    let conn = st.db.lock().unwrap();
+    let conn = st.db();
     let path = path.to_string_lossy().into_owned();
     // Keep the settings of a save photoRx made itself (none matter for a
     // project, but the record is the same as Save over's).
@@ -2992,7 +3022,7 @@ async fn put_edit(
         || r.frame.is_some()
         || r.develop.is_some();
     let saved = db::set_edit(
-        &st.db.lock().unwrap(),
+        &st.db(),
         id,
         keep.then_some((setlist.as_str(), state.as_deref())),
         now,
@@ -3009,7 +3039,7 @@ async fn put_edit(
 
 /// Remove a photo's edit: back to the original.
 async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
-    if !db::set_edit(&st.db.lock().unwrap(), id, None, scan::now_ms())? {
+    if !db::set_edit(&st.db(), id, None, scan::now_ms())? {
         return Err(not_found());
     }
     Ok(StatusCode::NO_CONTENT)
@@ -3021,14 +3051,13 @@ async fn delete_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult
 /// at the photo's scale (sharpening). Remembered once found: a RAF's means
 /// reading the header of its embedded JPEG.
 fn photo_long_edge(st: &AppState, id: i64) -> Option<u32> {
-    if let Some(&l) = st.long_edges.lock().unwrap().get(&id) {
+    if let Some(&l) = st.long_edges.hold().get(&id) {
         return Some(l);
     }
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<u32>, Option<u32>)> = st
         .db
-        .lock()
-        .unwrap()
+        .hold()
         .query_row(
             "SELECT path, kind, width, height FROM photos WHERE id = ?1",
             [id],
@@ -3038,7 +3067,7 @@ fn photo_long_edge(st: &AppState, id: i64) -> Option<u32> {
         .ok()?;
     let (rel, kind, w, h) = row?;
     let long = media::long_edge(&st.library.join(&rel), &kind, w.zip(h))?;
-    st.long_edges.lock().unwrap().insert(id, long);
+    st.long_edges.hold().insert(id, long);
     Some(long)
 }
 
@@ -3046,8 +3075,7 @@ fn preview_base(st: &AppState, id: i64) -> anyhow::Result<(image::RgbImage, Opti
     #[allow(clippy::type_complexity)]
     let row: Option<(String, String, Option<Vec<u8>>)> = st
         .db
-        .lock()
-        .unwrap()
+        .hold()
         .query_row(
             "SELECT path, kind, fingerprint FROM photos WHERE id = ?1 AND missing_since IS NULL",
             [id],
@@ -3078,8 +3106,7 @@ fn sensor(
     }
     let kept = |st: &AppState| {
         st.sensors
-            .lock()
-            .unwrap()
+            .hold()
             .iter()
             .find(|(i, _)| *i == id)
             .map(|(_, s)| s.clone())
@@ -3102,7 +3129,7 @@ fn sensor(
         Some(b) => Some(Arc::new(rx_raw::Sensor::decode(&b)?)),
         None => None,
     };
-    let mut kept = st.sensors.lock().unwrap();
+    let mut kept = st.sensors.hold();
     kept.retain(|(i, _)| *i != id);
     if kept.len() >= 2 {
         kept.remove(0);
@@ -3177,17 +3204,11 @@ fn full_source(
     if let Some(s) = sensor(st, id, path, kind)? {
         return Ok(Arc::new((develop_raw(&s, recipe, None)?, None)));
     }
-    if let Some((_, s)) = st
-        .full_sources
-        .lock()
-        .unwrap()
-        .iter()
-        .find(|(i, _)| *i == id)
-    {
+    if let Some((_, s)) = st.full_sources.hold().iter().find(|(i, _)| *i == id) {
         return Ok(s.clone());
     }
     let made = Arc::new(media::decode_picture(path, kind)?);
-    *st.full_sources.lock().unwrap() = vec![(id, made.clone())];
+    *st.full_sources.hold() = vec![(id, made.clone())];
     Ok(made)
 }
 
@@ -3294,8 +3315,7 @@ fn cached_full(
 ) -> Option<FullRender> {
     let key = recipe.map(crate::edit::steps::write).unwrap_or_default();
     st.full_renders
-        .lock()
-        .unwrap()
+        .hold()
         .iter()
         .find(|r| r.id == id && r.key == key)
         .cloned()
@@ -3420,7 +3440,7 @@ fn smush_source(
     picture: &glitchrx_core::raster::Picture,
     icc: Option<Vec<u8>>,
 ) -> Arc<FullSource> {
-    let mut kept = st.smush_source.lock().unwrap();
+    let mut kept = st.smush_source.hold();
     if let Some((k, s)) = kept.as_ref()
         && k == id
         && s.1 == icc
@@ -3457,8 +3477,7 @@ fn prefix_picture(
     );
     if let Some((_, _, p)) = st
         .prefixes
-        .lock()
-        .unwrap()
+        .hold()
         .iter()
         .find(|(i, k, _)| *i == id && *k == key)
     {
@@ -3488,7 +3507,7 @@ fn prefix_picture(
         Picture::Eight(r) => Picture::Eight(crate::edit::part::prefix(runs, plan, &r)?),
         Picture::Sixteen(r) => Picture::Sixteen(crate::edit::part::prefix(runs, plan, &r)?),
     });
-    *st.prefixes.lock().unwrap() = vec![(id, key, made.clone())];
+    *st.prefixes.hold() = vec![(id, key, made.clone())];
     Ok(made)
 }
 
@@ -3503,8 +3522,7 @@ fn full_render(
     let key = recipe.map(crate::edit::steps::write).unwrap_or_default();
     if let Some(r) = st
         .full_renders
-        .lock()
-        .unwrap()
+        .hold()
         .iter()
         .find(|r| r.id == id && r.key == key)
     {
@@ -3525,7 +3543,7 @@ fn full_render(
         icc: icc.map(Arc::new),
     };
     // Another photo's go; of this one's, the newest two stay.
-    let mut kept = st.full_renders.lock().unwrap();
+    let mut kept = st.full_renders.hold();
     kept.retain(|r| r.id == id);
     if kept.len() >= 2 {
         kept.remove(0);
@@ -3959,8 +3977,7 @@ impl EditExport {
 fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiError> {
     let row: Option<(String, String, String)> = st
         .db
-        .lock()
-        .unwrap()
+        .hold()
         .query_row(
             "SELECT path, kind, name FROM photos WHERE id = ?1 AND missing_since IS NULL",
             [id],
@@ -3985,7 +4002,7 @@ fn export_bytes(
 ) -> anyhow::Result<Vec<u8>> {
     let bytes = encode_edit(st, id, recipe, format, settings, job, location)?;
     let (described, camera) = {
-        let conn = st.db.lock().unwrap();
+        let conn = st.db();
         (db::described(&conn, id)?, camera_of(&conn, id)?)
     };
     let bytes = crate::xmp::embed(bytes, format, &described);
@@ -4309,7 +4326,7 @@ async fn save_download(
         .downloads
         .get(id)
         .ok_or_else(|| bad("the download has expired; export it again"))?;
-    let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get())?;
     let dir = downloads_dir(&st, &settings);
     let st2 = st.clone();
     let path = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
@@ -4331,7 +4348,7 @@ async fn save_download(
     .await
     .map_err(|e| anyhow::anyhow!("{e}"))??;
     {
-        let mut saved = st2.saved.lock().unwrap();
+        let mut saved = st2.saved.hold();
         saved.push(path.clone());
         let over = saved.len().saturating_sub(64);
         saved.drain(..over);
@@ -4367,7 +4384,7 @@ async fn reveal(
         return Err(not_found());
     }
     let path = PathBuf::from(&req.path);
-    if !st.saved.lock().unwrap().contains(&path) {
+    if !st.saved.hold().contains(&path) {
         return Err(bad("only a file photoRx just saved"));
     }
     tokio::task::spawn_blocking(move || {
@@ -4441,7 +4458,7 @@ fn remember_name(st: &AppState, id: i64, file: &str) {
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    st.edit_names.lock().unwrap().insert(id, stem);
+    st.edit_names.hold().insert(id, stem);
 }
 
 /// The edited photo at full size, held behind a download link.
@@ -4571,7 +4588,7 @@ fn save_folder(
     let dir = match folder {
         Some(rel) => chosen_folder(st, headers, rel)?,
         None => {
-            let settings = crate::settings::load(&st.db.lock().unwrap(), &st.config.get())?;
+            let settings = crate::settings::load(&st.db(), &st.config.get())?;
             let d = export_dir(st, &settings);
             if settings.export_dir.is_none() {
                 std::fs::create_dir_all(&d).map_err(|e| anyhow::anyhow!("{}: {e}", d.display()))?;
@@ -4631,7 +4648,7 @@ struct Clash {
 /// since (the same size and modified time): the only files it may ever
 /// write over (D-54).
 fn ours(st: &AppState, path: &std::path::Path) -> Option<db::Written> {
-    let w = db::written(&st.db.lock().unwrap(), &path.to_string_lossy()).ok()??;
+    let w = db::written(&st.db(), &path.to_string_lossy()).ok()??;
     let (size, mtime) = crate::edit::save::stamp(path).ok()?;
     (w.size == size && w.mtime_ns == mtime).then_some(w)
 }
@@ -4751,7 +4768,7 @@ fn write_save(
             mtime_ns,
             saved_at: now_secs(),
         };
-        if let Err(e) = db::record_written(&st.db.lock().unwrap(), &record) {
+        if let Err(e) = db::record_written(&st.db(), &record) {
             return Err(Refused::Failed(ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("saved, but not recorded: {e}"),
@@ -4874,7 +4891,7 @@ struct LastSave {
 /// The newest file saved from this photo's edit that is still there,
 /// unchanged: what Save over writes over.
 fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
-    let list = db::written_for(&st.db.lock().unwrap(), id).ok()?;
+    let list = db::written_for(&st.db(), id).ok()?;
     let last = list
         .into_iter()
         .find(|w| ours(st, std::path::Path::new(&w.path)).is_some());
@@ -5040,7 +5057,7 @@ async fn suggest_name(
         Some(dto) => save::is_conversion(req.format, &recipe_for(&st, id, dto)?),
         None => false,
     };
-    let last = st.edit_names.lock().unwrap().get(&id).cloned();
+    let last = st.edit_names.hold().get(&id).cloned();
     let name = match last {
         _ if conversion => save::conversion_name(&photo, ext),
         Some(stem) => format!("{stem}.{ext}"),
@@ -5522,6 +5539,36 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_that_panics_answers_500_and_the_next_one_is_served() {
+        use std::io::{Read, Write};
+        async fn breaks() -> &'static str {
+            panic!("a mangled file")
+        }
+        let app = Router::new()
+            .route("/breaks", get(breaks))
+            .route("/works", get(|| async { "fine" }))
+            .layer(CatchPanicLayer::custom(panicked));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let addr = listener.local_addr().unwrap();
+        runtime.spawn(async move { axum::serve(listener, app).await });
+        let ask = |path: &str| {
+            let mut s = std::net::TcpStream::connect(addr).unwrap();
+            write!(s, "GET {path} HTTP/1.0\r\n\r\n").unwrap();
+            let mut reply = String::new();
+            s.read_to_string(&mut reply).unwrap();
+            reply
+        };
+        let reply = ask("/breaks");
+        assert!(reply.contains(" 500 "), "{reply}");
+        // What broke is for the log, not the page.
+        assert!(!reply.contains("mangled"), "{reply}");
+        assert!(ask("/works").contains(" 200 "));
+    }
 
     #[test]
     fn the_downloads_folder_comes_from_user_dirs() {

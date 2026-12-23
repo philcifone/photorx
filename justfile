@@ -5,6 +5,11 @@
 check:
     scripts/check.sh
 
+# Feed one file reader mangled files for some minutes, on one core at the
+# lowest priority: `just fuzz raw 15`. Needs nightly Rust and cargo-fuzz.
+fuzz target minutes="15":
+    scripts/fuzz.sh {{target}} {{minutes}}
+
 # Build the web GUI (web/dist), which the next cargo build embeds.
 web:
     cd web && npm ci && npm run build

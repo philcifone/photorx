@@ -8,28 +8,57 @@
 //! Once every photo has a fingerprint, move detection no longer has to
 //! fall back on modification times (scan.rs, `relink_moves`).
 
-use std::sync::atomic::Ordering;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use rusqlite::params;
 
 use crate::api::AppState;
-use crate::{db, keywords, media, meta, scan};
+use crate::{db, keywords, media, meta, scan, sound};
 
 /// Photos per batch: big enough to keep the workers busy, small enough
 /// that the write lock is held only briefly.
 const BATCH: usize = 128;
 
+/// What is read from one file: what its header says, and its keywords if
+/// they were still to be read in.
+type Read = (meta::Meta, Option<Vec<String>>);
+
+/// Read one photo's header, and its keywords if `unread`.
+fn read_file(path: &Path, kind: &str, unread: bool) -> Read {
+    let words = unread.then(|| keywords::from_file(path, kind));
+    (meta::read(path, kind), words)
+}
+
 /// Read headers until none are pending. Returns how many photos were read.
 /// Runs on a blocking thread; never more than one at a time (the caller
 /// holds `AppState::reading_headers`).
 pub fn run(st: &AppState) -> Result<u64> {
+    pass(
+        &st.db_file(),
+        &st.library,
+        st.header_workers,
+        &st.headers_read,
+        read_file,
+    )
+}
+
+/// The pass itself, with the reader named so a test can break it.
+fn pass(
+    db_file: &Path,
+    library: &Path,
+    workers: usize,
+    total: &AtomicU64,
+    read: impl Fn(&Path, &str, bool) -> Read + Sync,
+) -> Result<u64> {
+    let read = &read;
     let started = Instant::now();
     let mut done = 0u64;
     // A connection of its own: when the scanner holds the write lock, this
     // pass waits for it without holding up the requests on `st.db`.
-    let mut db = db::open(&st.db_file())?;
+    let mut db = db::open(db_file)?;
     loop {
         // The last field: whether the file's keywords are still to be read in.
         #[allow(clippy::type_complexity)]
@@ -49,11 +78,10 @@ pub fn run(st: &AppState) -> Result<u64> {
 
         // Split the batch over the workers. Each result is (id, fingerprint,
         // meta, and the file's keywords if they were still to be read).
-        let workers = st.header_workers.max(1);
-        let per = batch.len().div_ceil(workers);
+        let per = batch.len().div_ceil(workers.max(1));
         #[allow(clippy::type_complexity)]
         let results: Vec<(i64, Option<Vec<u8>>, meta::Meta, Option<Vec<String>>)> =
-            std::thread::scope(|s| {
+            std::thread::scope(|s| -> Result<_> {
                 let handles: Vec<_> = batch
                     .chunks(per)
                     .map(|chunk| {
@@ -61,24 +89,36 @@ pub fn run(st: &AppState) -> Result<u64> {
                             chunk
                                 .iter()
                                 .map(|(id, rel, kind, fp, unread)| {
-                                    let path = st.library.join(rel);
+                                    let path = library.join(rel);
                                     let fp = fp.clone().or_else(|| {
                                         media::fingerprint(&path).ok().map(|f| f.to_vec())
                                     });
-                                    let words = unread.then(|| keywords::from_file(&path, kind));
-                                    (*id, fp, meta::read(&path, kind), words)
+                                    // A file that breaks its reader is passed
+                                    // over: an empty header, its keywords
+                                    // still unread.
+                                    let (m, words) =
+                                        sound::survive(&format!("reading {rel}"), || {
+                                            read(&path, kind, *unread)
+                                        })
+                                        .unwrap_or_default();
+                                    (*id, fp, m, words)
                                 })
                                 .collect::<Vec<_>>()
                         })
                     })
                     .collect();
-                handles
-                    .into_iter()
-                    .flat_map(|h| h.join().unwrap_or_default())
-                    .collect()
-            });
+                // A worker lost all the same ends the pass: its photos,
+                // unmarked, would otherwise come round again forever.
+                let mut all = Vec::with_capacity(batch.len());
+                for h in handles {
+                    all.extend(h.join().map_err(|p| {
+                        anyhow!("a header reader panicked: {}", sound::reason(&*p))
+                    })?);
+                }
+                Ok(all)
+            })?;
 
-        // A photo whose file cannot be read still gets header_at, so the
+        // A photo whose file cannot be read (or broke its reader) still gets header_at, so the
         // pass does not retry it forever; a rescan that sees the file
         // change clears it again.
         let now = scan::now_ms();
@@ -116,8 +156,7 @@ pub fn run(st: &AppState) -> Result<u64> {
         }
         tx.commit()?;
         done += results.len() as u64;
-        st.headers_read
-            .fetch_add(results.len() as u64, Ordering::Relaxed);
+        total.fetch_add(results.len() as u64, Ordering::Relaxed);
     }
     if done > 0 {
         eprintln!(
@@ -126,4 +165,60 @@ pub fn run(st: &AppState) -> Result<u64> {
         );
     }
     Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_breaks_its_reader_is_passed_over_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("library");
+        std::fs::create_dir_all(&lib).unwrap();
+        let file = tmp.path().join("photorx.db");
+        let conn = db::open(&file).unwrap();
+        conn.execute(
+            "INSERT INTO folders (id, path, last_seen) VALUES (1, '', 1)",
+            [],
+        )
+        .unwrap();
+        for name in ["a.jpg", "bad.jpg", "c.jpg"] {
+            std::fs::write(lib.join(name), name).unwrap();
+            conn.execute(
+                "INSERT INTO photos (folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+                 VALUES (1, ?1, ?1, 'jpeg', 5, 1, 1, 1)",
+                [name],
+            )
+            .unwrap();
+        }
+        let tries = AtomicU64::new(0);
+        let read = |path: &Path, _: &str, _: bool| -> Read {
+            if path.ends_with("bad.jpg") {
+                tries.fetch_add(1, Ordering::SeqCst);
+                panic!("mangled");
+            }
+            let m = meta::Meta {
+                make: Some("Ok".into()),
+                ..Default::default()
+            };
+            (m, Some(vec!["seen".into()]))
+        };
+        let total = AtomicU64::new(0);
+        // One worker, so the bad file shares its thread with the others.
+        assert_eq!(pass(&file, &lib, 1, &total, read).unwrap(), 3);
+        // The others are read; the bad one is marked, its keywords not.
+        let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(one("SELECT count(*) FROM photos WHERE make = 'Ok'"), 2);
+        assert_eq!(
+            one(
+                "SELECT count(*) FROM photos WHERE name = 'bad.jpg' AND make IS NULL
+                 AND header_at IS NOT NULL AND fingerprint IS NOT NULL AND keywords_read IS NULL"
+            ),
+            1
+        );
+        // Not tried again until a scan sees it change.
+        assert_eq!(pass(&file, &lib, 1, &total, read).unwrap(), 0);
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
+    }
 }

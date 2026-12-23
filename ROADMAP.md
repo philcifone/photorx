@@ -73,6 +73,11 @@ copied:
 
 #### Surviving a panic (shared with glitchRx)
 
+● Built (branch `engineering`), in `sound.rs`: glitchRx copies that. What
+it found: a header reader's panic also made the pass repeat the same batch
+forever, and an export that panicked blocked every later one.
+
+
 - **The background threads.** The scan and the header pass reset their
   "running" flag in a guard dropped on the way out, panic or not, so the
   next change on disk starts them again. Each file is read inside
@@ -152,6 +157,18 @@ copied:
 
 #### Fuzzing (shared with glitchRx)
 
+▶ The setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and the `raw` target
+are built. The other targets, and the timed runs, are left.
+
+- ○ **Found by a 30-second smoke test:** a DNG whose header claims a tag
+  with billions of values makes rawler 0.8.0 ask for that much memory
+  (7 GB) before looking at the file's size (`formats/tiff/entry.rs`, while
+  parsing any TIFF header). Where the memory is refused, Rust ends the
+  whole program, which no panic guard can catch. Only a damaged or hostile
+  file does it. Fix: a check against the file's length in rawler, reported
+  upstream and carried as a pinned patch until released. The file is kept
+  in `fuzz/artifacts/raw/` (not in git): `cargo +nightly fuzz run raw FILE`.
+
 - **`cargo-fuzz`** (libFuzzer) targets in `fuzz/`, outside the workspace
   and the gate (it needs the nightly compiler, for fuzzing only):
   - `raw`: rx-raw's `probe`, `preview` and `develop` on any bytes
@@ -186,6 +203,9 @@ copied:
 
 #### Migrations (photoRx's own)
 
+● Built (branch `engineering`); tried on copies of version 1, 2 and 5
+databases.
+
 - **A copy before every migration:** when an existing database is
   older than the build, `VACUUM INTO <data>/backups/before-schema-N.db`
   first (named outside the daily backups' pattern, so pruning never
@@ -210,8 +230,9 @@ starts a server there, which the other window then uses unawares; and an
 export running on it is cut short when that window closes. Found in
 ScanRx's copy of this app (its slice 14), where a preview was cut short.
 
-○ **Fix, as ScanRx did** (ScanRx's `crates/scanrx-desktop/src/main.rs`,
-`second_start`; read it first): one app at a time on the default data
+● **Fix, as ScanRx did** (built, branch `engineering`; still to try in the
+real app) (ScanRx's `crates/scanrx-desktop/src/main.rs`,
+`second_start`): one app at a time on the default data
 folder, with `tauri-plugin-single-instance` (2.4), registered first and
 only when `--data` is not given, so a development copy still runs beside
 it. A second start hands the running app its file (the `launch_file`

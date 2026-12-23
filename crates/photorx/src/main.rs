@@ -38,6 +38,7 @@ mod restart;
 mod scan;
 mod settings;
 mod sheet;
+mod sound;
 mod watch;
 mod xmp;
 
