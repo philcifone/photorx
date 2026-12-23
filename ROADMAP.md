@@ -162,8 +162,8 @@ and the README.
 
 #### Fuzzing (shared with glitchRx)
 
-▶ Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
-targets. The first timed run, 15 minutes each, started 2026-12-22.
+● Built: the setup (`fuzz/`, `scripts/fuzz.sh`, `just fuzz`) and all five
+targets. The first timed run, 15 minutes each (2026-12-22), found no bug.
 
 - ● **The rawler memory bug:** a damaged header made rawler 0.8.0 ask for up
   to 32 GB, which ends the whole program. rawler's authors had fixed it on
