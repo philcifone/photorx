@@ -157,8 +157,8 @@ and the README.
   test needing a file that is not in git, and a `Cargo.lock` that does
   not match (`--frozen`). Run by hand at the review: it passes today
   (STATUS has the result); this keeps it so.
-- Run in CI on every push to `main` (a job of its own, after the gate),
-  and as a step in the release runbook before tagging.
+- Run in CI on pushes to `main` (a job of its own, beside the gate), and as
+  a step in the release runbook before tagging. Neither runs for docs alone.
 
 #### Fuzzing (shared with glitchRx)
 
