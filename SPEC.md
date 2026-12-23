@@ -726,7 +726,15 @@ same way.
 - **A picture keeps the shape it was rendered for** until the render of a
   new crop, turn or frame replaces it, and is never stretched into the new
   one. After Crop, the stage shows the crop screen's own picture, cut and
-  moved by the page, until that render comes.
+  moved by the page, until that render comes. The crop screen opens the same
+  way: on the picture the stage was showing, in its own shape, until its own
+  is rendered. The size in pixels appears once the photo's is known. Both
+  start from the grid's small picture until the preview has downloaded. The
+  working line runs until the render replaces it: on a phone along the top of
+  the screen, as the crop screen covers the top bar.
+- **Nothing is saved until the photo's saved edit has been read**, and Crop
+  waits for it. An edit that cannot be read, or whose tools' list did not
+  load, is never saved over.
 - **Quarter turns:** Crop mode has Turn left and Turn right (Lucide
   `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
   clockwise). Unlike the angle and tilts, they say which way up the

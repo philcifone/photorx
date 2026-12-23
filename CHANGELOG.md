@@ -49,6 +49,12 @@ version always opens in a later one.
   another photo.
 - The photo no longer looks stretched for a moment after a crop, a turn or
   an undo.
+- Crop opens on the photo at once. On a raw it opened as an empty square until
+  the raw was developed. The moving line shows until the photo is rendered.
+- A photo's edit could be lost by tapping Crop, or making a change, in the
+  moment before the saved edit had loaded: most likely on a slow connection.
+- On a slow connection the editor shows the photo's small picture at once,
+  rather than nothing until the larger one has downloaded.
 - A right click on the smush line no longer leaves it stuck to the mouse.
 - The desktop app opens one window at a time. Closing one of two used to
   stop the server under the other. Starting it again, or double-clicking a

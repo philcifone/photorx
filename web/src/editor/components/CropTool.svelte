@@ -28,7 +28,7 @@
   // on the server's picture; meanwhile the last one is drawn turned, so a
   // turn shows at once).
   import XMark from '../../components/XMark.svelte';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import FlipHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
   import FlipVertical from '@lucide/svelte/icons/rectangle-vertical';
   import { app } from '../lib/app.svelte';
@@ -56,8 +56,11 @@
     return { x: img.x + (img.w - img.h) / 2, y: img.y + (img.h - img.w) / 2, w: img.h, h: img.w, turn: spin * 90 };
   });
 
-  const W = $derived(app.photoSize?.w ?? 1);
-  const H = $derived(app.photoSize?.h ?? 1);
+  // photoRx: before the first render this is only the photo's shape, and for
+  // a moment perhaps not even that: then no frame is drawn, rather than a
+  // square one.
+  const W = $derived(app.cropSize?.w ?? 1);
+  const H = $derived(app.cropSize?.h ?? 1);
 
   // The area the photo is fitted into, measured.
   let aw = $state(0);
@@ -89,8 +92,23 @@
   const ratio = $derived(ratioValue(sides, portrait, W / H));
   const turnable = $derived(!!sides && sides[0] !== 0 && sides[0] !== sides[1]);
   // Start the flip on the photo's own way round.
+  const tall = $derived(H > W);
   $effect.pre(() => {
-    portrait = H > W;
+    portrait = tall;
+  });
+  // photoRx: a ratio chosen before the photo's real size was known: held to
+  // its whole pixels now that it is.
+  let sized = !!app.photoSize;
+  $effect(() => {
+    if (sized || !app.photoSize) return;
+    sized = true;
+    untrack(() => {
+      if (ratio === null) return;
+      // As large as it could be: as large as it can be now.
+      if (r.w > W * 0.998 || r.h > H * 0.998) return fitRatio(ratio);
+      const { w, h } = ratioSize(ratio, r.w, H);
+      store({ x: clamp(r.x, 0, W - w), y: clamp(r.y, 0, H - h), w, h });
+    });
   });
 
   type Px = { x: number; y: number; w: number; h: number };
@@ -241,30 +259,58 @@
           style:height="{shown.h}px"
           style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
         />
-      {/if}
-      <div
-        class="frame"
-        class:fine
-        style:left="{frame.x}px"
-        style:top="{frame.y}px"
-        style:width="{frame.w}px"
-        style:height="{frame.h}px"
-        onpointerdown={(e) => down(e, 'move')}
-        role="button"
-        tabindex="-1"
-        aria-label="Crop frame: drag to move"
-      >
-        <span class="third v1"></span><span class="third v2"></span>
-        <span class="third h1"></span><span class="third h2"></span>
-        {#if ratio === null}
-          {#each EDGES as g (g)}
-            <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+      {:else if app.cropCover && app.cropSize}
+        <!-- photoRx: the stage's picture until then. It may be a crop: it
+             lies in its own part of the photo. -->
+        {@const c = app.cropCover}
+        <div
+          class="cover"
+          style:left="{shown.x}px"
+          style:top="{shown.y}px"
+          style:width="{shown.w}px"
+          style:height="{shown.h}px"
+          style:transform={shown.turn ? `rotate(${shown.turn}deg)` : undefined}
+        >
+          <!-- The small one under the larger: a phone may have to fetch or
+               decode the larger one again, and would show nothing meanwhile. -->
+          {#each new Set([c.under ?? c.url, c.url]) as src (src)}
+            <img
+              {src}
+              alt=""
+              draggable="false"
+              style:left="{c.rect.x * 100}%"
+              style:top="{c.rect.y * 100}%"
+              style:width="{c.rect.w * 100}%"
+              style:height="{c.rect.h * 100}%"
+            />
           {/each}
-        {/if}
-        {#each CORNERS as g (g)}
-          <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
-        {/each}
-      </div>
+        </div>
+      {/if}
+      {#if app.cropSize}
+        <div
+          class="frame"
+          class:fine
+          style:left="{frame.x}px"
+          style:top="{frame.y}px"
+          style:width="{frame.w}px"
+          style:height="{frame.h}px"
+          onpointerdown={(e) => down(e, 'move')}
+          role="button"
+          tabindex="-1"
+          aria-label="Crop frame: drag to move"
+        >
+          <span class="third v1"></span><span class="third v2"></span>
+          <span class="third h1"></span><span class="third h2"></span>
+          {#if ratio === null}
+            {#each EDGES as g (g)}
+              <span class="edge {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+            {/each}
+          {/if}
+          {#each CORNERS as g (g)}
+            <span class="corner {g}" onpointerdown={(e) => down(e, g)} role="presentation"><i></i></span>
+          {/each}
+        </div>
+      {/if}
       {#if overlay}
         {@render overlay({ x: img.x, y: img.y, scale })}
       {/if}
@@ -300,7 +346,7 @@
     <div class="row">
       <button class="icon-btn flat" onclick={() => app.cancelCrop()} title="Cancel" aria-label="Cancel"><XMark /></button>
       <button class="plain" onclick={reset}>Reset</button>
-      <span class="size dim">{px.w}x{px.h}</span>
+      <span class="size dim">{#if app.photoSize}{px.w}x{px.h}{/if}</span>
       <button class="button primary" onclick={() => app.applyCrop()}>Crop</button>
     </div>
   </div>
@@ -334,7 +380,8 @@
     inset: var(--crop-head, 0px) 0 0;
   }
 
-  img {
+  img,
+  .cover {
     position: absolute;
     pointer-events: none;
   }
