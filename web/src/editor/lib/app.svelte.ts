@@ -85,6 +85,9 @@ export interface EditPhoto {
   /** Its cached preview picture, saved edit included: what the stage shows
    *  until the first render, and the crop screen too. */
   preview?: string;
+  /** Its grid thumbnail: small, and most likely on this device already, so
+   *  it stands in while `preview` is on its way over a slow connection. */
+  small?: string;
 }
 
 /** The mask brush's settings (size, hardness, paint or erase, overlay shown). */
@@ -1313,12 +1316,30 @@ export class App {
     // fit the wrong shape until the first render).
     this.sized = null;
     this.stored = null;
-    if (photo.preview) void this.measureStored(photo.preview);
+    void this.loadStored(photo);
     this.previewSize = null;
     this.zoomWhenSized = null;
     this.history = new History(this.snapshot());
     this.canUndo = this.canRedo = false;
     this.unreadable = null;
+    // Until its saved edit is here, the recipe is not this photo's: nothing
+    // is saved, and Crop waits (`reading`).
+    let read = () => {};
+    const reading = { done: new Promise<void>((ok) => (read = ok)) };
+    this.reading = reading;
+    try {
+      await this.readEdit(photo, moving);
+    } finally {
+      if (this.reading === reading) this.reading = null;
+      read();
+    }
+  }
+
+  /** The open photo's saved edit is on its way. */
+  private reading: { done: Promise<void> } | null = null;
+
+  /** The rest of `open`: the photo's saved edit, and its first render. */
+  private async readEdit(photo: EditPhoto, moving: boolean): Promise<void> {
     if (moving) {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (this.doc?.id !== photo.id) return; // moved on meanwhile
@@ -1330,9 +1351,10 @@ export class App {
     if (photo.raw) this.dormant = true;
     else void this.loadRaw(photo.id);
     try {
-      await this.init();
-      const saved = await api.getEdit(photo.id);
+      const [saved] = await Promise.all([api.getEdit(photo.id), this.init()]);
       if (this.doc?.id !== photo.id) return; // moved on meanwhile
+      // Without the tools' list every step would look unknown, and be left out.
+      if (!this.config) throw new Error('the tools did not load');
       this.recipe = fromSaved(saved, (e) => this.effect(e));
       const numbered = numberSteps(this.recipe.steps);
       if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
@@ -1375,7 +1397,8 @@ export class App {
   /** Save the edit a moment from now (another change restarts the wait). */
   private scheduleSave(): void {
     const doc = this.doc;
-    if (!doc || this.unreadable === doc.id) return;
+    // Nor before its saved edit has been read: this would replace it.
+    if (!doc || this.unreadable === doc.id || this.reading) return;
     const r = $state.snapshot(this.recipe) as RecipeState;
     // No steps and no crop: the photo goes back to its original.
     this.pending = {
@@ -2559,14 +2582,21 @@ export class App {
     if (res.photoWidth && res.photoHeight) this.sized = { w: res.photoWidth, h: res.photoHeight, turns: frame?.turns ?? 0 };
   }
 
-  /** The photo's cached preview picture and its own size, once loaded. */
-  private stored = $state<{ url: string; w: number; h: number } | null>(null);
+  /** The photo's cached picture and its own size: the small one, until the
+   *  preview has loaded. `img` keeps it loaded. */
+  stored = $state.raw<{ url: string; w: number; h: number; img: HTMLImageElement } | null>(null);
 
-  private async measureStored(url: string): Promise<void> {
-    const img = new Image();
-    img.src = url;
-    await img.decode().catch(() => {}); // then the crop screen waits for its render
-    if (this.doc?.preview === url && img.naturalWidth) this.stored = { url, w: img.naturalWidth, h: img.naturalHeight };
+  private async loadStored({ small, preview }: EditPhoto): Promise<void> {
+    const load = async (url: string | undefined) => {
+      if (!url) return;
+      const img = new Image();
+      img.src = url;
+      await img.decode().catch(() => {}); // unreadable: done without
+      if (this.doc?.preview !== preview || !img.naturalWidth) return;
+      if (this.stored && this.stored.w > img.naturalWidth) return; // the preview came first
+      this.stored = { url, w: img.naturalWidth, h: img.naturalHeight, img };
+    };
+    await Promise.all([load(small), load(preview)]);
   }
 
   /** The photo's size, as `frame` turns it. */
@@ -2604,6 +2634,12 @@ export class App {
   } | null>(null);
 
   async startCrop(): Promise<void> {
+    // photoRx: not before the saved edit is here: the crop screen works on
+    // it, and Cancel goes back to it. On a slow connection that is a moment
+    // after the photo opens; the tap still counts.
+    const asked = this.doc?.id;
+    while (this.reading) await this.reading.done;
+    if (this.doc?.id !== asked) return;
     this.wake();
     if (this.rawing) return;
     this.stopMasking();

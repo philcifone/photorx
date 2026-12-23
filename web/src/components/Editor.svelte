@@ -97,7 +97,7 @@
     };
   });
   $effect(() => {
-    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: thumbUrl(photo, 'p') });
+    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: thumbUrl(photo, 'p'), small: thumbUrl(photo, 'g') });
   });
 
   // The bottom bar's file facts (glitchRx's StatusBar): the format, depth,

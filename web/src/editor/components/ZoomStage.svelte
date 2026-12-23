@@ -83,7 +83,7 @@
     const t = setTimeout(() => (waitedLong = true), DELAY_MS);
     return () => clearTimeout(t);
   });
-  const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? fallback));
+  const shown = $derived(app.comparing && app.originalUrl ? app.originalUrl : (app.imageUrl ?? app.stored?.url ?? fallback));
   /** The sharp patch to lay on top, if it is current. */
   // photoRx: at fit too, when the preview is soft (a tight crop).
   const patch = $derived(
