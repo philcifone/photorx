@@ -24,7 +24,7 @@ use crate::db::{self, DB_FILE, DecisionPatch};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
-use crate::{assets, browse, export, scan, watch};
+use crate::{assets, browse, export, logs, scan, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -224,15 +224,17 @@ pub fn router(state: Shared) -> Router {
         .route("/api/export/cancel", post(cancel_export))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
-        // Outermost: a handler that panics answers 500 instead of dropping
-        // the connection.
+        // A handler that panics answers 500 instead of dropping the
+        // connection.
         .layer(CatchPanicLayer::custom(panicked))
+        // Outermost, so the log has every answer.
+        .layer(middleware::from_fn(logs::requests))
         .with_state(state)
 }
 
-/// The answer to a request whose handler panicked.
-fn panicked(p: Box<dyn std::any::Any + Send>) -> Response {
-    eprintln!("photorx: a request panicked: {}", sound::reason(&*p));
+/// The answer to a request whose handler panicked. (The hook in `logs` has
+/// said what, and where.)
+fn panicked(_: Box<dyn std::any::Any + Send>) -> Response {
     ApiError(
         StatusCode::INTERNAL_SERVER_ERROR,
         "something went wrong inside photoRx".into(),
@@ -253,9 +255,9 @@ pub async fn daily_backup(st: Shared) {
     }
     let data = st.library_data.clone();
     match tokio::task::spawn_blocking(move || crate::backup::run(&data)).await {
-        Ok(Ok(out)) => eprintln!("photorx: backed up the database to {}", out.display()),
-        Ok(Err(e)) => eprintln!("photorx: backup failed: {e:#}"),
-        Err(e) => eprintln!("photorx: backup failed: {e}"),
+        Ok(Ok(out)) => tracing::info!("backed up the database to {}", out.display()),
+        Ok(Err(e)) => tracing::error!("backup failed: {e:#}"),
+        Err(e) => tracing::error!("backup failed: {e}"),
     }
 }
 
@@ -303,7 +305,7 @@ fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
         .name("photorx-scan".into())
         .spawn(move || scan_thread(st2));
     if let Err(e) = spawned {
-        eprintln!("photorx: cannot start scanning: {e}");
+        tracing::error!("cannot start scanning: {e}");
         st.scans.hold().running = false;
     }
 }
@@ -350,7 +352,7 @@ fn scan_thread(st: Shared) {
     let conn = match db::open(&st.db_file()) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("photorx: cannot scan: {e:#}");
+            tracing::error!("cannot scan: {e:#}");
             st.scans.hold().running = false;
             return;
         }
@@ -382,7 +384,7 @@ fn scan_thread(st: Shared) {
         });
         match result {
             Some(Ok(r)) => finished(&st, r),
-            Some(Err(e)) => eprintln!("photorx: scan failed: {e:#}"),
+            Some(Err(e)) => tracing::error!("scan failed: {e:#}"),
             None => {}
         }
     }
@@ -409,16 +411,15 @@ fn finished(st: &AppState, r: scan::Report) {
     };
     let mut last = st.last_scan.hold();
     if r.full {
-        eprintln!(
-            "photorx: scanned {} photos in {} folders ({} ms){news}",
-            r.photos, r.folders, r.millis
+        tracing::info!(
+            photos = r.photos,
+            folders = r.folders,
+            ms = r.millis,
+            "scanned{news}"
         );
         *st.last_full.hold() = Some((Instant::now(), Duration::from_millis(r.millis)));
     } else if !news.is_empty() {
-        eprintln!(
-            "photorx: rescanned {} folders ({} ms){news}",
-            r.folders, r.millis
-        );
+        tracing::info!(folders = r.folders, ms = r.millis, "rescanned{news}");
     }
     let changed =
         r.added > 0 || r.restored > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
@@ -481,7 +482,7 @@ pub fn start_headers(st: Shared) {
                     st.generation.fetch_add(1, Ordering::SeqCst);
                 }
                 Ok(_) => {}
-                Err(e) => eprintln!("photorx: header pass failed: {e:#}"),
+                Err(e) => tracing::error!("header pass failed: {e:#}"),
             }
         });
     if spawned.is_err() {
@@ -497,7 +498,11 @@ struct ApiError(StatusCode, String);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, self.1).into_response()
+        let why = logs::Why(self.1.clone());
+        let mut res = (self.0, self.1).into_response();
+        // For the log (logs::requests).
+        res.extensions_mut().insert(why);
+        res
     }
 }
 
@@ -1232,12 +1237,12 @@ fn window_only(st: &AppState, headers: &HeaderMap) -> ApiResult<()> {
 /// Answer, then start again in place (the library switch's way): the
 /// server comes back on the same port with what changed.
 fn restart_soon(st: &AppState, why: &str) {
-    eprintln!("photorx: {why}; starting again");
+    tracing::info!("{why}; starting again");
     let token = st.token.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
         let e = crate::restart::exec_self(token.as_deref());
-        eprintln!("photorx: could not restart ({e}); the change applies at the next start");
+        tracing::error!("could not restart ({e}); the change applies at the next start");
     });
 }
 
@@ -1555,7 +1560,7 @@ async fn switch_library(
             Ok(())
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    eprintln!("photorx: switching to the library {}", target.display());
+    tracing::info!("switching to the library {}", target.display());
     // Answer first, then start again: the page waits for the new library.
     let token = st.token.clone();
     tokio::spawn(async move {
@@ -1563,7 +1568,7 @@ async fn switch_library(
         let e = crate::restart::exec_self(token.as_deref());
         // Only reached if exec failed: carry on with the old library; the
         // new one is chosen and opens at the next start.
-        eprintln!("photorx: could not restart ({e}); the new library opens at the next start");
+        tracing::error!("could not restart ({e}); the new library opens at the next start");
     });
     Ok((
         StatusCode::ACCEPTED,
@@ -1612,8 +1617,8 @@ async fn delete_library(
             Ok(())
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    eprintln!(
-        "photorx: deleted the library {} from photoRx ({gone} files; its photos untouched)",
+    tracing::info!(
+        "deleted the library {} from photoRx ({gone} files; its photos untouched)",
         target.display()
     );
     let settings = crate::settings::load(&st.db(), &st.config.get())?;
@@ -2343,8 +2348,7 @@ async fn keyword_photos(
     State(st): State<Shared>,
     Query(q): Query<KeywordQuery>,
 ) -> ApiResult<Json<Vec<i64>>> {
-    let path = crate::keywords::clean(&q.path)
-        .ok_or_else(|| bad(format!("{:?} is not a keyword", q.path)))?;
+    let path = crate::keywords::clean(&q.path).ok_or_else(|| bad("that is not a keyword"))?;
     let conn = st.db();
     Ok(Json(db::photos_with_keyword(&conn, &path)?))
 }
@@ -2400,10 +2404,8 @@ async fn rename_keyword(
     State(st): State<Shared>,
     Json(req): Json<RenameKeyword>,
 ) -> ApiResult<Json<KeywordsChanged>> {
-    let from = crate::keywords::clean(&req.from)
-        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.from)))?;
-    let to = crate::keywords::clean(&req.to)
-        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.to)))?;
+    let from = crate::keywords::clean(&req.from).ok_or_else(|| bad("that is not a keyword"))?;
+    let to = crate::keywords::clean(&req.to).ok_or_else(|| bad("that is not a keyword"))?;
     // Into itself (`a` to `a/b`) would chase its own tail.
     if to
         .to_ascii_lowercase()
@@ -2429,8 +2431,7 @@ async fn delete_keyword(
     State(st): State<Shared>,
     Json(req): Json<DeleteKeyword>,
 ) -> ApiResult<Json<KeywordsChanged>> {
-    let path = crate::keywords::clean(&req.path)
-        .ok_or_else(|| bad(format!("{:?} is not a keyword", req.path)))?;
+    let path = crate::keywords::clean(&req.path).ok_or_else(|| bad("that is not a keyword"))?;
     let mut conn = st.db();
     let changed = db::delete_keyword(&mut conn, &path)?;
     if changed == 0 {
@@ -2575,7 +2576,7 @@ fn cached_thumb(
                     // the photo as it is rather than a broken thumbnail,
                     // and not cached, so it renders once the edit reads.
                     Err(e) => {
-                        eprintln!("photorx: photo {id}: its edit does not render: {e:#}");
+                        tracing::warn!("photo {id}: its edit does not render: {e:#}");
                         return media::render(&src, kind, tier);
                     }
                 }
@@ -3264,8 +3265,8 @@ fn load_smush(st: &AppState, id: i64, recipe: &mut glitchrx_core::Recipe) {
             STORE.hold(Arc::new(picture), Some(Arc::new(png)));
             STORE.load(recipe);
         }
-        Ok(_) => eprintln!("photorx: photo {id}: the project's smushed picture is not the edit's"),
-        Err(e) => eprintln!("photorx: photo {id}: the project's smushed picture: {e:#}"),
+        Ok(_) => tracing::warn!("photo {id}: the project's smushed picture is not the edit's"),
+        Err(e) => tracing::warn!("photo {id}: the project's smushed picture: {e:#}"),
     }
 }
 
@@ -4774,6 +4775,13 @@ fn write_save(
                 format!("saved, but not recorded: {e}"),
             )));
         }
+        tracing::info!(
+            photo = id,
+            kind,
+            bytes = data.len(),
+            "saved {}",
+            path.display()
+        );
         written.push(path);
     }
     Ok(written)
@@ -5514,8 +5522,10 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
                 }
                 return res;
             }
+            // Said in the log; a visit with no token at all is not a try.
+            let wrong = query_token(&req).is_some();
             if wants_html(&req) {
-                return (
+                let mut res = (
                     StatusCode::UNAUTHORIZED,
                     [
                         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
@@ -5524,13 +5534,21 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
                     SIGN_IN,
                 )
                     .into_response();
+                if wrong {
+                    res.extensions_mut().insert(logs::BadToken);
+                }
+                return res;
             }
-            return (
+            let mut res = (
                 StatusCode::UNAUTHORIZED,
                 "photorx: access token required. Open the URL printed by `photorx serve` \
                  (it ends in ?token=...).\n",
             )
                 .into_response();
+            if wrong {
+                res.extensions_mut().insert(logs::BadToken);
+            }
+            return res;
         }
     }
     next.run(req).await

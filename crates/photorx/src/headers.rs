@@ -159,10 +159,8 @@ fn pass(
         total.fetch_add(results.len() as u64, Ordering::Relaxed);
     }
     if done > 0 {
-        eprintln!(
-            "photorx: read headers of {done} photos ({:.1} s)",
-            started.elapsed().as_secs_f64()
-        );
+        let ms = started.elapsed().as_millis() as u64;
+        tracing::info!(photos = done, ms, "read headers");
     }
     Ok(done)
 }

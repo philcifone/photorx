@@ -98,6 +98,9 @@ forever, and an export that panicked blocked every later one.
 
 #### Logs (shared with glitchRx)
 
+● Built (`crates/photorx/src/logs.rs`, from glitchRx's), and in SPEC 3.1
+and the README.
+
 - **`tracing`** (`tracing` and `tracing-subscriber` with `env-filter`),
   replacing the server's `eprintln!`s, with the same levels, fields and
   layout as glitchRx's, so the family's logs read alike.
@@ -144,6 +147,8 @@ forever, and an export that panicked blocked every later one.
   library's mount, the token's note) stays as plain text.
 
 #### The release check (shared with glitchRx)
+
+● Built: `just package-check`, and a CI job on `main`.
 
 - **`just package-check`:** builds and tests the way the package does,
   from a clean `git archive` of `HEAD` with no raw fixtures, `npm ci` and

@@ -12,6 +12,8 @@ version always opens in a later one.
 
 - Before a new version changes the database, it copies the old one to
   `backups/before-schema-N.db`. If the copy cannot be made, nothing changes.
+- A log of what photoRx did and what failed, kept on this computer only. The
+  README says where it is and what is in it.
 
 ### Fixed
 
