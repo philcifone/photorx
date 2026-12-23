@@ -110,9 +110,12 @@ Later, no order:
 
 ## Open questions
 
-- A `.phrx` opened from outside the library drops the edits photoRx holds for
-  it if the file has changed on disk since, and opens the file's own steps.
-  Keep it, or ask first?
+- None.
+
+To fix: the file is the work. A `.phrx` saved on another computer must open
+as saved there. Outside the library it does (`db::open_loose`). **Inside the
+library it does not:** a scan keeps the edit photoRx holds for it, which then
+hides the newer file's steps.
 
 ## Release runbook: the release branch (agent)
 
