@@ -56,7 +56,7 @@ pub struct AppState {
     pub db: Mutex<Connection>,
     /// Thumbnails rendered at once. Decoding is CPU-bound; the limit keeps
     /// a grid of a thousand lazy images from queueing a thousand threads.
-    pub renders: Semaphore,
+    pub renders: Arc<Semaphore>,
     /// Scans asked for and not yet run, and whether the scan thread runs.
     pub scans: Mutex<ScanQueue>,
     /// The running scan's totals so far (for progress).
@@ -2445,13 +2445,24 @@ async fn thumb(
     Path((id, tier)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let tier = Tier::parse(&tier).ok_or_else(not_found)?;
-    let _permit = st.renders.acquire().await.expect("semaphore never closes");
-    let st2 = st.clone();
-    let bytes = tokio::task::spawn_blocking(move || thumb_of(&st2, id, tier))
+    // The permit goes along with the work. A page that scrolled on drops its
+    // request, which ends the wait here, but not a render already begun:
+    // that one must keep its place, or a long scroll would start hundreds.
+    let permit = st
+        .renders
+        .clone()
+        .acquire_owned()
         .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
-        .ok_or_else(not_found)?;
+        .expect("semaphore never closes");
+    let st2 = st.clone();
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        thumb_of(&st2, id, tier)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
+    .ok_or_else(not_found)?;
 
     Ok((
         [

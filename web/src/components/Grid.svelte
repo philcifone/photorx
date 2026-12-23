@@ -17,6 +17,7 @@
   import { MIN_CELL } from '../lib/gridsize.svelte';
   import type { GroupView } from '../lib/group';
   import type { Choose } from '../lib/select';
+  import { ThumbQueue } from '../lib/thumbqueue';
 
   let {
     photos,
@@ -340,6 +341,7 @@
       box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     scrollTop = scroller.scrollTop;
     viewHeight = scroller.clientHeight;
+    thumbs.scrolled(scrollTop, viewHeight);
     if (performance.now() > reanchorUntil) {
       const top = scrollTop + topInset - boxTop;
       anchor = top > 0 ? Math.floor(top / rowH) * cols : 0;
@@ -429,6 +431,14 @@
     measure();
   });
 
+  // Thumbnails load by the grid's own queue, those in view first.
+  const thumbs = new ThumbQueue();
+  $effect(() => {
+    const top = scrollTop - boxTop;
+    const from = Math.max(0, Math.floor((top + topInset) / rowH)) * cols;
+    thumbs.look(from, Math.max(from, Math.ceil((top + viewHeight) / rowH) * cols));
+  });
+
   // Report the layout to the keyboard handler (App.svelte).
   $effect(() => {
     columns = cols;
@@ -508,10 +518,10 @@
                 {#if shape}<span class="lift" style:inset={lifted(shape)}></span>{/if}
                 <img
                   draggable="false"
-                  src={thumbUrl(photo, 'g')}
                   alt={photo.name}
                   decoding="async"
                   use:fadeIn
+                  use:thumbs.load={{ url: thumbUrl(photo, 'g'), index: i }}
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
                     if (img.naturalHeight)

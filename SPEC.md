@@ -304,6 +304,9 @@ Views:
   back arrow goes up one folder.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
   rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
+  Thumbnails load five at a time from the grid's own queue (`thumbqueue.ts`):
+  those in view first, then the nearest. One that scrolls away is dropped, and
+  while the grid flies past nothing new is begun.
   Badges for pick, reject, stars and color on each cell (D-28).
 - **Stacks** (D-22): files of the same shot (`DSCF0007.RAF` and
   `DSCF0007.JPG`, same folder and base name) show as one cell. A decision on a
