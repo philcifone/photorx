@@ -694,8 +694,8 @@ same way.
 - **The add tab's room:** the steps narrow for the tab while it is out. The
   cards above them (Canvas, Raw) stand above it and keep their width. As the
   panel is dragged down, the tab leaves when it comes within 24 px of them.
-  On a phone too short for the tab to stand clear at rest, it stays, and
-  those cards narrow too.
+  Where a short screen rests the panel closer than that, the tab stays, and
+  those cards narrow only if more than its thin tip is beside them.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

@@ -19,13 +19,23 @@ export const TAB_FOOT = 14;
 /** The least room left between the tab and the cards above the steps. */
 const TAB_GAP = 24;
 
+/** From the tab's top down to the cards' end; under 0, it starts above it. */
+const gapBelow = (panel: number, topEnd: number) => panel - TAB_FOOT - TAB_HEIGHT - topEnd;
+
 /**
  * photoRx: whether the tab, at the foot of a panel this tall, stands clear
- * below the cards at its top (`topEnd`: where they end, unscrolled). Then
- * they need not make room for it; and as the panel is dragged down, the tab
- * leaves before it reaches them.
+ * below the cards at its top (`topEnd`: where they end, unscrolled). As the
+ * panel is dragged down, the tab leaves before it reaches them.
  */
-export const clearsTop = (panel: number, topEnd: number) => panel - TAB_FOOT - TAB_HEIGHT - topEnd >= TAB_GAP;
+export const clearsTop = (panel: number, topEnd: number) => gapBelow(panel, topEnd) >= TAB_GAP;
+
+/** How far the tab's curved end may rise beside a card: it swells slowly, and
+ *  this far down it sticks out about 15 px of the 24 px beside the cards. */
+const TAB_TIP = 22;
+
+/** photoRx: whether the tab itself, not just its thin tip, is beside the top
+ *  cards, which must then make room for it. */
+export const crowdsTop = (panel: number, topEnd: number) => gapBelow(panel, topEnd) < -TAB_TIP;
 
 /** Two decimals are plenty for a path, and keep it short. */
 const n = (v: number) => +v.toFixed(2);

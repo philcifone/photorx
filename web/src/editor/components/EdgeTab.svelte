@@ -32,7 +32,7 @@
   import { app } from '../lib/app.svelte';
   import { groupIconFor, iconFor } from '../lib/icons';
   import { groupEffects } from '../lib/palette';
-  import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, settlesOut, tabPath } from '../lib/edgetab';
+  import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
 
   let {
@@ -81,19 +81,24 @@
     const cards = top;
     if (!el) return;
     let settling: ReturnType<typeof setTimeout> | undefined;
-    // photoRx: clear of the cards at the top, it shows. On a phone too short
-    // for that, it shows beside them, and they make room (`tight`), but only
-    // once the panel rests there: dragged down, it leaves before it reaches
-    // them, and it does not flash by as the panel settles.
+    // photoRx: clear of the cards at the top, it shows. Where a short screen
+    // has the panel rest closer than that, it still shows, and they make
+    // room only if it is truly beside them (`tight`). Dragged down, it leaves
+    // before it reaches them, and it does not flash by as the panel settles.
+    let near = false;
     const place = (h: number) => {
       clearTimeout(settling);
-      const tall = h >= TAB_HEIGHT + 24;
-      if (clearsTop(h, cards ? cards.offsetTop + cards.offsetHeight : 0)) {
+      const end = cards ? cards.offsetTop + cards.offsetHeight : 0;
+      if (clearsTop(h, end)) {
         fits = true;
-        edgeTab.tight = false;
-      } else if (!tall) fits = false;
-      else if (el.closest('.grabbing')) fits = fits && edgeTab.tight;
-      else settling = setTimeout(() => (fits = edgeTab.tight = true), 150);
+        near = edgeTab.tight = false;
+      } else if (h < TAB_HEIGHT + 24) fits = false;
+      else if (el.closest('.grabbing')) fits = fits && near && (edgeTab.tight || !crowdsTop(h, end));
+      else
+        settling = setTimeout(() => {
+          fits = near = true;
+          edgeTab.tight = crowdsTop(h, end);
+        }, 150);
     };
     const measure = () => {
       const r = el.getBoundingClientRect();
