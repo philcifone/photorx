@@ -1,16 +1,29 @@
-# The gate (`just check`) on every push and pull request.
+# The gate (`just check`) on every push and pull request that changes
+# more than the docs.
 #
-# Kept the same as glitchRx's (.github/workflows/check.yml there); only
-# the app's name differs. 0.15.0 brief, slice 2, option 2A: GitHub's own
-# runners, inside an Arch Linux container, so the build sees the same
-# libraries as the AUR package (docs/briefs/release-0.15.0.md).
+# Kept the same as glitchRx's (.github/workflows/check.yml there), but for
+# the docs that count below and where the raw fixtures are. 0.15.0 brief,
+# slice 2, option 2A: GitHub's own runners, inside an Arch Linux container,
+# so the build sees the same libraries as the AUR package
+# (docs/briefs/release-0.15.0.md).
 
 name: check
 
+# Docs alone have nothing to test, but for what the site is built from: its
+# What's new page is CHANGELOG.md (site/src/content.config.ts), and its
+# screenshots are docs/images. "*.md" is the top folder's only, so the site's
+# own pages count too. The last pattern that matches a file decides.
 on:
   push:
     branches: ["**"]
+    paths: &code
+      - "**"
+      - "!*.md"
+      - "!docs/**"
+      - "CHANGELOG.md"
+      - "docs/images/**"
   pull_request:
+    paths: *code
 
 # Read the code, nothing more.
 permissions:
@@ -24,9 +37,13 @@ concurrency:
 env:
   # Inside the workspace, so they can be cached and the build user owns them.
   CARGO_HOME: ${{ github.workspace }}/.ci/cargo
-  RUSTUP_HOME: ${{ github.workspace }}/.ci/rustup
+  RUSTUP_HOME: ${{ github.workspace }}/.ci/rustup # not cached: quick to download
   npm_config_cache: ${{ github.workspace }}/.ci/npm
   CARGO_TERM_COLOR: always
+  # Neither helps a build that is thrown away, and both make the cache many
+  # times larger. The tests themselves run the same.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
   check:
@@ -51,17 +68,26 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Cache crates, builds, npm and raw fixtures
+      # GitHub keeps 10 GB of caches for a repository and drops the oldest
+      # past that. So no restore-keys: they start a new cache from the old
+      # one, which never shrinks. A changed key starts from nothing.
+      - name: Cache crates and their builds
         uses: actions/cache@v4
         with:
           path: |
-            .ci
+            .ci/cargo
             target
+          key: check-rust-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.github/workflows/check.yml') }}
+
+      - name: Cache npm and raw fixtures
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ci/npm
             crates/rx-raw/fixtures/*.CR2
             crates/rx-raw/fixtures/*.RAF
             crates/rx-raw/fixtures/*.dng
-          key: check-${{ hashFiles('Cargo.lock', 'web/package-lock.json', 'site/package-lock.json', 'crates/rx-raw/fixtures/README.md') }}
-          restore-keys: check-
+          key: check-files-${{ hashFiles('web/package-lock.json', 'site/package-lock.json', 'justfile') }}
 
       - name: Hand the workspace to the build user
         shell: bash
@@ -85,9 +111,8 @@ jobs:
 
   # The package's own build and tests, from a clean `git archive` with no
   # raw fixtures: what the gate above cannot see (scripts/package-check.sh).
-  # On main only, once the gate has passed.
+  # On main only, beside the gate rather than after it.
   package:
-    needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     container: archlinux:base-devel
@@ -108,10 +133,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            .ci
+            .ci/cargo
+            .ci/npm
             target/package-check/build
-          key: package-${{ hashFiles('Cargo.lock', 'web/package-lock.json') }}
-          restore-keys: package-
+          key: package-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'web/package-lock.json', '.github/workflows/check.yml') }}
 
       - name: Hand the workspace to the build user
         shell: bash
