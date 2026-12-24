@@ -337,7 +337,7 @@ piece, or everything but the piece. It changes pixels, so it is a step.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 
-### Small fixes, after part 2
+### Small fixes, before part 2 is built (proposed)
 
 Phil, 2026-12-24, from using 0.17.0. One branch, `small-fixes`.
 
@@ -347,18 +347,23 @@ Phil, 2026-12-24, from using 0.17.0. One branch, `small-fixes`.
   renumber twins when an edit opens. The same code is in glitchRx.
 - ○ **Fewer words on the common steps:** help lines and More info go, from a
   list Phil agrees first.
-- ○ **Deleting a step shows:** the card slides away and the gap closes, on
-  phone and desktop; nothing moves with reduced motion.
+- ○ **Deleting a step shows:** the card slides away, then the others move
+  from where they were to where they now are. So cards above come down only
+  when the list was scrolled to its end, cards below come up, and in a short
+  list nothing else moves. Nothing moves with reduced motion.
 - ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
   tone more than two stops and washes color out. A gentler curve is a new
   effect version in `glitchrx-core`; saved edits keep the old one.
-- ○ **Faster EQs.** On a 2048 px picture: Detail EQ 166 ms, Zone EQ 53, Hue EQ
-  26, Neutrals EQ 17 (Exposure 3). At 24 MP: 1.9 s and 0.6 s for the first
-  two. Parts of both run on one core.
-- ○ **A DNG edited in Lightroom** shows Lightroom's picture, stored in the
-  file, until a tool is touched. Proposed: keep it in the library, and
-  develop the raw as soon as the editor opens, for DNGs whose preview another
-  app made (the `PreviewApplicationName` tag; check on a real file).
+- ○ **Dragging a slider reruns every step.** glitchRx keeps the picture after
+  each step and starts from the one that changed (`docs.rs`, `RenderCache`);
+  photoRx's fit view starts from the photo each time, a raw's development
+  included (zoomed in, `prefixes` keeps one point only). Bring that here, with its memory
+  limit: what Smush gives by hand, for every step above the one being
+  changed. First, as it helps every photo with several steps.
+- ○ **Faster EQs,** then. On a 2048 px picture: Detail EQ 166 ms, Zone EQ 53,
+  Hue EQ 26, Neutrals EQ 17 (Exposure 3). At 24 MP: 1.9 s and 0.6 s for the
+  first two. Parts of both run on one core. glitchRx's own are fine (its EQ,
+  Bass and treble, and pass filters: about 26 ms on a 1600 px preview).
 
 ### Part 3: black and white
 

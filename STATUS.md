@@ -94,9 +94,9 @@ Updated 2026-12-24.
   library too.
 
 Part 1 is finished. Part 2, masks and duplicating a piece: both options
-rounds are picked, and saved in `docs/briefs/masks-and-pieces.md` (branch
-`masks-options`, docs only). Ready to build when Phil says, `rx-ui` first.
-The notes from using 0.17.0 are in ROADMAP, "Small fixes, after part 2"; the
+rounds are picked, and saved in `docs/briefs/masks-and-pieces.md`. Ready to
+build when Phil says, `rx-ui` first.
+The notes from using 0.17.0 are in ROADMAP, "Small fixes"; the
 list of words to remove waits for Phil.
 
 ## Next up
