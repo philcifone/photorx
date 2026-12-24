@@ -499,8 +499,8 @@ pub fn curves(
 /// result is the same however the picture is cut.
 pub(crate) fn bands<S: Sample>(rgb: &mut [S], f: impl Fn(&mut [S]) + Sync) {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    // Small pictures (previews) are not worth the threads.
-    let per = (rgb.len() / 3).div_ceil(threads).max(1 << 16) * 3;
+    // Bands of at least 16K pixels: less is not worth a thread.
+    let per = (rgb.len() / 3).div_ceil(threads).max(1 << 14) * 3;
     if per >= rgb.len() {
         f(rgb);
         return;
@@ -509,6 +509,33 @@ pub(crate) fn bands<S: Sample>(rgb: &mut [S], f: impl Fn(&mut [S]) + Sync) {
         for band in rgb.chunks_mut(per) {
             let f = &f;
             s.spawn(move || f(band));
+        }
+    });
+}
+
+/// Fill `out`, rows of `width` values, a band of rows per processor at
+/// once: `f` gets each row's number and the row. For work where a row does
+/// not depend on another's result, so it is the same however it is cut.
+pub(crate) fn rows<T: Send>(out: &mut [T], width: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    let width = width.max(1);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    // Bands of at least 32K values: less is not worth a thread.
+    let per = (out.len() / width)
+        .div_ceil(threads)
+        .max((1usize << 15).div_ceil(width));
+    let run = |first: usize, band: &mut [T]| {
+        for (r, row) in band.chunks_mut(width).enumerate() {
+            f(first + r, row);
+        }
+    };
+    if per * width >= out.len() {
+        run(0, out);
+        return;
+    }
+    std::thread::scope(|s| {
+        for (i, band) in out.chunks_mut(per * width).enumerate() {
+            let run = &run;
+            s.spawn(move || run(i * per, band));
         }
     });
 }
