@@ -5,7 +5,8 @@
      a tap does the same.
 
      On the folder list it says photoRx; in a folder, or editing, the
-     folder's name, and photoRx heads the drawer. -->
+     folder's name after "../", so it reads as a place and not as the app's
+     name, and photoRx heads the drawer. -->
 <script lang="ts">
   import { ChevronDown, ChevronLeft, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
@@ -45,6 +46,7 @@
   const BACK = 38; // the arrow's room, px
   const CHEVRON = 20;
   const CURVE = 26; // half the curve's run, which the words stay clear of
+  const UP = '../';
   let words = $state(0);
   $effect(() => {
     width = Math.min(most, Math.max(114, words + CHEVRON + CURVE + (name ? BACK + 10 : 30)));
@@ -59,7 +61,8 @@
     const { fontSize, fontFamily, wordSpacing } = getComputedStyle(measure);
     pen.font = `${fontSize} ${fontFamily}`;
     const gap = parseFloat(wordSpacing) || 0;
-    return cutMiddle(name, room, (t) => pen.measureText(t).width + gap * (t.split(' ').length - 1));
+    // "../" always shows whole.
+    return cutMiddle(name, room, (t) => pen.measureText(UP + t).width + gap * (t.split(' ').length - 1));
   });
 
   // How far it is pulled: 0 shut, 1 open. The part of the tab behind the
@@ -112,7 +115,7 @@
 
 {#if open}<button class="behind" tabindex="-1" aria-label="Close the menu" onclick={() => settle(false)}></button>{/if}
 <!-- Its name's whole width, wherever the tab cuts it. -->
-<span class="measure" bind:this={measure} bind:clientWidth={words} aria-hidden="true">{name || 'photoRx'}</span>
+<span class="measure" bind:this={measure} bind:clientWidth={words} aria-hidden="true">{name ? UP + name : 'photoRx'}</span>
 
 <div class="pull" style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
   <nav class="drawer" bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
@@ -166,7 +169,7 @@
         aria-label="{name || 'photoRx'}, menu"
         onclick={(e) => e.detail === 0 && settle(!open)}
       >
-        {#if name}<span class="folder" title={name}>{shown}</span>{:else}<h1>photoRx</h1>{/if}
+        {#if name}<span class="folder" title={name}><span class="above">{UP}</span>{shown}</span>{:else}<h1>photoRx</h1>{/if}
         <span class={['chevron', { up: open }]}><ChevronDown size={16} strokeWidth={2} /></span>
       </button>
     </HangingTab>
@@ -236,6 +239,10 @@
   .folder {
     overflow: hidden;
     white-space: pre;
+  }
+
+  .above {
+    opacity: 0.6;
   }
 
   .chevron {

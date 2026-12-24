@@ -757,8 +757,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   the panel, folded away per device. Its lights mark what is clipped (any
   channel at its end, or all three black) over the photo and its sharp part.
 - **On a phone the name tab** (`PullTab.svelte`) says where you are and pulls
-  a menu down: all folders, the theme, Settings, the version. A name too long
-  is cut in its middle.
+  a menu down: all folders, the theme, Settings, the version. `../` before
+  the folder's name says it is a place. A name too long is cut in its middle.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.
