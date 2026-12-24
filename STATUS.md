@@ -91,6 +91,11 @@ Updated 2026-12-23.
 - `edits-safe`: a saved edit is never lost to a failed save, a page closed
   too soon, a second tab or device, or undoing a turn.
 
+On a branch, for Phil to merge:
+
+- `phrx-file-wins`: a `.phrx` in the library that was saved on another
+  computer opens as saved there, not with photoRx's older changes.
+
 Part 1 is finished. Next: part 2, masks (a brief and an options round
 first; the round as local pages to play with, in `docs/options/masks/`).
 
@@ -111,11 +116,6 @@ Later, no order:
 ## Open questions
 
 - None.
-
-To fix: the file is the work. A `.phrx` saved on another computer must open
-as saved there. Outside the library it does (`db::open_loose`). **Inside the
-library it does not:** a scan keeps the edit photoRx holds for it, which then
-hides the newer file's steps.
 
 ## Release runbook: the release branch (agent)
 
