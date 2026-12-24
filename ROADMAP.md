@@ -349,28 +349,11 @@ animation. What is left:
 
 ### The editor's top bar, a histogram, and the Raw toolbox
 
-▶ Phil, 2026-12-24. The top bar and the histogram have an options page,
-`docs/options/top-bar/`, waiting for Phil's picks. A quick round for the Raw
-toolbox follows.
+✓ The top bar and the histogram, picked on `docs/options/top-bar/` (1B, 3A,
+4C, colors with a tap for brightness, lights for clipping) and built on
+branch `top-bar`.
 
-**The top bar on a phone.** The folder's name could not be read. The photo
-count and the hold-for-original key are gone from it (the photo itself is
-held).
-
-- Phil's idea: the photoRx name tab comes back there, and opens more
-  settings, sliding down as Artaraxia's phone menu does (its `.phone-menu`
-  in `static/css/app.css` and `templates/base.html`: the tab is the drawer's
-  handle and hangs from its foot).
-- To settle: what the drawer holds, and where the way back to the photos
-  goes, as the back arrow stands where the tab would.
-
-**A histogram** in edit mode, that can be put away.
-
-- Phil's ideas: in the top bar, or something small and subtle at the
-  photo's edge, as the add tab is.
-- Clipping warnings with it (beta feedback asked for both).
-- The server counts one already, for Levels and Curves
-  (`POST /api/photos/{id}/histogram`).
+○ A quick options round for the Raw toolbox.
 
 **The Raw toolbox** should match the steps: a card per kind of setting, each
 folding open, on the phone as on the desktop.

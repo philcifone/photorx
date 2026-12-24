@@ -25,6 +25,8 @@
   import { photoRect } from 'rx-ui/mask';
   import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
+  import ClipMarks from './ClipMarks.svelte';
+  import { clipping } from '../lib/clipping.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
@@ -396,6 +398,20 @@
         style:width="{patch.rect.w * shownRect.w}px"
         style:height="{patch.rect.h * shownRect.h}px"
       />
+    {/if}
+    {#if (clipping.low || clipping.high) && !app.comparing && !app.standIn && app.imageUrl}
+      <!-- The histogram's lights: what is clipped, over the picture, and
+           over its sharp part from that part's own pixels. -->
+      <ClipMarks src={app.imageUrl} x={shownRect.x} y={shownRect.y} w={shownRect.w} h={shownRect.h} />
+      {#if patch}
+        <ClipMarks
+          src={patch.url}
+          x={shownRect.x + patch.rect.x * shownRect.w}
+          y={shownRect.y + patch.rect.y * shownRect.h}
+          w={patch.rect.w * shownRect.w}
+          h={patch.rect.h * shownRect.h}
+        />
+      {/if}
     {/if}
     {#if app.rawing && app.clipped.show && app.clipped.url && !app.comparing}
       <!-- photoRx (D-67): the raw's clipped areas, striped. The stripes are

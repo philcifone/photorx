@@ -54,6 +54,8 @@
   import MaskScreen from 'rx-ui/MaskScreen.svelte';
   import Handle from 'rx-ui/Handle.svelte';
   import type { Place } from 'rx-ui/pane';
+  import Histogram from '../editor/components/Histogram.svelte';
+  import { noClipping } from '../editor/lib/clipping.svelte';
   import Loupe from '../editor/components/Loupe.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
@@ -197,6 +199,17 @@
     m.addEventListener('change', on);
     return () => m.removeEventListener('change', on);
   });
+  // The histogram: under the photo on a phone, always; on a desktop on top of
+  // the panel, where a chevron puts it away.
+  const HISTOGRAM_KEY = 'photorx.histogramHidden';
+  let histogramHidden = $state(storageGet(HISTOGRAM_KEY) === '1');
+  function toggleHistogram() {
+    histogramHidden = !histogramHidden;
+    storageSet(HISTOGRAM_KEY, histogramHidden ? '1' : '0');
+    if (histogramHidden) noClipping();
+  }
+  const histogramOf = $derived(app.imageUrl ?? app.stored?.url ?? thumbUrl(photo, 'p'));
+  $effect(() => noClipping);
   // photoRx: the Raw toolbox takes the steps' place in the panel. On a
   // phone that is the sheet (Phil, 2026-12-05: "drag up/down the raw
   // sensor pane with that handle like I can the step pane"), so the
@@ -513,7 +526,12 @@
         {/each}
       </div>
       <!-- Phones: the photo's place in the list, in the strip's room. -->
-      <span class="place">{index + 1} of {photos.length}</span>
+      {#if phone}
+        <div class="count">
+          <div class="behind"><Histogram src={histogramOf} /></div>
+          <span class="place">{index + 1} of {photos.length}</span>
+        </div>
+      {/if}
       <button
         class="icon-btn flat"
         aria-label="Next photo"
@@ -569,6 +587,20 @@
     </div>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body" inert={info}>
+      {#if !phone}
+        <div class={['histogram-top', { away: histogramHidden }]}>
+          {#if !histogramHidden}<div class="graph"><Histogram src={histogramOf} /></div>{/if}
+          <button
+            class="fold"
+            onclick={toggleHistogram}
+            aria-expanded={!histogramHidden}
+            aria-label={histogramHidden ? 'Show the histogram' : 'Hide the histogram'}
+            title={histogramHidden ? 'Show the histogram' : 'Hide the histogram'}
+          >
+            <ChevronDown size={14} strokeWidth={1.75} />
+          </button>
+        </div>
+      {/if}
       {#if app.rawing}<RawTool sheet={phone} />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{/if}
       <!-- Kept while a screen has its place, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing || !!app.maskTarget}>
@@ -863,8 +895,75 @@
     outline-offset: -2px;
   }
 
+  /* Phones: the count, over the histogram. */
+  .count {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .behind {
+    position: absolute;
+    inset: 4px 0 0;
+    --histogram-gray: color-mix(in srgb, var(--stage-fg) 45%, var(--stage));
+    --histogram-strength: 0.72;
+  }
   .place {
-    display: none;
+    position: relative;
+    pointer-events: none;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    /* Clear of the shape behind it, whatever that is. */
+    text-shadow:
+      0 0 2px var(--stage),
+      0 0 4px var(--stage),
+      0 0 8px var(--stage);
+  }
+
+  /* Desktops: on top of the panel, cut into it, its handle under it. */
+  .histogram-top {
+    flex: none;
+    padding: 12px 16px 0;
+  }
+  .graph {
+    height: 88px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
+    box-shadow: var(--field);
+  }
+  .histogram-top .fold {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 16px;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    margin: 0 auto -6px;
+    position: relative; /* over the steps' shade */
+    z-index: 3;
+    color: var(--fg-dim);
+  }
+  .fold :global(svg) {
+    rotate: 180deg;
+    transition: rotate 0.2s ease;
+  }
+  .fold:hover {
+    color: var(--fg);
+  }
+  .away {
+    padding-top: 0;
+  }
+  .histogram-top.away .fold {
+    margin-bottom: -10px;
+  }
+  .away .fold :global(svg) {
+    rotate: 0deg;
   }
 
   .sheet {
@@ -1093,12 +1192,6 @@
 
     .strip {
       display: none;
-    }
-
-    .place {
-      display: inline;
-      font-size: 0.85rem;
-      font-variant-numeric: tabular-nums;
     }
 
     .wide {

@@ -26,6 +26,13 @@ version always opens in a later one.
 - **Mask views and colors.** Beside the apple: the mask as a color over the
   photo (red, green, blue or yellow), in black and white, or the photo cut out
   on gray.
+- **A histogram in the editor:** behind the photo count on a phone, on top of
+  the panel on a computer, where a chevron hides it. It follows every change.
+  Tap it to switch between colors and brightness. A light at each end shows
+  when blacks or highlights are lost; tap it to see where on the photo.
+- **A pull-down menu on phones.** The tab at the top left has the folder's
+  name, with room to read it, and the way back. Pull it down, or tap it, for
+  all folders, the theme and Settings.
 - **A magnifier for small brushes,** which shows what your finger covers. Off
   until you switch it on in Settings.
 
@@ -68,8 +75,7 @@ version always opens in a later one.
   its name.
 - A deleted step slides away, and the others move into place.
 - The editor's top bar no longer has a key for the original: press and hold
-  the photo, or hold `\`. On a phone the photo count is gone from it too, so
-  the folder's name has more room.
+  the photo, or hold `\`.
 - Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser
   never sends it unencrypted.
 

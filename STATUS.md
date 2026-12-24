@@ -106,8 +106,8 @@ magnifier, leaving modes, shapes staying on the photo. It waits on:
 - **glitchRx's `mask-engine`:** zoomed-in speed, Refine, grow, flow, Ellipse,
   Loop, color range, the mask list, Collage and Piece. Their controls follow.
 
-The options round for the editor's top bar and a histogram waits for Phil's
-picks (`docs/options/top-bar/`); the Raw toolbox's follows.
+The phone's top bar and the histogram are built on `top-bar`, on top of
+`mask-tools`. The Raw toolbox's options round follows.
 HSL's Lightness needs glitchRx first ("To bring to glitchRx").
 
 ## Next up

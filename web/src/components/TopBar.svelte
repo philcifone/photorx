@@ -7,16 +7,18 @@
      in edit mode, Export the edited photo (D-49, Phil, 2026-12-04; it was
      Export from 2026-12-01, which moved to the filter rows).
 
-     On phones, inside a folder, the back arrow takes the name tab's place,
-     so the folder's name gets the room; the tab shows on the folder list.
-     Export becomes an icon, and the theme toggle leaves the bar (it is in
-     Settings).
+     On phones the name tab says where you are: photoRx on the folder list,
+     else the folder's name, with the way back on it. It pulls down a menu
+     with the theme, Settings and all folders, which leave the bar
+     (PullTab.svelte). Export becomes an icon.
 
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
   import { ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import HangingTab from './HangingTab.svelte';
+  import PullTab from './PullTab.svelte';
   import { hangingCurve, lineEnd } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
@@ -32,6 +34,7 @@
     onsettings,
     action,
     onback = null,
+    version = '',
     tools = null,
     tabEdge = $bindable(0),
   }: {
@@ -52,6 +55,8 @@
     action: { kind: 'edit' | 'export'; enabled: boolean; title: string; run: () => void };
     /** In edit mode: the back arrow leaves it, on every screen size. */
     onback?: (() => void) | null;
+    /** The server's, at the foot of the phone's menu. */
+    version?: string;
     /** In edit mode: its keys (undo, redo), where Rescan is. */
     tools?: Snippet | null;
     /** Out: where the position line stops, px from the right (lineEnd). */
@@ -72,6 +77,12 @@
     tabEdge = lineEnd(endW, curve.s);
   });
 
+  /** One column (App.svelte): the name tab pulls down. */
+  const phone = new MediaQuery('max-width: 720px');
+  let barW = $state(390);
+  let keysW = $state(90);
+  let pullW = $state(114);
+
   // On phones, the folder's own name rather than a path cut off midway.
   const leaf = $derived(where.slice(where.lastIndexOf('/') + 1));
 
@@ -84,62 +95,76 @@
 </script>
 
 <header
-  class:in-folder={inFolder}
-  class:editing={!!tools}
+  bind:clientWidth={barW}
+  style:--name-w={phone.current ? `${pullW}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
-  <a class="tab name" href="#/" title="All folders" bind:clientWidth={nameW}>
-    <HangingTab id="tab-name" w={nameW} h={tabH} visible={DEPTH}><h1>photoRx</h1></HangingTab>
-  </a>
+  {#if phone.current}
+    <PullTab
+      name={inFolder ? leaf : ''}
+      {upHref}
+      {onback}
+      {onsettings}
+      {version}
+      most={barW - endW - keysW - 8}
+      depth={DEPTH}
+      safe={Math.max(0, tabH - DEPTH)}
+      bind:width={pullW}
+    />
+  {:else}
+    <a class="tab name" href="#/" title="All folders" bind:clientWidth={nameW}>
+      <HangingTab id="tab-name" w={nameW} h={tabH} visible={DEPTH}><h1>photoRx</h1></HangingTab>
+    </a>
+  {/if}
 
   <div class="middle">
-    {#if onback}
-      <button class="icon-btn flat back always" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
+    {#if onback && !phone.current}
+      <button class="icon-btn flat back" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
-    {:else if inFolder}
-      <a class="icon-btn flat back" href={upHref} aria-label="Up one folder">
-        <ChevronLeft size={22} strokeWidth={1.75} />
-      </a>
     {/if}
-    <span class="where" title={where}>
-      <span class="full">{where}</span><span class="leaf">{leaf}</span>
-    </span>
-    {#if total !== null}
-      <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
-    {:else if count > 0}
-      <span class="count">{count.toLocaleString()}<span class="unit">{' '}photos</span></span>
-    {/if}
-    {#if tools}
-      {@render tools()}
-    {:else}
-    <button
-      class="icon-btn flat"
-      class:spinning={scanning}
-      aria-label={scanning ? 'Scanning the library' : 'Rescan the library'}
-      title={scanning ? 'Scanning...' : 'Rescan the library'}
-      disabled={scanning}
-      onclick={onrescan}
-    >
-      <RefreshCw size={20} strokeWidth={1.75} />
-    </button>
-    {/if}
-    <button
-      class="icon-btn flat theme"
-      aria-label={dark ? 'Light theme' : 'Dark theme'}
-      title={dark ? 'Light theme' : 'Dark theme'}
-      onclick={toggleTheme}
-    >
-      {#if dark}
-        <Sun size={20} strokeWidth={1.75} />
-      {:else}
-        <Moon size={20} strokeWidth={1.75} />
+    <span class="where" title={where}>{phone.current ? '' : where}</span>
+    <div class="keys" bind:clientWidth={keysW}>
+      {#if tools && phone.current}
+        <!-- Editing on a phone: the row under the photo says how many. -->
+      {:else if total !== null}
+        <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
+      {:else if count > 0}
+        <span class="count">{count.toLocaleString()}<span class="unit">{' '}photos</span></span>
       {/if}
-    </button>
-    <button class="icon-btn flat" aria-label="Settings" title="Settings" onclick={onsettings}>
-      <Settings size={20} strokeWidth={1.75} />
-    </button>
+      {#if tools}
+        {@render tools()}
+      {:else}
+        <button
+          class="icon-btn flat"
+          class:spinning={scanning}
+          aria-label={scanning ? 'Scanning the library' : 'Rescan the library'}
+          title={scanning ? 'Scanning...' : 'Rescan the library'}
+          disabled={scanning}
+          onclick={onrescan}
+        >
+          <RefreshCw size={20} strokeWidth={1.75} />
+        </button>
+      {/if}
+      {#if !phone.current}
+        <button
+          class="icon-btn flat"
+          aria-label={dark ? 'Light theme' : 'Dark theme'}
+          title={dark ? 'Light theme' : 'Dark theme'}
+          onclick={toggleTheme}
+        >
+          {#if dark}
+            <Sun size={20} strokeWidth={1.75} />
+          {:else}
+            <Moon size={20} strokeWidth={1.75} />
+          {/if}
+        </button>
+        <button class="icon-btn flat" aria-label="Settings" title="Settings" onclick={onsettings}>
+          <Settings size={20} strokeWidth={1.75} />
+        </button>
+      {/if}
+    </div>
   </div>
 
   <!-- The main action, in the name tab's mirror image, green. -->
@@ -304,13 +329,11 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .back,
-  .leaf {
-    display: none;
-  }
-  /* Edit mode's way back shows on every screen. */
-  .back.always {
-    display: inline-grid;
+  .keys {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: inherit;
   }
   .spinning :global(svg) {
     animation: spin 1s linear infinite;
@@ -323,73 +346,26 @@
 
   /* ---- Phones ------------------------------------------------------ */
 
-  /* Phones: Export becomes a narrower tab around its icon, and the theme
-     toggle leaves the bar for Settings (Phil, 2026-12-01). */
+  /* Phones: Export becomes a narrower tab around its icon. */
   @media (max-width: 599px) {
     header {
-      --name-w: 122px;
       --end-w: 68px;
     }
-    /* Editing: the room goes to the folder's name. */
-    .editing .count {
-      display: none;
-    }
-    .label,
-    .theme {
+    .label {
       display: none;
     }
   }
   @media (max-width: 429px) {
     header {
-      --name-w: 114px;
       --end-w: 64px;
     }
-    .name h1 {
-      font-size: 1.08rem;
-    }
     .middle {
-      gap: 4px;
+      gap: 0;
+      padding: 0 2px;
     }
     /* "1,237", not "1,237 photos": the folder's name needs the room. */
     .unit {
       display: none;
-    }
-  }
-  @media (max-width: 359px) {
-    header {
-      --name-w: 98px;
-    }
-    .name h1 {
-      font-size: 0.98rem;
-    }
-  }
-  /* In a folder on a phone (the one-column layout, App.svelte): the back
-     arrow instead of the name tab, and the bar runs edge to edge. */
-  @media (max-width: 720px) {
-    .in-folder {
-      grid-template-columns: minmax(0, 1fr) calc(var(--end-w) + var(--safe-right));
-    }
-    .in-folder::before {
-      inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) 0 0;
-    }
-    .in-folder .end {
-      grid-column: 2;
-    }
-    .in-folder .name {
-      display: none;
-    }
-    .in-folder .middle {
-      grid-column: 1;
-      padding-left: calc(2px + var(--safe-left));
-    }
-    .in-folder .back {
-      display: inline-grid;
-    }
-    .full {
-      display: none;
-    }
-    .leaf {
-      display: inline;
     }
   }
 </style>
