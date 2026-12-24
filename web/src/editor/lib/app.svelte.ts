@@ -1378,8 +1378,7 @@ export class App {
       if (odd) throw new Error(`it has ${odd}, which this version does not know`);
       this.edit = edit;
       this.recipe = fromSaved(saved, (e) => this.effect(e));
-      const numbered = numberSteps(this.recipe.steps);
-      if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
+      this.numberSteps();
       this.history = new History(this.snapshot());
       this.revision++;
       if (this.dormant) this.working = null;
@@ -1581,11 +1580,21 @@ export class App {
    */
   changed(commit = true): void {
     this.tidyGroups();
-    const numbered = numberSteps(this.recipe.steps);
-    if (numbered !== this.recipe.steps) this.recipe.steps = numbered;
+    this.numberSteps();
     this.revision++;
     this.render();
     if (commit) this.commit();
+  }
+
+  /** Number the steps (stepnames.ts), those kept in a smush first. */
+  private numberSteps(): void {
+    const { smush, steps } = this.recipe;
+    const kept = smush?.jams ?? [];
+    const all = [...kept, ...steps];
+    const numbered = numberSteps(all);
+    if (numbered === all) return;
+    if (smush && kept.length) smush.jams = numbered.slice(0, kept.length);
+    this.recipe.steps = numbered.slice(kept.length);
   }
 
   /** Record the current recipe in history (no-op if unchanged), and save it. */
@@ -2115,12 +2124,13 @@ export class App {
     }
   }
 
-  private async runPreview(id: number, recipe: RecipeDto, rev: number): Promise<void> {
+  private async runPreview(id: number, recipe: RecipeDto, rev: number, sharp = false): Promise<void> {
     try {
       // Sized for the stage in CSS pixels, as glitchRx's fast renders are:
       // a quarter of the bytes on a high-density screen, so the picture
       // keeps up with a slider. The sharp version follows (settleSharp).
-      const fit = this.box.w > 0 && this.box.h > 0 ? { w: this.box.w, h: this.box.h } : undefined;
+      const ratio = sharp ? Math.min(this.box.dpr, 3) : 1;
+      const fit = this.box.w > 0 && this.box.h > 0 ? { w: this.box.w * ratio, h: this.box.h * ratio } : undefined;
       const res = await api.preview(id, recipe, false, undefined, fit);
       if (this.doc?.id !== id) return; // switched photo
       if (rev < this.imageRevision) return; // a newer picture is showing
@@ -2135,7 +2145,7 @@ export class App {
       this.hasIcc = res.icc;
       this.previewSize = { w: res.width, h: res.height };
       this.error = null;
-      this.settleSharp();
+      this.settleSharp(sharp);
       this.zoomIfAsked();
     } catch (e) {
       this.fail(e);
@@ -2219,11 +2229,10 @@ export class App {
   previewSize = $state<{ w: number; h: number } | null>(null);
 
   /**
-   * photoRx: at fit, the preview has fewer pixels than the screen shows (a
-   * tight crop of the 2048 px preview, or a large high-density screen), so
-   * it looks soft. Then, once changes stop, a patch of the whole picture
-   * from the full-resolution render takes its place, as glitchRx settles
-   * to an exact render.
+   * photoRx: at fit, the preview on screen has fewer pixels than the screen
+   * shows, so it looks soft: a slider's picture on a high-density screen, a
+   * tight crop, or a very large screen. Once changes stop, a sharper one
+   * takes its place (settleSharp).
    */
   get softAtFit(): boolean {
     const g = this.geometry;
@@ -2241,10 +2250,28 @@ export class App {
     return !!this.patch && this.patch.rev >= this.imageRevision && (this.zoomed || this.softAtFit);
   }
 
-  private settleSharp(): void {
+  /**
+   * Sharpen a soft picture at fit once changes stop, in two goes. First the
+   * preview again at the screen's own pixels (`sharp`), which comes in
+   * tens of milliseconds and is all a phone needs. Only if that is still
+   * soft (it is 2048 px at most), a patch of the photo at full size, which
+   * can take a second or more.
+   */
+  private settleSharp(sharp = false): void {
     if (!this.softAtFit) return;
     clearTimeout(this.viewTimer);
-    this.viewTimer = setTimeout(() => this.requestPatch(), FIT_SETTLE_MS);
+    this.viewTimer = setTimeout(() => (sharp ? this.requestPatch() : this.requestSharp()), sharp ? 0 : FIT_SETTLE_MS);
+  }
+
+  /** The preview again, at the screen's own pixels. */
+  private requestSharp(): void {
+    const doc = this.doc;
+    // As requestPatch: the crop screen hides the stage.
+    if (!doc || this.cropping || !this.softAtFit) return;
+    const recipe = this.stageDto();
+    const rev = this.revision;
+    this.busy = true;
+    this.queue.request(() => this.runPreview(doc.id, recipe, rev, true));
   }
 
   /**
