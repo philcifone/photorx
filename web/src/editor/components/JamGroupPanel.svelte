@@ -10,7 +10,7 @@
   import { STEP } from '../lib/words';
   import StepCard from './StepCard.svelte';
   import BlendSection from './BlendSection.svelte';
-  import MaskToggle from './MaskToggle.svelte';
+  import MaskToggle from 'rx-ui/MaskToggle.svelte';
 
   let { group, steps }: { group: JamGroup; steps: { step: StepState; i: number }[] } = $props();
 

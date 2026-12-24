@@ -6,7 +6,7 @@
   import Check from '@lucide/svelte/icons/check';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { app } from '../lib/app.svelte';
-  import { sliderScale } from '../lib/slider';
+  import { sliderScale } from 'rx-ui/slider';
   import { DEFAULT_FEATHER } from '../lib/spots';
   import RangeInput from './RangeInput.svelte';
 

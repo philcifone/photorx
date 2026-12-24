@@ -51,6 +51,7 @@
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
+  import MaskScreen from 'rx-ui/MaskScreen.svelte';
   import Handle from 'rx-ui/Handle.svelte';
   import type { Place } from 'rx-ui/pane';
   import Loupe from '../editor/components/Loupe.svelte';
@@ -560,7 +561,7 @@
         picture={photoEl}
         pane={sheetEl}
         labels={{
-          down: rawInSheet ? 'Show the raw settings' : 'Show the steps',
+          down: rawInSheet ? 'Show the raw settings' : app.masking ? 'Show the mask' : 'Show the steps',
           expanded: 'Shrink the panel',
           normal: 'Expand the panel',
         }}
@@ -568,9 +569,9 @@
     </div>
     <!-- Fades while the panel is down to its grabber. -->
     <div class="sheet-body" inert={info}>
-      {#if app.rawing}<RawTool sheet={phone} />{/if}
-      <!-- Kept while the raw settings are up, so it comes back as it was. -->
-      <div class="steps" class:away={!!app.rawing}>
+      {#if app.rawing}<RawTool sheet={phone} />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{/if}
+      <!-- Kept while a screen has its place, so it comes back as it was. -->
+      <div class="steps" class:away={!!app.rawing || !!app.maskTarget}>
         <StepStack covered={info || drawn} />
       </div>
     </div>

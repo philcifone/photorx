@@ -22,9 +22,9 @@
   // render, asked for once the view holds still.
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
-  import { photoRect } from '../lib/mask';
+  import { photoRect } from 'rx-ui/mask';
   import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
-  import MaskPainter from './MaskPainter.svelte';
+  import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
@@ -400,10 +400,19 @@
         style:height="{rect.h}px"
       />
     {/if}
-    {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
+    {#if app.masking && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
-           a crop: masks are shares of the photo. -->
-      <MaskPainter bind:this={painter} bind:cursor={paintCursor} rect={maskRect} canvas={rect} stage={g.box} />
+           a crop: masks are shares of the photo. So does a feather, since
+           photoRx crops after its steps. -->
+      <MaskPainter
+        bind:this={painter}
+        bind:cursor={paintCursor}
+        host={app}
+        rect={maskRect}
+        visible={rect}
+        stage={g.box}
+        hidden={app.comparing}
+      />
     {:else if app.retouching && !app.comparing && app.retouchTarget && g && maskRect}
       <!-- photoRx: spots are shares of the whole photo too. -->
       <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} />

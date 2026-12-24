@@ -36,6 +36,7 @@
   import DeleteLibraryDialog from './DeleteLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import XMark from './XMark.svelte';
+  import { app as editor } from '../editor/lib/app.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
   let { onchange }: { onchange: (s: Settings) => void } = $props();
@@ -441,6 +442,23 @@
         </label>
       </section>
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
+
+      <!-- This device's, so it acts at once, as the theme does. -->
+      <h3 class="section-label">Masks</h3>
+      <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Magnifier</span>
+            <span class="dim small">Shows what your finger covers, for small brushes</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={editor.tool.magnify}
+            onchange={(e) => editor.setTool({ magnify: e.currentTarget.checked })}
+          />
+        </label>
+      </section>
 
       <!-- One switch per file kind, folded into one row until opened
            (Phil, 2026-12-01: it took over the whole screen). -->

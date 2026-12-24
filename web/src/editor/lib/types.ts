@@ -137,60 +137,12 @@ export interface ServerConfig {
  * How many interleaved channels the samples form: mono, stereo, or three
  * (with 8-bit samples, one per color, so R, G and B are processed alone).
  */
+import type { Mask } from 'rx-ui/mask';
+
 export type Channels = 1 | 2 | 3;
 
-/** How a mask operation combines with the mask so far. */
-export type MaskMode = 'add' | 'subtract' | 'intersect';
-
-/** One stroke of a brush component. */
-export interface Stroke {
-  /** Take back this brush's own paint instead of adding to it. */
-  erase?: boolean;
-  /** Diameter as a share of the picture's longer side. */
-  size: number;
-  hardness: number;
-  /** Flat x, y list, as fractions of the picture. */
-  points: number[];
-}
-
-/**
- * One mask component (see crates/glitchrx-core/src/mask.rs). Positions are
- * fractions of the picture (x of the width, y of the height); sizes are
- * fractions of its longer side.
- */
-export type MaskOp = MaskCommon &
-  (
-    | { shape: 'brush'; stroke: Stroke[] }
-    | { shape: 'linear'; from: [number, number]; to: [number, number] }
-    /** A circle: centre `from`, edge through `to`. Hard-edged unless `hardness` < 1. */
-    | { shape: 'radial'; from: [number, number]; to: [number, number]; hardness?: number }
-    /** A rectangle: centre (fractions), size (shares of the longer side), clockwise turn in degrees. */
-    | { shape: 'rect'; center: [number, number]; size: [number, number]; angle?: number }
-    /** A closed pen outline: [x, y] corners and [x, y, hx, hy] smooth points (see lib/shapes.ts). */
-    | { shape: 'path'; points: number[][] }
-    | { shape: 'brightness'; low: number; high: number; soft: number }
-  );
-
-/** What every mask component has besides its shape. */
-export interface MaskCommon {
-  mode: MaskMode;
-  /** How strongly it counts, 0..1 (default 1). */
-  opacity?: number;
-  /** Blur of its edges, as a share of the longer side (default 0). */
-  feather?: number;
-  /** Switched off: kept, but the mask is drawn without it (D-75). */
-  off?: boolean;
-}
-
-export type MaskShape = MaskOp['shape'];
-
-/** Where a step's result shows. The server omits empty and default fields. */
-export interface Mask {
-  invert?: boolean;
-  /** Switched off: kept, but the step shows everywhere (D-73). */
-  off?: boolean;
-  op?: MaskOp[];
-}
+// Masks are rx-ui's: the tools that make them are shared.
+export type { Mask, MaskCommon, MaskMode, MaskOp, MaskShape, Stroke } from 'rx-ui/mask';
 
 /** A step as sent to the server. Seeds are strings: they are full u64s. */
 export interface StepDto {
