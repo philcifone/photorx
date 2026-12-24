@@ -90,11 +90,8 @@ Updated 2026-12-23.
   thumbnails in view load first.
 - `edits-safe`: a saved edit is never lost to a failed save, a page closed
   too soon, a second tab or device, or undoing a turn.
-
-On a branch, for Phil to merge:
-
-- `phrx-file-wins`: a `.phrx` in the library that was saved on another
-  computer opens as saved there, not with photoRx's older changes.
+- `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
+  library too.
 
 Part 1 is finished. Next: part 2, masks (a brief and an options round
 first; the round as local pages to play with, in `docs/options/masks/`).

@@ -576,6 +576,18 @@ matter.
 
 ## Later, in no set order
 
+- ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
+  only, never photos, whose edits live only in the database). Changes to a
+  project are held in the database until they are saved to its file (SPEC
+  15.3). Two parts; look, place and wording are Phil's:
+  - **A quiet sign** that a project has changes its file does not: Phil's
+    idea is a dot by the save or export icon. The database already knows:
+    the project has an edit, and it differs from what was last written.
+  - **A question instead of dropping them**, only when the file was also
+    replaced by another version (`db::follow_project`,
+    `db::project_written`): "This file was changed somewhere else. You also
+    have changes here that aren't saved to it." Open the file, or Keep my
+    changes; both are kept until one is chosen.
 - ○ **A development copy of the desktop app beside the installed one:**
   glitchRx's `instance_name` (`crates/glitchrx-desktop/src/main.rs`), a
   D-Bus name from the settings folder. Today the second hands over to the
