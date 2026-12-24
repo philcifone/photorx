@@ -2,7 +2,8 @@
      the top left says where you are, with the way back on it, and pulls a
      short menu down out of the top edge, as Artaraxia's phone menu does. It
      follows the finger, and let go it opens or closes the way it was going;
-     a tap does the same.
+     a tap does the same. Only the arrow at its end takes taps and pulls: the
+     name is a name.
 
      On the folder list it says photoRx; in a folder, or editing, the
      folder's name after "../", so it reads as a place and not as the app's
@@ -82,7 +83,7 @@
   const run = $derived(Math.max(1, drawer - safe));
   let drag: { y: number; from: number; moved: boolean } | null = null;
   function down(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as Element).closest('.goback')) return;
+    if (e.button !== 0 || !(e.target as Element).closest('.handle')) return;
     drag = { y: e.clientY, from: pulled.current, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -163,13 +164,8 @@
           </a>
         {/if}
       {/if}
-      <button
-        class="handle"
-        aria-expanded={open}
-        aria-label="{name || 'photoRx'}, menu"
-        onclick={(e) => e.detail === 0 && settle(!open)}
-      >
-        {#if name}<span class="folder" title={name}><span class="above">{UP}</span>{shown}</span>{:else}<h1>photoRx</h1>{/if}
+      {#if name}<span class="folder" title={name}><span class="above">{UP}</span>{shown}</span>{:else}<h1>photoRx</h1>{/if}
+      <button class="handle" aria-expanded={open} aria-label="Menu" onclick={(e) => e.detail === 0 && settle(!open)}>
         <span class={['chevron', { up: open }]}><ChevronDown size={16} strokeWidth={2} /></span>
       </button>
     </HangingTab>
@@ -223,22 +219,27 @@
     color: inherit;
   }
 
-  .handle {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    height: var(--bar-h);
-    font-family: var(--font-head);
-    font-size: 1.02rem;
-  }
-  .handle h1 {
+  h1 {
     font-size: 1.08rem;
     white-space: nowrap;
   }
   .folder {
+    min-width: 0;
     overflow: hidden;
     white-space: pre;
+    font-family: var(--font-head);
+    font-size: 1.02rem;
+  }
+
+  /* The arrow is small, and what takes the finger is not: from just over
+     the name's end to the tab's own (26px: CURVE). */
+  .handle {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: var(--bar-h);
+    margin: 0 -26px 0 -8px;
+    padding: 0 26px 0 12px;
   }
 
   .above {
