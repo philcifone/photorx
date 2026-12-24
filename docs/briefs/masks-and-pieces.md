@@ -2,7 +2,8 @@
 
 Size: big feature, shared with glitchRx throughout. Options round:
 `docs/options/masks/index.html` (serve `docs/options`, open `/masks/`),
-nine topics, 28 questions, not yet picked. What is planned, where each part
+nine topics, 28 questions, picked 2026-12-23; the picks are below. **Still
+open: the mask list, and a few follow-ups** ("Still to settle"). What is planned, where each part
 lives and the order of work: ROADMAP, "Part 2". This holds the problem, the
 limits, and what the engine needs for it.
 
@@ -40,23 +41,86 @@ Plain sliders. No new floating windows.
 in the setlist, which both apps read. That half is settled before the engine
 work, below.
 
-## Proposed (each is a pick in the round)
+## Picked
 
-- **Brush:** the real mask live; two rings; a magnifier for small brushes.
-- **Views:** behind the apple, with an arrow; four overlay colors.
-- **Parts:** editing a mask takes the steps' place, as the Raw toolbox does.
-  Tabs for a part's settings; the add menu in three groups; a sign on each
-  row for add, subtract, intersect.
-- **Edge:** one Refine slider per part, live; Grow with zero in the middle.
-- **Color:** tap, and drag to widen; up to six colors; Color and Light.
-- **Flow:** stroke by stroke; pen pressure by choice, shown to pens only.
-- **Shapes:** a lasso becomes a pen path; Radial becomes Oval, with the
-  rectangle's handles.
-- **The step:** named **Collage**, with the sticker icon. "Duplicate" is
-  already the key on every step card that copies the step. Two tabs, Piece
-  and Place; handles, and two fingers on the piece; a count that repeats.
-- **Glitching it:** a mask part called Piece (Copy, Original or Both), and
-  Paint out for the rest.
+Numbers are the round's questions. "Tentative" may still change.
+
+| | Pick | With |
+|---|---|---|
+| 1.1 | A, the real mask, live | |
+| 1.2 | C, a soft-edged cursor | The fade in the ring is the brush's real falloff |
+| 1.3 | A, magnifier for small brushes | Stays in one place, off the photo if there is room, else a corner; changes side only when the finger gets near. A switch in Settings, off by default |
+| 2.1 | A, views behind the apple | |
+| 2.2 | A, four swatches | In Gruvbox colors |
+| 3.1 | A, a mask screen | Tentative: depends on the mask list |
+| 3.2 | A, two tabs | Hardness and Feather must explain themselves |
+| 3.3 | A, add menu in three groups | |
+| 3.4 | A, words, and a sign on the row | |
+| 4.1 | A, one Refine slider | |
+| 4.2 | B, refine shows when you lift | Settling onto the edge is part of the fun |
+| 4.3 | A, grow or shrink, zero in the middle | |
+| 5.1 | C, mixed with A | Two bands, one of hues and one of grays, and tap and drag on the photo |
+| 5.2 | A, up to six colors | Pins to drag on the photo, shown or hidden by a key, with the magnifier |
+| 5.3 | A, Color and Light | May be covered by 5.1's two bands |
+| 6.1 | A, flow stroke by stroke | |
+| 6.2 | A, pressure is your choice | A switch in Settings, off by default; on, the setting shows on the mask card |
+| 7.1 | A, becomes a pen path | Keeps the tool's own name and icon, not the pen's. "Lasso" needs another name |
+| 7.2 | B, two handles on the ring | Double tap one handle for a circle, the other to level it |
+| 7.3 | C, **Ellipse** | Replaces Radial |
+| 8.1 | A, **Collage** | |
+| 8.2 | A, the sticker icon | Tentative; the puzzle piece was close |
+| 8.3 | B, it lifts by itself | Tentative, or C. Decide on a working build, with "Outlining is not masking" below |
+| 8.4 | A, handles and two fingers | No Straighten key: double tap the turn handle |
+| 8.5 | C, each copy placed by hand | Tentative |
+| 9.1 | A, a mask part | Tentative: the mask list may take its place |
+| 9.2 | B, Copy, Original or Both | |
+| 9.3 | A, the glitch stays where it was | Tentative: the mask list may answer it |
+
+## Still to settle
+
+### A list of masks (proposed)
+
+Today a mask belongs to one step, and copying its parts is the only way to
+use it on another. Proposed: **a photo keeps a list of named masks, and any
+step can use one**, as glitchRx's Pictures library works (tiles that count
+their users; Remove waits until nothing uses it).
+
+- **Making one:** paint on a step as now, then Save to the list; or make one
+  from the list, with no step. A quick mask on one step needs no list.
+- **Using one:** a kind of part, in the add menu. So it mixes with others:
+  the coat, minus a gradient.
+- **Linked:** changing the mask changes every step that uses it. "Make it
+  its own" cuts the link. The mask screen says how many steps use it.
+- **Per photo**, kept in its setlist and project. Outlines rarely fit another
+  photo; a list across photos is out of scope.
+- **Collage outlines are in it too**, and so are the placed copies: "Coat"
+  and "Coat, copies". A later step picks either (9.1, 9.2).
+- **Not a step.** A step changes the picture and has a place in the order; a
+  mask does neither.
+- **Its name:** in photoRx "Library" is the photo library, so proposed:
+  **Masks**. Where it opens from needs options.
+
+### Outlining is not masking (proposed, 8.3)
+
+Collage's outline offers only tools with a clear end: the freehand outline,
+the pen, Rectangle, Ellipse, and a mask from the list. When the shape
+closes, it lifts. A piece that needs a brush or a color is made as a mask
+first, then picked.
+
+### Color (5.1 to 5.3)
+
+A color range finds a color, never a thing: a brick and a coat of the same
+red are both taken, whichever control is used. The answer is a second part
+(intersect with an outline). Proposed: each color is a pin with its own span
+on both bands, so the bands replace the Color and Light sliders. Grays have
+no steady hue, so near gray only the gray band counts.
+
+### Smaller
+
+- Another name for Lasso.
+- Words for Hardness and Feather.
+- Double taps are invisible: each needs a hint, or a key as well.
+- Gruvbox blue is grayish, and green matches the handles: try both on photos.
 
 ## The engine (technical; the lead's call unless Phil objects)
 
@@ -72,26 +136,31 @@ refuses a newer setlist already, so nothing is dropped quietly.
 - **Flow and pressure:** a flow per stroke, and an optional list of
   pressures beside the points. A stroke still keeps the largest value at each
   pixel, so it does not depend on dab spacing.
-- **Color** compares in OKLab: samples, a range, and how much light counts.
+- **Color** keeps, for each sample, its color, where it was picked (for the
+  pin), and its span in hue and in light, compared in OKLab.
 - **Lasso** writes a `path`. Nothing new.
-- **Oval** is a new shape with the rectangle's center, size and angle.
+- **Ellipse** is a new shape with the rectangle's center, size and angle.
   `radial` stays readable and renders as before.
 - **Live in the browser:** the brush, feather, grow and refine are needed in
   TypeScript too. Tests hold both to the same small masks. After release the
   server's mask still replaces the browser's, and should be the same to the
   eye.
 
-### How a mask names a piece
+### How steps name masks and pieces
 
-A step's number changes when steps move, so a mask must not hold it.
-Proposed: a piece is its own table, as a group is, and the step and the mask
-parts both point to it.
+If the mask list is agreed. A step's number changes when steps move, so
+nothing may hold it. Masks and pieces are tables of their own, as groups
+are, and steps point to them.
 
 ```toml
-[[piece]]              # the outline, and where its copies go
-count = 1
+[[mask]]               # the list
+name = "Coat"
+[[mask.op]]            # parts, as any mask
+
+[[piece]]              # a mask from the list, and where its copies go
+mask = 1
+[[piece.copy]]
 offset = [-0.3, 0.02]  # and scale, angle, flip
-[piece.mask]           # the outline: parts, as any mask
 
 [[step]]
 effect = "collage"
@@ -100,28 +169,30 @@ piece = 1
 [[step]]
 effect = "bitcrush"
 [[step.mask.op]]
-shape = "piece"
+shape = "piece"        # or shape = "mask", mask = 1
 piece = 1
 which = "copy"         # copy, original, both
 ```
 
 | What happens | Result |
 |---|---|
-| Steps reordered or grouped | Nothing to update: both still name piece 1 |
-| The Collage step deleted | The piece stays while a mask uses it, and goes when none does (question 9.3) |
+| Steps reordered or grouped | Nothing to update |
+| The Collage step deleted | Its mask stays in the list. The piece stays while a step uses it, so the glitch stays where it was |
 | The Collage step switched off | The copy is not drawn; masks still work |
-| Smushed | The piece stays in the setlist outside the smush, so steps after it still find it, a one-way smush included |
-| The Collage step duplicated | The new step gets its own piece |
-| Pasted into another photo's setlist | The piece goes along |
+| Smushed | Masks and pieces stay in the setlist outside the smush, a one-way smush included |
+| The Collage step duplicated | The new step gets its own piece, on the same mask |
+| A mask in use removed from the list | Not allowed until nothing uses it |
+| Pasted into another photo's setlist | The masks and pieces it uses go along |
 
-Limits: an outline that reads the picture (Brightness, Color, Refine) is
-made once, where the Collage step runs, and that result is used below it.
-Used above the step, or after a one-way smush, it reads the picture at that
-point instead, so it can differ a little. A piece's own outline cannot
-contain a Piece part.
+- **What a listed mask reads.** Brightness, Color and Refine read the
+  picture, and on a step they read it as it reaches that step. A listed mask
+  has no step, and must be the same everywhere, so it reads the photo before
+  any step (after a one-way smush, the smushed picture). Saving a step's mask
+  to the list can therefore shift it a little: show it when it does.
+- A listed mask may use another only if that makes no circle.
 
-Since a Collage step's mask is its outline, it cannot also limit where the
-copy lands. A group's mask can: put the step in a group.
+A Collage step may also have a mask of its own, as any step: it limits where
+the copies land.
 
 ### Other needs
 
@@ -134,10 +205,11 @@ copy lands. A group's mask can: put the step in a group.
 ## States to cover
 
 - No parts yet; a lasso not yet drawn; a color not yet picked.
-- An empty Piece: Place is off until there is an outline.
+- A Collage step with no outline yet.
+- An empty mask list; a mask used by many steps, changed from one of them.
 - **Removing a mask's last part removes the mask today, so the step then
   shows everywhere.** That must not happen to a mask that loses its Piece
-  part by itself (9.3 B): it would glitch the whole photo.
+  part: it would glitch the whole photo.
 - A part switched off while edited; several selected; twenty parts.
 - Zoomed in; a turned or tilted photo; a crop.
 - The render slow or failed while painting: strokes stay on screen.
@@ -151,5 +223,5 @@ copy lands. A group's mask can: put the step in a group.
 
 As ROADMAP's order of work. Within it, each of these can be shown alone:
 the live brush and cursor; views and colors; the parts screen; the edge;
-color range; flow and pressure; lasso and oval; the Collage step; the Piece
-part.
+color range; flow and pressure; freehand outline and ellipse; the mask list;
+the Collage step; the Piece part.

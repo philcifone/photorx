@@ -254,9 +254,9 @@ relative file argument is taken from the second start's own folder.
 
 ### Part 2: masks, and duplicating a piece
 
-○ Phil, 2026-12-22. Shared with glitchRx throughout. A brief and an
-options round first (names, layout and icons are Phil's); this section is
-what they start from.
+○ Phil, 2026-12-22. Shared with glitchRx throughout. The brief,
+`docs/briefs/masks-and-pieces.md`, holds what was picked and what is still
+open, and wins where it differs from this section.
 
 - **Problem.** A stroke being painted is a flat red line: hardness,
   opacity and feather do not show until the finger lifts and the server's
@@ -309,8 +309,9 @@ not effects.
 - ○ **Color range:** tap a color, the mask follows it.
 - ○ **Flow, and pen pressure:** paint built up stroke by stroke.
 - ○ **Grow or shrink** a part's edge.
-- ○ **Lasso:** a freehand outline, kept as a pen path.
-- ○ **Ovals:** radial is only a circle now.
+- ○ **A freehand outline** (a lasso, under another name), kept as a pen path.
+- ○ **Ellipse:** replaces Radial, which is only a circle.
+- ○ **A list of masks** for the photo, which any step can use (proposed).
 
 #### Duplicating a piece (its own step)
 
@@ -318,9 +319,7 @@ Phil, 2026-12-22: collage, not repair. The original stays where it is, and
 a copy of the piece is placed: doubling a figure, glitching only the
 piece, or everything but the piece. It changes pixels, so it is a step.
 
-- **The name must not sound destructive** ("cut" and "move" do). Proposed:
-  **Duplicate**. Others: Copy piece, Lift. "Clone" would be confused with
-  retouching. Phil picks.
+- **The step is called Collage.**
 - ○ **How it works.** The step's mask is the *source*: outline the piece
   with any mask tool, then drag, scale, turn or flip the copy. A feathered
   mask gives a soft-edged piece. It stays editable, and several copies are
