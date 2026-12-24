@@ -280,12 +280,12 @@ open, and wins where it differs from this section.
 
 1. ✓ **Here, with `rx-ui` linked:** the mask tools in `rx-ui`, with the
    live brush, cursor, mask views and mask screen (no engine or format
-   change). Branch `mask-tools`; `rx-ui` 0.3.0 is tagged and pinned.
+   change). Merged; `rx-ui` 0.3.0 is tagged and pinned.
 2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
    to its store. Then the engine work below, and a glitchRx tag. The new
    setlist version lands well before 1.0.0 makes the formats official.
-3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` on branch
-   `mask-engine`, and everything it added kept, turned and rendered. Its tag
+3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` and merged:
+   everything it added kept, turned and rendered. Its tag
    for release is `v0.12.0`: move the pin before 0.18.0. ▶ The controls go in
    `rx-ui`, Collage's first (picks: the brief, "Collage"); then both apps move
    their pins.
@@ -352,8 +352,8 @@ animation. What is left:
 ### The editor's top bar, a histogram, and the Raw toolbox
 
 ✓ The top bar and the histogram, picked on `docs/options/top-bar/` (1B, 3A,
-4C, colors with a tap for brightness, lights for clipping) and built on
-branch `top-bar`.
+4C, colors with a tap for brightness, lights for clipping), built and
+merged.
 
 ○ A quick options round for the Raw toolbox.
 

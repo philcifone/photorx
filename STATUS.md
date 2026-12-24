@@ -95,23 +95,23 @@ Updated 2026-12-24.
   folder's name.
 - `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
   library too.
+- `mask-tools`: masks drawn live, on a screen of their own, with views and
+  colors; `rx-ui` 0.3.0.
+- `top-bar`: the phone's name tab with its menu, and the histogram.
+- `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
+  Lightness.
 
 Part 1 is finished. Part 2, masks and duplicating a piece
-(`docs/briefs/masks-and-pieces.md`), first half built on branch `mask-tools`,
-here and in `rx-ui`: masks drawn live, their screen, views and colors, the
-magnifier, leaving modes, shapes staying on the photo. It waits on:
+(`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
+Its new parts have no controls yet. Next, in `rx-ui`: Collage's (picked: the
+brief), then Refine, grow, flow, Ellipse, Loop, color range and the mask
+list. The Raw toolbox's options round follows.
 
-- **Phil:** whether green and blue read on photos, and when to merge.
-  `rx-ui` 0.3.0 is tagged and pinned here.
-- **glitchRx's `v0.12.0`,** before the release: branch `mask-engine` pins its
-  development tag.
+It waits on:
 
-Three branches, each on top of the one before: `mask-tools`; `top-bar` (the
-phone's top bar and the histogram); `mask-engine` (glitchRx's new engine,
-fast masks zoomed in, softer Lightness). The new engine's parts have no
-controls yet: Collage's come first (picked: the brief), then Refine,
-grow, flow, Ellipse, Loop, color range and the mask list. The Raw toolbox's
-options round follows.
+- **Phil:** whether green and blue read on photos.
+- **glitchRx's `v0.12.0`,** before the release: `main` pins its development
+  tag, `core-v0.12.0-alpha.1`.
 
 ## Next up
 
