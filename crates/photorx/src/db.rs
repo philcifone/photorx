@@ -884,11 +884,66 @@ pub fn is_loose(path: &str) -> bool {
     path.starts_with('/')
 }
 
+/// A `.phrx` is the work, as any document is: once its file is another
+/// version than the one photoRx last read or wrote (saved on another
+/// computer, copied over), the changes held here for the old one are
+/// dropped, and the file's own steps open. True if they were.
+///
+/// `written` has the version last read or written, so photoRx's own save is
+/// no change, and changes made after it stay. A file only touched (a copy or
+/// a sync gave it a new time) is the same version: a zip's last bytes hold
+/// a checksum of everything in it, and the fingerprint reads them.
+///
+/// `abs` is the file, `size` and `mtime_ns` as it is on disk now; called
+/// before the photo's row takes them.
+pub fn follow_project(
+    conn: &Connection,
+    photo_id: i64,
+    abs: &str,
+    size: i64,
+    mtime_ns: i64,
+) -> Result<bool> {
+    if edit(conn, photo_id)?.is_none() {
+        return Ok(false);
+    }
+    let (row_size, row_mtime, print): (i64, i64, Option<Vec<u8>>) = conn.query_row(
+        "SELECT size, mtime_ns, fingerprint FROM photos WHERE id = ?1",
+        [photo_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let record = written(conn, abs)?;
+    let known = record
+        .as_ref()
+        .map_or((row_size, row_mtime), |w| (w.size, w.mtime_ns));
+    if known == (size, mtime_ns) {
+        return Ok(false);
+    }
+    // The fingerprint is the known version's only if the row is.
+    if known == (row_size, row_mtime)
+        && size == row_size
+        && let Some(print) = print
+        && crate::media::fingerprint(Path::new(abs)).is_ok_and(|now| now[..] == print[..])
+    {
+        if let Some(w) = record {
+            record_written(conn, &Written { mtime_ns, ..w })?;
+        }
+        return Ok(false);
+    }
+    conn.execute(
+        "DELETE FROM edits WHERE owner_id = 1 AND photo_id = ?1",
+        [photo_id],
+    )?;
+    tracing::info!(
+        photo = photo_id,
+        "{abs} changed on disk: its own steps open"
+    );
+    Ok(true)
+}
+
 /// The id of a project opened from outside the library (D-86), the row
 /// made the first time. `abs` is canonical. Opened again after it changed
 /// on disk (saved elsewhere, copied over), the row takes the new size and
-/// time and drops the edit it had here, so the file's own steps open: the
-/// file is the work, as in glitchRx. A new or changed row waits for the
+/// time, and the file's own steps open (`follow_project`). A new or changed row waits for the
 /// header pass (camera, date, size), as a scanned photo does.
 pub fn open_loose(
     conn: &Connection,
@@ -919,13 +974,13 @@ pub fn open_loose(
     match known {
         Some((id, s, m)) if s == size && m == mtime_ns => Ok(id),
         Some((id, _, _)) => {
+            follow_project(conn, id, abs, size, mtime_ns)?;
             conn.execute(
                 "UPDATE photos SET size = ?2, mtime_ns = ?3, fingerprint = NULL,
                         header_at = NULL, last_seen = ?4, missing_since = NULL
                  WHERE id = ?1",
                 params![id, size, mtime_ns, now],
             )?;
-            conn.execute("DELETE FROM edits WHERE photo_id = ?1", [id])?;
             Ok(id)
         }
         None => {

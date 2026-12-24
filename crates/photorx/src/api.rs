@@ -2914,6 +2914,13 @@ struct EditBody {
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
+    // A project saved elsewhere a moment ago, before a scan has seen it.
+    if let Ok((path, kind, _)) = photo_file(&st, id)
+        && kind == "phrx"
+        && let Ok((size, mtime_ns)) = crate::edit::save::stamp(&path)
+    {
+        db::follow_project(&st.db(), id, &path.to_string_lossy(), size, mtime_ns)?;
+    }
     let e = db::edit(&st.db(), id)?;
     Ok(Json(match e {
         Some(e) => EditBody {

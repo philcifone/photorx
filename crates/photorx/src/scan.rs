@@ -23,7 +23,7 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::media;
 
@@ -440,6 +440,9 @@ impl Scanner<'_> {
         for listing in std::mem::take(&mut self.pending) {
             let id = self.folder_id(&listing.rel)?;
             for p in &listing.photos {
+                if p.kind == "phrx" {
+                    self.follow_project(p)?;
+                }
                 // A file whose size and mtime are unchanged keeps its
                 // fingerprint (and so its cached thumbnails); a changed
                 // file loses it.
@@ -475,6 +478,21 @@ impl Scanner<'_> {
         self.last_flush = Instant::now();
         self.hooks
             .committed(self.report.folders, self.report.photos);
+        Ok(())
+    }
+
+    /// A project whose file is another version now opens as saved there.
+    fn follow_project(&self, p: &Found) -> Result<()> {
+        let id: Option<i64> = self
+            .conn
+            .query_row("SELECT id FROM photos WHERE path = ?1", [&p.rel], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        if let Some(id) = id {
+            let abs = self.root.join(&p.rel);
+            crate::db::follow_project(self.conn, id, &abs.to_string_lossy(), p.size, p.mtime_ns)?;
+        }
         Ok(())
     }
 
@@ -726,6 +744,58 @@ mod tests {
             fs::set_permissions(e.path(), fs::Permissions::from_mode(mode))?;
         }
         Ok(())
+    }
+
+    /// A project saved on another computer opens as saved there; one only
+    /// copied, or saved by photoRx itself, keeps what was changed since. A
+    /// photo's edit lives only here, so its file changing never drops it.
+    #[test]
+    fn a_project_saved_elsewhere_loses_the_edit_held_here() {
+        let mut f = Fixture::new("project");
+        for rel in ["p.phrx", "sub/p.phrx", "a.jpg"] {
+            f.write(rel, "version 1");
+        }
+        f.scan();
+        let ids = ["p.phrx", "sub/p.phrx", "a.jpg"].map(|r| f.id_of(r).unwrap());
+        let held = |f: &Fixture| ids.map(|id| db::edit(&f.conn, id).unwrap().is_some());
+        for id in ids {
+            db::set_edit(&f.conn, id, None, Some(("[[step]]", None)), 1).unwrap();
+            let fp = media::fingerprint(&f.root.join("p.phrx")).unwrap();
+            f.conn
+                .execute(
+                    "UPDATE photos SET fingerprint = ?1 WHERE id = ?2",
+                    params![fp, id],
+                )
+                .unwrap();
+        }
+        // Copied over by the same version: a new time, nothing else.
+        std::thread::sleep(Duration::from_millis(5));
+        f.write("p.phrx", "version 1");
+        f.scan();
+        assert_eq!(held(&f), [true; 3]);
+        // Save over from here, then changed again: that change stays.
+        f.write("p.phrx", "version 2, saved here");
+        let path = f.root.join("p.phrx");
+        let (size, mtime_ns) = crate::edit::save::stamp(&path).unwrap();
+        let record = db::Written {
+            path: path.to_string_lossy().into_owned(),
+            photo_id: ids[0],
+            kind: "phrx".into(),
+            settings: None,
+            with_setlist: false,
+            size,
+            mtime_ns,
+            saved_at: 1,
+        };
+        db::record_written(&f.conn, &record).unwrap();
+        f.scan();
+        assert_eq!(held(&f), [true; 3]);
+        // Another version from elsewhere: only that file's edit goes, not
+        // the one of the same name in another folder.
+        f.write("p.phrx", "version 3, from the print computer");
+        f.write("a.jpg", "another picture");
+        f.scan();
+        assert_eq!(held(&f), [false, true, true]);
     }
 
     /// A project opened from outside the library (D-86) is no file the

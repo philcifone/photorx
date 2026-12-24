@@ -59,6 +59,9 @@ version always opens in a later one.
   tabs, or on a phone and a computer, is no longer overwritten by the one
   opened first: it says so instead. Undoing a turn no longer removes edits
   made after it.
+- A `.phrx` in the library that was saved on another computer opens as saved
+  there. photoRx kept showing its own older changes. One outside the library
+  no longer drops changes made here after saving it.
 - On a slow connection the editor shows the photo's small picture at once,
   rather than nothing until the larger one has downloaded.
 - After a long scroll, the photos you stopped at load first. They used to wait
