@@ -254,9 +254,9 @@ relative file argument is taken from the second start's own folder.
 
 ### Part 2: masks, and duplicating a piece
 
-○ Phil, 2026-12-22. Shared with glitchRx throughout. A brief and an
-options round first (names, layout and icons are Phil's); this section is
-what they start from.
+○ Phil, 2026-12-22. Shared with glitchRx throughout. The brief,
+`docs/briefs/masks-and-pieces.md`, holds what was picked and what is still
+open, and wins where it differs from this section.
 
 - **Problem.** A stroke being painted is a flat red line: hardness,
   opacity and feather do not show until the finger lifts and the server's
@@ -309,8 +309,11 @@ not effects.
 - ○ **Color range:** tap a color, the mask follows it.
 - ○ **Flow, and pen pressure:** paint built up stroke by stroke.
 - ○ **Grow or shrink** a part's edge.
-- ○ **Lasso:** a freehand outline, kept as a pen path.
-- ○ **Ovals:** radial is only a circle now.
+- ○ **Loop:** a freehand outline, kept as a pen path.
+- ○ **Ellipse:** replaces Radial, which is only a circle.
+- ○ **A list of masks** for the photo, which any step can use.
+- ○ **Entering a mode leaves the one before it**, its work kept; shapes stay on
+  the photo (screen only).
 
 #### Duplicating a piece (its own step)
 
@@ -318,11 +321,9 @@ Phil, 2026-12-22: collage, not repair. The original stays where it is, and
 a copy of the piece is placed: doubling a figure, glitching only the
 piece, or everything but the piece. It changes pixels, so it is a step.
 
-- **The name must not sound destructive** ("cut" and "move" do). Proposed:
-  **Duplicate**. Others: Copy piece, Lift. "Clone" would be confused with
-  retouching. Phil picks.
+- **The step is called Collage.**
 - ○ **How it works.** The step's mask is the *source*: outline the piece
-  with any mask tool, then drag, scale, turn or flip the copy. A feathered
+  with any mask tool, leave mask mode, then drag, scale, turn or flip the copy. A feathered
   mask gives a soft-edged piece. It stays editable, and several copies are
   several steps (or a count, in the brief).
 - ○ **Glitching only the piece, or all but it:** a mask part that means
@@ -335,6 +336,29 @@ piece, or everything but the piece. It changes pixels, so it is a step.
   patches rendered with the source area too.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
+
+### Small fixes, after part 2
+
+Phil, 2026-12-24, from using 0.17.0. One branch, `small-fixes`.
+
+- ○ **Two steps with the same number** (HSL-0 three times). Steps added after
+  a smush are numbered without counting the kept steps, so Unsmush brings
+  back twins, and nothing repairs them. Count the smush's steps too, and
+  renumber twins when an edit opens. The same code is in glitchRx.
+- ○ **Fewer words on the common steps:** help lines and More info go, from a
+  list Phil agrees first.
+- ○ **Deleting a step shows:** the card slides away and the gap closes, on
+  phone and desktop; nothing moves with reduced motion.
+- ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
+  tone more than two stops and washes color out. A gentler curve is a new
+  effect version in `glitchrx-core`; saved edits keep the old one.
+- ○ **Faster EQs.** On a 2048 px picture: Detail EQ 166 ms, Zone EQ 53, Hue EQ
+  26, Neutrals EQ 17 (Exposure 3). At 24 MP: 1.9 s and 0.6 s for the first
+  two. Parts of both run on one core.
+- ○ **A DNG edited in Lightroom** shows Lightroom's picture, stored in the
+  file, until a tool is touched. Proposed: keep it in the library, and
+  develop the raw as soon as the editor opens, for DNGs whose preview another
+  app made (the `PreviewApplicationName` tag; check on a real file).
 
 ### Part 3: black and white
 
