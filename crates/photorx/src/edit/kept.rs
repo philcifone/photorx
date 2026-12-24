@@ -21,12 +21,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use glitchrx_core::collage::Piece;
 use glitchrx_core::group::{self, Span};
+use glitchrx_core::mask::{Mask, Original};
 use glitchrx_core::raster::{Picture, Raster};
 use glitchrx_core::recipe::{Crop, Recipe, Step};
 
 use super::steps::Run;
-use super::{Bits, develop, frame, steps};
+use super::{Bits, develop, frame, part, steps};
 use crate::sound::Hold;
 
 /// Work worth a copy of the picture: about what copying one costs, twice
@@ -101,6 +103,9 @@ struct Canvas {
     key: String,
     /// The picture before the first step.
     first: Arc<Picture>,
+    /// The original photo as masks read it, once one has: the same one each
+    /// time, so a mask drawn from it is found again too.
+    original: Option<Arc<Original>>,
     steps: Vec<Done>,
 }
 
@@ -112,11 +117,19 @@ struct Done {
 }
 
 /// What decides a step's result, given the picture before it: the step
-/// (its name and its group's number change nothing), and the blend of the
-/// group that ends with it, and for a vignette, the crop it frames.
-type StepKey = (Step, Option<Span>, Option<Crop>);
+/// (its name and its group's number change nothing), its mask with the named
+/// masks and pieces it uses in their places, a collage's piece and outline,
+/// the blend of the group that ends with it, and for a vignette, the crop it
+/// frames.
+pub type StepKey = (
+    Step,
+    Option<Mask>,
+    Option<(Piece, Mask)>,
+    Option<Span>,
+    Option<Crop>,
+);
 
-fn bytes_of(p: &Picture) -> usize {
+pub fn bytes_of(p: &Picture) -> usize {
     match p {
         Picture::Eight(r) => r.bytes.len(),
         Picture::Sixteen(r) => r.bytes.len() * 2,
@@ -273,16 +286,17 @@ fn run<S: Deep>(
 ) -> Result<Option<Picture>> {
     let turns = frame::turns_of(recipe);
     let size = frame::turned_size((original.width, original.height), turns);
-    // A crop of the result cuts the finished picture only, so it is no part
-    // of the canvas: moving it, or a view that leaves it off, starts from
-    // the same pictures.
-    let result_crop = recipe.crop.filter(|_| recipe.crop_result);
     // Everything that decides the canvas or how the steps are prepared,
-    // apart from the steps themselves.
+    // apart from the steps themselves. A crop of the result cuts the
+    // finished picture only, so it is no part of the canvas: moving it, or a
+    // view that leaves it off, starts from the same pictures.
     let bare = Recipe {
         steps: Vec::new(),
         groups: Vec::new(),
         smush: None,
+        // These are in the keys of the steps that use them.
+        masks: Vec::new(),
+        pieces: Vec::new(),
         crop: recipe.crop.filter(|_| !recipe.crop_result),
         crop_result: false,
         ..recipe.clone()
@@ -291,7 +305,7 @@ fn run<S: Deep>(
         "{}|{turns}|{}|{:?}|{scale}|{}",
         start.key,
         frame::after_smush(recipe),
-        recipe.smush.as_ref().map(|s| &s.picture),
+        recipe.smush.as_ref().map(|s| (&s.picture, s.kept())),
         steps::write(&bare),
     );
     // The markers (raw settings, the turn) run nothing and are in the keys
@@ -316,7 +330,7 @@ fn run<S: Deep>(
             } else {
                 // `super::canvas` reads the turn from its marker.
                 let mut with = recipe.clone();
-                with.steps.extend(markers);
+                with.steps.extend(markers.iter().cloned());
                 match super::canvas(&with, original)? {
                     Some(c) => Arc::new(S::wrap(c)),
                     None => return Ok(None),
@@ -325,26 +339,27 @@ fn run<S: Deep>(
             Canvas {
                 key,
                 first,
+                original: None,
                 steps: Vec::new(),
             }
         }
     };
-    let runs = steps::prepare_for(&recipe, size)?;
-    let spans = recipe.spans_for(size);
-    let keys: Vec<StepKey> = recipe
-        .steps
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let plain = Step {
-                name: None,
-                group: None,
-                ..s.clone()
-            };
-            let framed = result_crop.filter(|_| s.effect == "vignette");
-            (plain, group::ending(&spans, i).cloned(), framed)
-        })
-        .collect();
+    let mut runs = steps::prepare_for(&recipe, size)?;
+    let mut spans = recipe.spans_for(size);
+    let keys = keys(&recipe, &spans);
+    // After the keys, which tell one original from another by the canvas's.
+    if steps::reads_original(&runs, &spans) {
+        let original = match &canvas.original {
+            Some(o) => o.clone(),
+            None => {
+                let mut with = recipe.clone();
+                with.steps.extend(markers);
+                super::untouched(&with, original)?
+            }
+        };
+        steps::give_original(&mut runs, &mut spans, &original);
+        canvas.original = Some(original);
+    }
 
     // How many of the steps are those kept.
     let same = canvas
@@ -428,6 +443,33 @@ fn run<S: Deep>(
     }
     start.kept.put(canvas);
     Ok(Some(S::wrap(recipe.finish(pic, size))))
+}
+
+/// What decides each step's result, with the blending groups `spans`
+/// (before they are given an original photo).
+pub fn keys(recipe: &Recipe, spans: &[Span]) -> Vec<StepKey> {
+    // A crop of the result matters to a vignette alone.
+    let result_crop = recipe.crop.filter(|_| recipe.crop_result);
+    recipe
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let plain = Step {
+                name: None,
+                group: None,
+                piece: None,
+                mask: None,
+                ..s.clone()
+            };
+            // One that cannot be looked up was refused before this.
+            let lists = recipe.lists();
+            let mask = s.mask.as_ref().and_then(|m| lists.resolve(m).ok());
+            let piece = s.piece.and_then(|n| part::piece_of(recipe, n));
+            let framed = result_crop.filter(|_| s.effect == "vignette");
+            (plain, mask, piece, group::ending(spans, i).cloned(), framed)
+        })
+        .collect()
 }
 
 /// A step that only carries a setting of the photo's (it runs nothing).
@@ -532,6 +574,43 @@ mod tests {
         }
     }
 
+    /// A setlist's named mask, piece or the original photo they read: a
+    /// change to one is a change to every step that uses it, and to no
+    /// other.
+    #[test]
+    fn a_changed_named_mask_or_piece_is_noticed() {
+        let list = |low: &str, dx: &str| {
+            let json = format!(
+                r#"{{"masks":[{{"name":"Bright","op":[{{"shape":"brightness","mode":"add","low":{low},"high":0.9,"soft":0.1,"refine":0.02}}]}},
+                     {{"name":"Shape","op":[{{"shape":"ellipse","mode":"add","center":[0.3,0.3],"size":[0.3,0.2]}}]}}],
+                 "pieces":[{{"mask":2,"center":[0.3,0.3],"copy":[{{"offset":[{dx},0.2]}}]}}],
+                 "steps":[{{"effect":"exposure","seed":"1","params":{{"exposure":"0.4"}}}},
+                     {{"effect":"exposure","seed":"1","params":{{"exposure":"0.9"}},"mask":{{"op":[{{"shape":"mask","mode":"add","mask":1}}]}}}},
+                     {{"effect":"levels","seed":"1","params":{{"black":"30"}},"mask":{{"op":[{{"shape":"piece","mode":"add","piece":1,"which":"copy"}}]}}}},
+                     {{"effect":"hsl","seed":"1","params":{{"saturation":"-30"}}}}]}}"#
+            );
+            recipe(&json)
+        };
+        for pic in &pictures() {
+            let kept = keep_all();
+            let mut seen = Vec::new();
+            for (low, dx) in [
+                ("0.2", "0.3"),
+                ("0.6", "0.3"),
+                ("0.6", "0.1"),
+                ("0.2", "0.3"),
+            ] {
+                let r = list(low, dx);
+                let plain = run_picture(&r, pic, Some(2000)).unwrap();
+                let from_kept = run_picture(&r, &start(pic, &kept), Some(2000)).unwrap();
+                assert!(from_kept == plain, "{low} {dx}");
+                assert_eq!(kept.inner.hold().canvases.len(), 1, "one canvas for all");
+                seen.push(plain);
+            }
+            assert!(seen[0] != seen[1] && seen[1] != seen[2] && seen[0] == seen[3]);
+        }
+    }
+
     #[test]
     fn another_photo_or_size_never_gets_these_pictures() {
         let [a, _] = &pictures();
@@ -586,6 +665,7 @@ mod tests {
             inner.canvases.push(Canvas {
                 key: i.to_string(),
                 first: big(),
+                original: None,
                 steps: vec![],
             });
             inner.trim();

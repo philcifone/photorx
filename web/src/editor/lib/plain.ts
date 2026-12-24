@@ -9,7 +9,6 @@ const PLAIN = new Set([
   'lighting',
   'levels',
   'whitebalance',
-  'hsl',
   'vibrance',
   'dehaze',
   'sharpen',
@@ -19,6 +18,7 @@ const PLAIN = new Set([
 /** Where only some settings speak for themselves: those that keep the line. */
 const KEEPS: Record<string, string[]> = {
   balance: ['luminosity'],
+  hsl: ['lighten'],
   vignette: ['midpoint', 'roundness'],
 };
 

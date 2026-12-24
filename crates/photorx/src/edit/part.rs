@@ -6,13 +6,19 @@
 //!
 //! **Plan.** Each step says how far it reaches (rx-develop's `Reach`):
 //!
-//! - a pixel at a time (exposure, curves, colour, glitchRx's tone tools
-//!   without a mask; Vignette and Grain, told where the part sits, since
-//!   0.14.0): the part needs only itself;
+//! - a pixel at a time (exposure, curves, colour, glitchRx's tone tools;
+//!   Vignette and Grain, told where the part sits, since 0.14.0): the part
+//!   needs only itself;
 //! - a margin (sharpening, noise, Detail EQ): the part grows by it;
 //! - a move (the frame's straighten and perspective): the part is mapped
 //!   back to where it reads from;
-//! - the whole picture (a mask, Zone EQ, Dehaze, glitchRx's glitch steps).
+//! - copies of a piece (Collage): the part, and where its copies come from;
+//! - the whole picture (Zone EQ, Dehaze, glitchRx's glitch steps).
+//!
+//! **Masks** (0.18.0) are drawn for the part alone (glitchrx-core's
+//! `Mask::render_area`), so a mask makes a step reach only as far as the
+//! mask looks around itself. One that reads the original photo is given the
+//! part of it that it needs ([`Plan::original`]).
 //!
 //! Working backward from the wanted part, each step after the last
 //! whole-picture one says what part of its input it needs. The steps up to
@@ -22,29 +28,31 @@
 //! sensor (rx-raw's `render_part`).
 //!
 //! **Groups** (0.16.0): a group that blends lays its result over the
-//! picture going into its first step, which a part cannot hold for steps
-//! that ran on the whole. So a blending group's last step counts as
-//! reaching the whole picture: the group runs inside the prefix, and the
-//! prefix never ends partway into one.
+//! picture going into its first step, so that step's part grows to what the
+//! blend needs, and is held until the group's last step. The prefix never
+//! ends partway into one: it would hold the wrong picture for the blend, so
+//! it runs on to the group's end.
 //!
 //! **When it does not apply** (the caller renders the whole, as before): a
 //! crop before the steps or a work size (glitchRx projects), so the
 //! canvas is not the photo pixel for pixel.
 
-use anyhow::{Result, bail};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
 use glitchrx_core::Recipe;
-use glitchrx_core::group::{Runner, Span};
+use glitchrx_core::collage;
+use glitchrx_core::group::{self, Runner, Span};
+use glitchrx_core::mask::{Area, Mask, MaskOp, Mode, Original, Pixels, Reads, Shape, composite_at};
 use glitchrx_core::params::Units;
-use glitchrx_core::raster::Raster;
-use rx_develop::{Prepared, Reach, Rect};
+use glitchrx_core::raster::{Picture, Raster, to_8};
+pub use rx_develop::Rect;
+use rx_develop::{Prepared, Reach};
 
 use super::Bits;
-use super::steps::Run;
-
-/// glitchRx's steps that change each pixel on its own, whatever its
-/// neighbours, and measure nothing of the picture (checked against their
-/// sources at the pinned tag).
-const PIXEL_CORE: &[&str] = &["levels", "curves", "hsl", "balance", "invert"];
+use super::kept::Deep;
+use super::parts::{Left, Piece};
+use super::steps::{self, Over, Run};
 
 /// What one step needs of its input for a part of its output.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,41 +60,71 @@ enum Need {
     Pixel,
     Margin(usize),
     Warp(rx_develop::geometry::Warp),
+    /// Where the copies come from ([`glitchrx_core::collage::Collage::source`]),
+    /// and the margin its mask needs.
+    Collage(usize),
     Whole,
 }
 
 /// How far a step reaches, on a canvas `full` in size at full resolution.
 fn need_of(run: &Run, full: (usize, usize)) -> Need {
+    // What a mask on the step reads around each pixel of the input.
+    let masked = |over: &Over| over.mask.as_ref().map_or(0, |m| m.margin(full));
+    let margin = |m: usize| match m {
+        0 => Need::Pixel,
+        m => Need::Margin(m),
+    };
     match run {
         Run::Nothing => Need::Pixel,
-        Run::Own { tool, mask, .. } => {
+        Run::Own { tool, over } => {
             if tool.is_identity() {
                 Need::Pixel
-            } else if mask.is_some() {
-                // A mask is drawn over the whole picture (and may read it).
-                Need::Whole
             } else if let Prepared::Warp(w) = tool {
-                Need::Warp(*w)
+                if over.blends() {
+                    Need::Whole
+                } else {
+                    Need::Warp(*w)
+                }
             } else {
                 match tool.reach(full, 1.0) {
-                    Reach::Pixel => Need::Pixel,
-                    Reach::Margin(m) => Need::Margin(m),
+                    Reach::Pixel => margin(masked(over)),
+                    Reach::Margin(m) => margin(m.max(masked(over))),
                     Reach::Whole => Need::Whole,
                 }
             }
         }
-        Run::Core(p) => {
-            // One window over the whole picture, no mask, no pull.
+        Run::Tone { step, over } => {
+            // One window over the whole picture.
             let units = Units::full(full.0, full.1);
-            let windows = p.placement.windows(&units, p.frame(), p.seed);
-            let all = windows.len() == 1 && windows[0] == (0..units.len());
-            if PIXEL_CORE.contains(&p.info.id) && p.mask.is_none() && p.pull.is_none() && all {
-                Need::Pixel
+            let windows = step.placement.windows(&units, step.frame(), step.seed);
+            if windows.len() == 1 && windows[0] == (0..units.len()) {
+                margin(masked(over))
             } else {
                 Need::Whole
             }
         }
+        Run::Core(p) if p.collage.is_some() => {
+            Need::Collage(p.mask.as_ref().map_or(0, |m| m.margin(full)))
+        }
+        Run::Core(_) => Need::Whole,
     }
+}
+
+/// How far past a part the original photo must reach for a mask to be drawn
+/// there; none if it does not read it.
+fn original_margin(mask: Option<&Mask>, full: (usize, usize)) -> Option<usize> {
+    mask.filter(|m| m.reads_original())
+        .map(|m| m.original_margin(full))
+}
+
+/// A setlist's piece `n` (from 1) and its outline, looked up.
+pub fn piece_of(recipe: &Recipe, n: usize) -> Option<(collage::Piece, Mask)> {
+    let piece = recipe.pieces.get(n.checked_sub(1)?)?;
+    let outline = Mask {
+        ops: vec![MaskOp::new(Shape::Mask { mask: piece.mask }, Mode::Add)],
+        ..Mask::default()
+    };
+    Some((piece.clone(), recipe.lists().resolve(&outline).ok()?))
 }
 
 /// How a part is rendered: the steps up to `prefix` (if any) on the whole
@@ -96,9 +134,12 @@ fn need_of(run: &Run, full: (usize, usize)) -> Need {
 pub struct Plan {
     pub prefix: Option<usize>,
     pub rects: Vec<Rect>,
+    /// The part of the original photo that masks of the steps after the
+    /// prefix read, if any does.
+    pub original: Option<Rect>,
     needs: Vec<Need>,
-    /// The groups that blend, all within the prefix.
-    spans: Vec<Span>,
+    /// The groups that blend, each all within the prefix or all after it.
+    pub spans: Vec<Span>,
 }
 
 impl Plan {
@@ -110,8 +151,26 @@ impl Plan {
     }
 
     /// The first step run on the part.
-    fn first(&self) -> usize {
+    pub fn first(&self) -> usize {
         self.prefix.map_or(0, |k| k + 1)
+    }
+
+    /// The part of the picture after the first `n` steps that the ones after
+    /// them need; none within the prefix.
+    pub fn after(&self, n: usize) -> Option<Rect> {
+        self.rects.get(n.checked_sub(self.first())?).copied()
+    }
+
+    /// [`Plan::after`], for a place known to be past the prefix.
+    pub fn need(&self, n: usize) -> Rect {
+        self.after(n).expect("a place past the prefix")
+    }
+
+    /// True if the steps of the prefix read the original photo, all of it.
+    pub fn prefix_reads_original(&self, runs: &[Run]) -> bool {
+        let n = self.first();
+        let within = self.spans.iter().filter(|s| s.end <= n);
+        steps::reads_original(&runs[..n], &within.cloned().collect::<Vec<_>>())
     }
 }
 
@@ -120,6 +179,18 @@ fn grow(r: Rect, m: usize, (w, h): (usize, usize)) -> Rect {
     let (x0, y0) = (r.0.saturating_sub(m), r.1.saturating_sub(m));
     let (x1, y1) = ((r.0 + r.2 + m).min(w), (r.1 + r.3 + m).min(h));
     (x0, y0, x1 - x0, y1 - y0)
+}
+
+/// True if all of `b` lies in `a`.
+pub fn holds(a: Rect, b: Rect) -> bool {
+    a.0 <= b.0 && a.1 <= b.1 && a.0 + a.2 >= b.0 + b.2 && a.1 + a.3 >= b.1 + b.3
+}
+
+/// The smallest part that holds both.
+pub fn both(a: Rect, b: Rect) -> Rect {
+    let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+    let (x1, y1) = ((a.0 + a.2).max(b.0 + b.2), (a.1 + a.3).max(b.1 + b.3));
+    (x, y, x1 - x, y1 - y)
 }
 
 /// Plan the part `out` of the finished picture (in its pixels) of a
@@ -136,32 +207,112 @@ pub fn plan(recipe: &Recipe, runs: &[Run], full: (usize, usize), out: Rect) -> O
     if want.0 + want.2 > w || want.1 + want.3 > h || want.2 == 0 || want.3 == 0 {
         return None;
     }
-    let mut needs: Vec<Need> = runs.iter().map(|r| need_of(r, full)).collect();
-    // A blending group's blend reads the whole picture going into it.
+    let needs: Vec<Need> = runs.iter().map(|r| need_of(r, full)).collect();
     let spans = recipe.spans_for(full);
-    for s in &spans {
-        needs[s.end - 1] = Need::Whole;
-    }
-    let prefix = needs.iter().rposition(|n| *n == Need::Whole);
+    // The prefix runs on to the end of a group it would end inside of.
+    let prefix = needs.iter().rposition(|n| *n == Need::Whole).map(|k| {
+        let inside = spans.iter().find(|s| s.start <= k && k < s.end);
+        inside.map_or(k, |s| s.end - 1)
+    });
     let first = prefix.map_or(0, |k| k + 1);
+    let mut original: Option<Rect> = None;
+    let mut read = |r: Rect| original = Some(original.map_or(r, |o| both(o, r)));
     // Backward from the part wanted: each step's input part.
     let mut rects = vec![want];
-    for need in needs[first..].iter().rev() {
+    // What the blend of the group being walked through needs of the picture
+    // going into it.
+    let mut held: Option<Rect> = None;
+    for i in (first..runs.len()).rev() {
         let after = rects[0];
-        let before = match need {
+        if let Some(s) = group::ending(&spans, i) {
+            let mask = s.mask.as_ref();
+            held = Some(grow(after, mask.map_or(0, |m| m.margin(full)), full));
+            if let Some(m) = original_margin(mask, full) {
+                read(grow(after, m, full));
+            }
+        }
+        let mask = match &runs[i] {
+            Run::Tone { over, .. } | Run::Own { over, .. } => over.mask.as_ref(),
+            Run::Core(p) => p.mask.as_ref(),
+            Run::Nothing => None,
+        };
+        if let Some(m) = original_margin(mask, full) {
+            read(grow(after, m, full));
+        }
+        let mut before = match needs[i] {
             Need::Pixel => after,
-            Need::Margin(m) => grow(after, *m, full),
+            Need::Margin(m) => grow(after, m, full),
             Need::Warp(warp) => warp.source_rect(after, full),
+            Need::Collage(m) => {
+                let Run::Core(p) = &runs[i] else {
+                    unreachable!("a collage is one of glitchRx's steps");
+                };
+                let c = p.collage.as_ref().expect("a collage with its piece");
+                let from = c.source(&Area::part(full, after));
+                let from = (from.x, from.y, from.w, from.h);
+                let outline = recipe.steps[i].piece.and_then(|n| piece_of(recipe, n));
+                if let Some(m) = original_margin(outline.as_ref().map(|o| &o.1), full) {
+                    read(grow(from, m, full));
+                }
+                both(from, grow(after, m, full))
+            }
             Need::Whole => unreachable!("after the last whole-picture step"),
         };
+        if group::starting(&spans, i).is_some()
+            && let Some(h) = held.take()
+        {
+            before = both(before, h);
+        }
         rects.insert(0, before);
     }
     Some(Plan {
         prefix,
         rects,
+        original,
         needs,
         spans,
     })
+}
+
+/// The part `from` of a picture `full` in size, as the masks read it.
+fn area(full: (usize, usize), from: Rect) -> Area {
+    Area::part(full, from)
+}
+
+/// Lay `after`, the part `to` of a step's or a group's result, over
+/// `before`, the part `from` of the picture that went into it.
+#[allow(clippy::too_many_arguments)]
+fn lay<S: Bits>(
+    before: &Raster<S>,
+    from: Rect,
+    after: &mut Raster<S>,
+    to: Rect,
+    full: (usize, usize),
+    mask: Option<&Mask>,
+    opacity: f64,
+    original: Option<&Original>,
+) -> Result<()> {
+    let stop = super::stop::now();
+    let coverage = match mask {
+        Some(m) => {
+            // Rounded only for a mask that looks at it.
+            let bytes = m.reads_step().then(|| to_8(&before.bytes));
+            let reads = Reads {
+                step: bytes.as_deref().map(|b| Pixels::new(area(full, from), b)),
+                original,
+            };
+            Some(m.render_area_kept(area(full, to), reads, &|| stop.asked())?)
+        }
+        None => None,
+    };
+    let under = cut(before, from, to);
+    composite_at(
+        &under.bytes,
+        &mut after.bytes,
+        coverage.as_deref().map(|m| m.as_slice()),
+        opacity,
+    );
+    Ok(())
 }
 
 /// The steps up to the plan's prefix, on the whole canvas (the photo at
@@ -187,53 +338,83 @@ pub fn prefix<S: Bits>(runs: &[Run], plan: &Plan, source: &Raster<S>) -> Result<
 
 /// Cut `r` (in the picture's pixels) from `part`, which holds the part
 /// `from` of the same picture.
-fn cut<S: Bits>(part: Raster<S>, from: Rect, r: Rect) -> Raster<S> {
-    if from == r {
-        return part;
-    }
-    let (ox, oy) = (r.0 - from.0, r.1 - from.1);
-    let bytes = (0..r.3)
-        .flat_map(|y| {
-            let i = ((oy + y) * from.2 + ox) * 3;
-            part.bytes[i..i + r.2 * 3].to_vec()
-        })
-        .collect();
-    Raster {
-        width: r.2,
-        height: r.3,
-        bytes,
-    }
+pub fn cut<S: Bits>(part: &Raster<S>, from: Rect, r: Rect) -> Raster<S> {
+    part.crop(r.0 - from.0, r.1 - from.1, r.2, r.3)
 }
 
 /// The steps after the prefix on `start`, the part `plan.start()` of their
 /// input: the part wanted, as the whole render would have it there.
-pub fn finish<S: Bits>(
+#[cfg(test)]
+pub fn finish<S: Deep>(
     runs: &[Run],
     plan: &Plan,
     start: Raster<S>,
     full: (usize, usize),
 ) -> Result<Raster<S>> {
-    if (start.width, start.height) != (plan.rects[0].2, plan.rects[0].3) {
+    let done = finish_from(
+        runs,
+        plan,
+        plan.first(),
+        start,
+        None,
+        full,
+        &mut Left::default(),
+    )?;
+    Ok(S::open(&done).expect("the depth it started at").clone())
+}
+
+/// The steps after the first `begin` on `start`, the part `plan.need(begin)`
+/// of the picture those left, to the part wanted. Beginning inside a
+/// blending group, `inside` is the picture that went into it. Parts worth
+/// keeping for the next render are added to `left` (`edit::parts`).
+pub fn finish_from<S: Deep>(
+    runs: &[Run],
+    plan: &Plan,
+    begin: usize,
+    start: Raster<S>,
+    inside: Option<&Piece>,
+    full: (usize, usize),
+    left: &mut Left,
+) -> Result<Picture> {
+    let need = plan.need(begin);
+    if (start.width, start.height) != (need.2, need.3) {
         bail!("the part given is not the part planned");
     }
     let mut part = start;
     let first = plan.first();
     let stop = super::stop::now();
-    for (i, run) in runs.iter().enumerate().skip(first) {
+    // The picture going into the group being run, and the part it is.
+    let mut held: Option<(Raster<S>, Rect)> = match inside {
+        Some(p) => {
+            let pic = S::open(&p.pic).context("one depth for all parts")?;
+            Some((pic.clone(), p.rect))
+        }
+        None => None,
+    };
+    let mut since = Duration::ZERO;
+    for (i, run) in runs.iter().enumerate().skip(begin) {
+        let t = Instant::now();
         if stop.asked() {
             bail!("nobody waits for this render any more");
         }
         let (from, to) = (plan.rects[i - first], plan.rects[i - first + 1]);
-        match plan.needs[i] {
-            Need::Warp(warp) => {
-                let bytes = warp.apply_part(&part.bytes, from, to, full);
-                part = Raster {
-                    width: to.2,
-                    height: to.3,
-                    bytes,
-                };
-            }
+        if group::starting(&plan.spans, i).is_some() {
+            held = Some((part.clone(), from));
+        }
+        part = match plan.needs[i] {
+            Need::Warp(warp) => Raster {
+                width: to.2,
+                height: to.3,
+                bytes: warp.apply_part(&part.bytes, from, to, full),
+            },
             Need::Pixel | Need::Margin(_) => {
+                let over = match run {
+                    Run::Tone { over, .. } => Some(over),
+                    Run::Own { tool, over } if !tool.is_identity() => Some(over),
+                    _ => None,
+                }
+                .filter(|o| o.blends());
+                let before = over.map(|_| part.clone());
                 run.apply_part(
                     &mut part.bytes,
                     part.width,
@@ -241,12 +422,62 @@ pub fn finish<S: Bits>(
                     (from.0, from.1),
                     full,
                 )?;
-                part = cut(part, from, to);
+                let mut after = if from == to {
+                    part
+                } else {
+                    cut(&part, from, to)
+                };
+                if let (Some(before), Some(o)) = (&before, over) {
+                    let (mask, original) = (o.mask.as_ref(), o.original.as_deref());
+                    lay(
+                        before, from, &mut after, to, full, mask, o.opacity, original,
+                    )?;
+                }
+                after
+            }
+            Need::Collage(_) => {
+                let Run::Core(p) = run else {
+                    unreachable!("a collage is one of glitchRx's steps");
+                };
+                let c = p.collage.as_ref().expect("a collage with its piece");
+                let original = p.original.as_deref();
+                let mut after = cut(&part, from, to);
+                c.draw(
+                    &mut after.bytes,
+                    &area(full, to),
+                    &part.bytes,
+                    &area(full, from),
+                    original,
+                    &|| stop.asked(),
+                )?;
+                if p.blends() {
+                    let mask = p.mask.as_ref();
+                    lay(&part, from, &mut after, to, full, mask, p.opacity, original)?;
+                }
+                after
             }
             Need::Whole => bail!("a whole-picture step after the prefix"),
+        };
+        if let Some(s) = group::ending(&plan.spans, i)
+            && let Some((before, from)) = held.take()
+        {
+            let (mask, original) = (s.mask.as_ref(), s.original.as_deref());
+            lay(
+                &before, from, &mut part, to, full, mask, s.opacity, original,
+            )?;
+        }
+        since += t.elapsed();
+        // Not after the last step: that is the picture being changed.
+        if since >= left.worth && i + 1 < runs.len() {
+            // Inside a group, no use without the picture that went into it.
+            if let (Some(s), Some((pic, rect))) = (group::inside(&plan.spans, i + 1), &held) {
+                left.keep(s.start, *rect, pic);
+            }
+            left.keep(i + 1, to, &part);
+            since = Duration::ZERO;
         }
     }
-    Ok(part)
+    Ok(S::wrap(part))
 }
 
 #[cfg(test)]
@@ -283,44 +514,174 @@ mod tests {
     /// The part `out` rendered alone and cut from the whole render agree,
     /// and the plan is the one expected.
     fn agrees(recipe: &Recipe, out: Rect, prefix: Option<usize>) {
+        agrees_within(recipe, out, prefix, 0);
+    }
+
+    /// As [`agrees`], to within `off` levels: a feather's sums differ in
+    /// their last bit between a part and the whole.
+    fn agrees_within(recipe: &Recipe, out: Rect, prefix: Option<usize>, off: u8) {
         let src = photo(160, 120);
         let full = (src.width, src.height);
         let whole = crate::edit::render(recipe, &src, None, 1.0).unwrap();
-        let runs = steps::prepare_for(recipe, full).unwrap();
-        let plan = plan(recipe, &runs, full, out).expect("a plan");
+        let mut runs = steps::prepare_for(recipe, full).unwrap();
+        let mut plan = plan(recipe, &runs, full, out).expect("a plan");
         assert_eq!(plan.prefix, prefix, "{recipe:?}");
+        if plan.prefix_reads_original(&runs) {
+            let all = Original::new(Area::whole(full.0, full.1), src.bytes.clone());
+            steps::give_original(&mut runs, &mut plan.spans, &all);
+        }
         let base = super::prefix(&runs, &plan, &src).unwrap();
+        // Only the part of the original the plan says it needs.
+        if let Some(o) = plan.original {
+            let part = Original::new(
+                Area::part(full, o),
+                cut(&src, (0, 0, full.0, full.1), o).bytes,
+            );
+            steps::give_original(&mut runs, &mut plan.spans, &part);
+        }
         let s = plan.start();
         let got = finish(&runs, &plan, base.crop(s.0, s.1, s.2, s.3), full).unwrap();
         // Against the finished picture's own pixels (a result crop moves
         // the part).
-        let (ww, wh) = (whole.width, whole.height);
-        let want = cut(whole, (0, 0, ww, wh), out);
-        assert_eq!(got.bytes, want.bytes, "{recipe:?}");
+        let want = cut(&whole, (0, 0, whole.width, whole.height), out);
+        let most = got
+            .bytes
+            .iter()
+            .zip(&want.bytes)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max();
+        assert!(most <= Some(off), "{most:?} off: {recipe:?}");
+        // The part really is changed by the edit, or this shows nothing.
+        let plain = cut(&src, (0, 0, full.0, full.1), out);
+        assert!((got.width, got.height) != (plain.width, plain.height) || got.bytes != plain.bytes);
     }
 
+    const MASKS: &str = "
+[[mask]]
+name = \"Bright\"
+[[mask.op]]
+shape = \"brightness\"
+mode = \"add\"
+low = 0.4
+high = 0.9
+soft = 0.1
+
+[[mask]]
+name = \"Shape\"
+[[mask.op]]
+shape = \"path\"
+mode = \"add\"
+loop = true
+points = [[0.1, 0.1], [0.35, 0.15], [0.3, 0.5], [0.1, 0.4]]
+
+[[piece]]
+mask = 2
+center = [0.2, 0.3]
+[[piece.copy]]
+offset = [0.25, 0.2]
+scale = 1.3
+angle = 25.0
+flip = true
+";
+
+    fn masked(op: &str) -> String {
+        format!("[[step.mask.op]]\nmode = \"add\"\n{op}\n")
+    }
+
+    const BRUSH: &str = "shape = \"brush\"\nfeather = 0.03\n\
+        stroke = [{ size = 0.2, hardness = 0.5, points = [0.2, 0.2, 0.7, 0.6] }]";
+
+    /// Masks are drawn for the part alone: each kind of mask, on photoRx's
+    /// tools and on glitchRx's, needs no whole picture and looks the same.
     #[test]
-    fn a_blending_group_runs_inside_the_prefix() {
+    fn a_masked_step_renders_only_its_part() {
+        let out = (50, 30, 40, 50);
+        let kinds = [
+            BRUSH,
+            "shape = \"linear\"\nfrom = [0.2, 0.2]\nto = [0.7, 0.6]",
+            "shape = \"brightness\"\nlow = 0.3\nhigh = 0.6\nsoft = 0.1\nfeather = 0.01",
+            "shape = \"brightness\"\nlow = 0.3\nhigh = 0.6\nsoft = 0.1\noriginal = true",
+            "shape = \"ellipse\"\ncenter = [0.4, 0.4]\nsize = [0.4, 0.3]\nrefine = 0.03\ngrow = 0.01",
+            "shape = \"mask\"\nmask = 1",
+            "shape = \"piece\"\npiece = 1\nwhich = \"both\"\nfeather = 0.01",
+        ];
+        for kind in kinds {
+            let r = read(format!(
+                "{HEAD}{MASKS}{}{}{}{}{}",
+                step("exposure", "exposure = 0.7\n"),
+                step(
+                    "curves",
+                    "points = \"0:0/128:170/255:255\"\nopacity = 0.8\n"
+                ),
+                masked(kind),
+                step("sharpen", "sharpen = 120\n"),
+                masked(kind),
+            ));
+            agrees_within(&r, out, None, 1);
+            // After a step that needs the whole picture, and reads through
+            // the same mask in the prefix.
+            let r = read(format!(
+                "{HEAD}{MASKS}{}{}{}{}",
+                step("zoneeq", "zones = \"0:128/90:200/255:128\"\n"),
+                masked(kind),
+                step("levels", "black = 20\nwhite = 230\n"),
+                masked(kind),
+            ));
+            agrees_within(&r, out, Some(0), 1);
+        }
+    }
+
+    /// Collage: the part, and where its copies come from.
+    #[test]
+    fn a_collage_renders_only_its_part() {
+        // Over the copy, away from the piece it is a copy of.
+        for out in [(55, 40, 40, 50), (90, 60, 30, 30)] {
+            let r = read(format!(
+                "{HEAD}{MASKS}{}{}{}",
+                step("exposure", "exposure = 0.7\n"),
+                step("collage", "piece = 1\n"),
+                step("sharpen", "sharpen = 120\n"),
+            ));
+            agrees_within(&r, out, None, 1);
+        }
+    }
+
+    /// A group's blend is made on the part too; the picture going into the
+    /// group is held for it.
+    #[test]
+    fn a_blending_group_renders_only_its_part() {
         let out = (50, 30, 40, 50);
         let mut r = read(format!(
-            "{HEAD}{}{}{}",
+            "{HEAD}{}{}{}{}",
+            step("levels", "black = 10\nwhite = 240\n"),
             step("exposure", "exposure = 0.5\n"),
-            step("levels", "black = 20\nwhite = 230\n"),
+            step("sharpen", "sharpen = 90\n"),
             step("sharpen", "sharpen = 120\n"),
         ));
         r.groups.push(glitchrx_core::group::Group {
             opacity: 0.5,
             ..Default::default()
         });
-        r.steps[0].group = Some(1);
         r.steps[1].group = Some(1);
-        // The group's blend needs the picture going into it: the prefix
-        // runs through its last step.
-        agrees(&r, out, Some(1));
-        // A group that does not blend changes nothing in the plan.
-        r.groups[0].opacity = 1.0;
+        r.steps[2].group = Some(1);
         agrees(&r, out, None);
+        // Through a mask that reads the picture going into the group.
+        r.groups[0].mask = Some(toml::from_str(BRIGHT).unwrap());
+        agrees_within(&r, out, None, 1);
+        // A step in it that needs the whole picture: the prefix runs on to
+        // the group's end.
+        r.steps[1] = read(format!(
+            "{HEAD}{}",
+            step("zoneeq", "zones = \"0:128/90:200/255:128\"\n")
+        ))
+        .steps
+        .remove(0);
+        r.steps[1].group = Some(1);
+        agrees_within(&r, out, Some(2), 1);
     }
+
+    const BRIGHT: &str = "[[op]]\nshape = \"brightness\"\nmode = \"add\"\n\
+        low = 0.3\nhigh = 0.6\nsoft = 0.1\nfeather = 0.01\n";
 
     #[test]
     fn a_part_of_an_edit_is_the_same_part_of_the_whole_render() {

@@ -69,7 +69,7 @@ Numbers are the round's questions. "Tentative" may still change.
 | 7.2 | B, two handles on the ring | And a third, on a short dashed line, only for turning. Double tap it to level; double tap one on the ring for a circle. No hint needed |
 | 7.3 | C, **Ellipse** | Replaces Radial |
 | 8.1 | A, **Collage** | |
-| 8.2 | A, the sticker icon | Tentative; the puzzle piece was close |
+| 8.2 | `square-dashed-plus` | Picked in the Collage round |
 | 8.3 | It lifts when you leave mask mode | See "Collage" below. Try again on a working build |
 | 8.4 | A, handles and two fingers | No Straighten key: double tap the turn handle |
 | 8.5 | C, each copy placed by hand | Tentative |
@@ -120,6 +120,17 @@ library.
 - **Leaving mask mode lifts the piece**, once, with its handles (8.4).
 - **Going back in** puts the copies aside and shows the outline; leaving
   again updates the piece, and its copies keep their places.
+- **Its controls**, picked 2026-12-24 (`docs/options/collage/`):
+  - A new Collage opens on the add menu; no tool is chosen for you. Never
+    say "circle what you want": it sounds as if the app finds the figure.
+  - The copies have a screen of their own in the panel, as masks do. Done
+    with the outline leads to it, and its Cutout key leads back.
+  - The copy in hand has a frame: corners to size it, a handle to turn it.
+    No sliders; the numbers show on the photo during a drag.
+  - Flip, To front, another copy and Remove float beside the copy, and hide
+    during a drag.
+  - Another copy: the + key, or a drag out of the original, which has a
+    dashed outline while copies are placed.
 - An empty outline lifts nothing. Only Collage lifts: on any other step a
   closed shape is a mask and nothing more.
 

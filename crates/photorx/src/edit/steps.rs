@@ -13,10 +13,12 @@
 //! and a setlist from photoRx reads exactly like one from glitchRx.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow, bail};
 use glitchrx_core::Units;
-use glitchrx_core::mask::Mask;
+use glitchrx_core::group::Span;
+use glitchrx_core::mask::{Lists, Mask, Original, Shape, composite_at};
 use glitchrx_core::recipe::{Cancel, Prepared, Recipe, Step};
 
 /// The key that marks a step as photoRx's, and its value.
@@ -73,21 +75,76 @@ fn core_part(recipe: &Recipe) -> Recipe {
     r
 }
 
-/// A step ready to run: glitchRx's, or one of photoRx's tools with its
-/// opacity and mask (D-64).
+/// How a step's result is laid over the picture it got: how much of it,
+/// and where.
+#[derive(Clone)]
+pub struct Over {
+    pub opacity: f64,
+    /// Where the result shows, its named masks looked up; none (or switched
+    /// off): all over.
+    pub mask: Option<Mask>,
+    /// The original photo, for a mask that reads it ([`give_original`]).
+    pub original: Option<Arc<Original>>,
+}
+
+impl Over {
+    /// True if the result is laid over the input rather than kept whole.
+    pub fn blends(&self) -> bool {
+        self.mask.is_some() || self.opacity < 1.0
+    }
+
+    /// Lay `after` over `before`, both the whole canvas.
+    fn lay<S: super::Bits>(
+        &self,
+        before: &[S],
+        after: &mut [S],
+        units: &Units,
+        cancel: Cancel<'_>,
+    ) -> Result<()> {
+        // Masks read the picture at 8 bits (a brightness range), so a mask
+        // is the same at both depths, as in glitchRx.
+        let coverage = match &self.mask {
+            Some(m) => Some(m.for_step(
+                units.width,
+                units.height,
+                before,
+                self.original.as_deref(),
+                cancel,
+            )?),
+            None => None,
+        };
+        composite_at(
+            before,
+            after,
+            coverage.as_deref().map(|m| m.as_slice()),
+            self.opacity,
+        );
+        Ok(())
+    }
+}
+
+/// A step ready to run.
 pub enum Run {
+    /// glitchRx's, which lays its own result over its input.
     Core(Box<Prepared>),
+    /// One of glitchRx's tone tools ([`TONE`]), without its opacity and
+    /// mask, which are here: so a part of the picture can run alone.
+    Tone { step: Box<Prepared>, over: Over },
+    /// One of photoRx's tools (D-64).
     Own {
         tool: rx_develop::Prepared,
-        opacity: f64,
-        /// Where the tool's result shows; none (or switched off): all over.
-        mask: Option<Mask>,
+        over: Over,
     },
     /// A raw's settings (edit::develop) or the quarter turns
     /// (edit::frame): they shape the picture the steps start from, so
     /// there is nothing to run here.
     Nothing,
 }
+
+/// glitchRx's steps that change each pixel on its own, whatever its
+/// neighbours, and measure nothing of the picture (checked against their
+/// sources at the pinned tag).
+const TONE: &[&str] = &["levels", "curves", "hsl", "balance", "invert"];
 
 impl Run {
     /// Run the step on raster bytes measured by `units`, blending it over
@@ -99,54 +156,33 @@ impl Run {
         units: &Units,
         cancel: Cancel<'_>,
     ) -> Result<()> {
+        let over = match self {
+            Run::Nothing => return Ok(()),
+            Run::Core(p) => return Ok(p.apply(bytes, units, cancel)?),
+            Run::Own { tool, .. } if tool.is_identity() => return Ok(()),
+            Run::Tone { over, .. } | Run::Own { over, .. } => over,
+        };
+        let before = over.blends().then(|| bytes.to_vec());
         match self {
-            Run::Nothing => {}
-            Run::Core(p) => p.apply(bytes, units, cancel)?,
-            Run::Own {
-                tool,
-                opacity,
-                mask,
-            } => {
-                if tool.is_identity() {
-                    return Ok(());
-                }
+            Run::Tone { step, .. } => step.apply(bytes, units, cancel)?,
+            Run::Own { tool, .. } => {
                 // How big this raster is beside the photo, for tools that
                 // reach across pixels (a preview is smaller).
                 let scale = units.width as f64 / units.full_width.max(1) as f64;
-                if mask.is_none() && *opacity >= 1.0 {
-                    tool.apply(bytes, units.width, units.height, scale);
-                    return Ok(());
-                }
-                let before = bytes.to_vec();
                 tool.apply(bytes, units.width, units.height, scale);
-                // Masks read the picture at 8 bits (a brightness range), so
-                // a mask is the same at both depths, as in glitchRx.
-                let coverage = match mask {
-                    Some(m) => Some(m.render_kept(
-                        units.width,
-                        units.height,
-                        &glitchrx_core::raster::to_8(&before),
-                        cancel,
-                    )?),
-                    None => None,
-                };
-                glitchrx_core::mask::composite_at(
-                    &before,
-                    bytes,
-                    coverage.as_deref().map(|m| m.as_slice()),
-                    *opacity,
-                );
             }
+            Run::Core(_) | Run::Nothing => unreachable!("returned above"),
         }
-        Ok(())
+        match before {
+            Some(before) => over.lay(&before, bytes, units, cancel),
+            None => Ok(()),
+        }
     }
-}
 
-impl Run {
-    /// Run the step on a part of the canvas (`width` x `height`, its corner
-    /// at `at`, of a canvas `full` in size, at full resolution), for
-    /// `edit::part`: only for a step that reaches no further than a margin
-    /// and has no mask.
+    /// The step's tool alone, not laid over its input yet, on a part of the
+    /// canvas (`width` x `height`, its corner at `at`, of a canvas `full` in
+    /// size, at full resolution), for `edit::part`: only for a step that
+    /// reaches no further than a margin.
     pub fn apply_part<S: super::Bits>(
         &self,
         bytes: &mut [S],
@@ -159,21 +195,69 @@ impl Run {
             Run::Nothing => {}
             // glitchRx's tone tools, whole-picture windows: the part is a
             // picture of its own to them.
-            Run::Core(p) => p.apply(bytes, &Units::full(width, height), &|| false)?,
-            Run::Own { tool, opacity, .. } => {
-                if tool.is_identity() {
-                    return Ok(());
-                }
-                if *opacity >= 1.0 {
+            Run::Tone { step, .. } => step.apply(bytes, &Units::full(width, height), &|| false)?,
+            Run::Own { tool, .. } => {
+                if !tool.is_identity() {
                     tool.apply_part(bytes, width, height, at, full, 1.0);
-                    return Ok(());
                 }
-                let before = bytes.to_vec();
-                tool.apply_part(bytes, width, height, at, full, 1.0);
-                glitchrx_core::mask::composite_at(&before, bytes, None, *opacity);
             }
+            Run::Core(p) => bail!("{} cannot run on a part", p.info.id),
         }
         Ok(())
+    }
+
+    /// True if its mask or its piece reads the original photo.
+    pub fn reads_original(&self) -> bool {
+        match self {
+            Run::Nothing => false,
+            Run::Core(p) => p.reads_original(),
+            Run::Tone { over, .. } | Run::Own { over, .. } => {
+                over.mask.as_ref().is_some_and(Mask::reads_original)
+            }
+        }
+    }
+}
+
+/// True if a step or a group reads the original photo, so it must be made
+/// and given ([`give_original`]) before they run.
+pub fn reads_original(runs: &[Run], spans: &[Span]) -> bool {
+    runs.iter().any(Run::reads_original)
+        || spans
+            .iter()
+            .any(|s| s.mask.as_ref().is_some_and(Mask::reads_original))
+}
+
+/// True if a step or a group among them uses one of the setlist's named
+/// masks or pieces.
+pub fn uses_lists(recipe: &Recipe) -> bool {
+    let names = |m: &Option<Mask>| {
+        m.iter()
+            .flat_map(|m| &m.ops)
+            .any(|op| matches!(op.shape, Shape::Mask { .. } | Shape::Piece { .. }))
+    };
+    let kept = recipe.smush.iter().flat_map(|s| &s.jams);
+    recipe
+        .steps
+        .iter()
+        .chain(kept)
+        .any(|s| s.piece.is_some() || names(&s.mask))
+        || recipe.groups.iter().any(|g| names(&g.mask))
+}
+
+/// Hand the original photo (`edit::untouched`), at the size they will run
+/// at, to every step and group.
+pub fn give_original(runs: &mut [Run], spans: &mut [Span], original: &Arc<Original>) {
+    for r in runs {
+        match r {
+            Run::Nothing => {}
+            Run::Core(p) => p.original = Some(original.clone()),
+            Run::Tone { over, .. } | Run::Own { over, .. } => {
+                over.original = Some(original.clone());
+            }
+        }
+    }
+    for s in spans {
+        s.original = Some(original.clone());
     }
 }
 
@@ -189,8 +273,13 @@ pub(crate) fn tool_settings(step: &Step) -> BTreeMap<String, String> {
 
 /// Check one of photoRx's steps and make it ready to run. `frame` moves
 /// its mask onto a canvas cropped before the steps (a glitchRx project's
-/// crop); photoRx's own crop comes after them, so it has none.
-fn prepare_own(step: &Step, frame: Option<&glitchrx_core::mask::Frame>) -> Result<Run> {
+/// crop); photoRx's own crop comes after them, so it has none. `lists` are
+/// the setlist's named masks and pieces, which its mask may use.
+fn prepare_own(
+    step: &Step,
+    lists: Lists<'_>,
+    frame: Option<&glitchrx_core::mask::Frame>,
+) -> Result<Run> {
     if super::develop::is_develop(&step.effect) {
         super::develop::check_step(step)?;
         return Ok(Run::Nothing);
@@ -230,19 +319,27 @@ fn prepare_own(step: &Step, frame: Option<&glitchrx_core::mask::Frame>) -> Resul
     if !step.pull.is_empty() {
         bail!("{}: pulls are glitchRx's", tool.name);
     }
-    if let Some(m) = &step.mask {
-        m.validate().map_err(|e| anyhow!("{}: {e}", tool.name))?;
-    }
-    let mask = step.mask.clone().filter(|m| !m.off).map(|m| match frame {
-        Some(f) => m.reframed(f),
-        None => m,
-    });
+    // Checked even while switched off, as glitchRx does.
+    let mask = step
+        .mask
+        .as_ref()
+        .map(|m| lists.resolve(m))
+        .transpose()
+        .map_err(|e| anyhow!("{}: {e}", tool.name))?
+        .filter(|m| !m.off)
+        .map(|m| match frame {
+            Some(f) => m.reframed(f),
+            None => m,
+        });
     let opacity = step.opacity()?;
     let ready = rx_develop::prepare(&step.effect, &tool_settings(step))?;
     Ok(Run::Own {
         tool: ready,
-        opacity,
-        mask,
+        over: Over {
+            opacity,
+            mask,
+            original: None,
+        },
     })
 }
 
@@ -254,10 +351,28 @@ pub fn validate(recipe: &Recipe) -> Result<()> {
     let kept = recipe.smush.iter().flat_map(|s| &s.jams);
     for (i, s) in kept.chain(&recipe.steps).enumerate() {
         if is_own(&s.effect) {
-            prepare_own(s, None).with_context(|| format!("step {}", i + 1))?;
+            prepare_own(s, recipe.lists(), None).with_context(|| format!("step {}", i + 1))?;
         }
     }
     Ok(())
+}
+
+/// One of glitchRx's steps as photoRx runs it. A tone tool's opacity and
+/// mask are lifted out of it; one that works on 16-bit samples itself lays
+/// its result over its input just as [`Over`] does.
+fn of_core(mut step: Prepared) -> Run {
+    if !TONE.contains(&step.info.id) || !step.sixteen() {
+        return Run::Core(Box::new(step));
+    }
+    let over = Over {
+        opacity: std::mem::replace(&mut step.opacity, 1.0),
+        mask: step.mask.take(),
+        original: None,
+    };
+    Run::Tone {
+        step: Box::new(step),
+        over,
+    }
 }
 
 /// Every step built for a photo of `photo` pixels, in the setlist's order.
@@ -274,7 +389,7 @@ pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
         .iter()
         .map(|s| {
             if is_own(&s.effect) {
-                let mut run = prepare_own(s, frame.as_ref())?;
+                let mut run = prepare_own(s, recipe.lists(), frame.as_ref())?;
                 if let (
                     Run::Own {
                         tool: rx_develop::Prepared::Vignette(v),
@@ -287,10 +402,10 @@ pub fn prepare_for(recipe: &Recipe, photo: (usize, usize)) -> Result<Vec<Run>> {
                 }
                 Ok(run)
             } else {
-                Ok(Run::Core(Box::new(
-                    core.next()
-                        .expect("one prepared step for each of glitchRx's"),
-                )))
+                let step = core
+                    .next()
+                    .expect("one prepared step for each of glitchRx's");
+                Ok(of_core(step))
             }
         })
         .collect()
@@ -355,12 +470,15 @@ pub fn read(text: &str) -> Result<Recipe> {
     let rest = toml::to_string(&table).context("re-writing the setlist")?;
     let mut recipe = Recipe::from_toml(&rest)?;
     for (i, step) in own {
-        prepare_own(&step, None).with_context(|| format!("step {}", i + 1))?;
+        prepare_own(&step, recipe.lists(), None).with_context(|| format!("step {}", i + 1))?;
         recipe.steps.insert(i.min(recipe.steps.len()), step);
+    }
+    for (i, step) in &kept_own {
+        prepare_own(step, recipe.lists(), None)
+            .with_context(|| format!("smushed step {}", i + 1))?;
     }
     if let Some(s) = &mut recipe.smush {
         for (i, step) in kept_own {
-            prepare_own(&step, None).with_context(|| format!("smushed step {}", i + 1))?;
             s.jams.insert(i.min(s.jams.len()), step);
         }
     }

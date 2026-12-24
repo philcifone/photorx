@@ -19,13 +19,18 @@ pub mod jobs;
 pub mod kept;
 pub mod lens;
 pub mod part;
+pub mod parts;
 pub mod phrx;
 pub mod save;
 pub mod smush;
 pub mod steps;
 pub mod stop;
 
+use std::sync::Arc;
+
 use anyhow::{Context, Result, bail};
+use glitchrx_core::mask::{Area, Original, Pixels, Reads};
+use glitchrx_core::raster::to_8;
 use glitchrx_core::raster::{Picture, Raster};
 use glitchrx_core::recipe::Recipe;
 use image::RgbImage;
@@ -239,6 +244,20 @@ fn canvas<S: Bits>(recipe: &Recipe, original: &Raster<S>) -> Result<Option<Raste
     }
 }
 
+/// The original photo as the masks read it, at the canvas's size: what the
+/// first step gets (glitchRx's `Recipe::untouched`). Under a smush that
+/// keeps its steps it is still the photo; a one-way smush's picture stands
+/// in for it.
+fn untouched<S: Bits>(recipe: &Recipe, original: &Raster<S>) -> Result<Arc<Original>> {
+    let bare = Recipe {
+        smush: recipe.smush.clone().filter(|s| !s.kept()),
+        ..recipe.clone()
+    };
+    let c = canvas(&bare, original)?.context("the original photo is missing")?;
+    let area = Area::whole(c.width, c.height);
+    Ok(Original::new(area, to_8(&c.bytes)))
+}
+
 /// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
 /// finish), with photoRx's steps among glitchRx's, at 8 or 16 bits.
 /// `scale` is the original's size as a share of the photo's (see
@@ -271,11 +290,14 @@ pub fn render<S: Bits>(
         width: canvas.width,
         height: canvas.height,
     };
-    let steps = steps::prepare_for(recipe, size)?;
+    let mut steps = steps::prepare_for(recipe, size)?;
     // Groups that blend: the picture going into a group's first step is
     // held, and its result blended over it after its last (glitchRx's
     // `recipe::run_all`, over photoRx's steps as well as glitchRx's).
-    let spans = recipe.spans_for(size);
+    let mut spans = recipe.spans_for(size);
+    if steps::reads_original(&steps, &spans) {
+        steps::give_original(&mut steps, &mut spans, &untouched(recipe, original)?);
+    }
     let mut groups = glitchrx_core::group::Runner::new(&spans);
     let total = steps.len();
     let stop = stop::now();
@@ -556,9 +578,20 @@ pub fn mask_view(
     let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
     let coverage = match mask {
-        Some(m) => m
-            .as_drawn()
-            .render(w, h, input.as_raw(), glitchrx_core::recipe::NEVER)?,
+        Some(m) => {
+            let m = recipe.lists().resolve(m)?.as_drawn();
+            let original = match pic.picture() {
+                _ if !m.reads_original() => None,
+                Picture::Eight(r) => Some(untouched(&before, r)?),
+                Picture::Sixteen(r) => Some(untouched(&before, r)?),
+            };
+            let area = Area::whole(w, h);
+            let reads = Reads {
+                step: Some(Pixels::new(area, input.as_raw())),
+                original: original.as_deref(),
+            };
+            m.render_area(area, reads, glitchrx_core::recipe::NEVER)?
+        }
         None => vec![1.0; w * h],
     };
     Ok(match recipe.result_rect(w, h) {

@@ -53,8 +53,8 @@ import { readAlpha } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
-import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Mask, MaskKind, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Lists, Mask, MaskKind, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -76,6 +76,12 @@ const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`
 
 /** A short, typeable seed, like the CLI's. */
 export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
+
+/** A setlist's named masks and pieces (0.18.0), without the empty lists. */
+const listsOf = (r: Partial<Lists> | null | undefined): Lists => ({
+  ...(r?.masks?.length ? { masks: r.masks } : {}),
+  ...(r?.pieces?.length ? { pieces: r.pieces } : {}),
+});
 
 const emptyRecipe = (): RecipeState => ({ encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
 
@@ -166,7 +172,7 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     const smush = cleanSmush(state.smush);
     const kept = smush ? fresh(smush.jams) : [];
     const t = groups.tidy([...kept, ...fresh(state.steps)], groups.cleanGroups(state.groups));
-    return withSmush({ ...emptyRecipe(), ...crop, ...t }, smush, kept.length);
+    return withSmush({ ...emptyRecipe(), ...crop, ...listsOf(state), ...t }, smush, kept.length);
   }
   // The setlist's own groups (0.16.0), each step pointing at its by number.
   const own = (saved.recipe?.groups ?? []).map((g, i) => jamGroupFrom(g, i));
@@ -185,7 +191,7 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
   const smush = s ? cleanSmush({ picture: s.picture, count: s.count, jams: [] }) : undefined;
   const kept = smush && s?.jams ? fresh(s.jams) : [];
   const t = groups.tidy([...kept, ...fresh(saved.recipe?.steps ?? [])], own);
-  return withSmush({ ...emptyRecipe(), ...crop, ...t }, smush, kept.length);
+  return withSmush({ ...emptyRecipe(), ...crop, ...listsOf(saved.recipe), ...t }, smush, kept.length);
 }
 
 /**
@@ -1481,6 +1487,7 @@ export class App {
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
       ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
+      ...listsOf(r),
       ...this.wireGroups(r, names),
     };
   }
@@ -1502,7 +1509,7 @@ export class App {
     const number = new Map<string, number>();
     const wire = (list: StepState[]): WireStep[] => {
       const steps: WireStep[] = [];
-      for (const { effect, effect_version, seed, name, params, mask, enabled, group } of list) {
+      for (const { effect, effect_version, seed, name, params, mask, piece, enabled, group } of list) {
         const g = group ? mine.get(group) : undefined;
         if (!enabled || g?.off) continue;
         let n: number | undefined;
@@ -1525,6 +1532,7 @@ export class App {
           ...(names && name ? { name } : {}),
           params,
           ...(mask ? { mask } : {}),
+          ...(piece ? { piece } : {}),
           ...(n ? { group: n } : {}),
         });
       }
@@ -2933,6 +2941,7 @@ export class App {
     else delete r.frame;
     c.rect = turnRect(c.rect, dir);
     r.steps = turnSteps(r.steps, dir);
+    Object.assign(r, turnLists(listsOf($state.snapshot(r) as RecipeState), dir));
     if (r.groups) {
       const below = new Set(r.steps.map((s) => s.group));
       r.groups = turnGroups(r.groups, dir, 1, (g) => !r.smush || below.has(g.id));

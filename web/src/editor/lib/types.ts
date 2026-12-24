@@ -137,7 +137,7 @@ export interface ServerConfig {
  * How many interleaved channels the samples form: mono, stereo, or three
  * (with 8-bit samples, one per color, so R, G and B are processed alone).
  */
-import type { Mask } from 'rx-ui/mask';
+import type { Mask, MaskCommon, MaskOp } from 'rx-ui/mask';
 
 export type Channels = 1 | 2 | 3;
 
@@ -156,6 +156,8 @@ export interface StepDto {
   mask?: Mask;
   /** A pull step's strokes and pins, in the order made (D-64, D-68). */
   pull?: PullMark[];
+  /** A collage step's piece, counted from 1 (0.18.0). */
+  piece?: number;
 }
 
 /** One thing drawn on a pull step: a stroke or a pin (it has `from`). */
@@ -188,7 +190,52 @@ export interface PullStroke {
   brush?: number;
 }
 
-export interface RecipeDto {
+/** A color picked from the photo, with its spans of hue and light ([middle, half]). */
+export interface ColorPin {
+  rgb: [number, number, number];
+  at: [number, number];
+  hue: [number, number];
+  light: [number, number];
+}
+
+/**
+ * Mask parts glitchrx-core 0.12.0 added, which have no controls yet: kept,
+ * drawn by the server, and turned with the photo. They move to rx-ui's
+ * `MaskOp` with their controls.
+ */
+export type NewMaskOp = MaskCommon &
+  (
+    | { shape: 'ellipse'; center: [number, number]; size: [number, number]; angle?: number }
+    /** The pixels near a few colors picked from the photo. */
+    | { shape: 'color'; color?: ColorPin[]; original?: boolean }
+    /** One of the setlist's named masks, counted from 1. */
+    | { shape: 'mask'; mask: number }
+    /** A piece, counted from 1: its copies, its original, or both. */
+    | { shape: 'piece'; piece: number; which?: 'copy' | 'original' | 'both' }
+  );
+
+/** A mask with a name, which any step can use. */
+export interface ListedMask {
+  name: string;
+  invert?: boolean;
+  op?: (MaskOp | NewMaskOp)[];
+}
+
+/** A piece of the photo and its copies: what a Collage step draws. */
+export interface Piece {
+  /** Its outline: a named mask, counted from 1. */
+  mask: number;
+  center: [number, number];
+  copy?: { offset: [number, number]; scale?: number; angle?: number; flip?: boolean }[];
+}
+
+/** The tables steps and mask parts name by number, from 1. */
+export interface Lists {
+  masks?: ListedMask[];
+  pieces?: Piece[];
+}
+
+export interface RecipeDto extends Lists {
   /** Recipe-wide encoding and channels; a step may override them in its params. */
   encoding: string;
   channels: Channels;
@@ -365,7 +412,7 @@ export interface WireStep extends StepDto {
   group?: number;
 }
 
-export interface RecipeState {
+export interface RecipeState extends Lists {
   encoding: string;
   channels: Channels;
   /** See RecipeDto. */

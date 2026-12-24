@@ -668,6 +668,20 @@ its next step (`edit::stop`), and the steps already run stay kept.
   size, the picture the steps start from and those after the steps worth
   keeping are held in memory, 256 MB at most. The result is byte for byte a
   render from scratch.
+- **Zoomed in, only the part on screen runs** (`edit::part`), with the same
+  pixels as the whole render there. A step says how far past the part it
+  reads: not at all, a margin, or wherever a copy or the frame takes it from.
+  Masks and blending groups are drawn for the part too. Only Zone EQ, Dehaze
+  and glitchRx's glitch steps need the whole photo; the steps up to the last
+  of those run on it once, and that picture is kept. The part after each
+  slow step is kept as well (`edit::parts`, 192 MB at most), so a slider
+  reruns only what is below it.
+- **The original photo, for masks that read it** (Refine, named masks'
+  Brightness and Color, `original = true`), is what the first step gets, at
+  the size being rendered. Under a one-way smush it is the smush's picture.
+- **Named masks and pieces** (`[[mask]]`, `[[piece]]`, glitchRx's SPEC 8.7)
+  are looked up before a step runs, for photoRx's steps as for glitchRx's.
+  What is kept of a render counts them by what they are, not their number.
 - Pictures of different sizes sit in exactly the same place
   (`media::shrink_exact`), so nothing shifts as one replaces another.
 - A raw, or a 16-bit PNG or TIFF, is edited at 16 bits; TIFF and PNG
@@ -676,7 +690,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
 ### 15.5 The format
 
 - One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
-  photoRx's steps among its steps. glitchRx writes them `[[jam]]` (and
+  photoRx's steps among its steps. One that uses named masks, pieces or the
+  mask parts that came with them is version 15. glitchRx writes them `[[jam]]` (and
   reads the older `[[step]]`); photoRx writes through glitchRx's own
   writer (`Recipe::to_toml`), so its files are exactly glitchRx's.
 - Each photoRx step carries `owner = "photorx"`, so a later glitchRx can
@@ -742,8 +757,9 @@ its next step (`edit::stop`), and the steps already run stay kept.
   the panel, folded away per device. Its lights mark what is clipped (any
   channel at its end, or all three black) over the photo and its sharp part.
 - **On a phone the name tab** (`PullTab.svelte`) says where you are and pulls
-  a menu down: all folders, the theme, Settings, the version. A name too long
-  is cut in its middle.
+  a menu down: all folders, the theme, Settings, the version. `../` before
+  the folder's name says it is a place. A name too long is cut in its
+  middle. Only the arrow at its end opens it.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.

@@ -10,7 +10,7 @@
 // Pixel distances are kept, so lengths stored as shares of the long side
 // (brush sizes, spot radii, a rectangle's size) stay as they are.
 
-import type { Crop, Frame, Mask, MaskOp, RecipeDto, RecipeState } from './types';
+import type { Crop, Frame, Lists, Mask, MaskOp, NewMaskOp, RecipeDto, RecipeState } from './types';
 import { readSpots, writeSpots } from './spots';
 
 /** Clockwise (1) or counterclockwise (-1). */
@@ -41,7 +41,8 @@ function turnFlat(points: number[], dir: TurnDir): number[] {
 const pair = (p: [number, number], dir: TurnDir) => turnPoint(p[0], p[1], dir);
 
 /** One mask component after a quarter turn. */
-function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
+function turnOp<T extends MaskOp | NewMaskOp>(op: T, dir: TurnDir): T;
+function turnOp(op: MaskOp | NewMaskOp, dir: TurnDir): MaskOp | NewMaskOp {
   switch (op.shape) {
     case 'brush':
       return { ...op, stroke: op.stroke.map((s) => ({ ...s, points: turnFlat(s.points, dir) })) };
@@ -49,13 +50,19 @@ function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
     case 'radial':
       return { ...op, from: pair(op.from, dir), to: pair(op.to, dir) };
     case 'rect':
+    case 'ellipse':
       // Turned about its centre by a quarter: its sides trade places.
       return { ...op, center: pair(op.center, dir), size: [op.size[1], op.size[0]] };
     case 'path':
       // Corners [x, y] and smooth points [x, y, hx, hy]: the handle is a
       // position too.
       return { ...op, points: op.points.map((p) => turnFlat(p, dir)) };
+    case 'color':
+      return op.color ? { ...op, color: op.color.map((c) => ({ ...c, at: pair(c.at, dir) })) } : op;
+    // The last two are turned where they are kept (turnLists).
     case 'brightness':
+    case 'mask':
+    case 'piece':
       return op;
   }
 }
@@ -63,6 +70,36 @@ function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
 /** A mask after a quarter turn. */
 export function turnMask(m: Mask, dir: TurnDir): Mask {
   return m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir)) } : m;
+}
+
+/** The setlist's named masks and pieces after `n` quarter turns clockwise
+ *  (or one `dir`). */
+export function turnLists(l: Lists, dir: TurnDir, n = 1): Lists {
+  const once = ({ masks, pieces }: Lists): Lists => ({
+    ...(masks ? { masks: masks.map((m) => (m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir)) } : m)) } : {}),
+    ...(pieces
+      ? {
+          pieces: pieces.map((p) => ({
+            ...p,
+            center: pair(p.center, dir),
+            ...(p.copy
+              ? {
+                  copy: p.copy.map((c) => ({
+                    ...c,
+                    // A distance, not a place: only its direction turns.
+                    offset: (dir === 1 ? [0 - c.offset[1], c.offset[0]] : [c.offset[1], 0 - c.offset[0]]) as [number, number],
+                    // Left to right is now top to bottom, which is a flip and half a turn.
+                    ...(c.flip ? { angle: ((c.angle ?? 0) + 180) % 360 } : {}),
+                  })),
+                }
+              : {}),
+          })),
+        }
+      : {}),
+  });
+  let out: Lists = l;
+  for (let i = 0; i < n; i++) out = once(out);
+  return out;
 }
 
 /** Retouch's spots (their text) after a quarter turn: centres and sources move. */
@@ -185,6 +222,7 @@ export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): Turna
     ...r,
     ...crop(r.crop),
     frame,
+    ...turnLists(r, dir),
     steps: turnSteps(r.steps, dir),
     ...(r.groups ? { groups: turnGroups(r.groups, dir, 1, (_, i) => !r.smush || below.has(i + 1)) } : {}),
   };
@@ -195,6 +233,7 @@ export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): Turna
     ...st,
     ...crop(st.crop),
     frame,
+    ...turnLists(st, dir),
     ...(st.steps ? { steps: turnSteps(st.steps, dir) } : {}),
     ...(st.groups ? { groups: turnGroups(st.groups, dir, 1, (g) => !st.smush || ids.has(g.id)) } : {}),
   };
