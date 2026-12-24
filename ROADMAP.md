@@ -337,33 +337,18 @@ piece, or everything but the piece. It changes pixels, so it is a step.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 
-### Small fixes, before part 2 is built (proposed)
+### Small fixes, before part 2 is built
 
-Phil, 2026-12-24, from using 0.17.0. One branch, `small-fixes`.
+On branch `small-fixes`: speed, step numbers, fewer words, the delete
+animation. What is left:
 
-- ○ **Two steps with the same number** (HSL-0 three times). Steps added after
-  a smush are numbered without counting the kept steps, so Unsmush brings
-  back twins, and nothing repairs them. Count the smush's steps too, and
-  renumber twins when an edit opens. The same code is in glitchRx.
-- ○ **Fewer words on the common steps:** help lines and More info go, from a
-  list Phil agrees first.
-- ○ **Deleting a step shows:** the card slides away, then the others move
-  from where they were to where they now are. So cards above come down only
-  when the list was scrolled to its end, cards below come up, and in a short
-  list nothing else moves. Nothing moves with reduced motion.
 - ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
-  tone more than two stops and washes color out. A gentler curve is a new
-  effect version in `glitchrx-core`; saved edits keep the old one.
-- ○ **Dragging a slider reruns every step.** glitchRx keeps the picture after
-  each step and starts from the one that changed (`docs.rs`, `RenderCache`);
-  photoRx's fit view starts from the photo each time, a raw's development
-  included (zoomed in, `prefixes` keeps one point only). Bring that here, with its memory
-  limit: what Smush gives by hand, for every step above the one being
-  changed. First, as it helps every photo with several steps.
-- ○ **Faster EQs,** then. On a 2048 px picture: Detail EQ 166 ms, Zone EQ 53,
-  Hue EQ 26, Neutrals EQ 17 (Exposure 3). At 24 MP: 1.9 s and 0.6 s for the
-  first two. Parts of both run on one core. glitchRx's own are fine (its EQ,
-  Bass and treble, and pass filters: about 26 ms on a 1600 px preview).
+  tone more than two stops and washes color out. glitchRx first (below), then
+  photoRx's pin moves.
+- ○ **Zoomed in, a change still renders at full size** and takes about a
+  second on 26 MP. `prefixes` keeps one point only, and tiles the page has
+  given up on are still rendered to the end. Stop those first, then see
+  whether it needs more.
 
 ### Part 3: black and white
 
@@ -467,6 +452,16 @@ release's full plan is in `docs/archive/build-plans.md`.
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
+  - **HSL's Lightness, gentler:** `effects/hsl.rs`, `Change::apply` adds
+    `(1 - l) * light`. Proposed: `l * (1 - l) * light`, the same going down,
+    so black and white stay put and the midtones move most. HSL's version 4,
+    with a setting for which of the two, `fill`ed with the old one so saved
+    edits look the same. The strength is Phil's to judge on photos. Then a
+    `glitchrx-core` tag for photoRx to pin.
+  - **Step numbers after Unsmush:** `stepnames.ts` counts the smush's steps
+    and repairs twins (photoRx `stepnames.ts`, and `numberSteps` in
+    `app.svelte.ts`).
+  - **The delete animation** (photoRx `slideaway.ts`), if wanted there.
   - **`rx-ui`'s next feature release**, after photoRx 0.17.1 and glitchRx
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`

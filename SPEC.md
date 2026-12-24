@@ -557,7 +557,7 @@ second glitchRx. The library is never written (section
 | Hue EQ, Neutrals EQ | photoRx `hueeq`, `neutralseq` | D-67: Hue EQ's three curves and Neutrals EQ's two, each the Curves step's text (`IN:OUT/...`, 0 to 255), 128 no change. **Hue, Saturation, Brightness** run round the hue circle of OKLCh (0 to 255 once round, 0 degrees at both ends; the curve wraps, Steffen's tangents): up to 60 degrees of turn, twice the chroma or none, half the brightness again or half of it, each scaled by chroma (none below 0.002, full from 0.04), so grays never move. **Neutrals EQ** holds `temperature` and `tint`, along OKLab brightness from black to white (the Curves step's line), tinting grays toward amber (65 degrees) or blue, magenta (330) or green, up to 0.06 chroma, fading out as chroma reaches 0.1. Values read as sRGB; a color pushed past sRGB is clipped. Each a step with a tab per curve (option A), a wide editor, the photo's colors behind each curve (rx-develop's `spread`) and a pipette that puts a point where a color picked on the photo sits (rx-develop's `place`). |
 | Vibrance | photoRx `vibrance` | D-67: `vibrance` and `saturation`, -100 to 100, in OKLab, lightness and hue kept. **Saturation** multiplies every color's chroma by 1 + s (twice at 100, none at -100). **Vibrance** multiplies it by 1 + v x (1 - c / 0.2)^2 (up to twice for a near-gray, nothing from chroma 0.2), and, for plus, holds skin hues back (centered on OKLCh 60 degrees, 30 either side, smoothstep; 40% of the boost kept at the middle). A color pushed past range (below 0, or above 1 on a finished picture; before rx-raw's tone curve only below 0) is eased back along its own chroma (bisection) rather than clipped per channel, so hue holds. The Raw bar's Vibrance and Saturation are the same engine. |
 | Dehaze | photoRx `dehaze` | D-67: `amount`, -100 to 100, the dark channel prior (He, Sun and Tang 2009), in linear light. Measured on a grid of the whole picture, at most 600 px on the long side (block means): the dark channel is each cell's lowest channel, eroded over a square of 0.02 of the long side; the haze's color is the mean of the top 0.1% of it; the haze map is 0.95 x the dark channel of the grid over that color, refined by a guided filter (reach 0.05 of the long side, edge 0.03) guided by brightness over the haze's color. Each pixel reads the filter's coefficients bilinearly from the grid and applies them to its own brightness, so the map follows edges at any size and previews, zoomed patches and exports agree. Plus: `(I - A) / max(1 - amount x haze, 0.1) + A`. Minus: a veil toward the haze's color, 0.2 to 0.6 of the way by the haze map, times the amount. The Raw bar's Dehaze is the same engine, its grid taken from the sensor through white balance, highlights and the color matrix. About 0.05 s on a preview. |
-| Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.15 s on a 2048 px preview and 1.5 s on 24 MP with every size moved (16 threads). |
+| Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.06 s on a 2048 px preview and 0.7 s on 24 MP with every size moved (16 threads). |
 | Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
@@ -639,8 +639,18 @@ same way.
   aside and written into exports. Edited photos are decoded with
   `glitchrx-core`'s decoder, so a setlist renders the same in both apps
   (glitchRx's determinism rules, its SPEC 3.3).
-- Previews render at the photo view's size while sliders move; the full
-  size renders for export and for zoom past the preview.
+- **Previews** come at the photo view's size while sliders move. The steps
+  run on a picture about twice that size (512 to 2048 px, in steps of 128),
+  so a phone's cost less. Once changes stop, the preview comes again at the
+  screen's own pixels; only where 2048 px is still too few (a large screen, a
+  tight crop) does a patch at full size follow. The full size otherwise
+  renders for export and for zoom.
+- **A change runs only the steps from it on** (`edit::kept`): at preview
+  size, the picture the steps start from and those after the steps worth
+  keeping are held in memory, 256 MB at most. The result is byte for byte a
+  render from scratch.
+- Pictures of different sizes sit in exactly the same place
+  (`media::shrink_exact`), so nothing shifts as one replaces another.
 - A raw, or a 16-bit PNG or TIFF, is edited at 16 bits; TIFF and PNG
   exports keep them, JPEG, WebP and AVIF are 8 bits.
 
@@ -707,6 +717,14 @@ same way.
   hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
+- **Common tools go without words:** no line beside their settings and no
+  More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
+  on hovering a setting's name.
+- **A deleted step slides away,** and the others move from where they were to
+  where they now are (`slideaway.ts`); nothing moves with reduced motion.
+- **Step numbers:** a new step takes the number after the highest its kind
+  has, counting steps kept in a smush. Two with the same number, in edits
+  saved before that, are told apart when the edit opens.
 - **The bottom bar**, in glitchRx's order: the photo's name, its size (and
   the picture's after a crop), the format, 16-bit, turned upright, ICC and
   the file's size, and a raw's settings in a few words; the render time,

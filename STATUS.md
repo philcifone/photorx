@@ -96,8 +96,10 @@ Updated 2026-12-24.
 Part 1 is finished. Part 2, masks and duplicating a piece: both options
 rounds are picked, and saved in `docs/briefs/masks-and-pieces.md`. Ready to
 build when Phil says, `rx-ui` first.
-The notes from using 0.17.0 are in ROADMAP, "Small fixes"; the
-list of words to remove waits for Phil.
+
+On branch `small-fixes`, green, waiting for Phil to try and merge: faster
+editing, step numbers, fewer words, the delete animation. HSL's Lightness
+needs glitchRx first (ROADMAP, "To bring to glitchRx").
 
 ## Next up
 
