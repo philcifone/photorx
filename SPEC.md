@@ -607,6 +607,13 @@ same way.
   an edit asks before it closes, where the browser allows it.
 - **A `.phrx`** is the portable form: saving or sharing an edit, archiving
   and backing it up, moving work between the server and a desktop app.
+  It holds the original and the steps, and needs no library. The file is
+  the work: changes not saved to it are held in the database, as a photo's
+  edit is, until the file is another version than the one photoRx last read
+  or wrote. Then they are dropped and the file's own steps open, in the
+  library or outside it; so too when it is saved over from another photo's
+  edit (the raw it was made of). A new file time alone is no new version. Files are
+  told apart by path, never by name.
 - **Exports** render the edit into a new file in the export folder (or a
   download, or the phone's share sheet), never over anything but
   photoRx's own unchanged exports (D-54).

@@ -2914,6 +2914,13 @@ struct EditBody {
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
+    // A project saved elsewhere a moment ago, before a scan has seen it.
+    if let Ok((path, kind, _)) = photo_file(&st, id)
+        && kind == "phrx"
+        && let Ok((size, mtime_ns)) = crate::edit::save::stamp(&path)
+    {
+        db::follow_project(&st.db(), id, &path.to_string_lossy(), size, mtime_ns)?;
+    }
     let e = db::edit(&st.db(), id)?;
     Ok(Json(match e {
         Some(e) => EditBody {
@@ -4829,7 +4836,13 @@ fn write_save(
             mtime_ns,
             saved_at: now_secs(),
         };
-        if let Err(e) = db::record_written(&st.db(), &record) {
+        let row = path.strip_prefix(&st.library).unwrap_or(&path);
+        let recorded = {
+            let conn = st.db();
+            db::record_written(&conn, &record)
+                .and_then(|()| db::project_written(&conn, &row.to_string_lossy(), id))
+        };
+        if let Err(e) = recorded {
             return Err(Refused::Failed(ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("saved, but not recorded: {e}"),
