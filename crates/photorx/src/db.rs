@@ -940,6 +940,19 @@ pub fn follow_project(
     Ok(true)
 }
 
+/// The project at `path` (as its photo row has it) was just written from
+/// photo `from`'s edit. If that is another photo (Save over, from the raw it
+/// was made of), the project is what was written: changes held here for its
+/// older version are dropped.
+pub fn project_written(conn: &Connection, path: &str, from: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM edits WHERE owner_id = 1 AND photo_id IN
+             (SELECT id FROM photos WHERE path = ?1 AND id <> ?2)",
+        params![path, from],
+    )?;
+    Ok(())
+}
+
 /// The id of a project opened from outside the library (D-86), the row
 /// made the first time. `abs` is canonical. Opened again after it changed
 /// on disk (saved elsewhere, copied over), the row takes the new size and
@@ -1037,6 +1050,25 @@ mod tests {
             .unwrap();
         assert_eq!(folders, 1);
         assert!(is_loose(path) && !is_loose("Trips/a.jpg"));
+    }
+
+    /// Saved over from the raw, a project is what was saved; saved from its
+    /// own edit, it keeps what is changed after.
+    #[test]
+    fn a_project_written_from_another_photo_drops_its_own_changes() {
+        let conn = open_in_memory().unwrap();
+        ensure_root_folder(&conn).unwrap();
+        let path = "/home/me/Desktop/edit.phrx";
+        let raw = open_loose(&conn, "/home/me/raw", "raw", 1, 1).unwrap();
+        let project = open_loose(&conn, path, "edit.phrx", 100, 5).unwrap();
+        for id in [raw, project] {
+            set_edit(&conn, id, None, Some(("[[step]]", None)), 1).unwrap();
+        }
+        project_written(&conn, path, project).unwrap();
+        assert!(edit(&conn, project).unwrap().is_some());
+        project_written(&conn, path, raw).unwrap();
+        assert!(edit(&conn, project).unwrap().is_none());
+        assert!(edit(&conn, raw).unwrap().is_some());
     }
 
     #[test]

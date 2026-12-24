@@ -4836,7 +4836,13 @@ fn write_save(
             mtime_ns,
             saved_at: now_secs(),
         };
-        if let Err(e) = db::record_written(&st.db(), &record) {
+        let row = path.strip_prefix(&st.library).unwrap_or(&path);
+        let recorded = {
+            let conn = st.db();
+            db::record_written(&conn, &record)
+                .and_then(|()| db::project_written(&conn, &row.to_string_lossy(), id))
+        };
+        if let Err(e) = recorded {
             return Err(Refused::Failed(ApiError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 format!("saved, but not recorded: {e}"),

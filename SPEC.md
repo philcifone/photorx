@@ -611,7 +611,8 @@ same way.
   the work: changes not saved to it are held in the database, as a photo's
   edit is, until the file is another version than the one photoRx last read
   or wrote. Then they are dropped and the file's own steps open, in the
-  library or outside it. A new file time alone is no new version. Files are
+  library or outside it; so too when it is saved over from another photo's
+  edit (the raw it was made of). A new file time alone is no new version. Files are
   told apart by path, never by name.
 - **Exports** render the edit into a new file in the export folder (or a
   download, or the phone's share sheet), never over anything but
