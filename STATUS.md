@@ -103,6 +103,8 @@ magnifier, leaving modes, shapes staying on the photo. It waits on:
 
 - **Phil:** try it on the phone; whether green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
   here can move off the working copy, before the merge.
+- **Phil's picks** for Collage's controls: `docs/options/collage/`. Nothing of
+  them is built before.
 - **glitchRx's `v0.12.0`,** before the release: branch `mask-engine` pins its
   development tag.
 
