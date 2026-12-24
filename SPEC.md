@@ -573,7 +573,11 @@ two apps mask the same way.
 Retouch, its work kept; zooming, comparing and undo do not end it
 (`leaveFor` in the store: one function for every mode). The page draws the
 mask itself with the engine's math (rx-ui's `maskdraw`, held to values the
-engine wrote), so a stroke shows as it renders. A brightness part needs the
+engine wrote), so a stroke shows as it renders. Each part paints in, paints
+out or intersects; the first says whether the mask starts from nothing or
+from everything. The setlist holds that as `invert` and modes (rx-ui's
+`kindOf`, `fromPlain`). With the mask hidden, a finger held still shows the
+original, and one that moves or lifts paints. A brightness part needs the
 picture: the page asks `POST /api/photos/{id}/mask` for a brightness range of
 1 to 1 with softness 1, which covers each pixel by its brightness, and draws
 the range from that. photoRx crops after its steps, so a feather reaches past

@@ -36,7 +36,11 @@ version always opens in a later one.
   jumps when you lift your finger. The brush's ring fades as the brush does.
 - **Masks have a screen of their own,** in the steps' place, with room for a
   whole brush under the photo on a phone. Each part has a sign for how it
-  joins the others, and the eye shows the original while you hold it.
+  joins the others. With the mask hidden, press and hold the photo to see the
+  original.
+- **Paint in and Paint out are set for each mask,** not once for all of a
+  step's masks, so one can place the effect and the next keep it away. They
+  replace Add and Subtract, which did the same. Saved edits look as they did.
 - A mask's points, corners and shapes stop at the photo's edge, so you can
   always reach them again.
 - Starting something else (Edit mode, Crop, Raw, Retouch) or folding the step

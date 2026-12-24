@@ -101,8 +101,7 @@ Part 1 is finished. Part 2, masks and duplicating a piece
 here and in `rx-ui`: masks drawn live, their screen, views and colors, the
 magnifier, leaving modes, shapes staying on the photo. It waits on:
 
-- **Phil:** try it on the phone; the words under Hardness and Feather; whether
-  green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
+- **Phil:** try it on the phone; whether green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
   here can move off the working copy, before the merge.
 - **glitchRx's `mask-engine`:** zoomed-in speed, Refine, grow, flow, Ellipse,
   Loop, color range, the mask list, Collage and Piece. Their controls follow.

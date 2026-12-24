@@ -36,12 +36,14 @@ import {
   cleanTool,
   emptyMask,
   insertOp,
+  fromPlain,
   migrateMask,
   newComponent,
   pasteOps,
+  plainOps,
   photoFrame,
   toPhoto,
-  withMode,
+  withKind,
   type PhotoFrame,
   type ToolState,
 } from 'rx-ui/mask';
@@ -52,7 +54,7 @@ import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Mask, MaskMode, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Mask, MaskKind, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -1062,7 +1064,7 @@ export class App {
 
   /** Copy the selected components (or, when not editing, the whole mask). */
   copyMaskOps(uid: string): void {
-    const ops = this.maskHolder(uid)?.mask?.op ?? [];
+    const ops = plainOps(this.maskHolder(uid)?.mask);
     const pick = this.masking === uid ? this.targets(uid) : ops.map((_, i) => i);
     this.maskClipboard = $state.snapshot(pick.map((i) => ops[i])) as MaskOp[];
   }
@@ -1081,8 +1083,8 @@ export class App {
     if (!s || !this.maskClipboard.length) return;
     s.mask ??= emptyMask();
     // A plain copy: structuredClone cannot copy the reactive proxies.
-    const { ops, indices } = pasteOps(s.mask.op ?? [], $state.snapshot(this.maskClipboard) as MaskOp[]);
-    s.mask.op = ops;
+    const { ops, indices } = pasteOps(plainOps(s.mask), $state.snapshot(this.maskClipboard) as MaskOp[]);
+    Object.assign(s.mask, fromPlain(ops));
     this.changed();
     this.startMasking(uid, indices[0]);
     this.selected = indices;
@@ -1116,14 +1118,6 @@ export class App {
     this.changed();
   }
 
-  /** Change mask-wide settings (invert). */
-  updateMask(uid: string, patch: Partial<Mask>, commit = true): void {
-    const s = this.maskHolder(uid);
-    if (!s?.mask) return;
-    Object.assign(s.mask, patch);
-    this.changed(commit);
-  }
-
   /** Add a stroke to a brush component. */
   addStroke(uid: string, index: number, stroke: Stroke): void {
     const op = this.maskHolder(uid)?.mask?.op?.[index];
@@ -1140,11 +1134,12 @@ export class App {
     this.changed(commit);
   }
 
-  setMaskOpMode(uid: string, index: number, mode: MaskMode): void {
+  /** Whether one component paints in, paints out or limits the others. */
+  setMaskOpKind(uid: string, index: number, kind: MaskKind): void {
     const m = this.maskHolder(uid)?.mask;
     if (!m?.op?.[index]) return;
-    const { ops, order } = withMode(m.op, index, mode);
-    m.op = ops;
+    const { order, ...next } = withKind(m, index, kind);
+    Object.assign(m, next);
     if (this.masking === uid) {
       if (this.activeOp !== null) this.activeOp = order.indexOf(this.activeOp);
       this.selected = this.selected.map((i) => order.indexOf(i)).sort((a, b) => a - b);
@@ -1160,7 +1155,8 @@ export class App {
     const s = this.maskHolder(uid);
     const m = s?.mask;
     if (!s || !m?.op) return;
-    m.op = m.op.filter((_, i) => !indices.includes(i));
+    // The next one in line may now say where the mask starts from.
+    Object.assign(m, fromPlain(plainOps(m).filter((_, i) => !indices.includes(i)), m.invert));
     if (m.op.length === 0) {
       if (this.masking === uid) this.stopMasking();
       delete s.mask;

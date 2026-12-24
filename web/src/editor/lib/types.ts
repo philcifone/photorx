@@ -142,7 +142,7 @@ import type { Mask } from 'rx-ui/mask';
 export type Channels = 1 | 2 | 3;
 
 // Masks are rx-ui's: the tools that make them are shared.
-export type { Mask, MaskCommon, MaskMode, MaskOp, MaskShape, Stroke } from 'rx-ui/mask';
+export type { Mask, MaskCommon, MaskKind, MaskMode, MaskOp, MaskShape, Stroke } from 'rx-ui/mask';
 
 /** A step as sent to the server. Seeds are strings: they are full u64s. */
 export interface StepDto {
