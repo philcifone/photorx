@@ -1485,6 +1485,7 @@
     total={members ? bursted.cells.length : null}
     inFolder={folderId !== null}
     {upHref}
+    version={serverVersion}
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}

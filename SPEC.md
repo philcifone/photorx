@@ -736,6 +736,14 @@ its next step (`edit::stop`), and the steps already run stay kept.
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
+- **The histogram** is of the picture on screen, counted in the page from its
+  own pixels (`editor/lib/counts.ts`), so it costs the server nothing. On a
+  phone it lies behind the photo count, always; on a desktop it is on top of
+  the panel, folded away per device. Its lights mark what is clipped (any
+  channel at its end, or all three black) over the photo and its sharp part.
+- **On a phone the name tab** (`PullTab.svelte`) says where you are and pulls
+  a menu down: all folders, the theme, Settings, the version. A name too long
+  is cut in its middle.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.
