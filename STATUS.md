@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-23.
+Updated 2026-12-24.
 
 ## Released
 
@@ -93,12 +93,11 @@ Updated 2026-12-23.
 - `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
   library too.
 
-Part 1 is finished. Part 2, masks and duplicating a piece: the options
-round is picked, and saved in `docs/briefs/masks-and-pieces.md` (branch
-`masks-options`, docs only). A second, short round waits for Phil's
-picks before building: `docs/options/masks-2/`, above all a list of masks
-that any step can use. To see them: `python -m http.server 7990 --bind 0.0.0.0 -d docs/options`, then
-`/masks/` or `/masks-2/`.
+Part 1 is finished. Part 2, masks and duplicating a piece: both options
+rounds are picked, and saved in `docs/briefs/masks-and-pieces.md` (branch
+`masks-options`, docs only). Ready to build when Phil says, `rx-ui` first.
+The notes from using 0.17.0 are in ROADMAP, "Small fixes, after part 2"; the
+list of words to remove waits for Phil.
 
 ## Next up
 

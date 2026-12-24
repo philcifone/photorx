@@ -2,9 +2,9 @@
 
 Size: big feature, shared with glitchRx throughout. Options round:
 `docs/options/masks/index.html` (serve `docs/options`, open `/masks/`),
-nine topics, 28 questions, picked 2026-12-23; the picks are below. **A second,
-short round is waiting for picks:** `docs/options/masks-2/index.html` (open
-`/masks-2/`), seven questions on what is under "Still to settle". What is planned, where each part
+nine topics, 28 questions, picked 2026-12-23. Second round:
+`docs/options/masks-2/index.html` (open `/masks-2/`), seven questions, picked
+2026-12-24. The picks of both are below. What is planned, where each part
 lives and the order of work: ROADMAP, "Part 2". This holds the problem, the
 limits, and what the engine needs for it.
 
@@ -53,7 +53,7 @@ Numbers are the round's questions. "Tentative" may still change.
 | 1.3 | A, magnifier for small brushes | Stays in one place, off the photo if there is room, else a corner; changes side only when the finger gets near. A switch in Settings, off by default |
 | 2.1 | A, views behind the apple | |
 | 2.2 | A, four swatches | In Gruvbox colors |
-| 3.1 | A, a mask screen | Tentative: depends on the mask list |
+| 3.1 | A, a mask screen | |
 | 3.2 | A, two tabs | Hardness and Feather must explain themselves |
 | 3.3 | A, add menu in three groups | |
 | 3.4 | A, words, and a sign on the row | |
@@ -62,7 +62,7 @@ Numbers are the round's questions. "Tentative" may still change.
 | 4.3 | A, grow or shrink, zero in the middle | |
 | 5.1 | C, mixed with A | Two bands, one of hues and one of grays, and tap and drag on the photo |
 | 5.2 | A, up to six colors | Pins to drag on the photo, shown or hidden by a key, with the magnifier |
-| 5.3 | A, Color and Light | May be covered by 5.1's two bands |
+| 5.3 | Replaced by 5.1's two bands | |
 | 6.1 | A, flow stroke by stroke | |
 | 6.2 | A, pressure is your choice | A switch in Settings, off by default; on, the setting shows on the mask card |
 | 7.1 | A, becomes a pen path | The tool is called **Loop**, and keeps that name and its icon afterwards, not the pen's |
@@ -70,54 +70,84 @@ Numbers are the round's questions. "Tentative" may still change.
 | 7.3 | C, **Ellipse** | Replaces Radial |
 | 8.1 | A, **Collage** | |
 | 8.2 | A, the sticker icon | Tentative; the puzzle piece was close |
-| 8.3 | B, it lifts by itself | Tentative, or C. Decide on a working build, with "Outlining is not masking" below |
+| 8.3 | It lifts when you leave mask mode | See "Collage" below. Try again on a working build |
 | 8.4 | A, handles and two fingers | No Straighten key: double tap the turn handle |
 | 8.5 | C, each copy placed by hand | Tentative |
-| 9.1 | A, a mask part | Tentative: the mask list may take its place |
+| 9.1 | A, a mask part | Picked from the photo's masks: "Coat" or "Coat, copies" |
 | 9.2 | B, Copy, Original or Both | |
-| 9.3 | A, the glitch stays where it was | Tentative: the mask list may answer it |
+| 9.3 | A, the glitch stays where it was | |
 
-## Still to settle
+Second round:
 
-### A list of masks (proposed)
+| | Pick | With |
+|---|---|---|
+| 1.1 | C, the original photo, with a switch | |
+| 2.1 | A, you save a mask to the list | Keys are icons, not text: a trash can deletes the mask, an export icon adds it to the list. Not "copy" |
+| 2.2 | A, a change shows in every step that uses it | And a way to make it a quick mask on this step only |
+| 2.3 | A, a Masks card over the steps | It folds |
+| 3.1 | A, the bands belong to the color tapped | |
+| 4.1 | A, a turning handle on a dashed line | |
+| 5.1 | B, every mask tool | Nothing lifts while the mask is being worked on |
 
-Today a mask belongs to one step, and copying its parts is the only way to
-use it on another. Proposed: **a photo keeps a list of named masks, and any
-step can use one**, as glitchRx's Pictures library works (tiles that count
-their users; Remove waits until nothing uses it).
+## The list of masks
 
-- **Every step keeps its own mask tools**, as now; the list is on top of that.
-- **Making one:** paint on a step as now, then Save to the list; or make one
-  from the list, with no step. A quick mask on one step needs no list.
+**A photo keeps a list of named masks, and any step can use one**, as
+glitchRx's Pictures library works (tiles that count their users; Remove waits
+until nothing uses it). It is called **Masks**, since "Library" is the photo
+library.
+
+- **A quick mask** belongs to one step, as every mask does today. Every step
+  keeps its own mask tools; the list is on top of that.
+- **Adding to the list:** the export icon on a quick mask. Or make one from
+  the list, with no step.
 - **Using one:** a kind of part, in the add menu. So it mixes with others:
   the coat, minus a gradient.
-- **Linked:** changing the mask changes every step that uses it. "Make it
-  its own" cuts the link. The mask screen says how many steps use it.
+- **Linked:** changing the mask changes every step that uses it. **Make it a
+  quick mask** cuts the link for this step, which then has its own to adjust;
+  the one in the list stays as it was. The mask screen says how many steps
+  use it.
 - **Per photo**, kept in its setlist and project. Outlines rarely fit another
   photo; a list across photos is out of scope.
 - **Collage outlines are in it too**, and so are the placed copies: "Coat"
   and "Coat, copies". A later step picks either (9.1, 9.2).
 - **Not a step.** A step changes the picture and has a place in the order; a
   mask does neither.
-- **Its name:** in photoRx "Library" is the photo library, so proposed:
-  **Masks**. Where it opens from needs options.
 
-### Outlining is not masking (proposed, 8.3)
+## Collage
 
-Collage's outline offers only tools with a clear end: Loop, the pen, Rectangle, Ellipse, and a mask from the list. When the shape
-closes, it lifts. A piece that needs a brush or a color is made as a mask
-first, then picked. Only Collage lifts: on any other step a closed shape is a
-mask and nothing more.
+- **Outlining is ordinary mask mode**, with every tool. A corner can be
+  missed and dragged again, a brush lifted, a part added: nothing jumps out.
+- **Leaving mask mode lifts the piece**, once, with its handles (8.4).
+- **Going back in** puts the copies aside and shows the outline; leaving
+  again updates the piece, and its copies keep their places.
+- An empty outline lifts nothing. Only Collage lifts: on any other step a
+  closed shape is a mask and nothing more.
 
-### Color (5.1 to 5.3)
+## Leaving a mode
+
+Entering one mode leaves the one before it, **keeping its work**. Mask mode
+ends on Done, folding the step, Edit mode, another step's mask, Crop, Raw and
+Retouch. Today it goes on through a fold and into Edit mode; Retouch ends on
+a fold but not on Edit mode. Zooming, comparing and undo do not end it. One
+function for all of them, so a new mode cannot forget.
+
+## Shapes stay on the photo
+
+A dragged pen point, corner or whole shape stops at the photo's edge, so it can
+always be reached again. Today a point can be dragged under the edit pane.
+A feathered shape is still full at the photo's edge, since the blur extends
+the edge pixels. Curve handles may go past it, or a curve could not follow the
+edge; they come back by moving their point. Old setlists with points outside
+are left alone until dragged.
+
+## Color (5.1 to 5.3)
 
 A color range finds a color, never a thing: a brick and a coat of the same
 red are both taken, whichever control is used. The answer is a second part
-(intersect with an outline). Proposed: each color is a pin with its own span
-on both bands, so the bands replace the Color and Light sliders. Grays have
-no steady hue, so near gray only the gray band counts.
+(intersect with an outline). Each color is a pin with its own span on both
+bands. Grays have no steady hue, so near gray only the gray band counts.
 
-### Smaller
+## Still to settle
 
 - Words for Hardness and Feather.
 - Gruvbox blue is grayish, and green matches the handles: try both on photos.
@@ -148,7 +178,7 @@ refuses a newer setlist already, so nothing is dropped quietly.
 
 ### How steps name masks and pieces
 
-If the mask list is agreed. A step's number changes when steps move, so
+A step's number changes when steps move, so
 nothing may hold it. Masks and pieces are tables of their own, as groups
 are, and steps point to them.
 
@@ -187,7 +217,7 @@ which = "copy"         # copy, original, both
 - **What a mask reads.** Painted and drawn parts read nothing. Color,
   Brightness and Refine read the original photo, before any step (after a
   one-way smush, the smushed picture), so a mask is the same on every step and
-  saving it to the list never shifts it. Proposed: Color and Brightness parts
+  saving it to the list never shifts it. Color and Brightness parts
   get a switch to read the picture at their step instead, for masking by what
   an effect made; a listed mask always reads the original. Brightness reads
   the step today, so old setlists open with that switch set.
