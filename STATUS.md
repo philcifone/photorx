@@ -93,8 +93,11 @@ Updated 2026-12-23.
 - `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
   library too.
 
-Part 1 is finished. Next: part 2, masks (a brief and an options round
-first; the round as local pages to play with, in `docs/options/masks/`).
+Part 1 is finished. Part 2, masks and duplicating a piece, is waiting on
+Phil's picks (branch `masks-options`, docs only): the brief is
+`docs/briefs/masks-and-pieces.md`, the round `docs/options/masks/`. Serve it
+with `python -m http.server 7990 --bind 0.0.0.0 -d docs/options` and open
+`/masks/`. Nothing is built until the picks are in.
 
 ## Next up
 
