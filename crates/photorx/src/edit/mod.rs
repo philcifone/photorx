@@ -23,6 +23,7 @@ pub mod phrx;
 pub mod save;
 pub mod smush;
 pub mod steps;
+pub mod stop;
 
 use anyhow::{Context, Result, bail};
 use glitchrx_core::raster::{Picture, Raster};
@@ -277,7 +278,8 @@ pub fn render<S: Bits>(
     let spans = recipe.spans_for(size);
     let mut groups = glitchrx_core::group::Runner::new(&spans);
     let total = steps.len();
-    let cancel = || job.is_some_and(|j| j.cancelled());
+    let stop = stop::now();
+    let cancel = || stop.asked() || job.is_some_and(|j| j.cancelled());
     for (i, step) in steps.iter().enumerate() {
         if let Some(j) = job {
             j.rendered(i, total);

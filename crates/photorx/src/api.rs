@@ -3779,9 +3779,12 @@ async fn preview(
     }
     let (max_w, max_h) = (req.max_w, req.max_h);
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    // Held while this waits: the page gone, the render stops (edit::stop).
+    let waiter = crate::edit::stop::Waiter::new();
+    let stop = waiter.stop();
     let st2 = st.clone();
-    let (bytes, w, h, full, ms, has_icc) =
-        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+    let (bytes, w, h, full, ms, has_icc) = tokio::task::spawn_blocking(move || {
+        stop.during(|| -> anyhow::Result<_> {
             let t0 = Instant::now();
             let long = photo_long_edge(&st2, id);
             // The photo's own size, upright, for the crop screen's readout.
@@ -3827,9 +3830,10 @@ async fn preview(
             let jpeg = media::encode(&img, icc.as_deref(), Tier::Preview)?;
             Ok((jpeg, w, h, full, t0.elapsed().as_millis(), icc.is_some()))
         })
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| bad(format!("{e:#}")))?;
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
     Ok((
         [
             (header::CONTENT_TYPE, "image/jpeg".to_string()),
@@ -3872,9 +3876,12 @@ async fn zoom_patch(
     max_h: Option<u32>,
 ) -> ApiResult<Response> {
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    // Held while this waits: the page gone, the render stops (edit::stop).
+    let waiter = crate::edit::stop::Waiter::new();
+    let stop = waiter.stop();
     let st2 = st.clone();
-    let (bytes, rect, size, ms, part) =
-        tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
+    let (bytes, rect, size, ms, part) = tokio::task::spawn_blocking(move || {
+        stop.during(|| -> anyhow::Result<_> {
             let t0 = Instant::now();
             let (mw, mh) = (max_w.unwrap_or(4096), max_h.unwrap_or(4096));
             // An edit already rendered whole (a pan, or the original): cut
@@ -3907,9 +3914,10 @@ async fn zoom_patch(
                 false,
             ))
         })
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .map_err(|e| bad(format!("{e:#}")))?;
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
     let header = |name: &'static str, v: String| (header::HeaderName::from_static(name), v);
     Ok((
         [
@@ -5495,16 +5503,21 @@ async fn mask_view(
     Json(req): Json<MaskRequest>,
 ) -> ApiResult<Response> {
     let recipe = edit_recipe(&st, id, &req.recipe)?;
+    // Held while this waits: the page gone, the render stops (edit::stop).
+    let waiter = crate::edit::stop::Waiter::new();
+    let stop = waiter.stop();
     let st2 = st.clone();
-    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
-        let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
-        let which = match req.group {
-            Some(g) => crate::edit::MaskOf::Group(g),
-            None => crate::edit::MaskOf::Step(req.step),
-        };
-        let (w, h, coverage) =
-            crate::edit::mask_view(&recipe, which, &pic, photo_long_edge(&st2, id))?;
-        crate::edit::mask_png(w, h, &coverage, req.tint)
+    let png = tokio::task::spawn_blocking(move || {
+        stop.during(|| -> anyhow::Result<Vec<u8>> {
+            let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+            let which = match req.group {
+                Some(g) => crate::edit::MaskOf::Group(g),
+                None => crate::edit::MaskOf::Step(req.step),
+            };
+            let (w, h, coverage) =
+                crate::edit::mask_view(&recipe, which, &pic, photo_long_edge(&st2, id))?;
+            crate::edit::mask_png(w, h, &coverage, req.tint)
+        })
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?

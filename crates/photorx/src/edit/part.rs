@@ -171,10 +171,15 @@ pub fn prefix<S: Bits>(runs: &[Run], plan: &Plan, source: &Raster<S>) -> Result<
     let units = Units::full(canvas.width, canvas.height);
     if let Some(k) = plan.prefix {
         let mut groups = Runner::new(&plan.spans);
+        let stop = super::stop::now();
+        let gone = || stop.asked();
         for (i, run) in runs[..=k].iter().enumerate() {
+            if gone() {
+                bail!("nobody waits for this render any more");
+            }
             groups.before(i, &canvas.bytes);
-            run.apply(&mut canvas.bytes, &units, &|| false)?;
-            groups.after(i, &mut canvas.bytes, &units, &|| false)?;
+            run.apply(&mut canvas.bytes, &units, &gone)?;
+            groups.after(i, &mut canvas.bytes, &units, &gone)?;
         }
     }
     Ok(canvas)
@@ -213,7 +218,11 @@ pub fn finish<S: Bits>(
     }
     let mut part = start;
     let first = plan.first();
+    let stop = super::stop::now();
     for (i, run) in runs.iter().enumerate().skip(first) {
+        if stop.asked() {
+            bail!("nobody waits for this render any more");
+        }
         let (from, to) = (plan.rects[i - first], plan.rects[i - first + 1]);
         match plan.needs[i] {
             Need::Warp(warp) => {
