@@ -103,9 +103,14 @@ Updated 2026-12-24.
 
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
-Its new parts have no controls yet. Next, in `rx-ui`: Collage's (picked: the
-brief), then Refine, grow, flow, Ellipse, Loop, color range and the mask
-list. The Raw toolbox's options round follows.
+Its new parts have no controls yet.
+
+Next, in this order:
+
+1. The options round for the Raw toolbox and UI tweaks (ROADMAP, "The
+   editor's top bar, a histogram, the Raw toolbox and UI tweaks").
+2. In `rx-ui`: Collage's controls (picked: the brief), then Refine, grow,
+   flow, Ellipse, Loop, color range and the mask list.
 
 It waits on:
 

@@ -349,13 +349,14 @@ animation. What is left:
   0.02 s or less. Zone EQ and Dehaze themselves still take the whole photo
   (0.5 s), and a step below them does not.
 
-### The editor's top bar, a histogram, and the Raw toolbox
+### The editor's top bar, a histogram, the Raw toolbox and UI tweaks
 
 ✓ The top bar and the histogram, picked on `docs/options/top-bar/` (1B, 3A,
 4C, colors with a tap for brightness, lights for clipping), built and
 merged.
 
-○ A quick options round for the Raw toolbox.
+▶ One quick options round for the Raw toolbox and the UI tweaks below it.
+Nothing of either is built before Phil's picks.
 
 **The Raw toolbox** should match the steps: a card per kind of setting, each
 folding open, on the phone as on the desktop.
@@ -371,6 +372,20 @@ folding open, on the phone as on the desktop.
   (Vibrance, Saturation), Detail (Sharpen, Noise, Color noise), Highlights
   (Rebuild, Show clipped), Haze (Dehaze) last. The desktop has four such
   cards already (`RawTool.svelte`, `GROUPS`).
+
+**UI tweaks**, from Phil's screenshots of the phone:
+
+- **The edit pane is one color from its handle down.** Now the strip with the
+  handle is lighter, and an edge crosses the pane under it, where the darker
+  well of the scrolling part starts ("Raw toolbox", "Canvas"). Show it beside
+  how it is now, with something scrolled under the handle, and with a tool
+  open (Raw, a mask), whose header casts the same shade. The pieces:
+  `Handle` in `Editor.svelte`, `StepStack.svelte`, and `.scroll-well` and
+  `.lip` in `rx-ui`'s `depth.css`, which glitchRx and scanRx share.
+- **The grid's two rows of filter and sort keys** (`FilterBar.svelte`):
+  - More room above the first row: it nearly touches the top bar.
+  - Show both: a well around every group (flags, color labels, stars, and
+    the rest), and no wells at all. Now only the flags have one.
 
 ### Part 3: black and white
 
