@@ -22,9 +22,9 @@
   // render, asked for once the view holds still.
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
-  import { photoRect } from '../lib/mask';
+  import { photoRect } from 'rx-ui/mask';
   import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
-  import MaskPainter from './MaskPainter.svelte';
+  import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
@@ -109,10 +109,13 @@
 
   const HOLD_MS = 250; // press this long for the original
   const SLOP = 8; // pixels a tap may wander
+  const PAINT_SLOP = 3; // and a finger about to paint: a short stroke is a stroke
+  const PAINT_HOLD_MS = 450; // longer, so a slow start still paints
   const DOUBLE_TAP_MS = 300;
 
   type Gesture =
     | { kind: 'press'; start: Point; timer: number } // a tap, a hold, or the start of a pan
+    | { kind: 'wait'; start: Point; timer: number; e: PointerEvent } // mask hidden: a hold, or paint
     | { kind: 'pan'; last: Point }
     | { kind: 'hold' } // showing the original
     | { kind: 'paint' } // the mask painter has it
@@ -136,7 +139,7 @@
 
   /** Whatever one finger was doing stops: a stroke is dropped, the original hides. */
   function stopOne() {
-    if (gesture?.kind === 'press') clearTimeout(gesture.timer);
+    if (gesture?.kind === 'press' || gesture?.kind === 'wait') clearTimeout(gesture.timer);
     if (gesture?.kind === 'hold') app.compare(false);
     if (gesture?.kind === 'paint') painter?.cancel();
   }
@@ -170,6 +173,15 @@
       e.preventDefault(); // no autoscroll
       gesture = { kind: 'pan', last: p };
       panning = true;
+    } else if (app.masking && painter && !app.tool.show) {
+      // The mask is hidden to look at the picture, so a finger held still
+      // shows the original, as anywhere else. Moving or lifting paints.
+      const timer = window.setTimeout(() => {
+        if (gesture?.kind !== 'wait') return;
+        gesture = { kind: 'hold' };
+        app.compare(true);
+      }, PAINT_HOLD_MS);
+      gesture = { kind: 'wait', start: p, timer, e };
     } else if (drawing) {
       gesture = painter ? { kind: 'paint' } : { kind: 'spent' };
       painter?.down(e);
@@ -203,6 +215,13 @@
           app.setView(pinch(app.view, gesture.last, now, g));
           gesture = { kind: 'pinch', last: now };
         }
+        break;
+      case 'wait':
+        if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) <= PAINT_SLOP) break;
+        clearTimeout(gesture.timer);
+        painter?.down(gesture.e);
+        gesture = { kind: 'paint' };
+        painter?.move(e);
         break;
       case 'paint':
         painter?.move(e);
@@ -246,6 +265,12 @@
     if (was?.kind === 'paint') {
       if (cancelled) painter?.cancel();
       else painter?.up(e);
+    } else if (was?.kind === 'wait') {
+      clearTimeout(was.timer);
+      if (!cancelled) {
+        painter?.down(was.e);
+        painter?.up(e);
+      }
     } else if (was?.kind === 'hold') {
       app.compare(false);
     } else if (was?.kind === 'press') {
@@ -400,10 +425,19 @@
         style:height="{rect.h}px"
       />
     {/if}
-    {#if app.masking && !app.comparing && app.maskTarget && g && maskRect}
+    {#if app.masking && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
-           a crop: masks are shares of the photo. -->
-      <MaskPainter bind:this={painter} bind:cursor={paintCursor} rect={maskRect} canvas={rect} stage={g.box} />
+           a crop: masks are shares of the photo. So does a feather, since
+           photoRx crops after its steps. -->
+      <MaskPainter
+        bind:this={painter}
+        bind:cursor={paintCursor}
+        host={app}
+        rect={maskRect}
+        visible={rect}
+        stage={g.box}
+        hidden={app.comparing}
+      />
     {:else if app.retouching && !app.comparing && app.retouchTarget && g && maskRect}
       <!-- photoRx: spots are shares of the whole photo too. -->
       <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} />

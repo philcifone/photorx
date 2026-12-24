@@ -254,7 +254,7 @@ relative file argument is taken from the second start's own folder.
 
 ### Part 2: masks, and duplicating a piece
 
-○ Phil, 2026-12-22. Shared with glitchRx throughout. The brief,
+▶ Phil, 2026-12-22. Shared with glitchRx throughout. The brief,
 `docs/briefs/masks-and-pieces.md`, holds what was picked and what is still
 open, and wins where it differs from this section.
 
@@ -272,16 +272,16 @@ open, and wins where it differs from this section.
 - **Engine: `glitchrx-core`**, as now (`mask.rs`). New mask kinds and the
   duplicating step are built in glitchRx's repository, tagged, and pinned
   here.
-- **Screen: `rx-ui`.** `MaskPainter`, `MaskToggle`, `lib/mask.ts` and
-  `lib/shapes.ts` are identical in both apps (2026-12-22); `BlendSection`
-  differs by a few lines. They read each app's store today, so moving them
-  means state in as props and changes out as callbacks.
+- **Screen: `rx-ui`** (0.3.0): the painter, the mask screen, the list in a
+  step's Toolbox, and the mask drawn in the browser. Each app's store is
+  passed to them as `host`.
 
 #### Order of work
 
-1. **Here, with `rx-ui` linked:** the mask tools move to `rx-ui`, with the
-   live brush, cursor and mask views (no engine or format change). Tag and
-   push `rx-ui`; pin the tag here.
+1. ✓ **Here, with `rx-ui` linked:** the mask tools in `rx-ui`, with the
+   live brush, cursor, mask views and mask screen (no engine or format
+   change). Branches `mask-tools` in both. Left: tag and push `rx-ui` 0.3.0,
+   and pin the tag here before merging.
 2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
    to its store. Then the engine work below, and a glitchRx tag. The new
    setlist version lands well before 1.0.0 makes the formats official.
@@ -290,13 +290,8 @@ open, and wins where it differs from this section.
 
 #### The brush and the overlay (screen only)
 
-- ○ **A true live brush:** the stroke drawn with its hardness, the part's
-  opacity and its feather, so nothing jumps on release. Erasing and a
-  subtracting part take red away as they paint; Paint out is respected.
-- ○ **The cursor** shows hardness: an inner ring where the brush is full,
-  the outer one where it ends.
-- ○ **Mask views:** the red overlay, black and white, or the cutout on
-  gray; and a choice of overlay color, for red subjects.
+✓ Built: the live mask, the cursor, views and colors, the magnifier, the mask
+screen, leaving a mode, shapes staying on the photo (SPEC 15.2).
 
 #### New in the mask engine (a new setlist version)
 
@@ -312,8 +307,6 @@ not effects.
 - ○ **Loop:** a freehand outline, kept as a pen path.
 - ○ **Ellipse:** replaces Radial, which is only a circle.
 - ○ **A list of masks** for the photo, which any step can use.
-- ○ **Entering a mode leaves the one before it**, its work kept; shapes stay on
-  the photo (screen only).
 
 #### Duplicating a piece (its own step)
 
@@ -345,21 +338,20 @@ animation. What is left:
 - ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
   tone more than two stops and washes color out. glitchRx first (below), then
   photoRx's pin moves.
-- ○ **Zoomed in, a masked step is slow: first in part 2,** before the brush.
+- ○ **Zoomed in, a masked step is slow.** Waits on glitchRx's `mask-engine`,
+  its first item: a mask drawn for a part of the canvas.
   The zoomed view renders only what is on screen where a step needs only the
   pixels near it, but a mask counts as needing the whole photo
   (`edit/part.rs`), so each change to a masked step renders all of it. On 26
   MP, per change: masked 1.0 to 1.2 s, Zone EQ 0.5, a step below Detail EQ
   0.3, a color step alone 0.004. Draw the mask for the part on screen;
   a feather or Refine adds a margin.
-- ○ **A render nobody waits for any more should stop.** Tiles the page has
-  given up on are rendered to the end, in the way of the next one. glitchRx
-  stops them (`doc.is_current`, its `api.rs`): bring that here.
 
 ### The editor's top bar, a histogram, and the Raw toolbox
 
-○ Phil, 2026-12-24, soon. One options round for the top bar and the
-histogram, since they may share the room; a quick one for the Raw toolbox.
+▶ Phil, 2026-12-24. The top bar and the histogram have an options page,
+`docs/options/top-bar/`, waiting for Phil's picks. A quick round for the Raw
+toolbox follows.
 
 **The top bar on a phone.** The folder's name could not be read. The photo
 count and the hold-for-original key are gone from it (the photo itself is

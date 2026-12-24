@@ -23,8 +23,30 @@ version always opens in a later one.
   second tap opens the photo. Holding a photo to start selecting closes it.
   I and K now work in the grid too.
 
+- **Mask views and colors.** Beside the apple: the mask as a color over the
+  photo (red, green, blue or yellow), in black and white, or the photo cut out
+  on gray.
+- **A magnifier for small brushes,** which shows what your finger covers. Off
+  until you switch it on in Settings.
+
 ### Changed
 
+- **Masks show as you paint them.** A stroke has its hardness, feather and
+  opacity from the first touch, erasing takes the color away, and nothing
+  jumps when you lift your finger. The brush's ring fades as the brush does.
+- **Masks have a screen of their own,** in the steps' place, with room for a
+  whole brush under the photo on a phone. Each part has a sign for how it
+  joins the others. With the mask hidden, press and hold the photo to see the
+  original.
+- **Paint in and Paint out are set for each mask,** not once for all of a
+  step's masks, so one can place the effect and the next keep it away. They
+  replace Add and Subtract, which did the same. Saved edits look as they did.
+- A mask's points, corners and shapes stop at the photo's edge, so you can
+  always reach them again.
+- Starting something else (Edit mode, Crop, Raw, Retouch) or folding the step
+  finishes the mask you were on, and keeps it.
+- Zoomed in, a change shows sooner after you move around the photo: pictures
+  no longer needed stop rendering.
 - The photo view's info button is gone: the bottom bar has its place. The
   photo now makes room for the details instead of being covered by them.
 - On a phone, the editor's bottom bar shows the file's name, format and size.

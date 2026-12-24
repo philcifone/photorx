@@ -12,7 +12,7 @@
   //   temperature, where 2000 to 3000 K is as big a change as 10000 to
   //   15000 K; daylight (5500 K) then sits near the middle
   import RangeInput from './RangeInput.svelte';
-  import { SLIDER_STEPS } from '../lib/slider';
+  import { SLIDER_STEPS } from 'rx-ui/slider';
 
   interface Props {
     label: string;

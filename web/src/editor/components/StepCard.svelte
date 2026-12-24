@@ -26,7 +26,7 @@
   import ZoneEqField from './ZoneEqField.svelte';
   import DetailEqField from './DetailEqField.svelte';
   import BlendSection from './BlendSection.svelte';
-  import MaskToggle from './MaskToggle.svelte';
+  import MaskToggle from 'rx-ui/MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
   import { slideAway } from '../lib/slideaway';
   import { ticks } from '../lib/ticks';

@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use glitchrx_core::group::{self, Span};
 use glitchrx_core::raster::{Picture, Raster};
-use glitchrx_core::recipe::{Crop, NEVER, Recipe, Step};
+use glitchrx_core::recipe::{Crop, Recipe, Step};
 
 use super::steps::Run;
 use super::{Bits, develop, frame, steps};
@@ -387,17 +387,31 @@ fn run<S: Deep>(
         width: pic.width,
         height: pic.height,
     };
+    let stop = super::stop::now();
     let mut since = Duration::ZERO;
     for (i, (key, step)) in keys.into_iter().zip(&runs).enumerate().skip(from) {
         let t = Instant::now();
         if group::starting(&spans, i).is_some() {
             held = Some(pic.clone());
         }
-        Run::apply(step, &mut pic.bytes, &units, NEVER)?;
-        if let Some(s) = group::ending(&spans, i)
-            && let Some(before) = held.take()
-        {
-            s.composite(&before.bytes, &mut pic.bytes, &units, NEVER)?;
+        let ran = if stop.asked() {
+            Err(glitchrx_core::Error::Cancelled.into())
+        } else {
+            Run::apply(step, &mut pic.bytes, &units, &|| stop.asked())
+        };
+        let ran = match (ran, group::ending(&spans, i), &held) {
+            (Ok(()), Some(s), Some(before)) => s
+                .composite(&before.bytes, &mut pic.bytes, &units, &|| stop.asked())
+                .map_err(anyhow::Error::from),
+            (ran, ..) => ran,
+        };
+        if let Err(e) = ran {
+            // Stopped (or failed) here: the steps that ran are still good.
+            start.kept.put(canvas);
+            return Err(e);
+        }
+        if group::ending(&spans, i).is_some() {
+            held = None;
         }
         since += t.elapsed();
         if i >= canvas.steps.len() {
@@ -539,6 +553,23 @@ mod tests {
         assert!(
             run_picture(&r, &sb, Some(2000)).unwrap() == run_picture(&r, &b, Some(2000)).unwrap()
         );
+    }
+
+    /// A render given up on at any point leaves nothing wrong behind it.
+    #[test]
+    fn a_stopped_render_does_not_change_the_next() {
+        let [pic, _] = &pictures();
+        for list in LISTS {
+            let r = recipe(list);
+            let whole = run_picture(&r, pic, Some(2000)).unwrap();
+            let kept = keep_all();
+            let waiter = crate::edit::stop::Waiter::new();
+            let stop = waiter.stop();
+            drop(waiter);
+            let stopped = stop.during(|| run_picture(&r, &start(pic, &kept), Some(2000)));
+            assert!(stopped.is_err() || r.steps.is_empty());
+            assert!(run_picture(&r, &start(pic, &kept), Some(2000)).unwrap() == whole);
+        }
     }
 
     #[test]

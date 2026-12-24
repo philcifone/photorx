@@ -565,8 +565,27 @@ second glitchRx. The library is never written (section
 
 The first five are glitchRx's Adjust group and its invert, used as they
 are (D-45). Every step has an opacity (D-47) and masks (D-64): glitchRx's
-mask engine in `glitchrx-core` and its mask tools, so the two apps mask the
-same way.
+mask engine in `glitchrx-core` and the shared mask tools in `rx-ui`, so the
+two apps mask the same way.
+
+**Working on a mask** takes the steps' place in the panel (rx-ui's
+`MaskScreen`), and ends on Done, folding the step, Edit mode, Crop, Raw or
+Retouch, its work kept; zooming, comparing and undo do not end it
+(`leaveFor` in the store: one function for every mode). The page draws the
+mask itself with the engine's math (rx-ui's `maskdraw`, held to values the
+engine wrote), so a stroke shows as it renders. Each part paints in, paints
+out or intersects; the first says whether the mask starts from nothing or
+from everything. The setlist holds that as `invert` and modes (rx-ui's
+`kindOf`, `fromPlain`). With the mask hidden, a finger held still shows the
+original, and one that moves or lifts paints. A brightness part needs the
+picture: the page asks `POST /api/photos/{id}/mask` for a brightness range of
+1 to 1 with softness 1, which covers each pixel by its brightness, and draws
+the range from that. photoRx crops after its steps, so a feather reaches past
+the crop to the photo's edge. Dragged points, corners and shapes stop at the
+photo's edge; curve handles may pass it.
+
+A preview, zoomed part or mask whose request is dropped stops rendering at
+its next step (`edit::stop`), and the steps already run stay kept.
 
 ### 15.3 Where an edit lives (D-45)
 

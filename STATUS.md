@@ -96,12 +96,18 @@ Updated 2026-12-24.
 - `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
   library too.
 
-Part 1 is finished. Part 2, masks and duplicating a piece: both options
-rounds are picked, and saved in `docs/briefs/masks-and-pieces.md`. Ready to
-build when Phil says, `rx-ui` first.
+Part 1 is finished. Part 2, masks and duplicating a piece
+(`docs/briefs/masks-and-pieces.md`), first half built on branch `mask-tools`,
+here and in `rx-ui`: masks drawn live, their screen, views and colors, the
+magnifier, leaving modes, shapes staying on the photo. It waits on:
 
-Before it, ROADMAP has the speed of masked steps zoomed in ("Small fixes"),
-and options rounds for the editor's top bar, a histogram and the Raw toolbox.
+- **Phil:** try it on the phone; whether green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
+  here can move off the working copy, before the merge.
+- **glitchRx's `mask-engine`:** zoomed-in speed, Refine, grow, flow, Ellipse,
+  Loop, color range, the mask list, Collage and Piece. Their controls follow.
+
+The options round for the editor's top bar and a histogram waits for Phil's
+picks (`docs/options/top-bar/`); the Raw toolbox's follows.
 HSL's Lightness needs glitchRx first ("To bring to glitchRx").
 
 ## Next up

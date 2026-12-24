@@ -15,9 +15,9 @@
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { app } from '../lib/app.svelte';
   import { hold } from 'rx-ui/hold';
-  import { percentScale, pxScale, rowsScale, sliderScale } from '../lib/slider';
+  import { percentScale, pxScale, rowsScale, sliderScale } from 'rx-ui/slider';
   import type { ParamInfo } from '../lib/types';
-  import DualRange from './DualRange.svelte';
+  import DualRange from 'rx-ui/DualRange.svelte';
   import RangeInput from './RangeInput.svelte';
   import CurveField from './CurveField.svelte';
   import SetField from './SetField.svelte';
