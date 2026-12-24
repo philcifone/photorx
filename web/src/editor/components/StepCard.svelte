@@ -28,7 +28,9 @@
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from './MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
+  import { slideAway } from '../lib/slideaway';
   import { ticks } from '../lib/ticks';
+  import { showsInfo } from '../lib/plain';
 
   let { step, index }: { step: StepState; index: number } = $props();
 
@@ -66,12 +68,19 @@
   // the app keeps it, so it survives the cards being rebuilt (Edit mode).
   const open = $derived(!app.collapsed[step.uid]);
 
+  let card: HTMLElement;
+  /** Delete this step, its card sliding away. */
+  function remove() {
+    const li = card.closest<HTMLElement>('li');
+    void slideAway(li ? [li] : [], card.closest<HTMLElement>('.stack'), () => app.removeStep(step.uid));
+  }
+
 </script>
 
 <!-- Text with `backticked` names set as code (the effects' write-ups). -->
 {#snippet coded(text: string)}{#each ticks(text) as piece, i (i)}{#if piece.code}<code>{piece.text}</code>{:else}{piece.text}{/if}{/each}{/snippet}
 
-<article class:off={!step.enabled}>
+<article bind:this={card} class:off={!step.enabled}>
   <!-- Held (not on the switch): Edit mode for the whole list. -->
   <header {@attach hold(() => app.startEditingSteps(step.uid), { ignore: '.toggle, .mask-toggle' })}>
     <span class="n">{index + 1}</span>
@@ -125,11 +134,13 @@
           {/if}
           <!-- What the effect does and how its settings play (2026-11-27):
                the same write-up as docs/effects.md, folded away. -->
+          {#if showsInfo(step.effect)}
           <MoreInfo>
             {@render coded(`${info.summary} ${info.details}`)}
             <!-- The picked mode's own note, on its own line (Phil, 2026-11-27). -->
             {#each picked as n (n.param)}<span class="picked">{@render coded(`\`${n.value}\`: ${n.text}`)}</span>{/each}
           </MoreInfo>
+          {/if}
         </section>
         <!-- photoRx: glitchRx's sample settings, placement and seed, cut. -->
         <BlendSection {step} />
@@ -150,7 +161,7 @@
           <Copy size={18} strokeWidth={1.75} />
         </button>
         <span class="grow"></span>
-        <button class="icon danger" {@attach tip} onclick={() => app.removeStep(step.uid)} title="Remove this step" aria-label="Remove step">
+        <button class="icon danger" {@attach tip} onclick={remove} title="Remove this step" aria-label="Remove step">
           <Trash2 size={18} strokeWidth={1.75} />
         </button>
       </div>
