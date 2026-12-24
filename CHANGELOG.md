@@ -45,6 +45,9 @@ version always opens in a later one.
   themselves. On a computer, a setting's line still shows when you hover over
   its name.
 - A deleted step slides away, and the others move into place.
+- The editor's top bar no longer has a key for the original: press and hold
+  the photo, or hold `\`. On a phone the photo count is gone from it too, so
+  the folder's name has more room.
 - Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser
   never sends it unencrypted.
 

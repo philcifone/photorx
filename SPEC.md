@@ -713,8 +713,8 @@ same way.
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge, and on a phone the steps as a bottom
-  sheet with a grabber. Undo, Redo and
-  hold-to-compare sit in the top bar, as in glitchRx. Steps of tools
+  sheet with a grabber. Undo and Redo sit in the top bar; the original
+  shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
   its own files, D-65).
 - **Common tools go without words:** no line beside their settings and no

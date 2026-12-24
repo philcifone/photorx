@@ -345,10 +345,55 @@ animation. What is left:
 - ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
   tone more than two stops and washes color out. glitchRx first (below), then
   photoRx's pin moves.
-- ○ **Zoomed in, a change still renders at full size** and takes about a
-  second on 26 MP. `prefixes` keeps one point only, and tiles the page has
-  given up on are still rendered to the end. Stop those first, then see
-  whether it needs more.
+- ○ **Zoomed in, a masked step is slow: first in part 2,** before the brush.
+  The zoomed view renders only what is on screen where a step needs only the
+  pixels near it, but a mask counts as needing the whole photo
+  (`edit/part.rs`), so each change to a masked step renders all of it. On 26
+  MP, per change: masked 1.0 to 1.2 s, Zone EQ 0.5, a step below Detail EQ
+  0.3, a color step alone 0.004. Draw the mask for the part on screen;
+  a feather or Refine adds a margin.
+- ○ **A render nobody waits for any more should stop.** Tiles the page has
+  given up on are rendered to the end, in the way of the next one. glitchRx
+  stops them (`doc.is_current`, its `api.rs`): bring that here.
+
+### The editor's top bar, a histogram, and the Raw toolbox
+
+○ Phil, 2026-12-24, soon. One options round for the top bar and the
+histogram, since they may share the room; a quick one for the Raw toolbox.
+
+**The top bar on a phone.** The folder's name could not be read. The photo
+count and the hold-for-original key are gone from it (the photo itself is
+held).
+
+- Phil's idea: the photoRx name tab comes back there, and opens more
+  settings, sliding down as Artaraxia's phone menu does (its `.phone-menu`
+  in `static/css/app.css` and `templates/base.html`: the tab is the drawer's
+  handle and hangs from its foot).
+- To settle: what the drawer holds, and where the way back to the photos
+  goes, as the back arrow stands where the tab would.
+
+**A histogram** in edit mode, that can be put away.
+
+- Phil's ideas: in the top bar, or something small and subtle at the
+  photo's edge, as the add tab is.
+- Clipping warnings with it (beta feedback asked for both).
+- The server counts one already, for Levels and Curves
+  (`POST /api/photos/{id}/histogram`).
+
+**The Raw toolbox** should match the steps: a card per kind of setting, each
+folding open, on the phone as on the desktop.
+
+- **Curves is a card of its own,** and its key leaves the header.
+- **The gray-point picker goes in the White balance card.** As now, both are
+  bare icons in the header.
+- **Room by use:** Saturation gets a half-width slider and matters; Dehaze
+  gets a whole row and is rarely used.
+- **The header:** the Done key is too large and not centered.
+- Proposed cards, in order: White balance (picker, Temperature, Tint), Light
+  (Exposure, Highlights, Shadows, White point, Black point), Curves, Color
+  (Vibrance, Saturation), Detail (Sharpen, Noise, Color noise), Highlights
+  (Rebuild, Show clipped), Haze (Dehaze) last. The desktop has four such
+  cards already (`RawTool.svelte`, `GROUPS`).
 
 ### Part 3: black and white
 
@@ -462,6 +507,13 @@ release's full plan is in `docs/archive/build-plans.md`.
     and repairs twins (photoRx `stepnames.ts`, and `numberSteps` in
     `app.svelte.ts`).
   - **The delete animation** (photoRx `slideaway.ts`), if wanted there.
+  - **The picture staying put as it sharpens, to check there:** `Raster::resize`
+    cuts at whole pixels, which moved photoRx's picture by up to a third of a
+    pixel between the quick and the sharp render. glitchRx shrinks with the
+    same function for both. photoRx's cure is `media::shrink_exact`; there it
+    must not touch exports or work sizes, which are fixed to the byte.
+  - **Zoomed in, only the part on screen** (photoRx `edit/part.rs`), for
+    steps that need only nearby pixels.
   - **`rx-ui`'s next feature release**, after photoRx 0.17.1 and glitchRx
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`
@@ -492,8 +544,7 @@ release's full plan is in `docs/archive/build-plans.md`.
       does.
     - Offered in earlier handoffs, not yet in glitchRx's CHANGELOG (check
       there first): the soft-patch fix (its `cropKey` has photoRx
-      08b6e86's bug), the Lighting step (rx-develop `tone.rs`), and
-      rendering zoom patches by region (photoRx `edit/part.rs`).
+      08b6e86's bug), and the Lighting step (rx-develop `tone.rs`).
     - Still on hold: the note on masks, once Phil has used them (the
       intersect jump in the list is a candidate; Phil, 2026-12-05: "leave
       it for now").
@@ -564,8 +615,6 @@ side. Each needs a brief here when its turn comes.
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.
 
-- ⏸ **A histogram** in the photo view: not for culling (Phil, 2026-12-01);
-  perhaps in edit mode.
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
     prints): an export at the paper's size and resolution, the crop held
@@ -587,8 +636,6 @@ side. Each needs a brief here when its turn comes.
 Phil, 2026-12-05: the photo-nerd gaps, held until testers say which
 matter.
 
-- ○ **A histogram with clipping warnings** in edit mode (the raw's
-  clipped areas come with rebuilt highlights, 0.10.0).
 - ○ **Copy edits to many photos** (see "Copy and paste steps" below).
 - ○ **Wider color**: export in Display P3 or a wider space, profile
   embedded.
