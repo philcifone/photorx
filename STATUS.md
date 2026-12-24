@@ -95,10 +95,10 @@ Updated 2026-12-23.
 
 Part 1 is finished. Part 2, masks and duplicating a piece: the options
 round is picked, and saved in `docs/briefs/masks-and-pieces.md` (branch
-`masks-options`, docs only). Before building, Phil settles its "Still to
-settle": above all a list of masks that any step can use. To see the round
-again: `python -m http.server 7990 --bind 0.0.0.0 -d docs/options`, then
-`/masks/`.
+`masks-options`, docs only). A second, short round waits for Phil's
+picks before building: `docs/options/masks-2/`, above all a list of masks
+that any step can use. To see them: `python -m http.server 7990 --bind 0.0.0.0 -d docs/options`, then
+`/masks/` or `/masks-2/`.
 
 ## Next up
 

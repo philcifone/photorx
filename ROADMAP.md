@@ -309,7 +309,7 @@ not effects.
 - ○ **Color range:** tap a color, the mask follows it.
 - ○ **Flow, and pen pressure:** paint built up stroke by stroke.
 - ○ **Grow or shrink** a part's edge.
-- ○ **A freehand outline** (a lasso, under another name), kept as a pen path.
+- ○ **Loop:** a freehand outline, kept as a pen path.
 - ○ **Ellipse:** replaces Radial, which is only a circle.
 - ○ **A list of masks** for the photo, which any step can use (proposed).
 

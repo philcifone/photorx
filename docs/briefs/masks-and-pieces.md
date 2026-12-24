@@ -2,8 +2,9 @@
 
 Size: big feature, shared with glitchRx throughout. Options round:
 `docs/options/masks/index.html` (serve `docs/options`, open `/masks/`),
-nine topics, 28 questions, picked 2026-12-23; the picks are below. **Still
-open: the mask list, and a few follow-ups** ("Still to settle"). What is planned, where each part
+nine topics, 28 questions, picked 2026-12-23; the picks are below. **A second,
+short round is waiting for picks:** `docs/options/masks-2/index.html` (open
+`/masks-2/`), seven questions on what is under "Still to settle". What is planned, where each part
 lives and the order of work: ROADMAP, "Part 2". This holds the problem, the
 limits, and what the engine needs for it.
 
@@ -64,8 +65,8 @@ Numbers are the round's questions. "Tentative" may still change.
 | 5.3 | A, Color and Light | May be covered by 5.1's two bands |
 | 6.1 | A, flow stroke by stroke | |
 | 6.2 | A, pressure is your choice | A switch in Settings, off by default; on, the setting shows on the mask card |
-| 7.1 | A, becomes a pen path | Keeps the tool's own name and icon, not the pen's. "Lasso" needs another name |
-| 7.2 | B, two handles on the ring | Double tap one handle for a circle, the other to level it |
+| 7.1 | A, becomes a pen path | The tool is called **Loop**, and keeps that name and its icon afterwards, not the pen's |
+| 7.2 | B, two handles on the ring | And a third, on a short dashed line, only for turning. Double tap it to level; double tap one on the ring for a circle. No hint needed |
 | 7.3 | C, **Ellipse** | Replaces Radial |
 | 8.1 | A, **Collage** | |
 | 8.2 | A, the sticker icon | Tentative; the puzzle piece was close |
@@ -85,6 +86,7 @@ use it on another. Proposed: **a photo keeps a list of named masks, and any
 step can use one**, as glitchRx's Pictures library works (tiles that count
 their users; Remove waits until nothing uses it).
 
+- **Every step keeps its own mask tools**, as now; the list is on top of that.
 - **Making one:** paint on a step as now, then Save to the list; or make one
   from the list, with no step. A quick mask on one step needs no list.
 - **Using one:** a kind of part, in the add menu. So it mixes with others:
@@ -102,10 +104,10 @@ their users; Remove waits until nothing uses it).
 
 ### Outlining is not masking (proposed, 8.3)
 
-Collage's outline offers only tools with a clear end: the freehand outline,
-the pen, Rectangle, Ellipse, and a mask from the list. When the shape
+Collage's outline offers only tools with a clear end: Loop, the pen, Rectangle, Ellipse, and a mask from the list. When the shape
 closes, it lifts. A piece that needs a brush or a color is made as a mask
-first, then picked.
+first, then picked. Only Collage lifts: on any other step a closed shape is a
+mask and nothing more.
 
 ### Color (5.1 to 5.3)
 
@@ -117,9 +119,7 @@ no steady hue, so near gray only the gray band counts.
 
 ### Smaller
 
-- Another name for Lasso.
 - Words for Hardness and Feather.
-- Double taps are invisible: each needs a hint, or a key as well.
 - Gruvbox blue is grayish, and green matches the handles: try both on photos.
 
 ## The engine (technical; the lead's call unless Phil objects)
@@ -129,8 +129,8 @@ refuses a newer setlist already, so nothing is dropped quietly.
 
 - **Order of a part's edge work:** shape, grow, refine, feather. Grow first,
   so refine corrects it; feather last, so it is always as soft as asked.
-- **Refine** is a guided filter with the photo's color as the guide, on the
-  picture as it reaches the step (as Brightness reads it). Its radius is a
+- **Refine** is a guided filter with the original photo's color as the
+  guide. Its radius is a
   share of the longer side. A zoomed patch must be made with a margin of
   that radius, or its edges will not match the whole. The same goes for grow.
 - **Flow and pressure:** a flow per stroke, and an optional list of
@@ -138,7 +138,7 @@ refuses a newer setlist already, so nothing is dropped quietly.
   pixel, so it does not depend on dab spacing.
 - **Color** keeps, for each sample, its color, where it was picked (for the
   pin), and its span in hue and in light, compared in OKLab.
-- **Lasso** writes a `path`. Nothing new.
+- **Loop** writes a `path`, marked as a loop so the part keeps its name.
 - **Ellipse** is a new shape with the rectangle's center, size and angle.
   `radial` stays readable and renders as before.
 - **Live in the browser:** the brush, feather, grow and refine are needed in
@@ -184,11 +184,13 @@ which = "copy"         # copy, original, both
 | A mask in use removed from the list | Not allowed until nothing uses it |
 | Pasted into another photo's setlist | The masks and pieces it uses go along |
 
-- **What a listed mask reads.** Brightness, Color and Refine read the
-  picture, and on a step they read it as it reaches that step. A listed mask
-  has no step, and must be the same everywhere, so it reads the photo before
-  any step (after a one-way smush, the smushed picture). Saving a step's mask
-  to the list can therefore shift it a little: show it when it does.
+- **What a mask reads.** Painted and drawn parts read nothing. Color,
+  Brightness and Refine read the original photo, before any step (after a
+  one-way smush, the smushed picture), so a mask is the same on every step and
+  saving it to the list never shifts it. Proposed: Color and Brightness parts
+  get a switch to read the picture at their step instead, for masking by what
+  an effect made; a listed mask always reads the original. Brightness reads
+  the step today, so old setlists open with that switch set.
 - A listed mask may use another only if that makes no circle.
 
 A Collage step may also have a mask of its own, as any step: it limits where
@@ -204,7 +206,7 @@ the copies land.
 
 ## States to cover
 
-- No parts yet; a lasso not yet drawn; a color not yet picked.
+- No parts yet; a loop not yet drawn; a color not yet picked.
 - A Collage step with no outline yet.
 - An empty mask list; a mask used by many steps, changed from one of them.
 - **Removing a mask's last part removes the mask today, so the step then
@@ -223,5 +225,5 @@ the copies land.
 
 As ROADMAP's order of work. Within it, each of these can be shown alone:
 the live brush and cursor; views and colors; the parts screen; the edge;
-color range; flow and pressure; freehand outline and ellipse; the mask list;
+color range; flow and pressure; loop and ellipse; the mask list;
 the Collage step; the Piece part.
