@@ -131,6 +131,9 @@ pub struct AppState {
     /// a later step's patches render only the part on screen. One at most
     /// (about 150 MB for a 26 MP raw); keyed by the photo and those steps.
     pub prefixes: Mutex<Vec<(i64, String, Arc<glitchrx_core::raster::Picture>)>>,
+    /// The photo being edited, step by step at preview size, so a change
+    /// runs only the steps from it on.
+    pub kept: Arc<crate::edit::kept::Kept>,
     /// Raws decoded and demosaiced for editing (rx-raw's slow half, D-60),
     /// the two newest photos' (about 150 MB each at 26 MP); `None` for a
     /// project whose original is not a raw.
@@ -3232,21 +3235,71 @@ fn develop_raw(
 
 /// What an edit starts from at preview size, at the photo's depth (D-60):
 /// a raw developed from its sensor data with the recipe's raw settings,
-/// at 16 bits; any other photo, its cached preview at 8.
+/// at 16 bits; any other photo, its cached preview at 8. Kept, as are the
+/// renders made from it (`edit::kept`).
 fn edit_preview(
     st: &AppState,
     id: i64,
     recipe: Option<&glitchrx_core::Recipe>,
-) -> anyhow::Result<(glitchrx_core::raster::Picture, Option<Vec<u8>>)> {
+) -> anyhow::Result<(crate::edit::kept::Start, Option<Vec<u8>>)> {
+    edit_preview_at(st, id, recipe, Tier::Preview.long_edge())
+}
+
+/// `edit_preview` with about `long` pixels on its long side, for a picture
+/// shown smaller (`work_long`).
+fn edit_preview_at(
+    st: &AppState,
+    id: i64,
+    recipe: Option<&glitchrx_core::Recipe>,
+    long: u32,
+) -> anyhow::Result<(crate::edit::kept::Start, Option<Vec<u8>>)> {
+    use glitchrx_core::raster::{Picture, Raster};
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    if let Some(s) = sensor(st, id, &path, &kind)? {
-        let long = Tier::Preview.long_edge();
-        return Ok((develop_raw(&s, recipe, Some(long))?, None));
-    }
-    let (img, icc) = preview_base(st, id)?;
-    let (w, h) = img.dimensions();
-    let raster = glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw());
-    Ok((glitchrx_core::raster::Picture::Eight(raster), icc))
+    let sensor = sensor(st, id, &path, &kind)?;
+    // The file as it is now: one changed on disk is another picture.
+    let m = std::fs::metadata(&path)?;
+    let develop = match (&sensor, recipe) {
+        (Some(_), Some(r)) => Some(crate::edit::develop::of(r)?),
+        _ => None,
+    };
+    let key = format!(
+        "{id}|{}|{:?}|{long}|{develop:?}",
+        m.len(),
+        m.modified().ok()
+    );
+    st.kept.start(key, || {
+        if let Some(s) = &sensor {
+            return Ok((develop_raw(s, recipe, Some(long))?, None));
+        }
+        let (img, icc) = preview_base(st, id)?;
+        let img = fit_within(img, long, long);
+        let (w, h) = img.dimensions();
+        let raster = Raster::new(w as usize, h as usize, img.into_raw());
+        Ok((Picture::Eight(raster), icc))
+    })
+}
+
+/// How large a picture to run the steps on for a stage of `box_` pixels: a
+/// phone's shows a fraction of the 2048 px preview, and the steps' time
+/// goes by the pixels. Twice the size shown, so fine detail is still
+/// averaged from more than is seen (a sharpened edge, grain), and in whole
+/// steps, so a stage that changes by a few pixels finds what was kept.
+fn work_long(recipe: Option<&glitchrx_core::Recipe>, full: (u32, u32), box_: (u32, u32)) -> u32 {
+    const STEP: f64 = 128.0;
+    let most = Tier::Preview.long_edge();
+    // The part the crop leaves fills the stage, so the whole is larger.
+    let (cw, ch) = recipe
+        .and_then(|r| r.crop)
+        .map_or((1.0, 1.0), |c| (c.w.max(0.01), c.h.max(0.01)));
+    let shown = |w: u32, h: u32| {
+        let (w, h) = (w.max(1) as f64, h.max(1) as f64);
+        (box_.0 as f64 / (w * cw)).min(box_.1 as f64 / (h * ch)) * w.max(h)
+    };
+    // The stored size does not say which way up the photo is (its file
+    // may turn it): the way that needs more pixels.
+    let shown = shown(full.0, full.1).max(shown(full.1, full.0));
+    let long = (2.0 * shown / STEP).ceil() * STEP;
+    (long as u32).clamp(4 * STEP as u32, most)
 }
 
 /// What an edit starts from at full size (exports, the zoomed view): a
@@ -3636,10 +3689,8 @@ fn fit_within(img: image::RgbImage, max_w: u32, max_h: u32) -> image::RgbImage {
     if w <= mw && h <= mh {
         return img;
     }
-    let r = glitchrx_core::raster::Raster::new(w as usize, h as usize, img.into_raw())
-        .downscale(mw as usize, mh as usize);
-    image::RgbImage::from_raw(r.width as u32, r.height as u32, r.bytes)
-        .expect("a raster's size matches its bytes")
+    let (w, h) = glitchrx_core::raster::fit_size(w as usize, h as usize, mw as usize, mh as usize);
+    media::shrink_exact(&img, w as u32, h as u32)
 }
 
 /// Part of a picture, as fractions of it, cut in whole pixels (at least
@@ -3732,21 +3783,42 @@ async fn preview(
     let (bytes, w, h, full, ms, has_icc) =
         tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
             let t0 = Instant::now();
-            let (pic, icc) = edit_preview(&st2, id, recipe.as_ref())?;
             let long = photo_long_edge(&st2, id);
             // The photo's own size, upright, for the crop screen's readout.
-            let (bw, bh) = pic.size();
-            let (fw, fh) = full_size((bw as u32, bh as u32), long, stored_size(&st2, id));
+            // Told from the full preview unless the scan stored it: a
+            // smaller one's shape is a few pixels off at full size, and the
+            // answer must not change with the stage.
+            let most = Tier::Preview.long_edge();
+            let stored = stored_size(&st2, id);
+            let of = |p: &crate::edit::kept::Start| {
+                let (w, h) = p.pic.size();
+                full_size((w as u32, h as u32), long, stored)
+            };
+            // The steps run on a picture sized for the stage, if it said.
+            let box_ = max_w.zip(max_h);
+            let work = match (box_, stored) {
+                (None, _) => most,
+                (Some(b), Some(full)) => work_long(recipe.as_ref(), full, b),
+                // A raw's is not stored: its preview's shape will do.
+                (Some(b), None) => {
+                    let whole = edit_preview(&st2, id, recipe.as_ref())?.0;
+                    work_long(recipe.as_ref(), of(&whole), b)
+                }
+            };
+            let (pic, icc) = edit_preview_at(&st2, id, recipe.as_ref(), work)?;
+            let (mut fw, mut fh) = of(&pic);
+            if work < most && !stored.is_some_and(|s| s == (fw, fh) || s == (fh, fw)) {
+                (fw, fh) = of(&edit_preview(&st2, id, recipe.as_ref())?.0);
+            }
             // As the steps see it: turned (edit::frame).
             let turns = recipe.as_ref().map_or(0, crate::edit::frame::turns_of);
             let full = if turns % 2 == 1 { (fh, fw) } else { (fw, fh) };
             let pic = match &recipe {
                 Some(r) => crate::edit::run_picture(r, &pic, long)?,
-                None => pic,
+                None => (*pic.pic).clone(),
             };
             let img = crate::edit::to_rgb8(pic)?;
-            // Shrunk to the page's stage, if it said (glitchRx's fast render):
-            // the steps ran on the whole preview, so only the bytes sent shrink.
+            // Shrunk to the page's stage, if it said (glitchRx's fast render).
             let img = match (max_w, max_h) {
                 (Some(w), Some(h)) => fit_within(img, w, h),
                 _ => img,

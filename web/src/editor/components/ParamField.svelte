@@ -25,6 +25,7 @@
   import { DRAWINGS, drawn } from '../lib/waves';
   import { settingLabel } from '../lib/labels';
   import { mixed } from '../lib/tabs';
+  import { showsHelp } from '../lib/plain';
 
   let {
     uid,
@@ -64,6 +65,9 @@
     names.length > 1 ? names.some((n) => app.step(uid)?.params[n] !== undefined) : value !== undefined,
   );
   const shownHelp = $derived(mix ? mix.each : (help ?? spec.help));
+  /** photoRx: common tools go without the line (plain.ts), except while it
+   *  gives the values several tabs differ in. */
+  const helps = $derived(!!mix || showsHelp(app.step(uid)?.effect, spec.name));
   const id = $derived(`${uid}-${spec.name}`);
   /** Its name held: the picture (and the control) show the default. */
   const peeking = $derived(app.defaultPeek?.uid === uid && app.defaultPeek.name === spec.name);
@@ -184,6 +188,7 @@
       class:moved={overridden || peeking}
       {@attach hold(() => app.peekDefault(uid, spec.name), { onend: () => app.endDefaultPeek() })}
     >{own ?? label ?? spec.name}</label>
+    {#if helps}
     <!-- Cut to one line to keep the card short; a tap shows all of it
          (phones have no hover for the title). -->
     <button
@@ -196,6 +201,7 @@
     >
       {shownHelp}
     </button>
+    {:else}<span style:flex="1"></span>{/if}
     <!-- Sliders reset with a double tap (D-55), so only fields without
          one get a reset button. It stays when at the default (dimmed), so
          the row never changes height. -->

@@ -260,6 +260,70 @@ pub fn encode(img: &RgbImage, icc: Option<&[u8]>, tier: Tier) -> Result<Vec<u8>>
     })
 }
 
+/// A picture shrunk to exactly `tw` x `th` (no larger than it is), each new
+/// pixel the average of what it covers, a pixel at its border counted by
+/// the share of it inside.
+///
+/// glitchRx's `Raster::resize` cuts at whole pixels, which is quicker but
+/// moves the picture by up to half a pixel, a different way at every size.
+/// The editor shows one size while a slider moves and another once it
+/// stops, so there the picture would twitch.
+pub fn shrink_exact(img: &RgbImage, tw: u32, th: u32) -> RgbImage {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let (tw, th) = ((tw as usize).clamp(1, w), (th as usize).clamp(1, h));
+    if (tw, th) == (w, h) {
+        return img.clone();
+    }
+    // For each new pixel, the first old one it covers and their weights.
+    let spans = |from: usize, to: usize| -> Vec<(usize, Vec<f32>)> {
+        let step = from as f64 / to as f64;
+        (0..to)
+            .map(|i| {
+                let (a, b) = (i as f64 * step, (i + 1) as f64 * step);
+                let first = a as usize;
+                let last = (b.ceil() as usize).min(from);
+                let share = |k: usize| (b.min((k + 1) as f64) - a.max(k as f64)) / step;
+                (first, (first..last).map(|k| share(k) as f32).collect())
+            })
+            .collect()
+    };
+    let (xs, ys) = (spans(w, tw), spans(h, th));
+    let src = img.as_raw();
+    let mut out = vec![0u8; tw * th * 3];
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let band = th.div_ceil(threads).max(16);
+    std::thread::scope(|s| {
+        for (rows, ys) in out.chunks_mut(band * tw * 3).zip(ys.chunks(band)) {
+            let xs = &xs;
+            s.spawn(move || {
+                let mut line = vec![0.0f32; w * 3];
+                for (row, (y0, wy)) in rows.chunks_exact_mut(tw * 3).zip(ys) {
+                    // The rows it covers, added up, then along the sum.
+                    line.fill(0.0);
+                    for (k, wt) in wy.iter().enumerate() {
+                        let from = &src[(y0 + k) * w * 3..][..w * 3];
+                        for (l, &v) in line.iter_mut().zip(from) {
+                            *l += wt * v as f32;
+                        }
+                    }
+                    for (px, (x0, wx)) in row.chunks_exact_mut(3).zip(xs) {
+                        let mut sum = [0.0f32; 3];
+                        for (p, wt) in line[x0 * 3..].chunks_exact(3).zip(wx) {
+                            for c in 0..3 {
+                                sum[c] += wt * p[c];
+                            }
+                        }
+                        for c in 0..3 {
+                            px[c] = (sum[c] + 0.5) as u8;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    RgbImage::from_raw(tw as u32, th as u32, out).expect("the size asked for")
+}
+
 /// The signature that opens every ICC chunk in a JPEG's APP2 segments.
 const ICC_SIG: &[u8; 12] = b"ICC_PROFILE\0";
 
@@ -676,6 +740,29 @@ mod tests {
         } else {
             eprintln!("skipped: no {} (just fixtures)", p.display());
             None
+        }
+    }
+
+    #[test]
+    fn an_exact_shrink_keeps_the_picture_in_place() {
+        // A ramp along both ways: its middle, and its value at any share of
+        // the way, stay where they were at every size, once or twice shrunk.
+        let img = RgbImage::from_fn(200, 120, |x, y| image::Rgb([x as u8, y as u8, 77]));
+        for (w, h) in [(199, 119), (150, 90), (87, 52), (39, 23)] {
+            let once = shrink_exact(&img, w, h);
+            let twice = shrink_exact(&shrink_exact(&img, 199, 119), w, h);
+            for (x, y, p) in once.enumerate_pixels() {
+                let want = |i: u32, n: u32, of: f64| (i as f64 + 0.5) / n as f64 * of - 0.5;
+                let q = twice.get_pixel(x, y);
+                for (got, want) in [(p[0], want(x, w, 200.0)), (p[1], want(y, h, 120.0))] {
+                    assert!(
+                        (got as f64 - want).abs() <= 0.6,
+                        "{w}x{h} at {x},{y}: {got} {want}"
+                    );
+                }
+                assert!((0..3).all(|c| p[c].abs_diff(q[c]) <= 1), "{p:?} {q:?}");
+                assert_eq!(p[2], 77);
+            }
         }
     }
 

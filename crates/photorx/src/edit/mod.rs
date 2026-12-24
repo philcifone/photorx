@@ -16,6 +16,7 @@ pub mod downloads;
 pub mod dto;
 pub mod frame;
 pub mod jobs;
+pub mod kept;
 pub mod lens;
 pub mod part;
 pub mod phrx;
@@ -184,10 +185,21 @@ pub fn render_picture(
 /// thumbnails) or the photo itself: `photo_long` is the photo's long edge
 /// at full size, so tools that reach across pixels (sharpening) work at the
 /// photo's scale.
-pub fn run_picture(recipe: &Recipe, pic: &Picture, photo_long: Option<u32>) -> Result<Picture> {
+/// From a [`kept::Start`], only the steps that changed run.
+pub fn run_picture(
+    recipe: &Recipe,
+    from: &impl kept::Source,
+    photo_long: Option<u32>,
+) -> Result<Picture> {
+    let pic = from.picture();
     let (w, h) = pic.size();
     let long = w.max(h) as f64;
     let scale = photo_long.map_or(1.0, |p| (long / p.max(1) as f64).min(1.0));
+    if let Some(start) = from.start()
+        && let Some(done) = kept::render(recipe, start, scale).context("rendering the edit")?
+    {
+        return Ok(done);
+    }
     render_picture(recipe, pic, None, scale).context("rendering the edit")
 }
 
@@ -201,6 +213,31 @@ pub fn to_rgb8(pic: Picture) -> Result<RgbImage> {
     RgbImage::from_raw(w as u32, h as u32, bytes).context("picture size")
 }
 
+/// The picture a recipe's steps start from: the photo the right way up
+/// (quarter turns come before anything else, as a camera's orientation tag
+/// would), cropped if the crop comes first; or a smush's picture
+/// (edit::smush), made on the photo turned as it was then and turned by
+/// what it has turned since. `None` when that picture is not held but its
+/// steps are, which make it again; a one-way smush cannot do without it.
+fn canvas<S: Bits>(recipe: &Recipe, original: &Raster<S>) -> Result<Option<Raster<S>>> {
+    let Some(s) = &recipe.smush else {
+        return Ok(Some(match frame::turns_of(recipe) {
+            0 => recipe.canvas(original),
+            turns => recipe.canvas(&frame::turn_raster(original, turns)),
+        }));
+    };
+    let made = frame::turned_size(
+        (original.width, original.height),
+        frame::smush_turns_of(recipe),
+    );
+    let at = recipe.canvas_size(made.0, made.1);
+    match smush::canvas(s, at)? {
+        Some(c) => Ok(Some(frame::turn_raster(&c, frame::after_smush(recipe)))),
+        None if s.kept() => Ok(None),
+        None => bail!("the smushed picture is missing: open the project it came from again"),
+    }
+}
+
 /// The whole run, as glitchRx's `Recipe::render` does it (crop, steps,
 /// finish), with photoRx's steps among glitchRx's, at 8 or 16 bits.
 /// `scale` is the original's size as a share of the photo's (see
@@ -211,46 +248,17 @@ pub fn render<S: Bits>(
     job: Option<&jobs::Job>,
     scale: f64,
 ) -> Result<Raster<S>> {
-    // Quarter turns (edit::frame): the photo the right way up, before
-    // anything else, as a camera's orientation tag would have it.
-    let turns = frame::turns_of(recipe);
-    let turned;
-    let photo = if turns == 0 {
-        original
-    } else {
-        turned = frame::turn_raster(original, turns);
-        &turned
-    };
-    let size = (photo.width, photo.height);
-    // A smush (edit::smush): the steps below start from its picture. Not
-    // held, with its steps kept, the steps themselves make the same
-    // picture; a one-way smush cannot do without it.
-    // The picture was made on the photo turned as it was then
-    // (`smush_turns`), and turns by the photo's turn since.
-    let mut canvas = match &recipe.smush {
-        None => recipe.canvas(photo),
-        Some(s) => {
-            let since = frame::after_smush(recipe);
-            let made = frame::turned_size(
-                (original.width, original.height),
-                frame::smush_turns_of(recipe),
-            );
-            let at = recipe.canvas_size(made.0, made.1);
-            let picture = match smush::canvas(s, at)? {
-                Some(c) => c,
-                // Not held: its kept steps make it again, the way up
-                // they made it (the photo as given; the call turns it).
-                None if s.kept() => {
-                    if since == 0 {
-                        return render(&recipe.unsmushed(), original, job, scale);
-                    }
-                    render(&smush::top(recipe)?, original, None, scale)?
-                }
-                None => {
-                    bail!("the smushed picture is missing: open the project it came from again")
-                }
-            };
-            frame::turn_raster(&picture, since)
+    let size = frame::turned_size((original.width, original.height), frame::turns_of(recipe));
+    let mut canvas = match canvas(recipe, original)? {
+        Some(c) => c,
+        // A smush whose picture is not held: its kept steps make it again,
+        // the way up they made it (the photo as given; the call turns it).
+        None => {
+            if frame::after_smush(recipe) == 0 {
+                return render(&recipe.unsmushed(), original, job, scale);
+            }
+            let picture = render(&smush::top(recipe)?, original, None, scale)?;
+            frame::turn_raster(&picture, frame::after_smush(recipe))
         }
     };
     // glitchRx's way of saying so: the size this canvas would be at full
@@ -316,7 +324,7 @@ pub fn warp_matrix(recipe: &Recipe, w: usize, h: usize) -> Result<rx_develop::ge
 pub fn step_input(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
 ) -> Result<RgbImage> {
     if index > recipe.steps.len() {
@@ -337,7 +345,7 @@ pub fn step_input(
 pub fn whole_input(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
 ) -> Result<RgbImage> {
     let whole = Recipe {
@@ -377,7 +385,7 @@ fn spot_in(recipe: &Recipe, w: usize, h: usize, (x, y): (f64, f64)) -> Result<(u
 pub fn zone_map(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
 ) -> Result<(usize, usize, Vec<f32>)> {
     let step = recipe
@@ -397,7 +405,7 @@ pub fn zone_map(
 pub fn zone_at(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
     spot: (f64, f64),
 ) -> Result<f64> {
@@ -422,7 +430,7 @@ pub fn zone_spread(map: &[f32], bins: usize) -> Vec<u32> {
 pub fn zone_png(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
 ) -> Result<Vec<u8>> {
     let (w, h, map) = zone_map(recipe, index, pic, photo_long)?;
@@ -457,7 +465,7 @@ pub fn zone_png(
 pub fn color_at(
     recipe: &Recipe,
     index: usize,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
     (x, y): (f64, f64),
 ) -> Result<[u8; 3]> {
@@ -513,7 +521,7 @@ pub enum MaskOf {
 pub fn mask_view(
     recipe: &Recipe,
     which: MaskOf,
-    pic: &Picture,
+    pic: &impl kept::Source,
     photo_long: Option<u32>,
 ) -> Result<(usize, usize, Vec<f32>)> {
     // A group's mask reads the picture going into its first step, as its

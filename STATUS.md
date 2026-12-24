@@ -90,14 +90,19 @@ Updated 2026-12-24.
   thumbnails in view load first.
 - `edits-safe`: a saved edit is never lost to a failed save, a page closed
   too soon, a second tab or device, or undoing a turn.
+- `small-fixes`: faster editing, step numbers after Unsmush, fewer words, the
+  delete animation, and a phone's top bar in edit mode with room for the
+  folder's name.
 - `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
   library too.
 
 Part 1 is finished. Part 2, masks and duplicating a piece: both options
 rounds are picked, and saved in `docs/briefs/masks-and-pieces.md`. Ready to
 build when Phil says, `rx-ui` first.
-The notes from using 0.17.0 are in ROADMAP, "Small fixes"; the
-list of words to remove waits for Phil.
+
+Before it, ROADMAP has the speed of masked steps zoomed in ("Small fixes"),
+and options rounds for the editor's top bar, a histogram and the Raw toolbox.
+HSL's Lightness needs glitchRx first ("To bring to glitchRx").
 
 ## Next up
 

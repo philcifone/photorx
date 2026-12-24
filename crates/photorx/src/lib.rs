@@ -363,6 +363,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         long_edges: Default::default(),
         full_renders: Default::default(),
         prefixes: Default::default(),
+        kept: Default::default(),
         sensors: Default::default(),
         full_sources: Default::default(),
         smush_source: Default::default(),

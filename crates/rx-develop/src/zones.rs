@@ -115,17 +115,22 @@ fn map_of<S: Sample>(rgb: &[S], w: usize, h: usize, reach: f64) -> (Vec<f32>, Ve
     let linear: Vec<f32> = (0..=S::MAX)
         .map(|i| to_linear(i as f64 / S::MAX as f64) as f32)
         .collect();
-    let lin: Vec<[f32; 3]> = rgb
-        .chunks_exact(3)
-        .map(|p| {
-            [
+    let mut lin = vec![[0.0f32; 3]; w * h];
+    crate::rows(&mut lin, w, |y, row| {
+        for (o, p) in row.iter_mut().zip(rgb[y * w * 3..].chunks_exact(3)) {
+            *o = [
                 linear[p[0].index()],
                 linear[p[1].index()],
                 linear[p[2].index()],
-            ]
-        })
-        .collect();
-    let zones: Vec<f32> = lin.iter().map(|&p| zone_of(p)).collect();
+            ];
+        }
+    });
+    let mut zones = vec![0.0f32; w * h];
+    crate::rows(&mut zones, w, |y, row| {
+        for (o, &p) in row.iter_mut().zip(&lin[y * w..]) {
+            *o = zone_of(p);
+        }
+    });
     let radius = (reach * w.max(h) as f64).max(1.0);
     (base_layer(&zones, w, h, radius, EDGE), lin)
 }

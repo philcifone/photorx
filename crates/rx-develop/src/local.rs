@@ -174,30 +174,37 @@ impl DetailEq {
             return;
         };
         let max = S::MAX as f32;
-        let mut fine: Vec<f32> = rgb
-            .chunks_exact(3)
-            .map(|p| (0.2126 * p[0].get() + 0.7152 * p[1].get() + 0.0722 * p[2].get()) / max)
-            .collect();
+        let mut fine = vec![0.0f32; w * h];
+        crate::rows(&mut fine, w, |y, row| {
+            for (o, p) in row.iter_mut().zip(rgb[y * w * 3..].chunks_exact(3)) {
+                *o = (0.2126 * p[0].get() + 0.7152 * p[1].get() + 0.0722 * p[2].get()) / max;
+            }
+        });
         let mut change = vec![0.0f32; fine.len()];
         let m = self.midtones;
         for (j, &gain) in gains.iter().enumerate().take(last + 1) {
             let coarse = eaw_smooth(&fine, w, h, 1 << j);
             let g = gain - 1.0;
             if g != 0.0 {
-                for ((c, &y), &b) in change.iter_mut().zip(&fine).zip(&coarse) {
-                    // 1 in the middle, falling to 1 - m at black and white.
-                    let t = 2.0 * b.clamp(0.0, 1.0) - 1.0;
-                    *c += (y - b) * g * (1.0 - m * t * t);
-                }
+                crate::rows(&mut change, w, |r, row| {
+                    let at = r * w;
+                    for ((c, &y), &b) in row.iter_mut().zip(&fine[at..]).zip(&coarse[at..]) {
+                        // 1 in the middle, falling to 1 - m at black and white.
+                        let t = 2.0 * b.clamp(0.0, 1.0) - 1.0;
+                        *c += (y - b) * g * (1.0 - m * t * t);
+                    }
+                });
             }
             fine = coarse;
         }
-        for (p, &c) in rgb.chunks_exact_mut(3).zip(&change) {
-            let d = c * max;
-            for v in p {
-                *v = S::put(v.get() + d);
+        crate::rows(rgb, w * 3, |y, row| {
+            for (p, &c) in row.chunks_exact_mut(3).zip(&change[y * w..]) {
+                let d = c * max;
+                for v in p {
+                    *v = S::put(v.get() + d);
+                }
             }
-        }
+        });
     }
 }
 
@@ -208,66 +215,65 @@ impl DetailEq {
 /// `exp(-(difference / EDGE)^2)`. Neighbors across a strong edge weigh
 /// next to nothing, so a level's smooth part never bleeds across one and
 /// its detail holds no glow to become a halo. Rows run on the threads.
+///
+/// A row is worked out neighbor by neighbor rather than pixel by pixel: for
+/// each of the 25, the whole row at once, in plain loops over slices that
+/// the compiler turns into instructions on several pixels together. The
+/// rows read are first copied with their ends extended, so no pixel needs a
+/// check for the border.
 fn eaw_smooth(c: &[f32], w: usize, h: usize, step: usize) -> Vec<f32> {
     const B3: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
-    // exp(-x) from a table, x = (difference / EDGE)^2, 0 past CUT: an
-    // `exp` per neighbor was most of the cost. 64 entries a unit, read
-    // linearly between, is well within a thousandth of the true weight.
-    const CUT: f32 = 16.0;
-    const PER: f32 = 64.0;
-    let table: Vec<f32> = (0..=(CUT * PER) as usize + 1)
-        .map(|i| (-(i as f32) / PER).exp())
-        .collect();
-    let weight_of = |d: f32| -> f32 {
-        let x = d * d * (PER / (EDGE * EDGE));
-        if x >= CUT * PER {
-            return 0.0;
-        }
-        let i = x as usize;
-        let f = x - i as f32;
-        table[i] + (table[i + 1] - table[i]) * f
-    };
-    let weight_of = &weight_of;
     let mut out = vec![0.0f32; w * h];
-    // Neighbor places, clamped at the borders, for each offset -2..=2.
-    let at = |i: usize, o: isize, n: usize| -> usize {
-        (i as isize + o * step as isize).clamp(0, n as isize - 1) as usize
-    };
-    // Each column's five neighbor columns, worked out once.
-    let cols: Vec<[usize; 5]> = (0..w)
-        .map(|x| [-2, -1, 0, 1, 2].map(|o| at(x, o, w)))
-        .collect();
-    let cols = &cols;
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let rows = h.div_ceil(threads).max(16);
-    std::thread::scope(|s| {
-        for (band, chunk) in out.chunks_mut(rows * w).enumerate() {
-            s.spawn(move || {
-                for (r, row) in chunk.chunks_mut(w).enumerate() {
-                    let y = band * rows + r;
-                    let ys = [-2, -1, 0, 1, 2].map(|o| at(y, o, h) * w);
-                    for (x, o) in row.iter_mut().enumerate() {
-                        let xs = &cols[x];
-                        let me = c[y * w + x];
-                        let (mut sum, mut weight) = (0.0f32, 0.0f32);
-                        for (ky, &yo) in ys.iter().enumerate() {
-                            for (kx, &xo) in xs.iter().enumerate() {
-                                let v = c[yo + xo];
-                                let d = v - me;
-                                let wt = B3[ky] * B3[kx] * weight_of(d);
-                                sum += wt * v;
-                                weight += wt;
-                            }
-                        }
-                        // The pixel's own weight is never 0, so neither is
-                        // the sum of weights.
-                        *o = sum / weight;
-                    }
+    let pad = 2 * step;
+    crate::rows(&mut out, w, |y, row| {
+        let me = &c[y * w..][..w];
+        let mut wide = vec![0.0f32; w + 2 * pad];
+        let (mut sum, mut weight) = (vec![0.0f32; w], vec![0.0f32; w]);
+        for (ky, by) in B3.iter().enumerate() {
+            let yo = (y + ky * step).saturating_sub(pad).min(h - 1);
+            let from = &c[yo * w..][..w];
+            wide[..pad].fill(from[0]);
+            wide[pad..pad + w].copy_from_slice(from);
+            wide[pad + w..].fill(from[w - 1]);
+            for (kx, bx) in B3.iter().enumerate() {
+                let b = by * bx;
+                let near = &wide[kx * step..][..w];
+                for (((s, t), &v), &m) in sum.iter_mut().zip(&mut weight).zip(near).zip(me) {
+                    let wt = b * alike(v - m);
+                    *s += wt * v;
+                    *t += wt;
                 }
-            });
+            }
+        }
+        // The pixel's own weight is never 0, so neither is the sum.
+        for ((o, s), t) in row.iter_mut().zip(&sum).zip(&weight) {
+            *o = s / t;
         }
     });
     out
+}
+
+/// How alike two values `d` apart are: `exp(-(d / EDGE)^2)`, 0 where that is
+/// next to nothing (its square past 16).
+///
+/// `exp` itself is a call per neighbor, and a table a lookup, and neither
+/// can be done on several pixels at once. This is `2^(k + f)`: k, the whole
+/// part, goes straight into the exponent bits of the float, and a short
+/// polynomial (the start of `2^f`'s series) does f, from -0.5 to 0.5.
+/// Within a hundred thousandth of the true weight.
+#[inline(always)]
+fn alike(d: f32) -> f32 {
+    /// Adding this to a small number leaves its whole part in the low bits.
+    const SHIFT: f32 = 12_582_912.0;
+    const LN2: f32 = std::f32::consts::LN_2;
+    let x = d * d * (1.0 / (EDGE * EDGE));
+    let y = -x.min(16.0) * std::f32::consts::LOG2_E;
+    let whole = y + SHIFT;
+    let f = (y - (whole - SHIFT)) * LN2;
+    let p = 1.0 + f * (1.0 + f * (0.5 + f * (1.0 / 6.0 + f * (1.0 / 24.0 + f * (1.0 / 120.0)))));
+    let k = whole.to_bits().wrapping_sub(SHIFT.to_bits());
+    let e = f32::from_bits(p.to_bits().wrapping_add(k << 23));
+    if x < 16.0 { e } else { 0.0 }
 }
 
 /// The guided filter's reach on its reduced copy, in its pixels: enough
@@ -286,17 +292,19 @@ pub(crate) fn base_layer(luma: &[f32], w: usize, h: usize, radius: f64, edge: f3
     let reach = ((radius / s as f64).round() as usize).max(1);
     // The reduced copy: each small pixel the mean of its s x s block.
     let mut small = vec![0.0f32; sw * sh];
-    let mut count = vec![0u32; sw * sh];
-    for y in 0..h {
-        let row = (y / s) * sw;
-        for x in 0..w {
-            small[row + x / s] += luma[y * w + x];
-            count[row + x / s] += 1;
+    crate::rows(&mut small, sw, |sy, row| {
+        let (y0, y1) = (sy * s, ((sy + 1) * s).min(h));
+        for y in y0..y1 {
+            for (v, block) in row.iter_mut().zip(luma[y * w..][..w].chunks(s)) {
+                for l in block {
+                    *v += l;
+                }
+            }
         }
-    }
-    for (v, n) in small.iter_mut().zip(&count) {
-        *v /= *n as f32;
-    }
+        for (x, v) in row.iter_mut().enumerate() {
+            *v /= ((y1 - y0) * (w - x * s).min(s)) as f32;
+        }
+    });
     // The guided filter's coefficients on it: in each window the picture
     // as a * itself + b, a near 1 where the window holds an edge (its
     // variance well above EDGE squared), near 0 where it is flat.
@@ -329,14 +337,13 @@ pub(crate) fn base_layer(luma: &[f32], w: usize, h: usize, radius: f64, edge: f3
         top * (1.0 - fy) + bottom * fy
     };
     let sf = s as f32;
-    for y in 0..h {
+    crate::rows(&mut out, w, |y, row| {
         let sy = (y as f32 + 0.5) / sf - 0.5;
-        for x in 0..w {
+        for (x, o) in row.iter_mut().enumerate() {
             let sx = (x as f32 + 0.5) / sf - 0.5;
-            let i = y * w + x;
-            out[i] = at(&a, sx, sy) * luma[i] + at(&b, sx, sy);
+            *o = at(&a, sx, sy) * luma[y * w + x] + at(&b, sx, sy);
         }
-    }
+    });
     out
 }
 
@@ -400,6 +407,17 @@ mod tests {
         let g = d.gains(6000);
         assert_eq!(g[0], gain_of(60.0));
         assert_eq!(g[9], gain_of(200.0));
+    }
+
+    #[test]
+    fn alike_is_the_true_weight() {
+        for i in 0..=5000 {
+            let d = (i as f32 - 2500.0) / 2500.0 * 0.25;
+            let x = (d / EDGE).powi(2);
+            let want = if x < 16.0 { (-x).exp() } else { 0.0 };
+            assert!((alike(d) - want).abs() < 1e-5, "{d}: {} {want}", alike(d));
+        }
+        assert_eq!(alike(0.0), 1.0);
     }
 
     #[test]

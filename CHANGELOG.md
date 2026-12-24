@@ -36,11 +36,27 @@ version always opens in a later one.
   Perspective.
 - The Crop key has a light, on while the photo is cropped. A step's on/off
   switch is a key with a light too.
+- **Editing is much faster.** Changing a step no longer runs the steps above
+  it again, the work is sized to your screen, and Zone EQ and Detail EQ take
+  about a third of the time.
+- On a phone, the sharp picture comes a moment after you let go of a slider,
+  where it took a few seconds.
+- Common tools (HSL, Levels, Exposure and others) no longer explain
+  themselves. On a computer, a setting's line still shows when you hover over
+  its name.
+- A deleted step slides away, and the others move into place.
+- The editor's top bar no longer has a key for the original: press and hold
+  the photo, or hold `\`. On a phone the photo count is gone from it too, so
+  the folder's name has more room.
 - Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser
   never sends it unencrypted.
 
 ### Fixed
 
+- Two steps of the same kind could have the same number after Unsmush. Edits
+  saved that way are put right when they open.
+- The photo no longer shifts by a fraction of a pixel when the sharp picture
+  replaces the quick one.
 - A crop with a fixed shape lands on whole pixels. Original could lose a pixel
   at some photo sizes, and a dragged corner could be a pixel off.
 - The editor could show a photo's size a pixel off, and crop to it.
