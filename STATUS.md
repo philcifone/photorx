@@ -101,17 +101,15 @@ Part 1 is finished. Part 2, masks and duplicating a piece
 here and in `rx-ui`: masks drawn live, their screen, views and colors, the
 magnifier, leaving modes, shapes staying on the photo. It waits on:
 
-- **Phil:** try it on the phone; whether green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
-  here can move off the working copy, before the merge.
-- **Phil's picks** for Collage's controls: `docs/options/collage/`. Nothing of
-  them is built before.
+- **Phil:** whether green and blue read on photos, and when to merge.
+  `rx-ui` 0.3.0 is tagged and pinned here.
 - **glitchRx's `v0.12.0`,** before the release: branch `mask-engine` pins its
   development tag.
 
 Three branches, each on top of the one before: `mask-tools`; `top-bar` (the
 phone's top bar and the histogram); `mask-engine` (glitchRx's new engine,
 fast masks zoomed in, softer Lightness). The new engine's parts have no
-controls yet: Collage's come first, after their options round, then Refine,
+controls yet: Collage's come first (picked: the brief), then Refine,
 grow, flow, Ellipse, Loop, color range and the mask list. The Raw toolbox's
 options round follows.
 
