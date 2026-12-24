@@ -103,12 +103,15 @@ magnifier, leaving modes, shapes staying on the photo. It waits on:
 
 - **Phil:** try it on the phone; whether green and blue read on photos. Then tag and push `rx-ui` 0.3.0, so the pin
   here can move off the working copy, before the merge.
-- **glitchRx's `mask-engine`:** zoomed-in speed, Refine, grow, flow, Ellipse,
-  Loop, color range, the mask list, Collage and Piece. Their controls follow.
+- **glitchRx's `v0.12.0`,** before the release: branch `mask-engine` pins its
+  development tag.
 
-The phone's top bar and the histogram are built on `top-bar`, on top of
-`mask-tools`. The Raw toolbox's options round follows.
-HSL's Lightness needs glitchRx first ("To bring to glitchRx").
+Three branches, each on top of the one before: `mask-tools`; `top-bar` (the
+phone's top bar and the histogram); `mask-engine` (glitchRx's new engine,
+fast masks zoomed in, softer Lightness). The new engine's parts have no
+controls yet: Collage's come first, after their options round, then Refine,
+grow, flow, Ellipse, Loop, color range and the mask list. The Raw toolbox's
+options round follows.
 
 ## Next up
 

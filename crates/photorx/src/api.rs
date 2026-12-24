@@ -144,6 +144,9 @@ pub struct AppState {
     /// The smushed picture the zoomed view last started from, by
     /// fingerprint, with the photo's color profile (`part_patch`).
     pub smush_source: Mutex<Option<(String, Arc<FullSource>)>>,
+    /// What the zoomed view's last renders left for the next
+    /// (`edit::parts`).
+    pub parts: crate::edit::parts::Parts,
 }
 
 pub type Shared = Arc<AppState>;
@@ -3470,7 +3473,7 @@ fn part_patch(
     max_w: u32,
     max_h: u32,
 ) -> anyhow::Result<Option<PartPatch>> {
-    use crate::edit::part;
+    use crate::edit::{part, parts};
     use glitchrx_core::raster::Picture;
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
     let mut raw = sensor(st, id, &path, &kind)?;
@@ -3509,51 +3512,94 @@ fn part_patch(
         rect.2 as usize,
         rect.3 as usize,
     );
-    let runs = crate::edit::steps::prepare_for(recipe, full)?;
-    let Some(plan) = part::plan(recipe, &runs, full, want) else {
+    let mut runs = crate::edit::steps::prepare_for(recipe, full)?;
+    let Some(mut plan) = part::plan(recipe, &runs, full, want) else {
         return Ok(None);
     };
-    let (x, y, w, h) = plan.start();
-    // A part of the turned photo is read from where it was, then turned.
-    let (bx, by, bw, bh) = crate::edit::frame::rect_before_turn((x, y, w, h), photo, turns);
+    let reads = plan.original.is_some() || plan.prefix_reads_original(&runs);
+    // Under a smush that keeps its steps, the original is still the photo,
+    // not the picture this starts from: the whole render has both.
+    if reads && recipe.smush.as_ref().is_some_and(|s| s.kept()) {
+        return Ok(None);
+    }
     use crate::edit::frame::turn_raster;
-    let cut_turned = |p: &Picture| match p {
-        Picture::Eight(r) => Picture::Eight(turn_raster(&r.crop(bx, by, bw, bh), turns)),
-        Picture::Sixteen(r) => Picture::Sixteen(turn_raster(&r.crop(bx, by, bw, bh), turns)),
+    // A part of the photo as the first step gets it: from the sensor, or
+    // from the photo's pixels. A part of the turned photo is read from
+    // where it was, then turned.
+    let untouched = |r: part::Rect| -> anyhow::Result<Picture> {
+        let (x, y, w, h) = crate::edit::frame::rect_before_turn(r, photo, turns);
+        Ok(match (&raw, &source) {
+            (Some(s), _) => {
+                let d = crate::edit::develop::of(recipe)?;
+                let p = s.render_part(&d, (x, y, w, h))?;
+                let p = glitchrx_core::raster::Raster::new16(p.width, p.height, p.samples);
+                Picture::Sixteen(turn_raster(&p, turns))
+            }
+            (None, Some(src)) => match &src.0 {
+                Picture::Eight(r) => Picture::Eight(turn_raster(&r.crop(x, y, w, h), turns)),
+                Picture::Sixteen(r) => Picture::Sixteen(turn_raster(&r.crop(x, y, w, h), turns)),
+            },
+            (None, None) => anyhow::bail!("nothing to render"),
+        })
     };
-    // A kept prefix is the turned photo already.
-    let cut = |p: &Picture| match p {
-        Picture::Eight(r) => Picture::Eight(r.crop(x, y, w, h)),
-        Picture::Sixteen(r) => Picture::Sixteen(r.crop(x, y, w, h)),
+    let cut = |p: &Picture, from: part::Rect, r: part::Rect| match p {
+        Picture::Eight(p) => Picture::Eight(part::cut(p, from, r)),
+        Picture::Sixteen(p) => Picture::Sixteen(part::cut(p, from, r)),
     };
-    let start = match (plan.prefix, &raw, &source) {
-        // Nothing before needs the whole picture: the part from the
-        // sensor, or from the photo.
-        (None, Some(s), _) => {
-            let d = crate::edit::develop::of(recipe)?;
-            let p = s.render_part(&d, (bx, by, bw, bh))?;
-            Picture::Sixteen(turn_raster(
-                &glitchrx_core::raster::Raster::new16(p.width, p.height, p.samples),
-                turns,
-            ))
+    // Everything that decides the picture the first step gets.
+    let photo_key = format!(
+        "{id} {turns} {:?} {:?}",
+        recipe.smush.as_ref().map(|s| &s.picture),
+        crate::edit::develop::of(recipe).ok()
+    );
+    let keys = crate::edit::kept::keys(recipe, &plan.spans);
+    let found = st.parts.find(&photo_key, &keys, &plan);
+    let t = Instant::now();
+    let start = match (&found, plan.prefix, plan.original) {
+        (Some(f), ..) => cut(&f.piece.pic, f.piece.rect, plan.need(f.piece.after)),
+        (None, Some(k), _) => {
+            let whole = prefix_picture(
+                st,
+                id,
+                recipe,
+                &mut runs,
+                &mut plan,
+                k,
+                raw.as_deref(),
+                source.as_deref(),
+            )?;
+            // A kept prefix is the turned photo already.
+            cut(&whole, (0, 0, full.0, full.1), plan.start())
         }
-        (None, None, Some(src)) => cut_turned(&src.0),
-        (Some(k), _, _) => cut(&*prefix_picture(
-            st,
-            id,
-            recipe,
-            &runs,
-            &plan,
-            k,
-            raw.as_deref(),
-            source.as_deref(),
-        )?),
-        (None, None, None) => return Ok(None),
+        (None, None, _) => untouched(plan.start())?,
     };
+    let start_took = t.elapsed();
+    if let Some(r) = plan.original {
+        let make = || {
+            let area = glitchrx_core::mask::Area::part(full, r);
+            let bytes = untouched(r)?.to_8().into_owned().bytes;
+            Ok(glitchrx_core::mask::Original::new(area, bytes))
+        };
+        let o = st.parts.original(format!("{photo_key} {r:?}"), make)?;
+        crate::edit::steps::give_original(&mut runs, &mut plan.spans, &o);
+    }
+    let from = found.as_ref().map_or(plan.first(), |f| f.piece.after);
+    let held = found.as_ref().and_then(|f| f.held.as_ref());
+    let mut left = parts::Left::from(found.as_ref());
+    // A start that took a while (a raw's part from its sensor) is kept too.
+    if found.is_none() && plan.prefix.is_none() && start_took >= left.worth {
+        match &start {
+            Picture::Eight(r) => left.keep(from, plan.start(), r),
+            Picture::Sixteen(r) => left.keep(from, plan.start(), r),
+        }
+    }
     let done = match start {
-        Picture::Eight(r) => Picture::Eight(part::finish(&runs, &plan, r, full)?),
-        Picture::Sixteen(r) => Picture::Sixteen(part::finish(&runs, &plan, r, full)?),
+        Picture::Eight(r) => part::finish_from(&runs, &plan, from, r, held, full, &mut left),
+        Picture::Sixteen(r) => part::finish_from(&runs, &plan, from, r, held, full, &mut left),
     };
+    // A render given up on leaves the steps it ran.
+    st.parts.put(&photo_key, keys, left);
+    let done = done?;
     let img = shrink_patch(crate::edit::to_rgb8(done)?, max_w, max_h);
     let icc = source.and_then(|s| s.1.clone()).map(Arc::new);
     Ok(Some((img, rect, (size.0 as u32, size.1 as u32), icc)))
@@ -3587,16 +3633,21 @@ fn prefix_picture(
     st: &AppState,
     id: i64,
     recipe: &glitchrx_core::Recipe,
-    runs: &[crate::edit::steps::Run],
-    plan: &crate::edit::part::Plan,
+    runs: &mut [crate::edit::steps::Run],
+    plan: &mut crate::edit::part::Plan,
     k: usize,
     raw: Option<&rx_raw::Sensor>,
     source: Option<&FullSource>,
 ) -> anyhow::Result<Arc<glitchrx_core::raster::Picture>> {
     use glitchrx_core::raster::Picture;
     // The steps up to k, and the raw's settings and the quarter turns,
-    // which shape what they start from.
+    // which shape what they start from. The named masks and pieces are
+    // written too, so a change to one these steps use makes it again.
     let mut upto = recipe.upto(k + 1);
+    if !crate::edit::steps::uses_lists(&upto) {
+        upto.masks.clear();
+        upto.pieces.clear();
+    }
     crate::edit::frame::keep_turn(recipe, &mut upto);
     let key = format!(
         "{}\n{:?}",
@@ -3631,6 +3682,11 @@ fn prefix_picture(
         }
         p => p,
     };
+    if plan.prefix_reads_original(runs) {
+        let area = glitchrx_core::mask::Area::whole(whole.size().0, whole.size().1);
+        let o = glitchrx_core::mask::Original::new(area, whole.to_8().into_owned().bytes);
+        crate::edit::steps::give_original(runs, &mut plan.spans, &o);
+    }
     let made = Arc::new(match whole {
         Picture::Eight(r) => Picture::Eight(crate::edit::part::prefix(runs, plan, &r)?),
         Picture::Sixteen(r) => Picture::Sixteen(crate::edit::part::prefix(runs, plan, &r)?),

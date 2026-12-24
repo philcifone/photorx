@@ -12,9 +12,10 @@
 
 use std::collections::BTreeMap;
 
+use glitchrx_core::collage::Piece;
 use glitchrx_core::effects::{self, EffectInfo, REGISTRY};
 use glitchrx_core::group::Group;
-use glitchrx_core::mask::Mask;
+use glitchrx_core::mask::{Listed, Mask};
 use glitchrx_core::params::Kind;
 use glitchrx_core::recipe::Crop;
 use glitchrx_core::{Encoding, Recipe, Result, Step};
@@ -63,6 +64,12 @@ pub struct RecipeDto {
     /// 0.16.0, edit::smush); `steps` are the steps below it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub smush: Option<SmushDto>,
+    /// The setlist's named masks and pieces (`[[mask]]`, `[[piece]]`),
+    /// which steps and mask parts name by number, from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masks: Vec<Listed>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<Piece>,
     #[serde(default)]
     pub steps: Vec<StepDto>,
 }
@@ -124,6 +131,8 @@ impl Default for RecipeDto {
             develop: None,
             groups: Vec::new(),
             smush: None,
+            masks: Vec::new(),
+            pieces: Vec::new(),
             steps: Vec::new(),
         }
     }
@@ -154,6 +163,9 @@ pub struct StepDto {
     /// an update): read only, and run after the strokes, as they were then.
     #[serde(default, skip_serializing)]
     pub pin: Vec<glitchrx_core::pull::Pin>,
+    /// A collage step's piece, its place in `pieces`, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piece: Option<usize>,
     /// The group the step is in (`Step::group`): its place in `groups`,
     /// counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +232,7 @@ impl RecipeDto {
                         .cloned()
                         .chain(s.pin.iter().cloned().map(Into::into))
                         .collect(),
+                    piece: s.piece,
                     group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
@@ -268,6 +281,8 @@ impl RecipeDto {
                 })
                 .collect(),
             smush,
+            masks: self.masks.clone(),
+            pieces: self.pieces.clone(),
             steps,
             ..Recipe::default()
         };
@@ -288,6 +303,8 @@ impl RecipeDto {
             frame: None,   // edit::dto_of fills it
             develop: None, // and this
             groups: r.groups.clone(),
+            masks: r.masks.clone(),
+            pieces: r.pieces.clone(),
             smush: r.smush.as_ref().map(|s| SmushDto {
                 picture: s.picture.clone(),
                 count: s.count,
@@ -310,6 +327,7 @@ impl StepDto {
             mask: s.mask.clone(),
             pull: s.pull.clone(),
             pin: Vec::new(),
+            piece: s.piece,
             group: s.group,
         }
     }

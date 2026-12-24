@@ -285,8 +285,17 @@ open, and wins where it differs from this section.
 2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
    to its store. Then the engine work below, and a glitchRx tag. The new
    setlist version lands well before 1.0.0 makes the formats official.
-3. **Here:** pin that `glitchrx-core`; the new parts' controls go in
-   `rx-ui`, and both apps move their pins.
+3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` on branch
+   `mask-engine`, and everything it added kept, turned and rendered. Its tag
+   for release is `v0.12.0`: move the pin before 0.18.0. ▶ The controls go in
+   `rx-ui`, Collage's first, after its options round; then both apps move
+   their pins.
+
+   With the controls: a smush whose kept steps use a named mask or a piece,
+   made again after the photo was turned, reads the lists as turned
+   (`edit::smush::top`); they must be turned back for it. And anything that
+   joins two setlists (presets, pasting edits) must renumber them, as
+   glitchRx's `lists.ts` does.
 
 #### The brush and the overlay (screen only)
 
@@ -335,17 +344,11 @@ piece, or everything but the piece. It changes pixels, so it is a step.
 On branch `small-fixes`: speed, step numbers, fewer words, the delete
 animation. What is left:
 
-- ○ **HSL's Lightness is too strong.** It pushes toward white: 30 lifts a dark
-  tone more than two stops and washes color out. glitchRx first (below), then
-  photoRx's pin moves.
-- ○ **Zoomed in, a masked step is slow.** Waits on glitchRx's `mask-engine`,
-  its first item: a mask drawn for a part of the canvas.
-  The zoomed view renders only what is on screen where a step needs only the
-  pixels near it, but a mask counts as needing the whole photo
-  (`edit/part.rs`), so each change to a masked step renders all of it. On 26
-  MP, per change: masked 1.0 to 1.2 s, Zone EQ 0.5, a step below Detail EQ
-  0.3, a color step alone 0.004. Draw the mask for the part on screen;
-  a feather or Refine adds a margin.
+- ✓ **HSL's Lightness is too strong.** The softer one is in (Lighten: soft or
+  flat); saved edits keep the flat one. Its strength is Phil's to judge.
+- ✓ **Zoomed in, a masked step is slow.** 0.8 to 1.2 s a change on 26 MP, now
+  0.02 s or less. Zone EQ and Dehaze themselves still take the whole photo
+  (0.5 s), and a step below them does not.
 
 ### The editor's top bar, a histogram, and the Raw toolbox
 
@@ -472,12 +475,6 @@ release's full plan is in `docs/archive/build-plans.md`.
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
-  - **HSL's Lightness, gentler:** `effects/hsl.rs`, `Change::apply` adds
-    `(1 - l) * light`. Proposed: `l * (1 - l) * light`, the same going down,
-    so black and white stay put and the midtones move most. HSL's version 4,
-    with a setting for which of the two, `fill`ed with the old one so saved
-    edits look the same. The strength is Phil's to judge on photos. Then a
-    `glitchrx-core` tag for photoRx to pin.
   - **Step numbers after Unsmush:** `stepnames.ts` counts the smush's steps
     and repairs twins (photoRx `stepnames.ts`, and `numberSteps` in
     `app.svelte.ts`).
@@ -487,8 +484,9 @@ release's full plan is in `docs/archive/build-plans.md`.
     pixel between the quick and the sharp render. glitchRx shrinks with the
     same function for both. photoRx's cure is `media::shrink_exact`; there it
     must not touch exports or work sizes, which are fixed to the byte.
-  - **Zoomed in, only the part on screen** (photoRx `edit/part.rs`), for
-    steps that need only nearby pixels.
+  - **Zoomed in, only the part on screen** (photoRx `edit/part.rs`), masks,
+    groups and Collage included, and the parts kept between changes
+    (`edit/parts.rs`).
   - **`rx-ui`'s next feature release**, after photoRx 0.17.1 and glitchRx
     0.11.2: the dropdown rule into `depth.css`, `hold.ts` (one file but for a comment), the shared
     colors, fonts and base styles, then the add tab with `edgetab.ts`

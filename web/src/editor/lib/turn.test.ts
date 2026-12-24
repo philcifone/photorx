@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { placeOf, turnEdit, turnFrame, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
+import { placeOf, turnEdit, turnFrame, turnLists, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
 import { readSpots, writeSpots } from './spots';
-import type { Mask } from './types';
+import type { Lists, Mask } from './types';
 
 describe('quarter turns', () => {
   it('a clockwise turn brings the left edge to the top', () => {
@@ -97,6 +97,21 @@ describe('quarter turns', () => {
     expect(t.recipe!.smush!.jams![0]).toEqual(step);
     // Turned back to where it was smushed: nothing to record.
     expect(turnEdit(t, -1, blank).recipe!.frame).toEqual({ turns: 3 });
+  });
+
+  it('named masks and pieces turn, in the setlist and in the list', () => {
+    const lists: Lists = {
+      masks: [{ name: 'Coat', op: [{ mode: 'add', shape: 'ellipse', center: [0.2, 0.3], size: [0.4, 0.1] }] }],
+      pieces: [{ mask: 1, center: [0.2, 0.3], copy: [{ offset: [0.1, 0.25], flip: true }] }],
+    };
+    const t = turnEdit({ recipe: { ...blank, ...lists }, state: { steps: [], ...lists } }, 1, blank);
+    for (const r of [t.recipe!, t.state!]) {
+      expect(r.masks![0].op![0]).toMatchObject({ center: [0.7, 0.2], size: [0.1, 0.4] });
+      expect(r.pieces![0].center).toEqual([0.7, 0.2]);
+      expect(r.pieces![0].copy![0]).toEqual({ offset: [-0.25, 0.1], flip: true, angle: 180 });
+    }
+    // All the way round, it is where it was.
+    expect(turnLists(lists, 1, 4)).toEqual({ ...lists, pieces: [{ ...lists.pieces![0], copy: [{ offset: [0.1, 0.25], flip: true, angle: 0 }] }] });
   });
 
   it('a smush without its steps turns too', () => {

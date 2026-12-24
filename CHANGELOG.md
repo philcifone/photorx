@@ -68,6 +68,11 @@ version always opens in a later one.
 - **Editing is much faster.** Changing a step no longer runs the steps above
   it again, the work is sized to your screen, and Zone EQ and Detail EQ take
   about a third of the time.
+- **Zoomed in, a masked step follows its sliders,** and so do steps in a group
+  with a mask or an opacity. Each change took about a second.
+- **HSL's Lightness is softer:** it moves the midtones most and leaves black and
+  white alone. Lighten, in the step, has the old way (Flat). Saved edits keep
+  the look they had.
 - On a phone, the sharp picture comes a moment after you let go of a slider,
   where it took a few seconds.
 - Common tools (HSL, Levels, Exposure and others) no longer explain
