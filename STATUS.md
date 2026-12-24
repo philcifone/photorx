@@ -106,7 +106,8 @@ magnifier, leaving modes, shapes staying on the photo. It waits on:
 - **glitchRx's `mask-engine`:** zoomed-in speed, Refine, grow, flow, Ellipse,
   Loop, color range, the mask list, Collage and Piece. Their controls follow.
 
-After it, ROADMAP has options rounds for the editor's top bar, a histogram and the Raw toolbox.
+The options round for the editor's top bar and a histogram waits for Phil's
+picks (`docs/options/top-bar/`); the Raw toolbox's follows.
 HSL's Lightness needs glitchRx first ("To bring to glitchRx").
 
 ## Next up

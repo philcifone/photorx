@@ -349,8 +349,9 @@ animation. What is left:
 
 ### The editor's top bar, a histogram, and the Raw toolbox
 
-○ Phil, 2026-12-24, soon. One options round for the top bar and the
-histogram, since they may share the room; a quick one for the Raw toolbox.
+▶ Phil, 2026-12-24. The top bar and the histogram have an options page,
+`docs/options/top-bar/`, waiting for Phil's picks. A quick round for the Raw
+toolbox follows.
 
 **The top bar on a phone.** The folder's name could not be read. The photo
 count and the hold-for-original key are gone from it (the photo itself is
