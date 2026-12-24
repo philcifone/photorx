@@ -37,7 +37,8 @@
   }: {
     /** The open folder's path, or '' on the folder list. */
     where: string;
-    /** Photos showing in the open folder (hidden when 0). */
+    /** Photos showing in the open folder (hidden when 0, and on a phone in
+     *  edit mode, where the row under the photo says how many). */
     count: number;
     /** All photos in the folder, when a filter shows fewer: "50 of 1,237". */
     total?: number | null;
@@ -51,7 +52,7 @@
     action: { kind: 'edit' | 'export'; enabled: boolean; title: string; run: () => void };
     /** In edit mode: the back arrow leaves it, on every screen size. */
     onback?: (() => void) | null;
-    /** In edit mode: its keys (compare, undo, redo), where Rescan is. */
+    /** In edit mode: its keys (undo, redo), where Rescan is. */
     tools?: Snippet | null;
     /** Out: where the position line stops, px from the right (lineEnd). */
     tabEdge?: number;
@@ -84,6 +85,7 @@
 
 <header
   class:in-folder={inFolder}
+  class:editing={!!tools}
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
@@ -327,6 +329,10 @@
     header {
       --name-w: 122px;
       --end-w: 68px;
+    }
+    /* Editing: the room goes to the folder's name. */
+    .editing .count {
+      display: none;
     }
     .label,
     .theme {

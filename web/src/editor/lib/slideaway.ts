@@ -9,8 +9,10 @@
 
 import { tick } from 'svelte';
 
-const AWAY_MS = 180;
-const MOVE_MS = 200;
+const AWAY_MS = 340;
+const MOVE_MS = 320;
+/** The others wait this long, so the card is seen to go first. */
+const MOVE_AFTER_MS = 120;
 const EASE = 'cubic-bezier(0.2, 0.7, 0.3, 1)';
 
 /** How far each of a list's items moved, less what its own parent item did
@@ -75,6 +77,12 @@ export async function slideAway(cards: HTMLElement[], well: HTMLElement | null, 
   const left = items().filter((el) => was.has(el));
   const now = new Map(left.map((el) => [el, top(el)]));
   for (const [el, d] of moves(left, (el) => el.parentElement?.closest<HTMLElement>('ol > li') ?? null, was, now)) {
-    el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: EASE });
+    el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
+      duration: MOVE_MS,
+      delay: MOVE_AFTER_MS,
+      easing: EASE,
+      // Held where it was until then.
+      fill: 'backwards',
+    });
   }
 }
