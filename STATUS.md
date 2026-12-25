@@ -37,10 +37,12 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
-- **`rx-ui` 0.8.0** goes out from glitchRx's session once Phil has tried it: the crop
-  screen and the smush line's fixes (it stays in sight past the pane, the list
-  scrolls all the way up and down, and it takes hold in 0.15 s). photoRx's `main`
-  still pins 0.7.0, without them; the server on 7979 is built with the smush fixes.
+- **`rx-ui` 0.8.0** is tagged and pushed: the crop screen and the smush line's
+  fixes. photoRx's `main` still pins 0.7.0; the pin moves on `crop-screen`.
+- **The smush line on the iPhone:** a finger that moves before the line's 0.15 s
+  hold is up scrolls the list instead (recorded on Phil's phone). Port 7980 has a
+  trial without the hold: the handle always moves the line. If it feels right it goes
+  into `rx-ui` as 0.8.1, for both apps, tried in both before the tag.
 - **Try on port 7980, on the iPhone:** branch `crop-screen`, `rx-ui`'s shared crop
   screen: sliders in place of the ruler dials, the photo following them without the
   server, and arrow keys on the slider under the mouse. It waits for `rx-ui`'s
