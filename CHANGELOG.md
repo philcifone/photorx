@@ -51,8 +51,8 @@ version always opens in a later one.
   and the photo follows them at once, however slow the connection.
 - **Arrow keys step a slider:** point at one and press left or right, with Shift
   for ten at a time. Anywhere else they still go to the next photo.
-- The smush line takes hold sooner, and stays in sight when it is dragged past
-  the steps, which scroll all the way.
+- The smush line moves as soon as you drag it, with no press and hold, and stays
+  in sight when it is dragged past the steps, which scroll all the way.
 - **Masks show as you paint them.** A stroke has its hardness, feather and
   opacity from the first touch, erasing takes the color away, and nothing
   jumps when you lift your finger. The brush's ring fades as the brush does.
