@@ -600,13 +600,13 @@ top, and it is not kept while they lie piece by piece. Every copy is taken from
 the picture as it arrives at the step, never from another copy.
 
 It is worked on in its card (rx-ui's `CollageCard`, and `CollageStage` on the
-photo), by two keys of which one or neither is on. A new step opens on Cut.
-**Cut:** each shape chosen is a new piece, with the mask tools unchanged (the
+photo), by two keys of which one or neither is on. A new step opens on Cuts.
+**Cuts:** each shape chosen is a new piece, with the mask tools unchanged (the
 outline's id is `outline:`, its place in the step and the step's id); parts can
 be added to a piece, and copied mask parts pasted as one. The copies are left
 out of the picture meanwhile, and the other pieces are dashed outlines.
 Brightness reads the original photo, as the engine's does. A piece nothing was
-drawn in is dropped. A new piece has one copy, in place. **Move:** leaving Cut
+drawn in is dropped. A new piece has one copy, in place. **Move:** leaving Cuts
 leads here while there are pieces. One finger on a copy, or two on the one in
 hand; a drag out of an outline makes another copy; the card has a tile for each
 copy, dragged into another order, and Another copy, Flip and Remove. Beside the
