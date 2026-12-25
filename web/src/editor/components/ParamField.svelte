@@ -20,6 +20,7 @@
   import type { ParamInfo } from '../lib/types';
   import DualRange from 'rx-ui/DualRange.svelte';
   import InfoKey from 'rx-ui/InfoKey.svelte';
+  import { valueChars } from 'rx-ui/rowfit';
   import SliderRow from 'rx-ui/SliderRow.svelte';
   import CurveField from './CurveField.svelte';
   import SetField from './SetField.svelte';
@@ -186,6 +187,7 @@
     onreset={() => set(null)}
     value={mix ? '' : text}
     rest={!overridden}
+    chars={Math.max(valueChars(spec, text), mix ? 5 : 0)}
     field={{
       id,
       type,

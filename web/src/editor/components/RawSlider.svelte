@@ -48,6 +48,9 @@
   const fromPos = (p: number) =>
     log ? min * Math.pow(max / min, p / SLIDER_STEPS) : min + (p / SLIDER_STEPS) * (max - min);
 
+  /** The longest it reads, so the slider keeps its size. */
+  const chars = $derived(Math.max(...[min, max, home].map((v) => format(v).length)));
+
   function set(v: number) {
     if (v !== value) onchange(v);
   }
@@ -70,6 +73,7 @@
   defaultPos={toPos(home)}
   value={format(value)}
   rest={value === home}
+  {chars}
   oninput={(p) => set(Math.abs(p - toPos(home)) < 0.5 ? home : round(fromPos(p)))}
   onreset={() => set(home)}
   onkeydown={key}

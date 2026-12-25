@@ -288,7 +288,7 @@ open, and wins where it differs from this section.
    everything it added kept, turned and rendered. Its tag
    for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
    controls and Refine, in `rx-ui` 0.5.0. ✓ The other mask tools, in `rx-ui`
-   0.6.0, pinned here. ○ glitchRx moves its pin.
+   0.6.1, pinned here. ○ glitchRx moves its pin.
 
    Anything that will join two setlists (presets, pasting edits) must renumber
    the named masks and pieces, as `rx-ui`'s `joinLists` does.

@@ -118,8 +118,13 @@ Merged to `main` here, **not pushed** (Phil: not yet):
   range, a mask from a Collage piece, Ellipse, Loop, flow and pen pressure, and
   Masks, the list. Pen pressure is tried with a simulated pen only.
 - `slider-row`: every setting on one line, explanations behind an (i), and the
-  Add mask key; `rx-ui` 0.6.0 (tagged, pushed, pinned here).
+  Add mask key.
 - `thumb-race`: a thumbnail two devices ask for at once no longer fails.
+- `list-bar`: keys at rest are dim green; each card's sliders take the width its
+  names and values leave; what is smushed is said in the Steps card; the Raw key
+  shows a lock while smushed, and offers Unsmush. `rx-ui` 0.6.1 (tagged, pushed,
+  pinned here).
+
 
 Next, in this order:
 

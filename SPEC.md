@@ -401,7 +401,12 @@ own differences in `web/src/depth-photorx.css`):
   into the folder; in the tree it opens the folder in place instead.
 - **The smush line** is a flat line; its handle is a key, green while held.
   Held above where it starts it stays put, and follows again from there; with
-  kept steps under a smushed card it goes up to that card's top, to unsmush.
+  kept steps it goes up to the top of the Steps card, to unsmush.
+- **The Steps card** is the list's title bar (rx-ui's `ListBar`): its name, the
+  keys that fold every card and edit the list, and, under the name, what is
+  smushed; a tap there opens the card on the smushed steps and Unsmush.
+- **A key whose icon is its light** is dim green at rest, glows when on, and is
+  gray only when it cannot be used.
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
 - **A color channel's key** (Curves, Levels) is a light in its color, without
   its name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
@@ -976,7 +981,8 @@ finished, as a 16-bit linear DNG.
   `through` steps that run at full size: on the canvas, with the raw
   settings, before the frame and the crop of the result. The steps below
   start from that picture, scaled for previews. While smushed the raw
-  settings are fixed; crop and frame are not.
+  settings are fixed; crop and frame are not. The Raw card's key shows a lock
+  and "Smushed"; a tap offers Unsmush there for a few seconds.
 - **The smushed picture is disposable** (the cache invariant): held in
   memory, a few at a time, by fingerprint. The photo's saved edit always
   keeps the smushed steps, and when the picture is not held the render
@@ -1015,7 +1021,8 @@ finished, as a 16-bit linear DNG.
   is.
 - **A setting with a slider** is one line everywhere, as in the Raw toolbox
   (rx-ui's `SliderRow`): its name, the slider and its value, dim while it is the
-  default. The value can be typed, holding the name shows the default, and a
+  default. Each card fits its longest name and the longest value its sliders can
+  reach, and the sliders take the rest. The value can be typed, holding the name shows the default, and a
   setting that needs explaining (`plain.ts`) has a tiny (i) that shows it below.
 - **The card** shows one tab's settings at a time (`TabbedFields`), with
   an accent dot on each tab that changes something. Hue and saturation's

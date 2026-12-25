@@ -8,17 +8,16 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
+  import ListBar from 'rx-ui/ListBar.svelte';
   import MaskList from 'rx-ui/MaskList.svelte';
+  import { STEPS } from 'rx-ui/words';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
-  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
-  import Pencil from '@lucide/svelte/icons/pencil';
-  import { tip } from 'rx-ui/hold';
   import { blocksOf, isPreset } from '../lib/groups';
   import JamGroupPanel from './JamGroupPanel.svelte';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
+  import { iconFor } from '../lib/icons';
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
   import { revealIn } from 'rx-ui/scroll';
@@ -26,7 +25,6 @@
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
   import StepEditList from './StepEditList.svelte';
-  import SmushedCard from './SmushedCard.svelte';
   import SmushLine from './SmushLine.svelte';
 
   // photoRx: the opened bottom bar lies over the steps and the add tab.
@@ -51,6 +49,14 @@
     await tick();
     revealIn(list?.lastElementChild);
   }
+
+  /** The smushed steps (0.16.0), said in the list's title bar. */
+  const smushed = $derived.by(() => {
+    const m = app.recipe.smush;
+    if (!m) return undefined;
+    const kept = (m.jams ?? []).map((s) => ({ id: s.uid, name: app.stepName(s), Icon: iconFor(s.effect), off: !s.enabled }));
+    return { count: m.count, bytes: m.bytes, kept, saved: m.keep !== false };
+  });
 
   // The stack as blocks: loose steps, and preset groups holding theirs.
   const blocks = $derived(blocksOf(app.recipe.steps, app.recipe.groups));
@@ -78,44 +84,21 @@
       <PhotoTools wide={!app.isRaw} />
     </div>
   {/if}
-  <!-- The list's title bar: one card as wide as the panel, its keys in line
-       with the Canvas card's above. Everything here stays where it is in Edit mode, whose key
-       lights and ends it again; the row stays pinned as the list scrolls. -->
+  <!-- The list's title bar, its keys in line with the Canvas card's above. In
+       Edit mode it stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
-    <div class="bar-card">
-    <h2 class="serif">
-      Steps{#if editing && app.pickedLive.length}<span class="count">&nbsp;· {app.pickedLive.length} selected</span>{/if}
-    </h2>
-    <!-- Fold every card shut or open them all, and Edit mode, which
-         holding a step also starts (Phil, 2026-11-25). Keys whose icon is
-         the light: lit while every card is folded, and in Edit mode. -->
-    <div class="keys" role="group" aria-label="The list of steps">
-      <button
-        class="raised glow"
-        class:lit={app.allCollapsed}
-        {@attach tip}
-        onclick={() => app.setAllCollapsed(!app.allCollapsed)}
-        disabled={editing || !app.recipe.steps.length}
-        title={app.allCollapsed ? 'Expand all steps' : 'Collapse all steps'}
-        aria-label={app.allCollapsed ? 'Expand all steps' : 'Collapse all steps'}
-      >
-        <!-- Carets pointing apart open everything; pointing together fold it. -->
-        {#if app.allCollapsed}<ChevronsUpDown size={20} strokeWidth={1.75} />{:else}<ChevronsDownUp size={20} strokeWidth={1.75} />{/if}
-      </button>
-      <button
-        class="raised glow"
-        class:lit={editing}
-        {@attach tip}
-        onclick={() => (editing ? app.stopEditingSteps() : app.startEditingSteps())}
-        disabled={!app.recipe.steps.length}
-        aria-pressed={editing}
-        title={editing ? 'Done: back to the cards (or hold a step)' : 'Edit the list: select, reorder, duplicate, remove (or hold a step)'}
-        aria-label="Edit the list of steps"
-      >
-        <Pencil size={19} strokeWidth={1.75} />
-      </button>
-    </div>
-    </div>
+    <ListBar
+      name="Steps"
+      words={STEPS}
+      any={app.recipe.steps.length > 0}
+      {editing}
+      selected={app.pickedLive.length}
+      folded={app.allCollapsed}
+      smush={smushed}
+      onfold={() => app.setAllCollapsed(!app.allCollapsed)}
+      onedit={() => (editing ? app.stopEditingSteps() : app.startEditingSteps())}
+      onunsmush={() => app.unsmush()}
+    />
   </div>
 
   {#if editing}
@@ -123,7 +106,6 @@
   {:else}
 
   <MaskList host={app} usable={!!app.doc} />
-  {#if app.recipe.smush}<SmushedCard />{/if}
   <!-- The smush line (0.16.0): drag it down past steps to smush them. -->
   <SmushLine {list} />
   <ol class="steps" bind:this={list}>
@@ -298,54 +280,6 @@
   .head {
     flex: none; /* or a long list squashes it */
     margin-top: -4px; /* as close to the card above as two cards in a row */
-  }
-
-  .bar-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 10px 10px 10px 14px;
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-  }
-
-  /* A title, in the font of the steps' names and as big. */
-  .head h2 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 400;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .head .count {
-    font-family: var(--font);
-    font-size: 0.85rem;
-    color: var(--accent);
-  }
-
-  /* As the Canvas card's (PhotoTools): the same keys and gaps. */
-  .keys {
-    flex: none;
-    display: flex;
-    gap: 8px;
-  }
-
-  .keys button {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    min-height: 36px;
-    padding: 0;
-  }
-
-  .keys button:disabled {
-    opacity: 0.45;
   }
 
   /* In Edit mode the row stays in reach, at the top of the panel, while the

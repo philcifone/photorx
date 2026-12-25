@@ -4,11 +4,40 @@
   // Canvas where glitchRx has its Encoding card. One button opens the Raw
   // screen (RawTool), as Crop opens the crop screen; its icon lights (.glow)
   // while the raw's settings differ from the camera's, and says what they are.
+  //
+  // While smushed it is locked, for the smush is a picture of the developed
+  // raw. The key says so (a lock, "Smushed"); a tap turns it into Unsmush for a
+  // few seconds, and a second tap does that, which gives the toolbox back.
   import Aperture from '@lucide/svelte/icons/aperture';
+  import Lock from '@lucide/svelte/icons/lock';
+  import UnfoldVertical from '@lucide/svelte/icons/unfold-vertical';
   import { app } from '../lib/app.svelte';
 
-  /** A smush (0.16.0) is a picture of the developed raw: it stays as it is. */
   const smushed = $derived(!!app.recipe.smush);
+  /** A one-way smush kept no steps: only Undo brings them back. */
+  const kept = $derived(!!app.recipe.smush?.jams.length);
+
+  /** How long the key offers Unsmush after a tap on the lock. */
+  const OFFER_MS = 5000;
+  let offered = $state(false);
+  const offer = $derived(offered && kept);
+  $effect(() => {
+    if (!offered) return;
+    const t = setTimeout(() => (offered = false), OFFER_MS);
+    return () => clearTimeout(t);
+  });
+
+  function unlock() {
+    if (offer) {
+      offered = false;
+      app.unsmush();
+    } else if (kept) {
+      offered = true;
+      app.flash('Raw settings are locked while smushed: tap again to unsmush');
+    } else {
+      app.flash('Raw settings are locked: this smush is one-way, only Undo brings its steps back');
+    }
+  }
 
   const signed = (v: number, digits = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
 
@@ -37,19 +66,31 @@
 <div class="col">
   <h3 class="section-label">Raw toolbox</h3>
   <section class="card" aria-label="Raw toolbox">
-    <button
-      class="tool raised glow opens"
-      class:lit={app.rawChanged}
-      onclick={() => app.startRaw()}
-      disabled={!!app.cropping || smushed}
-      title={smushed
-        ? 'Smushed: the raw settings are in the smushed picture; unsmush to change them'
-        : "Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"}
-      aria-label="Raw toolbox: {summary}"
-    >
-      <Aperture size={18} strokeWidth={1.75} />
-      <span class="what">{summary}</span>
-    </button>
+    {#if smushed}
+      <button
+        class="tool raised glow"
+        class:lit={offer}
+        onclick={unlock}
+        disabled={!!app.cropping}
+        title={kept ? 'Locked while smushed: unsmush to change the raw settings' : 'Locked: a one-way smush holds the raw settings'}
+        aria-label={offer ? 'Unsmush, to unlock the raw toolbox' : 'Raw toolbox: locked while smushed'}
+      >
+        {#if offer}<UnfoldVertical size={18} strokeWidth={1.75} />{:else}<Lock size={16} strokeWidth={1.75} />{/if}
+        <span class="what">{offer ? 'Unsmush' : 'Smushed'}</span>
+      </button>
+    {:else}
+      <button
+        class="tool raised glow opens"
+        class:lit={app.rawChanged}
+        onclick={() => app.startRaw()}
+        disabled={!!app.cropping}
+        title="Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"
+        aria-label="Raw toolbox: {summary}"
+      >
+        <Aperture size={18} strokeWidth={1.75} />
+        <span class="what">{summary}</span>
+      </button>
+    {/if}
   </section>
 </div>
 
