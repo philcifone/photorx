@@ -876,7 +876,7 @@ the project". JPEG, PNG, TIFF and RAF photos.
 RAF (X-Trans included), CR2 and DNG are developed from the sensor's data
 at 16 bits by `crates/rx-raw` (its README), shared with glitchRx; the
 Raw card sets what belongs before the steps. It opens the Raw toolbox in the
-steps' place: a header that stays at the top with Done, as Edit mode's, and
+steps' place: a header that stays at the top with Done, and
 five cards scrolling under it: White balance (with the gray-point picker),
 Light, Curves, Color, and Detail (with Dehaze, Rebuild highlights and Show
 clipped). Each folds to a line saying what it changed, Curves to its curve in
