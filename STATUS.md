@@ -37,23 +37,18 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
-- **Try on port 7980, on the iPhone:** `crop-key`, `one-card`, `drag-group`,
-  each on the one before (`drag-group` has all three; none merged). The Crop key
-  lit by a turn, Straighten and Perspective, and Reset clearing them; one step's
-  card open at a time; drag to group in Edit mode, holding a card to drag it, and
-  the cards folding under the smush line. On `rx-ui` 0.7.0. Touch is tested in
-  Chromium only. The server runs on a copy: edits made there are not kept.
-  It also has the smush line's fix from `rx-ui`'s local branch `smush-edge`
-  (the line stays in sight past the pane, and the list scrolls all the way back
-  up), which needs a tag and a pin before `drag-group` has it.
-- **`exact-turn`, ready to merge:** straighten and perspective give the same
-  bytes on every machine, for glitchRx, which takes it with the `v0.18.0` tag.
-  No picture changes here.
-- **`upright-one-way`, ready to merge:** Draw lines no longer skews a building
-  that leans a lot: upright lines leave Horizontal alone, level ones Vertical.
-- **The crop screen's files wait for `rx-ui`** (`GeometryTool`, `CropTool`,
-  `Ruler`): glitchRx's session is moving them there, with plain sliders in place
-  of the tick-mark dials. photoRx then deletes its copies.
+- **Tag and push `rx-ui` 0.7.1:** the smush line's fixes (it stays in sight past
+  the pane, the list scrolls all the way back up, and it takes hold in 0.15 s) are
+  merged on its local `main`. photoRx's `main` still pins 0.7.0, without them; the
+  server on 7979 is built with them. If the crop screen goes out with them, it is 0.8.0.
+- **Try on port 7980, on the iPhone:** branch `crop-screen`, `rx-ui`'s shared crop
+  screen: sliders in place of the ruler dials, the photo following them without the
+  server, and arrow keys on the slider under the mouse. It waits for `rx-ui`'s
+  `crop-screen` to be tagged, and for glitchRx's session to fix its stand-in picture,
+  stretched when the photo is turned before the first render. `Ruler.svelte` is kept,
+  unused, for the Raw screen. Tested in Chromium only. The server runs on a copy:
+  edits made there are not kept.
+- **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
