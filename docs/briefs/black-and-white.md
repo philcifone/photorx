@@ -1,9 +1,10 @@
 # Brief: black and white (0.18.0, part 3)
 
-Size: big feature. Options round: `docs/options/black-and-white/index.html`
-(serve `docs/options`, open `/black-and-white/`), seven questions, not picked
-yet. What is planned: ROADMAP, "Part 3". This holds the problem, the limits,
-and what the engine needs.
+Size: big feature. Options: round two is
+`docs/options/black-and-white-2/index.html` (serve `docs/options`, open
+`/black-and-white-2/`), seven questions, not picked yet; round one is
+`docs/options/black-and-white/`. What is planned: ROADMAP, "Part 3". This holds
+the problem, the limits, and what the engine needs.
 
 **Problem.** A black and white photo has only its tones, and photoRx has no
 tool that speaks of them that way. A color photo goes gray by draining HSL's
@@ -35,14 +36,16 @@ can show it.
 
 ## After the first page
 
-Phil is still reviewing it; no picks yet. So far:
+- **No faders.** The zones use the curve the app already has (Zone EQ's look),
+  with its eleven dots already placed: they go up and down only.
+- **By hand is up front**, open from the start, in Gray Mix and in Toning.
+- Something seemed missing, not said what. Round two's guess: exposure, blacks
+  and whites on Print; a balance between the two toning colors; Zone EQ's map
+  and pipette.
 
-- Not happy with how some of the controls are laid out. Which ones: ask.
-- **By hand** should perhaps be the default, not folded away. It is in two
-  places: the color sliders in Gray Mix, and the two colors in Toning.
-
-Next: a second round of the page with by hand open first and the filters and
-small prints as quick starts beside it, in two or three layouts.
+Round two proposes, not picked: the same curve with seven dots for the colors,
+and filters, films and toners as keys that only move the dots or sliders above
+them, so nothing is hidden behind a preset.
 
 ## The states
 
@@ -52,7 +55,8 @@ small prints as quick starts beside it, in two or three layouts.
 - A scan with a slight cast counts as gray; a color photo with little color
   does not. "Show color tools" overrides both.
 - A mask on the toning alone; a toner over a part of the picture.
-- Phone: eleven faders in 330 points, dragged anywhere in the field.
+- Phone: eleven dots in 330 points, 33 apart, each with a finger-sized handle; a
+  swipe elsewhere in the box scrolls.
 
 ## The engine
 
@@ -62,10 +66,15 @@ small prints as quick starts beside it, in two or three layouts.
   (`rx-develop`, `local.rs`), so texture inside a zone stays.
 - **Paper grade** is an S-curve about zone V. Grade 2 is the straight line,
   higher is steeper and lower flatter, in halves. Zones first, then grade.
-- **Color into gray** weighs linear red, green and blue: the filter's share,
-  then the film's (ortho is blind to red; infrared can only be imitated from a
-  color photo). Then each hue up or down by its chroma.
-- **Toning** is a color for the shadows and one for the highlights in OKLab,
+- **Dots that stay put** are `CurveField` with its points locked across; the
+  setting is the same curve text (`IN:OUT/...`), so the renderer reads any curve.
+- **Print's order:** exposure (linear light), blacks and whites, zones, grade. The
+  zones are read after the first two, so a dot means what is on the screen.
+- **Color into gray** is one curve round OKLCh's hues, in stops, scaled by chroma,
+  so grays never move. A filter or film (its shares of linear red, green and blue)
+  only works out where the dots go. Infrared can only be imitated.
+- **Toning** is a color for the shadows and one for the highlights in OKLab, with
+  a balance for where they meet,
   faded out at pure black and paper white; the paper's tint multiplies.
 - All live in `rx-develop`, 16 bits in and out, so glitchRx can have them.
 
