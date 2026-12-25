@@ -37,6 +37,12 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
+- **Try on port 7980, on the iPhone:** `crop-key`, `one-card`, `drag-group`,
+  each on the one before (`drag-group` has all three; none merged). The Crop key
+  lit by a turn, Straighten and Perspective, and Reset clearing them; one step's
+  card open at a time; drag to group in Edit mode, holding a card to drag it, and
+  the cards folding under the smush line. On `rx-ui` 0.7.0. Touch is tested in
+  Chromium only. The server runs on a copy: edits made there are not kept.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
