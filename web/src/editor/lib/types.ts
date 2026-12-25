@@ -143,7 +143,7 @@ import type { Mask } from 'rx-ui/mask';
 export type Channels = 1 | 2 | 3;
 
 // Masks are rx-ui's: the tools that make them are shared.
-export type { Mask, MaskCommon, MaskKind, MaskMode, MaskOp, NewShape, Stroke } from 'rx-ui/mask';
+export type { Mask, MaskCommon, MaskKind, MaskMode, MaskOp, NewShape, Start, Stroke } from 'rx-ui/mask';
 // And the setlist's tables of named masks and pieces, which steps name by number.
 export type { ListedMask, Lists, Piece } from 'rx-ui/lists';
 

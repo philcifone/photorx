@@ -51,15 +51,16 @@ import {
 } from 'rx-ui/mask';
 import { recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
 import type { CollageMode, PieceShown } from 'rx-ui/collagehost';
-import { addPiece, copyPieces, dropUnused, listsOf, pileOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
+import { addPiece, copyPieces, dropUnused, listsOf, partsIn, pileOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
 import { toggleSmooth } from 'rx-ui/shapes';
 import type { Light } from 'rx-ui/maskdraw';
-import { readAlpha } from './alpha';
+import type { Picture } from 'rx-ui/maskcolor';
+import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, NewShape, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, Start, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -89,6 +90,9 @@ export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
  *  on by an id: a step, a group, or this, for the step and the piece's place
  *  among its pieces. */
 const OUTLINE = 'outline:';
+/** How large the pictures masks read are asked for: enough to pick from. */
+const PICTURE = { w: 1000, h: 1000 };
+
 const outlineId = (uid: string, i: number) => `${OUTLINE}${i}:${uid}`;
 /** The step and the place of the piece whose outline `id` is, if it is one. */
 const outlined = (id: string | null): { uid: string; i: number } | null => {
@@ -98,7 +102,11 @@ const outlined = (id: string | null): { uid: string; i: number } | null => {
 };
 /** Whether a mask part has anything in it yet: a stroke, or an outline that
  *  closes. */
-const drawn = (op: MaskOp) => (op.shape === 'brush' ? op.stroke.length > 0 : op.shape === 'path' ? op.points.length > 2 : true);
+const drawn = (op: MaskOp): boolean => {
+  if (op.shape === 'brush') return op.stroke.length > 0;
+  if (op.shape === 'path') return op.points.length > 2;
+  return op.shape !== 'color' || !!op.color?.length;
+};
 
 const emptyRecipe = (): RecipeState => ({ encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
 
@@ -844,14 +852,16 @@ export class App {
   penPoint = $state<number | null>(null);
   /** Brush settings for painting masks, kept per browser. */
   tool = $state<ToolState>(loadTool());
+  /** The color in hand, of the active color range. */
+  colorPin = $state<number | null>(null);
   /**
-   * The picture's brightness as it reaches the masked step, for its
-   * brightness parts. The page draws every other part, and joins them all,
-   * by itself (rx-ui's maskdraw, the engine's own math).
+   * The pictures its color and brightness parts read: the original, and the
+   * one that reaches the masked step. The page draws the whole mask by itself
+   * (rx-ui's maskdraw, the engine's own math).
    */
-  maskLight = $state.raw<Light | null>(null);
-  private lightQueue = new LatestOnly();
-  private lightKey = '';
+  maskPictures = $state.raw<{ original: Picture | null; step: Picture | null }>({ original: null, step: null });
+  private pictureQueue = new LatestOnly();
+  private pictureKeys = { original: '', step: '' };
   /** The mask's refined parts, as the engine draws them (MaskHost), and what
    *  each was asked with. */
   maskEdges = $state.raw<ReadonlyMap<string, Light>>(new Map());
@@ -1047,6 +1057,11 @@ export class App {
     else delete this.recipe.pieces;
   }
 
+  /** The setlist's named masks and pieces, for the mask tools. */
+  get maskLists(): Lists {
+    return listsOf(this.recipe);
+  }
+
   /** The lists as plain data, to change. */
   private plainLists(): Lists {
     return listsOf($state.snapshot(this.recipe) as RecipeState);
@@ -1133,8 +1148,8 @@ export class App {
     if (this.collagePieces[n]) this.startMasking(outlineId(uid, n));
   }
 
-  /** A new piece, of one shape. */
-  cutPiece(shape: NewShape): void {
+  /** A new piece, of one part. */
+  cutPiece(shape: Start): void {
     const c = this.canvasSize;
     // The first part of its own mask, however many pieces there are.
     const made = newComponent(shape, c ? c.w / c.h : 1, 0);
@@ -1330,7 +1345,7 @@ export class App {
    * Add a component to a step's mask (creating the mask if needed), make
    * it the active one and start editing.
    */
-  addComponent(uid: string, shape: NewShape): void {
+  addComponent(uid: string, shape: Start): void {
     const s = this.maskHolder(uid);
     if (!s) return;
     s.mask ??= emptyMask();
@@ -1363,11 +1378,13 @@ export class App {
     return this.maskTarget?.mask?.op?.[this.activeOp] ?? null;
   }
 
-  /** A newly active path with too few points to enclose anything carries on being drawn. */
+  /** A newly active path with too few points to enclose anything carries on
+   *  being drawn (a loop is drawn whole); a color range starts on its first. */
   private resetPen(): void {
     const op = this.activeMaskOp;
     this.penPoint = null;
-    this.penPlacing = op?.shape === 'path' && op.points.length < 3;
+    this.penPlacing = op?.shape === 'path' && !op.loop && op.points.length < 3;
+    this.colorPin = op?.shape === 'color' && op.color?.length ? 0 : null;
   }
 
   /** Stop adding points to the path being drawn. */
@@ -1427,8 +1444,8 @@ export class App {
     return this.selected.filter((i) => i < n);
   }
 
-  /** Set opacity, feather or refine on every selected component. */
-  setOpsBlend(uid: string, patch: { opacity?: number; feather?: number; refine?: number }, commit = true): void {
+  /** Set opacity, grow, refine or feather on every selected component. */
+  setOpsBlend(uid: string, patch: { opacity?: number; grow?: number; feather?: number; refine?: number }, commit = true): void {
     const ops = this.maskHolder(uid)?.mask?.op;
     if (!ops) return;
     for (const i of this.targets(uid)) {
@@ -1437,6 +1454,10 @@ export class App {
       if (patch.opacity !== undefined) {
         if (patch.opacity >= 1) delete op.opacity;
         else op.opacity = patch.opacity;
+      }
+      if (patch.grow !== undefined) {
+        if (patch.grow === 0) delete op.grow;
+        else op.grow = patch.grow;
       }
       if (patch.feather !== undefined) {
         if (patch.feather <= 0) delete op.feather;
@@ -1448,7 +1469,7 @@ export class App {
       }
     }
     this.changed(commit);
-    if (patch.feather !== undefined || patch.refine !== undefined) this.refreshEdges();
+    if (patch.opacity === undefined) this.refreshEdges();
   }
 
   /** Copy the selected components (or, when not editing, the whole mask). */
@@ -1592,6 +1613,8 @@ export class App {
     title: string;
     name: string;
     off: boolean;
+    /** Its number in the setlist's list, if it is there. */
+    number?: number;
   } | null {
     const of = outlined(this.masking);
     const i = this.recipe.steps.findIndex((s) => s.uid === (of?.uid ?? this.masking));
@@ -1599,7 +1622,8 @@ export class App {
       const step = this.recipe.steps[i];
       const mask = of ? this.outlineOf(this.masking) : step.mask;
       if (of && !mask) return null;
-      return { n: i + 1, mask, step, title: `Step ${i + 1}: ${this.stepName(step)}`, name: this.stepName(step), off: !step.enabled };
+      const number = of ? this.recipe.pieces?.[(step.pieces?.[of.i] ?? 0) - 1]?.mask : undefined;
+      return { n: i + 1, number, mask, step, title: `Step ${i + 1}: ${this.stepName(step)}`, name: this.stepName(step), off: !step.enabled };
     }
     const group = this.masking ? this.jamGroup(this.masking) : undefined;
     if (!group || !this.recipe.steps.some((s) => s.group === group.id)) return null;
@@ -1623,7 +1647,7 @@ export class App {
     this.resetPen();
     this.fullView = false;
     if (this.unframed !== was) this.restage();
-    else this.refreshLight();
+    else this.refreshPictures();
     this.refreshEdges();
   }
 
@@ -1641,8 +1665,8 @@ export class App {
     this.selected = [];
     this.penPlacing = false;
     this.penPoint = null;
-    this.maskLight = null;
-    this.lightKey = '';
+    this.colorPin = null;
+    this.dropPicture('step');
     this.maskEdges = new Map();
     this.edgeKeys.clear();
     if (was && !this.unframed) this.restage();
@@ -1703,27 +1727,76 @@ export class App {
     return { key, ask };
   }
 
+  private dropPicture(which: 'original' | 'step'): void {
+    this.pictureKeys[which] = '';
+    if (this.maskPictures[which]) this.maskPictures = { ...this.maskPictures, [which]: null };
+  }
+
   /**
-   * Fetch the brightness a brightness part reads, when it has one and the
-   * steps before it changed. The server's mask view gives it: a range of
-   * full brightness alone, fully soft, covers each pixel by how bright it is.
+   * The setlist that makes a picture mask parts read: what a first step gets,
+   * with no smush whose steps are kept under it, or the picture as it reaches
+   * the step or group `uid`. The whole photo: masks are shares of it.
    */
-  private refreshLight(): void {
-    if (!this.maskTarget?.mask?.op?.some((op) => op.shape === 'brightness')) return;
-    const probe = this.maskProbe();
-    if (!probe) return void (this.maskLight = null);
-    const { key, ask } = probe;
-    if (key === this.lightKey) return;
-    this.lightKey = key;
+  private pictureDto(which: 'original' | 'step', uid: string | null): RecipeDto | null {
+    const { crop: _c, crop_result: _r, frame, ...whole } = this.dto();
+    const recipe = withTurns(whole, frame);
+    if (which === 'original') {
+      if (recipe.smush?.jams) delete recipe.smush;
+      delete recipe.groups;
+      delete recipe.masks;
+      delete recipe.pieces;
+      return { ...recipe, steps: [] };
+    }
+    const running = this.recipe.steps.filter((s) => this.runs(s));
+    const own = running.findIndex((s) => s.uid === uid);
+    const first = own < 0 ? running.findIndex((s) => s.group === uid) : own;
+    if (first < 0) return null;
+    // Inside a group, what comes is not blended yet: the steps before it in
+    // the same one count for themselves.
+    const inside = own < 0 ? undefined : recipe.steps[own].group;
+    const steps = recipe.steps.slice(0, first).map((s) => {
+      if (inside === undefined || s.group !== inside) return s;
+      const { group: _g, ...alone } = s;
+      return alone;
+    });
+    return { ...recipe, steps };
+  }
+
+  /**
+   * Fetch the pictures that color and brightness parts read, each when a part
+   * needs it and what makes it changed. The setlist's own masks need the
+   * original too, for their thumbnails.
+   */
+  private refreshPictures(): void {
+    const doc = this.doc;
+    if (!doc) return;
     const uid = this.masking;
-    this.lightQueue.request(async () => {
-      try {
-        const read = await ask({ op: [{ shape: 'brightness', mode: 'add', low: 1, high: 1, soft: 1 }] });
-        if (this.masking === uid && this.lightKey === key) this.maskLight = read;
-      } catch (e) {
-        // A picture too heavy to read live is not worth an error banner.
-        if (!(e instanceof api.ApiError && e.status === 503)) this.fail(e);
-        this.lightKey = '';
+    const target = this.maskTarget;
+    const lists = this.maskLists;
+    const reading = target ? partsIn(target.mask?.op ?? [], lists).filter((op) => op.shape === 'brightness' || op.shape === 'color') : [];
+    const wants = {
+      original: !!lists.masks || reading.some((op) => !!target?.number || op.original),
+      step: !target?.number && reading.some((op) => !op.original),
+    };
+    const asks = (['original', 'step'] as const).flatMap((which) => {
+      const recipe = wants[which] ? this.pictureDto(which, uid) : null;
+      const key = recipe && JSON.stringify([doc.id, recipe]);
+      return recipe && key && key !== this.pictureKeys[which] ? [{ which, recipe, key }] : [];
+    });
+    if (!asks.length) return;
+    this.pictureQueue.request(async () => {
+      for (const { which, recipe, key } of asks) {
+        if (this.doc?.id !== doc.id || this.pictureKeys[which] === key) continue;
+        this.pictureKeys[which] = key;
+        try {
+          const { blob } = await api.preview(doc.id, recipe, false, undefined, PICTURE);
+          const read = await readPicture(blob);
+          if (this.doc?.id === doc.id && this.pictureKeys[which] === key) this.maskPictures = { ...this.maskPictures, [which]: read };
+        } catch (e) {
+          if (this.pictureKeys[which] === key) this.pictureKeys[which] = '';
+          // A picture too heavy to read live is not worth an error banner.
+          if (!(e instanceof api.ApiError && e.status === 503)) this.fail(e);
+        }
       }
     });
   }
@@ -1734,14 +1807,17 @@ export class App {
    * a slider of the edge moves: the picture settles onto the photo's edges.
    */
   private refreshEdges(): void {
-    const ops = ($state.snapshot(this.maskTarget?.mask?.op ?? []) as MaskOp[]).filter((op) => op.refine);
+    const lists = this.plainLists();
+    const mine = $state.snapshot(this.maskTarget?.mask?.op ?? []) as MaskOp[];
+    // Those inside the named masks it uses, too.
+    const ops = partsIn(mine, lists).filter((op) => op.refine);
     const probe = ops.length ? this.maskProbe() : null;
     if (!probe) return;
     const uid = this.masking;
     const wanted = ops.map((op) => {
       const { opacity: _o, off: _off, ...part } = op;
       const one = { ...part, mode: 'add' } as MaskOp;
-      return { shape: shapeKey(op), one, key: `${probe.key} ${JSON.stringify(one)}` };
+      return { shape: shapeKey(op), one, key: `${probe.key} ${JSON.stringify(partsIn([one], lists))}` };
     });
     if (wanted.every((w) => this.edgeKeys.get(w.shape) === w.key)) return;
     this.edgeQueue.request(async () => {
@@ -1785,6 +1861,7 @@ export class App {
     this.dropPatches();
     this.view = FIT;
     this.endWork();
+    this.dropPicture('original');
     this.doc = photo;
     this.names.set(photo.id, photo.name);
     this.working = `Opening ${photo.name}`;
@@ -2611,7 +2688,7 @@ export class App {
     const rev = this.revision;
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
-    if (this.masking) this.refreshLight();
+    this.refreshPictures();
     if (this.collage) this.refreshCuts();
     if (this.rawing) this.refreshClipped();
     if (this.zoneMap.uid) this.refreshZoneMap();
