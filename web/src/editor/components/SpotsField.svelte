@@ -67,6 +67,7 @@
         defaultPos={Math.round(pct.toSlider(f.dflt * 100))}
         value="{Math.round(f.value * 100)}%"
         rest={f.value === f.dflt}
+        chars={4}
         oninput={(p) => app.updateSpot(uid, i, { [f.key]: pct.fromSlider(p) / 100 }, false)}
         onchange={() => app.commit()}
         onreset={() => app.updateSpot(uid, i, { [f.key]: f.dflt })}
