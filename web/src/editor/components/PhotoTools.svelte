@@ -36,7 +36,7 @@
   {#if wide}{@render heading()}{/if}
   <div class="line">
   <button
-    class="tool raised glow"
+    class="tool raised glow opens"
     class:lit={!!app.recipe.crop}
     onclick={() => app.startCrop()}
     disabled={busy}

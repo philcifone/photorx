@@ -38,7 +38,7 @@
   <h3 class="section-label">Raw toolbox</h3>
   <section class="card" aria-label="Raw toolbox">
     <button
-      class="tool raised glow"
+      class="tool raised glow opens"
       class:lit={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping || smushed}
