@@ -8,6 +8,7 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
+  import MaskList from 'rx-ui/MaskList.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -121,6 +122,7 @@
     <StepEditList />
   {:else}
 
+  <MaskList host={app} usable={!!app.doc} />
   {#if app.recipe.smush}<SmushedCard />{/if}
   <!-- The smush line (0.16.0): drag it down past steps to smush them. -->
   <SmushLine {list} />

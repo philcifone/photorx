@@ -585,12 +585,37 @@ engine wrote), so a stroke shows as it renders. Each part paints in, paints
 out or intersects; the first says whether the mask starts from nothing or
 from everything. The setlist holds that as `invert` and modes (rx-ui's
 `kindOf`, `fromPlain`). With the mask hidden, a finger held still shows the
-original, and one that moves or lifts paints. A brightness part needs the
-picture: the page asks `POST /api/photos/{id}/mask` for a brightness range of
-1 to 1 with softness 1, which covers each pixel by its brightness, and draws
-the range from that. photoRx crops after its steps, so a feather reaches past
+original, and one that moves or lifts paints. photoRx crops after its steps, so a feather reaches past
 the crop to the photo's edge. Dragged points, corners and shapes stop at the
 photo's edge; curve handles may pass it.
+
+**What a mask is made of.** Drawn: a brush, a loop (a freehand outline kept as a
+pen path), a pen path, a linear gradient, an ellipse and a rectangle. Found in
+the picture: a color range (up to six pins, each a color with a hue and a
+grayness it reaches to) and a brightness range. Used from elsewhere: a Collage
+piece (its copies, where it was, or both) and a mask from Masks. The page reads
+colors and brightness from a preview at most 1000 px long, of the whole photo,
+as it reaches the step or as the original (`maskPictures` in the store). Fine
+noise averages out at that size, so on a noisy, nearly gray photo a color
+range's overlay can differ from the render by some percent of the area; the
+render is what counts. A brush's strokes have a flow. With **Pen pressure** on
+in Settings, a brush also asks what pressing harder does: more flow, a bigger
+brush, or both.
+
+**Grow.** A part's `grow` moves its edge out or in, before Refine and the
+feather.
+
+**Masks.** The setlist's named masks (`masks`) have a card over the steps, there
+once it holds one, with how many steps use each. A step's own mask is a quick mask; saved,
+it moves to the list and the step has one part that uses it, so a change shows
+wherever it is used. In the list, colors and brightness are read from the
+original photo, so every step gets the same mask. Make it a quick mask puts the
+parts back in the step where that is the same mask, and otherwise gives the step
+a copy of its own in the list (rx-ui's `saveMask`, `quickMask`). One opened from
+the list is masked under the id `listed:` and its number, which the store keeps
+right when the list is renumbered; Done goes back to the mask it was opened
+from. One in use cannot be removed; emptied, what uses it shows nowhere, never
+everywhere. One never drawn goes when it is left.
 
 **Refine.** A part's `refine` (0 to 0.06, a share of the longer side) settles it
 onto the original photo's edges, looking that far around; the engine does it,

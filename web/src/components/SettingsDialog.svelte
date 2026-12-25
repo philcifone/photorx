@@ -458,6 +458,18 @@
             onchange={(e) => editor.setTool({ magnify: e.currentTarget.checked })}
           />
         </label>
+        <label class="row">
+          <span class="text">
+            <span>Pen pressure</span>
+            <span class="dim small">A brush asks what pressing harder with a pen does</span>
+          </span>
+          <input
+            type="checkbox"
+            class="switch"
+            checked={editor.tool.pen}
+            onchange={(e) => editor.setTool({ pen: e.currentTarget.checked })}
+          />
+        </label>
       </section>
 
       <!-- One switch per file kind, folded into one row until opened
