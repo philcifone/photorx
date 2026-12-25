@@ -8,7 +8,6 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
-  import DoneKey from 'rx-ui/DoneKey.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
@@ -42,7 +41,7 @@
   });
   /** The panel's area: the add tab sits at its foot. */
   let wrap = $state<HTMLDivElement>();
-  /** The cards above the steps. */
+  /** The list's heading and its keys, the last thing above the steps. */
   let top = $state<HTMLDivElement>();
 
   /** Add a step and bring its card into view. */
@@ -58,8 +57,8 @@
 </script>
 
 <!-- The list is a well (depth.css): its shade comes from the edges here, or
-     in Edit mode from the header and the bar at the foot. -->
-<div class="wrap" class:well-frame={!editing} bind:this={wrap}>
+     in Edit mode at the foot from the bar there. -->
+<div class="wrap well-frame" bind:this={wrap}>
 <!-- The cards make room for the add tab as it comes out. -->
 <div
   class="stack scroll-well"
@@ -70,35 +69,31 @@
 >
   <!-- photoRx: glitchRx's Encoding card is cut; its Canvas card keeps
        the crop button (D-56). -->
-  {#if !editing && app.doc}
+  {#if app.doc}
     <!-- photoRx: on a raw, the Raw card (D-62) where glitchRx has its
          Encoding card, left of Canvas. -->
-    <div class="top" class:two={app.isRaw} class:clear={!edgeTab.tight} bind:this={top}>
+    <div class="top" class:two={app.isRaw} class:clear={!edgeTab.tight}>
       {#if app.isRaw}<RawCard />{/if}
       <PhotoTools />
     </div>
   {/if}
-  <!-- Editing the list is a focus mode (Phil, 2026-11-27, D-81): the
-       cards step aside, and the Steps bar stays pinned. -->
-
-  <div class="head" class:lip={editing}>
-    <h2 class="section-label">Steps</h2>
-    <!-- How many are selected in Edit mode (0.16.0, as glitchRx 0.10.0:
-         up here, which leaves the bar room for Group). -->
-    {#if editing && app.pickedLive.length}<span class="count">· {app.pickedLive.length} selected</span>{/if}
-    {#if editing}
-      <!-- The same key as at the foot (rx-ui). -->
-      <DoneKey title="Done: back to the cards (or hold a step)" onclick={() => app.stopEditingSteps()} />
-    {:else if app.recipe.steps.length}
-      <!-- Fold every card shut or open them all, and Edit mode, which
-           holding a step also starts (Phil, 2026-11-25). Hardware keys whose
-           icon is the light, in place of an LED: the first is lit while
-           every card is folded, the second as it is pressed. -->
+  <!-- The list's keys, on a card like the Canvas one, in line under it and
+       as wide. Everything here stays where it is in Edit mode, whose key
+       lights and ends it again; the row stays pinned as the list scrolls. -->
+  <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
+    <h2 class="section-label">
+      Steps{#if editing && app.pickedLive.length}<span class="count">&nbsp;· {app.pickedLive.length} selected</span>{/if}
+    </h2>
+    <!-- Fold every card shut or open them all, and Edit mode, which
+         holding a step also starts (Phil, 2026-11-25). Keys whose icon is
+         the light: lit while every card is folded, and in Edit mode. -->
+    <div class="keys" role="group" aria-label="The list of steps">
       <button
         class="raised glow"
         class:lit={app.allCollapsed}
         {@attach tip}
         onclick={() => app.setAllCollapsed(!app.allCollapsed)}
+        disabled={editing || !app.recipe.steps.length}
         title={app.allCollapsed ? 'Expand all steps' : 'Collapse all steps'}
         aria-label={app.allCollapsed ? 'Expand all steps' : 'Collapse all steps'}
       >
@@ -107,14 +102,17 @@
       </button>
       <button
         class="raised glow"
+        class:lit={editing}
         {@attach tip}
-        onclick={() => app.startEditingSteps()}
-        title="Edit the list: select, reorder, duplicate, remove (or hold a step)"
+        onclick={() => (editing ? app.stopEditingSteps() : app.startEditingSteps())}
+        disabled={!app.recipe.steps.length}
+        aria-pressed={editing}
+        title={editing ? 'Done: back to the cards (or hold a step)' : 'Edit the list: select, reorder, duplicate, remove (or hold a step)'}
         aria-label="Edit the list of steps"
       >
         <Pencil size={19} strokeWidth={1.75} />
       </button>
-    {/if}
+    </div>
   </div>
 
   {#if editing}
@@ -234,43 +232,43 @@
      it), its width (34px) and a gap while it is out. The cards follow the tab a moment
      behind it; slower and even when it goes back on its own; under a
      finger they follow the finger. */
-  .stack:not(.editing) {
+  .stack {
     padding-right: calc(24px + var(--room, 0) * 20px);
     transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
   }
 
-  .stack.tab-gentle:not(.editing) {
+  .stack.tab-gentle {
     transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
   }
 
   /* photoRx: the top cards stand above the tab, so they keep their width:
      they take back the room the list gives up, in step with it. */
-  .stack:not(.editing) .top.clear {
+  .stack .clear {
     margin-right: calc(var(--room, 0) * -20px);
     transition: margin-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
   }
 
-  .stack.tab-gentle:not(.editing) .top.clear {
+  .stack.tab-gentle .clear {
     transition: margin-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
   }
 
-  .stack.tab-drag:not(.editing) .top.clear {
+  .stack.tab-drag .clear {
     transition: none;
   }
 
-  .stack.tab-drag:not(.editing) {
+  .stack.tab-drag {
     transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .stack:not(.editing),
-    .stack:not(.editing) .top.clear {
+    .stack .clear {
       transition: none;
     }
   }
 
-  /* As tall with the buttons as with Done, so nothing jumps between modes. */
-  /* photoRx: glitchRx's top cards, here the Canvas card alone. */
+  /* photoRx: glitchRx's top cards. On a raw, the Raw toolbox's beside
+     Canvas; else Canvas alone, its heading on its line. */
   .top {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -293,66 +291,74 @@
     margin: 0 4px;
   }
 
+  .top:not(.two) :global(.col) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .head {
+    flex: none; /* or a long list squashes it */
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 4px 0 0 4px;
-    min-height: 38px;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: -4px; /* as close to the card above as two cards in a row */
+    padding-left: 4px;
   }
 
   .head h2 {
-    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  /* As big as Crop's key. Off, its icon is a dark lamp; on, or under the
-     finger, it glows as an LED does. */
-  .glow {
+  .head .count {
+    color: var(--accent);
+  }
+
+  /* The Canvas card's twin (PhotoTools): the same keys, gaps and edges. */
+  .keys {
+    flex: none;
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    --under: var(--card);
+    background: var(--card);
+    box-shadow: var(--raised-low);
+    border-radius: var(--radius-lg);
+  }
+
+  .keys button {
     display: grid;
     place-items: center;
     width: 40px;
     min-height: 36px;
     padding: 0;
-    margin-left: 6px;
-    color: color-mix(in srgb, var(--fg) 45%, transparent);
   }
 
-  .glow :global(svg) {
-    transition:
-      color 0.1s,
-      filter 0.1s;
+  .keys button:disabled {
+    opacity: 0.45;
   }
 
-  .glow:is(.lit, :active) :global(svg) {
-    color: var(--accent);
-    filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
-  }
-
-  /* The count sits right after "Steps", in the accent: h2 gives up its
-     stretch while it shows. */
-  .head h2:has(+ .count) {
-    flex: none;
-  }
-
-  .head .count {
-    flex: 1;
-    margin-left: 6px;
-    font-size: 0.8rem;
-    color: var(--accent);
-  }
-
-  /* In focus mode the Steps bar stays at the top of the panel while the
-     list scrolls under it; the selection bar does the same at the foot. */
+  /* In Edit mode the row stays in reach, at the top of the panel, while the
+     list scrolls under it; the selection bar does the same at the foot. Its
+     plate reaches past the row to the panel's edges, and moves nothing. */
   .stack.editing .head {
-    flex: none; /* or a long list squashes it to min-height, and Done sticks out */
     position: sticky;
     top: -12px; /* the panel's top padding: flush with its edge */
     z-index: 2;
-    margin: -12px calc(-1 * var(--pad)) 0;
-    min-height: 44px;
-    padding: 0 var(--pad) 0 calc(var(--pad) + 4px);
+    margin: -10px -24px -6px calc(-1 * var(--pad));
+    padding: 6px 24px 6px calc(var(--pad) + 4px);
     --under: var(--pane, var(--bg));
     background: var(--under);
+  }
+
+  /* The bar at the foot runs to the panel's right edge too, past the
+     margin the add tab sits in. */
+  .stack.editing :global(.bar) {
+    margin-right: calc(var(--pad) - 24px);
   }
 
   .steps {
