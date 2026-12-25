@@ -119,7 +119,7 @@
 <span class="measure" bind:this={measure} bind:clientWidth={words} aria-hidden="true">{name ? UP + name : 'photoRx'}</span>
 
 <div class="pull" style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
-  <nav class="drawer" bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
+  <nav class={['drawer', { shut: pulled.current <= 0 }]} bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
     {#if name}
       <p class="mark serif">photoRx</p>
       <a class="line" href="#/" onclick={() => settle(false)}><Folders size={19} strokeWidth={1.75} /><span>All folders</span></a>
@@ -269,6 +269,10 @@
     box-shadow:
       inset -1px -1px 0 rgb(255 255 255 / 0.08),
       5px 0 10px -3px rgb(0 0 0 / 0.5);
+  }
+  /* Shut, it is just off the screen, where its shadow would still reach in. */
+  .drawer.shut {
+    box-shadow: none;
   }
   /* More of it above, for a pull past its end. */
   .drawer::before {
