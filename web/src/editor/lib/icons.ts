@@ -74,6 +74,7 @@ import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import Grip from '@lucide/svelte/icons/grip';
 import Scan from '@lucide/svelte/icons/scan';
 import Bandage from '@lucide/svelte/icons/bandage';
+import Puzzle from '@lucide/svelte/icons/puzzle';
 
 export type IconComponent = typeof Mountain;
 
@@ -165,6 +166,7 @@ const ICONS: Record<string, IconComponent> = {
   grain: Grip,
   lens: Scan,
   retouch: Bandage,
+  collage: Puzzle,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

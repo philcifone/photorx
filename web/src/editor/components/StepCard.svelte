@@ -9,8 +9,9 @@
   // sample settings, placement and seed (glitch tools), the pull section
   // and the mask switch (masks come in 0.8.0). Steps, not jams, and the
   // tools' plain names.
+  import CollageRow from 'rx-ui/CollageRow.svelte';
   import ShakeRow from 'rx-ui/ShakeRow.svelte';
-    import ChevronUp from '@lucide/svelte/icons/chevron-up';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -124,6 +125,14 @@
           {/if}
           {#if detailCurve}
             <DetailEqField uid={step.uid} spec={detailCurve} params={step.params} />
+          {/if}
+          {#if step.effect === 'collage'}
+            <CollageRow
+              {...app.collageOf(step.uid)}
+              disabled={!!app.cropping || !!app.rawing}
+              onoutline={() => app.editOutline(step.uid)}
+              onplace={() => app.startPlacing(step.uid)}
+            />
           {/if}
           {#if info.tabs}<TabbedFields {step} {info} />{/if}
           {#each fields as spec (spec.name)}

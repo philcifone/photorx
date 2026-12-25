@@ -572,8 +572,12 @@
   // it ends: the second tap of a double tap is not for Export.
   let maskEnded = -Infinity;
   function endMask() {
+    // Done with an outline leads to its copies, and Done again ends those: not
+    // for the second tap of a double tap either.
+    if (performance.now() - maskEnded < 500) return;
     maskEnded = performance.now();
-    editApp.stopMasking();
+    if (editApp.placing) editApp.stopPlacing();
+    else editApp.stopMasking();
   }
   function showExport() {
     if (performance.now() - maskEnded > 500) editor?.showExport();
@@ -1500,8 +1504,8 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
-    action={editing !== null && editApp.maskTarget
-      ? { kind: 'done', enabled: true, title: 'Done with the mask (Enter)', run: endMask }
+    action={editing !== null && (editApp.maskTarget || editApp.placing)
+      ? { kind: 'done', enabled: true, title: 'Done (Enter)', run: endMask }
       : editing !== null
       ? {
           // glitchRx's export sheet (D-53), off while one runs.

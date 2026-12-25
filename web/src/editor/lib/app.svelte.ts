@@ -42,11 +42,14 @@ import {
   pasteOps,
   plainOps,
   photoFrame,
+  roundCoord,
   toPhoto,
   withKind,
   type PhotoFrame,
   type ToolState,
 } from 'rx-ui/mask';
+import { firstCopy, recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
+import { addPiece, copyPiece, dropUnused, listsOf, type CopyOf } from 'rx-ui/lists';
 import { toggleSmooth } from 'rx-ui/shapes';
 import type { Light } from 'rx-ui/maskdraw';
 import { readAlpha } from './alpha';
@@ -54,7 +57,7 @@ import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Lists, Mask, MaskKind, MaskOp, NewShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, NewShape, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -74,14 +77,18 @@ const NOT_YET = 'Not saved yet';
 let uidCounter = 0;
 const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
+/** A new Collage's outline, in the setlist's list of masks. */
+const CUTOUT = 'Cutout';
+
 /** A short, typeable seed, like the CLI's. */
 export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
 
-/** A setlist's named masks and pieces (0.18.0), without the empty lists. */
-const listsOf = (r: Partial<Lists> | null | undefined): Lists => ({
-  ...(r?.masks?.length ? { masks: r.masks } : {}),
-  ...(r?.pieces?.length ? { pieces: r.pieces } : {}),
-});
+/** A Collage's outline is drawn with the mask tools, which name what they work
+ *  on by an id: a step, a group, or this, for the step's outline. */
+const OUTLINE = 'outline:';
+const outlineId = (uid: string) => OUTLINE + uid;
+/** The step whose outline `id` is, if it is one. */
+const outlined = (id: string | null): string | null => (id?.startsWith(OUTLINE) ? id.slice(OUTLINE.length) : null);
 
 const emptyRecipe = (): RecipeState => ({ encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
 
@@ -499,7 +506,7 @@ export class App {
       // it, and its kept steps, catch up with the turn.
       this.catchUpSmush();
       const old = this.recipe.smush;
-      if (this.masking && top.some((s) => s.uid === this.masking || s.group === this.masking)) this.stopMasking();
+      if (top.some((s) => this.worksOn(s.uid) || (this.masking && s.group === this.masking))) this.endWork();
       this.recipe.steps = steps.slice(through);
       this.recipe.smush = {
         picture: made.picture,
@@ -670,7 +677,7 @@ export class App {
     else {
       this.collapsed[uid] = true;
       // Folding a step's card ends working on it.
-      if (this.retouching === uid || this.masking === uid) this.leaveFor('none');
+      if (this.worksOn(uid)) this.leaveFor('none');
     }
   }
 
@@ -772,10 +779,23 @@ export class App {
    * place for it, so a new mode cannot forget. Crop and Raw are screens of
    * their own over the steps. Zooming, comparing and undo leave nothing.
    */
-  private leaveFor(mode: 'mask' | 'retouch' | 'edit' | 'screen' | 'none'): void {
-    if (mode !== 'mask') this.stopMasking();
+  private leaveFor(mode: 'mask' | 'retouch' | 'place' | 'edit' | 'screen' | 'none'): void {
+    if (mode !== 'mask') this.endMasking();
     if (mode !== 'retouch') this.stopRetouching();
+    if (mode !== 'place') this.stopPlacing();
     if (mode !== 'edit') this.stopEditingSteps();
+  }
+
+  /** Whether step `uid` is being worked on, on the stage. */
+  private worksOn(uid: string): boolean {
+    return [this.masking, outlined(this.masking), this.retouching, this.placing].includes(uid);
+  }
+
+  /** End that work (the step goes, or is switched off). */
+  private endWork(): void {
+    this.endMasking();
+    this.stopRetouching();
+    this.stopPlacing();
   }
 
   /** The step whose mask is being edited on the stage, by uid. */
@@ -823,9 +843,9 @@ export class App {
   private lightQueue = new LatestOnly();
   private lightKey = '';
 
-  /** Something is being drawn on the photo: a mask. */
+  /** Something is being drawn or placed on the photo: one finger is its. */
   get drawing(): boolean {
-    return !!this.maskTarget || !!this.retouchTarget;
+    return !!this.maskTarget || !!this.retouchTarget || !!this.placing;
   }
 
   // -------------------------------------------------------------------------
@@ -937,6 +957,228 @@ export class App {
     spots.splice(index, 1);
     this.activeSpot = spots.length ? Math.min(index, spots.length - 1) : null;
     this.setSpots(uid, spots);
+  }
+
+  // -------------------------------------------------------------------------
+  // Collage (0.18.0): a step's piece is an outline, one of the setlist's named
+  // masks, and copies of what it holds. The outline is drawn with the mask
+  // tools (its id is `outlineId`), with the copies left out of the picture;
+  // Done leads to placing the copies (rx-ui's CollageStage and CollageScreen,
+  // whose host this is). Both lie on the whole photo, as masks do.
+
+  /** The Collage step whose copies are being placed, by uid. */
+  placing = $state<string | null>(null);
+  /** The copy in hand, by its place in the list. */
+  activeCopy = $state<number | null>(null);
+  /** The copy the stage draws itself, for a finger has hold of it, or the
+   *  picture with it has not come yet. */
+  held = $state<number | null>(null);
+  /** The copy left out of the picture. */
+  private lifted = $state<number | null>(null);
+  /** The first revision with the held copy put down. */
+  private heldUntil = 0;
+  /** The piece cut out of the picture as it reaches the step. */
+  cutout = $state.raw<Cutout | 'empty' | null>(null);
+  private cutoutQueue = new LatestOnly();
+  private cutoutKey = '';
+
+  /** A Collage step's piece. */
+  private pieceOf(uid: string | null): Piece | undefined {
+    const n = uid ? this.step(uid)?.piece : undefined;
+    return n ? this.recipe.pieces?.[n - 1] : undefined;
+  }
+
+  /** The outline of a Collage step's piece. */
+  private outlineOf(uid: string): ListedMask | undefined {
+    const p = this.pieceOf(uid);
+    return p && this.recipe.masks?.[p.mask - 1];
+  }
+
+  /** The piece whose copies are being placed. */
+  get piece(): Piece | null {
+    return this.pieceOf(this.placing) ?? null;
+  }
+
+  /** What a Collage step's card says of it. */
+  collageOf(uid: string): { copies: number; empty: boolean } {
+    return { copies: this.pieceOf(uid)?.copy?.length ?? 0, empty: !this.outlineOf(uid)?.op?.length };
+  }
+
+  private setLists({ masks, pieces }: Lists): void {
+    if (masks?.length) this.recipe.masks = masks;
+    else delete this.recipe.masks;
+    if (pieces?.length) this.recipe.pieces = pieces;
+    else delete this.recipe.pieces;
+  }
+
+  /** The lists as plain data, to change. */
+  private plainLists(): Lists {
+    return listsOf($state.snapshot(this.recipe) as RecipeState);
+  }
+
+  /** Take out the pieces nothing uses any more (their steps are gone). */
+  private tidyLists(): void {
+    const r = this.recipe;
+    if (!r.masks?.length && !r.pieces?.length) return;
+    const kept = r.smush?.jams ?? [];
+    const presets = (r.groups ?? []).filter(groups.isPreset);
+    const mine = (r.groups ?? []).filter((g): g is JamGroup => !groups.isPreset(g));
+    const users: (StepState | JamGroup)[] = [...kept, ...r.steps, ...mine];
+    const after = dropUnused(listsOf(r), users);
+    if (after.users === users) return;
+    this.setLists(after.lists);
+    const steps = after.users.slice(0, kept.length + r.steps.length) as StepState[];
+    if (r.smush) r.smush.jams = steps.slice(0, kept.length);
+    r.steps = steps.slice(kept.length);
+    if (mine.length) r.groups = [...presets, ...(after.users.slice(steps.length) as JamGroup[])];
+  }
+
+  /** Working on a step on the stage needs its card open, and it and its group on. */
+  private switchOn(uid: string): void {
+    delete this.collapsed[uid];
+    const s = this.step(uid);
+    if (!s || this.runs(s)) return;
+    s.enabled = true;
+    const g = s.group ? this.jamGroup(s.group) : undefined;
+    if (g?.off) delete g.off;
+    this.changed();
+  }
+
+  /** Draw a Collage's outline (the Cutout key). */
+  editOutline(uid: string): void {
+    this.wake();
+    const s = this.step(uid);
+    if (!s || this.cropping || this.rawing) return;
+    // A step made without a piece (on glitchRx's command line) gets one.
+    if (!this.pieceOf(uid)) {
+      const { lists, piece } = addPiece(this.plainLists(), CUTOUT);
+      this.setLists(lists);
+      s.piece = piece;
+      this.changed();
+    }
+    this.switchOn(uid);
+    this.startMasking(outlineId(uid));
+  }
+
+  startPlacing(uid: string): void {
+    this.wake();
+    if (this.cropping || this.rawing || this.placing === uid) return;
+    const { empty, copies } = this.collageOf(uid);
+    if (empty) return this.editOutline(uid);
+    this.switchOn(uid);
+    this.leaveFor('place');
+    const was = this.unframed;
+    this.placing = uid;
+    this.activeCopy = copies ? copies - 1 : null;
+    this.fullView = false;
+    if (this.unframed !== was) this.restage();
+    this.refreshCutout();
+  }
+
+  stopPlacing(): void {
+    if (!this.placing) return;
+    const was = this.unframed;
+    const lifted = this.lifted !== null;
+    this.placing = null;
+    this.activeCopy = null;
+    this.lifted = this.held = null;
+    this.setCutout(null);
+    this.cutoutKey = '';
+    if (was) this.restage();
+    else if (lifted) this.redraw();
+  }
+
+  setCopies(uid: string, copies: CopyOf[], commit = true): void {
+    const p = this.pieceOf(uid);
+    if (!p) return;
+    if (copies.length) p.copy = copies;
+    else delete p.copy;
+    // The copy in the air is not in the picture: nothing to render.
+    if (commit || this.lifted === null) this.changed(commit);
+  }
+
+  holdCopy(n: number | null): void {
+    if (n === null && this.lifted === null) return;
+    this.lifted = n;
+    if (n !== null) this.held = n;
+    this.redraw();
+    this.heldUntil = this.revision;
+  }
+
+  /** The stage lets a copy go once the pictures on it have it. */
+  private settleHeld(): void {
+    if (this.held === null || this.lifted !== null || this.imageRevision < this.heldUntil) return;
+    if (this.zoomed && this.patch?.live && this.patch.rev < this.heldUntil) return;
+    this.held = null;
+  }
+
+  /** What the stage shows changed, and the recipe did not. */
+  private redraw(): void {
+    this.revision++;
+    this.render();
+  }
+
+  private setCutout(c: Cutout | 'empty' | null): void {
+    const old = this.cutout;
+    this.cutout = c;
+    if (old && old !== 'empty') URL.revokeObjectURL(old.url);
+  }
+
+  /** Fetch the piece being placed, when its outline or a step before it
+   *  changed; its copies do not matter. */
+  private refreshCutout(): void {
+    const doc = this.doc;
+    const uid = this.placing;
+    const n = uid ? this.step(uid)?.piece : undefined;
+    if (!doc || !uid || !n) return;
+    const step = this.recipe.steps.filter((s) => this.runs(s)).findIndex((s) => s.uid === uid);
+    if (step < 0) return;
+    const recipe = this.dto();
+    const { crop: _c, crop_result: _r, frame, ...whole } = recipe;
+    const key = JSON.stringify([
+      doc.id,
+      {
+        ...withTurns(whole, frame),
+        steps: recipe.steps.slice(0, step),
+        pieces: recipe.pieces?.map((p, i) => (i === n - 1 ? p.mask : p)),
+      },
+    ]);
+    if (key === this.cutoutKey) return;
+    this.cutoutKey = key;
+    const current = () => this.doc?.id === doc.id && this.placing === uid && this.cutoutKey === key;
+    this.cutoutQueue.request(async () => {
+      try {
+        const got = await api.cutout(doc.id, recipe, step);
+        if (!current()) return;
+        if (!got) return this.setCutout('empty');
+        const url = URL.createObjectURL(got.blob);
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        if (!current()) return URL.revokeObjectURL(url);
+        const [x, y, w, h] = got.place;
+        this.centerPiece([x + w / 2, y + h / 2], { w: img.naturalWidth / w, h: img.naturalHeight / h });
+        this.setCutout({ url, x, y, w, h });
+        firstCopy(this);
+      } catch (e) {
+        if (current()) this.cutoutKey = '';
+        this.fail(e);
+      }
+    });
+  }
+
+  /** What copies turn about is the middle of the piece. When a new outline
+   *  moves it, the copies there are stay where they lie. */
+  private centerPiece(to: [number, number], photo: { w: number; h: number }): void {
+    const p = this.piece;
+    if (!p) return;
+    const center: [number, number] = [roundCoord(to[0]), roundCoord(to[1])];
+    if (center[0] === p.center[0] && center[1] === p.center[1]) return;
+    const copies = $state.snapshot(p.copy ?? []) as CopyOf[];
+    if (copies.length) p.copy = copies.map((c) => tidyCopy(recentered(c, p.center, center, photo)));
+    p.center = center;
+    // In history with what comes next: nothing to see here.
+    this.changed(false);
   }
 
   /**
@@ -1154,7 +1396,13 @@ export class App {
     if (!s || !m?.op) return;
     // The next one in line may now say where the mask starts from.
     Object.assign(m, fromPlain(plainOps(m).filter((_, i) => !indices.includes(i)), m.invert));
-    if (m.op.length === 0) {
+    if (m.op.length === 0 && outlined(uid)) {
+      // An outline stays, empty: its step lifts nothing, and goes on being
+      // drawn.
+      this.activeOp = null;
+      this.selected = [];
+      this.resetPen();
+    } else if (m.op.length === 0) {
       if (this.masking === uid) this.stopMasking();
       delete s.mask;
     } else if (this.masking === uid) {
@@ -1171,15 +1419,22 @@ export class App {
 
   /**
    * What holds the mask `uid` names: a step, or one of the user's groups
-   * (0.16.0), whose mask blends the group's result as a step's does its own.
+   * (0.16.0), whose mask blends the group's result as a step's does its own;
+   * or a Collage's outline, in the setlist's list.
    */
   maskHolder(uid: string | null): { mask?: Mask } | undefined {
+    const of = outlined(uid);
+    if (of) {
+      const mask = this.outlineOf(of);
+      return mask && { mask };
+    }
     return uid ? (this.step(uid) ?? this.jamGroup(uid)) : undefined;
   }
 
   /**
    * The mask being edited: its holder, a step (with its number in the
-   * stack, from 1) or a group, and how it is named.
+   * stack, from 1) or a group, and how it is named. `label` when it is an
+   * outline rather than a mask.
    */
   get maskTarget(): {
     n: number;
@@ -1188,11 +1443,17 @@ export class App {
     group?: JamGroup;
     title: string;
     name: string;
+    label?: string;
     off: boolean;
   } | null {
-    const i = this.recipe.steps.findIndex((s) => s.uid === this.masking);
+    const of = outlined(this.masking);
+    const i = this.recipe.steps.findIndex((s) => s.uid === (of ?? this.masking));
     if (i >= 0) {
       const step = this.recipe.steps[i];
+      if (of) {
+        const title = `Step ${i + 1}: ${this.stepName(step)}`;
+        return { n: i + 1, mask: this.outlineOf(of), step, title, name: this.stepName(step), label: CUTOUT, off: !step.enabled };
+      }
       return { n: i + 1, mask: step.mask, step, title: `Step ${i + 1}: ${this.stepName(step)}`, name: this.stepName(step), off: !step.enabled };
     }
     const group = this.masking ? this.jamGroup(this.masking) : undefined;
@@ -1210,18 +1471,29 @@ export class App {
     this.leaveFor('mask');
     const n = this.maskHolder(uid)?.mask?.op?.length ?? 0;
     const was = this.unframed;
+    const aside = outlined(this.masking);
     this.masking = uid;
     this.activeOp = index ?? (n ? n - 1 : null);
     this.selected = this.activeOp === null ? [] : [this.activeOp];
     this.resetPen();
     this.fullView = false;
     if (this.unframed !== was) this.restage();
+    // An outline is drawn with its copies out of the way.
+    else if (outlined(uid) !== aside) this.redraw();
     else this.refreshLight();
   }
 
+  /** Done with a mask. Done with an outline leads on to its copies. */
   stopMasking(): void {
+    const of = outlined(this.masking);
+    this.endMasking();
+    if (of && !this.collageOf(of).empty) this.startPlacing(of);
+  }
+
+  private endMasking(): void {
     if (!this.masking) return;
     const was = this.unframed;
+    const aside = outlined(this.masking);
     this.masking = null;
     this.activeOp = null;
     this.selected = [];
@@ -1230,6 +1502,7 @@ export class App {
     this.maskLight = null;
     this.lightKey = '';
     if (was) this.restage();
+    else if (aside) this.redraw();
   }
 
   /**
@@ -1261,11 +1534,24 @@ export class App {
     if (!doc || !uid || !ops.some((op) => op.shape === 'brightness')) return;
     const recipe = this.stageDto();
     const running = this.recipe.steps.filter((s) => this.runs(s));
-    const step = running.findIndex((s) => s.uid === uid);
+    // A named mask, an outline too, reads the original photo: that is, what
+    // a first step gets, with no smush whose steps are kept under it.
+    const of = outlined(uid);
+    if (of) {
+      const own = running.findIndex((s) => s.uid === of);
+      if (own < 0) return void (this.maskLight = null);
+      const { group: _g, ...alone } = recipe.steps[own];
+      recipe.steps = [alone];
+      delete recipe.groups;
+      if (recipe.smush?.jams) delete recipe.smush;
+    }
+    const step = of ? 0 : running.findIndex((s) => s.uid === uid);
     const group = step < 0 ? this.wireGroupNumber(uid) : undefined;
     if (step < 0 && !group) return void (this.maskLight = null);
     const first = group ? running.findIndex((s) => s.group === uid) : step;
-    const key = JSON.stringify([doc.id, { ...recipe, steps: recipe.steps.slice(0, first), groups: null }]);
+    // Nor do the lists matter to an outline's: they hold what is being drawn.
+    const lists = of ? { masks: null, pieces: null } : {};
+    const key = JSON.stringify([doc.id, { ...recipe, ...lists, steps: recipe.steps.slice(0, first), groups: null }]);
     if (key === this.lightKey) return;
     this.lightKey = key;
     const light: Mask = { op: [{ shape: 'brightness', mode: 'add', low: 1, high: 1, soft: 1 }] };
@@ -1305,8 +1591,7 @@ export class App {
     this.endCrop();
     this.dropPatches();
     this.view = FIT;
-    this.stopMasking();
-    this.stopRetouching();
+    this.endWork();
     this.doc = photo;
     this.names.set(photo.id, photo.name);
     this.working = `Opening ${photo.name}`;
@@ -1548,6 +1833,14 @@ export class App {
    */
   private stageDto(): RecipeDto {
     const r = this.dto();
+    // While its outline is drawn, a Collage's copies are out of the way; one
+    // in the air is drawn by the stage.
+    const uid = outlined(this.masking) ?? (this.lifted === null ? null : this.placing);
+    const n = uid ? this.step(uid)?.piece : undefined;
+    if (n) {
+      const drop = this.masking ? null : this.lifted;
+      r.pieces = r.pieces?.map((p, i) => (i === n - 1 ? { ...p, copy: p.copy?.filter((_, k) => drop !== null && k !== drop) } : p));
+    }
     if (!this.unframed) return r;
     const { crop: _c, crop_result: _r, frame, ...whole } = r;
     return withTurns(whole, frame);
@@ -1558,7 +1851,7 @@ export class App {
    *  photo the right way up (lib/turn.ts). */
   get unframed(): boolean {
     const f = this.recipe.frame;
-    return (!!this.masking || !!this.retouching) && !!f && !!(f.angle || f.vertical || f.horizontal);
+    return (!!this.masking || !!this.retouching || !!this.placing) && !!f && !!(f.angle || f.vertical || f.horizontal);
   }
 
   private snapshot(): string {
@@ -1572,6 +1865,7 @@ export class App {
    */
   changed(commit = true): void {
     this.tidyGroups();
+    this.tidyLists();
     this.numberSteps();
     this.revision++;
     this.render();
@@ -1619,9 +1913,17 @@ export class App {
       if (n === undefined) this.stopRetouching();
       else if (this.activeSpot !== null && this.activeSpot >= n) this.activeSpot = n ? n - 1 : null;
     }
+    // Undoing past adding the Collage step ends placing its copies.
+    if (this.placing) {
+      const n = this.piece ? (this.piece.copy?.length ?? 0) : undefined;
+      this.lifted = this.held = null;
+      if (n === undefined) this.stopPlacing();
+      else if (this.activeCopy === null || this.activeCopy >= n) this.activeCopy = n ? n - 1 : null;
+    }
     if (this.masking) {
-      const n = this.maskHolder(this.masking)?.mask?.op?.length;
-      if (n === undefined) this.stopMasking();
+      const mask = this.maskHolder(this.masking)?.mask;
+      const n = mask && (mask.op?.length ?? 0);
+      if (n === undefined) this.endMasking();
       else {
         if (this.activeOp !== null && this.activeOp >= n) this.activeOp = n ? n - 1 : null;
         this.selected = this.selected.filter((i) => i < n);
@@ -1670,7 +1972,12 @@ export class App {
 
   addStep(effect: string): void {
     const uid = newUid();
-    const step = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
+    const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
+    if (effect === 'collage') {
+      const made = addPiece(this.plainLists(), CUTOUT);
+      this.setLists(made.lists);
+      step.piece = made.piece;
+    }
     // photoRx: lens corrections belong before every other step (0.13.0),
     // so the Lens step goes to the top; the rest go to the end.
     if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
@@ -1678,11 +1985,12 @@ export class App {
     this.changed();
     // A new Retouch step is for placing spots: start at once.
     if (effect === 'retouch') this.startRetouching(uid);
+    // And a new Collage starts with its outline.
+    if (effect === 'collage') this.editOutline(uid);
   }
 
   removeStep(uid: string): void {
-    if (this.masking === uid) this.stopMasking();
-    if (this.retouching === uid) this.stopRetouching();
+    if (this.worksOn(uid)) this.endWork();
     this.recipe.steps = this.recipe.steps.filter((s) => s.uid !== uid);
     this.changed();
   }
@@ -1703,10 +2011,22 @@ export class App {
   /** Remove several steps at once (Edit mode). One undo brings them all back. */
   removeSteps(uids: string[]): void {
     const gone = new Set(uids);
-    if (this.masking && gone.has(this.masking)) this.stopMasking();
-    if (this.retouching && gone.has(this.retouching)) this.stopRetouching();
+    if (uids.some((u) => this.worksOn(u))) this.endWork();
     this.recipe.steps = this.recipe.steps.filter((s) => !gone.has(s.uid));
     this.changed();
+  }
+
+  /** Another step like `s`. A Collage's has a piece of its own, on the same
+   *  outline. */
+  private twin(s: StepState): StepState {
+    const { n: _n, ...orig } = $state.snapshot(s) as StepState;
+    const step: StepState = { ...orig, uid: newUid(), seed: randomSeed() };
+    if (step.piece) {
+      const made = copyPiece(this.plainLists(), step.piece);
+      this.setLists(made.lists);
+      step.piece = made.piece;
+    }
+    return step;
   }
 
   /** Duplicate several steps, each copy right after its original (Edit mode). */
@@ -1716,8 +2036,7 @@ export class App {
     for (const s of this.recipe.steps) {
       out.push(s);
       if (!pick.has(s.uid)) continue;
-      const { n: _n, ...orig } = $state.snapshot(s);
-      out.push({ ...orig, uid: newUid(), seed: randomSeed() });
+      out.push(this.twin(s));
     }
     this.recipe.steps = out;
     this.changed();
@@ -1730,9 +2049,7 @@ export class App {
   duplicateStep(uid: string): void {
     const i = this.recipe.steps.findIndex((s) => s.uid === uid);
     if (i < 0) return;
-    const { n: _n, ...orig } = $state.snapshot(this.recipe.steps[i]);
-    const copy = { ...orig, uid: newUid(), seed: randomSeed() };
-    this.recipe.steps.splice(i + 1, 0, copy);
+    this.recipe.steps.splice(i + 1, 0, this.twin(this.recipe.steps[i]));
     this.changed();
   }
 
@@ -1740,8 +2057,9 @@ export class App {
     const s = this.step(uid);
     if (!s) return;
     s.enabled = !s.enabled;
-    // photoRx: switching Retouch off ends placing spots.
-    if (!s.enabled && this.retouching === uid) this.stopRetouching();
+    // photoRx: switching Retouch or Collage off ends placing its spots,
+    // outline or copies.
+    if (!s.enabled && this.masking !== uid && this.worksOn(uid)) this.endWork();
     this.changed();
   }
 
@@ -2098,6 +2416,7 @@ export class App {
     this.busy = true;
     this.queue.request(() => this.runPreview(doc.id, recipe, rev));
     if (this.masking) this.refreshLight();
+    if (this.placing) this.refreshCutout();
     if (this.rawing) this.refreshClipped();
     if (this.zoneMap.uid) this.refreshZoneMap();
     if (this.comparing) void this.loadOriginal();
@@ -2134,6 +2453,7 @@ export class App {
       if (this.standIn && rev >= this.standIn.rev) this.setStandIn(null);
       this.working = null;
       this.imageRevision = rev;
+      this.settleHeld();
       this.renderMs = res.ms;
       this.hasIcc = res.icc;
       this.previewSize = { w: res.width, h: res.height };
@@ -2489,6 +2809,7 @@ export class App {
       } else {
         this.setPatch('patch', next);
       }
+      this.settleHeld();
       this.renderMs = res.ms;
       // The screen is sharp: the tiles around it follow, if nothing moves.
       if (this.zoomed && made === JSON.stringify(this.stageDto())) this.schedulePrefetch();

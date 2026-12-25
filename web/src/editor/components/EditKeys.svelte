@@ -1,6 +1,6 @@
 <!-- Edit mode's keys in the top bar: Undo and Redo, in photoRx's icon
-     buttons. While a mask is worked on, glitchRx's bar for it: "Mask", and a
-     key to hold for the original, since holding the photo paints. Otherwise
+     buttons. While a mask is worked on, glitchRx's bar for it: "Mask" (or
+     "Cutout", then "Copies", for a Collage), and a key to hold for the original, since holding the photo paints. Otherwise
      the photo itself is held (ZoomStage), or the \ key. -->
 <script lang="ts">
   import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -9,8 +9,8 @@
   import { app } from '../lib/app.svelte';
 </script>
 
-{#if app.maskTarget}
-  <span class="kind" role="status">Mask</span>
+{#if app.maskTarget || app.placing}
+  <span class="kind" role="status">{app.placing ? 'Copies' : (app.maskTarget?.label ?? 'Mask')}</span>
   <button
     class="icon-btn flat compare"
     class:on={app.comparing}

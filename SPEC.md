@@ -564,6 +564,7 @@ second glitchRx. The library is never written (section
 | Dehaze | photoRx `dehaze` | D-67: `amount`, -100 to 100, the dark channel prior (He, Sun and Tang 2009), in linear light. Measured on a grid of the whole picture, at most 600 px on the long side (block means): the dark channel is each cell's lowest channel, eroded over a square of 0.02 of the long side; the haze's color is the mean of the top 0.1% of it; the haze map is 0.95 x the dark channel of the grid over that color, refined by a guided filter (reach 0.05 of the long side, edge 0.03) guided by brightness over the haze's color. Each pixel reads the filter's coefficients bilinearly from the grid and applies them to its own brightness, so the map follows edges at any size and previews, zoomed patches and exports agree. Plus: `(I - A) / max(1 - amount x haze, 0.1) + A`. Minus: a veil toward the haze's color, 0.2 to 0.6 of the way by the haze map, times the amount. The Raw bar's Dehaze is the same engine, its grid taken from the sensor through white balance, highlights and the color matrix. About 0.05 s on a preview. |
 | Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.06 s on a 2048 px preview and 0.7 s on 24 MP with every size moved (16 threads). |
 | Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
+| Collage | glitchRx's `collage` | A piece of the photo cut out by an outline and drawn again as copies, each moved, sized, turned or flipped; the original stays (below). |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Crop | glitchRx's `[crop]` | The part kept, as shares of the photo, framing the finished picture (`crop_result`, D-56). |
@@ -588,6 +589,25 @@ picture: the page asks `POST /api/photos/{id}/mask` for a brightness range of
 the range from that. photoRx crops after its steps, so a feather reaches past
 the crop to the photo's edge. Dragged points, corners and shapes stop at the
 photo's edge; curve handles may pass it.
+
+**Collage.** A step names a piece in the setlist's `pieces`: its outline (one
+of the setlist's named `masks`), a center and copies, the last on top. A new
+step gets an empty outline, "Cutout", and opens it. The outline is drawn with
+the mask tools unchanged (its id is `outline:` and the step's), the copies left
+out of the picture meanwhile; its Brightness reads the original photo, as the
+engine's does. Done leads to placing the copies (rx-ui's `CollageStage` and
+`CollageScreen`), the first of which flies off the original; Done with an empty
+outline goes back to the steps. Placing takes one finger on a copy, or two on
+the one in hand; beside them the photo pans, zooms and shows the original as
+ever. A copy being dragged is drawn by the page, on top and without the steps
+after it, over a picture rendered without it, until the picture with it
+arrives. `POST /api/photos/{id}/cutout` (`{recipe, step}`) gives the piece as
+the picture reaches the step: a PNG, its place on the whole photo in `x-place`,
+or 204 while the outline is empty. The center is the piece's middle: when a new
+outline moves it, the copies stay where they lie. Duplicating the step makes
+another piece on the same outline. A piece nothing names goes with its step;
+its outline stays in `masks` unless nothing was drawn in it (rx-ui's `lists`,
+which renumbers what is left).
 
 A preview, zoomed part or mask whose request is dropped stops rendering at
 its next step (`edit::stop`), and the steps already run stay kept.

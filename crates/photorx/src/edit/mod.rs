@@ -67,6 +67,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("grain", "Grain", "pixel"),
     ("lens", "Lens", "pixel"),
     ("retouch", "Retouch", "pixel"),
+    ("collage", "Collage", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -607,6 +608,70 @@ pub fn mask_view(
     })
 }
 
+/// A Collage step's piece, cut out of the picture as it reaches the step,
+/// for the page to drag about (glitchRx's `Collage::cutout`): where it lies,
+/// as shares of the whole photo (x, y, w, h), and a PNG of it, as large as it
+/// is on `pic`. None while its outline covers nothing. Its copies change
+/// nothing here.
+pub fn cutout(
+    recipe: &Recipe,
+    index: usize,
+    pic: &impl kept::Source,
+    photo_long: Option<u32>,
+) -> Result<Option<([f64; 4], Vec<u8>)>> {
+    let step = recipe
+        .steps
+        .get(index)
+        .with_context(|| format!("there is no step {}", index + 1))?;
+    // As a mask's view: the steps before it, on the whole photo.
+    let mut before = Recipe {
+        crop: None,
+        crop_result: false,
+        ..recipe.upto(index)
+    };
+    frame::keep_turn(recipe, &mut before);
+    let input = to_rgb8(run_picture(&before, pic, photo_long)?)?;
+    let (w, h) = (input.width() as usize, input.height() as usize);
+    // The step alone, made ready: its piece and outline looked up.
+    let alone = Recipe {
+        steps: vec![step.clone()],
+        ..before.clone()
+    };
+    let runs = steps::prepare_for(&alone, (w, h))?;
+    let Some(steps::Run::Core(run)) = runs.first() else {
+        bail!("step {} is not a collage", index + 1);
+    };
+    let collage = run
+        .collage
+        .as_ref()
+        .with_context(|| format!("step {} has no piece", index + 1))?;
+    let original = match pic.picture() {
+        _ if !collage.reads_original() => None,
+        Picture::Eight(r) => Some(untouched(&before, r)?),
+        Picture::Sixteen(r) => Some(untouched(&before, r)?),
+    };
+    let cut = collage.cutout(
+        input.as_raw(),
+        (w, h),
+        original.as_deref(),
+        glitchrx_core::recipe::NEVER,
+    )?;
+    let Some((area, rgba)) = cut else {
+        return Ok(None);
+    };
+    let img = image::RgbaImage::from_raw(area.w as u32, area.h as u32, rgba)
+        .context("the piece's size")?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    let place = [
+        area.x as f64 / w as f64,
+        area.y as f64 / h as f64,
+        area.w as f64 / w as f64,
+        area.h as f64 / h as f64,
+    ];
+    Ok(Some((place, out.into_inner())))
+}
+
 /// The raw's clipped areas as they lie on the stage's picture (D-67, Show
 /// clipped): `clipped` (rx-raw's map, at the preview's size) moved by the
 /// frame's steps and cut by the crop as the finished picture is, the
@@ -1120,6 +1185,44 @@ mod tests {
         let again = recipe_of(&page).unwrap();
         assert_eq!(again.smush.as_ref().unwrap().jams, s.jams);
         assert_eq!(again.steps, back.steps);
+    }
+
+    /// A Collage's piece for the page: where it lies on the whole photo, crop
+    /// or no crop, with its pixels as they reach the step; copies aside.
+    #[test]
+    fn a_cutout_is_the_piece_as_it_reaches_the_step() {
+        let pic = Picture::Eight(raster_of(RgbImage::from_fn(40, 20, |x, y| {
+            image::Rgb([x as u8 * 5, y as u8 * 9, 7])
+        })));
+        let recipe = |op: &str, more: &str| {
+            recipe_of(
+                &serde_json::from_str(&format!(
+                    r#"{{"masks": [{{"name": "Cutout", "op": [{op}]}}],
+                        "pieces": [{{"mask": 1, "center": [0.5, 0.5], "copy": [{{"offset": [0.3, 0]}}]}}],
+                        {more}
+                        "steps": [{{"effect": "invert", "seed": "1", "params": {{"mode": "negative"}}}},
+                                  {{"effect": "collage", "seed": "1", "params": {{}}, "piece": 1}}]}}"#
+                ))
+                .unwrap(),
+            )
+            .unwrap()
+        };
+        let rect = r#"{"shape": "rect", "mode": "add", "center": [0.25, 0.5], "size": [0.25, 0.25], "angle": 0}"#;
+        let crop = r#""crop": {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}, "crop_result": true,"#;
+        for more in ["", crop] {
+            let (place, png) = cutout(&recipe(rect, more), 1, &pic, None).unwrap().unwrap();
+            assert_eq!(place, [0.125, 0.25, 0.25, 0.5]);
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert_eq!(img.dimensions(), (10, 10));
+            // Pixel (5, 5) of the photo, inverted by the step before.
+            let [r, _, _, a] = img.get_pixel(0, 0).0;
+            assert!(r.abs_diff(255 - 25) <= 1, "{r}");
+            assert_eq!(a, 255);
+        }
+        // Nothing drawn yet: nothing cut out, and no error.
+        assert!(cutout(&recipe("", ""), 1, &pic, None).unwrap().is_none());
+        assert!(cutout(&recipe(rect, ""), 0, &pic, None).is_err());
+        assert!(cutout(&recipe(rect, ""), 2, &pic, None).is_err());
     }
 
     #[test]
