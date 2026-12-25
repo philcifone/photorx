@@ -77,8 +77,8 @@
       <PhotoTools />
     </div>
   {/if}
-  <!-- The list's keys, on a card like the Canvas one, in line under it and
-       as wide. Everything here stays where it is in Edit mode, whose key
+  <!-- The list's keys, on a card like the Canvas one, under the heading, in
+       line with it and as wide. Everything here stays where it is in Edit mode, whose key
        lights and ends it again; the row stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
     <h2 class="section-label">
@@ -268,7 +268,7 @@
   }
 
   /* photoRx: glitchRx's top cards. On a raw, the Raw toolbox's beside
-     Canvas; else Canvas alone, its heading on its line. */
+     Canvas; else Canvas alone, laid out as the Steps heading and keys. */
   .top {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -291,24 +291,19 @@
     margin: 0 4px;
   }
 
-  .top:not(.two) :global(.col) {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+  .top:not(.two) :global(.card) {
+    align-self: flex-end;
   }
 
   .head {
     flex: none; /* or a long list squashes it */
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: -4px; /* as close to the card above as two cards in a row */
-    padding-left: 4px;
+    flex-direction: column;
+    gap: 6px; /* the heading on its own line, as over the cards above */
   }
 
   .head h2 {
-    min-width: 0;
+    margin: 0 4px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -320,7 +315,7 @@
 
   /* The Canvas card's twin (PhotoTools): the same keys, gaps and edges. */
   .keys {
-    flex: none;
+    align-self: flex-end;
     display: flex;
     gap: 8px;
     padding: 10px;
@@ -349,8 +344,8 @@
     position: sticky;
     top: -12px; /* the panel's top padding: flush with its edge */
     z-index: 2;
-    margin: -10px -24px -6px calc(-1 * var(--pad));
-    padding: 6px 24px 6px calc(var(--pad) + 4px);
+    margin: -6px -24px -6px calc(-1 * var(--pad));
+    padding: 6px 24px 6px var(--pad);
     --under: var(--pane, var(--bg));
     background: var(--under);
   }
