@@ -20,7 +20,7 @@
   import { iconFor } from '../lib/icons';
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
-  import { revealIn } from 'rx-ui/scroll';
+  import { toTop } from 'rx-ui/scroll';
   import EdgeTab from './EdgeTab.svelte';
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
@@ -43,11 +43,12 @@
   /** The list's heading and its keys, the last thing above the steps. */
   let top = $state<HTMLDivElement>();
 
-  /** Add a step and bring its card into view. */
+  /** Add a step and bring its card to the top. */
   export async function add(effect: string) {
-    app.addStep(effect);
+    const uid = app.addStep(effect);
     await tick();
-    revealIn(list?.lastElementChild);
+    // At the end of the list, or its top (Lens corrections).
+    toTop(list?.querySelector(`[data-uid="${uid}"]`));
   }
 
   /** The smushed steps (0.16.0), said in the list's title bar. */
@@ -111,7 +112,7 @@
   <ol class="steps" bind:this={list}>
     {#each blocks as b (b.kind === 'step' ? b.step.uid : b.group.id)}
       {#if b.kind === 'step'}
-        <li><StepCard step={b.step} index={b.i} /></li>
+        <li data-uid={b.step.uid}><StepCard step={b.step} index={b.i} /></li>
       {:else if !isPreset(b.group)}
         <JamGroupPanel group={b.group} steps={b.steps} />
       {:else}

@@ -77,6 +77,10 @@ version always opens in a later one.
 - The Crop key has a light, on while the photo is cropped, turned, straightened
   or tilted. A step's on/off switch is a key with a light too.
 - Reset in the crop screen undoes a quarter turn too.
+- **One step's card is open at a time.** Opening one folds the others and brings
+  it to the top, and a photo's steps start folded. The key in the Steps card
+  still opens them all.
+- A mask's on/off switch is a key with a light.
 - **Editing is much faster.** Changing a step no longer runs the steps above
   it again, the work is sized to your screen, and Zone EQ and Detail EQ take
   about a third of the time.
