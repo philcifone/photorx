@@ -63,12 +63,14 @@
     padding: 10px;
   }
 
+  /* The key fills its card, its words in the middle. */
   .tool {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     min-height: 36px;
-    max-width: 100%;
     padding: 4px 12px 4px 10px;
     font-size: 0.9rem;
     font-weight: 400;
