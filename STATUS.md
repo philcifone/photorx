@@ -118,19 +118,17 @@ Merged to `main` here, **not pushed** (Phil: not yet):
   range, a mask from a Collage piece, Ellipse, Loop, flow and pen pressure, and
   Masks, the list. Pen pressure is tried with a simulated pen only.
 - `slider-row`: every setting on one line, explanations behind an (i), and the
-  Add mask key; `rx-ui` 0.6.0 (tagged, pushed, pinned here).
+  Add mask key.
 - `thumb-race`: a thumbnail two devices ask for at once no longer fails.
+- `list-bar`: keys at rest are dim green; each card's sliders take the width its
+  names and values leave; what is smushed is said in the Steps card; the Raw key
+  shows a lock while smushed, and offers Unsmush. `rx-ui` 0.6.1 (tagged, pushed,
+  pinned here).
 
-On branches, waiting for Phil and for `rx-ui` 0.6.1 to be tagged and pinned
-(`list-bar` here and in `rx-ui`, each holding `dim-lamp` and `row-fit`):
-
-- Keys at rest are dim green; each card's sliders take the width its names and
-  values leave; what is smushed is said in the Steps card; the Raw key shows a
-  lock while smushed, and offers Unsmush.
 
 Next, in this order:
 
-1. **Phil tries them** on 7980, then the merge and the tag.
+1. **Phil tries them** on 7979.
 2. The second round of the black and white page, then building it.
 
 It waits on:
