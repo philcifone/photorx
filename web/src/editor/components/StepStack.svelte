@@ -82,7 +82,7 @@
        lights and ends it again; the row stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
     <div class="bar-card">
-    <h2 class="section-label">
+    <h2 class="serif">
       Steps{#if editing && app.pickedLive.length}<span class="count">&nbsp;· {app.pickedLive.length} selected</span>{/if}
     </h2>
     <!-- Fold every card shut or open them all, and Edit mode, which
@@ -310,7 +310,11 @@
     border-radius: var(--radius-lg);
   }
 
+  /* A title, in the font of the steps' names and as big. */
   .head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 400;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -318,6 +322,8 @@
   }
 
   .head .count {
+    font-family: var(--font);
+    font-size: 0.85rem;
     color: var(--accent);
   }
 
