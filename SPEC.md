@@ -818,7 +818,7 @@ its next step (`edit::stop`), and the steps already run stay kept.
   back a moment after it leaves, and its tools row stays over the panel.
 - **glitchRx's editor, copied** (D-50): its step cards (numbered, the
   on/off key, its LED lit while the step is on, fold, More info, move, duplicate, remove), its controls
-  (sliders with number boxes, levels with its histogram and handles,
+  (sliders on one line, levels with its histogram and handles,
   curves with channel tabs and histogram, HSL's color dots; the tabs keep
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
@@ -1013,10 +1013,14 @@ finished, as a 16-bit linear DNG.
   saved with their effect version from 0.17.0, and an unversioned one of a
   tabbed effect is moved into its tabs, which leaves a current step as it
   is.
+- **A setting with a slider** is one line everywhere, as in the Raw toolbox
+  (rx-ui's `SliderRow`): its name, the slider and its value, dim while it is the
+  default. The value can be typed, holding the name shows the default, and a
+  setting that needs explaining (`plain.ts`) has a tiny (i) that shows it below.
 - **The card** shows one tab's settings at a time (`TabbedFields`), with
   an accent dot on each tab that changes something. Hue and saturation's
   colors are a row of dots, All a rainbow first; several can be selected
   and are edited together, and a slider over different values reads
-  "mixed", with each one's value in its help line, until moved. Curves
+  "mixed", with each one's value behind its (i), until moved. Curves
   draws the other changed curves faintly behind the open one. The open
   tab is the card's, not the recipe's: a card opens on its first tab.

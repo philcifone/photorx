@@ -12,13 +12,15 @@
   //   curve        a curve editor (CurveField) + text
   //   spots        photoRx: Retouch's spots (SpotsField), placed on the photo
   // Sliders update the preview live and record one history entry on release.
+  import type { Snippet } from 'svelte';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import { app } from '../lib/app.svelte';
   import { hold } from 'rx-ui/hold';
   import { percentScale, pxScale, rowsScale, sliderScale } from 'rx-ui/slider';
   import type { ParamInfo } from '../lib/types';
   import DualRange from 'rx-ui/DualRange.svelte';
-  import RangeInput from './RangeInput.svelte';
+  import InfoKey from 'rx-ui/InfoKey.svelte';
+  import SliderRow from 'rx-ui/SliderRow.svelte';
   import CurveField from './CurveField.svelte';
   import SetField from './SetField.svelte';
   import SpotsField from './SpotsField.svelte';
@@ -74,7 +76,7 @@
   /** photoRx: a label of its own where the saved name reads poorly (labels.ts). */
   const own = $derived(settingLabel(app.step(uid)?.effect, label ?? spec.name));
 
-  /** The help line shows in full after a tap; one line (cut short) otherwise. */
+  /** What it does shows under its name, after a tap on the (i). */
   let helpOpen = $state(false);
 
   const numeric = $derived(spec.kind === 'int' || spec.kind === 'float');
@@ -147,9 +149,6 @@
     return spec.kind === 'choice' && c.length <= 5 && (pictures || c.join('').length <= 28);
   });
 
-  /** Whether the field shows a slider (which resets with a double tap). */
-  const hasSlider = $derived((numeric && scale !== null) || sizeSlider !== null);
-
   /** Live value from a slider position; the default exactly when on its tick. */
   function slide(p: number, dflt: number | null, value: () => string) {
     live(p === dflt ? spec.default : value());
@@ -176,6 +175,55 @@
   }
 </script>
 
+{#snippet row(slider: { pos: number; dflt: number | null; at: (p: number) => string } | null, type: 'number' | 'text', span?: Snippet)}
+  <SliderRow
+    name={own ?? label ?? spec.name}
+    label="{spec.name} slider"
+    pos={slider?.pos}
+    defaultPos={slider?.dflt}
+    oninput={(p) => slider && slide(p, slider.dflt, () => slider.at(p))}
+    onchange={() => app.commit()}
+    onreset={() => set(null)}
+    value={mix ? '' : text}
+    rest={!overridden}
+    field={{
+      id,
+      type,
+      min: numeric ? spec.min : undefined,
+      max: numeric ? spec.max : undefined,
+      step: spec.kind === 'int' ? 1 : numeric ? 0.01 : undefined,
+      placeholder: mix ? 'mixed' : undefined,
+      onchange: commitField,
+    }}
+    help={helps ? shownHelp : undefined}
+    onpeek={() => app.peekDefault(uid, spec.name)}
+    onpeekend={() => app.endDefaultPeek()}
+    {peeking}
+    children={span}
+  />
+{/snippet}
+
+{#snippet band()}
+  {#if region}
+    <DualRange
+      lo={region.s}
+      hi={region.e}
+      labelLo="region start (percent from the top)"
+      labelHi="region end (percent from the top)"
+      oninput={dragRegion}
+      onchange={endRegion}
+    />
+  {/if}
+{/snippet}
+
+{#if numeric && scale}
+  {@render row({ pos: scale.toSlider(Number(text)), dflt: Math.round(scale.toSlider(Number(spec.default))), at: (p) => String(scale.fromSlider(p)) }, 'number')}
+{:else if spec.kind === 'size' && sizeSlider}
+  {@const sl = sizeSlider}
+  {@render row({ pos: sl.scale.toSlider(sl.value), dflt: sl.dflt, at: (p) => `${sl.scale.fromSlider(p)}${sl.unit}` }, 'text')}
+{:else if region}
+  {@render row(null, 'text', band)}
+{:else}
 <div class="field">
   <div class="top">
     <!-- Hold the name to see the picture with this setting at its default;
@@ -188,60 +236,22 @@
       class:moved={overridden || peeking}
       {@attach hold(() => app.peekDefault(uid, spec.name), { onend: () => app.endDefaultPeek() })}
     >{own ?? label ?? spec.name}</label>
-    {#if helps}
-    <!-- Cut to one line to keep the card short; a tap shows all of it
-         (phones have no hover for the title). -->
+    {#if helps}<InfoKey bind:open={helpOpen} name={own ?? label ?? spec.name} title={shownHelp} />{/if}
+    <span class="space"></span>
+    <!-- It stays when at the default (dimmed), so the row never changes height. -->
     <button
-      type="button"
-      class="help dim"
-      class:open={helpOpen}
-      onclick={() => (helpOpen = !helpOpen)}
-      aria-expanded={helpOpen}
-      title={shownHelp}
+      class="icon reset"
+      onclick={() => set(null)}
+      disabled={!overridden}
+      title="Back to the default ({spec.default})"
+      aria-label="Reset {spec.name}"
     >
-      {shownHelp}
+      <RotateCcw size={14} strokeWidth={2} />
     </button>
-    {:else}<span style:flex="1"></span>{/if}
-    <!-- Sliders reset with a double tap (D-55), so only fields without
-         one get a reset button. It stays when at the default (dimmed), so
-         the row never changes height. -->
-    {#if !hasSlider}
-      <button
-        class="icon reset"
-        onclick={() => set(null)}
-        disabled={!overridden}
-        title="Back to the default ({spec.default})"
-        aria-label="Reset {spec.name}"
-      >
-        <RotateCcw size={14} strokeWidth={2} />
-      </button>
-    {/if}
   </div>
+  {#if helps && helpOpen}<p class="help">{shownHelp}</p>{/if}
 
-  {#if numeric && scale}
-    {@const dflt = Math.round(scale.toSlider(Number(spec.default)))}
-    <div class="ctl">
-      <RangeInput
-        pos={scale.toSlider(Number(text))}
-        defaultPos={dflt}
-        label="{spec.name} slider"
-        oninput={(p) => slide(p, dflt, () => String(scale.fromSlider(p)))}
-        onchange={() => app.commit()}
-        onreset={() => set(null)}
-      />
-      <input
-        {id}
-        class="num"
-        type="number"
-        value={mix ? '' : text}
-        placeholder={mix ? 'mixed' : undefined}
-        min={spec.min}
-        max={spec.max}
-        step={spec.kind === 'int' ? 1 : 0.01}
-        onchange={(e) => commitField(e.currentTarget)}
-      />
-    </div>
-  {:else if spec.kind === 'choice' && segmented}
+  {#if spec.kind === 'choice' && segmented}
     <div class="segmented choice" role="radiogroup" aria-label={spec.name}>
       {#each spec.choices ?? [] as c (c)}
         <button
@@ -264,29 +274,6 @@
     </select>
   {:else if spec.kind === 'set'}
     <SetField {id} options={spec.choices ?? []} {text} onchange={(v) => set(v)} />
-  {:else if spec.kind === 'size'}
-    <div class="ctl">
-      {#if sizeSlider}
-        {@const sl = sizeSlider}
-        <RangeInput
-          pos={sl.scale.toSlider(sl.value)}
-          defaultPos={sl.dflt}
-          label="{spec.name} slider"
-          oninput={(p) => slide(p, sl.dflt, () => `${sl.scale.fromSlider(p)}${sl.unit}`)}
-          onchange={() => app.commit()}
-          onreset={() => set(null)}
-        />
-      {/if}
-      <input
-        {id}
-        class="num"
-        type="text"
-        value={text}
-        onchange={(e) => commitField(e.currentTarget)}
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </div>
   {:else if spec.kind === 'curve' || spec.kind === 'eq-curve'}
     <CurveField {uid} {text} eq={spec.kind === 'eq-curve'} oninput={live} onchange={(v) => set(v)} />
     <input
@@ -302,31 +289,20 @@
   {:else if spec.kind === 'spots'}
     <!-- photoRx (0.13.0): Retouch's spots, placed on the photo. -->
     <SpotsField {uid} />
-  {:else if spec.kind === 'region'}
-    <div class="ctl">
-      {#if region}
-        {@const r = region}
-        <DualRange
-          lo={r.s}
-          hi={r.e}
-          labelLo="region start (percent from the top)"
-          labelHi="region end (percent from the top)"
-          oninput={dragRegion}
-          onchange={endRegion}
-        />
-      {/if}
-      <input
-        {id}
-        class="num"
-        type="text"
-        value={text}
-        onchange={(e) => commitField(e.currentTarget)}
-        spellcheck="false"
-        autocomplete="off"
-      />
-    </div>
+  {:else if spec.kind === 'size' || spec.kind === 'region'}
+    <!-- One a slider cannot show (bytes, rows): typed. -->
+    <input
+      {id}
+      class="num"
+      type="text"
+      value={text}
+      onchange={(e) => commitField(e.currentTarget)}
+      spellcheck="false"
+      autocomplete="off"
+    />
   {/if}
 </div>
+{/if}
 
 <style>
   /* A wave drawing in a tab: Lucide's stroke, the text's color. */
@@ -350,14 +326,14 @@
 
   .top {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     min-width: 0;
   }
 
   label {
-    font-size: 0.9rem;
-    font-weight: 500;
+    font-size: 0.85rem;
+    color: var(--fg-dim);
     text-transform: capitalize;
     /* Held for a peek: no text selection or callout under the finger. */
     user-select: none;
@@ -380,37 +356,15 @@
     text-transform: none;
   }
 
-  .help {
+  .space {
     flex: 1;
-    min-width: 0;
-    /* Plain text, not a button look; a block, since the ellipsis does not
-       work in the flex box buttons get by default. */
-    display: block;
-    min-height: 0;
-    appearance: none;
-    background: none;
-    border: 0;
-    border-radius: 0;
-    padding: 0;
+  }
+
+  .help {
     margin: 0;
-    font-weight: 400;
-    font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
+    line-height: 1.35;
     color: var(--fg-dim);
-    text-align: left;
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .help:hover {
-    background: none;
-  }
-
-  .help.open {
-    white-space: normal;
-    overflow: visible;
   }
 
   .reset:disabled {
@@ -422,12 +376,6 @@
     min-width: 24px;
     padding: 3px;
     align-self: center;
-  }
-
-  .ctl {
-    display: flex;
-    align-items: center;
-    gap: 12px;
   }
 
   /* Every option in view, the card's width. */
