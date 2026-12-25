@@ -44,8 +44,7 @@ Updated 2026-12-25.
 - **Try on port 7980, on the iPhone:** branch `crop-screen`, `rx-ui`'s shared crop
   screen: sliders in place of the ruler dials, the photo following them without the
   server, and arrow keys on the slider under the mouse. It waits for `rx-ui`'s
-  `crop-screen` to be tagged, and for glitchRx's session to fix its stand-in picture,
-  stretched when the photo is turned before the first render. `Ruler.svelte` is kept,
+  `crop-screen` (9891c6a) to be merged and tagged, then the pin. `Ruler.svelte` is kept,
   unused, for the Raw screen. Tested in Chromium only. The server runs on a copy:
   edits made there are not kept.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
