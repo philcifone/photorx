@@ -899,9 +899,10 @@
     /* Only the painted tab takes taps, not the corner above its curve. */
     pointer-events: none;
   }
-  /* Its shadow ends at its foot (its side, 4px, is part of it). */
+  /* Its shadow, and its see-through side, end at its foot: a photo zoomed in
+     is right under it. */
   .edit-tab :global(.side) {
-    clip-path: inset(-40px -40px -4px);
+    clip-path: inset(-40px -40px 0);
   }
   .edit-tab:focus-visible {
     outline: none;
