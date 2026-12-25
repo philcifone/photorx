@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-24.
+Updated 2026-12-25.
 
 ## Released
 
@@ -59,7 +59,7 @@ Updated 2026-12-24.
 
 ## In progress
 
-0.18.0, part 1, merged to `main` and not pushed:
+0.18.0 so far, merged to `main` and pushed (not released):
 
 - `rx-ui-0.2.3`: the pin moved, the copies it replaces gone, the shared
   web pieces marked `RX-UI:`.
@@ -109,13 +109,18 @@ Updated 2026-12-24.
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
 
-Black and white (part 3) is on the branch `bw-options`: a brief and an options
-page, waiting for Phil's picks.
+Black and white (part 3) is on the branch `bw-options` (worktree
+`~/coding/photoraxia-bw`): a brief and an options page. Phil is still reviewing
+it; the first feedback is in the brief, and a second round of the page comes next.
 
 Next, in this order:
 
-1. In `rx-ui`: grow, flow, Ellipse, Loop, color range and the mask
-   list.
+1. **The rest of the mask tools, all of them, in 0.18.0** (Phil). The engine has
+   them in both apps; what is missing is their controls, which go in `rx-ui`
+   once for both. Phil's picks are in the brief's table, so no new options round:
+   grow or shrink, color range, a mask from a Collage piece, Ellipse, Loop, flow
+   and pen pressure, the mask list. Then an `rx-ui` tag, and glitchRx is told.
+2. The second round of the black and white page, then building it.
 
 It waits on:
 

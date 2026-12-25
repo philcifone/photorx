@@ -349,7 +349,7 @@ merged.
 ✓ The Raw toolbox as cards, the edit pane in one color, the grid's keys
 without wells, a smaller Done, opacity and masks out of the Toolbox, In and
 Out one tap away, and glitchRx's top bar for mask mode. Picked on
-`docs/options/raw-toolbox/`; on branch `raw-toolbox`, not merged yet.
+`docs/options/raw-toolbox/`, and merged.
 
 - ○ **Every slider on one line,** as the Raw toolbox's now are: Phil asked
   whether the step cards should follow.
