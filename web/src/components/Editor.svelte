@@ -624,11 +624,7 @@
           </button>
         </div>
       {/if}
-      {#if app.rawing}<RawTool />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{:else if app.placing}<CollageScreen
-          host={app}
-          name={placed}
-          sheet={phone}
-        />{/if}
+      {#if app.rawing}<RawTool />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{:else if app.placing}<CollageScreen host={app} name={placed} />{/if}
       <!-- Kept while a screen has its place, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing || !!app.maskTarget || !!app.placing}>
         <StepStack covered={info || drawn} />

@@ -77,8 +77,8 @@ const NOT_YET = 'Not saved yet';
 let uidCounter = 0;
 const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
 
-/** A new Collage's outline, in the setlist's list of masks. */
-const CUTOUT = 'Cutout';
+/** What a new Collage's mask is called, in the setlist's list of them. */
+const PIECE_MASK = 'Mask';
 
 /** A short, typeable seed, like the CLI's. */
 export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
@@ -1044,14 +1044,14 @@ export class App {
     this.changed();
   }
 
-  /** Draw a Collage's outline (the Cutout key). */
+  /** Draw a Collage's outline: its mask, as the page calls it. */
   editOutline(uid: string): void {
     this.wake();
     const s = this.step(uid);
     if (!s || this.cropping || this.rawing) return;
     // A step made without a piece (on glitchRx's command line) gets one.
     if (!this.pieceOf(uid)) {
-      const { lists, piece } = addPiece(this.plainLists(), CUTOUT);
+      const { lists, piece } = addPiece(this.plainLists(), PIECE_MASK);
       this.setLists(lists);
       s.piece = piece;
       this.changed();
@@ -1433,8 +1433,7 @@ export class App {
 
   /**
    * The mask being edited: its holder, a step (with its number in the
-   * stack, from 1) or a group, and how it is named. `label` when it is an
-   * outline rather than a mask.
+   * stack, from 1) or a group, and how it is named.
    */
   get maskTarget(): {
     n: number;
@@ -1443,7 +1442,6 @@ export class App {
     group?: JamGroup;
     title: string;
     name: string;
-    label?: string;
     off: boolean;
   } | null {
     const of = outlined(this.masking);
@@ -1452,7 +1450,7 @@ export class App {
       const step = this.recipe.steps[i];
       if (of) {
         const title = `Step ${i + 1}: ${this.stepName(step)}`;
-        return { n: i + 1, mask: this.outlineOf(of), step, title, name: this.stepName(step), label: CUTOUT, off: !step.enabled };
+        return { n: i + 1, mask: this.outlineOf(of), step, title, name: this.stepName(step), off: !step.enabled };
       }
       return { n: i + 1, mask: step.mask, step, title: `Step ${i + 1}: ${this.stepName(step)}`, name: this.stepName(step), off: !step.enabled };
     }
@@ -1974,7 +1972,7 @@ export class App {
     const uid = newUid();
     const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
     if (effect === 'collage') {
-      const made = addPiece(this.plainLists(), CUTOUT);
+      const made = addPiece(this.plainLists(), PIECE_MASK);
       this.setLists(made.lists);
       step.piece = made.piece;
     }

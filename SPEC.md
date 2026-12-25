@@ -403,6 +403,8 @@ own differences in `web/src/depth-photorx.css`):
   Held above where it starts it stays put, and follows again from there; with
   kept steps under a smushed card it goes up to that card's top, to unsmush.
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
+- **A color channel's key** (Curves, Levels) has a light in its color under its
+  name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
   drawn outside it. In the photo view and edit mode the top bar's shadow lies
@@ -592,7 +594,8 @@ photo's edge; curve handles may pass it.
 
 **Collage.** A step names a piece in the setlist's `pieces`: its outline (one
 of the setlist's named `masks`), a center and copies, the last on top. A new
-step gets an empty outline, "Cutout", and opens it. The outline is drawn with
+step gets an empty outline and opens it. On the page it is the Collage's mask,
+and is drawn with
 the mask tools unchanged (its id is `outline:` and the step's), the copies left
 out of the picture meanwhile; its Brightness reads the original photo, as the
 engine's does. Done leads to placing the copies (rx-ui's `CollageStage` and
@@ -607,7 +610,8 @@ or 204 while the outline is empty. The center is the piece's middle: when a new
 outline moves it, the copies stay where they lie. Duplicating the step makes
 another piece on the same outline. A piece nothing names goes with its step;
 its outline stays in `masks` unless nothing was drawn in it (rx-ui's `lists`,
-which renumbers what is left).
+which renumbers what is left). In the panel each copy is a tile, dragged into
+another order (`moveCopy`).
 
 A preview, zoomed part or mask whose request is dropped stops rendering at
 its next step (`edit::stop`), and the steps already run stay kept.

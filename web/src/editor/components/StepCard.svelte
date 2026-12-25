@@ -130,7 +130,7 @@
             <CollageRow
               {...app.collageOf(step.uid)}
               disabled={!!app.cropping || !!app.rawing}
-              onoutline={() => app.editOutline(step.uid)}
+              onmask={() => app.editOutline(step.uid)}
               onplace={() => app.startPlacing(step.uid)}
             />
           {/if}
