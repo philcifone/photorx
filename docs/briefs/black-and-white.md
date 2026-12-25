@@ -33,6 +33,17 @@ and burn (a masked step does it). Printing.
 **Feel.** A darkroom's words, plain controls. Pick by eye where a small print
 can show it.
 
+## After the first page
+
+Phil is still reviewing it; no picks yet. So far:
+
+- Not happy with how some of the controls are laid out. Which ones: ask.
+- **By hand** should perhaps be the default, not folded away. It is in two
+  places: the color sliders in Gray Mix, and the two colors in Toning.
+
+Next: a second round of the page with by hand open first and the filters and
+small prints as quick starts beside it, in two or three layouts.
+
 ## The states
 
 - A gray photo: no color-into-gray step on offer. If an edit has one, it shows
