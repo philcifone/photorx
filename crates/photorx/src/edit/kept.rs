@@ -118,13 +118,13 @@ struct Done {
 
 /// What decides a step's result, given the picture before it: the step
 /// (its name and its group's number change nothing), its mask with the named
-/// masks and pieces it uses in their places, a collage's piece and outline,
-/// the blend of the group that ends with it, and for a vignette, the crop it
+/// masks and pieces it uses in their places, a collage's pieces and
+/// their outlines, the blend of the group that ends with it, and for a vignette, the crop it
 /// frames.
 pub type StepKey = (
     Step,
     Option<Mask>,
-    Option<(Piece, Mask)>,
+    Vec<(Piece, Mask)>,
     Option<Span>,
     Option<Crop>,
 );
@@ -455,19 +455,29 @@ pub fn keys(recipe: &Recipe, spans: &[Span]) -> Vec<StepKey> {
         .iter()
         .enumerate()
         .map(|(i, s)| {
+            // How a collage's copies lie, by its own count of its pieces:
+            // their numbers in the setlist change nothing.
+            let at = |n: usize| s.pieces.iter().position(|p| *p == n).unwrap_or(n);
             let plain = Step {
                 name: None,
                 group: None,
-                piece: None,
+                pieces: Vec::new(),
+                order: s.order.iter().map(|&[p, c]| [at(p), c]).collect(),
                 mask: None,
                 ..s.clone()
             };
             // One that cannot be looked up was refused before this.
             let lists = recipe.lists();
             let mask = s.mask.as_ref().and_then(|m| lists.resolve(m).ok());
-            let piece = s.piece.and_then(|n| part::piece_of(recipe, n));
+            let pieces = s.pieces.iter().filter_map(|n| part::piece_of(recipe, *n));
             let framed = result_crop.filter(|_| s.effect == "vignette");
-            (plain, mask, piece, group::ending(spans, i).cloned(), framed)
+            (
+                plain,
+                mask,
+                pieces.collect(),
+                group::ending(spans, i).cloned(),
+                framed,
+            )
         })
         .collect()
 }

@@ -52,7 +52,6 @@
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
   import { removeCopy } from 'rx-ui/collage';
-  import CollageScreen from 'rx-ui/CollageScreen.svelte';
   import MaskScreen from 'rx-ui/MaskScreen.svelte';
   import Handle from 'rx-ui/Handle.svelte';
   import type { Place } from 'rx-ui/pane';
@@ -218,11 +217,9 @@
   // grabber drags it up, down, or away for the photo full screen; on a
   // desktop it is the step pane, in cards (0.14.0 slice 9; it was a bar
   // under the stage, D-62), and the photo keeps the whole stage.
-  /** The Collage step whose copies are being placed, by name. */
-  const placed = $derived.by(() => {
-    const s = app.placing ? app.step(app.placing) : undefined;
-    return s ? app.stepName(s) : '';
-  });
+  /** A mask has a screen in the steps' place too; a Collage's pieces are cut
+   *  in its card. */
+  const maskScreen = $derived(!!app.maskTarget && !app.collage);
   const rawInSheet = $derived(!!app.rawing && phone);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
@@ -319,7 +316,7 @@
       e.preventDefault();
       return;
     }
-    if (app.placing && copyKey(e)) {
+    if (app.collage && collageKey(e)) {
       e.preventDefault();
       return;
     }
@@ -373,13 +370,14 @@
     return true;
   }
 
-  /** While a Collage's copies are placed: Delete or Backspace removes the one
-   *  in hand, and Enter or Escape finish. True when the key was one of them. */
-  function copyKey(e: KeyboardEvent): boolean {
+  /** While a Collage is worked on: Enter or Escape finish (cutting leads on to
+   *  moving), and Delete or Backspace removes the copy in hand. True when the
+   *  key was one of them. */
+  function collageKey(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return false;
-    if (e.key === 'Delete' || e.key === 'Backspace') removeCopy(app);
-    else if (e.key === 'Escape' || (e.key === 'Enter' && !t?.closest('button'))) app.stopPlacing();
+    if ((e.key === 'Delete' || e.key === 'Backspace') && app.placing) removeCopy(app);
+    else if (e.key === 'Escape' || (e.key === 'Enter' && !t?.closest('button'))) app.stopCollage();
     else return false;
     return true;
   }
@@ -602,7 +600,7 @@
         picture={photoEl}
         pane={sheetEl}
         labels={{
-          down: rawInSheet ? 'Show the raw settings' : app.masking ? 'Show the mask' : app.placing ? 'Show the copies' : 'Show the steps',
+          down: rawInSheet ? 'Show the raw settings' : maskScreen ? 'Show the mask' : 'Show the steps',
           expanded: 'Shrink the panel',
           normal: 'Expand the panel',
         }}
@@ -624,9 +622,9 @@
           </button>
         </div>
       {/if}
-      {#if app.rawing}<RawTool />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{:else if app.placing}<CollageScreen host={app} name={placed} />{/if}
+      {#if app.rawing}<RawTool />{:else if maskScreen}<MaskScreen host={app} sheet={phone} />{/if}
       <!-- Kept while a screen has its place, so it comes back as it was. -->
-      <div class="steps" class:away={!!app.rawing || !!app.maskTarget || !!app.placing}>
+      <div class="steps" class:away={!!app.rawing || maskScreen}>
         <StepStack covered={info || drawn} />
       </div>
     </div>

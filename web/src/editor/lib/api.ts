@@ -203,15 +203,16 @@ export const maskView = (
   group?: number,
 ): Promise<Blob> => post(`/api/photos/${id}/mask`, { recipe, step, ...(group ? { group } : {}), tint }).then((r) => r.blob());
 
-/** A Collage step's piece, cut out of the picture as it reaches the step, and
+/** One of a Collage step's pieces (its number in the setlist), cut out of the picture as it reaches the step, and
  *  where it lies: x, y, width and height, as shares of the photo. Null while
  *  its outline covers nothing. `step` counts the steps sent, from 0. */
 export async function cutout(
   id: number,
   recipe: RecipeDto,
   step: number,
+  piece: number,
 ): Promise<{ blob: Blob; place: [number, number, number, number] } | null> {
-  const res = await post(`/api/photos/${id}/cutout`, { recipe, step });
+  const res = await post(`/api/photos/${id}/cutout`, { recipe, step, piece });
   if (res.status === 204) return null;
   const place = (res.headers.get('x-place') ?? '').split(',').map(Number) as [number, number, number, number];
   return { blob: await res.blob(), place };

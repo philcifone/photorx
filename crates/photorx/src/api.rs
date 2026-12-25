@@ -4076,8 +4076,9 @@ struct MaskRequest {
 #[derive(Deserialize)]
 struct CutoutRequest {
     recipe: RecipeDto,
-    /// The Collage step, from 0.
+    /// The Collage step, from 0, and its piece, by its number in the setlist.
     step: usize,
+    piece: usize,
 }
 
 fn mask_tint() -> [u8; 3] {
@@ -5596,7 +5597,7 @@ async fn mask_view(
         .into_response())
 }
 
-/// A Collage step's piece as a PNG with transparency, for the page to drag
+/// One of a Collage step's pieces as a PNG with transparency, for the page to drag
 /// about while a copy is placed. Where it lies is in `x-place`: x, y, width
 /// and height, as shares of the photo. 204 while its outline is empty.
 async fn cutout(
@@ -5612,7 +5613,13 @@ async fn cutout(
     let cut = tokio::task::spawn_blocking(move || {
         stop.during(|| {
             let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
-            crate::edit::cutout(&recipe, req.step, &pic, photo_long_edge(&st2, id))
+            crate::edit::cutout(
+                &recipe,
+                req.step,
+                req.piece,
+                &pic,
+                photo_long_edge(&st2, id),
+            )
         })
     })
     .await

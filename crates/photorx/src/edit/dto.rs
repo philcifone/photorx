@@ -163,9 +163,13 @@ pub struct StepDto {
     /// an update): read only, and run after the strokes, as they were then.
     #[serde(default, skip_serializing)]
     pub pin: Vec<glitchrx_core::pull::Pin>,
-    /// A collage step's piece, its place in `pieces`, from 1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub piece: Option<usize>,
+    /// A collage step's pieces, their places in the setlist's `pieces`, from
+    /// 1; and how their copies lie, the bottom one first: a piece, and which
+    /// of its copies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<[usize; 2]>,
     /// The group the step is in (`Step::group`): its place in `groups`,
     /// counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -232,7 +236,8 @@ impl RecipeDto {
                         .cloned()
                         .chain(s.pin.iter().cloned().map(Into::into))
                         .collect(),
-                    piece: s.piece,
+                    pieces: s.pieces.clone(),
+                    order: s.order.clone(),
                     group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
@@ -327,7 +332,8 @@ impl StepDto {
             mask: s.mask.clone(),
             pull: s.pull.clone(),
             pin: Vec::new(),
-            piece: s.piece,
+            pieces: s.pieces.clone(),
+            order: s.order.clone(),
             group: s.group,
         }
     }

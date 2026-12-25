@@ -572,11 +572,11 @@
   // it ends: the second tap of a double tap is not for Export.
   let maskEnded = -Infinity;
   function endMask() {
-    // Done with an outline leads to its copies, and Done again ends those: not
-    // for the second tap of a double tap either.
+    // Done cutting a Collage leads to moving, and Done again ends that: not for
+    // the second tap of a double tap either.
     if (performance.now() - maskEnded < 500) return;
     maskEnded = performance.now();
-    if (editApp.placing) editApp.stopPlacing();
+    if (editApp.collage) editApp.stopCollage();
     else editApp.stopMasking();
   }
   function showExport() {
@@ -1504,7 +1504,7 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
-    action={editing !== null && (editApp.maskTarget || editApp.placing)
+    action={editing !== null && (editApp.maskTarget || editApp.collage)
       ? { kind: 'done', enabled: true, title: 'Done (Enter)', run: endMask }
       : editing !== null
       ? {

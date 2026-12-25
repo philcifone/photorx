@@ -107,15 +107,14 @@ Updated 2026-12-24.
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
 
-On a branch, `collage` (here and in `rx-ui`), tried by Phil: Collage's
-controls, which are to change. Waiting on Phil's picks from
-`docs/options/collage-2/` (many pieces in one step, Cut and Move on its card).
-Then: a step holds several pieces in `glitchrx-core` (glitchRx's side, before
-its `v0.12.0`), and the controls are rebuilt in `rx-ui`. Before merging: tag
-`rx-ui` 0.5.0 and pin it. The branch also has lights for the channel keys of
-Curves and Levels, the mask tools in one grid, no shadow on the photo from the
-top bar and no word in it, the add tab's edge light, and the gray-point key
-without its words.
+On a branch, `collage` (here and in `rx-ui`), waiting for Phil to try:
+Collage's controls on its card, with many pieces in one step. The engine side is
+glitchRx's local branch `collage-pieces`. Before merging: a `glitchrx-core` tag
+with it, pinned in `crates/photorx/Cargo.toml` (until then the branch builds only
+with that pin changed by hand), and `rx-ui` 0.5.0 tagged and pinned. The branch
+also has lights for the channel keys of Curves and Levels, the mask tools in one
+grid, no shadow on the photo from the top bar and no word in it, the add tab's
+edge light, and the gray-point key without its words.
 
 Next, in this order:
 

@@ -117,20 +117,17 @@ library.
 
 - **Outlining is ordinary mask mode**, with every tool. A corner can be
   missed and dragged again, a brush lifted, a part added: nothing jumps out.
-- **Leaving mask mode lifts the piece**, once, with its handles (8.4).
-- **Going back in** puts the copies aside and shows the outline; leaving
-  again updates the piece, and its copies keep their places.
-- **Its controls**, picked 2026-12-24 (`docs/options/collage/`):
-  - A new Collage opens on the add menu; no tool is chosen for you. Never
-    say "circle what you want": it sounds as if the app finds the figure.
-  - The copies have a screen of their own in the panel, as masks do. Done
-    with the outline leads to it, and its Cutout key leads back.
-  - The copy in hand has a frame: corners to size it, a handle to turn it.
-    No sliders; the numbers show on the photo during a drag.
-  - Flip, To front, another copy and Remove float beside the copy, and hide
-    during a drag.
-  - Another copy: the + key, or a drag out of the original, which has a
-    dashed outline while copies are placed.
+- **Its controls**, picked 2026-12-24 (`docs/options/collage-2/`): they live on
+  the step's card. It opens on Cut, a scissors key that glows; pressed again,
+  Move beside it takes over; both can be off. Any number of shapes can be cut
+  before leaving Cut, and each new shape is a new piece.
+- A new copy lies in place, with its outline: no jump, and no keys on the photo.
+- The copy in hand has a frame: corners to size it, a handle to turn it. No
+  sliders; the numbers show on the photo during a drag. Another copy is a key,
+  or a drag out of the original.
+- The card has no mask of its own, only opacity. Each cut shape has its own
+  opacity and feather.
+- Never say "circle what you want": it sounds as if the app finds the figure.
 - An empty outline lifts nothing. Only Collage lifts: on any other step a
   closed shape is a mask and nothing more.
 
@@ -206,7 +203,7 @@ offset = [-0.3, 0.02]  # and scale, angle, flip
 
 [[step]]
 effect = "collage"
-piece = 1
+pieces = [1]           # any number; order = [[piece, copy], ...] is optional
 
 [[step]]
 effect = "bitcrush"
@@ -235,8 +232,8 @@ which = "copy"         # copy, original, both
   the step today, so old setlists open with that switch set.
 - A listed mask may use another only if that makes no circle.
 
-A Collage step may also have a mask of its own, as any step: it limits where
-the copies land.
+The engine lets a Collage step have a mask of its own, limiting where the
+copies land; the apps do not offer one.
 
 ### Other needs
 

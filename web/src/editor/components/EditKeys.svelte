@@ -9,7 +9,7 @@
   import { app } from '../lib/app.svelte';
 </script>
 
-{#if app.maskTarget || app.placing}
+{#if app.maskTarget || app.collage}
   <button
     class="icon-btn flat compare"
     class:on={app.comparing}

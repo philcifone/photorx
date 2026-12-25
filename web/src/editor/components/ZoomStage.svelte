@@ -448,7 +448,7 @@
         style:--map="url({app.clipped.url})"
       ></div>
     {/if}
-    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking}
+    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking && !app.cutting}
       <!-- photoRx (D-67): Zone EQ's map in place of the picture, so Size
            can be judged: regions should be even, borders sharp. -->
       <img
@@ -461,6 +461,10 @@
         style:width="{rect.w}px"
         style:height="{rect.h}px"
       />
+    {/if}
+    {#if app.cutting && g && maskRect}
+      <!-- Where the other pieces are; the fingers are the painter's. -->
+      <CollageStage host={app} rect={maskRect} visible={rect} stage={g.box} hidden={app.comparing} />
     {/if}
     {#if app.masking && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past

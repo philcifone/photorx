@@ -159,8 +159,10 @@ export interface StepDto {
   mask?: Mask;
   /** A pull step's strokes and pins, in the order made (D-64, D-68). */
   pull?: PullMark[];
-  /** A collage step's piece, counted from 1 (0.18.0). */
-  piece?: number;
+  /** A collage step's pieces, counted from 1, and how their copies lie, the
+   *  last on top: a piece, and which of its copies (0.18.0). */
+  pieces?: number[];
+  order?: [number, number][];
 }
 
 /** One thing drawn on a pull step: a stroke or a pin (it has `from`). */
