@@ -60,7 +60,7 @@ Updated 2026-12-25.
 
 ## In progress
 
-0.18.0 so far, merged to `main` and pushed (not released):
+0.18.0 so far, merged to `main` (not released):
 
 - `rx-ui-0.2.3`: the pin moved, the copies it replaces gone, the shared
   web pieces marked `RX-UI:`.
@@ -107,7 +107,7 @@ Updated 2026-12-25.
 - `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
   Lightness.
 
-Merged to `main` on 2026-12-25, not pushed:
+Merged to `main` on 2026-12-25:
 
 - `crop-key`, `one-card`, `drag-group`: the Crop key lit by any correction and Reset
   clearing them, one step's card open at a time, drag to group.
@@ -119,11 +119,11 @@ Merged to `main` on 2026-12-25, not pushed:
 
 Parts 1 and 2 (`docs/briefs/masks-and-pieces.md`) are finished.
 
-Black and white (part 3) is on the branch `bw-options` (worktree
+Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
 (`docs/options/black-and-white-2/`) waits for Phil's picks.
 
-Merged to `main` here, **not pushed** (Phil: not yet):
+Also merged to `main`:
 
 - `mask-parts`: the rest of the mask tools (SPEC 15.2): grow or shrink, color
   range, a mask from a Collage piece, Ellipse, Loop, flow and pen pressure, and
@@ -139,7 +139,7 @@ Merged to `main` here, **not pushed** (Phil: not yet):
 Next, in this order:
 
 1. **Phil tries them** on 7979.
-2. Phil's picks on round two of the black and white page, then building it.
+2. The release, when Phil says, together with glitchRx 0.12.0.
 
 It waits on:
 
@@ -150,16 +150,14 @@ It waits on:
 ## Next up
 
 - **0.18.0**, one big release (ROADMAP): the engineering, then masks and
-  duplicating a piece, then black and white. Masks and black and white
-  each start with a brief and an options round.
-- **0.19.0:** several photos in one window, and importing a card.
+  duplicating a piece.
+- **0.19.0:** importing a card, and black and white, first; then several
+  photos in one window. Importing a card starts with a brief and an options
+  round.
 
 Later, no order:
 
 - Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
-- Import a shoot or a card (ROADMAP, Later).
-- Several photos in one window, with glitchRx: single-instance plugin
-  first (ROADMAP, Later).
 
 ## Open questions
 

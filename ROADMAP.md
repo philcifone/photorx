@@ -10,17 +10,16 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.18.0: solid ground, masks, and black and white
+## 0.18.0: solid ground, and masks
 
 Phil, 2026-12-22: fewer, bigger releases. A release is several finished
 pieces of work, each its own branch, merged to `main` when done and
 tried there; the version goes out when Phil says. A bug that bites in the
-meantime can still get a small fix release of its own. Three parts, in
+meantime can still get a small fix release of its own. Two parts, in
 this order:
 
 1. [Engineering](#part-1-engineering)
 2. [Masks, and duplicating a piece](#part-2-masks-and-duplicating-a-piece)
-3. [Black and white](#part-3-black-and-white)
 
 ### Part 1: engineering
 
@@ -322,10 +321,8 @@ piece, or everything but the piece. It changes pixels, so it is a step.
 - **The step is called Collage.**
 - ✓ **How it works.** On the step's card: cut any number of pieces with the mask
   tools, then place copies of them. SPEC has the rest.
-- ○ **Glitching only the piece, or all but it:** a mask part that means
-  "the piece from that step" and follows it when it is dragged; Paint out
-  gives everything else. The engine has it (a mask's `piece` part); the control
-  for it is left.
+- ✓ **Glitching only the piece, or all but it:** a mask part, A Collage piece,
+  that follows the piece when it is dragged. SPEC 15.2 has the rest.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 
@@ -354,7 +351,23 @@ Out one tap away, and glitchRx's top bar for mask mode. Picked on
 - ✓ **Every slider on one line,** as the Raw toolbox's are, in the step cards,
   the mask screen and the export sheet.
 
-### Part 3: black and white
+## 0.19.0: importing a card, and black and white
+
+The second big release. Its two main priorities:
+
+1. ○ **Import a shoot or a card.** Brief and options round first; the longer
+   notes are under [Later](#later-in-no-set-order).
+2. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
+   options page are on the branch `bw-options`.
+
+After those, if they fit:
+
+- ○ Several photos in one window, on 0.18.0's one app at a time; then
+  copying steps and masks between photos, and placing a piece of one photo
+  in another.
+- ○ Compare over a whole burst (below).
+
+### Black and white
 
 ○ Phil, 2026-12-08 and 2026-12-22. A detailed black and white area, which
 must work really well on **scanned black and white film** (scanRx's
@@ -394,17 +407,6 @@ filtered.
   scan is often stored as RGB, sometimes with a slight cast); scanRx's
   film type could settle it for `.snrx`. A color photo with a Conversion
   step counts as gray after it. The user can override.
-
-## 0.19.0: several photos, and getting them in
-
-The second big release. Briefs and options rounds first; the longer notes
-are under [Later](#later-in-no-set-order).
-
-- ○ Several photos in one window, on 0.18.0's one app at a time; then
-  copying steps and masks between photos, and placing a piece of one photo
-  in another.
-- ○ Import a shoot or a card.
-- ○ Compare over a whole burst (below).
 
 ## 1.0.0: the file formats made official
 
