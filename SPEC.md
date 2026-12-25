@@ -400,6 +400,8 @@ own differences in `web/src/depth-photorx.css`):
   pressed, or the one the grid shows, sinks in. A chevron at the right leads
   into the folder; in the tree it opens the folder in place instead.
 - **The smush line** is a flat line; its handle is a key, green while held.
+  Held above where it starts it stays put, and follows again from there; with
+  kept steps under a smushed card it goes up to that card's top, to unsmush.
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
