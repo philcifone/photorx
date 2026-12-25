@@ -7,8 +7,11 @@
 //! Nelder-Mead (the "downhill simplex"): three numbers, a smooth cost, no
 //! derivatives needed. Each line costs its angle off vertical or
 //! horizontal, squared, in degrees; a faint pull towards where the dials
-//! were settles what the lines leave open (vertical lines alone say
-//! nothing about the sideways tilt).
+//! were settles what the lines leave open.
+//!
+//! Lines of one kind never need the other kind's tilt: vertical lines alone
+//! leave the sideways tilt as it is, horizontal ones the up-down tilt. Left
+//! free, it makes up what a dial at its end cannot do, and skews the photo.
 
 use crate::geometry::Mat;
 
@@ -78,7 +81,11 @@ pub fn upright(
         return from;
     }
     let start = from.to_array();
+    let has = |kind: bool| lines.iter().any(|&(_, vertical)| vertical == kind);
+    let free = [true, has(true), has(false)];
+    let held = |v: [f64; 3]| [0, 1, 2].map(|i| if free[i] { v[i] } else { start[i] });
     let cost = |v: [f64; 3]| -> f64 {
+        let v = held(v);
         // Outside the dials' ranges: no.
         if v.iter().zip(LIMITS).any(|(x, l)| x.abs() > l) {
             return f64::INFINITY;
@@ -99,7 +106,7 @@ pub fn upright(
             .sum();
         sum + 1e-3 * pull
     };
-    let best = nelder_mead(cost, start, [2.0, 8.0, 8.0], 400);
+    let best = held(nelder_mead(cost, start, [2.0, 8.0, 8.0], 400));
     // To the dials' steps: a tenth of a degree, whole percents.
     Frame {
         angle: (best[0] * 10.0).round() / 10.0,
@@ -209,6 +216,36 @@ mod tests {
         vertical: 0.0,
         horizontal: 0.0,
     };
+
+    #[test]
+    fn lines_of_one_kind_leave_the_other_tilt_alone() {
+        // Walls that lean more than the strongest tilt can stand up, off to
+        // one side: the sideways tilt does not make up the rest.
+        for lean in [150.0, 300.0, 700.0] {
+            let walls = [
+                ((900.0 + lean, 300.0, 900.0, 1700.0), true),
+                ((2700.0 - lean, 300.0, 2700.0, 1700.0), true),
+            ];
+            let from = Frame {
+                horizontal: 12.0,
+                ..LEVEL
+            };
+            let f = upright(&walls, matrix, from);
+            assert_eq!(f.horizontal, 12.0, "{lean}: {f:?}");
+            assert!(f.vertical > 50.0, "{lean}: {f:?}");
+            // The same lying down: floors and roofs that run together.
+            let floors = [
+                ((400.0, 500.0 + lean, 2600.0, 500.0), false),
+                ((400.0, 1700.0 - lean, 2600.0, 1700.0), false),
+            ];
+            let from = Frame {
+                vertical: -7.0,
+                ..LEVEL
+            };
+            let f = upright(&floors, matrix, from);
+            assert_eq!(f.vertical, -7.0, "{lean}: {f:?}");
+        }
+    }
 
     #[test]
     fn two_verticals_find_the_turn_and_the_tilt() {
