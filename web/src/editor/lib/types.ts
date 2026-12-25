@@ -137,12 +137,15 @@ export interface ServerConfig {
  * How many interleaved channels the samples form: mono, stereo, or three
  * (with 8-bit samples, one per color, so R, G and B are processed alone).
  */
-import type { Mask, MaskOp } from 'rx-ui/mask';
+import type { Lists } from 'rx-ui/lists';
+import type { Mask } from 'rx-ui/mask';
 
 export type Channels = 1 | 2 | 3;
 
 // Masks are rx-ui's: the tools that make them are shared.
 export type { Mask, MaskCommon, MaskKind, MaskMode, MaskOp, NewShape, Stroke } from 'rx-ui/mask';
+// And the setlist's tables of named masks and pieces, which steps name by number.
+export type { ListedMask, Lists, Piece } from 'rx-ui/lists';
 
 /** A step as sent to the server. Seeds are strings: they are full u64s. */
 export interface StepDto {
@@ -156,8 +159,10 @@ export interface StepDto {
   mask?: Mask;
   /** A pull step's strokes and pins, in the order made (D-64, D-68). */
   pull?: PullMark[];
-  /** A collage step's piece, counted from 1 (0.18.0). */
-  piece?: number;
+  /** A collage step's pieces, counted from 1, and how their copies lie, the
+   *  last on top: a piece, and which of its copies (0.18.0). */
+  pieces?: number[];
+  order?: [number, number][];
 }
 
 /** One thing drawn on a pull step: a stroke or a pin (it has `from`). */
@@ -188,27 +193,6 @@ export interface PullStroke {
    * before brushes; each of those is a brush of its own.
    */
   brush?: number;
-}
-
-/** A mask with a name, which any step can use. */
-export interface ListedMask {
-  name: string;
-  invert?: boolean;
-  op?: MaskOp[];
-}
-
-/** A piece of the photo and its copies: what a Collage step draws. */
-export interface Piece {
-  /** Its outline: a named mask, counted from 1. */
-  mask: number;
-  center: [number, number];
-  copy?: { offset: [number, number]; scale?: number; angle?: number; flip?: boolean }[];
-}
-
-/** The tables steps and mask parts name by number, from 1. */
-export interface Lists {
-  masks?: ListedMask[];
-  pieces?: Piece[];
 }
 
 export interface RecipeDto extends Lists {

@@ -286,15 +286,12 @@ open, and wins where it differs from this section.
    setlist version lands well before 1.0.0 makes the formats official.
 3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` and merged:
    everything it added kept, turned and rendered. Its tag
-   for release is `v0.12.0`: move the pin before 0.18.0. ▶ The controls go in
-   `rx-ui`, Collage's first (picks: the brief, "Collage"); then both apps move
-   their pins.
+   for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
+   controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools go in `rx-ui`
+   next; then both apps move their pins.
 
-   With the controls: a smush whose kept steps use a named mask or a piece,
-   made again after the photo was turned, reads the lists as turned
-   (`edit::smush::top`); they must be turned back for it. And anything that
-   joins two setlists (presets, pasting edits) must renumber them, as
-   glitchRx's `lists.ts` does.
+   Anything that will join two setlists (presets, pasting edits) must renumber
+   the named masks and pieces, as `rx-ui`'s `joinLists` does.
 
 #### The brush and the overlay (screen only)
 
@@ -306,7 +303,7 @@ screen, leaving a mode, shapes staying on the photo (SPEC 15.2).
 These say *where* a step shows, so they are parts or settings of a mask,
 not effects.
 
-- ○ **Refine edge:** a rough mask follows the photo's own edges (hair, a
+- ✓ **Refine edge:** a rough mask follows the photo's own edges (hair, a
   skyline), with a guided filter; no machine learning. The biggest gain in
   quality.
 - ○ **Color range:** tap a color, the mask follows it.
@@ -323,18 +320,12 @@ a copy of the piece is placed: doubling a figure, glitching only the
 piece, or everything but the piece. It changes pixels, so it is a step.
 
 - **The step is called Collage.**
-- ○ **How it works.** The step's mask is the *source*: outline the piece
-  with any mask tool, leave mask mode, then drag, scale, turn or flip the copy. A feathered
-  mask gives a soft-edged piece. It stays editable, and several copies are
-  several steps (or a count, in the brief).
+- ✓ **How it works.** On the step's card: cut any number of pieces with the mask
+  tools, then place copies of them. SPEC has the rest.
 - ○ **Glitching only the piece, or all but it:** a mask part that means
   "the piece from that step" and follows it when it is dragged; Paint out
-  gives everything else. The brief settles how a mask names a step so that
-  reordering, grouping, smushing or deleting it is safe.
-- ○ **What it needs:** an engine step that reads one place and writes
-  another (a mask today only limits where a result lands); the cutout sent
-  to the browser with its transparency, so dragging is smooth; zoomed
-  patches rendered with the source area too.
+  gives everything else. The engine has it (a mask's `piece` part); the control
+  for it is left.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 

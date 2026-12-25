@@ -1,7 +1,7 @@
 <!-- Edit mode's keys in the top bar: Undo and Redo, in photoRx's icon
-     buttons. While a mask is worked on, glitchRx's bar for it: "Mask", and a
-     key to hold for the original, since holding the photo paints. Otherwise
-     the photo itself is held (ZoomStage), or the \ key. -->
+     buttons. While a mask or a Collage is worked on, a key to hold for the
+     original comes before them, since holding the photo paints. Otherwise the
+     photo itself is held (ZoomStage), or the \ key. -->
 <script lang="ts">
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -9,8 +9,7 @@
   import { app } from '../lib/app.svelte';
 </script>
 
-{#if app.maskTarget}
-  <span class="kind" role="status">Mask</span>
+{#if app.maskTarget || app.collage}
   <button
     class="icon-btn flat compare"
     class:on={app.comparing}
@@ -38,13 +37,6 @@
 </button>
 
 <style>
-  .kind {
-    flex: none;
-    font-family: var(--font-head);
-    font-size: 1.05rem;
-    padding: 0 4px 0 8px;
-  }
-
   /* Held, its disc fills at once: one change, no fades (as glitchRx's, where
      a dim and a fade together showed the icon twice on iOS). */
   .compare,
@@ -66,12 +58,5 @@
   .compare.on .disc {
     background: var(--accent);
     color: var(--accent-fg);
-  }
-
-  /* No room for the word beside the folder's tab; the panel says it too. */
-  @media (max-width: 389px) {
-    .kind {
-      display: none;
-    }
   }
 </style>

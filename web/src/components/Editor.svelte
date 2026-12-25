@@ -51,6 +51,7 @@
   import ExportDialog from '../editor/components/ExportDialog.svelte';
   import GeometryTool from '../editor/components/GeometryTool.svelte';
   import RawTool from '../editor/components/RawTool.svelte';
+  import { removeCopy } from 'rx-ui/collage';
   import MaskScreen from 'rx-ui/MaskScreen.svelte';
   import Handle from 'rx-ui/Handle.svelte';
   import type { Place } from 'rx-ui/pane';
@@ -216,6 +217,9 @@
   // grabber drags it up, down, or away for the photo full screen; on a
   // desktop it is the step pane, in cards (0.14.0 slice 9; it was a bar
   // under the stage, D-62), and the photo keeps the whole stage.
+  /** A mask has a screen in the steps' place too; a Collage's pieces are cut
+   *  in its card. */
+  const maskScreen = $derived(!!app.maskTarget && !app.collage);
   const rawInSheet = $derived(!!app.rawing && phone);
   // The photo fills the screen in full view, and always while cropping,
   // as in glitchRx (its App.svelte), so the frame has room on a phone.
@@ -312,6 +316,10 @@
       e.preventDefault();
       return;
     }
+    if (app.collage && collageKey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (app.retouching && spotKey(e)) {
       e.preventDefault();
       return;
@@ -359,6 +367,18 @@
     } else if (e.key === 'Escape' || (e.key === 'Enter' && !t?.closest('button'))) {
       app.stopRetouching();
     } else return false;
+    return true;
+  }
+
+  /** While a Collage is worked on: Enter or Escape finish (cutting leads on to
+   *  moving), and Delete or Backspace removes the copy in hand. True when the
+   *  key was one of them. */
+  function collageKey(e: KeyboardEvent): boolean {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('input, textarea, select')) return false;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && app.placing) removeCopy(app);
+    else if (e.key === 'Escape' || (e.key === 'Enter' && !t?.closest('button'))) app.stopCollage();
+    else return false;
     return true;
   }
 
@@ -580,7 +600,7 @@
         picture={photoEl}
         pane={sheetEl}
         labels={{
-          down: rawInSheet ? 'Show the raw settings' : app.masking ? 'Show the mask' : 'Show the steps',
+          down: rawInSheet ? 'Show the raw settings' : maskScreen ? 'Show the mask' : 'Show the steps',
           expanded: 'Shrink the panel',
           normal: 'Expand the panel',
         }}
@@ -602,9 +622,9 @@
           </button>
         </div>
       {/if}
-      {#if app.rawing}<RawTool />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{/if}
+      {#if app.rawing}<RawTool />{:else if maskScreen}<MaskScreen host={app} sheet={phone} />{/if}
       <!-- Kept while a screen has its place, so it comes back as it was. -->
-      <div class="steps" class:away={!!app.rawing || !!app.maskTarget}>
+      <div class="steps" class:away={!!app.rawing || maskScreen}>
         <StepStack covered={info || drawn} />
       </div>
     </div>
@@ -761,6 +781,21 @@
     position: relative;
   }
 
+  /* The top bar's shadow falls on the stage, under the photo: photos are never
+     shaded. (The bar draws none of its own meanwhile: TopBar's `over-photo`.) */
+  .stage::before,
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: var(--bar-h);
+    box-shadow: var(--cast);
+    pointer-events: none;
+  }
+  /* The panel's is over what it holds; a phone's panel is not at the bar. */
+  .sheet::before {
+    z-index: 3;
+  }
   .picture {
     flex: 1;
     min-height: 0;
@@ -1207,6 +1242,9 @@
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */
+    .sheet::before {
+      content: none;
+    }
     .sheet {
       border-left: none;
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;

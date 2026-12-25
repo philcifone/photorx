@@ -97,6 +97,7 @@
 </script>
 
 <header
+  class={{ 'over-photo': tools !== null }}
   bind:clientWidth={barW}
   style:--name-w={phone.current ? `${pullW}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
@@ -306,6 +307,25 @@
     outline: 2px solid var(--accent-fg);
     outline-offset: 4px;
     border-radius: 6px;
+  }
+
+  /* In edit mode the bar is at a photo, and nothing falls on it: the editor
+     draws the bar's shadow under the photo, and a tab's ends with its side,
+     4px under its face. On a phone the photo starts at the face's foot, so the
+     side ends there too: dark and see-through, it reads as a shadow. The menu
+     pulled down does cast one. On a wide screen the green tab is over the
+     steps' panel, and keeps its. */
+  .over-photo::before {
+    box-shadow: none;
+  }
+  .over-photo :global(:is(.name.tab, .pull:not(.out) .tab) .side) {
+    clip-path: inset(-40px -40px -4px);
+  }
+  @media (max-width: 760px) {
+    .over-photo .end :global(.side),
+    .over-photo :global(.pull:not(.out) .tab .side) {
+      clip-path: inset(-40px -40px 0);
+    }
   }
 
   /* ---- The bar's contents ---------------------------------------- */

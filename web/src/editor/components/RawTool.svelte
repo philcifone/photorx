@@ -221,10 +221,10 @@
                   class:on={picking}
                   onclick={() => app.togglePicker()}
                   aria-pressed={picking}
-                  title="Drag the loupe onto something neutral gray"
+                  title="Pick a gray point: drag the loupe onto something neutral gray"
+                  aria-label="Pick a gray point"
                 >
                   <Pipette size={17} strokeWidth={1.75} />
-                  Pick a gray point
                 </button>
               {/if}
               {#each c.settings as k (k)}
@@ -427,11 +427,9 @@
 
   .gray {
     align-self: flex-start;
-    gap: 7px;
     min-height: 36px;
     margin: 2px 0 8px;
-    padding: 4px 13px 4px 10px;
-    font-size: 0.9rem;
+    padding: 4px 14px;
   }
 
   .gray :global(svg) {

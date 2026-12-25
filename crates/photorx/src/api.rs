@@ -196,6 +196,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/color", post(color_at))
         .route("/api/photos/{id}/spot-source", post(spot_source))
         .route("/api/photos/{id}/mask", post(mask_view))
+        .route("/api/photos/{id}/cutout", post(cutout))
         .route("/api/photos/{id}/smush", post(smush))
         .route("/api/smush/{picture}", get(smush_held))
         .route("/api/effects", get(effects))
@@ -4072,6 +4073,14 @@ struct MaskRequest {
     tint: [u8; 3],
 }
 
+#[derive(Deserialize)]
+struct CutoutRequest {
+    recipe: RecipeDto,
+    /// The Collage step, from 0, and its piece, by its number in the setlist.
+    step: usize,
+    piece: usize,
+}
+
 fn mask_tint() -> [u8; 3] {
     [204, 36, 29]
 }
@@ -5582,6 +5591,49 @@ async fn mask_view(
         [
             (header::CONTENT_TYPE, "image/png".to_string()),
             (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        png,
+    )
+        .into_response())
+}
+
+/// One of a Collage step's pieces as a PNG with transparency, for the page to drag
+/// about while a copy is placed. Where it lies is in `x-place`: x, y, width
+/// and height, as shares of the photo. 204 while its outline is empty.
+async fn cutout(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<CutoutRequest>,
+) -> ApiResult<Response> {
+    let recipe = edit_recipe(&st, id, &req.recipe)?;
+    // Held while this waits: the page gone, the render stops (edit::stop).
+    let waiter = crate::edit::stop::Waiter::new();
+    let stop = waiter.stop();
+    let st2 = st.clone();
+    let cut = tokio::task::spawn_blocking(move || {
+        stop.during(|| {
+            let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
+            crate::edit::cutout(
+                &recipe,
+                req.step,
+                req.piece,
+                &pic,
+                photo_long_edge(&st2, id),
+            )
+        })
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    let Some((place, png)) = cut else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    let place = place.map(|v| v.to_string()).join(",");
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+            (header::HeaderName::from_static("x-place"), place),
         ],
         png,
     )

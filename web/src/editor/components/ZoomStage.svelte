@@ -25,6 +25,7 @@
   import { photoRect } from 'rx-ui/mask';
   import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
+  import CollageStage from 'rx-ui/CollageStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
   import SpotPainter from './SpotPainter.svelte';
@@ -37,6 +38,10 @@
   // fingers still pinch and pan.
   // photoRx (0.13.0): or Retouch's spots, which take one finger the same way.
   let painter = $state<ReturnType<typeof MaskPainter> | ReturnType<typeof SpotPainter>>();
+  // (0.18.0) Or a Collage's copies, which take only what lands on them: one
+  // finger beside them pans, or holds for the original, and two zoom.
+  let copies = $state<ReturnType<typeof CollageStage>>();
+  const tool = $derived(copies ?? painter);
   const drawing = $derived(app.drawing);
   /** The cursor the painter asks for while masking. */
   let paintCursor = $state('default');
@@ -121,6 +126,7 @@
     | { kind: 'pan'; last: Point }
     | { kind: 'hold' } // showing the original
     | { kind: 'paint' } // the mask painter has it
+    | { kind: 'pair' } // two fingers on a Collage's copy
     | { kind: 'pinch'; last: Spread } // the fingers at the last move
     | { kind: 'spent' }; // fingers still down after a pinch: ignored until all lift
   let gesture: Gesture | null = null;
@@ -139,11 +145,20 @@
     return spread(a, b);
   }
 
+  /** The two fingers down, as a Collage's copies take them. */
+  function pairOf(): [[number, number], [number, number]] {
+    const [a, b] = [...points.values()];
+    return [
+      [a.x, a.y],
+      [b.x, b.y],
+    ];
+  }
+
   /** Whatever one finger was doing stops: a stroke is dropped, the original hides. */
   function stopOne() {
     if (gesture?.kind === 'press' || gesture?.kind === 'wait') clearTimeout(gesture.timer);
     if (gesture?.kind === 'hold') app.compare(false);
-    if (gesture?.kind === 'paint') painter?.cancel();
+    if (gesture?.kind === 'paint') tool?.cancel();
   }
 
   function down(e: PointerEvent) {
@@ -167,7 +182,7 @@
     points.set(e.pointerId, p);
     if (points.size === 2) {
       stopOne();
-      gesture = { kind: 'pinch', last: twoFingers() };
+      gesture = copies?.pair(...pairOf()) ? { kind: 'pair' } : { kind: 'pinch', last: twoFingers() };
       return;
     }
     if (points.size > 2) return;
@@ -184,7 +199,9 @@
         app.compare(true);
       }, PAINT_HOLD_MS);
       gesture = { kind: 'wait', start: p, timer, e };
-    } else if (drawing) {
+    } else if (copies?.down(e)) {
+      gesture = { kind: 'paint' };
+    } else if (drawing && !app.placing) {
       gesture = painter ? { kind: 'paint' } : { kind: 'spent' };
       painter?.down(e);
     } else {
@@ -200,13 +217,16 @@
   function move(e: PointerEvent) {
     if (!points.has(e.pointerId)) {
       // The mouse moving with no button down: the brush outline, the cursor.
-      if (drawing) painter?.move(e);
+      if (drawing) tool?.move(e);
       return;
     }
     const p = onStage(e);
     points.set(e.pointerId, p);
     if (!gesture || !g) return;
     switch (gesture.kind) {
+      case 'pair':
+        if (points.size >= 2) copies?.pairMove(...pairOf());
+        break;
       case 'pinch':
         // Step by step from the last move, not from where the pinch began:
         // past the zoom's limits a pinch reverses at once instead of
@@ -226,7 +246,7 @@
         painter?.move(e);
         break;
       case 'paint':
-        painter?.move(e);
+        tool?.move(e);
         break;
       case 'press':
         if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) <= SLOP) break;
@@ -255,18 +275,19 @@
     if (!points.has(e.pointerId)) return;
     points.delete(e.pointerId);
     const was = gesture;
+    if (was?.kind === 'pair') copies?.pairEnd();
     if (points.size === 0) {
       gesture = null;
       panning = false;
-    } else if (was?.kind === 'pinch') {
+    } else if (was?.kind === 'pinch' || was?.kind === 'pair') {
       gesture = { kind: 'spent' }; // one finger left: wait for it to lift
     }
     // Cancelled by the browser, or the capture lost with the finger still
     // down: no tap, and a stroke is dropped.
     const cancelled = e.type !== 'pointerup';
     if (was?.kind === 'paint') {
-      if (cancelled) painter?.cancel();
-      else painter?.up(e);
+      if (cancelled) tool?.cancel();
+      else tool?.up(e);
     } else if (was?.kind === 'wait') {
       clearTimeout(was.timer);
       if (!cancelled) {
@@ -315,7 +336,7 @@
     }
   }
 
-  const cursor = $derived(drawing ? paintCursor : panning ? 'grabbing' : app.zoomed ? 'grab' : 'default');
+  const cursor = $derived(drawing && !(app.placing && paintCursor === 'default') ? paintCursor : panning ? 'grabbing' : app.zoomed ? 'grab' : 'default');
 </script>
 
 <div
@@ -327,7 +348,7 @@
   onpointerup={up}
   onpointercancel={up}
   onlostpointercapture={up}
-  onpointerleave={() => painter?.leave()}
+  onpointerleave={() => tool?.leave()}
   oncontextmenu={(e) => e.preventDefault()}
   role="img"
   aria-label={alt}
@@ -427,7 +448,7 @@
         style:--map="url({app.clipped.url})"
       ></div>
     {/if}
-    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking}
+    {#if app.zoneMap.uid && app.zoneMap.url && !app.comparing && !app.masking && !app.cutting}
       <!-- photoRx (D-67): Zone EQ's map in place of the picture, so Size
            can be judged: regions should be even, borders sharp. -->
       <img
@@ -440,6 +461,10 @@
         style:width="{rect.w}px"
         style:height="{rect.h}px"
       />
+    {/if}
+    {#if app.cutting && g && maskRect}
+      <!-- Where the other pieces are; the fingers are the painter's. -->
+      <CollageStage host={app} rect={maskRect} visible={rect} stage={g.box} hidden={app.comparing} />
     {/if}
     {#if app.masking && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
@@ -457,6 +482,16 @@
     {:else if app.retouching && !app.comparing && app.retouchTarget && g && maskRect}
       <!-- photoRx: spots are shares of the whole photo too. -->
       <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} />
+    {:else if app.placing && g && maskRect}
+      <CollageStage
+        bind:this={copies}
+        bind:cursor={paintCursor}
+        host={app}
+        rect={maskRect}
+        visible={rect}
+        stage={g.box}
+        hidden={app.comparing}
+      />
     {/if}
   {:else}
     <!-- photoRx: the picture's size is not known until the first preview:

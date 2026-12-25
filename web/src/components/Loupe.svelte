@@ -697,6 +697,15 @@
     outline: none;
     overflow: hidden;
   }
+  /* The header's shadow falls on the stage, under the photo: photos are never
+     shaded. */
+  .loupe::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--bar-h) + env(safe-area-inset-top));
+    box-shadow: var(--cast);
+  }
   .loupe.zoomed {
     cursor: grab;
   }
@@ -854,7 +863,6 @@
     color: var(--fg);
     /* The family's translucent bar: the cards' color, frosted. */
     border-bottom: 1px solid var(--line);
-    box-shadow: var(--cast);
     background: color-mix(in srgb, var(--card) 78%, transparent);
     backdrop-filter: saturate(180%) blur(20px);
   }
@@ -890,6 +898,11 @@
     font-weight: 600;
     /* Only the painted tab takes taps, not the corner above its curve. */
     pointer-events: none;
+  }
+  /* Its shadow, and its see-through side, end at its foot: a photo zoomed in
+     is right under it. */
+  .edit-tab :global(.side) {
+    clip-path: inset(-40px -40px 0);
   }
   .edit-tab:focus-visible {
     outline: none;

@@ -206,7 +206,7 @@ impl Run {
         Ok(())
     }
 
-    /// True if its mask or its piece reads the original photo.
+    /// True if its mask or one of its pieces reads the original photo.
     pub fn reads_original(&self) -> bool {
         match self {
             Run::Nothing => false,
@@ -240,7 +240,7 @@ pub fn uses_lists(recipe: &Recipe) -> bool {
         .steps
         .iter()
         .chain(kept)
-        .any(|s| s.piece.is_some() || names(&s.mask))
+        .any(|s| !s.pieces.is_empty() || names(&s.mask))
         || recipe.groups.iter().any(|g| names(&g.mask))
 }
 

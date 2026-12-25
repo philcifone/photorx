@@ -106,12 +106,16 @@ Updated 2026-12-24.
 
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
-Its new parts have no controls yet.
+
+On the branch `refine`, which holds `collage` too, tried and approved by Phil:
+Collage's controls on its card, Refine, and icon-only mask keys. `rx-ui` 0.5.0 is
+out and pinned. Before merging: glitchRx's `collage-pieces` merged, tagged
+(`core-v0.12.0-alpha.2`) and pushed; then pin it.
 
 Next, in this order:
 
-1. In `rx-ui`: Collage's controls (picked: the brief), then Refine, grow,
-   flow, Ellipse, Loop, color range and the mask list.
+1. In `rx-ui`: grow, flow, Ellipse, Loop, color range and the mask
+   list.
 
 It waits on:
 

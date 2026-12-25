@@ -16,7 +16,7 @@ clap = { version = "4", features = ["derive", "env"] }
 # rasters, pinned to a released tag and never changed for photoRx's sake.
 # Without "fs": photoRx has its own no-clobber writes.
 # A development tag: move to v0.12.0 before releasing 0.18.0.
-glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "core-v0.12.0-alpha.1", default-features = false }
+glitchrx-core = { git = "https://github.com/philcifone/glitchrx.git", tag = "core-v0.12.0-alpha.2", default-features = false }
 flate2 = "1"
 # photoRx's own tools (exposure, white balance, ...), written to be shared
 # with glitchRx (D-48).

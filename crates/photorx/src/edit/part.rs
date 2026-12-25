@@ -250,9 +250,11 @@ pub fn plan(recipe: &Recipe, runs: &[Run], full: (usize, usize), out: Rect) -> O
                 let c = p.collage.as_ref().expect("a collage with its piece");
                 let from = c.source(&Area::part(full, after));
                 let from = (from.x, from.y, from.w, from.h);
-                let outline = recipe.steps[i].piece.and_then(|n| piece_of(recipe, n));
-                if let Some(m) = original_margin(outline.as_ref().map(|o| &o.1), full) {
-                    read(grow(from, m, full));
+                for n in &recipe.steps[i].pieces {
+                    let outline = piece_of(recipe, *n).map(|(_, outline)| outline);
+                    if let Some(m) = original_margin(outline.as_ref(), full) {
+                        read(grow(from, m, full));
+                    }
                 }
                 both(from, grow(after, m, full))
             }
@@ -582,6 +584,12 @@ offset = [0.25, 0.2]
 scale = 1.3
 angle = 25.0
 flip = true
+
+[[piece]]
+mask = 1
+center = [0.5, 0.5]
+[[piece.copy]]
+offset = [0.1, 0.05]
 ";
 
     fn masked(op: &str) -> String {
@@ -639,7 +647,7 @@ flip = true
             let r = read(format!(
                 "{HEAD}{MASKS}{}{}{}",
                 step("exposure", "exposure = 0.7\n"),
-                step("collage", "piece = 1\n"),
+                step("collage", "pieces = [1, 2]\norder = [[2, 1], [1, 1]]\n"),
                 step("sharpen", "sharpen = 120\n"),
             ));
             agrees_within(&r, out, None, 1);

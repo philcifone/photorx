@@ -36,6 +36,7 @@ const NO_INFO = new Set([
   'vignette',
   'grain',
   'retouch',
+  'collage',
 ]);
 
 /** Whether a step's setting shows its help line. */
