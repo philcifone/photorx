@@ -87,7 +87,7 @@
          up here, which leaves the bar room for Group). -->
     {#if editing && app.pickedLive.length}<span class="count">· {app.pickedLive.length} selected</span>{/if}
     {#if editing}
-      <!-- The same green key as at the foot (rx-ui). -->
+      <!-- The same key as at the foot (rx-ui). -->
       <DoneKey title="Done: back to the cards (or hold a step)" onclick={() => app.stopEditingSteps()} />
     {:else if app.recipe.steps.length}
       <!-- Fold every card shut or open them all, and Edit mode, which
@@ -323,9 +323,10 @@
     top: -12px; /* the panel's top padding: flush with its edge */
     z-index: 2;
     margin: -12px calc(-1 * var(--pad)) 0;
-    padding: 12px var(--pad) 6px calc(var(--pad) + 4px);
-    --under: var(--bg);
-    background: var(--bg);
+    min-height: 44px;
+    padding: 0 var(--pad) 0 calc(var(--pad) + 4px);
+    --under: var(--pane, var(--bg));
+    background: var(--under);
   }
 
   .steps {

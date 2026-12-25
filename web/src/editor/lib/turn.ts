@@ -10,7 +10,7 @@
 // Pixel distances are kept, so lengths stored as shares of the long side
 // (brush sizes, spot radii, a rectangle's size) stay as they are.
 
-import type { Crop, Frame, Lists, Mask, MaskOp, NewMaskOp, RecipeDto, RecipeState } from './types';
+import type { Crop, Frame, Lists, Mask, MaskOp, RecipeDto, RecipeState } from './types';
 import { readSpots, writeSpots } from './spots';
 
 /** Clockwise (1) or counterclockwise (-1). */
@@ -41,8 +41,7 @@ function turnFlat(points: number[], dir: TurnDir): number[] {
 const pair = (p: [number, number], dir: TurnDir) => turnPoint(p[0], p[1], dir);
 
 /** One mask component after a quarter turn. */
-function turnOp<T extends MaskOp | NewMaskOp>(op: T, dir: TurnDir): T;
-function turnOp(op: MaskOp | NewMaskOp, dir: TurnDir): MaskOp | NewMaskOp {
+function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
   switch (op.shape) {
     case 'brush':
       return { ...op, stroke: op.stroke.map((s) => ({ ...s, points: turnFlat(s.points, dir) })) };

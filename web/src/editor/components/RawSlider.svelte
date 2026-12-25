@@ -5,6 +5,10 @@
   // screen), so RawTool can go back to the dials by changing one line.
   // `tick` and `major` are the dial's and are ignored here.
   //
+  // On one line: the name, the slider, the value. The name and the value
+  // have fixed widths, the longest's ("Temperature", "+0.35 EV"), so the
+  // sliders line up from card to card and do not move as a value changes.
+  //
   // - drag, or double tap for the resting value (the camera's own white
   //   balance, 0 for the rest), with a light snap onto it, as every slider
   // - arrow keys by one step, Shift + arrow by ten, Home to rest
@@ -63,7 +67,7 @@
 </script>
 
 <div class="raw-slider">
-  <span class="readout" class:zero={value === home}>{label} <b>{format(value)}</b></span>
+  <span class="name">{label}</span>
   <RangeInput
     pos={toPos(value)}
     defaultPos={toPos(home)}
@@ -74,29 +78,30 @@
     onreset={() => set(home)}
     onkeydown={key}
   />
+  <span class="value" class:zero={value === home}>{format(value)}</span>
 </div>
 
 <style>
   .raw-slider {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    grid-template-columns: 5.9em minmax(0, 1fr) 4.3em;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
+    min-height: 36px;
+    font-size: 0.85rem;
   }
 
   /* As the dial's readout: the name dim, the value bright when set. */
-  .readout {
-    font-size: 0.8rem;
+  .name,
+  .value.zero {
     color: var(--fg-dim);
-    font-variant-numeric: tabular-nums;
   }
 
-  .readout b {
-    color: var(--fg);
+  .value {
+    text-align: right;
     font-weight: 500;
-  }
-
-  .readout.zero b {
-    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 </style>

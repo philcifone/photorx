@@ -568,6 +568,17 @@
 
   // Where the grid's position line puts its marker: the scroll position.
   // (The photo view draws its own, under its header.)
+  // The green tab is Done while a mask is worked on, and Export the moment
+  // it ends: the second tap of a double tap is not for Export.
+  let maskEnded = -Infinity;
+  function endMask() {
+    maskEnded = performance.now();
+    editApp.stopMasking();
+  }
+  function showExport() {
+    if (performance.now() - maskEnded > 500) editor?.showExport();
+  }
+
   /** Where the position line stops: at the top bar's green tab (TopBar). */
   let tabEdge = $state(0);
   const position = $derived(shown.length < 2 || loupe !== null ? null : scrolled);
@@ -1489,13 +1500,15 @@
     {scanning}
     onrescan={startRescan}
     onsettings={() => settingsDialog?.show()}
-    action={editing !== null
+    action={editing !== null && editApp.maskTarget
+      ? { kind: 'done', enabled: true, title: 'Done with the mask (Enter)', run: endMask }
+      : editing !== null
       ? {
           // glitchRx's export sheet (D-53), off while one runs.
           kind: 'export',
           enabled: !editApp.exportRun,
           title: 'Export the edited photo',
-          run: () => editor?.showExport(),
+          run: showExport,
         }
       : {
           kind: 'edit',
