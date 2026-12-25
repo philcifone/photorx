@@ -601,7 +601,9 @@ the picture as it arrives at the step, never from another copy.
 
 It is worked on in its card (rx-ui's `CollageCard`, and `CollageStage` on the
 photo), by two keys of which one or neither is on. A new step opens on Cuts.
-**Cuts:** each shape chosen is a new piece, with the mask tools unchanged (the
+**Cuts:** a tile for each piece, and a key beside them that opens the tools for
+another (open while there is none). Each shape chosen there is a new piece, with
+the mask tools unchanged (the
 outline's id is `outline:`, its place in the step and the step's id); parts can
 be added to a piece, and copied mask parts pasted as one. The copies are left
 out of the picture meanwhile, and the other pieces are dashed outlines.
