@@ -7,7 +7,7 @@ const LABELS: Record<string, Record<string, string>> = {
   // Lens (0.13.0): the seam each slider closes, as you see it on an edge.
   // Lighting (D-78): the Raw toolbox's names for the same two settings.
   lighting: { whites: 'White point', blacks: 'Black point' },
-  lens: { red_cyan: 'Red / cyan fringe', blue_yellow: 'Blue / yellow fringe' },
+  lens: { red_cyan: 'Red/cyan fringe', blue_yellow: 'Blue/yellow fringe' },
 };
 
 /** The card label for `setting` of tool `effect`, if it has one of its own. */

@@ -106,27 +106,29 @@ Updated 2026-12-25.
 - `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
   Lightness.
 
-Part 1 is finished. Part 2, masks and duplicating a piece
-(`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
+Parts 1 and 2 (`docs/briefs/masks-and-pieces.md`) are finished.
 
 Black and white (part 3) is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and an options page. Phil is still reviewing
 it; the first feedback is in the brief, and a second round of the page comes next.
 
-The rest of the mask tools are built, on the branches `mask-parts` here and in
-`~/coding/rx-ui`, with both gates green: grow or shrink, color range, a mask from
-a Collage piece, Ellipse, Loop, flow and pen pressure, and Masks (SPEC 15.2).
+Merged to `main` here, **not pushed** (Phil: not yet):
+
+- `mask-parts`: the rest of the mask tools (SPEC 15.2): grow or shrink, color
+  range, a mask from a Collage piece, Ellipse, Loop, flow and pen pressure, and
+  Masks, the list. Pen pressure is tried with a simulated pen only.
+- `slider-row`: every setting on one line, explanations behind an (i), and the
+  Add mask key; `rx-ui` 0.6.0 (tagged, pushed, pinned here).
+- `thumb-race`: a thumbnail two devices ask for at once no longer fails.
 
 Next, in this order:
 
-1. **Phil tries them** (port 7980, on a copy of the database). Then, when Phil
-   says: tag `rx-ui` 0.6.0, pin its tarball here, merge `mask-parts`, and tell
-   glitchRx's session the tag.
+1. **Phil tries them** on 7979.
 2. The second round of the black and white page, then building it.
 
 It waits on:
 
-- **Phil:** whether green and blue read on photos, and the mask tools above.
+- **Phil:** whether green and blue read on photos.
 - **glitchRx's `v0.12.0`,** before the release: `main` pins its development
   tag, `core-v0.12.0-alpha.2`.
 

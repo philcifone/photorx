@@ -8,7 +8,7 @@
   import { app } from '../lib/app.svelte';
   import { sliderScale } from 'rx-ui/slider';
   import { DEFAULT_FEATHER } from '../lib/spots';
-  import RangeInput from './RangeInput.svelte';
+  import SliderRow from 'rx-ui/SliderRow.svelte';
 
   /** Feather and opacity as percents on the editor's own sliders. */
   const pct = sliderScale(0, 100, true);
@@ -60,19 +60,17 @@
     </div>
     <!-- The picked spot's soft edge and strength; new spots take the last set. -->
     {#each [{ key: 'feather', label: 'Feather', value: picked.feather, dflt: DEFAULT_FEATHER }, { key: 'opacity', label: 'Opacity', value: picked.opacity, dflt: 1 }] as f (f.key)}
-      <div class="row slider">
-        <span class="lbl">{f.label}</span>
-        <RangeInput
-          pos={pct.toSlider(Math.round(f.value * 100))}
-          defaultPos={Math.round(pct.toSlider(f.dflt * 100))}
-          label="{f.label} of the picked spot"
-          valuetext="{Math.round(f.value * 100)}%"
-          oninput={(p) => app.updateSpot(uid, i, { [f.key]: pct.fromSlider(p) / 100 }, false)}
-          onchange={() => app.commit()}
-          onreset={() => app.updateSpot(uid, i, { [f.key]: f.dflt })}
-        />
-        <span class="num dim">{Math.round(f.value * 100)}</span>
-      </div>
+      <SliderRow
+        name={f.label}
+        label="{f.label} of the picked spot"
+        pos={pct.toSlider(Math.round(f.value * 100))}
+        defaultPos={Math.round(pct.toSlider(f.dflt * 100))}
+        value="{Math.round(f.value * 100)}%"
+        rest={f.value === f.dflt}
+        oninput={(p) => app.updateSpot(uid, i, { [f.key]: pct.fromSlider(p) / 100 }, false)}
+        onchange={() => app.commit()}
+        onreset={() => app.updateSpot(uid, i, { [f.key]: f.dflt })}
+      />
     {/each}
   {/if}
 </div>
@@ -81,7 +79,8 @@
   .spots-field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    --row-gap: 8px;
+    gap: var(--row-gap);
   }
 
   .row {
@@ -113,25 +112,5 @@
 
   .segmented {
     flex: none;
-  }
-
-  .slider .lbl {
-    flex: none;
-    width: 4.6em;
-    font-size: 0.85rem;
-  }
-
-  .slider :global(.range),
-  .slider :global(input[type='range']) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .slider .num {
-    flex: none;
-    width: 2.2em;
-    text-align: right;
-    font-size: 0.85rem;
-    font-variant-numeric: tabular-nums;
   }
 </style>

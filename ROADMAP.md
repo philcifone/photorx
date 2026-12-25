@@ -287,8 +287,8 @@ open, and wins where it differs from this section.
 3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.2` and merged:
    everything it added kept, turned and rendered. Its tag
    for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
-   controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools, for `rx-ui`
-   0.6.0: built on the branches `mask-parts`; then both apps move their pins.
+   controls and Refine, in `rx-ui` 0.5.0. ✓ The other mask tools, in `rx-ui`
+   0.6.0, pinned here. ○ glitchRx moves its pin.
 
    Anything that will join two setlists (presets, pasting edits) must renumber
    the named masks and pieces, as `rx-ui`'s `joinLists` does.
@@ -351,8 +351,8 @@ without wells, a smaller Done, opacity and masks out of the Toolbox, In and
 Out one tap away, and glitchRx's top bar for mask mode. Picked on
 `docs/options/raw-toolbox/`, and merged.
 
-- ○ **Every slider on one line,** as the Raw toolbox's now are: Phil asked
-  whether the step cards should follow.
+- ✓ **Every slider on one line,** as the Raw toolbox's are, in the step cards,
+  the mask screen and the export sheet.
 
 ### Part 3: black and white
 

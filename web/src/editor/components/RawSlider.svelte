@@ -5,9 +5,7 @@
   // screen), so RawTool can go back to the dials by changing one line.
   // `tick` and `major` are the dial's and are ignored here.
   //
-  // On one line: the name, the slider, the value. The name and the value
-  // have fixed widths, the longest's ("Temperature", "+0.35 EV"), so the
-  // sliders line up from card to card and do not move as a value changes.
+  // On one line: the name, the slider, the value (rx-ui's SliderRow).
   //
   // - drag, or double tap for the resting value (the camera's own white
   //   balance, 0 for the rest), with a light snap onto it, as every slider
@@ -15,7 +13,7 @@
   // - `log`: positions spread by ratio rather than difference, for the
   //   temperature, where 2000 to 3000 K is as big a change as 10000 to
   //   15000 K; daylight (5500 K) then sits near the middle
-  import RangeInput from './RangeInput.svelte';
+  import SliderRow from 'rx-ui/SliderRow.svelte';
   import { SLIDER_STEPS } from 'rx-ui/slider';
 
   interface Props {
@@ -66,42 +64,13 @@
   }
 </script>
 
-<div class="raw-slider">
-  <span class="name">{label}</span>
-  <RangeInput
-    pos={toPos(value)}
-    defaultPos={toPos(home)}
-    {label}
-    valuetext={format(value)}
-    oninput={(p) => set(Math.abs(p - toPos(home)) < 0.5 ? home : round(fromPos(p)))}
-    onchange={() => {}}
-    onreset={() => set(home)}
-    onkeydown={key}
-  />
-  <span class="value" class:zero={value === home}>{format(value)}</span>
-</div>
-
-<style>
-  .raw-slider {
-    display: grid;
-    grid-template-columns: 5.9em minmax(0, 1fr) 4.3em;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    min-height: 36px;
-    font-size: 0.85rem;
-  }
-
-  /* As the dial's readout: the name dim, the value bright when set. */
-  .name,
-  .value.zero {
-    color: var(--fg-dim);
-  }
-
-  .value {
-    text-align: right;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-</style>
+<SliderRow
+  name={label}
+  pos={toPos(value)}
+  defaultPos={toPos(home)}
+  value={format(value)}
+  rest={value === home}
+  oninput={(p) => set(Math.abs(p - toPos(home)) < 0.5 ? home : round(fromPos(p)))}
+  onreset={() => set(home)}
+  onkeydown={key}
+/>
