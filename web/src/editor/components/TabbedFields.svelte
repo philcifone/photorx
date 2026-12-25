@@ -5,7 +5,7 @@
   // colors, and the channels of Curves and Levels. Each tab holds its own
   // values; switching tabs only changes which ones the controls show. A
   // dot marks a changed tab, as on Hue EQ's tabs in photoRx; a color
-  // channel's tab has a light in its color instead, lit when changed.
+  // channel's tab is a light in its color instead, lit when changed.
   //
   // Hue and saturation's colors are a row of dots: All (a rainbow) first,
   // then the six colors. Several colors can be selected and are edited
@@ -113,11 +113,16 @@
           role="tab"
           aria-selected={one === t}
           aria-label="{tabLabel(t)}{changed(t) ? ', changed' : ''}"
+          title={lamp ? tabLabel(t) : undefined}
           class={{ on: one === t, lamp }}
           onclick={() => pick(t)}
         >
-          {tabLabel(t)}
-          {#if lamp}<ChannelLed channel={lamp} lit={changed(t)} />{:else if changed(t)}<span class="mark" aria-hidden="true"></span>{/if}
+          {#if lamp}
+            <ChannelLed channel={lamp} lit={changed(t)} />
+          {:else}
+            {tabLabel(t)}
+            {#if changed(t)}<span class="mark" aria-hidden="true"></span>{/if}
+          {/if}
         </button>
       {/each}
     </div>
@@ -188,14 +193,6 @@
     gap: 4px;
     padding: 4px 4px;
     font-size: 0.85rem;
-  }
-
-  /* A color channel's light, under its name. */
-  .segmented .lamp {
-    flex-direction: column;
-    gap: 5px;
-    padding: 5px 4px 7px;
-    line-height: 1.1;
   }
 
   /* The changed mark: Hue EQ's dot. */
