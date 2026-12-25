@@ -981,7 +981,8 @@ finished, as a 16-bit linear DNG.
   `through` steps that run at full size: on the canvas, with the raw
   settings, before the frame and the crop of the result. The steps below
   start from that picture, scaled for previews. While smushed the raw
-  settings are fixed; crop and frame are not.
+  settings are fixed; crop and frame are not. The Raw card's key shows a lock
+  and "Smushed"; a tap offers Unsmush there for a few seconds.
 - **The smushed picture is disposable** (the cache invariant): held in
   memory, a few at a time, by fingerprint. The photo's saved edit always
   keeps the smushed steps, and when the picture is not held the render

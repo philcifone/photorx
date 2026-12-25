@@ -125,7 +125,8 @@ On branches, waiting for Phil and for `rx-ui` 0.6.1 to be tagged and pinned
 (`list-bar` here and in `rx-ui`, each holding `dim-lamp` and `row-fit`):
 
 - Keys at rest are dim green; each card's sliders take the width its names and
-  values leave; what is smushed is said in the Steps card.
+  values leave; what is smushed is said in the Steps card; the Raw key shows a
+  lock while smushed, and offers Unsmush.
 
 Next, in this order:
 
