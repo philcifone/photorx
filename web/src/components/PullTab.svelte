@@ -118,7 +118,7 @@
 <!-- Its name's whole width, wherever the tab cuts it. -->
 <span class="measure" bind:this={measure} bind:clientWidth={words} aria-hidden="true">{name ? UP + name : 'photoRx'}</span>
 
-<div class="pull" style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
+<div class={["pull", { out: pulled.current > 0 }]} style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
   <nav class={['drawer', { shut: pulled.current <= 0 }]} bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
     {#if name}
       <p class="mark serif">photoRx</p>

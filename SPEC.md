@@ -405,7 +405,8 @@ own differences in `web/src/depth-photorx.css`):
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
-  drawn outside it. The stage is a neutral gray: `#c8c8c8` in light,
+  drawn outside it. In the photo view and edit mode the top bar's shadow lies
+  under the photo, and its tabs' shadows end at their own feet. The stage is a neutral gray: `#c8c8c8` in light,
   `#2f2f2f` in dark.
 
 ## 8. Metadata

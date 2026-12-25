@@ -761,6 +761,21 @@
     position: relative;
   }
 
+  /* The top bar's shadow falls on the stage, under the photo: photos are never
+     shaded. (The bar draws none of its own meanwhile: TopBar's `over-photo`.) */
+  .stage::before,
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: var(--bar-h);
+    box-shadow: var(--cast);
+    pointer-events: none;
+  }
+  /* The panel's is over what it holds; a phone's panel is not at the bar. */
+  .sheet::before {
+    z-index: 3;
+  }
   .picture {
     flex: 1;
     min-height: 0;
@@ -1207,6 +1222,9 @@
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */
+    .sheet::before {
+      content: none;
+    }
     .sheet {
       border-left: none;
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
