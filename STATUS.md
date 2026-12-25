@@ -109,8 +109,8 @@ Updated 2026-12-25.
 Parts 1 and 2 (`docs/briefs/masks-and-pieces.md`) are finished.
 
 Black and white (part 3) is on the branch `bw-options` (worktree
-`~/coding/photoraxia-bw`): a brief and an options page. Phil is still reviewing
-it; the first feedback is in the brief, and a second round of the page comes next.
+`~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
+(`docs/options/black-and-white-2/`) waits for Phil's picks.
 
 Merged to `main` here, **not pushed** (Phil: not yet):
 
@@ -128,7 +128,7 @@ Merged to `main` here, **not pushed** (Phil: not yet):
 Next, in this order:
 
 1. **Phil tries them** on 7979.
-2. The second round of the black and white page, then building it.
+2. Phil's picks on round two of the black and white page, then building it.
 
 It waits on:
 
