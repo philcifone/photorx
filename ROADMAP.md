@@ -284,7 +284,7 @@ open, and wins where it differs from this section.
 2. **glitchRx:** pin the same tag, delete its copies, wire the shared ones
    to its store. Then the engine work below, and a glitchRx tag. The new
    setlist version lands well before 1.0.0 makes the formats official.
-3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` and merged:
+3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.2` and merged:
    everything it added kept, turned and rendered. Its tag
    for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
    controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools go in `rx-ui`

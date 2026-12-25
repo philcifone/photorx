@@ -100,6 +100,8 @@ Updated 2026-12-24.
 - `raw-toolbox`: the Raw toolbox as cards, opacity and masks always in sight,
   one color for the edit pane, keys whose icon lights, Steps as a title-bar
   card, and the smush line stopping where it starts; `rx-ui` 0.4.0.
+- `refine`: Collage's many pieces, cut and moved on its card, Refine edge, and
+  icon-only mask keys; `rx-ui` 0.5.0.
 - `top-bar`: the phone's name tab with its menu, and the histogram.
 - `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
   Lightness.
@@ -107,10 +109,8 @@ Updated 2026-12-24.
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
 
-On the branch `refine`, which holds `collage` too, tried and approved by Phil:
-Collage's controls on its card, Refine, and icon-only mask keys. `rx-ui` 0.5.0 is
-out and pinned. Before merging: glitchRx's `collage-pieces` merged, tagged
-(`core-v0.12.0-alpha.2`) and pushed; then pin it.
+Black and white (part 3) is on the branch `bw-options`: a brief and an options
+page, waiting for Phil's picks.
 
 Next, in this order:
 
@@ -121,7 +121,7 @@ It waits on:
 
 - **Phil:** whether green and blue read on photos.
 - **glitchRx's `v0.12.0`,** before the release: `main` pins its development
-  tag, `core-v0.12.0-alpha.1`.
+  tag, `core-v0.12.0-alpha.2`.
 
 ## Next up
 
