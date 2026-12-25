@@ -104,6 +104,9 @@ version always opens in a later one.
 - A crop with a fixed shape lands on whole pixels. Original could lose a pixel
   at some photo sizes, and a dragged corner could be a pixel off.
 - The editor could show a photo's size a pixel off, and crop to it.
+- Draw lines, in Perspective, no longer tilts the photo sideways when every line
+  is upright, or up and down when every line is level. On a building that leans
+  a lot, it skewed the picture.
 - The editor's bottom bar and the photo's details give the same file size.
 - A long note or caption is no longer cut to one line when you move to
   another photo.
