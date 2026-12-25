@@ -591,9 +591,9 @@ export class App {
   unsmush(): void {
     const s = this.recipe.smush;
     if (!s?.jams.length) return;
-    // Back folded as they went in (their uids keep their fold); and folded
-    // whatever they were, when every card in the list is folded now.
-    if (this.allCollapsed) for (const j of s.jams) this.collapsed[j.uid] = true;
+    // Back folded, as only one card is open at a time; as they went in (their
+    // uids keep it) when every card in the list is open.
+    if (!this.recipe.steps.every((j) => this.opened[j.uid])) for (const j of s.jams) delete this.opened[j.uid];
     this.catchUpSmush();
     this.recipe.steps = [...this.recipe.smush!.jams, ...this.recipe.steps];
     delete this.recipe.smush;
@@ -685,30 +685,60 @@ export class App {
     this.colorPicked = { uid: pick.uid, curve: pick.curve, x: at, rgb: c.rgb };
   }
 
-  /** Step cards folded shut, by step uid (view state: not in history). */
+  /**
+   * The step cards that are open, by step uid (view state: not in history).
+   * One at a time, to keep the list short: opening one folds the others, and
+   * steps that arrive together (a setlist, a saved edit) come folded. Only
+   * the title bar's key opens them all.
+   */
+  opened = $state<Record<string, boolean>>({});
+
+  toggleOpen(uid: string): void {
+    if (!this.opened[uid]) return this.openOnly(uid);
+    delete this.opened[uid];
+    // Folding a step's card ends working on it.
+    if (this.worksOn(uid)) this.leaveFor('none');
+    this.dropPick();
+  }
+
+  private openOnly(uid: string): void {
+    // As folding it would: a card being worked on is done as it folds.
+    if (this.recipe.steps.some((s) => s.uid !== uid && this.opened[s.uid] && this.worksOn(s.uid))) this.leaveFor('none');
+    this.opened = { [uid]: true };
+    this.dropPick();
+  }
+
+  /** A pipette waiting for a tap goes away with its card. */
+  private dropPick(): void {
+    if (this.colorPick && !this.opened[this.colorPick.uid]) this.colorPick = null;
+  }
+
+  /** Groups' panels folded shut, by group id: these fold on their own. */
   collapsed = $state<Record<string, boolean>>({});
 
-  toggleCollapsed(uid: string): void {
-    if (this.collapsed[uid]) delete this.collapsed[uid];
+  toggleCollapsed(id: string): void {
+    if (this.collapsed[id]) delete this.collapsed[id];
     else {
-      this.collapsed[uid] = true;
-      // Folding a step's card ends working on it.
-      if (this.worksOn(uid)) this.leaveFor('none');
+      this.collapsed[id] = true;
+      // Folding a group ends working on its mask.
+      if (this.worksOn(id)) this.leaveFor('none');
     }
   }
 
   /** Every step's card is folded shut. */
   get allCollapsed(): boolean {
     const steps = this.recipe.steps;
-    return steps.length > 0 && steps.every((s) => this.collapsed[s.uid]);
+    return steps.length > 0 && steps.every((s) => !this.opened[s.uid]);
   }
 
   /** Fold every card shut, or open them all. */
   setAllCollapsed(shut: boolean): void {
     // The smushed steps too, so they come back from Unsmush as the rest are.
     const all = [...(this.recipe.smush?.jams ?? []), ...this.recipe.steps];
-    this.collapsed = shut ? Object.fromEntries(all.map((s) => [s.uid, true])) : {};
+    this.opened = shut ? {} : Object.fromEntries(all.map((s) => [s.uid, true]));
+    this.collapsed = {};
     if (shut) this.leaveFor('none');
+    this.dropPick();
   }
 
   /**
@@ -891,7 +921,7 @@ export class App {
     this.wake();
     if (this.cropping || this.rawing || this.retouching === uid) return;
     // Placing spots needs the card open and the step on.
-    delete this.collapsed[uid];
+    if (!this.opened[uid]) this.openOnly(uid);
     const s = this.step(uid);
     if (s && !s.enabled) {
       s.enabled = true;
@@ -1099,7 +1129,7 @@ export class App {
 
   /** Working on a step on the stage needs its card open, and it and its group on. */
   private switchOn(uid: string): void {
-    delete this.collapsed[uid];
+    if (!this.opened[uid]) this.openOnly(uid);
     const s = this.step(uid);
     if (!s || this.runs(s)) return;
     s.enabled = true;
@@ -1984,6 +2014,7 @@ export class App {
     this.endRaw();
     this.rawWhite = null;
     this.recipe = emptyRecipe();
+    this.opened = {};
     this.collapsed = {};
     this.editingSteps = false;
     this.error = null;
@@ -2366,18 +2397,21 @@ export class App {
     return this.recipe.steps.find((s) => s.uid === uid);
   }
 
-  addStep(effect: string): void {
+  /** Add a step, its card open. Returns its uid. */
+  addStep(effect: string): string {
     const uid = newUid();
     const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
     // photoRx: lens corrections belong before every other step (0.13.0),
     // so the Lens step goes to the top; the rest go to the end.
     if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
     else this.recipe.steps.push(step);
+    this.openOnly(uid);
     this.changed();
     // A new Retouch step is for placing spots: start at once.
     if (effect === 'retouch') this.startRetouching(uid);
     // And a new Collage for cutting.
     if (effect === 'collage') this.startCollage(uid, 'cut');
+    return uid;
   }
 
   removeStep(uid: string): void {

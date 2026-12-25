@@ -405,6 +405,13 @@ own differences in `web/src/depth-photorx.css`):
 - **The Steps card** is the list's title bar (rx-ui's `ListBar`): its name, the
   keys that fold every card and edit the list, and, under the name, what is
   smushed; a tap there opens the card on the smushed steps and Unsmush.
+- **One step's card is open at a time:** opening one folds the others and
+  slides it to the top of the pane, or as near as the list can scroll. A step
+  just added comes in open, the same way; steps that arrive together (a
+  setlist, a saved edit) and copies come folded. The title bar's fold key opens
+  them all or folds them all. Folding a card ends the work on the photo that
+  was started from it (its mask, spots, pieces, a waiting pipette). Groups fold
+  on their own.
 - **A key whose icon is its light** is dim green at rest, glows when on, and is
   gray only when it cannot be used.
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.

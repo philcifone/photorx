@@ -18,6 +18,7 @@
   import { app } from '../lib/app.svelte';
   import { iconFor } from '../lib/icons';
   import { hold, tip } from 'rx-ui/hold';
+  import { keepStill, toTop } from 'rx-ui/scroll';
   import { paramShown, shakes } from '../lib/palette';
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';
@@ -65,11 +66,17 @@
   // photoRx: no sample settings, placement or seed (glitchRx's, cut).
   const Icon = $derived(iconFor(step.effect));
   const opacity = $derived(app.opacity(step));
-  // Open when first added. Collapsing is per card and not part of history;
-  // the app keeps it, so it survives the cards being rebuilt (Edit mode).
-  const open = $derived(!app.collapsed[step.uid]);
+  // Open when first added, one card at a time. Not part of history; the app
+  // keeps it, so it survives the cards being rebuilt (Edit mode).
+  const open = $derived(!!app.opened[step.uid]);
 
   let card: HTMLElement;
+  /** Fold this card, or open it: the others fold, and it goes to the top. */
+  function fold() {
+    keepStill(card, () => app.toggleOpen(step.uid));
+    if (open) toTop(card);
+  }
+
   /** Delete this step, its card sliding away. */
   function remove() {
     const li = card.closest<HTMLElement>('li');
@@ -85,7 +92,7 @@
   <!-- Held (not on the switch): Edit mode for the whole list. -->
   <header {@attach hold(() => app.startEditingSteps(step.uid), { ignore: '.toggle, .mask-toggle' })}>
     <span class="n">{index + 1}</span>
-    <button class="name" onclick={() => app.toggleCollapsed(step.uid)} aria-expanded={open} title={info?.summary}>
+    <button class="name" onclick={fold} aria-expanded={open} title={info?.summary}>
       <span class="glyph"><Icon size={18} strokeWidth={1.75} /></span>
       <!-- The number in Outfit: Young Serif's old-style 1 reads as "i". -->
       {#if step.name}
