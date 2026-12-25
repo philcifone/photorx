@@ -31,7 +31,6 @@
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Pencil from '@lucide/svelte/icons/pencil';
   import EditBar from 'rx-ui/EditBar.svelte';
-  import SmushedCard from './SmushedCard.svelte';
   import { app, MAX_JAM_NAME } from '../lib/app.svelte';
   import { blocksOf, isPreset, numbered } from '../lib/groups';
   import { iconFor } from '../lib/icons';
@@ -267,7 +266,6 @@
   </div>
 {/snippet}
 
-{#if app.recipe.smush}<SmushedCard compact />{/if}
 <ol class="edit" bind:this={list} class:dragging={!!drag}>
   {#each blocks as b (b.kind === 'step' ? b.step.uid : b.group.id)}
     <li

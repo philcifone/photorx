@@ -121,9 +121,15 @@ Merged to `main` here, **not pushed** (Phil: not yet):
   Add mask key; `rx-ui` 0.6.0 (tagged, pushed, pinned here).
 - `thumb-race`: a thumbnail two devices ask for at once no longer fails.
 
+On branches, waiting for Phil and for `rx-ui` 0.6.1 to be tagged and pinned
+(`list-bar` here and in `rx-ui`, each holding `dim-lamp` and `row-fit`):
+
+- Keys at rest are dim green; each card's sliders take the width its names and
+  values leave; what is smushed is said in the Steps card.
+
 Next, in this order:
 
-1. **Phil tries them** on 7979.
+1. **Phil tries them** on 7980, then the merge and the tag.
 2. The second round of the black and white page, then building it.
 
 It waits on:
