@@ -113,18 +113,20 @@ Black and white (part 3) is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and an options page. Phil is still reviewing
 it; the first feedback is in the brief, and a second round of the page comes next.
 
+The rest of the mask tools are built, on the branches `mask-parts` here and in
+`~/coding/rx-ui`, with both gates green: grow or shrink, color range, a mask from
+a Collage piece, Ellipse, Loop, flow and pen pressure, and Masks (SPEC 15.2).
+
 Next, in this order:
 
-1. **The rest of the mask tools, all of them, in 0.18.0** (Phil). The engine has
-   them in both apps; what is missing is their controls, which go in `rx-ui`
-   once for both. Phil's picks are in the brief's table, so no new options round:
-   grow or shrink, color range, a mask from a Collage piece, Ellipse, Loop, flow
-   and pen pressure, the mask list. Then an `rx-ui` tag, and glitchRx is told.
+1. **Phil tries them** (port 7980, on a copy of the database). Then, when Phil
+   says: tag `rx-ui` 0.6.0, pin its tarball here, merge `mask-parts`, and tell
+   glitchRx's session the tag.
 2. The second round of the black and white page, then building it.
 
 It waits on:
 
-- **Phil:** whether green and blue read on photos.
+- **Phil:** whether green and blue read on photos, and the mask tools above.
 - **glitchRx's `v0.12.0`,** before the release: `main` pins its development
   tag, `core-v0.12.0-alpha.2`.
 

@@ -287,8 +287,8 @@ open, and wins where it differs from this section.
 3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.2` and merged:
    everything it added kept, turned and rendered. Its tag
    for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
-   controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools go in `rx-ui`
-   next; then both apps move their pins.
+   controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools, for `rx-ui`
+   0.6.0: built on the branches `mask-parts`; then both apps move their pins.
 
    Anything that will join two setlists (presets, pasting edits) must renumber
    the named masks and pieces, as `rx-ui`'s `joinLists` does.
@@ -306,12 +306,12 @@ not effects.
 - ✓ **Refine edge:** a rough mask follows the photo's own edges (hair, a
   skyline), with a guided filter; no machine learning. The biggest gain in
   quality.
-- ○ **Color range:** tap a color, the mask follows it.
-- ○ **Flow, and pen pressure:** paint built up stroke by stroke.
-- ○ **Grow or shrink** a part's edge.
-- ○ **Loop:** a freehand outline, kept as a pen path.
-- ○ **Ellipse:** replaces Radial, which is only a circle.
-- ○ **A list of masks** for the photo, which any step can use.
+- ✓ **Color range:** tap a color, the mask follows it.
+- ✓ **Flow, and pen pressure:** paint built up stroke by stroke.
+- ✓ **Grow or shrink** a part's edge.
+- ✓ **Loop:** a freehand outline, kept as a pen path.
+- ✓ **Ellipse:** replaces Radial, which is only a circle.
+- ✓ **A list of masks** for the photo, which any step can use.
 
 #### Duplicating a piece (its own step)
 
