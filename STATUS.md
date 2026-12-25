@@ -49,6 +49,8 @@ Updated 2026-12-25.
 - **`exact-turn`, ready to merge:** straighten and perspective give the same
   bytes on every machine, for glitchRx, which takes it with the `v0.18.0` tag.
   No picture changes here.
+- **`upright-one-way`, ready to merge:** Draw lines no longer skews a building
+  that leans a lot: upright lines leave Horizontal alone, level ones Vertical.
 - **The crop screen's files wait for `rx-ui`** (`GeometryTool`, `CropTool`,
   `Ruler`): glitchRx's session is moving them there, with plain sliders in place
   of the tick-mark dials. photoRx then deletes its copies.
