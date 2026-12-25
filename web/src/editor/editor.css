@@ -6,22 +6,22 @@
  * editor's components are drawn on that. photoRx's own buttons are bare
  * by default, so these apply inside edit mode only.
  *
- * Every rule is scoped with :where(.editor, body > .edge), which matches
+ * Every rule is scoped with :where(.editor, body > .edge, body > .drag-ghost), which matches
  * inside the editor and in the add tab's overlay (EdgeTab moves it to the
  * page's body), but adds nothing to a selector's weight: each rule weighs what
  * it weighs in glitchRx, so the components' own styles override it there
  * exactly as they do in glitchRx. This file loads after app.css, so for
  * equal weights it wins over photoRx's defaults. */
 
-:where(.editor, body > .edge) {
+:where(.editor, body > .edge, body > .drag-ghost) {
   /* Courier Prime runs small beside Outfit (a lower x-height), so code is
      set a little larger to match. */
   --mono-scale: 1.12;
 }
 
-:where(.editor, body > .edge) h1,
-:where(.editor, body > .edge) h2,
-:where(.editor, body > .edge) h3 {
+:where(.editor, body > .edge, body > .drag-ghost) h1,
+:where(.editor, body > .edge, body > .drag-ghost) h2,
+:where(.editor, body > .edge, body > .drag-ghost) h3 {
   font-weight: 600;
   margin: 0;
   line-height: 1.2;
@@ -30,8 +30,8 @@
 
 /* Headings in Young Serif, which has a single weight: no bold. Small
    section labels stay in Outfit. */
-:where(.editor, body > .edge) h2:not(.section-label),
-:where(.editor, body > .edge) .serif {
+:where(.editor, body > .edge, body > .drag-ghost) h2:not(.section-label),
+:where(.editor, body > .edge, body > .drag-ghost) .serif {
   font-family: var(--font-head);
   font-weight: 400;
   letter-spacing: 0;
@@ -39,12 +39,12 @@
 }
 
 /* photoRx sets every h2 in Young Serif (app.css); a label stays in Outfit. */
-:where(.editor, body > .edge) .section-label {
+:where(.editor, body > .edge, body > .drag-ghost) .section-label {
   font-family: var(--font);
 }
 
-:where(.editor, body > .edge) input,
-:where(.editor, body > .edge) textarea {
+:where(.editor, body > .edge, body > .drag-ghost) input,
+:where(.editor, body > .edge, body > .drag-ghost) textarea {
   font: inherit;
   color: inherit;
   word-spacing: inherit;
@@ -56,7 +56,7 @@
    alone. `.icon` and `.plain` are bare, tinted with the accent, like iOS
    toolbar buttons. */
 
-:where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)) {
+:where(.editor, body > .edge, body > .drag-ghost) button:where(:not(.button, .raised, .icon-btn)) {
   min-height: 34px;
   padding: 6px 14px;
   background: var(--fill);
@@ -78,32 +78,32 @@
 /* Hover effects only where a pointer really hovers (Safari keeps a tapped
    element in :hover). */
 @media (hover: hover) {
-  :where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)):hover:not(:disabled) {
+  :where(.editor, body > .edge, body > .drag-ghost) button:where(:not(.button, .raised, .icon-btn)):hover:not(:disabled) {
     background: var(--fill-strong);
   }
 
-  :where(.editor, body > .edge) button.icon:hover:not(:disabled),
-  :where(.editor, body > .edge) button.plain:hover:not(:disabled) {
+  :where(.editor, body > .edge, body > .drag-ghost) button.icon:hover:not(:disabled),
+  :where(.editor, body > .edge, body > .drag-ghost) button.plain:hover:not(:disabled) {
     background: var(--fill);
   }
 }
 
-:where(.editor, body > .edge) button:where(:not(.button, .raised, .icon-btn)):active:not(:disabled) {
+:where(.editor, body > .edge, body > .drag-ghost) button:where(:not(.button, .raised, .icon-btn)):active:not(:disabled) {
   opacity: 0.6;
 }
 
-:where(.editor, body > .edge) button:disabled {
+:where(.editor, body > .edge, body > .drag-ghost) button:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
-:where(.editor, body > .edge) button.icon,
-:where(.editor, body > .edge) button.plain {
+:where(.editor, body > .edge, body > .drag-ghost) button.icon,
+:where(.editor, body > .edge, body > .drag-ghost) button.plain {
   background: none;
   color: var(--accent);
 }
 
-:where(.editor, body > .edge) button.icon {
+:where(.editor, body > .edge, body > .drag-ghost) button.icon {
   padding: 4px;
   min-width: 34px;
   border-radius: 50%;
@@ -113,20 +113,20 @@
   user-select: none;
 }
 
-:where(.editor, body > .edge) button.plain {
+:where(.editor, body > .edge, body > .drag-ghost) button.plain {
   padding: 4px 8px;
 }
 
-:where(.editor, body > .edge) button.danger {
+:where(.editor, body > .edge, body > .drag-ghost) button.danger {
   color: var(--danger);
 }
 
 /* ---------------------------------------------------------------------------
    Fields */
 
-:where(.editor, body > .edge) input[type='text'],
-:where(.editor, body > .edge) input[type='number'],
-:where(.editor, body > .edge) select {
+:where(.editor, body > .edge, body > .drag-ghost) input[type='text'],
+:where(.editor, body > .edge, body > .drag-ghost) input[type='number'],
+:where(.editor, body > .edge, body > .drag-ghost) select {
   min-height: 34px;
   padding: 6px 10px;
   border: none;
@@ -137,19 +137,19 @@
 
 /* No spinner arrows: sliders and handles do that job, and the arrows cut
    values off in a narrow box. */
-:where(.editor, body > .edge) input[type='number'] {
+:where(.editor, body > .edge, body > .drag-ghost) input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
 
-:where(.editor, body > .edge) input[type='number']::-webkit-inner-spin-button,
-:where(.editor, body > .edge) input[type='number']::-webkit-outer-spin-button {
+:where(.editor, body > .edge, body > .drag-ghost) input[type='number']::-webkit-inner-spin-button,
+:where(.editor, body > .edge, body > .drag-ghost) input[type='number']::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
 /* A flat select with a chevron; the grey works on both themes. */
-:where(.editor, body > .edge) select {
+:where(.editor, body > .edge, body > .drag-ghost) select {
   -webkit-appearance: none;
   appearance: none;
   padding-right: 28px;
@@ -159,12 +159,12 @@
 }
 
 /* Sliders fill their row (photoRx's slider look is glitchRx's already). */
-:where(.editor, body > .edge) input[type='range'] {
+:where(.editor, body > .edge, body > .drag-ghost) input[type='range'] {
   width: 100%;
 }
 
-:where(.editor, body > .edge) input[type='checkbox']:not(.switch),
-:where(.editor, body > .edge) input[type='radio'] {
+:where(.editor, body > .edge, body > .drag-ghost) input[type='checkbox']:not(.switch),
+:where(.editor, body > .edge, body > .drag-ghost) input[type='radio'] {
   accent-color: var(--accent);
   width: 18px;
   height: 18px;
@@ -172,28 +172,28 @@
 }
 
 /* Segmented control: no hover tint on its segments; the selection wins. */
-:where(.editor, body > .edge) .segmented button {
+:where(.editor, body > .edge, body > .drag-ghost) .segmented button {
   background: none;
 }
 
-:where(.editor, body > .edge) .segmented button:hover:not(:disabled) {
+:where(.editor, body > .edge, body > .drag-ghost) .segmented button:hover:not(:disabled) {
   background: none;
 }
 
-:where(.editor, body > .edge) .segmented button:active:not(:disabled) {
+:where(.editor, body > .edge, body > .drag-ghost) .segmented button:active:not(:disabled) {
   opacity: 1;
 }
 
 /* ---------------------------------------------------------------------------
    Misc */
 
-:where(.editor, body > .edge) code {
+:where(.editor, body > .edge, body > .drag-ghost) code {
   font-family: var(--font-mono);
   font-size: calc(0.9em * var(--mono-scale));
   word-spacing: normal;
 }
 
-:where(.editor, body > .edge) .visually-hidden {
+:where(.editor, body > .edge, body > .drag-ghost) .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -203,24 +203,24 @@
 }
 
 @media (pointer: coarse) {
-  :where(.editor, body > .edge) button,
-  :where(.editor, body > .edge) input[type='text'],
-  :where(.editor, body > .edge) input[type='number'],
-  :where(.editor, body > .edge) select {
+  :where(.editor, body > .edge, body > .drag-ghost) button,
+  :where(.editor, body > .edge, body > .drag-ghost) input[type='text'],
+  :where(.editor, body > .edge, body > .drag-ghost) input[type='number'],
+  :where(.editor, body > .edge, body > .drag-ghost) select {
     min-height: var(--touch);
   }
 
-  :where(.editor, body > .edge) .button {
+  :where(.editor, body > .edge, body > .drag-ghost) .button {
     min-height: var(--touch);
   }
 
-  :where(.editor, body > .edge) button.icon {
+  :where(.editor, body > .edge, body > .drag-ghost) button.icon {
     min-width: var(--touch);
   }
 
   /* iOS zooms into inputs with text under 16px; prevent that. */
-  :where(.editor, body > .edge) input,
-  :where(.editor, body > .edge) select {
+  :where(.editor, body > .edge, body > .drag-ghost) input,
+  :where(.editor, body > .edge, body > .drag-ghost) select {
     font-size: 16px;
   }
 }

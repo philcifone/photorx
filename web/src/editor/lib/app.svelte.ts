@@ -61,7 +61,7 @@ import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, Start, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { AnyGroup, Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, Start, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -2422,15 +2422,13 @@ export class App {
 
   /**
    * Move a step: inside its preset group, or past a neighbouring step or
-   * whole group. `commit: false` while dragging; history records the drop.
-   * Returns whether it moved.
+   * whole group. (Dragging has rules of its own: `arrange`.)
    */
-  moveStep(uid: string, by: -1 | 1, commit = true): boolean {
+  moveStep(uid: string, by: -1 | 1): void {
     const moved = groups.moveStep(this.recipe.steps, uid, by);
-    if (!moved) return false;
+    if (!moved) return;
     this.recipe.steps = moved;
-    this.changed(commit);
-    return true;
+    this.changed();
   }
 
   /** Remove several steps at once (Edit mode). One undo brings them all back. */
@@ -2626,18 +2624,18 @@ export class App {
   // Edit mode for the list of steps (StepEditList)
 
   editingSteps = $state(false);
-  /** The step held to start Edit mode, to come in selected. */
-  editFirst: string | null = null;
+  /** A row of the edited list is in the hand: the keys are the drag's (Escape
+   *  puts it back). */
+  draggingRow = false;
   /**
    * The steps selected in Edit mode, by uid. Kept here so the pane's
    * header can count them (0.16.0); see StepEditList for the rest.
    */
   picked = $state<string[]>([]);
 
-  startEditingSteps(uid?: string): void {
+  startEditingSteps(): void {
     if (!this.recipe.steps.length) return;
     this.leaveFor('edit');
-    this.editFirst = uid ?? null;
     this.picked = [];
     this.editingSteps = true;
   }
@@ -2694,12 +2692,11 @@ export class App {
     return !!g && groups.isModified(g, this.recipe.steps, this.recipe, this.samples);
   }
 
-  moveGroup(id: string, by: -1 | 1, commit = true): boolean {
+  moveGroup(id: string, by: -1 | 1): void {
     const moved = groups.moveGroup(this.recipe.steps, id, by);
-    if (!moved) return false;
+    if (!moved) return;
     this.recipe.steps = moved;
-    this.changed(commit);
-    return true;
+    this.changed();
   }
 
   canMoveGroup(id: string, by: -1 | 1): boolean {
@@ -2721,6 +2718,17 @@ export class App {
     }));
     this.recipe.steps = [...steps.slice(0, a), ...fresh, ...steps.slice(b)];
     this.changed();
+  }
+
+  /**
+   * The steps in this order, with `was` for the groups (those of the drag's
+   * start: one emptied on the way comes back with its mask when the drag does).
+   * Without `commit` it is only shown, and no undo step.
+   */
+  arrange(steps: StepState[], was: AnyGroup[], commit: boolean): void {
+    this.recipe.steps = steps;
+    this.recipe.groups = [...was];
+    this.changed(commit);
   }
 
   /** Keep the steps but drop the label (either kind of group). Undoable. */

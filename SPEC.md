@@ -401,7 +401,8 @@ own differences in `web/src/depth-photorx.css`):
   into the folder; in the tree it opens the folder in place instead.
 - **The smush line** is a flat line; its handle is a key, green while held.
   Held above where it starts it stays put, and follows again from there; with
-  kept steps it goes up to the top of the Steps card, to unsmush.
+  kept steps it goes up to the top of the Steps card, to unsmush. While it is
+  dragged every card and group folds to its header, and opens again as it was.
 - **The Steps card** is the list's title bar (rx-ui's `ListBar`): its name, the
   keys that fold every card and edit the list, and, under the name, what is
   smushed; a tap there opens the card on the smushed steps and Unsmush.
@@ -975,6 +976,18 @@ finished, as a 16-bit linear DNG.
 
 ### 15.10 Groups and smush (from glitchRx 0.10.0)
 
+- **Dragging in Edit mode** (rx-ui's `dragrows`): a finger holds a row 0.2 s
+  and it lifts; moving before that scrolls the list, from the grip too. A mouse
+  drags from anywhere on the row. A copy of the row follows, the gap shows
+  where it would land, and the photo follows too. Between rows it reorders.
+  Resting 0.4 s on the middle of a step lights it ("Group with Curves"), and
+  letting go groups the two; on a group's header, or between its steps, it
+  goes in, and past its edge it comes out. A group left empty goes, with its
+  mask and opacity. A group moves whole; a setlist's takes no step in and lets
+  none out. Letting go is one undo step; Escape puts everything back, and no
+  other key acts meanwhile.
+- **Holding a step's card** by its header 0.3 s opens Edit mode with that step
+  already lifted, under the same finger. Let go without moving, it is selected.
 - **Groups**: glitchRx's `[[group]]` in the setlist; a step names its
   group by number (`group = 1`). A group has a name, an opacity and a
   mask, blending its steps as one with what came before; a group

@@ -296,6 +296,8 @@
     if (document.querySelector('dialog[open]')) return;
     // The crop and Raw screens have their own keys (Enter keeps, Escape cancels).
     if (app.cropping || app.rawing) return;
+    // Nor over a row being dragged: Escape puts it back.
+    if (app.draggingRow) return;
     const t = e.target as HTMLElement | null;
     // Typing in a field (a step's name, a number): its keys are its own.
     if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;

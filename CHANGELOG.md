@@ -80,6 +80,11 @@ version always opens in a later one.
 - **One step's card is open at a time.** Opening one folds the others and brings
   it to the top, and a photo's steps start folded. The key in the Steps card
   still opens them all.
+- **Drag a step onto another to group them.** In Edit mode, hold a row and drag:
+  between others to move it, onto one to group the two, into a group or out of
+  it. Hold a step's card and it comes up under your finger, ready to drag.
+- While you drag the smush line, the steps fold to their headers, so a long list
+  is short to pass.
 - A mask's on/off switch is a key with a light.
 - **Editing is much faster.** Changing a step no longer runs the steps above
   it again, the work is sized to your screen, and Zone EQ and Detail EQ take
