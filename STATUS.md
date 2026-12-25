@@ -106,12 +106,16 @@ Updated 2026-12-24.
 
 Part 1 is finished. Part 2, masks and duplicating a piece
 (`docs/briefs/masks-and-pieces.md`): the mask tools and the engine are in.
-Its new parts have no controls yet.
+
+On a branch, `collage` (here and in `rx-ui`), waiting on Phil to try it:
+Collage's controls. The same branch has three small ones: no shadow on the
+photo from the top bar, the add tab's edge light, and the gray-point key
+without its words. Before merging: tag `rx-ui` 0.5.0 and pin it.
 
 Next, in this order:
 
-1. In `rx-ui`: Collage's controls (picked: the brief), then Refine, grow,
-   flow, Ellipse, Loop, color range and the mask list.
+1. In `rx-ui`: Refine, grow, flow, Ellipse, Loop, color range and the mask
+   list.
 
 It waits on:
 
