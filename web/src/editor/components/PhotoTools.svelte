@@ -17,14 +17,23 @@
   import { app } from '../lib/app.svelte';
   import { percent } from '../lib/view';
 
+  /** Alone on its row (no Raw card beside it): the card runs the panel's
+   *  width with its heading inside, as the Steps card under it. */
+  let { wide = false }: { wide?: boolean } = $props();
+
   const g = $derived(app.geometry);
   /** Crop has the stage while it is open; the rest waits for Done. */
   const busy = $derived(!!app.cropping);
 </script>
 
+{#snippet heading()}
+  <h3 class="section-label">Canvas{#if app.zoomed && g}<span class="far">&nbsp;· {percent(app.view, g)}%</span>{/if}</h3>
+{/snippet}
+
 <div class="col">
-<h3 class="section-label">Canvas{#if app.zoomed && g}<span class="far">&nbsp;· {percent(app.view, g)}%</span>{/if}</h3>
-<section class="card tools" aria-label="Canvas">
+{#if !wide}{@render heading()}{/if}
+<section class="card" class:wide aria-label="Canvas">
+  {#if wide}{@render heading()}{/if}
   <div class="line">
   <button
     class="tool raised glow"
@@ -61,6 +70,13 @@
     box-shadow: var(--raised-low);
     border-radius: var(--radius-lg);
     padding: 10px;
+  }
+
+  .wide {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 14px;
   }
 
   .line {

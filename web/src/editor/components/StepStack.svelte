@@ -74,13 +74,14 @@
          Encoding card, left of Canvas. -->
     <div class="top" class:two={app.isRaw} class:clear={!edgeTab.tight}>
       {#if app.isRaw}<RawCard />{/if}
-      <PhotoTools />
+      <PhotoTools wide={!app.isRaw} />
     </div>
   {/if}
-  <!-- The list's keys, on a card like the Canvas one, under the heading, in
-       line with it and as wide. Everything here stays where it is in Edit mode, whose key
+  <!-- The list's title bar: one card as wide as the panel, its keys in line
+       with the Canvas card's above. Everything here stays where it is in Edit mode, whose key
        lights and ends it again; the row stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
+    <div class="bar-card">
     <h2 class="section-label">
       Steps{#if editing && app.pickedLive.length}<span class="count">&nbsp;· {app.pickedLive.length} selected</span>{/if}
     </h2>
@@ -112,6 +113,7 @@
       >
         <Pencil size={19} strokeWidth={1.75} />
       </button>
+    </div>
     </div>
   </div>
 
@@ -268,7 +270,7 @@
   }
 
   /* photoRx: glitchRx's top cards. On a raw, the Raw toolbox's beside
-     Canvas; else Canvas alone, laid out as the Steps heading and keys. */
+     Canvas; else Canvas alone, laid out as the Steps card. */
   .top {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -291,19 +293,25 @@
     margin: 0 4px;
   }
 
-  .top:not(.two) :global(.card) {
-    align-self: flex-end;
-  }
-
   .head {
     flex: none; /* or a long list squashes it */
+    margin-top: -4px; /* as close to the card above as two cards in a row */
+  }
+
+  .bar-card {
     display: flex;
-    flex-direction: column;
-    gap: 6px; /* the heading on its own line, as over the cards above */
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 10px 10px 14px;
+    --under: var(--card);
+    background: var(--card);
+    box-shadow: var(--raised-low);
+    border-radius: var(--radius-lg);
   }
 
   .head h2 {
-    margin: 0 4px;
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -313,16 +321,11 @@
     color: var(--accent);
   }
 
-  /* The Canvas card's twin (PhotoTools): the same keys, gaps and edges. */
+  /* As the Canvas card's (PhotoTools): the same keys and gaps. */
   .keys {
-    align-self: flex-end;
+    flex: none;
     display: flex;
     gap: 8px;
-    padding: 10px;
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
   }
 
   .keys button {
@@ -344,7 +347,7 @@
     position: sticky;
     top: -12px; /* the panel's top padding: flush with its edge */
     z-index: 2;
-    margin: -6px -24px -6px calc(-1 * var(--pad));
+    margin: -10px -24px -6px calc(-1 * var(--pad));
     padding: 6px 24px 6px var(--pad);
     --under: var(--pane, var(--bg));
     background: var(--under);
