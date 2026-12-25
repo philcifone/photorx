@@ -49,7 +49,8 @@
   import { edgeTab } from '../editor/lib/edgetab.svelte';
   import StepStack from '../editor/components/StepStack.svelte';
   import ExportDialog from '../editor/components/ExportDialog.svelte';
-  import GeometryTool from '../editor/components/GeometryTool.svelte';
+  import CropScreen from 'rx-ui/CropScreen.svelte';
+  import { underMouse } from 'rx-ui/slider';
   import RawTool from '../editor/components/RawTool.svelte';
   import { removeCopy } from 'rx-ui/collage';
   import MaskScreen from 'rx-ui/MaskScreen.svelte';
@@ -345,6 +346,8 @@
       e.preventDefault();
       app.compare(true);
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // The slider under the mouse takes them (rx-ui's `underMouse`).
+      if (underMouse.active(e)) return;
       // Not while a control has the keys (a slider, a levels handle).
       if (t && t !== document.body && !t.closest('.picture, .strip')) return;
       const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
@@ -481,8 +484,8 @@
       {/if}
     </div>
 
-    <!-- photoRx: the crop screen over the photo (D-56), glitchRx's. -->
-    {#if app.cropping}<GeometryTool />{/if}
+    <!-- The crop screen over the photo (rx-ui's). -->
+    {#if app.cropping}<CropScreen host={app} />{/if}
 
     <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
          the step, a progress line along the bottom and an X to cancel;

@@ -35,7 +35,7 @@
   import { COLORS, type DoubleTap } from '../lib/cull';
   import DeleteLibraryDialog from './DeleteLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { app as editor } from '../editor/lib/app.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 

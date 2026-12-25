@@ -1,8 +1,7 @@
 <script lang="ts">
   // A Raw sensor setting as the editor's plain slider (Phil, 2026-12-05:
   // "switch to plain sliders but save the tick marks"). It takes the same
-  // settings as the tick-mark dial (Ruler.svelte, still used by the crop
-  // screen), so RawTool can go back to the dials by changing one line.
+  // settings as the tick-mark dial (Ruler.svelte, kept for this), so RawTool can go back to the dials by changing one line.
   // `tick` and `major` are the dial's and are ignored here.
   //
   // On one line: the name, the slider, the value (rx-ui's SliderRow).

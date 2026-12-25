@@ -8,7 +8,7 @@
   import { keywordsOf, updatePhotos, type KeywordHolders } from '../lib/api';
   import { keywords as library, sameKeyword } from '../lib/keywords.svelte';
   import KeywordField from './KeywordField.svelte';
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
 
   interface Props {
     /** A keyword went on (`added`) or came off these photos: for undo. */

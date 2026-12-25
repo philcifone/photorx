@@ -248,7 +248,7 @@ export interface Frame {
   horizontal?: number;
 }
 
-/** The crop screen's dials. The turns have buttons of their own. */
+/** The crop screen's sliders. The turns have buttons of their own. */
 export type FrameSetting = Exclude<keyof Frame, 'turns' | 'smush_turns'>;
 
 /** photoRx: a raw's raw settings (D-60, rx-raw's `Develop`): exposure in

@@ -9,7 +9,7 @@
   import { deleteKeyword, renameKeyword } from '../lib/api';
   import { cleanKeyword, fold, keywords as library, sameKeyword } from '../lib/keywords.svelte';
 
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
 
   interface Props {
     /** The keyword the filter shows, if any. */

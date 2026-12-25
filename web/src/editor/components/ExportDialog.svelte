@@ -1,7 +1,7 @@
 <!-- RX-UI: the export sheet, also in glitchRx, drifted. -->
 <script lang="ts">
   import SliderRow from 'rx-ui/SliderRow.svelte';
-  import XMark from '../../components/XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../../lib/desktop';
   // photoRx: glitchRx's Export sheet, copied from ec60229 (D-53), cut to
   // what an edit of a library photo needs. Cut, each for a reason:

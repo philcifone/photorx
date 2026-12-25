@@ -3,7 +3,7 @@
      but the one in use. Wording Phil's (2026-12-01), lightly edited. -->
 <script lang="ts">
   import type { SettingsView } from '../lib/api';
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
 
   type Library = { path: string; name: string };
 

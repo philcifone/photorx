@@ -4,7 +4,7 @@
      excluded folders to bring them back. Wording is a draft for Phil. -->
 <script lang="ts">
   import type { Folder } from '../lib/api';
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { nameOf } from '../lib/tree';
 
   let { onconfirm }: { onconfirm: (folder: Folder) => Promise<void> } = $props();

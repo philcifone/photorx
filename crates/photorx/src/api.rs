@@ -190,7 +190,6 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
         .route("/api/photos/{id}/zones", post(zone_view))
-        .route("/api/warp", post(warp))
         .route("/api/upright", post(upright))
         .route("/api/photos/{id}/histogram", post(histogram))
         .route("/api/photos/{id}/color", post(color_at))
@@ -2635,28 +2634,11 @@ use crate::edit::dto::{self as edto, RecipeDto};
 use tower_http::catch_panic::CatchPanicLayer;
 
 /// The tools, as glitchRx lists its effects (`GET /api/effects`).
-/// The crop screen's question (D-58): where do the geometry steps move the
-/// photo's pixels? Arithmetic only, no picture, so a dial can ask on every
-/// move.
-#[derive(Deserialize)]
-struct WarpRequest {
-    recipe: RecipeDto,
-    /// The photo's size, in pixels.
-    width: usize,
-    height: usize,
-}
-
-#[derive(Serialize)]
-struct WarpBody {
-    /// Photo pixel to result pixel, rows first.
-    matrix: [[f64; 3]; 3],
-}
-
 /// Guided upright (0.13.0): lines drawn on the crop screen's Perspective
 /// mode, along edges that should be vertical or horizontal.
 #[derive(Deserialize)]
 struct UprightRequest {
-    /// The edit, with the frame as the dials have it now.
+    /// The edit, with the frame as the sliders have it now.
     recipe: RecipeDto,
     /// The photo's size, in pixels.
     width: usize,
@@ -2735,16 +2717,6 @@ async fn upright(Json(req): Json<UprightRequest>) -> ApiResult<Json<crate::edit:
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     .map_err(|e| bad(format!("{e:#}")))?;
     Ok(Json(found))
-}
-
-async fn warp(Json(req): Json<WarpRequest>) -> ApiResult<Json<WarpBody>> {
-    if req.width == 0 || req.height == 0 || req.width > 100_000 || req.height > 100_000 {
-        return Err(bad("the photo's size is out of range"));
-    }
-    let recipe = crate::edit::recipe_of(&req.recipe).map_err(|e| bad(format!("{e:#}")))?;
-    let matrix = crate::edit::warp_matrix(&recipe, req.width, req.height)
-        .map_err(|e| bad(format!("{e:#}")))?;
-    Ok(Json(WarpBody { matrix }))
 }
 
 /// A raw's white balance as shot, where the Raw screen's sliders start

@@ -23,7 +23,7 @@
     type Judge,
   } from '../lib/filter';
 
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
 
   interface Props {
     filter: Filter;
