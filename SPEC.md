@@ -884,9 +884,10 @@ its next step (`edit::stop`), and the steps already run stay kept.
   screen, whose modes are Crop, Straighten and Perspective, with ruler
   dials. The turn and tilts are the edit's frame, not steps (D-59). The
   Crop key's icon is lit while the photo is cropped, turned, straightened or
-  tilted, and Reset in the crop screen clears all four, in any mode; the zoom key's is lit while
-  zoomed in (by the key, a double tap or a pinch), as are Collapse all's while
-  every step is folded and the Edit key's in Edit mode, which it also ends. The frame is kept on
+  tilted, and the crop screen's Reset clears all four from any mode. The zoom
+  key's is lit while zoomed in (by the key, a double tap or a pinch), Collapse
+  all's while every step is folded, and the Edit key's in Edit mode, which it
+  also ends. The frame is kept on
   the photo's whole pixels as it is dragged, a ratio to within half a
   pixel, and Original is the whole photo. On a phone the crop screen takes
   the whole screen, over the top bar and the status line, which comes back

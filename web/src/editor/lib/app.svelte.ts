@@ -3451,6 +3451,10 @@ export class App {
     }
   }
 
+  /** Counts each crop picture asked for: only the last one asked is shown,
+   *  as an older one can land after it, turned the other way. */
+  private cropAsked = { url: 0, flatUrl: 0 };
+
   /** Render one of the crop screen's pictures (see `cropping`). */
   private async renderCropping(which: 'url' | 'flatUrl'): Promise<void> {
     const doc = this.doc;
@@ -3464,19 +3468,26 @@ export class App {
     const flat = withTurns(rest, frame);
     const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
+    const ask = ++this.cropAsked[which];
     const turns = frame?.turns ?? 0;
     // The working line shows until the picture is here to change, not only
     // until the server answers: over a slow connection that is much later.
-    const { res, url } = await working(
+    const late = () => this.cropping !== c || ask !== this.cropAsked[which];
+    const made = await working(
       (async () => {
         const res = await api.preview(doc.id, recipe);
         const url = URL.createObjectURL(res.blob);
         await preload(url);
         return { res, url };
       })(),
-    );
+    ).catch((e) => {
+      if (late()) return null; // nobody waits for it
+      throw e;
+    });
+    if (!made) return;
+    const { res, url } = made;
     // First: a turned picture landing after Cancel must not turn the size.
-    if (this.cropping !== c) return URL.revokeObjectURL(url);
+    if (late()) return URL.revokeObjectURL(url);
     this.setSize(res, frame);
     const old = c[which];
     c[which] = url;
@@ -3680,6 +3691,7 @@ export class App {
     if (!c) return;
     if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
     c.flatUrl = null;
+    this.cropAsked.flatUrl++; // nor one still on its way
     c.matrix = null;
     const fail = (e: unknown) => this.fail(e);
     if (c.mode === 'crop') void this.renderCropping('url').catch(fail);
