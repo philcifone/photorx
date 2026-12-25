@@ -592,6 +592,13 @@ the range from that. photoRx crops after its steps, so a feather reaches past
 the crop to the photo's edge. Dragged points, corners and shapes stop at the
 photo's edge; curve handles may pass it.
 
+**Refine.** A part's `refine` (0 to 0.06, a share of the longer side) settles it
+onto the original photo's edges, looking that far around; the engine does it,
+before the feather. On the page a part is drawn plain while a finger changes it;
+when the change is done, the server's mask view of that part alone (`refreshEdges`,
+rx-ui's `maskEdges`) takes its place. Those are the preview's size, so zoomed in
+the overlay is a little softer than the picture.
+
 **Collage.** A step holds any number of pieces: `pieces`, their numbers in the
 setlist's `pieces`, from 1. A piece is an outline (one of the setlist's named
 `masks`), a center and copies. All of a step's copies lie in one pile: `order`
@@ -603,10 +610,10 @@ It is worked on in its card (rx-ui's `CollageCard`, and `CollageStage` on the
 photo), by two keys of which one or neither is on. A new step opens on Cuts.
 **Cuts:** a tile for each piece, and a key beside them that opens the tools for
 another (open while there is none). Each shape chosen there is a new piece, with
-the mask tools unchanged (the
-outline's id is `outline:`, its place in the step and the step's id); parts can
-be added to a piece, and copied mask parts pasted as one. The copies are left
-out of the picture meanwhile, and the other pieces are dashed outlines.
+the mask tools unchanged (the outline's id is `outline:`, its place in the step
+and the step's id); parts can be added to a piece, and copied mask parts pasted
+as one. The copies are left out of the picture meanwhile, and the other pieces
+are dashed outlines.
 Brightness reads the original photo, as the engine's does. A piece nothing was
 drawn in is dropped. A new piece has one copy, in place. **Move:** leaving Cuts
 leads here while there are pieces. One finger on a copy, or two on the one in

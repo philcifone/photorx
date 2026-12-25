@@ -39,6 +39,7 @@ import {
   fromPlain,
   migrateMask,
   newComponent,
+  shapeKey,
   pasteOps,
   plainOps,
   photoFrame,
@@ -851,6 +852,11 @@ export class App {
   maskLight = $state.raw<Light | null>(null);
   private lightQueue = new LatestOnly();
   private lightKey = '';
+  /** The mask's refined parts, as the engine draws them (MaskHost), and what
+   *  each was asked with. */
+  maskEdges = $state.raw<ReadonlyMap<string, Light>>(new Map());
+  private edgeKeys = new Map<string, string>();
+  private edgeQueue = new LatestOnly();
 
   /** Something is being drawn or placed on the photo: one finger is its. */
   get drawing(): boolean {
@@ -1421,8 +1427,8 @@ export class App {
     return this.selected.filter((i) => i < n);
   }
 
-  /** Set opacity or feather on every selected component. */
-  setOpsBlend(uid: string, patch: { opacity?: number; feather?: number }, commit = true): void {
+  /** Set opacity, feather or refine on every selected component. */
+  setOpsBlend(uid: string, patch: { opacity?: number; feather?: number; refine?: number }, commit = true): void {
     const ops = this.maskHolder(uid)?.mask?.op;
     if (!ops) return;
     for (const i of this.targets(uid)) {
@@ -1436,8 +1442,13 @@ export class App {
         if (patch.feather <= 0) delete op.feather;
         else op.feather = patch.feather;
       }
+      if (patch.refine !== undefined) {
+        if (patch.refine <= 0) delete op.refine;
+        else op.refine = patch.refine;
+      }
     }
     this.changed(commit);
+    if (patch.feather !== undefined || patch.refine !== undefined) this.refreshEdges();
   }
 
   /** Copy the selected components (or, when not editing, the whole mask). */
@@ -1613,6 +1624,7 @@ export class App {
     this.fullView = false;
     if (this.unframed !== was) this.restage();
     else this.refreshLight();
+    this.refreshEdges();
   }
 
   /** Done with a mask; with a Collage piece's, done cutting. */
@@ -1631,6 +1643,8 @@ export class App {
     this.penPoint = null;
     this.maskLight = null;
     this.lightKey = '';
+    this.maskEdges = new Map();
+    this.edgeKeys.clear();
     if (was && !this.unframed) this.restage();
   }
 
@@ -1652,15 +1666,14 @@ export class App {
   }
 
   /**
-   * Fetch the brightness a brightness part reads, when it has one and the
-   * steps before it changed. The server's mask view gives it: a range of
-   * full brightness alone, fully soft, covers each pixel by how bright it is.
+   * How to ask the server about the mask being edited, with another mask in
+   * its place: the setlist and where that goes, and a key of all it reads (the
+   * photo, and the steps before it). Null while its step does not run.
    */
-  private refreshLight(): void {
+  private maskProbe(): { key: string; ask: (mask: Mask) => Promise<Light> } | null {
     const doc = this.doc;
     const uid = this.masking;
-    const ops = this.maskTarget?.mask?.op ?? [];
-    if (!doc || !uid || !ops.some((op) => op.shape === 'brightness')) return;
+    if (!doc || !uid) return null;
     const recipe = this.stageDto();
     const running = this.recipe.steps.filter((s) => this.runs(s));
     // A named mask, an outline too, reads the original photo: that is, what
@@ -1668,7 +1681,7 @@ export class App {
     const of = outlined(uid)?.uid;
     if (of) {
       const own = running.findIndex((s) => s.uid === of);
-      if (own < 0) return void (this.maskLight = null);
+      if (own < 0) return null;
       const { group: _g, ...alone } = recipe.steps[own];
       recipe.steps = [alone];
       delete recipe.groups;
@@ -1676,25 +1689,76 @@ export class App {
     }
     const step = of ? 0 : running.findIndex((s) => s.uid === uid);
     const group = step < 0 ? this.wireGroupNumber(uid) : undefined;
-    if (step < 0 && !group) return void (this.maskLight = null);
+    if (step < 0 && !group) return null;
     const first = group ? running.findIndex((s) => s.group === uid) : step;
     // Nor do the lists matter to an outline's: they hold what is being drawn.
     const lists = of ? { masks: null, pieces: null } : {};
     const key = JSON.stringify([doc.id, { ...recipe, ...lists, steps: recipe.steps.slice(0, first), groups: null }]);
+    const ask = async (mask: Mask) => {
+      const asked = group
+        ? { ...recipe, groups: recipe.groups?.map((g, i) => (i === group - 1 ? { ...g, mask } : g)) }
+        : { ...recipe, steps: recipe.steps.map((s, i) => (i === step ? { ...s, mask } : s)) };
+      return readAlpha(await api.maskView(doc.id, asked, Math.max(0, step), [255, 255, 255], group));
+    };
+    return { key, ask };
+  }
+
+  /**
+   * Fetch the brightness a brightness part reads, when it has one and the
+   * steps before it changed. The server's mask view gives it: a range of
+   * full brightness alone, fully soft, covers each pixel by how bright it is.
+   */
+  private refreshLight(): void {
+    if (!this.maskTarget?.mask?.op?.some((op) => op.shape === 'brightness')) return;
+    const probe = this.maskProbe();
+    if (!probe) return void (this.maskLight = null);
+    const { key, ask } = probe;
     if (key === this.lightKey) return;
     this.lightKey = key;
-    const light: Mask = { op: [{ shape: 'brightness', mode: 'add', low: 1, high: 1, soft: 1 }] };
-    if (group) recipe.groups = recipe.groups?.map((g, i) => (i === group - 1 ? { ...g, mask: light } : g));
-    else recipe.steps = recipe.steps.map((s, i) => (i === step ? { ...s, mask: light } : s));
+    const uid = this.masking;
     this.lightQueue.request(async () => {
       try {
-        const blob = await api.maskView(doc.id, recipe, Math.max(0, step), [255, 255, 255], group);
-        const read = await readAlpha(blob);
-        if (this.doc?.id === doc.id && this.masking === uid && this.lightKey === key) this.maskLight = read;
+        const read = await ask({ op: [{ shape: 'brightness', mode: 'add', low: 1, high: 1, soft: 1 }] });
+        if (this.masking === uid && this.lightKey === key) this.maskLight = read;
       } catch (e) {
         // A picture too heavy to read live is not worth an error banner.
         if (!(e instanceof api.ApiError && e.status === 503)) this.fail(e);
         this.lightKey = '';
+      }
+    });
+  }
+
+  /**
+   * Fetch the refined parts of the mask being edited, as the engine draws each
+   * alone. Asked when a change is done, not at each move of a finger, and while
+   * a slider of the edge moves: the picture settles onto the photo's edges.
+   */
+  private refreshEdges(): void {
+    const ops = ($state.snapshot(this.maskTarget?.mask?.op ?? []) as MaskOp[]).filter((op) => op.refine);
+    const probe = ops.length ? this.maskProbe() : null;
+    if (!probe) return;
+    const uid = this.masking;
+    const wanted = ops.map((op) => {
+      const { opacity: _o, off: _off, ...part } = op;
+      const one = { ...part, mode: 'add' } as MaskOp;
+      return { shape: shapeKey(op), one, key: `${probe.key} ${JSON.stringify(one)}` };
+    });
+    if (wanted.every((w) => this.edgeKeys.get(w.shape) === w.key)) return;
+    this.edgeQueue.request(async () => {
+      try {
+        for (const w of wanted) {
+          if (this.masking !== uid) return;
+          if (this.edgeKeys.get(w.shape) === w.key) continue;
+          const read = await probe.ask({ op: [w.one] });
+          if (this.masking !== uid) return;
+          // Those of shapes that are gone are let go.
+          const keep = new Set(wanted.map((x) => x.shape));
+          this.maskEdges = new Map([...this.maskEdges].filter(([k]) => keep.has(k))).set(w.shape, read);
+          for (const k of this.edgeKeys.keys()) if (!keep.has(k)) this.edgeKeys.delete(k);
+          this.edgeKeys.set(w.shape, w.key);
+        }
+      } catch (e) {
+        if (!(e instanceof api.ApiError && e.status === 503)) this.fail(e);
       }
     });
   }
@@ -2020,6 +2084,7 @@ export class App {
 
   /** Record the current recipe in history (no-op if unchanged), and save it. */
   commit(): void {
+    if (this.masking) this.refreshEdges();
     const snap = this.snapshot();
     if (!this.history.commit(snap)) return;
     this.canUndo = this.history.canUndo;
@@ -2071,6 +2136,7 @@ export class App {
     }
     this.revision++;
     this.render();
+    if (this.masking) this.refreshEdges();
     this.scheduleSave();
   }
 

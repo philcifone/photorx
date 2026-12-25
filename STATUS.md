@@ -116,9 +116,12 @@ also has lights for the channel keys of Curves and Levels, the mask tools in one
 grid, no shadow on the photo from the top bar and no word in it, the add tab's
 edge light, and the gray-point key without its words.
 
+On a branch, `refine` (here and in `rx-ui`), on top of `collage`, waiting for Phil
+to try: the Refine slider in every mask part's edge settings.
+
 Next, in this order:
 
-1. In `rx-ui`: Refine, grow, flow, Ellipse, Loop, color range and the mask
+1. In `rx-ui`: grow, flow, Ellipse, Loop, color range and the mask
    list.
 
 It waits on:

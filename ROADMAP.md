@@ -306,7 +306,7 @@ screen, leaving a mode, shapes staying on the photo (SPEC 15.2).
 These say *where* a step shows, so they are parts or settings of a mask,
 not effects.
 
-- ○ **Refine edge:** a rough mask follows the photo's own edges (hair, a
+- ▶ **Refine edge** (on the branch `refine`): a rough mask follows the photo's own edges (hair, a
   skyline), with a guided filter; no machine learning. The biggest gain in
   quality.
 - ○ **Color range:** tap a color, the mask follows it.
