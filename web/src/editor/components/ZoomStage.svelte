@@ -23,7 +23,8 @@
   import { onMount } from 'svelte';
   import { app } from '../lib/app.svelte';
   import { photoRect } from 'rx-ui/mask';
-  import { clampView, levelMatrix, matrix3d, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
+  import { matrix3d } from 'rx-ui/tilt';
+  import { clampView, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import CollageStage from 'rx-ui/CollageStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
@@ -371,7 +372,7 @@
           style:width="{s.size.w}px"
           style:height="{s.size.h}px"
           style:transform="scale({shownRect.w / s.crop.w}) translate({-s.crop.x}px, {-s.crop.y}px) {s.matrix
-            ? matrix3d(levelMatrix(s.matrix))
+            ? matrix3d(s.matrix)
             : ''}"
         />
       </div>

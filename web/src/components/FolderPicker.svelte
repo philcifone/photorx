@@ -13,7 +13,7 @@
 <script lang="ts">
   import { FolderPlus } from '@lucide/svelte';
   import DirList from './DirList.svelte';
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { listDirs, newDir, type DirListing } from '../lib/api';
   import { nativeFolders, pickFolderNatively } from '../lib/desktop';
 

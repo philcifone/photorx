@@ -11,7 +11,7 @@
      page) is closed; opening Export again while it runs shows its
      progress. Nothing is ever overwritten (export.rs). -->
 <script lang="ts">
-  import XMark from './XMark.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../lib/desktop';
   import FolderPicker from './FolderPicker.svelte';
   import {

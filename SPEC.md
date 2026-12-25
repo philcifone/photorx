@@ -885,12 +885,16 @@ its next step (`edit::stop`), and the steps already run stay kept.
   panel is dragged down, the tab leaves when it comes within 24 px of them.
   Where a short screen rests the panel closer than that, the tab stays, and
   those cards narrow only if more than its thin tip is beside them.
+- **Arrow keys on a slider:** left and right step the slider under the mouse by
+  one value, ten with Shift; anywhere else they go to the next photo. In the
+  crop screen, too, they step the slider under the mouse or last clicked.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").
 - **Geometry tools** (D-56, D-58): Crop in the Canvas card opens the crop
-  screen, whose modes are Crop, Straighten and Perspective, with ruler
-  dials. The turn and tilts are the edit's frame, not steps (D-59). The
+  screen (`rx-ui`'s `CropScreen`), whose modes are Crop, Straighten and
+  Perspective, with sliders. The page tilts the picture itself, so a slider
+  asks the server for nothing. The turn and tilts are the edit's frame, not steps (D-59). The
   Crop key's icon is lit while the photo is cropped, turned, straightened or
   tilted, and the crop screen's Reset clears all four from any mode. The zoom
   key's is lit while zoomed in (by the key, a double tap or a pinch), Collapse
@@ -916,10 +920,10 @@ its next step (`edit::stop`), and the steps already run stay kept.
   `rotate-ccw`, `rotate-cw`), kept in the frame as `turns` (0 to 3,
   clockwise). Unlike the angle and tilts, they say which way up the
   photo is, as an orientation tag does, so they apply first, as the photo
-  is read: every step, mask, spot, the dials and the crop work on the
+  is read: every step, mask, spot, the sliders and the crop work on the
   photo the right way up. A turn moves the crop, every mask, Retouch's
   spots and the tilts with the photo, so each still covers what it did;
-  like the dials it is one undo step with Crop, and Cancel puts it back.
+  like the sliders it is one undo step with Crop, and Cancel puts it back.
   The original (hold to compare) stands the same way up. While steps are
   smushed, the frame records the turn the smushed picture was made at
   (`[frame] smush_turns`, left out when the same as `turns`) and the

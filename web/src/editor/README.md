@@ -11,11 +11,10 @@ they use.
 - **What changed:** every change is marked `photoRx:` in the file. In
   short: masks, pulls and presets are cut (masks come in 0.8.0);
   glitchRx's sample settings, placement and seeds are cut (glitch tools);
-"jams" are "steps" and tools show their plain names. The crop screen
-  (`components/CropTool.svelte`, `lib/canvas.ts`) and the Canvas card that
-  opens it (`components/PhotoTools.svelte`, crop alone) are glitchRx
-  0.5.0's, without the Photo | Result row: photoRx always frames the result
-  (D-56).
+"jams" are "steps" and tools show their plain names. The Canvas
+  card that opens the crop screen (`components/PhotoTools.svelte`, crop alone)
+  is glitchRx 0.5.0's; the crop screen itself is `rx-ui`'s `CropScreen`, without
+  the Photo | Result row: photoRx always frames the result (D-56).
 - **The store** (`lib/app.svelte.ts`) is glitchRx's `App`, cut to the
   members these components call, with photoRx's photo loading, preview
   and saving in place of glitchRx's documents.

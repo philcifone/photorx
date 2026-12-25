@@ -322,8 +322,8 @@ pub fn render<S: Bits>(
 
 /// Where the recipe's geometry steps (Straighten, Perspective) move each
 /// pixel of a `w` x `h` photo, as one matrix from photo pixels to result
-/// pixels (D-58): the crop screen draws the photo, without those steps,
-/// through it, so the parts a turn cuts away show around the frame. The
+/// pixels (D-58), for guided upright and the raw's gray point. The crop
+/// screen's page works out the same one itself (rx-ui's `tilt`). The
 /// steps' own matrices go from result to photo, the first step's
 /// outermost (each reads the picture the one before it made); the
 /// product, inverted, goes the other way.

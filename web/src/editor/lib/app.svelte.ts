@@ -22,8 +22,9 @@ import { upgrade } from './upgrade';
 import { History } from './history';
 import { LatestOnly } from './latest';
 import { Background, Cache, around, gap, grid, levelOf, pixels, type Grid } from 'rx-ui/tiles';
-import { cropRect, validCrop } from './canvas';
-import { FIT, clampView, geometry, isZoomed, spinMatrix, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
+import { cropRect, validCrop } from 'rx-ui/crop';
+import { LEVEL, isLevel, mul, spinMatrix, tiltMatrix, type Line, type Tilt } from 'rx-ui/tilt';
+import { FIT, clampView, geometry, isZoomed, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
 import { shakeParams } from './shake';
@@ -294,9 +295,6 @@ const LEVEL_SLACK = 0.99;
  * the original) covering what was on screen. `rect` places it, in
  * fractions of the picture; `rev` is the recipe revision it shows.
  */
-/** The crop screen's modes (D-58): the frame, the turn, the tilts. */
-export type GeometryMode = 'crop' | 'straighten' | 'perspective';
-
 export interface Patch {
   url: string;
   rect: Rect;
@@ -314,11 +312,6 @@ export interface Patch {
   /** photoRx: how the photo lay in the picture it is a part of (`placeOf`):
    *  over one framed another way it would be stretched, or the wrong part. */
   place?: string;
-}
-
-/** The frame's angle and tilts, to compare: not its turns. */
-function tiltsOf(f: RecipeDto['frame'] | null): string {
-  return JSON.stringify([f?.angle ?? 0, f?.vertical ?? 0, f?.horizontal ?? 0].map(Number));
 }
 
 /**
@@ -3433,28 +3426,18 @@ export class App {
   hasIcc = $state(false);
 
   /**
-   * The crop screen while it is open: the frame as shares of the photo, and
-   * photoRx's geometry modes (D-58): which one shows, and the recipe as it
-   * was (Cancel puts it back). Two pictures: Crop frames `url`, the whole
-   * finished picture; Straighten and Perspective draw `flatUrl`, the same
-   * without the frame (turn and tilts), through `matrix` (photo pixel to result
-   * pixel, from the server), so what a turn cuts away shows around the
-   * frame and a dial only waits for arithmetic. `stale`: the dials moved
-   * since `url` was made.
+   * The crop screen while it is open (rx-ui's CropScreen, whose host this
+   * is): the frame as shares of the photo, and the recipe as it was (Cancel
+   * puts it back). `url` is the photo with its steps and quarter turns, but
+   * without the angle and tilts, which the page draws itself.
    */
   cropping = $state<{
     rect: Crop;
     url: string | null;
     /** photoRx: the quarter turns `url` was made with (see `cropSpin`). */
     urlTurns: number;
-    /** photoRx: the angle and tilts `url` was made with (`tiltsOf`). */
-    urlTilts: string;
-    flatUrl: string | null;
-    matrix: number[][] | null;
-    stale: boolean;
     /** photoRx: opened over the cached picture, before any render. */
     onStored: boolean;
-    mode: GeometryMode;
     before: string;
   } | null>(null);
 
@@ -3477,47 +3460,37 @@ export class App {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
       url: null,
       urlTurns: this.recipe.frame?.turns ?? 0,
-      urlTilts: '',
-      flatUrl: null,
-      matrix: null,
-      stale: false,
       onStored: !this.imageUrl,
-      mode: 'crop',
       before: this.snapshot(),
     };
     try {
-      await this.renderCropping('url');
+      await this.renderCropping();
     } catch (e) {
       this.cancelCrop();
       this.fail(e);
     }
   }
 
-  /** Counts each crop picture asked for: only the last one asked is shown,
+  /** Counts the crop pictures asked for: only the last one asked is shown,
    *  as an older one can land after it, turned the other way. */
-  private cropAsked = { url: 0, flatUrl: 0 };
+  private cropAsked = 0;
 
-  /** Render one of the crop screen's pictures (see `cropping`). */
-  private async renderCropping(which: 'url' | 'flatUrl'): Promise<void> {
+  /** Render the crop screen's picture (see `cropping`). */
+  private async renderCropping(): Promise<void> {
     const doc = this.doc;
     // The state's own (reactive) object, so setting its picture shows it.
     const c = this.cropping;
     if (!doc || !c) return;
-    const { crop: _c, crop_result: _r, ...whole } = this.dto();
     // Without the angle and tilts, but turned: the turn is which way up
     // the photo is, not a move of the picture (lib/turn.ts).
-    const { frame, ...rest } = whole;
-    const flat = withTurns(rest, frame);
-    const recipe = which === 'url' ? whole : flat;
-    if (which === 'url') c.stale = false;
-    const ask = ++this.cropAsked[which];
-    const turns = frame?.turns ?? 0;
+    const { crop: _c, crop_result: _r, frame, ...rest } = this.dto();
+    const ask = ++this.cropAsked;
+    const late = () => this.cropping !== c || ask !== this.cropAsked;
     // The working line shows until the picture is here to change, not only
     // until the server answers: over a slow connection that is much later.
-    const late = () => this.cropping !== c || ask !== this.cropAsked[which];
     const made = await working(
       (async () => {
-        const res = await api.preview(doc.id, recipe);
+        const res = await api.preview(doc.id, withTurns(rest, frame));
         const url = URL.createObjectURL(res.blob);
         await preload(url);
         return { res, url };
@@ -3531,15 +3504,16 @@ export class App {
     // First: a turned picture landing after Cancel must not turn the size.
     if (late()) return URL.revokeObjectURL(url);
     this.setSize(res, frame);
-    const old = c[which];
-    c[which] = url;
-    if (which === 'url') {
-      c.urlTurns = turns;
-      c.urlTilts = tiltsOf(frame);
-    }
+    const old = c.url;
+    c.url = url;
+    c.urlTurns = frame?.turns ?? 0;
     if (old) URL.revokeObjectURL(old);
-    // Straighten or Perspective, opened before the size was known.
-    if (c.mode !== 'crop' && !c.matrix) void this.askMatrix().catch((e) => this.fail(e));
+  }
+
+  /** The crop screen's picture, for rx-ui's CropScreen. */
+  get cropPicture(): { url: string; spin: number } | null {
+    const url = this.cropping?.url;
+    return url ? { url, spin: this.cropSpin } : null;
   }
 
   /**
@@ -3548,14 +3522,16 @@ export class App {
    * crop the screen opened with). A raw's first render takes a second or
    * more, and an empty frame would stand there meanwhile.
    */
-  get cropCover(): { url: string; under?: string; rect: Crop } | null {
+  get cropCover(): { url: string; under?: string; rect: Crop; spin: number } | null {
     const c = this.cropping;
     if (!c || c.url) return null;
     const { crop, frame } = JSON.parse(c.before) as RecipeState;
     const rect = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    // Turned since: the screen turns it, `rect` and all.
+    const spin = this.cropSpin;
     // Once it is up it stays, rather than change twice.
-    if (c.onStored && this.stored) return { url: this.stored.url, under: this.doc?.small, rect };
-    return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect } : null;
+    if (c.onStored && this.stored) return { url: this.stored.url, under: this.doc?.small, rect, spin };
+    return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect, spin } : null;
   }
 
   /**
@@ -3575,52 +3551,11 @@ export class App {
 
   /** photoRx: quarter turns, clockwise, the crop screen's picture is
    *  behind the photo's turn while the turned one is made: the screen
-   *  draws it turned meanwhile (CropTool's `spin`), so a turn is instant. */
+   *  draws it turned meanwhile, so a turn is instant. */
   get cropSpin(): number {
     const c = this.cropping;
     if (!c) return 0;
     return ((((this.recipe.frame?.turns ?? 0) - c.urlTurns) % 4) + 4) % 4;
-  }
-
-  /** One matrix question at a time; a dial move meanwhile asks once more. */
-  private matrixBusy = false;
-  private matrixAgain = false;
-
-  /** Ask where the frame moves the photo (D-58). */
-  private async askMatrix(): Promise<void> {
-    const c = this.cropping;
-    const size = this.photoSize;
-    if (!c || !size) return;
-    if (this.matrixBusy) {
-      this.matrixAgain = true;
-      return;
-    }
-    this.matrixBusy = true;
-    try {
-      do {
-        this.matrixAgain = false;
-        const { crop: _c, crop_result: _r, ...whole } = this.dto();
-        const m = await api.warp(whole, size.w, size.h);
-        if (this.cropping !== c) return;
-        c.matrix = m;
-      } while (this.matrixAgain);
-    } finally {
-      this.matrixBusy = false;
-    }
-  }
-
-  /** The crop screen's mode (D-58): each draws the picture it needs. */
-  setGeometryMode(mode: GeometryMode): void {
-    const c = this.cropping;
-    if (!c || c.mode === mode) return;
-    c.mode = mode;
-    const fail = (e: unknown) => this.fail(e);
-    if (mode === 'crop') {
-      if (c.stale) void this.renderCropping('url').catch(fail);
-    } else {
-      if (!c.flatUrl) void this.renderCropping('flatUrl').catch(fail);
-      if (!c.matrix) void this.askMatrix().catch(fail);
-    }
   }
 
   /** A frame setting (D-58), 0 when level. */
@@ -3630,13 +3565,12 @@ export class App {
   }
 
   /**
-   * Set a frame setting from the crop screen's dials. Not recorded in
+   * Set a frame setting from the crop screen's sliders. Not recorded in
    * history until Crop; Cancel puts it back. A setting at zero is left
    * out, and a level frame is no frame.
    */
   setFrame(k: FrameSetting, value: number): void {
-    const c = this.cropping;
-    if (!c) return;
+    if (!this.cropping) return;
     const v = Math.round(value * 100) / 100;
     if (v === this.frameValue(k)) return; // Reset, with nothing to undo
     const f = { ...(this.recipe.frame ?? {}) };
@@ -3644,32 +3578,38 @@ export class App {
     else f[k] = v;
     if (Object.keys(f).length) this.recipe.frame = f;
     else delete this.recipe.frame;
-    c.stale = true;
-    void this.askMatrix().catch((e) => this.fail(e));
   }
 
-  /** photoRx: after Reset, the framed picture again when the dials moved it
-   *  (the other modes draw the picture through the matrix instead). */
-  refreshCrop(): void {
-    const c = this.cropping;
-    if (c?.stale && c.mode === 'crop') void this.renderCropping('url').catch((e) => this.fail(e));
+  /** The angle and tilts, as the crop screen's sliders have them. */
+  get cropTilt(): Tilt {
+    return { angle: this.frameValue('angle'), vertical: this.frameValue('vertical'), horizontal: this.frameValue('horizontal') };
+  }
+
+  setCropTilt(t: Partial<Tilt>): void {
+    for (const k of ['angle', 'vertical', 'horizontal'] as const) if (t[k] !== undefined) this.setFrame(k, t[k]);
+  }
+
+  /** The crop screen's Reset: the photo as it came, with no crop, turn or
+   *  tilt. Cancel puts them back. */
+  resetCrop(): void {
+    this.setCropTilt(LEVEL);
+    this.unturn();
+    this.setCropRect({ x: 0, y: 0, w: 1, h: 1 });
   }
 
   /**
    * photoRx (0.13.0): guided upright. Set the turn and tilts that make
    * `lines` (drawn on the framed picture, in its pixels) vertical or
-   * horizontal, as the dials would. Throws when the server cannot.
+   * horizontal, as the sliders would. Throws when the server cannot.
    */
-  async uprightFrom(lines: number[][]): Promise<void> {
+  async uprightFrom(lines: Line[]): Promise<void> {
     const c = this.cropping;
     const size = this.photoSize;
     if (!c || !size || !lines.length) return;
     const { crop: _c, crop_result: _r, ...whole } = this.dto();
     const f = await api.upright(whole, size.w, size.h, lines);
     if (this.cropping !== c) return;
-    this.setFrame('angle', f.angle ?? 0);
-    this.setFrame('vertical', f.vertical ?? 0);
-    this.setFrame('horizontal', f.horizontal ?? 0);
+    this.setCropTilt({ angle: f.angle ?? 0, vertical: f.vertical ?? 0, horizontal: f.horizontal ?? 0 });
   }
 
   /** photoRx: whether the crop screen changed anything: a crop, quarter
@@ -3687,7 +3627,7 @@ export class App {
   /**
    * photoRx: a quarter turn from the crop screen (lib/turn.ts). The crop,
    * every mask and Retouch's spots move with the photo, and the tilts turn
-   * with it. Like the dials, not recorded until Crop; Cancel puts it back.
+   * with it. Like the sliders, not recorded until Crop; Cancel puts it back.
    * A smush stays as it was made: the frame records the turn its picture
    * was made at (the server turns the picture by the difference), and its
    * kept steps, and groups of only those, turn when they come back
@@ -3726,22 +3666,9 @@ export class App {
     }
   }
 
-  /** The crop screen's pictures were the other way up: made again as they
-   *  are needed. */
+  /** The crop screen's picture was the other way up: made again. */
   private redrawTurned(): void {
-    const c = this.cropping;
-    if (!c) return;
-    if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
-    c.flatUrl = null;
-    this.cropAsked.flatUrl++; // nor one still on its way
-    c.matrix = null;
-    const fail = (e: unknown) => this.fail(e);
-    if (c.mode === 'crop') void this.renderCropping('url').catch(fail);
-    else {
-      c.stale = true;
-      void this.renderCropping('flatUrl').catch(fail);
-      void this.askMatrix().catch(fail);
-    }
+    void this.renderCropping().catch((e) => this.fail(e));
   }
 
   /**
@@ -3767,17 +3694,17 @@ export class App {
     if (this.cropping) this.cropping.rect = r;
   }
 
-  /** Close the crop screen, letting go of its pictures but for `keep`. */
-  private endCrop(keep?: string): void {
-    const c = this.cropping;
-    for (const url of [c?.url, c?.flatUrl]) if (url && url !== keep) URL.revokeObjectURL(url);
+  /** Close the crop screen, letting go of its picture unless it is kept. */
+  private endCrop(keep = false): void {
+    const url = this.cropping?.url;
+    if (url && !keep) URL.revokeObjectURL(url);
     this.cropping = null;
   }
 
   cancelCrop(): void {
     const c = this.cropping;
     this.endCrop();
-    // Put back what the dials changed.
+    // Put back what the sliders changed.
     if (c && this.snapshot() !== c.before) {
       this.recipe = JSON.parse(c.before) as RecipeState;
       this.revision++;
@@ -3797,7 +3724,7 @@ export class App {
     const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
     const next = whole ? null : { x: r6(c.rect.x), y: r6(c.rect.y), w: r6(c.rect.w), h: r6(c.rect.h) };
     const standIn = this.cropStandIn(px);
-    this.endCrop(standIn?.url);
+    this.endCrop(!!standIn);
     if (next) {
       this.recipe.crop = next;
       this.recipe.crop_result = true;
@@ -3805,7 +3732,7 @@ export class App {
       delete this.recipe.crop;
       delete this.recipe.crop_result;
     }
-    // The frame and the dials, one undo step; nothing if nothing changed.
+    // The frame and the sliders, one undo step; nothing if nothing changed.
     if (this.snapshot() !== c.before) {
       this.changed();
       if (standIn) this.setStandIn({ ...standIn, rev: this.revision, place: this.stagePlace });
@@ -3817,20 +3744,16 @@ export class App {
 
   /**
    * photoRx: the crop screen's picture as the result, until it is rendered:
-   * the framed one while it is current (behind by a turn, it is turned), else
-   * the one without the frame, moved as the dials' screen moves it.
+   * turned if it is behind by a turn, and tilted, as the screen drew it.
    */
   private cropStandIn(crop: Rect): Omit<StandIn, 'rev' | 'place'> | null {
-    const c = this.cropping;
+    const url = this.cropping?.url;
     const p = this.photoSize;
-    if (!c || !p) return null;
-    if (c.url && c.urlTilts === tiltsOf(this.recipe.frame)) {
-      const n = this.cropSpin;
-      const size = n % 2 ? { w: p.h, h: p.w } : { ...p };
-      return { url: c.url, size, matrix: n ? spinMatrix(n, size) : null, crop };
-    }
-    if (c.flatUrl && c.matrix) return { url: c.flatUrl, size: { ...p }, matrix: $state.snapshot(c.matrix) as number[][], crop };
-    return null;
+    if (!url || !p) return null;
+    const n = this.cropSpin;
+    const size = n % 2 ? { w: p.h, h: p.w } : { ...p };
+    const level = !n && isLevel(this.cropTilt);
+    return { url, size, matrix: level ? null : mul(tiltMatrix(this.cropTilt, p.w, p.h), spinMatrix(n, size)), crop };
   }
 
   // -------------------------------------------------------------------------
