@@ -2601,17 +2601,26 @@ fn cached_thumb(
             media::encode(&img, icc.as_deref(), tier)?
         }
     };
-    // Write to a temporary name and rename, so a reader never sees half a
-    // file. Both are in the data folder, never the library.
-    std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join(format!(
-        ".{hex}-{}.{}.tmp",
-        tier.suffix(),
-        std::process::id()
-    ));
-    std::fs::write(&tmp, &bytes)?;
-    std::fs::rename(&tmp, &file)?;
+    store_thumb(&file, &bytes)?;
     Ok(bytes)
+}
+
+/// Write a thumbnail under a temporary name and rename it, so a reader never
+/// sees half a file. Both are in the data folder, never the library. Each
+/// write has a name of its own: two devices may ask for the same one at once.
+fn store_thumb(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static WRITES: AtomicU64 = AtomicU64::new(0);
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let tmp = file.with_extension(format!("{}-{n}.tmp", std::process::id()));
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&tmp, bytes)
+        .and_then(|()| std::fs::rename(&tmp, file))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
 }
 
 // ---------------------------------------------------------------------------
@@ -5852,6 +5861,27 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same thumbnail, rendered for several devices at once: every one
+    /// is stored whole, and nothing is left behind.
+    #[test]
+    fn one_thumbnail_stored_by_many_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ab/abcd-g.jpg");
+        std::thread::scope(|s| {
+            for n in 0..8u8 {
+                let file = &file;
+                s.spawn(move || {
+                    for _ in 0..50 {
+                        store_thumb(file, &vec![n; 20_000]).unwrap();
+                        let read = std::fs::read(file).unwrap();
+                        assert_eq!(read, vec![read[0]; 20_000]);
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(dir.path().join("ab")).unwrap().count(), 1);
+    }
 
     #[test]
     fn the_full_size_is_the_files_own_when_it_fits() {
