@@ -60,7 +60,7 @@ Numbers are the round's questions. "Tentative" may still change.
 | 4.1 | A, one Refine slider | |
 | 4.2 | B, refine shows when you lift | Settling onto the edge is part of the fun |
 | 4.3 | A, grow or shrink, zero in the middle | |
-| 5.1 | C, mixed with A | Two bands, one of hues and one of grays, and tap and drag on the photo |
+| 5.1 | C, mixed with A, named **Color range** (`mountain-snow`) | Two bands, one of hues and one of grays, and tap and drag on the photo |
 | 5.2 | A, up to six colors | Pins to drag on the photo, shown or hidden by a key, with the magnifier |
 | 5.3 | Replaced by 5.1's two bands | |
 | 6.1 | A, flow stroke by stroke | |
@@ -69,7 +69,7 @@ Numbers are the round's questions. "Tentative" may still change.
 | 7.2 | B, two handles on the ring | And a third, on a short dashed line, only for turning. Double tap it to level; double tap one on the ring for a circle. No hint needed |
 | 7.3 | C, **Ellipse** | Replaces Radial |
 | 8.1 | A, **Collage** | |
-| 8.2 | `square-dashed-plus` | Picked in the Collage round |
+| 8.2 | `puzzle` | The step's icon, and the piece part's |
 | 8.3 | It lifts when you leave mask mode | See "Collage" below. Try again on a working build |
 | 8.4 | A, handles and two fingers | No Straighten key: double tap the turn handle |
 | 8.5 | C, each copy placed by hand | Tentative |
@@ -161,6 +161,7 @@ bands. Grays have no steady hue, so near gray only the gray band counts.
 ## Still to settle
 
 - Words for Hardness and Feather.
+- An icon for a mask from the list, as a part (`venetian-mask` for now).
 - Gruvbox blue is grayish, and green matches the handles: try both on photos.
 
 ## The engine (technical; the lead's call unless Phil objects)

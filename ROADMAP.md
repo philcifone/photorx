@@ -355,37 +355,13 @@ animation. What is left:
 4C, colors with a tap for brightness, lights for clipping), built and
 merged.
 
-▶ One quick options round for the Raw toolbox and the UI tweaks below it.
-Nothing of either is built before Phil's picks.
+✓ The Raw toolbox as cards, the edit pane in one color, the grid's keys
+without wells, a smaller Done, opacity and masks out of the Toolbox, In and
+Out one tap away, and glitchRx's top bar for mask mode. Picked on
+`docs/options/raw-toolbox/`; on branch `raw-toolbox`, not merged yet.
 
-**The Raw toolbox** should match the steps: a card per kind of setting, each
-folding open, on the phone as on the desktop.
-
-- **Curves is a card of its own,** and its key leaves the header.
-- **The gray-point picker goes in the White balance card.** As now, both are
-  bare icons in the header.
-- **Room by use:** Saturation gets a half-width slider and matters; Dehaze
-  gets a whole row and is rarely used.
-- **The header:** the Done key is too large and not centered.
-- Proposed cards, in order: White balance (picker, Temperature, Tint), Light
-  (Exposure, Highlights, Shadows, White point, Black point), Curves, Color
-  (Vibrance, Saturation), Detail (Sharpen, Noise, Color noise), Highlights
-  (Rebuild, Show clipped), Haze (Dehaze) last. The desktop has four such
-  cards already (`RawTool.svelte`, `GROUPS`).
-
-**UI tweaks**, from Phil's screenshots of the phone:
-
-- **The edit pane is one color from its handle down.** Now the strip with the
-  handle is lighter, and an edge crosses the pane under it, where the darker
-  well of the scrolling part starts ("Raw toolbox", "Canvas"). Show it beside
-  how it is now, with something scrolled under the handle, and with a tool
-  open (Raw, a mask), whose header casts the same shade. The pieces:
-  `Handle` in `Editor.svelte`, `StepStack.svelte`, and `.scroll-well` and
-  `.lip` in `rx-ui`'s `depth.css`, which glitchRx and scanRx share.
-- **The grid's two rows of filter and sort keys** (`FilterBar.svelte`):
-  - More room above the first row: it nearly touches the top bar.
-  - Show both: a well around every group (flags, color labels, stars, and
-    the rest), and no wells at all. Now only the flags have one.
+- ○ **Every slider on one line,** as the Raw toolbox's now are: Phil asked
+  whether the step cards should follow.
 
 ### Part 3: black and white
 

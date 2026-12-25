@@ -385,10 +385,12 @@ own differences in `web/src/depth-photorx.css`):
 - **Sunk:** the tracks of segmented controls, text fields, dropdowns, the
   editor's film strip. The info panel's title, caption, keywords and notes
   are plain text until written in, then sunk.
-- **Wells:** the folder list, the steps panel, the Raw toolbox's settings and
-  the windows' bodies scroll over a darker floor, and the bars above and below cast a
-  shade over what scrolls, in place of a hairline. Not the floating menus or
-  the photo grid.
+- **Wells:** the folder list and the windows' bodies scroll over a darker
+  floor, and the bars above and below cast a shade over what scrolls, in
+  place of a hairline. Not the floating menus or the photo grid. The edit
+  pane is that floor's color from its handle down (`.one-pane`): its cards
+  pass under the handle, or a tool's header, with a short fade.
+- **The filter bar's keys** stand on its deck, all one height, with no well.
 - **Keys:** every button with a word on it, the filter, cull and select
   bars' buttons, Find's values. Pressed, a key's cap goes down; on, it is
   tinted and stays level. The green ones, and the green tabs, are domed.
@@ -733,7 +735,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
 ### 15.6 The GUI
 
 - **The mode switch** (D-49): the green tab is Edit, and Export moves to
-  the filter rows; in edit mode the green tab is Export and the back
+  the filter rows; in edit mode the green tab is Export (Done, a check, while a mask is
+  worked on, with a key to hold for the original beside undo) and the back
   chevron leaves. **Layout**: glitchRx's: the
   photo, the steps column beside it, a strip of the folder's photos
   below; on a phone the photo above, the steps in a sheet. Tools are added
@@ -871,9 +874,12 @@ the project". JPEG, PNG, TIFF and RAF photos.
 RAF (X-Trans included), CR2 and DNG are developed from the sensor's data
 at 16 bits by `crates/rx-raw` (its README), shared with glitchRx; the
 Raw card sets what belongs before the steps. It opens the Raw toolbox in the
-steps' place: a header that stays at the top, as Edit mode's (the gray
-point, the tone curve, Done), the settings scrolling under it, and Reset and
-Done again at their end. DNG is also an export
+steps' place: a header that stays at the top with Done, as Edit mode's, and
+five cards scrolling under it: White balance (with the gray-point picker),
+Light, Curves, Color, and Detail (with Dehaze, Rebuild highlights and Show
+clipped). Each folds to a line saying what it changed, Curves to its curve in
+small; which are open is remembered on the device. Reset is under the last.
+DNG is also an export
 format, written into the export folder, never over the original: a raw
 left as it is goes out as its sensor data, lossless; an edit goes out
 finished, as a 16-bit linear DNG.
@@ -884,8 +890,8 @@ finished, as a 16-bit linear DNG.
   group by number (`group = 1`). A group has a name, an opacity and a
   mask, blending its steps as one with what came before; a group
   switched off leaves its steps out. Edit mode's Group and
-  Ungroup; the stack shows a group as a panel with its own Toolbox. The
-  panel, the Toolbox and edit mode's bar are `rx-ui`'s, shared with
+  Ungroup; the stack shows a group as a panel with its own opacity and mask.
+  The panel, that section and edit mode's bar are `rx-ui`'s, shared with
   glitchRx; the bar fits any panel from 288 px. The
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
