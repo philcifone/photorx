@@ -368,7 +368,8 @@ Out one tap away, and glitchRx's top bar for mask mode. Picked on
 ○ Phil, 2026-12-08 and 2026-12-22. A detailed black and white area, which
 must work really well on **scanned black and white film** (scanRx's
 `.snrx` positives and older scans), not only on color photos made gray.
-Brief and options round first, tried on Phil's own scans.
+Brief: `docs/briefs/black-and-white.md`; its options round waits for Phil's
+picks. Then tried on Phil's own scans.
 
 - **A scan is already gray**, so Conversion does nothing for it. Tone and
   toning carry the film side, and get the most care.
