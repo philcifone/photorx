@@ -43,6 +43,12 @@ Updated 2026-12-25.
   card open at a time; drag to group in Edit mode, holding a card to drag it, and
   the cards folding under the smush line. On `rx-ui` 0.7.0. Touch is tested in
   Chromium only. The server runs on a copy: edits made there are not kept.
+- **`exact-turn`, ready to merge:** straighten and perspective give the same
+  bytes on every machine, for glitchRx, which takes it with the `v0.18.0` tag.
+  No picture changes here.
+- **The crop screen's files wait for `rx-ui`** (`GeometryTool`, `CropTool`,
+  `Ruler`): glitchRx's session is moving them there, with plain sliders in place
+  of the tick-mark dials. photoRx then deletes its copies.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
