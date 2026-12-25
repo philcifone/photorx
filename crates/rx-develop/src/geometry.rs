@@ -24,8 +24,9 @@
 //! a little: about 5 % for a 2 degree turn of a 3:2 photo.
 //!
 //! Settings are angles, not pixels, so a preview and the export agree.
-
-use std::f64::consts::PI;
+//!
+//! The matrix is worked out with basic operations alone (`sin_cos`), so a
+//! picture comes out the same to the byte on every machine.
 
 use crate::{ParamInfo, Prepared, Sample, ToolInfo};
 
@@ -117,7 +118,39 @@ pub struct Warp {
     pub horizontal: f64,
 }
 
-/// A 3 x 3 matrix, row by row.
+/// The sine and cosine of an angle in degrees, from basic operations only.
+/// The platform's own can differ in the last digit from one machine to
+/// another; these do not. As glitchRx's `sin_turns` (its `dsp.rs`), with a
+/// series for the cosine too, which is exactly 1 at 0: a setting left alone
+/// leaves the matrix alone.
+///
+/// Worked in turns, where taking off whole circles loses nothing, then
+/// folded into a quarter circle, where the series are good to about 1e-16.
+fn sin_cos(deg: f64) -> (f64, f64) {
+    let t = deg / 360.0;
+    let r = t - t.round(); // -0.5 ..= 0.5
+    // Past a quarter: sin(x) = sin(pi - x), cos(x) = -cos(pi - x).
+    let (a, side) = if r.abs() > 0.25 {
+        (0.5 - r.abs(), -1.0)
+    } else {
+        (r.abs(), 1.0)
+    };
+    let x = a * std::f64::consts::TAU; // 0 ..= pi/2
+    let x2 = x * x;
+    // Horner form, innermost first: x - x^3/3! + ... - x^19/19!, and
+    // 1 - x^2/2! + ... + x^20/20!.
+    let (mut sin, mut cos) = (0.0, 0.0);
+    for k in (1..=10).rev() {
+        let n = (2 * k) as f64;
+        if k < 10 {
+            sin = (1.0 - sin) * x2 / ((n + 1.0) * n);
+        }
+        cos = (1.0 - cos) * x2 / (n * (n - 1.0));
+    }
+    let sin = x * (1.0 - sin);
+    (if r < 0.0 { -sin } else { sin }, side * (1.0 - cos))
+}
+
 /// A 3 x 3 matrix, rows first.
 pub type Mat = [[f64; 3]; 3];
 
@@ -187,10 +220,9 @@ impl Warp {
 
     /// The camera's rotation: tilt up or down, then sideways, then the turn.
     fn rotation(&self) -> Mat {
-        let rad = |deg: f64| deg * PI / 180.0;
-        let (sv, cv) = rad(self.vertical * MAX_TILT).sin_cos();
-        let (sh, ch) = rad(self.horizontal * MAX_TILT).sin_cos();
-        let (sa, ca) = rad(self.angle).sin_cos();
+        let (sv, cv) = sin_cos(self.vertical * MAX_TILT);
+        let (sh, ch) = sin_cos(self.horizontal * MAX_TILT);
+        let (sa, ca) = sin_cos(self.angle);
         // About the x axis (rows are y, down), the y axis, and the view.
         let rx = [[1.0, 0.0, 0.0], [0.0, cv, -sv], [0.0, sv, cv]];
         let ry = [[ch, 0.0, sh], [0.0, 1.0, 0.0], [-sh, 0.0, ch]];
@@ -410,7 +442,7 @@ mod tests {
     /// A gray picture with a dark line through its centre at `deg` degrees
     /// clockwise from level.
     fn tilted_line(w: usize, h: usize, deg: f64) -> Vec<u8> {
-        let (s, c) = (deg * PI / 180.0).sin_cos();
+        let (s, c) = sin_cos(deg);
         (0..w * h)
             .flat_map(|i| {
                 let x = (i % w) as f64 + 0.5 - w as f64 / 2.0;
@@ -425,6 +457,27 @@ mod tests {
     /// The row of the darkest pixel in a column.
     fn darkest_row(rgb: &[u8], w: usize, h: usize, x: usize) -> usize {
         (0..h).min_by_key(|&y| rgb[(y * w + x) * 3]).unwrap()
+    }
+
+    #[test]
+    fn sine_and_cosine_are_right_and_the_same_everywhere() {
+        // Against the platform's, which is good to its last digit or so.
+        for i in -40_000..=40_000 {
+            let deg = i as f64 / 100.0;
+            let (s, c) = sin_cos(deg);
+            let (ps, pc) = deg.to_radians().sin_cos();
+            assert!((s - ps).abs() < 2e-15 && (c - pc).abs() < 2e-15, "{deg}");
+        }
+        // Nothing set is exactly nothing.
+        assert_eq!(sin_cos(0.0), (0.0, 1.0));
+        // To the bit, as any machine must give it.
+        let bits = |deg: f64| {
+            let (s, c) = sin_cos(deg);
+            (s.to_bits(), c.to_bits())
+        };
+        assert_eq!(bits(2.5), (0x3fa6_5547_c469_4e11, 0x3fef_f833_f9da_45f7));
+        assert_eq!(bits(-30.0), (0xbfdf_ffff_ffff_ffff, 0x3feb_b67a_e858_4cab));
+        assert_eq!(bits(45.0), (0x3fe6_a09e_667f_3bcc, 0x3fe6_a09e_667f_3bcd));
     }
 
     #[test]
