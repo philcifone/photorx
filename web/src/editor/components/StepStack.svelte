@@ -91,9 +91,12 @@
       <DoneKey title="Done: back to the cards (or hold a step)" onclick={() => app.stopEditingSteps()} />
     {:else if app.recipe.steps.length}
       <!-- Fold every card shut or open them all, and Edit mode, which
-           holding a step also starts (Phil, 2026-11-25). -->
+           holding a step also starts (Phil, 2026-11-25). Hardware keys whose
+           icon is the light, in place of an LED: the first is lit while
+           every card is folded, the second as it is pressed. -->
       <button
-        class="icon"
+        class="raised glow"
+        class:lit={app.allCollapsed}
         {@attach tip}
         onclick={() => app.setAllCollapsed(!app.allCollapsed)}
         title={app.allCollapsed ? 'Expand all steps' : 'Collapse all steps'}
@@ -103,7 +106,7 @@
         {#if app.allCollapsed}<ChevronsUpDown size={20} strokeWidth={1.75} />{:else}<ChevronsDownUp size={20} strokeWidth={1.75} />{/if}
       </button>
       <button
-        class="icon"
+        class="raised glow"
         {@attach tip}
         onclick={() => app.startEditingSteps()}
         title="Edit the list: select, reorder, duplicate, remove (or hold a step)"
@@ -300,6 +303,29 @@
 
   .head h2 {
     flex: 1;
+  }
+
+  /* As big as Crop's key. Off, its icon is a dark lamp; on, or under the
+     finger, it glows as an LED does. */
+  .glow {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    min-height: 36px;
+    padding: 0;
+    margin-left: 6px;
+    color: color-mix(in srgb, var(--fg) 45%, transparent);
+  }
+
+  .glow :global(svg) {
+    transition:
+      color 0.1s,
+      filter 0.1s;
+  }
+
+  .glow:is(.lit, :active) :global(svg) {
+    color: var(--accent);
+    filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
   }
 
   /* The count sits right after "Steps", in the accent: h2 gives up its
