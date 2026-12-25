@@ -37,14 +37,14 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
-- **Tag and push `rx-ui` 0.7.1:** the smush line's fixes (it stays in sight past
-  the pane, the list scrolls all the way back up, and it takes hold in 0.15 s) are
-  merged on its local `main`. photoRx's `main` still pins 0.7.0, without them; the
-  server on 7979 is built with them. If the crop screen goes out with them, it is 0.8.0.
+- **`rx-ui` 0.8.0** goes out from glitchRx's session once Phil has tried it: the crop
+  screen and the smush line's fixes (it stays in sight past the pane, the list
+  scrolls all the way up and down, and it takes hold in 0.15 s). photoRx's `main`
+  still pins 0.7.0, without them; the server on 7979 is built with the smush fixes.
 - **Try on port 7980, on the iPhone:** branch `crop-screen`, `rx-ui`'s shared crop
   screen: sliders in place of the ruler dials, the photo following them without the
   server, and arrow keys on the slider under the mouse. It waits for `rx-ui`'s
-  `crop-screen` (9891c6a) to be merged and tagged, then the pin. `Ruler.svelte` is kept,
+  `crop-screen` (57d1b94) to be merged and tagged, then the pin. `Ruler.svelte` is kept,
   unused, for the Raw screen. Tested in Chromium only. The server runs on a copy:
   edits made there are not kept.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
