@@ -25,7 +25,7 @@
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
   import StepEditList from './StepEditList.svelte';
-  import SmushLine from './SmushLine.svelte';
+  import SmushLine from 'rx-ui/SmushLine.svelte';
 
   // photoRx: the opened bottom bar lies over the steps and the add tab.
   let { covered = false }: { covered?: boolean } = $props();
@@ -108,7 +108,7 @@
 
   <MaskList host={app} usable={!!app.doc} />
   <!-- The smush line (0.16.0): drag it down past steps to smush them. -->
-  <SmushLine {list} />
+  <SmushLine host={app} words={STEPS} {list} {blocks} />
   <ol class="steps" bind:this={list}>
     {#each blocks as b (b.kind === 'step' ? b.step.uid : b.group.id)}
       {#if b.kind === 'step'}

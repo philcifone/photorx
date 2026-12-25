@@ -198,6 +198,7 @@
       onchange: commitField,
     }}
     help={helps ? shownHelp : undefined}
+    title={helps ? undefined : shownHelp}
     onpeek={() => app.peekDefault(uid, spec.name)}
     onpeekend={() => app.endDefaultPeek()}
     {peeking}
