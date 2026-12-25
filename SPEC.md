@@ -403,8 +403,8 @@ own differences in `web/src/depth-photorx.css`):
   Held above where it starts it stays put, and follows again from there; with
   kept steps under a smushed card it goes up to that card's top, to unsmush.
 - **Flat:** bare icons, word links, other rows, and whatever floats on a photo.
-- **A color channel's key** (Curves, Levels) has a light in its color under its
-  name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
+- **A color channel's key** (Curves, Levels) is a light in its color, without
+  its name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
   drawn outside it. In the photo view and edit mode the top bar's shadow lies
