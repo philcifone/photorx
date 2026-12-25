@@ -37,15 +37,6 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
-- **`rx-ui` 0.8.1, to merge and tag:** the smush line without its hold, on `rx-ui`'s
-  local branch `smush-no-hold` (51b6e2c). Phil tried it on the iPhone in photoRx and
-  keeps it as it is; glitchRx takes the same. The handle moves the line at once.
-- **Try on port 7980, on the iPhone:** branch `crop-screen`, `rx-ui`'s shared crop
-  screen: sliders in place of the ruler dials, the photo following them without the
-  server, and arrow keys on the slider under the mouse. It pins `rx-ui`
-  0.8.0 and passes the gate; ready to merge when Phil says. `Ruler.svelte` is kept,
-  unused, for the Raw screen. Tested in Chromium only. The server runs on a copy:
-  edits made there are not kept.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
@@ -115,6 +106,16 @@ Updated 2026-12-25.
 - `top-bar`: the phone's name tab with its menu, and the histogram.
 - `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
   Lightness.
+
+Merged to `main` on 2026-12-25, not pushed:
+
+- `crop-key`, `one-card`, `drag-group`: the Crop key lit by any correction and Reset
+  clearing them, one step's card open at a time, drag to group.
+- `exact-turn`, `upright-one-way`: straighten and perspective the same on every
+  machine; Draw lines no longer skews a strongly leaning building.
+- `crop-screen`: `rx-ui`'s shared crop screen, with sliders, arrow keys on the slider
+  under the mouse, and the smush line without a hold; `rx-ui` 0.8.1. `Ruler.svelte`
+  is kept, unused, for the Raw screen.
 
 Parts 1 and 2 (`docs/briefs/masks-and-pieces.md`) are finished.
 
