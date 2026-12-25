@@ -54,7 +54,7 @@ import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Lists, Mask, MaskKind, MaskOp, MaskShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, Lists, Mask, MaskKind, MaskOp, NewShape, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -674,15 +674,6 @@ export class App {
     }
   }
 
-  /** Step cards whose Toolbox (opacity and mask) is open, by step uid:
-   *  closed unless opened (Phil, 2026-12-05), view state, not in history. */
-  toolboxOpen = $state<Record<string, boolean>>({});
-
-  toggleToolbox(uid: string): void {
-    if (this.toolboxOpen[uid]) delete this.toolboxOpen[uid];
-    else this.toolboxOpen[uid] = true;
-  }
-
   /** Every step's card is folded shut. */
   get allCollapsed(): boolean {
     const steps = this.recipe.steps;
@@ -952,7 +943,7 @@ export class App {
    * Add a component to a step's mask (creating the mask if needed), make
    * it the active one and start editing.
    */
-  addComponent(uid: string, shape: MaskShape): void {
+  addComponent(uid: string, shape: NewShape): void {
     const s = this.maskHolder(uid);
     if (!s) return;
     s.mask ??= emptyMask();

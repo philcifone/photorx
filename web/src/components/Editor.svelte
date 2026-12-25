@@ -544,7 +544,8 @@
     </nav>
   </div>
 
-  <aside class="sheet" bind:this={sheetEl} aria-label="Steps">
+  <!-- One color from its handle down (rx-ui's depth.css). -->
+  <aside class="sheet one-pane" bind:this={sheetEl} aria-label="Steps">
     <!-- Desktops: drag to make the panel wider or narrower. A focusable
          separator with a value is ARIA's resizable splitter, which the
          checker does not count as interactive. -->
@@ -601,7 +602,7 @@
           </button>
         </div>
       {/if}
-      {#if app.rawing}<RawTool sheet={phone} />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{/if}
+      {#if app.rawing}<RawTool />{:else if app.maskTarget}<MaskScreen host={app} sheet={phone} />{/if}
       <!-- Kept while a screen has its place, so it comes back as it was. -->
       <div class="steps" class:away={!!app.rawing || !!app.maskTarget}>
         <StepStack covered={info || drawn} />
@@ -973,8 +974,6 @@
     min-width: 0;
     overflow: hidden;
     border-left: var(--hairline);
-    --under: var(--bg);
-    background: var(--bg);
     display: flex;
     flex-direction: column;
   }

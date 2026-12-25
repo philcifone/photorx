@@ -97,6 +97,9 @@ Updated 2026-12-24.
   library too.
 - `mask-tools`: masks drawn live, on a screen of their own, with views and
   colors; `rx-ui` 0.3.0.
+- `raw-toolbox`: the Raw toolbox as cards, opacity and masks always in sight,
+  one color for the edit pane, keys whose icon lights, Steps as a title-bar
+  card, and the smush line stopping where it starts; `rx-ui` 0.4.0.
 - `top-bar`: the phone's name tab with its menu, and the histogram.
 - `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
   Lightness.
@@ -107,16 +110,12 @@ Its new parts have no controls yet.
 
 Next, in this order:
 
-1. The Raw toolbox and UI tweaks, on a branch, once Phil has picked
-   (ROADMAP, "The editor's top bar, a histogram, the Raw toolbox and UI
-   tweaks").
-2. In `rx-ui`: Collage's controls (picked: the brief), then Refine, grow,
+1. In `rx-ui`: Collage's controls (picked: the brief), then Refine, grow,
    flow, Ellipse, Loop, color range and the mask list.
 
 It waits on:
 
-- **Phil:** his picks on `docs/options/raw-toolbox/`, and whether green and
-  blue read on photos.
+- **Phil:** whether green and blue read on photos.
 - **glitchRx's `v0.12.0`,** before the release: `main` pins its development
   tag, `core-v0.12.0-alpha.1`.
 

@@ -5,7 +5,9 @@
      rescan, the theme toggle and Settings, and at the right the name tab's
      mirror image in green: the main action. Edit, on the current photo;
      in edit mode, Export the edited photo (D-49, Phil, 2026-12-04; it was
-     Export from 2026-12-01, which moved to the filter rows).
+     Export from 2026-12-01, which moved to the filter rows). While a mask
+     is worked on it is Done, a check, as glitchRx's: a stray tap up there
+     ends the mask rather than opening Export.
 
      On phones the name tab says where you are: photoRx on the folder list,
      else the folder's name, with the way back on it. It pulls down a menu
@@ -15,7 +17,7 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { Check, ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import HangingTab from './HangingTab.svelte';
   import PullTab from './PullTab.svelte';
@@ -51,13 +53,13 @@
     scanning: boolean;
     onrescan: () => void;
     onsettings: () => void;
-    /** The green tab: Edit, or in edit mode Export (D-49). */
-    action: { kind: 'edit' | 'export'; enabled: boolean; title: string; run: () => void };
+    /** The green tab: Edit, or in edit mode Export (D-49), or Done. */
+    action: { kind: 'edit' | 'export' | 'done'; enabled: boolean; title: string; run: () => void };
     /** In edit mode: the back arrow leaves it, on every screen size. */
     onback?: (() => void) | null;
     /** The server's, at the foot of the phone's menu. */
     version?: string;
-    /** In edit mode: its keys (undo, redo), where Rescan is. */
+    /** In edit mode: its keys (EditKeys), where Rescan is. */
     tools?: Snippet | null;
     /** Out: where the position line stops, px from the right (lineEnd). */
     tabEdge?: number;
@@ -175,11 +177,13 @@
     disabled={!action.enabled}
     onclick={action.run}
     title={action.title}
-    aria-label={action.kind === 'edit' ? 'Edit' : 'Export'}
+    aria-label={{ edit: 'Edit', export: 'Export', done: 'Done' }[action.kind]}
   >
     <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
         <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
+      {:else if action.kind === 'done'}
+        <Check size={20} strokeWidth={2} /><span class="label">Done</span>
       {:else}
         <Download size={18} strokeWidth={2} /><span class="label">Export</span>
       {/if}

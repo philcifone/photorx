@@ -2,8 +2,8 @@
   // The Raw toolbox card (D-62, option A, Phil, 2026-12-04; named so
   // 2026-12-05): on a raw only, beside
   // Canvas where glitchRx has its Encoding card. One button opens the Raw
-  // screen (RawTool), as Crop opens the crop screen; it lights while the
-  // raw's settings differ from the camera's, and says what they are.
+  // screen (RawTool), as Crop opens the crop screen; its icon lights (.glow)
+  // while the raw's settings differ from the camera's, and says what they are.
   import Aperture from '@lucide/svelte/icons/aperture';
   import { app } from '../lib/app.svelte';
 
@@ -38,8 +38,8 @@
   <h3 class="section-label">Raw toolbox</h3>
   <section class="card" aria-label="Raw toolbox">
     <button
-      class="tool raised"
-      class:on={app.rawChanged}
+      class="tool raised glow opens"
+      class:lit={app.rawChanged}
       onclick={() => app.startRaw()}
       disabled={!!app.cropping || smushed}
       title={smushed
@@ -63,12 +63,14 @@
     padding: 10px;
   }
 
+  /* The key fills its card, its words in the middle. */
   .tool {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     min-height: 36px;
-    max-width: 100%;
     padding: 4px 12px 4px 10px;
     font-size: 0.9rem;
     font-weight: 400;
@@ -76,7 +78,6 @@
   }
 
   .tool :global(svg) {
-    color: var(--accent);
     flex: none;
   }
 
@@ -84,10 +85,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  /* On: the raw is developed differently from the camera's settings. */
-  .tool.on {
-    color: var(--accent);
   }
 </style>

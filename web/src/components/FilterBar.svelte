@@ -9,7 +9,9 @@
      view", grow from this row.
 
      Drawn as soft keys on a deck (style B, D-31), like the cull bar: the
-     chosen flag option and the chosen colors are pressed in. -->
+     chosen flag option and the chosen colors are pressed in. The keys stand
+     on the deck itself, all one height, with no well around any group
+     (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
@@ -128,7 +130,7 @@
 {@render head?.()}
 <div class="rest" class:off inert={off}>
 <div class="filter" role="toolbar" aria-label="Filter">
-  <div class="keyseg" role="radiogroup" aria-label="Flag">
+  <div class="flags" role="radiogroup" aria-label="Flag">
     {#each FLAGS as f (f.id)}
       <button
         class="key"
@@ -200,6 +202,7 @@
       </button>
     {/each}
   </div>
+  <div class="words" role="group" aria-label="Keyword and find">
   <!-- A keyword (D-66): the list opens to choose one; chosen, the key
        says its last level and stays pressed in. -->
   <button
@@ -229,6 +232,7 @@
     <Search size={17} strokeWidth={1.75} />
     {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
   </button>
+  </div>
   <span class="end">
     <!-- On a phone, the filter's Clear sits here, where there is room, so
          the filter row stays one row. -->
@@ -276,14 +280,18 @@
     opacity: 0.4;
     filter: saturate(0.4);
   }
+  /* 6 px more above the first row than below, clear of the top bar. */
   .filter,
   .view {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px 18px;
-    padding: 9px 12px 10px;
+    gap: 10px 22px;
+    padding: 15px 12px 10px;
     color: var(--fg);
+  }
+  .key {
+    height: 34px;
   }
   /* The second toolbar: a hairline above, a little shorter. */
   .view {
@@ -299,7 +307,6 @@
   }
   .star {
     width: 32px;
-    height: 30px;
     --tint: var(--label-yellow);
   }
   /* Lit stars as on the cull bar: Gruvbox's darker yellow on a light key. */
@@ -314,20 +321,34 @@
       color: var(--label-yellow);
     }
   }
+  .words {
+    display: flex;
+    min-width: 0;
+    gap: 5px;
+  }
+  .flags {
+    flex: none;
+    display: flex;
+    gap: 5px;
+  }
+  .flags .key {
+    width: auto;
+    padding: 0 12px;
+    font-size: 0.9rem;
+  }
+  .flags .key.on {
+    font-weight: 600;
+  }
   /* An icon key: square-ish, like the cull bar's. */
-  .keyseg .key.icon {
+  .flags .key.icon {
     width: 40px;
     padding: 0;
   }
   .sortkey {
     width: auto;
     min-width: 76px;
-    height: 34px;
     padding: 0 12px;
     font-size: 0.9rem;
-  }
-  .keyseg {
-    flex: none;
   }
   /* The keyword key: an icon, and the keyword's last level once chosen. */
   .kwkey {
@@ -336,7 +357,6 @@
     width: auto;
     min-width: 34px;
     max-width: 11em;
-    height: 34px;
     padding: 0 9px;
     gap: 5px;
     font-size: 0.85rem;
@@ -352,13 +372,12 @@
   .colors {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
     border-radius: 9px;
   }
   /* A key per color, its circle as the cull bar's (app.css .label-dot). */
   .dot {
     width: 34px;
-    height: 34px;
   }
   .dot .label-dot {
     width: 14px;
@@ -383,7 +402,6 @@
     display: inline-flex;
     align-items: center;
     width: auto;
-    height: 34px;
     gap: 6px;
     padding: 0 12px;
     font-size: 0.9rem;
@@ -433,22 +451,21 @@
   @media (max-width: 480px) {
     .filter,
     .view {
-      gap: 6px 8px;
+      gap: 8px 14px;
       padding: 6px 8px;
     }
-    .keyseg .key {
-      padding: 0 9px;
+    .filter {
+      padding-top: 12px;
     }
-    .colors {
-      gap: 5px;
+    .flags .key {
+      padding: 0 9px;
     }
     .dot {
       width: 30px;
-      height: 32px;
     }
     /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
     .stars {
-      gap: 2px;
+      gap: 3px;
     }
     .star {
       width: 28px;
@@ -463,6 +480,20 @@
     .end,
     .narrow-only {
       gap: 8px;
+    }
+  }
+  /* A 375 px phone: closer still, so both rows stay one line. */
+  @media (max-width: 389px) {
+    .filter,
+    .view {
+      column-gap: 9px;
+    }
+    .flags,
+    .colors {
+      gap: 4px;
+    }
+    .stars {
+      gap: 2px;
     }
   }
 </style>
