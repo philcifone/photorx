@@ -27,7 +27,7 @@
 </script>
 
 {#snippet heading()}
-  <h3 class="section-label">Canvas{#if app.zoomed && g}<span class="far">&nbsp;· {percent(app.view, g)}%</span>{/if}</h3>
+  <h3 class={wide ? 'serif' : 'section-label'}>Canvas{#if app.zoomed && g}<span class="far">&nbsp;· {percent(app.view, g)}%</span>{/if}</h3>
 {/snippet}
 
 <div class="col">
@@ -96,6 +96,18 @@
   /* The heading may run past its card's width, without widening it. */
   h3 {
     white-space: nowrap;
+  }
+
+  /* Inside its card it is a title, as the Steps card's under it. */
+  .wide h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 400;
+  }
+
+  .wide .far {
+    font-family: var(--font);
+    font-size: 0.85rem;
   }
 
   .far {
