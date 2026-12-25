@@ -3522,14 +3522,16 @@ export class App {
    * crop the screen opened with). A raw's first render takes a second or
    * more, and an empty frame would stand there meanwhile.
    */
-  get cropCover(): { url: string; under?: string; rect: Crop } | null {
+  get cropCover(): { url: string; under?: string; rect: Crop; spin: number } | null {
     const c = this.cropping;
     if (!c || c.url) return null;
     const { crop, frame } = JSON.parse(c.before) as RecipeState;
     const rect = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    // Turned since: the screen turns it, `rect` and all.
+    const spin = this.cropSpin;
     // Once it is up it stays, rather than change twice.
-    if (c.onStored && this.stored) return { url: this.stored.url, under: this.doc?.small, rect };
-    return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect } : null;
+    if (c.onStored && this.stored) return { url: this.stored.url, under: this.doc?.small, rect, spin };
+    return this.imageUrl && this.imagePlace === placeOf({ crop, frame }) ? { url: this.imageUrl, rect, spin } : null;
   }
 
   /**
