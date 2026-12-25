@@ -109,9 +109,8 @@ Part 1 is finished. Part 2, masks and duplicating a piece
 
 On the branch `refine`, which holds `collage` too, tried and approved by Phil:
 Collage's controls on its card, Refine, and icon-only mask keys. `rx-ui` 0.5.0 is
-merged and tagged locally. Before merging: push that tag, and glitchRx's
-`collage-pieces` merged and tagged (`core-v0.12.0-alpha.2`) and pushed; then pin
-both.
+out and pinned. Before merging: glitchRx's `collage-pieces` merged, tagged
+(`core-v0.12.0-alpha.2`) and pushed; then pin it.
 
 Next, in this order:
 

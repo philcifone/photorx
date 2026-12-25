@@ -320,18 +320,12 @@ a copy of the piece is placed: doubling a figure, glitching only the
 piece, or everything but the piece. It changes pixels, so it is a step.
 
 - **The step is called Collage.**
-- ○ **How it works.** The step's mask is the *source*: outline the piece
-  with any mask tool, leave mask mode, then drag, scale, turn or flip the copy. A feathered
-  mask gives a soft-edged piece. It stays editable, and several copies are
-  several steps (or a count, in the brief).
+- ✓ **How it works.** On the step's card: cut any number of pieces with the mask
+  tools, then place copies of them. SPEC has the rest.
 - ○ **Glitching only the piece, or all but it:** a mask part that means
   "the piece from that step" and follows it when it is dragged; Paint out
-  gives everything else. The brief settles how a mask names a step so that
-  reordering, grouping, smushing or deleting it is safe.
-- ○ **What it needs:** an engine step that reads one place and writes
-  another (a mask today only limits where a result lands); the cutout sent
-  to the browser with its transparency, so dragging is smooth; zoomed
-  patches rendered with the source area too.
+  gives everything else. The engine has it (a mask's `piece` part); the control
+  for it is left.
 - **Out of scope:** filling the hole behind a moved piece; pieces from
   another photo (Later, "Several photos in one window").
 
