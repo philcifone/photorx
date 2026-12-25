@@ -345,7 +345,7 @@
     {/if}
     <div class="row">
       <button class="icon-btn flat" onclick={() => app.cancelCrop()} title="Cancel" aria-label="Cancel"><XMark /></button>
-      <button class="plain" onclick={reset}>Reset</button>
+      <button class="plain" onclick={reset} title="The whole photo, as it came: no crop, turn, straightening or perspective">Reset</button>
       <span class="size dim">{#if app.photoSize}{px.w}x{px.h}{/if}</span>
       <button class="button primary" onclick={() => app.applyCrop()}>Crop</button>
     </div>

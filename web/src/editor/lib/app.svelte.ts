@@ -3619,6 +3619,13 @@ export class App {
     this.setFrame('horizontal', f.horizontal ?? 0);
   }
 
+  /** photoRx: whether the crop screen changed anything: a crop, quarter
+   *  turns, the angle or a tilt. Its key is lit while it did. */
+  get cropChanged(): boolean {
+    const { crop, frame: f } = this.recipe;
+    return !!crop || !!(f?.turns || f?.angle || f?.vertical || f?.horizontal);
+  }
+
   /** Whether the photo can be turned: in the crop screen, smushed or not. */
   get canTurn(): boolean {
     return !!this.cropping;
@@ -3634,8 +3641,25 @@ export class App {
    * (`unsmush`).
    */
   turnPhoto(dir: TurnDir): void {
+    if (!this.canTurn) return;
+    this.quarter(dir);
+    this.redrawTurned();
+  }
+
+  /** photoRx: the photo the way up it came, by the shorter way round (the
+   *  crop screen's Reset). Cancel puts it back, as it does a turn. */
+  unturn(): void {
+    const n = this.recipe.frame?.turns ?? 0;
+    if (!n || !this.canTurn) return;
+    if (n === 3) this.quarter(1);
+    else for (let i = 0; i < n; i++) this.quarter(-1);
+    this.redrawTurned();
+  }
+
+  /** One quarter turn of everything placed on the photo. */
+  private quarter(dir: TurnDir): void {
     const c = this.cropping;
-    if (!c || !this.canTurn) return;
+    if (!c) return;
     const r = this.recipe;
     const frame = r.smush ? turnFrameSmushed(r.frame, dir) : turnFrame(r.frame, dir);
     if (frame) r.frame = frame;
@@ -3647,7 +3671,13 @@ export class App {
       const below = new Set(r.steps.map((s) => s.group));
       r.groups = turnGroups(r.groups, dir, 1, (g) => !r.smush || below.has(g.id));
     }
-    // The pictures were the other way up: made again as they are needed.
+  }
+
+  /** The crop screen's pictures were the other way up: made again as they
+   *  are needed. */
+  private redrawTurned(): void {
+    const c = this.cropping;
+    if (!c) return;
     if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
     c.flatUrl = null;
     c.matrix = null;
