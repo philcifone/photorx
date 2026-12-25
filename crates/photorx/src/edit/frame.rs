@@ -28,7 +28,10 @@
 //! the photo, so a smush turns whether or not its steps were kept (a
 //! one-way smush's picture is only in its project, as it was made). The
 //! smushed steps' masks stay as they were made; the page turns them by
-//! the difference when they come back (Unsmush).
+//! the difference when they come back (Unsmush). The setlist's named masks
+//! and pieces turn with the photo at once, as steps below the smush may use
+//! them too, so they are turned back when the smush is made again
+//! ([`turn_lists`]).
 //!
 //! Where they apply (option A of the brief): on the finished picture,
 //! after every step and before the crop cuts it, so the crop screen frames
@@ -47,6 +50,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
+use glitchrx_core::mask::Shape;
 use glitchrx_core::raster::Raster;
 use glitchrx_core::recipe::{Recipe, Step};
 use serde::{Deserialize, Serialize};
@@ -144,6 +148,51 @@ pub fn keep_turn(from: &Recipe, to: &mut Recipe) {
     to.steps.retain(|s| !is_turn(&s.effect));
     if let Some(m) = from.steps.iter().find(|s| is_turn(&s.effect)) {
         to.steps.push(m.clone());
+    }
+}
+
+/// Turn a recipe's named masks and pieces `turns` quarters clockwise, as the
+/// page does when the photo turns (its `turnLists`): places move, and lengths,
+/// shares of the longer side, stay.
+pub fn turn_lists(recipe: &mut Recipe, turns: u8) {
+    let at = |[x, y]: [f64; 2]| [1.0 - y, x];
+    let flat = |points: &mut Vec<f64>| {
+        for p in points.chunks_exact_mut(2) {
+            [p[0], p[1]] = at([p[0], p[1]]);
+        }
+    };
+    for _ in 0..turns % 4 {
+        for op in recipe.masks.iter_mut().flat_map(|m| &mut m.ops) {
+            match &mut op.shape {
+                Shape::Brush { strokes } => strokes.iter_mut().for_each(|s| flat(&mut s.points)),
+                Shape::Linear { from, to } | Shape::Radial { from, to, .. } => {
+                    (*from, *to) = (at(*from), at(*to));
+                }
+                // About its center by a quarter: its sides trade places.
+                Shape::Rect { center, size, .. } | Shape::Ellipse { center, size, .. } => {
+                    *center = at(*center);
+                    size.swap(0, 1);
+                }
+                // A smooth point's handle is a place too.
+                Shape::Path { points, .. } => points.iter_mut().for_each(flat),
+                Shape::Color { pins, .. } => pins.iter_mut().for_each(|p| p.at = at(p.at)),
+                Shape::Brightness { .. }
+                | Shape::Mask { .. }
+                | Shape::Piece { .. }
+                | Shape::Found(_) => {}
+            }
+        }
+        for piece in &mut recipe.pieces {
+            piece.center = at(piece.center);
+            for copy in &mut piece.copies {
+                // A distance, not a place: only its direction turns.
+                copy.offset = [-copy.offset[1], copy.offset[0]];
+                // Left to right is now top to bottom: a flip and half a turn.
+                if copy.flip {
+                    copy.angle = (copy.angle + 180.0) % 360.0;
+                }
+            }
+        }
     }
 }
 

@@ -286,15 +286,12 @@ open, and wins where it differs from this section.
    setlist version lands well before 1.0.0 makes the formats official.
 3. **Here:** ✓ `glitchrx-core` pinned to `core-v0.12.0-alpha.1` and merged:
    everything it added kept, turned and rendered. Its tag
-   for release is `v0.12.0`: move the pin before 0.18.0. ▶ The controls go in
-   `rx-ui`, Collage's first (picks: the brief, "Collage"); then both apps move
-   their pins.
+   for release is `v0.12.0`: move the pin before 0.18.0. ✓ Collage's
+   controls and Refine, in `rx-ui` 0.5.0. ▶ The other mask tools go in `rx-ui`
+   next; then both apps move their pins.
 
-   With the controls: a smush whose kept steps use a named mask or a piece,
-   made again after the photo was turned, reads the lists as turned
-   (`edit::smush::top`); they must be turned back for it. And anything that
-   joins two setlists (presets, pasting edits) must renumber them, as
-   glitchRx's `lists.ts` does.
+   Anything that will join two setlists (presets, pasting edits) must renumber
+   the named masks and pieces, as `rx-ui`'s `joinLists` does.
 
 #### The brush and the overlay (screen only)
 
@@ -306,7 +303,7 @@ screen, leaving a mode, shapes staying on the photo (SPEC 15.2).
 These say *where* a step shows, so they are parts or settings of a mask,
 not effects.
 
-- ▶ **Refine edge** (on the branch `refine`): a rough mask follows the photo's own edges (hair, a
+- ✓ **Refine edge:** a rough mask follows the photo's own edges (hair, a
   skyline), with a guided filter; no machine learning. The biggest gain in
   quality.
 - ○ **Color range:** tap a color, the mask follows it.

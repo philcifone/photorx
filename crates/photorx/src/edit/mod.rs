@@ -1115,6 +1115,65 @@ mod tests {
         );
     }
 
+    /// Named masks and pieces turn with the photo, a smush's kept steps do
+    /// not: made again after a turn, a smushed Collage lies where it did.
+    #[test]
+    fn a_smushed_collage_made_again_after_a_turn_lies_where_it_did() {
+        let src = Raster::new(
+            48,
+            32,
+            (0..48 * 32 * 3).map(|i| (i * 7 % 251) as u8).collect(),
+        );
+        let whole = recipe_of(&dto(r#"{
+            "masks": [
+                {"name": "A", "op": [{"shape": "rect", "mode": "add", "center": [0.25, 0.3], "size": [0.3, 0.15], "angle": 20},
+                    {"shape": "brush", "mode": "add", "stroke": [{"size": 0.1, "hardness": 1, "points": [0.1, 0.2, 0.3, 0.6]}]}]},
+                {"name": "B", "op": [{"shape": "path", "mode": "add", "points": [[0.6, 0.2], [0.9, 0.25, 0.92, 0.4], [0.7, 0.6]]}]}],
+            "pieces": [{"mask": 1, "center": [0.25, 0.3], "copy": [{"offset": [0.3, 0.35], "flip": true, "angle": 15}]},
+                {"mask": 2, "center": [0.7, 0.35], "copy": [{"offset": [-0.4, 0.2], "scale": 0.8}]}],
+            "steps": [{"effect": "collage", "seed": "0", "params": {}, "pieces": [1, 2], "order": [[2, 1], [1, 1]]}]}"#))
+        .unwrap();
+        let made = super::render(&whole, &src, None, 1.0).unwrap();
+        assert_ne!(made.bytes, src.bytes);
+        let near = |a: &Raster, b: &Raster| {
+            let off = a
+                .bytes
+                .iter()
+                .zip(&b.bytes)
+                .filter(|(a, b)| a.abs_diff(**b) > 2);
+            (a.width, a.height) == (b.width, b.height) && off.count() * 200 < a.bytes.len()
+        };
+        for turns in 1..4 {
+            let want = frame::turn_raster(&made, turns);
+            // Turned, not smushed: the lists follow the photo.
+            let mut turned = whole.clone();
+            frame::turn_lists(&mut turned, turns);
+            frame::set_turns(&mut turned, turns);
+            assert!(
+                near(&super::render(&turned, &src, None, 1.0).unwrap(), &want),
+                "{turns}"
+            );
+            // Smushed before the turn, its picture not held.
+            let mut smushed = turned.clone();
+            let kept = smushed.steps.drain(..1).collect();
+            smushed.smush = Some(glitchrx_core::smush::Smush {
+                loaded: Default::default(),
+                ..glitchrx_core::smush::Smush::new(
+                    std::sync::Arc::new(Picture::Eight(made.clone())),
+                    1,
+                    kept,
+                )
+            });
+            let mut f = frame::take(&mut smushed);
+            (f.turns, f.smush_turns) = (turns, Some(0));
+            frame::put(&mut smushed, &f);
+            assert!(
+                near(&super::render(&smushed, &src, None, 1.0).unwrap(), &want),
+                "smushed, {turns}"
+            );
+        }
+    }
+
     #[test]
     fn a_smushed_edit_renders_as_its_steps_did() {
         let src = gray(&[0, 30, 64, 118, 160, 200, 255]);

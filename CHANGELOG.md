@@ -23,6 +23,15 @@ version always opens in a later one.
   second tap opens the photo. Holding a photo to start selecting closes it.
   I and K now work in the grid too.
 
+- **Collage, a new step:** cut pieces out of the photo and place copies of them.
+  Cut as many as you like with the mask tools, then move, size, turn or flip
+  each copy, and drag their tiles to say which lies on top. The original stays
+  where it is.
+- **Refine, for masks.** Paint or draw roughly, and Refine settles the mask onto
+  the photo's own edges. It is beside Feather, for each part of a mask and each
+  piece of a Collage.
+- The channel keys of Curves and Levels have lights in their colors.
+
 - **Mask views and colors.** Beside the apple: the mask as a color over the
   photo (red, green, blue or yellow), in black and white, or the photo cut out
   on gray.
@@ -45,6 +54,8 @@ version always opens in a later one.
   whole brush under the photo on a phone. Each part has a sign for how it
   joins the others. With the mask hidden, press and hold the photo to see the
   original.
+- The keys that add to a mask are icons alone, in one row. Hold one, or hover
+  over it, for its name.
 - **Paint in and Paint out are set for each mask,** not once for all of a
   step's masks, so one can place the effect and the next keep it away. They
   replace Add and Subtract, which did the same. Saved edits look as they did.

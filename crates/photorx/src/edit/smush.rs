@@ -179,6 +179,8 @@ pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
     if recipe.smush.is_some() {
         super::frame::keep_turn(recipe, &mut top);
     } else {
+        // The named masks and pieces turned with the photo: back they go.
+        super::frame::turn_lists(&mut top, (4 - super::frame::after_smush(recipe)) % 4);
         super::frame::set_turns(&mut top, super::frame::smush_turns_of(recipe));
     }
     if top.crop_result {
