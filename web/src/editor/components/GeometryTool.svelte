@@ -149,10 +149,19 @@
   const degrees = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}°`;
   const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
 
+  /** Everything this screen sets, back to how the photo came: the dials here
+   *  and the turn (CropTool has cleared the crop). */
   function reset() {
     app.setFrame('angle', 0);
     app.setFrame('vertical', 0);
     app.setFrame('horizontal', 0);
+    if (app.recipe.frame?.turns) {
+      // The guide lines lie on the photo as it was turned.
+      lines = [];
+      pending = null;
+      note = null;
+      app.unturn();
+    }
     app.refreshCrop();
   }
 </script>

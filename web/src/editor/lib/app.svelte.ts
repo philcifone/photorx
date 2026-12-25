@@ -3451,6 +3451,10 @@ export class App {
     }
   }
 
+  /** Counts each crop picture asked for: only the last one asked is shown,
+   *  as an older one can land after it, turned the other way. */
+  private cropAsked = { url: 0, flatUrl: 0 };
+
   /** Render one of the crop screen's pictures (see `cropping`). */
   private async renderCropping(which: 'url' | 'flatUrl'): Promise<void> {
     const doc = this.doc;
@@ -3464,19 +3468,26 @@ export class App {
     const flat = withTurns(rest, frame);
     const recipe = which === 'url' ? whole : flat;
     if (which === 'url') c.stale = false;
+    const ask = ++this.cropAsked[which];
     const turns = frame?.turns ?? 0;
     // The working line shows until the picture is here to change, not only
     // until the server answers: over a slow connection that is much later.
-    const { res, url } = await working(
+    const late = () => this.cropping !== c || ask !== this.cropAsked[which];
+    const made = await working(
       (async () => {
         const res = await api.preview(doc.id, recipe);
         const url = URL.createObjectURL(res.blob);
         await preload(url);
         return { res, url };
       })(),
-    );
+    ).catch((e) => {
+      if (late()) return null; // nobody waits for it
+      throw e;
+    });
+    if (!made) return;
+    const { res, url } = made;
     // First: a turned picture landing after Cancel must not turn the size.
-    if (this.cropping !== c) return URL.revokeObjectURL(url);
+    if (late()) return URL.revokeObjectURL(url);
     this.setSize(res, frame);
     const old = c[which];
     c[which] = url;
@@ -3619,6 +3630,13 @@ export class App {
     this.setFrame('horizontal', f.horizontal ?? 0);
   }
 
+  /** photoRx: whether the crop screen changed anything: a crop, quarter
+   *  turns, the angle or a tilt. Its key is lit while it did. */
+  get cropChanged(): boolean {
+    const { crop, frame: f } = this.recipe;
+    return !!crop || !!(f?.turns || f?.angle || f?.vertical || f?.horizontal);
+  }
+
   /** Whether the photo can be turned: in the crop screen, smushed or not. */
   get canTurn(): boolean {
     return !!this.cropping;
@@ -3634,8 +3652,25 @@ export class App {
    * (`unsmush`).
    */
   turnPhoto(dir: TurnDir): void {
+    if (!this.canTurn) return;
+    this.quarter(dir);
+    this.redrawTurned();
+  }
+
+  /** photoRx: the photo the way up it came, by the shorter way round (the
+   *  crop screen's Reset). Cancel puts it back, as it does a turn. */
+  unturn(): void {
+    const n = this.recipe.frame?.turns ?? 0;
+    if (!n || !this.canTurn) return;
+    if (n === 3) this.quarter(1);
+    else for (let i = 0; i < n; i++) this.quarter(-1);
+    this.redrawTurned();
+  }
+
+  /** One quarter turn of everything placed on the photo. */
+  private quarter(dir: TurnDir): void {
     const c = this.cropping;
-    if (!c || !this.canTurn) return;
+    if (!c) return;
     const r = this.recipe;
     const frame = r.smush ? turnFrameSmushed(r.frame, dir) : turnFrame(r.frame, dir);
     if (frame) r.frame = frame;
@@ -3647,9 +3682,16 @@ export class App {
       const below = new Set(r.steps.map((s) => s.group));
       r.groups = turnGroups(r.groups, dir, 1, (g) => !r.smush || below.has(g.id));
     }
-    // The pictures were the other way up: made again as they are needed.
+  }
+
+  /** The crop screen's pictures were the other way up: made again as they
+   *  are needed. */
+  private redrawTurned(): void {
+    const c = this.cropping;
+    if (!c) return;
     if (c.flatUrl) URL.revokeObjectURL(c.flatUrl);
     c.flatUrl = null;
+    this.cropAsked.flatUrl++; // nor one still on its way
     c.matrix = null;
     const fail = (e: unknown) => this.fail(e);
     if (c.mode === 'crop') void this.renderCropping('url').catch(fail);

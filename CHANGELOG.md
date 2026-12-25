@@ -74,8 +74,9 @@ version always opens in a later one.
 - **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
   and the status line step aside, and the photo is larger, most of all in
   Perspective.
-- The Crop key has a light, on while the photo is cropped. A step's on/off
-  switch is a key with a light too.
+- The Crop key has a light, on while the photo is cropped, turned, straightened
+  or tilted. A step's on/off switch is a key with a light too.
+- Reset in the crop screen undoes a quarter turn too.
 - **Editing is much faster.** Changing a step no longer runs the steps above
   it again, the work is sized to your screen, and Zone EQ and Detail EQ take
   about a third of the time.
@@ -104,6 +105,8 @@ version always opens in a later one.
 - A crop with a fixed shape lands on whole pixels. Original could lose a pixel
   at some photo sizes, and a dragged corner could be a pixel off.
 - The editor could show a photo's size a pixel off, and crop to it.
+- After a turn in the crop screen, Straighten and Perspective could show the
+  photo the wrong way up on a slow connection.
 - The editor's bottom bar and the photo's details give the same file size.
 - A long note or caption is no longer cut to one line when you move to
   another photo.

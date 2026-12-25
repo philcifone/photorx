@@ -37,7 +37,7 @@
   <div class="line">
   <button
     class="tool raised glow opens"
-    class:lit={!!app.recipe.crop}
+    class:lit={app.cropChanged}
     onclick={() => app.startCrop()}
     disabled={busy}
     title="Crop: keep part of the photo"
