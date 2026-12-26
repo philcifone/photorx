@@ -139,7 +139,7 @@
     justify-content: center;
     gap: 10px 20px;
     padding: 10px 16px 12px;
-    border-radius: 18px;
+    border-radius: var(--radius-window);
   }
   .group {
     display: flex;

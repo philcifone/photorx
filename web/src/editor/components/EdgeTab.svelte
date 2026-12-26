@@ -886,12 +886,31 @@
     color: var(--fg);
     transition:
       opacity 0.2s ease,
-      background 0.2s ease;
+      background 0.2s ease,
+      box-shadow 0.2s ease;
   }
 
+  /* The icon is a lamp, as on rx-ui's .raised.glow: dim until its key is
+     open, under the finger or under the mouse. */
   .it :global(svg) {
     flex: none;
+    color: color-mix(in srgb, var(--accent) 62%, transparent);
+    transition:
+      color 0.1s,
+      filter 0.1s;
+  }
+
+  .it.on :global(svg),
+  .it:active:not(:disabled) :global(svg) {
     color: var(--accent);
+    filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+
+  @media (hover: hover) {
+    .it:hover:not(.on, :active, :disabled) :global(svg) {
+      color: var(--accent);
+      filter: drop-shadow(0 0 3px var(--accent));
+    }
   }
 
   .it span {
@@ -901,14 +920,13 @@
     white-space: nowrap;
   }
 
-  .it:active:not(:disabled) {
-    opacity: 1;
-    background: var(--fill-strong);
-  }
-
-  /* The group picked: tinted; the others fade back. */
+  /* Pressed in: a key under the finger, and the group that is open, whose
+     neighbors fade back a little. */
+  .it:active:not(:disabled),
   .it.on {
-    background: var(--accent-soft);
+    opacity: 1;
+    background: var(--held);
+    box-shadow: var(--held-shade);
   }
 
   .groups .it {
@@ -916,7 +934,7 @@
   }
 
   .picked .groups .it:not(.on) {
-    opacity: 0.38;
+    opacity: 0.62;
   }
 
   @media (prefers-reduced-motion: reduce) {
