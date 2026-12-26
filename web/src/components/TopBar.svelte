@@ -369,6 +369,11 @@
     .label {
       display: none;
     }
+    /* The curve cuts the tab's lower left away, so in its measured middle
+       the round aperture looks low and to the left. */
+    .end :global(.lucide-aperture) {
+      transform: translate(2px, -2px);
+    }
   }
   @media (max-width: 429px) {
     .middle {
