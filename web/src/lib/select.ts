@@ -94,3 +94,9 @@ export function sweep(ids: readonly number[], base: ReadonlySet<number>, a: numb
   for (let k = Math.max(0, lo); k <= Math.min(hi, ids.length - 1); k++) next.add(ids[k]);
   return next;
 }
+
+/** What an Export key takes: the selection in select mode, or with several
+ *  selected; else everything shown. One photo alone is only where the
+ *  keyboard is, as a click or an arrow key leaves it, not a choice to
+ *  export just that. */
+export const exportsSelection = (count: number, selectMode: boolean): boolean => (selectMode ? count > 0 : count > 1);

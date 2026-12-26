@@ -34,6 +34,7 @@
   import { groupEffects } from '../lib/palette';
   import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
+  import { hoverScroll } from '../lib/hoverscroll';
 
   let {
     anchor,
@@ -418,7 +419,7 @@
         aria-label="{listedGroup?.label ?? ''} tools"
         inert={!edgeTab.open || picked === null}
       >
-        <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades}>
+        <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades} {@attach hoverScroll}>
           {#if listedGroup}
             {#each listedGroup.effects as e (e.id)}
               {@const Icon = iconFor(e.id)}
@@ -433,7 +434,6 @@
     {/key}
 
     <nav class="col groups" aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
-      <div class="section-label title" aria-hidden="true">Type</div>
       {#each groups as g (g.id)}
         {@const Icon = groupIconFor(g.id)}
         <button
@@ -748,21 +748,12 @@
     gap: 2px;
   }
 
-  /* Each column's title, above its buttons (Phil, 2026-11-28). */
-  .title {
-    flex: none;
-    padding: 4px 0 2px;
-    text-align: center;
-    font-size: 0.62rem;
-  }
-
   /* The groups: just left of the tab, in from past the edge, behind it. */
-  /* As much room under the last group as the title takes above the
-     first, so a row out of either end meets the column's straight side,
-     clear of its rounded corners (Phil, 2026-12-03). The groups give two
-     pixels each to keep the column no taller than before. */
+  /* Room above the first group and under the last, so a row out of either
+     end meets the column's straight side, clear of its rounded corners
+     (Phil, 2026-12-03). */
   .groups {
-    padding-bottom: 24px;
+    padding-block: 20px;
     right: calc(var(--tab-w) + 8px);
     z-index: 2;
     transform: translateX(calc(100% + var(--tab-w) + 40px));
@@ -780,7 +771,7 @@
      foot). The first effect sits next to the button (row-reverse), so
      the row reads outwards from where the thumb is, and a long one
      scrolls sideways from there. */
-  /* Flush against the Type column, out of it (Phil, 2026-12-03: no gap). */
+  /* Flush against the groups' column, out of it (Phil, 2026-12-03: no gap). */
   .row {
     position: absolute;
     top: clamp(96px, var(--row-y), calc(100% - var(--foot) - 40px));

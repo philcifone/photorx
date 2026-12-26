@@ -179,7 +179,7 @@
     <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
         <!-- Alone on a phone's tab, it has the room to be larger. -->
-        <Aperture size={phone.current ? 25 : 20} strokeWidth={phone.current ? 1.9 : 2} /><span class="label">Edit</span>
+        <Aperture size={phone.current ? 23 : 18.5} strokeWidth={1.8} /><span class="label">Edit</span>
       {:else if action.kind === 'done'}
         <Check size={20} strokeWidth={2} /><span class="label">Done</span>
       {:else}

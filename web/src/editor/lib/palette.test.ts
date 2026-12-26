@@ -38,8 +38,8 @@ describe('groupEffects', () => {
     ]);
   });
 
-  // photoRx (Phil, 2026-12-05): the curve tools under EQ, after Color.
-  it('shows photoRx curve tools under EQ, after Light and Color', () => {
+  // photoRx: its tools by what they are for, wherever the server has them.
+  it('shows photoRx tools under Light, Color, EQ, Fix and Effects', () => {
     const server: Record<string, EffectGroupId> = {
       exposure: 'light',
       curves: 'light',
@@ -52,22 +52,28 @@ describe('groupEffects', () => {
       hueeq: 'color',
       neutralseq: 'color',
       sharpen: 'pixel',
+      lens: 'pixel',
+      retouch: 'pixel',
+      collage: 'pixel',
+      grain: 'pixel',
+      vignette: 'light',
+      invert: 'color',
     };
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
-      ['Light', ['exposure', 'curves', 'dehaze']],
+      ['Light', ['exposure', 'curves']],
       ['Color', ['whitebalance', 'vibrance', 'channelmixer']],
       ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],
-      ['Pixel', ['sharpen']],
+      ['Fix', ['lens', 'retouch', 'sharpen', 'dehaze']],
+      ['Effects', ['vignette', 'grain', 'invert', 'collage']],
     ]);
     // Still photo tools: no encoding.
     expect(usesSamples({ ...fx('zoneeq'), group: 'light' })).toBe(false);
   });
 
-  // photoRx: invert stays in the group the server gives it (D-52).
-  it('shows stutter with the pixel effects, for display only, and invert where the server puts it', () => {
+  it('moves stutter and invert to another group for display only', () => {
     const groups = groupEffects([{ ...fx('invert'), group: 'color' }, fx('stutter')]);
-    expect(groups.map((g) => g.id)).toEqual(['color', 'pixel']);
+    expect(groups.map((g) => g.id)).toEqual(['effects', 'pixel']);
     // They still read samples.
     expect(usesSamples(fx('stutter'))).toBe(true);
     expect(stepUsesSamples(fx('invert'), {})).toBe(true);
@@ -82,7 +88,7 @@ describe('groupEffects', () => {
       ['EQ', ['basstreble', 'eq']],
       ['Filters', ['lowpass']],
       ['Spectral', ['denoise', 'freeze']],
-      ['Color', ['invert']],
+      ['Effects', ['invert']],
     ]);
   });
 

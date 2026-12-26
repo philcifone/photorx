@@ -46,11 +46,19 @@ version always opens in a later one.
   beside its flag and stars, and at the right of the photo view's bottom bar.
 - **A pull-down menu on phones.** Pull down the arrow beside photoRx, or tap it,
   for all folders, the theme and Settings. photoRx itself goes to the folders.
+- **Channel mixer, a new step in Color:** make each of red, green and blue from
+  a mix of all three. Grays stay gray unless you set them free.
 - **A magnifier for small brushes,** which shows what your finger covers. Off
   until you switch it on in Settings.
 
 ### Changed
 
+- **Raw photos start richer:** deeper, softer blacks, a little more contrast,
+  and shadows that keep their color. Raws you have already edited look exactly
+  as they did.
+- **The add tab has five groups:** Light, Color, EQ, Fix and Effects, with at most
+  five tools in each.
+- The Raw toolbox and Canvas keys stand on the panel itself, with no cards.
 - **The folder list's chevrons are at the left,** and open a folder in place
   without leaving the page. Choosing a folder opens it in the list too.
   The folder you are in is lit, with its parents open.
@@ -97,8 +105,8 @@ version always opens in a later one.
   photo now makes room for the details instead of being covered by them.
 - On a phone, the editor's bottom bar shows the file's name, format and size.
   The rest is in the opened bar.
-- The Canvas card keeps its full width while the add tab is out, and dragging
-  the steps down puts the tab away before it reaches that card.
+- The Canvas keys keep their place while the add tab is out, and dragging
+  the steps down puts the tab away before it reaches them.
 - **Cropping takes the whole screen on a phone,** as in glitchRx: the top bar
   and the status line step aside, and the photo is larger, most of all in
   Perspective.
@@ -135,6 +143,11 @@ version always opens in a later one.
 
 ### Fixed
 
+- **Export takes the photos you selected.** With several selected on a computer,
+  the Export key above the grid took the whole folder.
+- In a narrow panel, the add tab's row of tools can be reached with a mouse: rest
+  it near the end and the row moves, or turn the wheel.
+- The keys above the steps no longer shift as you zoom in.
 - The Steps card's keys no longer jump sideways as the list's edit mode opens or
   closes.
 - Two steps of the same kind could have the same number after Unsmush. Edits

@@ -17,8 +17,8 @@
   import { app } from '../lib/app.svelte';
   import { percent } from '../lib/view';
 
-  /** Alone on its row (no Raw card beside it): the card runs the panel's
-   *  width with its heading inside, as the Steps card under it. */
+  /** Alone on its row (no Raw toolbox beside it): the heading on the left and
+   *  the keys on the right, as in the Steps card under it. */
   let { wide = false }: { wide?: boolean } = $props();
 
   const g = $derived(app.geometry);
@@ -32,7 +32,7 @@
 
 <div class="col">
 {#if !wide}{@render heading()}{/if}
-<section class="card" class:wide aria-label="Canvas">
+<section class:wide aria-label="Canvas">
   {#if wide}{@render heading()}{/if}
   <div class="line">
   <button
@@ -63,20 +63,13 @@
 </div>
 
 <style>
-  /* The same card as the list's keys', under it (StepStack). */
-  .card {
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-    padding: 10px;
-  }
-
+  /* The keys stand on the panel itself, with no card. Alone on the row, the
+     heading and the keys line up with the Steps card's under them. */
   .wide {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-left: 14px;
+    padding: 0 10px 0 14px;
   }
 
   .line {
@@ -85,20 +78,31 @@
     gap: 8px;
   }
 
+  /* Beside the Raw toolbox the keys share a set width, with room for the
+     heading's longest, so nothing moves when the zoom joins it. */
+  section:not(.wide) .line {
+    width: 108px;
+  }
+
   .tool {
     display: grid;
     place-items: center;
-    width: 40px;
+    flex: 1;
+    min-width: 40px;
     min-height: 36px; /* as tall as the Raw toolbox's beside it */
     padding: 0;
   }
 
-  /* The heading may run past its card's width, without widening it. */
+  /* The heading never widens what it is over: it may run past it. */
   h3 {
     white-space: nowrap;
   }
 
-  /* Inside its card it is a title, as the Steps card's under it. */
+  .section-label {
+    width: 0;
+  }
+
+  /* Alone, it is a title, as the Steps card's under it. */
   .wide h3 {
     margin: 0;
     font-size: 1.05rem;

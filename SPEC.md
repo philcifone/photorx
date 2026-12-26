@@ -468,7 +468,8 @@ counts.
 
 ## 9. Export
 
-**Selects:** the current filter's photos to an output folder.
+**Selects:** the current filter's photos to an output folder; with several
+selected in the grid, or in select mode, those alone.
 
 - Copy by default. A clone (`copy_file_range`, which ZFS 2.2+ can turn into a
   block clone that takes no extra space) is tried first.
@@ -861,7 +862,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   curves with channel tabs and histogram, HSL's color dots; the tabs keep
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
-  remove), the add tab at the edge, and on a phone the steps as a bottom
+  remove), the add tab at the edge (its tools by what they are for: Light, Color,
+  EQ, Fix and Effects, a display matter: `palette.ts`), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
