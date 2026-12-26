@@ -84,9 +84,9 @@ pub struct SmushDto {
     pub jams: Vec<StepDto>,
 }
 
-/// The page's raw settings, a missing version read as the current one: the
-/// page starts a raw's settings from nothing, without a version, and
-/// version 1's Highlights ran the other way.
+/// The page's raw settings. The page says their version; one from before
+/// version 3, still open in a browser, does not, and means version 2 (not
+/// 1, as a setlist's bare table does, whose Highlights ran the other way).
 fn current_develop<'de, D: serde::Deserializer<'de>>(
     de: D,
 ) -> std::result::Result<Option<super::develop::Develop>, D::Error> {
@@ -96,7 +96,7 @@ fn current_develop<'de, D: serde::Deserializer<'de>>(
     if let Some(table) = v.as_object_mut() {
         table
             .entry("version")
-            .or_insert_with(|| rx_raw::VERSION.into());
+            .or_insert_with(|| super::develop::UNRECORDED.into());
     }
     serde_json::from_value(v)
         .map(Some)

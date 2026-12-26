@@ -166,6 +166,12 @@ pub fn original(path: &Path) -> Result<Original> {
     })
 }
 
+/// What kind of photo the original inside is, without reading it.
+pub fn original_kind(path: &Path) -> Result<&'static str> {
+    let mut z = open(path)?;
+    kind_of_entry(&manifest(&mut z)?.original)
+}
+
 /// The size of the original inside, from the zip's directory, without
 /// reading it.
 pub fn original_len(path: &Path) -> Result<u64> {

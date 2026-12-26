@@ -59,6 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
+import { developSet } from './develop';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
@@ -181,8 +182,14 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     // The frame (D-58) is the server's to keep: an older edit's geometry
     // steps come back from it as a frame.
     ...(saved.recipe?.frame ? { frame: { ...saved.recipe.frame } } : {}),
-    // A raw's raw settings (D-60), likewise the server's.
-    ...(saved.recipe?.develop ? { develop: { ...saved.recipe.develop } } : {}),
+    // A raw's raw settings (D-60), likewise the server's. They always say
+    // their version, which is the look: an edit that does not gets the one
+    // the server says it was made with.
+    ...(saved.recipe?.develop
+      ? { develop: { ...saved.recipe.develop } }
+      : saved.developing
+        ? { develop: { version: saved.developing } }
+        : {}),
   };
   if (state && Array.isArray(state.steps)) {
     const fresh = (list: StepState[]) =>
@@ -2147,7 +2154,7 @@ export class App {
     // No steps and no crop: the photo goes back to its original.
     this.edit.hold({
       recipe: this.dto(true),
-      state: r.steps.length || r.smush || r.crop || r.frame || r.develop ? stamped(r, (e) => this.effect(e)) : null,
+      state: r.steps.length || r.smush || r.crop || r.frame || developSet(r.develop) ? stamped(r, (e) => this.effect(e)) : null,
     });
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
@@ -3797,7 +3804,7 @@ export class App {
 
   /** Whether the raw's settings differ from the camera's (the card lights). */
   get rawChanged(): boolean {
-    return !!this.recipe.develop && Object.keys(this.recipe.develop).some((k) => k !== 'version');
+    return developSet(this.recipe.develop);
   }
 
   startRaw(): void {
@@ -3927,8 +3934,7 @@ export class App {
     const d = { ...(this.recipe.develop ?? {}) };
     if (on) d.rebuild_highlights = true;
     else delete d.rebuild_highlights;
-    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
-    else delete this.recipe.develop;
+    this.recipe.develop = d;
     this.revision++;
     this.render();
   }
@@ -3944,8 +3950,9 @@ export class App {
   /** Back to the raw as shot (undoable, with the rest of the visit, once
    *  the screen is left). */
   resetRaw(): void {
-    if (!this.recipe.develop) return;
-    delete this.recipe.develop;
+    if (!this.rawChanged) return;
+    // Its version stays: an old edit keeps the look it was made with.
+    this.recipe.develop = { version: this.recipe.develop?.version };
     this.revision++;
     this.render();
   }
@@ -3964,8 +3971,7 @@ export class App {
     const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
     if (Math.abs(v - home) < 1e-6) delete d[k];
     else d[k] = v;
-    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
-    else delete this.recipe.develop;
+    this.recipe.develop = d;
     this.revision++;
     this.render();
   }
@@ -3984,8 +3990,7 @@ export class App {
     const d = { ...(this.recipe.develop ?? {}) };
     if (plain) delete d.curve;
     else d.curve = text!;
-    if (Object.keys(d).some((key) => key !== 'version')) this.recipe.develop = d;
-    else delete this.recipe.develop;
+    this.recipe.develop = d;
     this.revision++;
     this.render();
   }
@@ -4235,7 +4240,11 @@ export class App {
         dto.steps = [...(dto.smush.jams ?? []), ...dto.steps];
         delete dto.smush;
       }
-      this.recipe = fromSaved({ recipe: dto, state: null, updated_at: null }, (e) => this.effect(e));
+      // Raw settings of the file's own bring their look; without any, the
+      // photo keeps its own. They mean nothing to a photo that is no raw.
+      if (!this.isRaw && !developSet(dto.develop)) delete dto.develop;
+      const developing = this.recipe.develop?.version;
+      this.recipe = fromSaved({ recipe: dto, state: null, updated_at: null, developing }, (e) => this.effect(e));
       this.changed();
       this.flash(`Loaded ${file.name}`);
     } catch (e) {

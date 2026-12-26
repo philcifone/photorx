@@ -1001,6 +1001,16 @@ format, written into the export folder, never over the original: a raw
 left as it is goes out as its sensor data, lossless; an edit goes out
 finished, as a 16-bit linear DNG.
 
+**A raw keeps the look it was edited with.** `[develop]` records the version of
+the developing, which decides the default look: 1 and 2 share the first, 3 has
+a softer, deeper black, more contrast, and darks that keep their color. A new
+edit of a raw records the current version from its first change, even with
+nothing else set. An edit that does not say, with no table or from an older
+page, is version 2, for ever: raising that would change every old edit. Reset in
+the Raw toolbox, a loaded setlist without raw settings, and the original shown
+by press and hold all keep the edit's version. With no edit, or one taken back
+to the original, a raw is developed as today.
+
 ### 15.10 Groups and smush (from glitchRx 0.10.0)
 
 - **Dragging in Edit mode** (rx-ui's `dragrows`): a finger holds a row 0.2 s

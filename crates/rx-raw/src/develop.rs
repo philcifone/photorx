@@ -45,7 +45,11 @@ use crate::{Error, Picture, Result, math};
 /// 1's Highlights ran 0 to 100 the other way (up pulled the bright tones
 /// down) and its Shadows 0 to 100; [`Develop::upgraded`] turns a version
 /// 1 table into version 2 with the same picture. The look is the same.
-pub const VERSION: u32 = 2;
+///
+/// Version 3: a new look ([`LOOK_3`]), richer and with deeper blacks. The
+/// settings mean what they did, but the picture differs, so a version 2
+/// table stays version 2 and keeps [`LOOK_1`].
+pub const VERSION: u32 = 3;
 
 /// A raw's development settings: photoRx's `[develop]` table (D-60).
 ///
@@ -207,8 +211,9 @@ impl Develop {
             && self.tint.is_none()
     }
 
-    /// The settings as the current developing reads them, the picture the
-    /// same: version 1's Highlights changes sign (see [`VERSION`]).
+    /// Version 1's settings in version 2's terms, the picture the same: its
+    /// Highlights changes sign (see [`VERSION`]). A version 2 table is left
+    /// alone, for version 3 would change its picture.
     pub fn upgraded(mut self) -> Develop {
         if self.version == 1 {
             self.highlights = -self.highlights;
@@ -294,7 +299,7 @@ pub struct Look {
     pub hold: f32,
 }
 
-/// Version 1's look.
+/// The look of versions 1 and 2.
 pub const LOOK_1: Look = Look {
     baseline: 1.0,
     saturation: 1.0,
@@ -305,6 +310,25 @@ pub const LOOK_1: Look = Look {
     },
     hold: 0.0,
 };
+
+/// Version 3's look: more contrast, a soft black that deepens the darkest
+/// tones without clipping any, and dark tones that keep their color's
+/// proportions.
+pub const LOOK_3: Look = Look {
+    baseline: 1.0,
+    saturation: 1.0,
+    shape: Shape {
+        knee: 0.6,
+        contrast: 0.425,
+        depth: 0.0125,
+    },
+    hold: 1.0,
+};
+
+/// The look a developing version was made with.
+fn look_of(version: u32) -> Look {
+    if version <= 2 { LOOK_1 } else { LOOK_3 }
+}
 
 /// No look: a linear DNG photoRx wrote is a finished picture, so its
 /// light goes back through the plain sRGB curve and comes out as it went
@@ -321,6 +345,15 @@ pub const PLAIN: Look = Look {
 };
 
 impl Sensor {
+    /// The look `settings` develop this raw with.
+    fn look(&self, settings: &Develop) -> Look {
+        if self.finished {
+            PLAIN
+        } else {
+            look_of(settings.version)
+        }
+    }
+
     /// Develop the kept sensor data with `settings`, at full size or, given
     /// `min_side`, scaled down by the largest whole factor that keeps the
     /// longer side at least that long (averaging blocks of pixels, which
@@ -328,7 +361,7 @@ impl Sensor {
     /// needs an exact size.
     pub fn render(&self, settings: &Develop, min_side: Option<usize>) -> Result<Picture> {
         settings.check()?;
-        Ok(self.render_look(&settings.upgraded(), min_side, self.look))
+        Ok(self.render_look(&settings.upgraded(), min_side, self.look(settings)))
     }
 
     /// Where the sensor clipped, at the size `render` would draw at: white
@@ -344,7 +377,7 @@ impl Sensor {
         };
         let (w, h) = (self.width.div_ceil(f), self.height.div_ceil(f));
         let at = self.as_shot.map(|c| (0.99 * c * SCALE) as u16);
-        let plain = self.look == PLAIN;
+        let plain = self.finished;
         let mut samples = vec![0u16; w * h * 3];
         samples
             .par_chunks_exact_mut(w * 3)
@@ -416,7 +449,7 @@ impl Sensor {
                 self.width, self.height
             )));
         }
-        Ok(self.render_rect(&settings.upgraded(), None, self.look, Some(part)))
+        Ok(self.render_rect(&settings.upgraded(), None, self.look(settings), Some(part)))
     }
 
     /// `render_look`, of all the picture or of a part of it at the size
@@ -730,6 +763,34 @@ mod tests {
         assert!(gray[0] == gray[1] && gray[1] == gray[2], "{gray:?}");
     }
 
+    /// A raw keeps the look it was edited with: versions 1 and 2 share one,
+    /// version 3 has its own, and a finished picture has none.
+    #[test]
+    fn each_version_keeps_its_own_look() {
+        let mut s = flat(2, 2, [0.03, 0.018, 0.015], [1.0; 3]);
+        let by = |s: &Sensor, version| {
+            let d = Develop {
+                version,
+                ..Develop::DEFAULT
+            };
+            let whole = s.render(&d, None).unwrap().samples;
+            // Zoomed in, a part of the raw is developed alone.
+            let part = s.render_part(&d, (0, 0, 2, 2)).unwrap().samples;
+            assert_eq!(whole, part, "version {version}");
+            whole
+        };
+        let old = s.render_look(&Develop::DEFAULT, None, LOOK_1).samples;
+        assert_eq!(by(&s, 1), old);
+        assert_eq!(by(&s, 2), old);
+        assert_eq!(
+            by(&s, 3),
+            s.render_look(&Develop::DEFAULT, None, LOOK_3).samples
+        );
+        assert!(by(&s, 3)[0] < old[0], "deeper darks");
+        s.finished = true;
+        assert_eq!(by(&s, 2), by(&s, 3));
+    }
+
     #[test]
     fn clipped_highlights_are_white_not_pink() {
         // A white balance that doubles red and blue; every channel clipped.
@@ -838,7 +899,7 @@ mod tests {
             rebuilt[0] > rebuilt[1] && rebuilt[1] > rebuilt[2],
             "{rebuilt:?}"
         );
-        assert!(rebuilt[0] - rebuilt[2] > 3000, "{rebuilt:?}");
+        assert!(rebuilt[0] - rebuilt[2] > 2500, "{rebuilt:?}");
     }
 
     #[test]
@@ -865,7 +926,7 @@ mod tests {
         );
         // Kept as one line in the table.
         let text = toml::to_string(&REBUILD).unwrap();
-        assert_eq!(text, "version = 2\nrebuild_highlights = true\n");
+        assert_eq!(text, "version = 3\nrebuild_highlights = true\n");
         assert!(!REBUILD.is_as_shot());
     }
 
@@ -888,7 +949,7 @@ mod tests {
         let diagonal = with("0:0/255:255");
         assert_eq!(s.render(&diagonal, None).unwrap().samples[0], plain);
         assert!(diagonal.is_as_shot());
-        assert_eq!(toml::to_string(&diagonal).unwrap(), "version = 2\n");
+        assert_eq!(toml::to_string(&diagonal).unwrap(), "version = 3\n");
         // Written and read as the Curves step's text.
         let d = with("0:0/64:52/192:204/255:255");
         let text = toml::to_string(&d).unwrap();

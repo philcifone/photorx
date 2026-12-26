@@ -6,6 +6,10 @@ import type { Develop } from './types';
 
 const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
 
+/** photoRx: whether anything is set. The version alone, which every edit of
+ *  a raw carries, says only which look it has. */
+export const developSet = (d: Develop | undefined): boolean => !!d && Object.keys(d).some((k) => k !== 'version');
+
 /** "4800 K, tint +6, +0.7 EV, highlights -60"; "as shot" when nothing is set. */
 export function describeDevelop(d: Develop): string {
   const parts: string[] = [];

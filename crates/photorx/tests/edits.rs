@@ -62,3 +62,48 @@ fn an_edit_never_read_is_never_replaced() {
     let gone = format!("/api/photos/1/edit?base={second}");
     assert_eq!(s.send("DELETE", &gone, true, "").0, 204);
 }
+
+/// A raw's look goes by the developing its edit was made with. An edit saved
+/// before that was recorded must be told apart from a new one, or a new
+/// default look would change every old photo.
+#[test]
+fn an_edit_of_a_raw_says_which_look_it_has() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    // Never decoded here: the name is enough to be a raw.
+    std::fs::remove_file(tmp.path().join("library/broken.png")).unwrap();
+    std::fs::write(tmp.path().join("library/a.dng"), b"a raw, by its name").unwrap();
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    let get = |id: u32| s.send("GET", &format!("/api/photos/{id}/edit"), true, "");
+    let start = std::time::Instant::now();
+    while get(2).0 != 200 || !(get(1).1 + &get(2).1).contains("developing") {
+        assert!(start.elapsed().as_secs() < 30, "{:?} {:?}", get(1), get(2));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let (raw, png) = if get(1).1.contains("developing") {
+        (1, 2)
+    } else {
+        (2, 1)
+    };
+    assert!(!get(png).1.contains("developing"), "only a raw has a look");
+    let new = format!(r#""developing":{}"#, rx_raw::VERSION);
+    assert!(get(raw).1.contains(&new), "no edit: today's look");
+
+    let put = |body: &str| s.send("PUT", &format!("/api/photos/{raw}/edit"), true, body);
+    // As shot, whichever look: nothing to keep.
+    let plain = r#"{"recipe":{"channels":1,"steps":[],"develop":{"version":3}},"state":null}"#;
+    assert_eq!(put(plain).0, 200);
+    assert!(get(raw).1.contains(r#""updated_at":null"#));
+    // An edit that does not say is an old one.
+    let old =
+        r#"{"recipe":{"channels":1,"steps":[],"crop":{"x":0,"y":0,"w":0.5,"h":1}},"state":null}"#;
+    assert_eq!(put(old).0, 200);
+    let said = get(raw).1;
+    assert!(said.contains(r#""developing":2"#), "{said}");
+}

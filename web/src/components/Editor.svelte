@@ -609,8 +609,8 @@
           {formatSize(facts.size)}
         </span>
       {/if}
-      {#if RAW_KINDS.has(photo.kind) && app.recipe.develop}
-        <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop)}</span>
+      {#if RAW_KINDS.has(photo.kind) && app.rawChanged}
+        <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop ?? {})}</span>
       {/if}
       {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
       {#if app.notSaving}

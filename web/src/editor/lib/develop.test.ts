@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { describeDevelop } from './develop';
+import { describeDevelop, developSet } from './develop';
+
+describe('developSet', () => {
+  it('is not set by the version alone, which every edit of a raw has', () => {
+    expect(developSet(undefined)).toBe(false);
+    expect(developSet({ version: 3 })).toBe(false);
+    expect(developSet({ version: 3, blacks: -10 })).toBe(true);
+  });
+});
 
 describe('describeDevelop', () => {
   it('says as shot when nothing is set', () => {

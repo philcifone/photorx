@@ -26,7 +26,9 @@ const restamped = new Map<string, number>();
  *  it. Throws on an edit that cannot be read. */
 export async function turnSaved(id: number, dir: TurnDir): Promise<Turned> {
   const { before, saved } = await changeEdit(id, (was) => {
-    const turned = turnEdit(was, dir, { encoding: DEFAULT_ENCODING, channels: 1, steps: [] });
+    // A raw's new edit says which look it has, as one begun in Edit does.
+    const develop = was.developing ? { develop: { version: was.developing } } : {};
+    const turned = turnEdit(was, dir, { encoding: DEFAULT_ENCODING, channels: 1, steps: [], ...develop });
     return { recipe: turned.recipe!, state: (turned.state as RecipeState | null) ?? null };
   });
   return { before, edited: saved.updated_at };

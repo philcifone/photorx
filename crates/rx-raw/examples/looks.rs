@@ -1,5 +1,6 @@
-//! Candidate looks side by side, to choose a new default from: each raw
-//! developed as shot by today's look and by the candidates, as 16-bit PPMs.
+//! Looks side by side: each raw developed as shot by the first look
+//! (`LOOK_1`), by `LOOK_3` ("half") and by the stronger candidate it was set
+//! halfway to, as 16-bit PPMs. A next default look can be compared here.
 //!
 //! cargo run --release -p rx-raw --example looks -- OUT_FOLDER LONG_SIDE RAW...
 
@@ -11,9 +12,8 @@ use rx_raw::{Develop, LOOK_1, Look, Picture, Sensor, Shape};
 /// whether a little Detail EQ runs after.
 const CANDIDATES: &[(&str, f64, f64, f32, bool)] = &[
     ("now", 0.35, 0.0, 0.0, false),
-    ("a", 0.40, 0.012, 1.0, false),
+    ("half", 0.425, 0.0125, 1.0, false),
     ("b", 0.50, 0.025, 1.0, false),
-    ("c", 0.50, 0.025, 1.0, true),
 ];
 
 /// About a third of what matching a strong darktable edit took.

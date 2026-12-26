@@ -2546,8 +2546,17 @@ fn cached_thumb(
     // cached ones are not served (v2: with the source's ICC profile). Old
     // files just sit unused; the cache can be deleted at any time.
     let edited = edit.map_or(String::new(), |e| format!("-e{}", crate::edit::hash(e)));
+    // A raw shown as shot from its sensor data, for want of a big enough
+    // picture inside (a phone's DNG), changes with the default look.
+    let look = if edit.unwrap_or_default().is_empty()
+        && (kind == "dng" || edit.is_some() || (tier == Tier::Full && media::is_raw(kind)))
+    {
+        format!("-d{}", rx_raw::VERSION)
+    } else {
+        String::new()
+    };
     let file = dir.join(format!(
-        "{hex}-{}{THUMB_VERSION}{edited}.jpg",
+        "{hex}-{}{THUMB_VERSION}{edited}{look}.jpg",
         tier.suffix()
     ));
     if let Ok(bytes) = std::fs::read(&file) {
@@ -2899,6 +2908,25 @@ struct EditBody {
     recipe: Option<RecipeDto>,
     state: Option<serde_json::Value>,
     updated_at: Option<i64>,
+    /// For a raw: the developing (rx-raw's version, so the look) of an edit
+    /// whose settings do not say. The current one for a photo with no edit;
+    /// for an edit already there, the one from before it was recorded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    developing: Option<u32>,
+}
+
+/// `EditBody::developing` for a photo with an edit (or a project's own
+/// steps), or without.
+fn developing(st: &AppState, id: i64, edited: bool) -> Option<u32> {
+    let (path, kind, _) = photo_file(st, id).ok()?;
+    let raw = media::is_raw(&kind)
+        || media::holds_original(&kind)
+            && crate::glrx::original_kind(&path).is_ok_and(media::is_raw);
+    raw.then_some(if edited {
+        crate::edit::develop::UNRECORDED
+    } else {
+        rx_raw::VERSION
+    })
 }
 
 async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<EditBody>> {
@@ -2916,6 +2944,7 @@ async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
             // A list that no longer reads is dropped: the recipe stands.
             state: e.state.and_then(|t| serde_json::from_str(&t).ok()),
             updated_at: Some(e.updated_at),
+            developing: developing(&st, id, true),
         },
         // Not edited here: a photoRx project starts from its own steps
         // (D-57); anything else from the original.
@@ -2925,6 +2954,7 @@ async fn get_edit(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
                 remember_project(&st, id);
             }
             EditBody {
+                developing: developing(&st, id, recipe.is_some()),
                 recipe,
                 state: None,
                 updated_at: None,
@@ -3049,7 +3079,8 @@ async fn put_edit(
         || r.smush.is_some()
         || r.crop.is_some()
         || r.frame.is_some()
-        || r.develop.is_some();
+        // A version alone is a raw as shot: nothing to keep.
+        || r.develop.is_some_and(|d| !d.is_as_shot());
     let stamp = edit_set(db::set_edit(
         &st.db(),
         id,
@@ -3061,6 +3092,7 @@ async fn put_edit(
         recipe: keep.then_some(body.recipe),
         state: if keep { body.state } else { None },
         updated_at: stamp,
+        developing: developing(&st, id, keep),
     }))
 }
 
@@ -3798,12 +3830,15 @@ async fn preview(
         // Nor what a smush pressed in (0.16.0).
         dto.smush = None;
         dto.groups.clear();
-        // A raw's original is the raw as shot.
-        dto.develop = None;
+        // A raw's original is the raw as shot, with the edit's own look, so
+        // comparing shows only what the edit did.
+        dto.develop = dto
+            .develop
+            .map(|d| crate::edit::develop::as_shot(d.version));
     }
     // Nor the turn: the original stands the same way up as the edit.
     let turned = dto.frame.is_some_and(|f| !f.turns.is_multiple_of(4));
-    let recipe = if req.original && dto.crop.is_none() && !turned {
+    let recipe = if req.original && dto.crop.is_none() && dto.develop.is_none() && !turned {
         None
     } else {
         Some(with_lens(
