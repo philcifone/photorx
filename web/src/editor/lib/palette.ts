@@ -25,7 +25,7 @@
 import type { EffectGroup, EffectInfo } from './types';
 
 /** A group in the picker: the server's groups, and the picker's own. */
-export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves';
+export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves' | 'fix' | 'effects';
 
 export interface Group {
   id: Shelf;
@@ -45,14 +45,18 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'spectral', label: 'Spectral', about: 'Taken apart into frequencies and rebuilt: gated, shifted, frozen, crossed' },
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
   // photoRx: its tool groups (D-52), set by the server's tool list.
-  { id: 'light', label: 'Light', about: 'Exposure, levels and curves' },
-  { id: 'color', label: 'Color', about: 'White balance, hue and saturation, color balance, invert' },
+  { id: 'light', label: 'Light', about: 'Exposure, lighting, levels and curves' },
+  { id: 'color', label: 'Color', about: 'White balance, vibrance, hue and saturation, color balance, the channel mixer' },
   // photoRx (Phil, 2026-12-05): its curves drawn across something other
   // than brightness in and out, after Light and Color. A shelf of its own,
   // so glitchRx's EQ (bass and treble, its drawn EQ) keeps its place among
   // the audio groups; the same name and icon.
   { id: 'curves', label: 'EQ', about: 'Curves you draw across the zones, the hues, or the size of detail' },
-  { id: 'pixel', label: 'Pixel', about: 'Lens corrections, retouching, collage, sharpening, noise and grain' },
+  // photoRx: what puts a photo right, and what adds to it. With them no
+  // group holds more than five tools, so little of a row is out of sight.
+  { id: 'fix', label: 'Fix', about: 'Lens corrections, retouching, sharpening and noise, haze' },
+  { id: 'effects', label: 'Effects', about: 'Vignette, grain, invert, collage' },
+  { id: 'pixel', label: 'Pixel', about: 'Whole pixels and whole rows, in two dimensions' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
 
@@ -69,7 +73,6 @@ const SHELF: Record<string, Shelf> = {
   flanger: 'modulation',
   chorus: 'modulation',
   stutter: 'pixel',
-  // photoRx: invert stays in the group the server gives it (Color, D-52).
   // Audacity's menu (Phil, 2026-12-03).
   amplify: 'distortion',
   distort: 'distortion',
@@ -82,6 +85,16 @@ const SHELF: Record<string, Shelf> = {
   hueeq: 'curves',
   neutralseq: 'curves',
   detaileq: 'curves',
+  // And its others by what they are for; the server has them in Light, Color
+  // and Pixel.
+  lens: 'fix',
+  retouch: 'fix',
+  sharpen: 'fix',
+  dehaze: 'fix',
+  vignette: 'effects',
+  grain: 'effects',
+  invert: 'effects',
+  collage: 'effects',
   speed: 'tempo',
   tempo: 'tempo',
   pitch: 'tempo',
@@ -111,10 +124,11 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'exposure', 'lighting', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'channelmixer', 'invert',
+  'exposure', 'lighting', 'levels', 'curves',
+  'whitebalance', 'vibrance', 'hsl', 'balance', 'channelmixer',
   'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
-  // Light ends with the vignette; Pixel runs from the lens to the grain.
-  'vignette', 'lens', 'retouch', 'collage', 'sharpen', 'grain',
+  'lens', 'retouch', 'sharpen', 'dehaze',
+  'vignette', 'grain', 'invert', 'collage',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

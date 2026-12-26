@@ -76,6 +76,8 @@ import Grip from '@lucide/svelte/icons/grip';
 import Scan from '@lucide/svelte/icons/scan';
 import Bandage from '@lucide/svelte/icons/bandage';
 import Puzzle from '@lucide/svelte/icons/puzzle';
+import Wrench from '@lucide/svelte/icons/wrench';
+import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 export type IconComponent = typeof Mountain;
 
@@ -198,6 +200,8 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   adjust: Aperture,
   light: Sun,
   color: Palette,
+  fix: Wrench,
+  effects: WandSparkles,
 };
 
 /** The effect group's icon; groups added later fall back to sparkles. */
