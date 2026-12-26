@@ -105,7 +105,7 @@ version always opens in a later one.
 - Common tools (HSL, Levels, Exposure and others) no longer explain
   themselves. On a computer, a setting's line still shows when you hover over
   its name.
-- A deleted step slides away, and the others move into place.
+- A deleted step slips away as the others close its gap.
 - The editor's top bar no longer has a key for the original: press and hold
   the photo, or hold `\`.
 - Behind an HTTPS proxy, the sign-in cookie is marked Secure, so a browser

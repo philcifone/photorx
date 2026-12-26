@@ -461,7 +461,6 @@ release's full plan is in `docs/archive/build-plans.md`.
   - **Step numbers after Unsmush:** `stepnames.ts` counts the smush's steps
     and repairs twins (photoRx `stepnames.ts`, and `numberSteps` in
     `app.svelte.ts`).
-  - **The delete animation** (photoRx `slideaway.ts`), if wanted there.
   - **The picture staying put as it sharpens, to check there:** `Raster::resize`
     cuts at whole pixels, which moved photoRx's picture by up to a third of a
     pixel between the quick and the sharp render. glitchRx shrinks with the
