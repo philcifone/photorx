@@ -699,8 +699,8 @@
     if (folder) ids.set(folder.path, folder.id);
     return ids;
   });
-  // Its parents are also opened in the folder list, so the list shows where
-  // you are: once, on the way in, so one you then close stays closed.
+  // It and its parents are also opened in the folder list, so the list shows
+  // where you are: once, on the way in, so one you then close stays closed.
   let revealed: number | null = null;
   $effect(() => {
     const at = folder;
@@ -721,6 +721,7 @@
     }
     if (revealed === from.id || folderId !== from.id) return;
     revealed = from.id;
+    if (from.subfolders > 0 && !below) parents.push(from.id);
     const shut = parents.filter((id) => !treeOpen.has(id));
     if (shut.length) {
       treeOpen = new Set([...treeOpen, ...shut]);
@@ -1608,7 +1609,11 @@
         open={treeOpen}
         {libraryName}
         selected={folderId}
-        onselect={openFolder}
+        onselect={(id) => {
+          // Already there, with its subfolders closed since: open them again.
+          if (id === folderId && folder?.subfolders && !treeOpen.has(id)) toggleFolder(id);
+          openFolder(id);
+        }}
         ontoggle={toggleFolder}
         onexclude={(f) => excludeDialog?.show(f)}
         {allOpen}

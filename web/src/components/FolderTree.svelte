@@ -1,5 +1,6 @@
-<!-- The library's folders as they are on disk, with photo counts. A row's
-     name selects its folder; the rest of it opens or closes it in place. A folder's
+<!-- The library's folders as they are on disk, with photo counts. A row
+     selects its folder, and opens it here too (App.svelte); its chevron only
+     opens or closes it here. A folder's
      subfolders are fetched when it is first opened (`ontoggle`), so a
      library of 100,000 folders costs no more than one of ten.
 

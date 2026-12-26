@@ -23,7 +23,7 @@
   import Crumbs from './Crumbs.svelte';
   import HangingTab from './HangingTab.svelte';
   import PullTab from './PullTab.svelte';
-  import { hangingCurve, lineEnd } from '../lib/edgetab';
+  import { hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
   import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
@@ -85,6 +85,12 @@
   const phone = new MediaQuery('max-width: 720px');
   let pullW = $state(114);
 
+  // Its word gone, the green tab is made to its icon: a square of its face as
+  // wide as the tab is deep, between the screen's edge and the curve, with the
+  // icon in the middle, as far from the curve as from the other three sides.
+  const slim = new MediaQuery('max-width: 599px');
+  const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) : 0);
+
   // The toggle shows the theme it switches to: a moon in light mode, a sun
   // in dark. It is a shortcut; Settings also offers System.
   const dark = $derived(theme.current === 'dark');
@@ -97,6 +103,7 @@
   id="top-bar"
   class={{ 'over-photo': tools !== null, over }}
   style:--name-w={phone.current ? `${pullW}px` : null}
+  style:--end-w={slimW ? `${slimW.toFixed(1)}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
@@ -356,17 +363,14 @@
 
   /* Phones: Export becomes a narrower tab around its icon. */
   @media (max-width: 599px) {
-    header {
-      --end-w: 68px;
+    .end {
+      --cap-pad: var(--safe-top) 0 0 calc(var(--end-w) - var(--tab-h));
     }
     .label {
       display: none;
     }
   }
   @media (max-width: 429px) {
-    header {
-      --end-w: 64px;
-    }
     .middle {
       gap: 0;
       padding: 0 2px;

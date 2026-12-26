@@ -304,9 +304,10 @@ Views:
   rest, dimmed, under the list, so every folder's page looks alike. The list's
   first row opens every photo below; its chevron folds the list away,
   remembered for each folder on that device (`lib/folded.svelte.ts`).
-  In the list, a folder's name opens it; its chevron, at the left, and the rest
-  of its row open its subfolders in place. A folder without any is all name.
-  The open folder's row is darker and its icon lit, and its parents open on the way in.
+  In the list, a folder's row opens its page and its subfolders in place; its
+  chevron, at the left, only opens or closes those.
+  The open folder's row is darker and its icon lit, and it and its parents
+  open on the way in.
 - **The head** is the same on every page: the top bar, with photoRx in its name
   tab (a tap goes to the folder list), and the breadcrumbs in a row under it
   (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an
@@ -438,6 +439,8 @@ own differences in `web/src/depth-photorx.css`):
   drawn outside it. In the photo view and edit mode the head's shadow lies
   under the photo. The stage is a neutral gray: `#c8c8c8` in light,
   `#2f2f2f` in dark.
+- **Under a photo in the grid,** a dark pill holds its flag, its stars and, if it
+  has an edit saved, a softly lit aperture.
 
 ## 8. Metadata
 

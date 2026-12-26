@@ -28,22 +28,23 @@
     onselect: (id: number) => void;
     /** Open "All photos below" (D-39). */
     onall: () => void;
-    /** Out: the card's height, which moves the grid under it. */
+    /** Out: its height, which moves the grid under it. */
     height?: number;
   } = $props();
 
   const open = $derived(!folded.has(id));
 </script>
 
-<ul class="listcard" aria-label="Subfolders" bind:offsetHeight={height}>
+<div class="shelf" bind:offsetHeight={height}>
+<ul class="listcard" aria-label="Subfolders">
   <li>
     <FolderRow
-      name="View all pictures from subdirectories"
+      name="View all folder and subfolder images"
       wrap
       icon={Images}
       count={total}
       expanded={open}
-      toggleLabel={open ? 'Hide the subdirectories' : 'Show the subdirectories'}
+      toggleLabel={open ? 'Hide the subfolders' : 'Show the subfolders'}
       onopen={onall}
       ontoggle={() => toggleFolded(id)}
     />
@@ -56,10 +57,18 @@
     {/each}
   {/if}
 </ul>
+</div>
 
 <style>
+  /* The folder list's color, as this is a piece of it: the neutral gray is for
+     what lies behind photos. */
+  .shelf {
+    --under: color-mix(in srgb, var(--track) var(--track-ink), var(--bg));
+    padding: 12px;
+    background: var(--under);
+    color: var(--fg);
+  }
   ul {
-    margin: 12px;
     max-width: 640px;
   }
 </style>

@@ -6,9 +6,8 @@
 
      The chevron says what a tap does. `go`: the whole row leads into the
      folder, its chevron at the right. Else the row is one of the tree's, its
-     chevron at the left, and with `ontoggle` it has two parts: the name leads
-     to the folder, and everything beside it, chevron, count and blank, opens
-     the folder in place. A row with nothing to open is all name.
+     chevron at the left and, with `ontoggle`, a button of its own, which opens
+     the folder in place; the rest of the row leads to the folder.
 
      With `onexclude`, a folder can be left out of the library (D-38): the eye
      that shows on hover, a right click, or press and hold on a phone. -->
@@ -92,10 +91,6 @@
     }
     onopen();
   }
-  function toggle() {
-    if (held) held = false;
-    else ontoggle?.();
-  }
   /** Right click, and Android's long press (which raises a context menu
    *  as well as the hold above; the dialog opens once): the same question. */
   function menu(e: MouseEvent) {
@@ -104,8 +99,6 @@
     onexclude();
   }
 </script>
-
-{#snippet total()}{#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}{/snippet}
 
 <div class={['row', { selected, tree: !go, parent: ontoggle }]} style:--depth={depth}>
   {#if ontoggle}
@@ -122,7 +115,7 @@
   <button
     class="open"
     {title}
-    aria-label={label ?? (ontoggle && count !== null ? `${name} ${count.toLocaleString()}` : undefined)}
+    aria-label={label}
     aria-current={selected ? 'page' : undefined}
     onclick={open}
     onpointerdown={holdStart}
@@ -133,26 +126,9 @@
   >
     <span class="icon"><Icon size={20} strokeWidth={1.75} /></span>
     <span class="name" class:wrap>{name}</span>
-    {#if !ontoggle}{@render total()}{/if}
+    {#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
-  {#if ontoggle}
-    <!-- More room for the chevron's tap: the keyboard and a screen reader
-         have the chevron itself. -->
-    <button
-      class="blank"
-      tabindex="-1"
-      aria-hidden="true"
-      onclick={toggle}
-      onpointerdown={holdStart}
-      onpointermove={holdMove}
-      onpointerup={holdEnd}
-      onpointercancel={holdEnd}
-      oncontextmenu={menu}
-    >
-      {@render total()}
-    </button>
-  {/if}
   {#if onexclude}
     <button
       class="exclude"
@@ -225,8 +201,7 @@
     padding: 0 var(--edge) 0 calc(var(--end-w) + var(--depth) * var(--step));
   }
   .tree.parent .open {
-    flex: 0 1 auto;
-    padding: 0 12px 0 0;
+    padding-left: 0;
   }
   .toggle {
     flex: none;
@@ -236,16 +211,6 @@
     justify-content: flex-end;
     padding: 0 11px 0 0;
     color: var(--fg-dim);
-  }
-  .blank {
-    flex: 1 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 0 var(--edge) 0 0;
-    -webkit-touch-callout: none;
-    user-select: none;
-    -webkit-user-select: none;
   }
   .icon {
     flex: none;
@@ -330,17 +295,8 @@
     .row:hover .exclude {
       width: 32px;
     }
-    .row:hover :is(.blank, .tree .open):has(+ .exclude) {
+    .tree:hover .open:has(+ .exclude) {
       padding-right: 0;
-    }
-    /* What each part does shows under the mouse: the name leads somewhere. */
-    .parent .open:hover .name {
-      text-decoration: underline;
-      text-decoration-color: var(--fg-dim);
-      text-underline-offset: 3px;
-    }
-    .row:has(.blank:hover) .toggle {
-      color: var(--fg);
     }
     .exclude:hover,
     .toggle:hover {

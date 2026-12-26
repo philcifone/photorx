@@ -45,6 +45,33 @@ export function hangingCurve(d: number, max = 52): { s: number; k: number } {
  */
 export const lineEnd = (w: number, s: number) => Math.max(0, w - 0.8 * s);
 
+/**
+ * How far in from a tab's tip its S is, px, at `y` from the screen's top
+ * edge, on a tab `d` deep (as tabShape draws it).
+ */
+export function curveInset(d: number, { s, k }: { s: number; k: number }, y: number): number {
+  // Along the curve from the foot (t 0) to the tip (t 1), y only falls.
+  let [lo, hi] = [0, 1];
+  for (let i = 0; i < 30; i++) {
+    const t = (lo + hi) / 2;
+    if (d * ((1 - t) ** 3 + 3 * (1 - t) ** 2 * t) > y) lo = t;
+    else hi = t;
+  }
+  const t = lo;
+  return s - (3 * (1 - t) ** 2 * t * k * s + 3 * (1 - t) * t * t * (s - k * s) + t ** 3 * s);
+}
+
+/**
+ * The width of a tab `d` deep that leaves `room` px of its face between the
+ * screen's edge and its S, level with `y`. A lone icon in the middle of that
+ * room is as far from the S as from the edge.
+ */
+export function widthAround(room: number, d: number, y: number): number {
+  let w = room + 24;
+  for (let i = 0; i < 40; i++) w = room + curveInset(d, hangingCurve(d, Math.min(52, w - 24)), y);
+  return w;
+}
+
 /** How thick a tab is: how far its side shows under its face, px. */
 export const TAB_THICK = 4;
 
