@@ -1,7 +1,6 @@
 <!-- RX-UI: a row of a folder list, a near copy of glitchRx's. -->
-<!-- One row of a folder list, the same in the tree (FolderTree), the open
-     folder's subfolders (Subfolders) and the folder picker (DirList): an
-     icon, the name, how many photos, a chevron. The list around the rows is
+<!-- One row of a folder list, the same in the tree (FolderTree) and the
+     folder picker (DirList): an icon, the name, how many photos, a chevron. The list around the rows is
      a `.listcard` (depth-photorx.css), which draws the card and the grooves.
 
      The chevron says what a tap does. `go`: the row leads into the folder,

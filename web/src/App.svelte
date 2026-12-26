@@ -65,7 +65,6 @@
   import Editor from './components/Editor.svelte';
   import EditKeys from './editor/components/EditKeys.svelte';
   import { app as editApp } from './editor/lib/app.svelte';
-  import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import SelectBar from './components/SelectBar.svelte';
   import { Check, Columns2 } from '@lucide/svelte';
@@ -103,7 +102,8 @@
 
   let folderId = $state<number | null>(null);
   // "All photos below" (D-39): the open folder's grid holds every photo in
-  // it and below it, by capture date. Address #/f/<id>/all.
+  // it and below it, by capture date. Address #/f/<id>/all. For the whole
+  // library, and for a folder with no photos of its own.
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
@@ -714,7 +714,8 @@
   const crumbs = $derived(
     crumbsFor({
       path: folder?.path ?? null,
-      below,
+      // Not said of a folder that has nothing else to show (applyHash).
+      below: below && !!folder?.count,
       all: allOpen,
       library: libraryName,
       photo: (editing !== null ? editPhotos[editing] : loupe !== null ? shown[loupe] : null) ?? null,
@@ -727,9 +728,6 @@
     else closePhoto();
   }
 
-  // Subfolders of the open folder that hold photos somewhere below them.
-  // Not in "All photos below": the grid already holds theirs.
-  const subfolders = $derived(folder && current && !below ? byName(current.children) : []);
 
   // --- address bar -------------------------------------------------------
 
@@ -837,6 +835,12 @@
               getFolder(f).catch(() => null), // gone: the grid says so
             ]);
             if (seq !== loadSeq) return;
+            // A folder shows its own photos. One with none of its own shows
+            // all those below it, rather than an empty page.
+            if (!list.length && level?.children.length) {
+              history.replaceState(null, '', location.hash.replace(/^#\/f\/\d+/, '$&/all'));
+              return applyHash();
+            }
             showFolder(f, list, level);
           }
         } catch (e) {
@@ -1613,14 +1617,6 @@
     {:else if folderId === null}
       <p class="note">Choose a folder.</p>
     {:else}
-      {#if subfolders.length}
-        <Subfolders
-          nodes={subfolders}
-          total={folder?.total ?? 0}
-          onselect={openFolder}
-          onall={() => goTo(`#/f/${folderId}/all`)}
-        />
-      {/if}
       {#if photos.length}
         <FilterBar
           {filter}
@@ -1684,8 +1680,6 @@
             <button class="link" onclick={() => openAll(true)}>Search all photos</button>
           {/if}
         </p>
-      {:else if subfolders.length}
-        <!-- Subfolders only: nothing more to say. -->
       {:else if scanning}
         <p class="note">Scanning the library...</p>
       {:else if photosLoading}

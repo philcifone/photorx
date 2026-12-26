@@ -1,5 +1,6 @@
-<!-- The library's folders as they are on disk, with photo counts. A row
-     selects its folder; the chevron opens or closes it. A folder's
+<!-- The library's folders as they are on disk. A row shows its folder's own
+     photos, or all below it when it has none, and counts those; the chevron
+     opens or closes it in place. A folder's
      subfolders are fetched when it is first opened (`ontoggle`), so a
      library of 100,000 folders costs no more than one of ten.
 
@@ -51,7 +52,7 @@
   <li>
     <FolderRow
       name={depth === 0 ? libraryName : nameOf(folder.path)}
-      count={folder.total}
+      count={folder.count || folder.total}
       {depth}
       selected={selected === id && !(depth === 0 && allOpen)}
       expanded={isOpen}

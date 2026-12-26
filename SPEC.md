@@ -298,9 +298,10 @@ Layouts go through an options round before they are built
 
 Views:
 
-- **Folders:** the tree as it is on disk, with counts. Opening a folder shows
-  its subfolders that hold photos as a list above its own photos, so a folder
-  with no photos of its own (`upload/`) leads somewhere.
+- **Folders:** the tree as it is on disk, with counts. A folder's
+  chevron opens its subfolders in place, in the list. Tapping it shows its own
+  photos, without its subfolders'; one with none of its own (`upload/`) shows
+  all the photos below it. The count beside it is of what a tap shows.
 - **The head** is the same on every page: the top bar, with photoRx in its name
   tab (a tap goes to the folder list), and the breadcrumbs in a row under it
   (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an
