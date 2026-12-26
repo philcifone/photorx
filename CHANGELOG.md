@@ -51,6 +51,10 @@ version always opens in a later one.
 
 - **The folder list's chevrons are at the left,** and a tap anywhere beside a
   folder's name opens it in place too. The name still leads to its photos.
+  The folder you are in is lit, with its parents open.
+- Edit's icon is an aperture.
+- On a phone held sideways, the top bar's tabs are the size they are on a
+  computer.
 - **Straighten and Perspective have plain sliders,** in place of the ruler dials,
   and the photo follows them at once, however slow the connection.
 - **Arrow keys step a slider:** point at one and press left or right, with Shift

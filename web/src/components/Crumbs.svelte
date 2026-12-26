@@ -45,7 +45,6 @@
   .breadcrumbs {
     height: var(--crumbs-h);
     box-sizing: border-box;
-    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     border-bottom: 1px solid var(--line);
     /* As the bar: the cards' color, frosted. */
     background: color-mix(in srgb, var(--card) 78%, transparent);

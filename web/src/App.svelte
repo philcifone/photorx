@@ -6,7 +6,7 @@
      adds a history entry, moving between photos replaces it, so Back
      returns to the grid rather than stepping through every photo seen. -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import {
     getBelow,
     getFolder,
@@ -595,6 +595,7 @@
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
+  let listEl = $state<HTMLElement>();
   // True when the open photo was opened from the grid in this session, so
   // closing it can simply go Back. False after a reload on a photo link.
   let pushedPhoto = false;
@@ -697,19 +698,35 @@
     if (folder) ids.set(folder.path, folder.id);
     return ids;
   });
+  // Its parents are also opened in the folder list, so the list shows where
+  // you are: once, on the way in, so one you then close stays closed.
+  let revealed: number | null = null;
   $effect(() => {
-    if (folder) void climb(folder);
+    const at = folder;
+    if (at) untrack(() => void climb(at));
+    else if (folderId === null) revealed = null;
   });
   async function climb(from: Folder) {
+    const parents: number[] = [];
     let at = from;
     while (at.path !== '' && at.parent !== null) {
+      parents.push(at.parent);
       const up = at.path.slice(0, Math.max(0, at.path.lastIndexOf('/')));
-      if (up === '') return; // the folder list has the rest
+      if (up === '') break; // the folder list has the rest
       const got = above.get(up) ?? (await getFolder(at.parent).catch(() => null))?.folder;
       if (!got) return; // it stays words
       if (above.get(up)?.id !== got.id) above = new Map(above).set(up, got);
       at = got;
     }
+    if (revealed === from.id || folderId !== from.id) return;
+    revealed = from.id;
+    const shut = parents.filter((id) => !treeOpen.has(id));
+    if (shut.length) {
+      treeOpen = new Set([...treeOpen, ...shut]);
+      await Promise.all(shut.filter((id) => !levels.has(id)).map(loadLevel));
+    }
+    await tick();
+    listEl?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }
   const crumbs = $derived(
     crumbsFor({
@@ -1582,7 +1599,7 @@
 
   <!-- A well (depth.css): the frame casts the shade, the list scrolls in it. -->
   <aside class="folders well-frame">
-    <div class="list scroll-well">
+    <div class="list scroll-well" bind:this={listEl}>
     {#if root && root.total > 0}
       <FolderTree
         {root}

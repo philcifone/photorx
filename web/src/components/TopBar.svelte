@@ -18,7 +18,7 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Check, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { Aperture, Check, Download, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
   import HangingTab from './HangingTab.svelte';
@@ -170,7 +170,7 @@
   >
     <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
-        <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
+        <Aperture size={18} strokeWidth={2} /><span class="label">Edit</span>
       {:else if action.kind === 'done'}
         <Check size={20} strokeWidth={2} /><span class="label">Done</span>
       {:else}
@@ -184,12 +184,12 @@
 
 <style>
   header {
+    /* To the screen's edges on a phone held sideways too: its camera is at the
+       middle of that edge, below the bar, so nothing here makes room for it. */
     /* The name tab is sized for its word; --bar-h comes from app.css. */
     --name-w: 140px;
     --end-w: 140px;
     --safe-top: env(safe-area-inset-top);
-    --safe-left: env(safe-area-inset-left);
-    --safe-right: env(safe-area-inset-right);
 
     /* Fixed, not a grid item: in a home-screen app on iOS, a bar that is
        part of the layout draws blurred on start (iOS's own top-edge
@@ -203,9 +203,9 @@
     z-index: 2; /* the tab hangs over the content below */
     display: grid;
     grid-template-columns:
-      calc(var(--name-w) + var(--safe-left))
+      var(--name-w)
       minmax(0, 1fr)
-      calc(var(--end-w) + var(--safe-right));
+      var(--end-w);
     grid-template-rows: var(--bar-h) auto;
     align-items: center;
     padding-top: var(--safe-top);
@@ -230,8 +230,7 @@
   header::before {
     content: '';
     position: absolute;
-    inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) var(--crumbs-h)
-      calc(var(--safe-left) + max(0px, var(--name-w) - var(--flare) - 6px));
+    inset: 0 max(0px, var(--end-w) - var(--flare) - 6px) var(--crumbs-h) max(0px, var(--name-w) - var(--flare) - 6px);
     z-index: -1;
     border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--card) 78%, transparent);
@@ -262,7 +261,7 @@
   /* The dark page color and a light grey, the same in both themes. */
   .name {
     --tab-face: #1d2021;
-    --cap-pad: var(--safe-top) calc(var(--flare) / 2) var(--foot) var(--safe-left);
+    --cap-pad: var(--safe-top) calc(var(--flare) / 2) var(--foot) 0;
     grid-column: 1;
     color: #d5c4a1;
     text-decoration: none;
@@ -283,7 +282,7 @@
   /* The main action: the name tab's mirror image, in the accent. */
   .end {
     --tab-face: var(--accent);
-    --cap-pad: var(--safe-top) var(--safe-right) var(--foot) calc(var(--flare) / 2);
+    --cap-pad: var(--safe-top) 0 var(--foot) calc(var(--flare) / 2);
     grid-column: 3;
     grid-row: 1;
     color: var(--accent-fg);

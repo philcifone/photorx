@@ -304,6 +304,7 @@ Views:
   rest, dimmed, under the list, so every folder's page looks alike.
   In the list, a folder's name opens it; its chevron, at the left, and the rest
   of its row open its subfolders in place. A folder without any is all name.
+  The open folder's icon is lit, and its parents open on the way in.
 - **The head** is the same on every page: the top bar, with photoRx in its name
   tab (a tap goes to the folder list), and the breadcrumbs in a row under it
   (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an

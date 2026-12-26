@@ -170,10 +170,17 @@
     /* The groove between this row and the one above (.listcard). */
     box-shadow: var(--groove);
   }
-  /* What the grid shows: the row sits pressed into the card, tinted. */
-  .row.selected {
-    background: color-mix(in srgb, var(--accent) 16%, var(--plate));
-    box-shadow: var(--pressed-in);
+  /* What the grid shows: its folder is lit, as a key's icon is (.raised.glow in
+     depth.css), and filled, to be found at a glance. */
+  .row.selected .icon {
+    filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+  .row.selected .icon :global(svg) {
+    fill: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  /* Scrolled to, it is not hard against the list's edge. */
+  .open {
+    scroll-margin: 14px;
   }
   /* Pressed: into the card, as long as the finger is down. */
   .row:has(.open:active) {
@@ -301,7 +308,7 @@
     .open > .end {
       margin-left: -10px;
     }
-    .row:not(.selected):not(:has(.open:active)):hover {
+    .row:not(:has(.open:active)):hover {
       background: var(--fill);
     }
     .row:hover .exclude {
