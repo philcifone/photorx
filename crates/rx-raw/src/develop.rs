@@ -285,6 +285,13 @@ pub struct Look {
     /// alone gives accurate but muted color next to the camera's own JPEG.
     pub saturation: f32,
     pub shape: Shape,
+    /// How far dark tones keep their color's proportions, 0 to 1. A tone
+    /// curve run on red, green and blue apart pulls them away from each
+    /// other where it is steep, so contrast alone makes dark skin redder.
+    /// At 1 the darks are scaled as a whole instead, by what the curve does
+    /// to their brightness; the bright tones always run apart, which lets
+    /// them fade to white.
+    pub hold: f32,
 }
 
 /// Version 1's look.
@@ -294,7 +301,9 @@ pub const LOOK_1: Look = Look {
     shape: Shape {
         knee: 0.6,
         contrast: 0.35,
+        depth: 0.0,
     },
+    hold: 0.0,
 };
 
 /// No look: a linear DNG photoRx wrote is a finished picture, so its
@@ -306,7 +315,9 @@ pub const PLAIN: Look = Look {
     shape: Shape {
         knee: 0.6,
         contrast: 0.0,
+        depth: 0.0,
     },
+    hold: 0.0,
 };
 
 impl Sensor {
@@ -470,6 +481,16 @@ impl Sensor {
                 curve: settings.curve,
             },
         );
+        // For `hold`: the roll-off and the sRGB curve alone, in which the
+        // color's proportions are read.
+        let plain = (look.hold > 0.0).then(|| {
+            let shape = Shape {
+                contrast: 0.0,
+                depth: 0.0,
+                ..look.shape
+            };
+            Curve::new(shape, gain as f64 * top as f64, Tones::default())
+        });
         let m = self.to_srgb;
         // 1. A pixel at a size `fac` times smaller than the sensor: its
         // block's average, in linear light, white balanced.
@@ -558,9 +579,24 @@ impl Sensor {
                 lin = v.pixel(lin, None);
             }
             // 4, 5.
+            let light = lin.map(|v| v.max(0.0) * gain);
+            let mut done = light.map(|v| curve.at(v));
+            // The darks scaled as a whole (`Look::hold`): fully up to a
+            // quarter of the way to white, not at all from 60%.
+            if let Some(plain) = &plain {
+                let y = 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
+                let (from, to) = (plain.at(y), curve.at(y));
+                let k = look.hold * (1.0 - math::smoothstep(0.25, 0.6, to));
+                if k > 0.0 && from > 0.0 {
+                    let scale = to / from;
+                    for c in 0..3 {
+                        let whole = (plain.at(light[c]) * scale).min(1.0);
+                        done[c] += k * (whole - done[c]);
+                    }
+                }
+            }
             for c in 0..3 {
-                let o = curve.at(lin[c].max(0.0) * gain);
-                out[c] = (o * 65535.0 + 0.5) as u16;
+                out[c] = (done[c] * 65535.0 + 0.5) as u16;
             }
         };
         let mut samples = vec![0u16; dw * dh * 3];
@@ -658,6 +694,40 @@ mod tests {
             ..Develop::default()
         };
         assert!(s.render(&up, None).unwrap().samples[0] > px[0]);
+    }
+
+    #[test]
+    fn held_shadows_keep_their_color_s_proportions() {
+        // Skin in shade, and a gray.
+        let look = |hold| Look {
+            shape: Shape {
+                contrast: 0.6,
+                ..LOOK_1.shape
+            },
+            hold,
+            ..LOOK_1
+        };
+        let run = |rgb, hold| {
+            let p = flat(2, 2, rgb, [1.0; 3]).render_look(&Develop::DEFAULT, None, look(hold));
+            [
+                p.samples[0] as f64,
+                p.samples[1] as f64,
+                p.samples[2] as f64,
+            ]
+        };
+        let skin = [0.03, 0.018, 0.015];
+        let (apart, held) = (run(skin, 0.0), run(skin, 1.0));
+        assert!(
+            held[0] / held[1] < apart[0] / apart[1] - 0.02,
+            "less red against green: {held:?}, apart {apart:?}"
+        );
+        // As dark either way: only the color differs.
+        assert!(
+            (held[1] / apart[1] - 1.0).abs() < 0.12,
+            "{held:?} {apart:?}"
+        );
+        let gray = run([0.02; 3], 1.0);
+        assert!(gray[0] == gray[1] && gray[1] == gray[2], "{gray:?}");
     }
 
     #[test]

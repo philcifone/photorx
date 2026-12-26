@@ -59,6 +59,13 @@ pub struct Shape {
     pub knee: f64,
     /// The S curve's strength (0 is none, below 1).
     pub contrast: f64,
+    /// How deep black is, in display-linear light (0 is off): light well
+    /// under this falls away to black, light well over it stays. It is
+    /// where the picture's haze of stray light sits. `x^3 / (x^2 + d^2)`,
+    /// which never reaches black before the light does, so dark detail is
+    /// pressed together rather than cut off, as moving the black point
+    /// would.
+    pub depth: f64,
 }
 
 /// Entries in the table. Linear interpolation between 4097 points is
@@ -115,9 +122,17 @@ impl Curve {
     }
 }
 
+/// Step 0, `Shape::depth`: a soft black.
+fn deepen(x: f64, depth: f64) -> f64 {
+    if depth == 0.0 || x <= 0.0 {
+        return x;
+    }
+    x * (x * x / (x * x + depth * depth))
+}
+
 /// The whole curve at one point (see the module comment).
 fn tone(shape: Shape, white: f64, t: Tones, x: f64) -> f64 {
-    let y = roll_off(x, white, shape.knee);
+    let y = roll_off(deepen(x, shape.depth), white, shape.knee);
     let e = srgb(y);
     let c = shape.contrast;
     let e = e + c * e * (1.0 - e) * (2.0 * e - 1.0);
@@ -153,6 +168,7 @@ mod tests {
     const SHAPE: Shape = Shape {
         knee: 0.7,
         contrast: 0.3,
+        depth: 0.0,
     };
 
     fn tones(highlights: f64, shadows: f64) -> Tones {
@@ -216,6 +232,29 @@ mod tests {
             assert!((c.at(white as f32) - expect).abs() < 1e-4, "{white}");
             assert_eq!(white >= 1.0, expect == 1.0);
             assert_eq!(c.at(100.0), c.at(white as f32), "past white is white");
+        }
+    }
+
+    #[test]
+    fn depth_presses_the_darks_down_without_cutting_them_off() {
+        let deep = Curve::new(
+            Shape {
+                depth: 0.015,
+                ..SHAPE
+            },
+            2.0,
+            Tones::default(),
+        );
+        let plain = Curve::new(SHAPE, 2.0, Tones::default());
+        // Far darker in the shadows, the middle gray hardly moved.
+        assert!(deep.at(0.006) < plain.at(0.006) * 0.5);
+        assert!((deep.at(0.18) - plain.at(0.18)).abs() < 0.01);
+        // Brighter in, brighter out, from the darkest step up: no floor.
+        let mut last = 0.0;
+        for i in 1..=4096 {
+            let v = deep.at(2.0 * i as f32 / 4096.0);
+            assert!(v > last || v == 1.0, "at {i}: {v} after {last}");
+            last = v;
         }
     }
 
