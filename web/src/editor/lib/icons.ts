@@ -7,6 +7,7 @@
 // is a shell (Phil, 2026-11-22), for its spiralling warp.
 
 import Mountain from '@lucide/svelte/icons/mountain';
+import Blender from '@lucide/svelte/icons/blender';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Copy from '@lucide/svelte/icons/copy';
 import IterationCw from '@lucide/svelte/icons/iteration-cw';
@@ -158,6 +159,8 @@ const ICONS: Record<string, IconComponent> = {
   hueeq: Rainbow,
   // Neutrals EQ (D-67), for now the EQ group's spline (Phil, 2026-12-05).
   neutralseq: ChartSpline,
+  // Channel mixer, provisional until Phil picks: a blender.
+  channelmixer: Blender,
   // Zone EQ (D-67), provisional: a graphic equalizer's sliders.
   zoneeq: SlidersVertical,
   // 0.13.0, provisional: a dashed ring for the vignette's edge, dots for

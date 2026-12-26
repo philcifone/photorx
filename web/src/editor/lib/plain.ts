@@ -19,6 +19,7 @@ const PLAIN = new Set([
 const KEEPS: Record<string, string[]> = {
   balance: ['luminosity'],
   hsl: ['lighten'],
+  channelmixer: ['grays'],
   vignette: ['midpoint', 'roundness'],
 };
 

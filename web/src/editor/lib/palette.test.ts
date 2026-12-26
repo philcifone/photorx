@@ -48,6 +48,7 @@ describe('groupEffects', () => {
       dehaze: 'light',
       whitebalance: 'color',
       vibrance: 'color',
+      channelmixer: 'color',
       hueeq: 'color',
       neutralseq: 'color',
       sharpen: 'pixel',
@@ -55,7 +56,7 @@ describe('groupEffects', () => {
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
       ['Light', ['exposure', 'curves', 'dehaze']],
-      ['Color', ['whitebalance', 'vibrance']],
+      ['Color', ['whitebalance', 'vibrance', 'channelmixer']],
       ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],
       ['Pixel', ['sharpen']],
     ]);

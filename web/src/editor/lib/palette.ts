@@ -111,7 +111,7 @@ const ORDER = [
   'speed', 'tempo', 'paulstretch', 'pitch', 'slide',
   'denoise', 'freqshift', 'freeze', 'crossrow',
   'pixelsort', 'pull', 'stutter',
-  'exposure', 'lighting', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'invert',
+  'exposure', 'lighting', 'levels', 'curves', 'dehaze', 'whitebalance', 'vibrance', 'hsl', 'balance', 'channelmixer', 'invert',
   'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
   // Light ends with the vignette; Pixel runs from the lens to the grain.
   'vignette', 'lens', 'retouch', 'collage', 'sharpen', 'grain',

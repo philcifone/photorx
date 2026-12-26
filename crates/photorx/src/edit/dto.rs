@@ -449,6 +449,18 @@ pub fn effects() -> Vec<EffectDto> {
         .collect()
 }
 
+/// photoRx: the tabs of its own tools. The channel mixer's are the channel
+/// being made, each with a slider for what goes into it (`blue_green`: the
+/// green that goes into the blue).
+fn own_tabs(id: &str) -> Option<TabsDto> {
+    (id == "channelmixer").then_some(TabsDto {
+        names: &["red", "green", "blue"],
+        master: None,
+        params: &["red", "green", "blue"],
+        multi: false,
+    })
+}
+
 /// photoRx: one of its own tools (rx-develop) as glitchRx lists an effect.
 fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
     EffectDto {
@@ -521,7 +533,7 @@ fn own_dto(t: &'static rx_develop::ToolInfo, group: &'static str) -> EffectDto {
             )
             .collect(),
         upgrades: Vec::new(),
-        tabs: None,
+        tabs: own_tabs(t.id),
     }
 }
 
