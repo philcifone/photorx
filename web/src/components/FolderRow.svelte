@@ -152,7 +152,8 @@
     box-shadow: var(--pressed-in);
   }
   .row.selected .icon {
-    filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 65%, transparent))
+      drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent));
   }
   .row.selected .icon :global(svg) {
     fill: color-mix(in srgb, var(--accent) 45%, transparent);

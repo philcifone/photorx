@@ -281,14 +281,16 @@
     opacity: 0.4;
     filter: saturate(0.4);
   }
-  /* 6 px more above the first row than below, clear of the top bar. */
+  /* The same room above the keys as below them, to the eye: a key's side and
+     shadow take about 3 px of what is under it. The two rows stand closer
+     together than to the edges. */
   .filter,
   .view {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px 22px;
-    padding: 15px 12px 10px;
+    padding: 12px 12px 9px;
     color: var(--fg);
   }
   .key {
@@ -297,7 +299,7 @@
   /* The second toolbar: a hairline above, a little shorter. */
   .view {
     padding-top: 6px;
-    padding-bottom: 7px;
+    padding-bottom: 15px;
     border-top: 1px solid var(--line);
   }
   .stars {
@@ -457,6 +459,9 @@
     }
     .filter {
       padding-top: 12px;
+    }
+    .view {
+      padding-bottom: 15px;
     }
     .flags .key {
       padding: 0 9px;

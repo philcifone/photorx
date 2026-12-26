@@ -60,13 +60,16 @@
 </div>
 
 <style>
-  /* The folder list's color, as this is a piece of it: the neutral gray is for
-     what lies behind photos. */
   .shelf {
-    --under: color-mix(in srgb, var(--track) var(--track-ink), var(--bg));
+    --under: var(--stage);
     padding: 12px;
-    background: var(--under);
     color: var(--fg);
+  }
+  /* Level with the folder list's card beside it (FolderTree). */
+  @media (hover: hover) and (pointer: fine) {
+    .shelf {
+      padding-top: 10px;
+    }
   }
   ul {
     max-width: 640px;

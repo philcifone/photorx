@@ -69,6 +69,8 @@
   import TopBar from './components/TopBar.svelte';
   import SelectBar from './components/SelectBar.svelte';
   import { Check, Columns2 } from '@lucide/svelte';
+  import { FOLDERS } from './lib/panelwidth';
+  import Splitter from './components/Splitter.svelte';
   import PositionLine from './components/PositionLine.svelte';
   import WorkingLine from './components/WorkingLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
@@ -397,6 +399,9 @@
   const INFO_KEY = 'photorx.infobar';
   let info = $state(readInfo());
   let infoBar = $state<InfoBar>();
+  /** The folder list's width beside the grid, set by its divider. */
+  let foldersW = $state(FOLDERS.start);
+  let resizing = $state(false);
   let infoRoom = $state(0);
   let infoSettled = $state(0);
   const infoShown = $derived(folderId !== null && shown.length > 0 && editing === null && !compare);
@@ -1547,7 +1552,13 @@
   </div>
 {/snippet}
 
-<div class="app" class:has-folder={folderId !== null} style:--foot="{infoShown ? infoSettled : 0}px">
+<div
+  class="app"
+  class:has-folder={folderId !== null}
+  class:resizing
+  style:--foot="{infoShown ? infoSettled : 0}px"
+  style:--folders-w="{foldersW}px"
+>
   <TopBar
     {crumbs}
     onback={leavePhoto}
@@ -1599,9 +1610,8 @@
     </button>
   {/snippet}
 
-  <!-- A well (depth.css): the frame casts the shade, the list scrolls in it. -->
-  <aside class="folders well-frame">
-    <div class="list scroll-well" bind:this={listEl}>
+  <aside class="folders">
+    <div class="list" bind:this={listEl}>
     {#if root && root.total > 0}
       <FolderTree
         {root}
@@ -1626,6 +1636,9 @@
     {:else}
       <p class="note later">Loading...</p>
     {/if}
+    </div>
+    <div class="divider">
+      <Splitter panel={FOLDERS} edge="right" label="Folder list width" bind:width={foldersW} bind:held={resizing} />
     </div>
   </aside>
 
@@ -1788,7 +1801,7 @@
   />
 {/if}
 
-<PositionLine at={position} end={crumbs.length ? 0 : tabEdge} />
+<PositionLine at={position} start={foldersW} end={crumbs.length ? 0 : tabEdge} />
 <WorkingLine />
 
 <svelte:window onkeydown={onGridKey} />
@@ -1833,7 +1846,7 @@
     /* minmax(0, 1fr), not 1fr: a plain 1fr column will not shrink below
        its content's width, so 512 px thumbnails pushed the page wider than
        a phone screen. */
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: var(--folders-w) minmax(0, 1fr);
     /* The bar's row includes the status bar's height in a home-screen app.
        The bar itself is fixed (TopBar.svelte); the row holds its place. */
     grid-template-rows: calc(var(--head-h) + env(safe-area-inset-top)) minmax(0, 1fr);
@@ -1850,9 +1863,22 @@
     min-height: 0;
     border-right: var(--hairline);
   }
+  /* The neutral gray of the grid beside it, and no shade of its own: the
+     head's shadow falls across both alike. */
   .folders .list {
+    --under: var(--stage);
     height: 100%;
     overflow-y: auto;
+    background: var(--stage);
+  }
+  .folders .note {
+    color: var(--stage-fg);
+    opacity: 0.7;
+  }
+  .resizing {
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
   }
   /* Select mode's header: a row of the filter deck, the count centered. */
   .selecthead {
@@ -1928,6 +1954,9 @@
     .folders {
       grid-area: stage;
       border-right: none;
+    }
+    .divider {
+      display: none;
     }
     .stage {
       display: none;

@@ -54,7 +54,8 @@ input[type='date']:focus {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  /* Tighter than a window's corners (--radius-lg), nearer its keys'. */
+  border-radius: var(--radius);
   background: var(--plate);
   /* The dark hairline outside keeps the plate's edge on a light page. */
   box-shadow:

@@ -414,8 +414,12 @@ own differences in `web/src/depth-photorx.css`):
 - **Folder lists** are one card and one row (`FolderRow.svelte`): the tree,
   the open folder's subfolders and the folder picker. The card is a raised
   plate with a light line round its edge; grooves part the rows; a row
-  pressed, or the one the grid shows, sinks in. A chevron at the right leads
-  into the folder; in the tree it opens the folder in place instead.
+  pressed, or the one the grid shows, sinks in. In the folder picker a chevron
+  at the right leads into the folder; in the tree one at the left opens it in
+  place. The lists lie on the same neutral gray as the grid. Beside the grid,
+  the tree's width is set by dragging the divider, the same one the editor's
+  panel has (`Splitter.svelte`): 200 to 640 px, leaving the grid 360,
+  remembered on that device.
 - **The smush line** is a flat line; its handle is a key, green while held.
   Held above where it starts it stays put, and follows again from there; with
   kept steps it goes up to the top of the Steps card, to unsmush. While it is

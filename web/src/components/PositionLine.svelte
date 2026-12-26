@@ -11,19 +11,22 @@
   let {
     at,
     end = 0,
+    start = 0,
     wide = false,
   }: {
     /** Where, from 0 (the first photo) to 1 (the last); null hides it. */
     at: number | null;
     /** How far from the right edge it stops, px (lineEnd in edgetab.ts). */
     end?: number;
+    /** Where the folder column ends, px from the left (not on a phone). */
+    start?: number;
     /** The whole screen's width: no folder column (the photo view). */
     wide?: boolean;
   } = $props();
 </script>
 
 {#if at !== null}
-  <div class="line" class:wide style:right="{end}px" aria-hidden="true">
+  <div class="line" class:wide style:--start="{start}px" style:right="{end}px" aria-hidden="true">
     <span class="marker" style:--at={Math.min(1, Math.max(0, at))}></span>
   </div>
 {/if}
@@ -33,7 +36,7 @@
   .line {
     position: fixed;
     top: calc(var(--head-h) + env(safe-area-inset-top));
-    left: 280px; /* the folder column */
+    left: var(--start); /* beside the folder column */
     right: 0;
     height: 2px;
     z-index: 1;

@@ -200,7 +200,7 @@
     /* Wide enough, the panel stands in columns (ExifPanel). */
     container: info / inline-size;
   }
-  /* Lit, softer than the open folder's icon (FolderRow). It is taller than the
+  /* Lit as the open folder's icon is (FolderRow). It is taller than the
      line's text, and must not make the line so. */
   .edited {
     display: flex;
