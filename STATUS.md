@@ -37,16 +37,13 @@ Updated 2026-12-26.
 
 ## UI lock
 
-**Once the add bar is picked and built, bugs only until 0.18.0 is out,** in
-photoRx and glitchRx (0.12.0 there). Phil's own boundary, and he asked to be held to it. A new UI idea before then: say the
-lock is on, put it under Later in ROADMAP, and go back to the release. Only
-Phil lifts it, by saying so outright.
+**On: bugs only until 0.18.0 is out,** in photoRx and glitchRx (0.12.0
+there). Phil's own boundary, and he asked to be held to it. A new UI idea
+before then: say the lock is on, put it under Later in ROADMAP, and go back to
+the release. Only Phil lifts it, by saying so outright.
 
 ## Waiting on Phil
 
-- **The add bar's open group, pressed in:** pick one of four on
-  `docs/options/add-bar/pressed.html`. Then build it, give it to glitchRx, and
-  the lock below is on.
 - **The Channel mixer's icon:** a blender for now.
 - **On the desktop, in a narrow panel:** the add bar's row moves under the mouse.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
@@ -72,109 +69,26 @@ Phil lifts it, by saying so outright.
 
 ## In progress
 
-Phil is trying 0.18.0 and glitchRx's next for small bugs before their release:
-fixes gather on `test-fixes`, tried on 7980.
+**0.18.0** is on the branch `release-0.18.0`: versions, CHANGELOG, README and
+guide done. What it holds is in the CHANGELOG. In this order:
 
-0.18.0 so far, merged to `main` (not released):
+1. glitchRx `v0.12.0` is tagged and pushed (its session, and Phil).
+2. Agent: move the `glitchrx-core` pin in `crates/photorx/Cargo.toml` from
+   `core-v0.12.0-alpha.2` to `v0.12.0`; `just check`, `just package-check`,
+   `just release-check`; correct the CHANGELOG's date.
+3. Phil: merge, push `main`, wait for CI, the trial release build, then tag
+   (the runbook below).
 
-- `raw-look-and-mixer`: the Channel mixer; a richer default raw look, with old
-  raw edits rendering to the same bytes.
-- `add-bar-and-bare-keys`: five groups in the add tab, its row moved by the
-  mouse; Export takes the selection; no cards under the keys above the steps.
-- `breadcrumbs`: breadcrumbs in place of the back keys; the folder list folds,
-  is resized by its divider and shows the open folder; edited photos carry an
-  aperture; one corner for every card.
-- `rx-ui-0.2.3`: the pin moved, the copies it replaces gone, the shared
-  web pieces marked `RX-UI:`.
-- `engineering`: two windows, surviving a panic, migrations. **To try in
-  the real app:** open photoRx twice, and double-click a `.phrx` with it
-  open. The fuzzing setup and its `raw` target are in too.
-
-- `fuzz-targets`: the rawler memory bug fixed, in our own copy of 0.8.0
-  (`vendor/rawler/PHOTORX.md`); a damaged Photoshop file likewise; the other
-  four fuzz targets.
-
-- `logs`: the log, and `just package-check`, which passes.
-- `fuzz-memory`: the fuzzing script only.
-
-- `glitchrx-fixes`: the smush line, crop ratios on whole pixels, the phone's
-  crop screen, the crop key's LED, Secure sign-in cookies.
-- `crop-warp`: no more stretched photo after a crop, a turn or an undo.
-- `step-key`: a step's on/off switch as a hardware key.
-- `ci-speed`: glitchRx's faster CI. Its cache size and time here are known
-  only after the first push.
-- `bottom-bar`: the editor's bottom bar opens to the photo's details, and the
-  grid and the photo view have the same bar. **To try on the phone:** write a
-  note with the keyboard up in each (the field should stay above it), and tap
-  the chevron, close to the iPhone's home bar.
-
-- `turn-stretch`, `crop-opens`, `grid-catch-up`: no stretched photo after a
-  turn, Crop opens on the photo at once with the moving line on top, and the
-  thumbnails in view load first.
-- `edits-safe`: a saved edit is never lost to a failed save, a page closed
-  too soon, a second tab or device, or undoing a turn.
-- `small-fixes`: faster editing, step numbers after Unsmush, fewer words, the
-  delete animation, and a phone's top bar in edit mode with room for the
-  folder's name.
-- `phrx-file-wins`: a `.phrx` opens as its file was last saved, in the
-  library too.
-- `mask-tools`: masks drawn live, on a screen of their own, with views and
-  colors; `rx-ui` 0.3.0.
-- `raw-toolbox`: the Raw toolbox as cards, opacity and masks always in sight,
-  one color for the edit pane, keys whose icon lights, Steps as a title-bar
-  card, and the smush line stopping where it starts; `rx-ui` 0.4.0.
-- `refine`: Collage's many pieces, cut and moved on its card, Refine edge, and
-  icon-only mask keys; `rx-ui` 0.5.0.
-- `top-bar`: the phone's name tab with its menu, and the histogram.
-- `mask-engine`: glitchRx's new mask engine, fast masks zoomed in, softer
-  Lightness.
-
-Merged to `main` on 2026-12-25:
-
-- `crop-key`, `one-card`, `drag-group`: the Crop key lit by any correction and Reset
-  clearing them, one step's card open at a time, drag to group.
-- `exact-turn`, `upright-one-way`: straighten and perspective the same on every
-  machine; Draw lines no longer skews a strongly leaning building.
-- `crop-screen`: `rx-ui`'s shared crop screen, with sliders, arrow keys on the slider
-  under the mouse, and the smush line without a hold; `rx-ui` 0.8.1. `Ruler.svelte`
-  is kept, unused, for the Raw screen.
-- `quiet-delete`: a deleted step slips away as the list closes its gap; `rx-ui`
-  0.8.2.
-
-Parts 1 and 2 (`docs/briefs/masks-and-pieces.md`) are finished.
+Checked on 2026-12-26: the gate and the package build pass on the release
+branch; the tests pass on glitchRx `main`'s core; edits made in the installed
+0.17.0 export pixel for pixel the same at full size.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
 (`docs/options/black-and-white-2/`) waits for Phil's picks.
 
-Also merged to `main`:
-
-- `mask-parts`: the rest of the mask tools (SPEC 15.2): grow or shrink, color
-  range, a mask from a Collage piece, Ellipse, Loop, flow and pen pressure, and
-  Masks, the list. Pen pressure is tried with a simulated pen only.
-- `slider-row`: every setting on one line, explanations behind an (i), and the
-  Add mask key.
-- `thumb-race`: a thumbnail two devices ask for at once no longer fails.
-- `list-bar`: keys at rest are dim green; each card's sliders take the width its
-  names and values leave; what is smushed is said in the Steps card; the Raw key
-  shows a lock while smushed, and offers Unsmush. `rx-ui` 0.6.1 (tagged, pushed,
-  pinned here).
-
-Next, in this order:
-
-1. **Phil tries them** on 7979.
-2. The release, when Phil says, together with glitchRx 0.12.0.
-
-It waits on:
-
-- **Phil:** whether green and blue read on photos.
-- **glitchRx's `v0.12.0`,** before the release: `main` pins its development
-  tag, `core-v0.12.0-alpha.2`.
-
 ## Next up
 
-- **0.18.0**, one big release (ROADMAP): the engineering, then masks and
-  duplicating a piece.
 - **0.19.0:** importing a card, and black and white, first; then several
   photos in one window. Importing a card starts with a brief and an options
   round.
@@ -208,10 +122,25 @@ On `release-X.Y.Z`, cut from `main`:
    shipped releases".
 5. `just check`, commit `chore(release): X.Y.Z`, then `just package-check`
    (it checks what is committed). When Phil asks: merge as
-   `Merge branch 'release-X.Y.Z': photoRx X.Y.Z` and tag the merge
-   `git tag -a vX.Y.Z -m "photoRx X.Y.Z"` (Phil tags unless he asks).
+   `Merge branch 'release-X.Y.Z': photoRx X.Y.Z`. Do not tag yet.
+6. A tag never moves once pushed, so prove the commit first. Phil, on `main`:
+
+   ```bash
+   git push origin main
+
+   # The release build, without publishing: what failed for 0.17.0.
+   gh workflow run release.yml --ref main
+
+   # When both runs are done: all ok, or do not tag.
+   just release-check
+
+   # It prints these when they are safe.
+   git tag -a vX.Y.Z -m "photoRx X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
    Pushing the tag runs `.github/workflows/release.yml` (the GitHub
-   Release).
+   Release). If something is wrong after that, release X.Y.Z+1.
 
 ## Release runbook: the desktop package (Phil)
 
