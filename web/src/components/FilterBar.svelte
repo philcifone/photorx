@@ -67,7 +67,8 @@
     selectedCount?: number;
     onclearselection?: () => void;
     /** Select mode is on: the filter rows rest, dimmed and out of reach, so
-     *  the only flag and star keys that work are the bar's, which set. */
+     *  the only flag and star keys that work are the bar's, which set. In a
+     *  folder with no photos of its own they rest too. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
      *  under the top bar rather than over it (Phil, 2026-12-04). */
@@ -275,7 +276,7 @@
   .rest {
     transition: opacity 0.2s;
   }
-  /* Select mode: resting (see `off`). */
+  /* Resting (see `off`). */
   .rest.off {
     opacity: 0.4;
     filter: saturate(0.4);

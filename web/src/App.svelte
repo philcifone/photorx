@@ -1621,7 +1621,9 @@
           onall={() => goTo(`#/f/${folderId}/all`)}
         />
       {/if}
-      {#if photos.length}
+      <!-- Also in a folder of subfolders only, resting: every folder's page
+           looks alike, and it says the photos would be under it. -->
+      {#if photos.length || subfolders.length}
         <FilterBar
           {filter}
           {stale}
@@ -1637,7 +1639,7 @@
           canExport={folderId !== null && shown.length > 0}
           onexport={() => openExport()}
           selectedCount={selectMode || infoRing ? 0 : selected.size}
-          off={selectMode}
+          off={selectMode || !photos.length}
           head={selectMode ? selectHead : undefined}
           onclearselection={clearSelection}
         />
@@ -1685,7 +1687,7 @@
           {/if}
         </p>
       {:else if subfolders.length}
-        <!-- Subfolders only: nothing more to say. -->
+        <p class="note">No loose photos in this folder.</p>
       {:else if scanning}
         <p class="note">Scanning the library...</p>
       {:else if photosLoading}

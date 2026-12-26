@@ -300,7 +300,8 @@ Views:
 
 - **Folders:** the tree as it is on disk, with counts. Opening a folder shows
   its subfolders that hold photos as a list above its own photos, so a folder
-  with no photos of its own (`upload/`) leads somewhere.
+  with no photos of its own (`upload/`) leads somewhere. There the filter rows
+  rest, dimmed, under the list, so every folder's page looks alike.
   In the list, a folder's name opens it; its chevron, at the left, and the rest
   of its row open its subfolders in place. A folder without any is all name.
 - **The head** is the same on every page: the top bar, with photoRx in its name
