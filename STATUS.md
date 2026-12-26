@@ -76,6 +76,11 @@ guide done. What it holds is in the CHANGELOG. In this order:
 2. Agent: move the `glitchrx-core` pin in `crates/photorx/Cargo.toml` from
    `core-v0.12.0-alpha.2` to `v0.12.0`; `just check`, `just package-check`,
    `just release-check`; correct the CHANGELOG's date.
+   Add a test to `edit/steps.rs` that a setlist with pixelsort's
+   `order = "descending"` opens and survives `write`: the alpha refuses it
+   ("expected a sequence"), `v0.12.0` does not. Tried on glitchRx's
+   `release-0.12.0` branch: every test passes there. A CHANGELOG line is only
+   needed if 0.17.1 (core `v0.11.0`) refused such a project, which it did not.
 3. Phil: merge, push `main`, wait for CI, the trial release build, then tag
    (the runbook below).
 
