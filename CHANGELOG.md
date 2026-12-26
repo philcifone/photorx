@@ -135,6 +135,8 @@ version always opens in a later one.
 
 ### Fixed
 
+- The Steps card's keys no longer jump sideways as the list's edit mode opens or
+  closes.
 - Two steps of the same kind could have the same number after Unsmush. Edits
   saved that way are put right when they open.
 - The photo no longer shifts by a fraction of a pixel when the sharp picture

@@ -229,14 +229,19 @@
   }
 
   /* photoRx: the top cards stand above the tab, so they keep their width:
-     they take back the room the list gives up, in step with it. */
+     they take back the room the list gives up, in step with it. Edit mode's
+     title bar reaches to the panel's edge, its padding making up for it, so
+     the two move together too and its keys stand still. */
   .stack .clear {
     margin-right: calc(var(--room, 0) * -20px);
-    transition: margin-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+    --glide: 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+    transition:
+      margin-right var(--glide),
+      padding-right var(--glide);
   }
 
   .stack.tab-gentle .clear {
-    transition: margin-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
+    --glide: 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
   }
 
   .stack.tab-drag .clear {
