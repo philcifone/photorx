@@ -78,17 +78,28 @@
     gap: 8px;
   }
 
+  /* Beside the Raw toolbox the keys share a set width, with room for the
+     heading's longest, so nothing moves when the zoom joins it. */
+  section:not(.wide) .line {
+    width: 108px;
+  }
+
   .tool {
     display: grid;
     place-items: center;
-    width: 40px;
+    flex: 1;
+    min-width: 40px;
     min-height: 36px; /* as tall as the Raw toolbox's beside it */
     padding: 0;
   }
 
-  /* The heading may run past its card's width, without widening it. */
+  /* The heading never widens what it is over: it may run past it. */
   h3 {
     white-space: nowrap;
+  }
+
+  .section-label {
+    width: 0;
   }
 
   /* Alone, it is a title, as the Steps card's under it. */
