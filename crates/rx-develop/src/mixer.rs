@@ -2,10 +2,10 @@
 //! three, in linear light.
 //!
 //! Nine numbers, a share in percent of each channel going into each: the
-//! red made of 100 red, 0 green and 0 blue is the photo as it is. Putting
-//! some green into the blue, say, turns foliage and skies together, which
-//! no tool that changes one hue at a time does: every color moves along,
-//! so the result holds together. It is how many film looks are built.
+//! red made of 100 red, 0 green and 0 blue is the photo as it is. Trading
+//! some of the blue for green, say, turns skies teal and moves every other
+//! color along with them, which no tool that changes one hue at a time
+//! does, so the result holds together. It is how many film looks are built.
 //!
 //! **Grays** (`grays`):
 //!
@@ -48,8 +48,8 @@ pub static CHANNEL_MIXER: ToolInfo = ToolInfo {
     details: "Each tab is a channel being made, and its sliders say how much of the photo's red, \
               green and blue go into it, in percent. Red made of 100 red and nothing else is the \
               photo as it is. Every color moves together, so strong changes still look of a \
-              piece: put green into the blue for teal skies, or red into the green for warmer \
-              foliage. With Grays on keep, whites, grays and blacks stay as they are; on free, \
+              piece: in Blue, trade some of the blue for green to turn blue skies teal; in Red, \
+              add green for warmer foliage. With Grays on keep, whites, grays and blacks stay as they are; on free, \
               shares that do not add up to 100 tint the whole photo.",
     // The names are the tab and the slider: what is made, then what goes in.
     params: &[
@@ -208,6 +208,20 @@ mod tests {
         // Red and blue swapped.
         let swap = made(&[(0, 0.0), (2, 100.0), (6, 100.0), (8, 0.0)], false);
         assert_eq!(swap.pixel([0.7, 0.3, 0.1]), [0.1, 0.3, 0.7]);
+    }
+
+    #[test]
+    fn more_info_s_two_examples_do_what_they_say() {
+        // A blue sky, some of its blue traded for green: less blue against
+        // the same green, so nearer teal.
+        let sky = made(&[(7, 60.0), (8, 40.0)], true).pixel([0.3, 0.5, 0.8]);
+        assert!(
+            sky[2] < 0.7 && sky[2] > sky[1] && sky[1] > sky[0],
+            "{sky:?}"
+        );
+        // Foliage, green added to its red: redder, so warmer.
+        let leaf = made(&[(1, 50.0)], true).pixel([0.1, 0.2, 0.04]);
+        assert!(leaf[0] > 0.11 && leaf[0] < leaf[1], "{leaf:?}");
     }
 
     #[test]
