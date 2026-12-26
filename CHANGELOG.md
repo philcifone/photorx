@@ -49,10 +49,8 @@ version always opens in a later one.
 
 ### Changed
 
-- **A folder shows its own photos,** and its subfolders only open in the folder
-  list, under its chevron. A folder with none of its own shows all the photos
-  below it. The list of subfolders above the grid is gone, and with it "View all
-  pictures in this folder". Counts in the list are of what a tap shows.
+- **The folder list's chevrons are at the left,** and a tap anywhere beside a
+  folder's name opens it in place too. The name still leads to its photos.
 - **Straighten and Perspective have plain sliders,** in place of the ruler dials,
   and the photo follows them at once, however slow the connection.
 - **Arrow keys step a slider:** point at one and press left or right, with Shift

@@ -1,11 +1,14 @@
 <!-- RX-UI: a row of a folder list, a near copy of glitchRx's. -->
-<!-- One row of a folder list, the same in the tree (FolderTree) and the
-     folder picker (DirList): an icon, the name, how many photos, a chevron. The list around the rows is
+<!-- One row of a folder list, the same in the tree (FolderTree), the open
+     folder's subfolders (Subfolders) and the folder picker (DirList): an
+     icon, the name, how many photos, a chevron. The list around the rows is
      a `.listcard` (depth-photorx.css), which draws the card and the grooves.
 
-     The chevron says what a tap does. `go`: the row leads into the folder,
-     and the chevron is part of it. `ontoggle`: the chevron is its own button
-     and opens the folder in place, turning down.
+     The chevron says what a tap does. `go`: the whole row leads into the
+     folder, its chevron at the right. Else the row is one of the tree's, its
+     chevron at the left, and with `ontoggle` it has two parts: the name leads
+     to the folder, and everything beside it, chevron, count and blank, opens
+     the folder in place. A row with nothing to open is all name.
 
      With `onexclude`, a folder can be left out of the library (D-38): the eye
      that shows on hover, a right click, or press and hold on a phone. -->
@@ -83,6 +86,10 @@
     }
     onopen();
   }
+  function toggle() {
+    if (held) held = false;
+    else ontoggle?.();
+  }
   /** Right click, and Android's long press (which raises a context menu
    *  as well as the hold above; the dialog opens once): the same question. */
   function menu(e: MouseEvent) {
@@ -92,11 +99,24 @@
   }
 </script>
 
-<div class="row" class:selected style:--depth={depth}>
+{#snippet total()}{#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}{/snippet}
+
+<div class={['row', { selected, tree: !go, parent: ontoggle }]} style:--depth={depth}>
+  {#if ontoggle}
+    <button
+      class="toggle"
+      class:expanded
+      aria-label={expanded ? `Close ${name}` : `Open ${name} here`}
+      aria-expanded={expanded}
+      onclick={() => ontoggle?.()}
+    >
+      <ChevronRight size={18} strokeWidth={1.75} />
+    </button>
+  {/if}
   <button
     class="open"
     {title}
-    aria-label={label}
+    aria-label={label ?? (ontoggle && count !== null ? `${name} ${count.toLocaleString()}` : undefined)}
     aria-current={selected ? 'page' : undefined}
     onclick={open}
     onpointerdown={holdStart}
@@ -107,9 +127,26 @@
   >
     <span class="icon"><Icon size={20} strokeWidth={1.75} /></span>
     <span class="name">{name}</span>
-    {#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}
+    {#if !ontoggle}{@render total()}{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
+  {#if ontoggle}
+    <!-- More room for the chevron's tap: the keyboard and a screen reader
+         have the chevron itself. -->
+    <button
+      class="blank"
+      tabindex="-1"
+      aria-hidden="true"
+      onclick={toggle}
+      onpointerdown={holdStart}
+      onpointermove={holdMove}
+      onpointerup={holdEnd}
+      onpointercancel={holdEnd}
+      oncontextmenu={menu}
+    >
+      {@render total()}
+    </button>
+  {/if}
   {#if onexclude}
     <button
       class="exclude"
@@ -120,25 +157,13 @@
       <EyeOff size={16} strokeWidth={1.75} />
     </button>
   {/if}
-  {#if ontoggle}
-    <button
-      class="end toggle"
-      class:expanded
-      aria-label={expanded ? `Close ${name}` : `Open ${name} here`}
-      aria-expanded={expanded}
-      onclick={() => ontoggle?.()}
-    >
-      <ChevronRight size={18} strokeWidth={1.75} />
-    </button>
-  {:else if !go}
-    <!-- Nothing to open: the counts still line up. -->
-    <span class="end"></span>
-  {/if}
 </div>
 
 <style>
   .row {
-    --end-w: 40px;
+    --end-w: 40px; /* the chevron's room */
+    --edge: 16px;
+    --step: 16px; /* a level in */
     display: flex;
     align-items: stretch;
     min-height: var(--touch);
@@ -168,10 +193,38 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 0 0 calc(16px + var(--depth) * 16px);
+    padding: 0 0 0 calc(var(--edge) + var(--depth) * var(--step));
     text-align: left;
     color: var(--fg);
     /* Press and hold must not raise iOS's own callout or select the text. */
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* In the tree the chevron's room is at the left, whether there is one or
+     not, so the icons line up. */
+  .tree .open {
+    padding: 0 var(--edge) 0 calc(var(--end-w) + var(--depth) * var(--step));
+  }
+  .tree.parent .open {
+    flex: 0 1 auto;
+    padding: 0 12px 0 0;
+  }
+  .toggle {
+    flex: none;
+    width: calc(var(--end-w) + var(--depth) * var(--step));
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 11px 0 0;
+    color: var(--fg-dim);
+  }
+  .blank {
+    flex: 1 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 var(--edge) 0 0;
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;
@@ -235,11 +288,15 @@
   @media (hover: hover) and (pointer: fine) {
     .row {
       --end-w: 32px;
+      --edge: 12px;
+      --step: 14px;
       min-height: 40px;
     }
     .open {
       gap: 10px;
-      padding-left: calc(12px + var(--depth) * 14px);
+    }
+    .toggle {
+      padding-right: 7px;
     }
     .open > .end {
       margin-left: -10px;
@@ -249,6 +306,18 @@
     }
     .row:hover .exclude {
       width: 32px;
+    }
+    .row:hover :is(.blank, .tree .open):has(+ .exclude) {
+      padding-right: 0;
+    }
+    /* What each part does shows under the mouse: the name leads somewhere. */
+    .parent .open:hover .name {
+      text-decoration: underline;
+      text-decoration-color: var(--fg-dim);
+      text-underline-offset: 3px;
+    }
+    .row:has(.blank:hover) .toggle {
+      color: var(--fg);
     }
     .exclude:hover,
     .toggle:hover {
