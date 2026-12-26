@@ -61,6 +61,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("neutralseq", "Neutrals EQ", "color"),
     ("vibrance", "Vibrance", "color"),
     ("balance", "Color balance", "color"),
+    ("channelmixer", "Channel mixer", "color"),
     ("invert", "Invert", "color"),
     ("vignette", "Vignette", "light"),
     ("sharpen", "Sharpen and noise", "pixel"),

@@ -48,10 +48,10 @@ pub struct Sensor {
     pub(crate) cam_to_xyz: crate::wb::Matrix,
     pub(crate) make: String,
     pub(crate) model: String,
-    /// The look it develops with: photoRx's own, or none at all for a
-    /// linear DNG photoRx wrote (`dng::linear`), whose samples are a
-    /// finished picture already.
-    pub(crate) look: crate::develop::Look,
+    /// A finished picture, which no look is put on: a linear DNG photoRx
+    /// wrote (`dng::linear`). Any other raw gets the look of its settings'
+    /// version.
+    pub(crate) finished: bool,
 }
 
 /// Size, camera and orientation, read without decoding the picture.
@@ -391,11 +391,7 @@ impl Sensor {
             cam_to_xyz,
             make: raw.clean_make,
             model: raw.clean_model,
-            look: if finished {
-                crate::develop::PLAIN
-            } else {
-                crate::develop::LOOK_1
-            },
+            finished,
         })
     }
 
@@ -489,7 +485,7 @@ impl Sensor {
             cam_to_xyz: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             make: String::new(),
             model: String::new(),
-            look: crate::develop::LOOK_1,
+            finished: false,
         }
     }
 }

@@ -37,6 +37,9 @@ Updated 2026-12-26.
 
 ## Waiting on Phil
 
+- **See the new default raw look** on port 7980 (branch
+  `raw-look-and-mixer`), halfway between the old one and B, then say merge.
+- **The Channel mixer's icon:** a blender for now.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear

@@ -4,18 +4,24 @@
 //! them.
 //!
 //! In a setlist they are a table of photoRx's own beside `[crop]` and
-//! `[frame]`, left out while the raw is as shot:
+//! `[frame]`:
 //!
 //! ```toml
 //! [develop]
-//! version = 2
+//! version = 3
 //! exposure = 0.7
 //! highlights = -60
 //! ```
 //!
 //! A table of an older developing (version 1, whose Highlights ran the
 //! other way) is upgraded as it is read (`Develop::upgraded`), with the
-//! same picture, so everything past here sees the current version.
+//! same picture. Version 3 is a new look, so version 2 stays version 2.
+//!
+//! **A missing version is version 2** ([`UNRECORDED`]), in a setlist with no
+//! table and from a page that sends none: until version 3 a raw as shot
+//! wrote no table, so an edit without one was made with the old look and
+//! must keep it. A new edit of a raw records its version from the start,
+//! even with nothing else set.
 //!
 //! In memory they ride in the recipe as one step of photoRx's, last, which
 //! the step runner skips (a raw's settings shape the picture the steps
@@ -34,6 +40,18 @@ use rx_raw::Points;
 /// The table's name in a setlist, and the step that carries it in memory.
 pub const TABLE: &str = "develop";
 pub const EFFECT: &str = "develop";
+
+/// The developing of an edit that does not say (see above). Never raise it:
+/// every old edit of a raw would change.
+pub const UNRECORDED: u32 = 2;
+
+/// A raw as shot, by a version of the developing.
+pub fn as_shot(version: u32) -> Develop {
+    Develop {
+        version,
+        ..Develop::DEFAULT
+    }
+}
 
 /// Whether a step is the one that carries a raw's settings.
 pub fn is_develop(effect: &str) -> bool {
@@ -136,14 +154,15 @@ fn from_step(s: &Step) -> Result<Develop> {
     Ok(d.upgraded())
 }
 
-/// The raw settings a recipe carries, untouched; as shot if none.
+/// The raw settings a recipe carries, untouched; if none, as shot with the
+/// look of an edit that does not say.
 pub fn of(recipe: &Recipe) -> Result<Develop> {
     recipe
         .steps
         .iter()
         .find(|s| is_develop(&s.effect))
         .map(from_step)
-        .unwrap_or_else(|| Ok(Develop::default()))
+        .unwrap_or_else(|| Ok(as_shot(UNRECORDED)))
 }
 
 /// Take the settings' step out of a recipe.
@@ -187,14 +206,14 @@ pub fn from_value(v: toml::Value) -> Result<Develop> {
     Ok(d.upgraded())
 }
 
-/// Whether the settings are the raw as shot by version 1's look (both
-/// versions so far), which needs no table: a missing one reads as that.
+/// Whether the settings are the raw as shot by the first look (versions 1
+/// and 2), which needs no table: a missing one reads as that.
 pub fn is_plain(d: &Develop) -> bool {
-    d.is_as_shot() && d.version <= 2
+    d.is_as_shot() && d.version <= UNRECORDED
 }
 
 /// The `[develop]` table as setlist text: nothing for a raw as shot by
-/// the first developing (a missing table reads as exactly that).
+/// the first look (a missing table reads as exactly that).
 pub fn to_text(d: &Develop) -> Result<String> {
     if is_plain(d) {
         return Ok(String::new());
@@ -226,8 +245,8 @@ mod tests {
         );
         assert!(!text.contains("effect = \"develop\""), "{text}");
         let back = dto_of(&text).unwrap();
-        // The page sent no version: read as the current one.
-        assert_eq!(back.develop.unwrap().version, rx_raw::VERSION);
+        // The page sent no version: read as the one before it was recorded.
+        assert_eq!(back.develop.unwrap().version, UNRECORDED);
         assert_eq!(back.develop, d.develop);
         assert_eq!(back.steps.len(), 1);
         // In memory, last, and skipped by the runner.
@@ -305,6 +324,23 @@ mod tests {
         let over: RecipeDto =
             serde_json::from_str(r#"{"develop": {"vibrance": 140}, "steps": []}"#).unwrap();
         assert!(setlist_of(&over).is_err());
+    }
+
+    /// What keeps old edits looking as they did: no table is version 2, and
+    /// only a new edit says 3, which survives the round trip on its own.
+    #[test]
+    fn an_edit_that_does_not_say_keeps_the_old_look() {
+        let bare = steps::read(HEAD).unwrap();
+        assert_eq!(of(&bare).unwrap().version, 2);
+        let old = steps::read(&format!("{HEAD}\n[develop]\nversion = 2\nblacks = -10\n")).unwrap();
+        assert_eq!(of(&old).unwrap().version, 2);
+        assert!(steps::write(&old).contains("[develop]\nversion = 2\nblacks = -10.0\n"));
+        let new: RecipeDto =
+            serde_json::from_str(r#"{"develop": {"version": 3}, "steps": []}"#).unwrap();
+        let text = setlist_of(&new).unwrap();
+        assert!(text.contains("[develop]\nversion = 3\n"), "{text}");
+        assert_eq!(of(&steps::read(&text).unwrap()).unwrap().version, 3);
+        assert_eq!(dto_of(&text).unwrap().develop, new.develop);
     }
 
     #[test]

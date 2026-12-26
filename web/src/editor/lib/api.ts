@@ -42,6 +42,9 @@ export interface SavedEdit {
   recipe: RecipeDto | null;
   state: Partial<RecipeState> | null;
   updated_at: number | null;
+  /** For a raw: the developing version (its look) of an edit whose raw
+   *  settings do not say one. */
+  developing?: number;
 }
 
 async function check(res: Response): Promise<Response> {

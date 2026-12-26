@@ -25,6 +25,7 @@ mod hue;
 mod lens;
 mod light;
 mod local;
+mod mixer;
 mod retouch;
 mod sample;
 pub mod tone;
@@ -37,6 +38,7 @@ pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
 pub use hue::{Place, place, spread};
 pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
+pub use mixer::Mixer;
 pub use retouch::{
     MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source, read_spots, write_spots,
 };
@@ -145,6 +147,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &light::EXPOSURE,
     &tone::LIGHTING,
     &light::WHITE_BALANCE,
+    &mixer::CHANNEL_MIXER,
     &hue::HUE_EQ,
     &hue::NEUTRALS_EQ,
     &vibrance::VIBRANCE,
@@ -230,6 +233,8 @@ pub enum Prepared {
     Warp(geometry::Warp),
     /// Lighting (D-78): highlights, shadows, white and black point.
     Lighting(tone::Lighting),
+    /// Channel mixer: each channel made from a mix of all three.
+    Mixer(mixer::Mixer),
     Vignette(finish::Vignette),
     Grain(finish::Grain),
     Lens(Box<lens::Lens>),
@@ -273,6 +278,7 @@ impl Prepared {
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             Prepared::Lighting(l) => l.apply(rgb),
+            Prepared::Mixer(m) => m.apply(rgb),
             // The photo's long side, from this raster's and its scale.
             Prepared::Lens(l) => l.apply(rgb, width, height),
             Prepared::Retouch(r) => r.apply(rgb, width, height),
@@ -294,6 +300,7 @@ impl Prepared {
             Prepared::Gains { .. }
             | Prepared::Vibrance(_)
             | Prepared::Hue(_)
+            | Prepared::Mixer(_)
             | Prepared::Lighting(_) => Reach::Pixel,
             // Each pixel from itself and where it sits in the whole
             // picture, which `apply_part` is told (0.14.0, slice 4).
@@ -365,6 +372,7 @@ impl Prepared {
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Lighting(l) => l.is_identity(),
+            Prepared::Mixer(m) => m.is_identity(),
             Prepared::Grain(g) => g.is_identity(),
             Prepared::Lens(l) => l.is_identity(),
             Prepared::Retouch(r) => r.is_identity(),
@@ -553,6 +561,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "neutralseq" => hue::neutrals_eq(&curves(tool, given)?),
         "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
         "vibrance" => vibrance::vibrance(v[0], v[1]),
+        "channelmixer" => mixer::mixer(&v, choices(tool, given)?[0] == 0),
         "dehaze" => haze::dehaze(v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "straighten" => geometry::straighten(v[0]),
@@ -641,6 +650,7 @@ mod tests {
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
             ("detaileq", &[("detail", "0:128/120:220/255:160")]),
             ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
+            ("channelmixer", &[("blue_green", "40"), ("red_blue", "-30")]),
             ("dehaze", &[("amount", "60")]),
             (
                 "zoneeq",
@@ -725,6 +735,7 @@ mod tests {
             ("detaileq", &[("detail", "0:128/180:128/255:230")]),
             ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
             ("hueeq", &[("saturation", "0:128/60:200/255:128")]),
+            ("channelmixer", &[("blue_green", "40"), ("grays", "free")]),
             ("neutralseq", &[("tint", "0:160/255:100")]),
             // Slice 4: where the pixel sits matters to these two.
             (

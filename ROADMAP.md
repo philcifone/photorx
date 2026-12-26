@@ -337,6 +337,15 @@ animation. What is left:
   0.02 s or less. Zone EQ and Dehaze themselves still take the whole photo
   (0.5 s), and a step below them does not.
 
+### A better default raw look, and a channel mixer
+
+Branch `raw-look-and-mixer`.
+
+- ✓ **Channel mixer**, a step in Color. It also serves black and white, and
+  film looks.
+- ✓ **The default raw look,** developing version 3 (SPEC 15.9): halfway between
+  the old look and the strongest candidate. Old raw edits keep theirs.
+
 ### The editor's top bar, a histogram, the Raw toolbox and UI tweaks
 
 ✓ The top bar and the histogram, picked on `docs/options/top-bar/` (1B, 3A,
@@ -351,14 +360,15 @@ Out one tap away, and glitchRx's top bar for mask mode. Picked on
 - ✓ **Every slider on one line,** as the Raw toolbox's are, in the step cards,
   the mask screen and the export sheet.
 
-## 0.19.0: importing a card, and black and white
+## 0.19.0: importing a card, black and white, and film looks
 
-The second big release. Its two main priorities:
+The second big release. Its three main priorities:
 
 1. ○ **Import a shoot or a card.** Brief and options round first; the longer
    notes are under [Later](#later-in-no-set-order).
 2. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
    options page are on the branch `bw-options`.
+3. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
 
 After those, if they fit:
 
@@ -407,6 +417,22 @@ filtered.
   scan is often stored as RGB, sometimes with a slight cast); scanRx's
   film type could settle it for `.snrx`. A color photo with a Conversion
   step counts as gray after it. The user can override.
+
+### Film looks
+
+○ Presets that give similar pictures a similar result, as VSCO's do.
+Brief and options round first; the name is Phil's.
+
+- **Why a saved edit drifts from photo to photo:** it holds that photo's own
+  corrections (white balance, exposure, white and black point) along with the
+  look, and hue moves aimed at the colors that photo happened to have.
+- **So a look leaves correction out.** Correct the photo first, then apply the
+  look on top: tone curve, tint by brightness, broad and gentle color moves,
+  detail, grain, with one strength slider.
+- **Tested on a set,** not one picture: daylight, shade, tungsten, skin,
+  foliage, sky, high and low contrast.
+- Joining a look's steps to an edit renumbers named masks and pieces
+  (`rx-ui`'s `joinLists`).
 
 ## 1.0.0: the file formats made official
 
@@ -497,6 +523,16 @@ release's full plan is in `docs/archive/build-plans.md`.
     render times, what the engine is doing, some facts about the image. A
     brief and an options round there first (photoRx `BarLine.svelte`,
     and the drawer in `Editor.svelte`).
+  - **The raw look, with the pin to `v0.18.0`** (SPEC 15.9): `rx-raw`'s
+    `Develop::default()` is then version 3, so before moving the pin:
+    1. a project or setlist without `[develop]` reads as version 2, never the
+       default (photoRx `edit/develop.rs`, `UNRECORDED` and `of`);
+    2. a page that sends no version means 2 (`dto.rs`, `current_develop`);
+    3. a raw opened fresh gets `{version: 3}` and keeps it while nothing else
+       is set (`EditBody::developing`, `fromSaved`, `developSet`);
+    4. the original, held, uses the edit's version (`develop::as_shot`);
+    5. check it by rendering old projects before and after: the same bytes.
+  - **The Channel mixer,** with the same pin: `rx-develop`'s `channelmixer`.
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.

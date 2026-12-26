@@ -6,6 +6,8 @@ describe('which steps explain themselves', () => {
     expect(showsHelp('hsl', 'reds_hue')).toBe(false);
     expect(showsHelp('balance', 'shadows_red')).toBe(false);
     expect(showsHelp('balance', 'luminosity')).toBe(true);
+    expect(showsHelp('channelmixer', 'grays')).toBe(true);
+    expect(showsHelp('channelmixer', 'blue_green')).toBe(false);
     expect(showsHelp('vignette', 'amount')).toBe(false);
     expect(showsHelp('vignette', 'roundness')).toBe(true);
     expect(showsHelp('zoneeq', 'size')).toBe(true);

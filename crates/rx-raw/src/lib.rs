@@ -46,7 +46,7 @@ pub mod wb;
 pub use curve::Shape;
 pub use develop::{Develop, VERSION};
 #[doc(hidden)]
-pub use develop::{LOOK_1, Look};
+pub use develop::{LOOK_1, LOOK_3, Look};
 pub use lens::lens_profile;
 pub use points::Points;
 pub use sensor::{Info, Sensor, probe};
