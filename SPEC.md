@@ -331,7 +331,8 @@ Views:
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,
-  format and file size (a phone leaves the size out). The chevron, a tap on
+  format and file size (a phone leaves the size out), and in the loupe a lit
+  aperture at its right end if the photo is edited. The chevron, a tap on
   the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
   keywords and notes to edit, then the EXIF and file details); K opens it
   with the cursor in the keywords. Its line rides up as the drawer's front,

@@ -42,8 +42,8 @@ version always opens in a later one.
 - **Breadcrumbs** under the top bar: every folder on the way to where you are,
   and the open photo. Tap one to go there. They take the place of the back
   arrows, the X in the photo view and the folder's name in the bar.
-- **Edited photos show it in the grid:** a small lit aperture under the photo,
-  beside its flag and stars.
+- **Edited photos show it:** a small lit aperture under the photo in the grid,
+  beside its flag and stars, and at the right of the photo view's bottom bar.
 - **A pull-down menu on phones.** Pull down the arrow beside photoRx, or tap it,
   for all folders, the theme and Settings. photoRx itself goes to the folders.
 - **A magnifier for small brushes,** which shows what your finger covers. Off
@@ -57,6 +57,8 @@ version always opens in a later one.
 - **A folder's list of subfolders folds away,** by the chevron at its top, so a
   long one does not push the photos off the screen. Each folder remembers.
 - That list's first row now reads "View all folder and subfolder images".
+- Excluding a folder is a right click on it, or press and hold on a phone; the
+  eye that showed beside its name is gone.
 - Edit's icon is an aperture.
 - On a phone held sideways, the top bar's tabs are the size they are on a
   computer.

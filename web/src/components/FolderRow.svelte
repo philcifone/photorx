@@ -9,10 +9,11 @@
      chevron at the left and, with `ontoggle`, a button of its own, which opens
      the folder in place; the rest of the row leads to the folder.
 
-     With `onexclude`, a folder can be left out of the library (D-38): the eye
-     that shows on hover, a right click, or press and hold on a phone. -->
+     With `onexclude`, a folder can be left out of the library (D-38): a right
+     click anywhere on its row (the keyboard's menu key too), or press and
+     hold on a phone. -->
 <script lang="ts">
-  import { ChevronRight, EyeOff, Folder } from '@lucide/svelte';
+  import { ChevronRight, Folder } from '@lucide/svelte';
   import type { Component } from 'svelte';
 
   let {
@@ -108,6 +109,7 @@
       aria-label={toggleLabel ?? (expanded ? `Close ${name}` : `Open ${name} here`)}
       aria-expanded={expanded}
       onclick={() => ontoggle?.()}
+      oncontextmenu={menu}
     >
       <ChevronRight size={18} strokeWidth={1.75} />
     </button>
@@ -129,16 +131,6 @@
     {#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
-  {#if onexclude}
-    <button
-      class="exclude"
-      title="Exclude from the library"
-      aria-label={`Exclude ${name} from the library`}
-      onclick={() => onexclude?.()}
-    >
-      <EyeOff size={16} strokeWidth={1.75} />
-    </button>
-  {/if}
 </div>
 
 <style>
@@ -254,17 +246,6 @@
   }
 
   /* Shown on hover (and keyboard focus) only; touch uses press and hold. */
-  .exclude {
-    flex: none;
-    width: 0;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    color: var(--fg-dim);
-  }
-  .exclude:focus-visible {
-    width: 32px;
-  }
   .open:focus-visible,
   .toggle:focus-visible {
     outline: 2px solid var(--accent);
@@ -292,13 +273,6 @@
     .row:not(.selected):not(:has(.open:active)):hover {
       background: var(--fill);
     }
-    .row:hover .exclude {
-      width: 32px;
-    }
-    .tree:hover .open:has(+ .exclude) {
-      padding-right: 0;
-    }
-    .exclude:hover,
     .toggle:hover {
       color: var(--fg);
     }

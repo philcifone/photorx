@@ -4,8 +4,8 @@
      subfolders are fetched when it is first opened (`ontoggle`), so a
      library of 100,000 folders costs no more than one of ten.
 
-     Excluding a folder (D-38) is asked for from its row: the eye key that
-     shows on hover, a right click, or press and hold on a phone.
+     Excluding a folder (D-38) is asked for from its row: a right click, or
+     press and hold on a phone.
 
      All photos heads the list (0.11.0): the whole library in one grid,
      "All photos below" the root (D-39), where a search covers

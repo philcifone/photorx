@@ -1,5 +1,5 @@
 <!-- Exclude a folder from the library (D-38): asked from the folder tree
-     (the eye on a row on hover, or press and hold on a phone). It
+     (a right click on a row, or press and hold on a phone). It
      confirms first, since it hides a whole folder; Settings lists the
      excluded folders to bring them back. Wording is a draft for Phil. -->
 <script lang="ts">

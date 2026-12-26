@@ -1780,6 +1780,7 @@
     photo={infoAt !== null ? (shown[infoAt] ?? null) : null}
     near={infoNear}
     onnext={infoStep}
+    marked={loupe !== null}
     open={info}
     ontoggle={toggleInfo}
     bind:room={infoRoom}
