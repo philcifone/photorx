@@ -281,9 +281,8 @@
     opacity: 0.4;
     filter: saturate(0.4);
   }
-  /* The same room above the keys as below them, to the eye: a key's side and
-     shadow take about 3 px of what is under it. The two rows stand closer
-     together than to the edges. */
+  /* 12 px above the keys and 12 below them. The two rows stand closer
+     together than that. */
   .filter,
   .view {
     display: flex;
@@ -299,14 +298,14 @@
   /* The second toolbar: a hairline above, a little shorter. */
   .view {
     padding-top: 6px;
-    padding-bottom: 15px;
+    padding-bottom: 12px;
     border-top: 1px solid var(--line);
   }
   .stars {
     display: flex;
     align-items: center;
     gap: 4px;
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   .star {
     width: 32px;
@@ -376,7 +375,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   /* A key per color, its circle as the cull bar's (app.css .label-dot). */
   .dot {
@@ -461,7 +460,7 @@
       padding-top: 12px;
     }
     .view {
-      padding-bottom: 15px;
+      padding-bottom: 12px;
     }
     .flags .key {
       padding: 0 9px;

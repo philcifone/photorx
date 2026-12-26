@@ -411,6 +411,8 @@ own differences in `web/src/depth-photorx.css`):
 - **Keys:** every button with a word on it, the filter, cull and select
   bars' buttons, Find's values. Pressed, a key's cap goes down; on, it is
   tinted and stays level. The green ones, and the green tabs, are domed.
+- **Corners:** keys 6 px, fields and cards 8 (`--radius`, `--radius-lg`),
+  windows and a phone's sheet 14 (`--radius-window`).
 - **Folder lists** are one card and one row (`FolderRow.svelte`): the tree,
   the open folder's subfolders and the folder picker. The card is a raised
   plate with a light line round its edge; grooves part the rows; a row

@@ -54,8 +54,7 @@ input[type='date']:focus {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  /* Tighter than a window's corners (--radius-lg), nearer its keys'. */
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--plate);
   /* The dark hairline outside keeps the plate's edge on a light page. */
   box-shadow:
@@ -76,4 +75,15 @@ input[type='date']:focus {
 /* Nothing above the first row to be cut from. */
 .listcard > li:first-child {
   --groove: none;
+}
+
+/* A card being dragged, where it would land, and the ring round what it would
+   join: the corners its card has (12 and 15 px in the shared file). */
+.drag-ghost > :first-child,
+.drag-gap {
+  border-radius: var(--radius-lg);
+}
+/* The ring stands 3 px outside it. */
+.drag-over::after {
+  border-radius: calc(var(--radius-lg) + 3px);
 }

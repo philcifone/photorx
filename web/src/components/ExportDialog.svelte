@@ -727,7 +727,7 @@
     --under: var(--card);
     background: var(--card);
     box-shadow: var(--raised-low);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: 4px 14px;
     display: flex;
     flex-direction: column;
@@ -807,7 +807,7 @@
     background: var(--card);
     box-shadow: var(--field);
     border: 1.5px solid var(--accent);
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     padding: 0 12px;
     min-height: 46px;
     font-family: var(--font-mono);
@@ -840,7 +840,7 @@
   .command {
     margin: 0 0 8px;
     padding: 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--radius-lg);
     background: var(--fill);
     white-space: pre-wrap;
     word-break: break-all;

@@ -917,7 +917,7 @@
   }
   .graph {
     height: 88px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     overflow: hidden;
     background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
     box-shadow: var(--field);
@@ -1114,7 +1114,7 @@
     /* The sheet's rounded top overlaps the stage by its radius: the
        stage keeps that much room free at its foot. */
     .stage {
-      padding-bottom: var(--radius-lg);
+      padding-bottom: var(--radius-window);
     }
 
     .zoom-area {
@@ -1127,9 +1127,9 @@
       /* It runs on under the sheet, into the room the stage keeps there, so
          it shows behind the rounded corners and the sheet floats over it: a
          well with no lower lip, which drew a line across. */
-      height: calc(40px + var(--radius-lg));
-      padding-bottom: var(--radius-lg);
-      margin-bottom: calc(-1 * var(--radius-lg));
+      height: calc(40px + var(--radius-window));
+      padding-bottom: var(--radius-window);
+      margin-bottom: calc(-1 * var(--radius-window));
       box-shadow: inset calc(var(--light-x) * var(--well-y)) var(--well-y) var(--well-blur)
         rgb(0 0 0 / var(--well-shade));
       border-top: none;
@@ -1154,7 +1154,7 @@
 
     /* Over the steps sheet's rounded top too. */
     .drawer {
-      margin-top: calc(-1 * var(--radius-lg));
+      margin-top: calc(-1 * var(--radius-window));
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */
@@ -1163,8 +1163,8 @@
     }
     .sheet {
       border-left: none;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      margin-top: calc(-1 * var(--radius-lg));
+      border-radius: var(--radius-window) var(--radius-window) 0 0;
+      margin-top: calc(-1 * var(--radius-window));
       /* Raised, its shadow falling up, over the photo. */
       box-shadow: var(--rims), 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
       position: relative;
@@ -1172,6 +1172,7 @@
     }
 
     .grabber {
+      --radius-lg: var(--radius-window); /* rx-ui's Handle has the sheet's corners */
       display: block;
       flex: none;
     }

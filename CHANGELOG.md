@@ -62,8 +62,10 @@ version always opens in a later one.
   from the foot of the screen.
 - **The folder list can be made wider or narrower:** drag the line between it
   and the photos. Double-click it for the usual width.
-- The folder lists lie on the same gray as the grid, with tighter corners, and
-  the filter keys have as much room below them as above.
+- The folder lists lie on the same gray as the grid, and the filter keys have as
+  much room below them as above.
+- Cards have one kind of corner everywhere, sharper than before: folders, steps,
+  settings and export.
 - Edit's icon is an aperture.
 - On a phone held sideways, the top bar's tabs are the size they are on a
   computer.
