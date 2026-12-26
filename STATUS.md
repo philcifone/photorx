@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-25.
+Updated 2026-12-26.
 
 ## Released
 
@@ -37,9 +37,6 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
-- **Breadcrumbs under the top bar, and the folder list's chevrons at the left:**
-  `breadcrumbs`, to try on 7980. It replaces
-  `name-tab` (`../` in the tab), which can go if Phil keeps this.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
@@ -63,8 +60,14 @@ Updated 2026-12-25.
 
 ## In progress
 
+Phil is trying 0.18.0 and glitchRx's next for small bugs before their release:
+fixes gather on `test-fixes`, tried on 7980.
+
 0.18.0 so far, merged to `main` (not released):
 
+- `breadcrumbs`: breadcrumbs in place of the back keys; the folder list folds,
+  is resized by its divider and shows the open folder; edited photos carry an
+  aperture; one corner for every card.
 - `rx-ui-0.2.3`: the pin moved, the copies it replaces gone, the shared
   web pieces marked `RX-UI:`.
 - `engineering`: two windows, surviving a panic, migrations. **To try in
