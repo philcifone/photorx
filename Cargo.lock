@@ -3794,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "photorx"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3830,7 +3830,7 @@ dependencies = [
 
 [[package]]
 name = "photorx-desktop"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "libc",
  "serde",
@@ -4452,11 +4452,11 @@ dependencies = [
 
 [[package]]
 name = "rx-develop"
-version = "0.17.1"
+version = "0.18.0"
 
 [[package]]
 name = "rx-raw"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "blake3",
  "image",

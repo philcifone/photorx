@@ -8,13 +8,14 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
 ### Added
 
 - Before a new version changes the database, it copies the old one to
   `backups/before-schema-N.db`. If the copy cannot be made, nothing changes.
 - A log of what photoRx did and what failed, kept on this computer only. The
   README says where it is and what is in it.
-
 - **The editor's bottom bar opens** to the photo's details, with its title,
   caption, keywords and notes to edit: the chevron, a tap on the bar, or I.
 - **The same bar in the grid and the photo view.** It stays open as you move
@@ -22,7 +23,6 @@ version always opens in a later one.
   grid on a phone, a tap shows a photo's details while it is open, and a
   second tap opens the photo. Holding a photo to start selecting closes it.
   I and K now work in the grid too.
-
 - **Collage, a new step:** cut pieces out of the photo and place copies of them.
   Cut as many as you like with the mask tools, then move, size, turn or flip
   each copy, and drag their tiles to say which lies on top. The original stays
@@ -31,7 +31,6 @@ version always opens in a later one.
   the photo's own edges. It is beside Feather, for each part of a mask and each
   piece of a Collage.
 - The channel keys of Curves and Levels have lights in their colors.
-
 - **Mask views and colors.** Beside the apple: the mask as a color over the
   photo (red, green, blue or yellow), in black and white, or the photo cut out
   on gray.
@@ -57,7 +56,7 @@ version always opens in a later one.
   and shadows that keep their color. Raws you have already edited look exactly
   as they did.
 - **The add tab has five groups:** Light, Color, EQ, Fix and Effects, with at most
-  five tools in each.
+  five tools in each. Its icons are lit, and the open group is pressed in.
 - The Raw toolbox and Canvas keys stand on the panel itself, with no cards.
 - **The folder list's chevrons are at the left,** and open a folder in place
   without leaving the page. Choosing a folder opens it in the list too.

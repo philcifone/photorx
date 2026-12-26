@@ -65,12 +65,12 @@ side.
   selection.
 - **Edit** as a list of steps: exposure, white balance, levels, curves,
   HSL, vibrance, dehaze, Zone EQ, Detail EQ, Hue EQ, Neutrals EQ,
-  sharpening and more, with masks, crop, quarter turns, straighten and
-  perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
+  a channel mixer, Collage, sharpening and more, with masks, crop, quarter
+  turns, straighten and perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
   bits, and scanRx's film frames (`.snrx`) open by their positive. Edits live in
   photoRx's data folder; the originals are never touched.
-- **Export** the photos in view, with their sidecars, to a folder you
-  choose. Nothing is ever overwritten.
+- **Export** the photos in view, or the ones you selected, with their
+  sidecars, to a folder you choose. Nothing is ever overwritten.
 - **Daily database backups,** and settings kept on the server, so they
   follow you from device to device.
 
