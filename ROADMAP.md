@@ -339,7 +339,7 @@ animation. What is left:
 
 ### A better default raw look, and a channel mixer
 
-Branch `raw-look-and-mixer`.
+Merged.
 
 - ✓ **Channel mixer**, a step in Color. It also serves black and white, and
   film looks.
@@ -532,6 +532,8 @@ release's full plan is in `docs/archive/build-plans.md`.
        is set (`EditBody::developing`, `fromSaved`, `developSet`);
     4. the original, held, uses the edit's version (`develop::as_shot`);
     5. check it by rendering old projects before and after: the same bytes.
+  - **The add tab:** `hoverscroll.ts`, no Type heading, its own groups in two
+    halves (Sound, Picture), and the pressed-in open group Phil picks.
   - **The Channel mixer,** with the same pin: `rx-develop`'s `channelmixer`.
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
