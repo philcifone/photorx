@@ -44,7 +44,7 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
-  import { choose, keepShown, sweep, type Choose } from './lib/select';
+  import { choose, type Choose, exportsSelection, keepShown, sweep } from './lib/select';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -671,11 +671,14 @@
     setTimeout(poll, 300);
   }
 
-  /** Export the photos in view (SPEC D-30), into a subfolder named after
-   *  this folder unless changed. Photos that no longer match the filter
-   *  are offered separately. */
-  /** Export the photos in view, or (select mode's Export) the selection. */
-  function openExport(onlySelected = false) {
+  /** Whether Export takes only the selection (the toolbar's key and select
+   *  mode's alike). */
+  const onlySelected = $derived(exportsSelection(selected.size, selectMode));
+
+  /** Export the selection, or the photos in view (SPEC D-30), into a
+   *  subfolder named after this folder unless changed. Photos that no longer
+   *  match the filter are offered separately. */
+  function openExport() {
     const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
     const cells = onlySelected ? shown.filter((p) => selected.has(p.id)) : shown;
     exportDialog?.show({
@@ -1675,7 +1678,8 @@
           onkeywords={() => keywordList?.show()}
           onfind={() => findSheet?.show()}
           canExport={folderId !== null && shown.length > 0}
-          onexport={() => openExport()}
+          onexport={openExport}
+          exportCount={onlySelected ? selected.size : 0}
           selectedCount={selectMode || infoRing ? 0 : selected.size}
           off={selectMode || !photos.length}
           head={selectMode ? selectHead : undefined}
@@ -1713,7 +1717,7 @@
             onundo={undo}
             onview={viewSelection}
             onedit={editSelection}
-            onexport={() => openExport(true)}
+            onexport={openExport}
             onkeywords={keywordSelection}
             onturn={() => turnSelected(1)}
           />

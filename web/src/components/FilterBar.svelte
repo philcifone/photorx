@@ -33,6 +33,7 @@
     onorder,
     height = $bindable(0),
     canExport,
+    exportCount = 0,
     onexport,
     selectedCount = 0,
     onclearselection = () => {},
@@ -60,8 +61,10 @@
     height?: number;
     /** Export the photos in view: here since the green tab became Edit
      *  (D-49), at the end of the view row, where it also reads as "export
-     *  what the filter shows", which is what it does. */
+     *  what the filter shows", which is what it does. With several
+     *  selected it takes those instead (`exportCount`; 0 for all). */
     canExport: boolean;
+    exportCount?: number;
     onexport: () => void;
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
@@ -74,6 +77,10 @@
      *  under the top bar rather than over it (Phil, 2026-12-04). */
     head?: Snippet;
   } = $props();
+
+  const exportWhat = $derived(
+    exportCount ? `Export the ${exportCount} selected photo${exportCount === 1 ? '' : 's'}` : 'Export the photos in view',
+  );
 
   // The sort key's two states: what it says, and what a tap does.
   const ORDER_KEY: Record<Order, { label: string; title: string; next: Order }> = {
@@ -257,8 +264,8 @@
       class="key exportkey"
       disabled={!canExport}
       onclick={onexport}
-      title="Export the photos in view"
-      aria-label="Export the photos in view"
+      title={exportWhat}
+      aria-label={exportWhat}
     >
       <Download size={17} strokeWidth={1.75} /><span>Export</span>
     </button>
