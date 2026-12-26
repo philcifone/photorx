@@ -9,7 +9,7 @@
 <script lang="ts">
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
-  import { Flag, FlagOff, Star } from '@lucide/svelte';
+  import { Aperture, Flag, FlagOff, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import type { Mismatch } from '../lib/filter';
@@ -546,7 +546,7 @@
                pill holds the flag and stars; the color label is a bar along
                the cell's bottom edge (option B, Phil, 2026-12-01). -->
           <span class="marks">
-            {#if photo.flag !== 0 || photo.rating > 0}
+            {#if photo.flag !== 0 || photo.rating > 0 || photo.edited}
               <span class="badges" class:contradicts={off?.flag || off?.stars}>
                 {#if photo.flag === 1}
                   <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
@@ -557,6 +557,10 @@
                   <span class="stars"
                     ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
                   >
+                {/if}
+                {#if photo.edited}
+                  <!-- Edit's own icon, lit (Phil, 2026-12-26). -->
+                  <span class="edited" role="img" aria-label="Edited"><Aperture size={13} strokeWidth={2} /></span>
                 {/if}
               </span>
             {/if}
@@ -809,6 +813,22 @@
   }
   .stars {
     color: var(--label-yellow);
+  }
+  /* Lit, as an icon that is on is in the panels, but softly: there may be many.
+     The light is a gradient behind it, not a drop-shadow filter, which would
+     slow scrolling. The same green in both themes: the pill is always dark. */
+  .edited {
+    position: relative;
+    color: #b8bb26;
+  }
+  .edited::before {
+    content: '';
+    position: absolute;
+    inset: -3px -5px;
+    background: radial-gradient(closest-side, rgb(184 187 38 / 0.42), transparent);
+  }
+  .edited :global(svg) {
+    position: relative;
   }
   /* The color label: a stripe across the cell's bottom edge, over the
      divider, away from the photo, readable at a glance while scrolling. */
