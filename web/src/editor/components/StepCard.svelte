@@ -31,7 +31,7 @@
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
-  import { slideAway } from '../lib/slideaway';
+  import { closeGap } from 'rx-ui/closegap';
   import { ticks } from '../lib/ticks';
   import { showsInfo } from '../lib/plain';
 
@@ -78,10 +78,10 @@
     if (open) toTop(card);
   }
 
-  /** Delete this step, its card sliding away. */
+  /** Delete this step, its card slipping away as the list closes its gap. */
   function remove() {
     const li = card.closest<HTMLElement>('li');
-    void slideAway(li ? [li] : [], card.closest<HTMLElement>('.stack'), () => app.removeStep(step.uid));
+    closeGap(li ? [li] : [], card.closest<HTMLElement>('.stack'), () => app.removeStep(step.uid));
   }
 
 </script>

@@ -852,8 +852,9 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.
-- **A deleted step slides away,** and the others move from where they were to
-  where they now are (`slideaway.ts`); nothing moves with reduced motion.
+- **A deleted step slips away** to the left and fades while the list closes its
+  gap, in one movement (`rx-ui/closegap`). The step itself is gone at once.
+  Nothing moves with reduced motion.
 - **Step numbers:** a new step takes the number after the highest its kind
   has, counting steps kept in a smush. Two with the same number, in edits
   saved before that, are told apart when the edit opens.
