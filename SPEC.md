@@ -301,10 +301,12 @@ Views:
 - **Folders:** the tree as it is on disk, with counts. Opening a folder shows
   its subfolders that hold photos as a list above its own photos, so a folder
   with no photos of its own (`upload/`) leads somewhere. There the filter rows
-  rest, dimmed, under the list, so every folder's page looks alike.
+  rest, dimmed, under the list, so every folder's page looks alike. The list's
+  first row opens every photo below; its chevron folds the list away,
+  remembered for each folder on that device (`lib/folded.svelte.ts`).
   In the list, a folder's name opens it; its chevron, at the left, and the rest
   of its row open its subfolders in place. A folder without any is all name.
-  The open folder's icon is lit, and its parents open on the way in.
+  The open folder's row is darker and its icon lit, and its parents open on the way in.
 - **The head** is the same on every page: the top bar, with photoRx in its name
   tab (a tap goes to the folder list), and the breadcrumbs in a row under it
   (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an

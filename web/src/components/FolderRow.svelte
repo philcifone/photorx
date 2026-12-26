@@ -28,6 +28,8 @@
     label,
     onopen,
     ontoggle = null,
+    toggleLabel,
+    wrap = false,
     onexclude = null,
   }: {
     name: string;
@@ -45,6 +47,10 @@
     label?: string;
     onopen: () => void;
     ontoggle?: (() => void) | null;
+    /** What the chevron does, read out, where the name does not say. */
+    toggleLabel?: string;
+    /** A name too long takes a second line, rather than being cut. */
+    wrap?: boolean;
     onexclude?: (() => void) | null;
   } = $props();
 
@@ -106,7 +112,7 @@
     <button
       class="toggle"
       class:expanded
-      aria-label={expanded ? `Close ${name}` : `Open ${name} here`}
+      aria-label={toggleLabel ?? (expanded ? `Close ${name}` : `Open ${name} here`)}
       aria-expanded={expanded}
       onclick={() => ontoggle?.()}
     >
@@ -126,7 +132,7 @@
     oncontextmenu={menu}
   >
     <span class="icon"><Icon size={20} strokeWidth={1.75} /></span>
-    <span class="name">{name}</span>
+    <span class="name" class:wrap>{name}</span>
     {#if !ontoggle}{@render total()}{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
@@ -170,8 +176,13 @@
     /* The groove between this row and the one above (.listcard). */
     box-shadow: var(--groove);
   }
-  /* What the grid shows: its folder is lit, as a key's icon is (.raised.glow in
-     depth.css), and filled, to be found at a glance. */
+  /* What the grid shows: the row sits pressed into the card, darker and with no
+     color of its own, and its folder is lit in it, as a key's icon is
+     (.raised.glow in depth.css), and filled, to be found at a glance. */
+  .row.selected {
+    background: color-mix(in srgb, var(--track) calc(var(--track-ink) * 2), var(--plate));
+    box-shadow: var(--pressed-in);
+  }
   .row.selected .icon {
     filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
   }
@@ -248,6 +259,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .name.wrap {
+    white-space: normal;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
   .count {
     flex: none;
     color: var(--fg-dim);
@@ -308,7 +324,7 @@
     .open > .end {
       margin-left: -10px;
     }
-    .row:not(:has(.open:active)):hover {
+    .row:not(.selected):not(:has(.open:active)):hover {
       background: var(--fill);
     }
     .row:hover .exclude {

@@ -52,6 +52,8 @@ version always opens in a later one.
 - **The folder list's chevrons are at the left,** and a tap anywhere beside a
   folder's name opens it in place too. The name still leads to its photos.
   The folder you are in is lit, with its parents open.
+- **A folder's list of subfolders folds away,** by the chevron at its top, so a
+  long one does not push the photos off the screen. Each folder remembers.
 - Edit's icon is an aperture.
 - On a phone held sideways, the top bar's tabs are the size they are on a
   computer.

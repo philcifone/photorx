@@ -30,6 +30,7 @@
     cell = null,
     oncell = () => {},
     topInset = 0,
+    above = 0,
     columns = $bindable(1),
     firstVisible = $bindable(0),
     onopen,
@@ -62,6 +63,8 @@
     oncell?: (px: number) => void;
     /** Height of what sits stuck over the grid's top (the filter row). */
     topInset?: number;
+    /** Height of what stands above the grid and can fold away (the subfolders). */
+    above?: number;
     /** Out: columns now, for moving the highlight up and down. */
     columns?: number;
     /** Out: the first photo in view, where the highlight starts. */
@@ -301,7 +304,7 @@
   let width = $state(0); // the box's width, from bind:clientWidth
   let scrollTop = $state(0);
   let viewHeight = $state(0);
-  let boxTop = 0; // where the box starts inside the scroller
+  let boxTop = $state(0); // where the box starts inside the scroller
 
   const OVERSCAN = 3; // rows drawn beyond the view, each way
 
@@ -428,6 +431,7 @@
   $effect(() => {
     void photos;
     void width;
+    void above;
     measure();
   });
 

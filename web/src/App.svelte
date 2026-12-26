@@ -352,6 +352,7 @@
     return { count, flag, color, stars, keyword, find };
   });
   let filterHeight = $state(0);
+  let subfoldersHeight = $state(0);
   // The current photo: the grid's highlight, the one open in the loupe, or
   // the one last open. The loupe and the grid share it, so closing the
   // loupe leaves the highlight where you were.
@@ -1632,6 +1633,8 @@
     {:else}
       {#if subfolders.length}
         <Subfolders
+          id={folder?.id ?? 0}
+          bind:height={subfoldersHeight}
           nodes={subfolders}
           total={folder?.total ?? 0}
           onselect={openFolder}
@@ -1666,6 +1669,7 @@
           photos={shown}
           mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
           topInset={filterHeight}
+          above={subfolders.length ? subfoldersHeight : 0}
           scroller={gridEl}
           current={cursor}
           {selected}
