@@ -200,14 +200,14 @@
     /* Wide enough, the panel stands in columns (ExifPanel). */
     container: info / inline-size;
   }
-  /* Lit as the open folder's icon is (FolderRow). It is taller than the
+  /* Lit, softer than the open folder's icon (FolderRow). It is taller than the
      line's text, and must not make the line so. */
   .edited {
     display: flex;
     margin: -4px 0 -4px auto;
     color: var(--accent);
-    filter: drop-shadow(0 0 3px var(--accent))
-      drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 65%, transparent))
+      drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent));
   }
   .none {
     margin: 0;

@@ -401,6 +401,11 @@ dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
 }
+/* Safari puts the focus on the window itself as it opens, and would ring it.
+   What is in it keeps its rings. */
+dialog:focus-visible {
+  outline: none;
+}
 /* Dimmed, not blurred (Phil, 2026-12-06): on a phone the top bar shows
    above a sheet, and blurred it read as a rendering fault. iOS dims. */
 dialog::backdrop {
@@ -415,6 +420,48 @@ dialog::backdrop {
     max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* One that slides up from the foot, and back down (lib/rise.ts), with the
+     light line round its edge that a card of rows has (.listcard). The curve
+     up is an iOS sheet's settle (the family's --ease-out). */
+  dialog.rises {
+    box-shadow:
+      var(--raised),
+      inset 0 0 0 1px rgb(255 255 255 / var(--outline));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.rises[open] {
+      animation: sheet-up 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+    }
+    dialog.rises[open]::backdrop {
+      animation: dim-in 0.35s ease-out both;
+    }
+    dialog.rises.leaving[open] {
+      animation: sheet-down 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+    }
+    dialog.rises.leaving[open]::backdrop {
+      animation: dim-out 0.24s ease-in both;
+    }
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes dim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dim-out {
+  to {
+    opacity: 0;
   }
 }
 

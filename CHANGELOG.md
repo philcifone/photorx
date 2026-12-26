@@ -58,7 +58,8 @@ version always opens in a later one.
   long one does not push the photos off the screen. Each folder remembers.
 - That list's first row now reads "View all folder and subfolder images".
 - Excluding a folder is a right click on it, or press and hold on a phone; the
-  eye that showed beside its name is gone.
+  eye that showed beside its name is gone. On a phone the question slides up
+  from the foot of the screen.
 - Edit's icon is an aperture.
 - On a phone held sideways, the top bar's tabs are the size they are on a
   computer.

@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { Folder } from '../lib/api';
   import XMark from 'rx-ui/XMark.svelte';
+  import { lower } from '../lib/rise';
   import { nameOf } from '../lib/tree';
 
   let { onconfirm }: { onconfirm: (folder: Folder) => Promise<void> } = $props();
@@ -30,7 +31,7 @@
     error = '';
     try {
       await onconfirm(folder);
-      dialog.close();
+      void lower(dialog);
     } catch (e) {
       error = String(e);
     } finally {
@@ -39,10 +40,18 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="exclude-title">
+<dialog
+  bind:this={dialog}
+  class="rises"
+  aria-labelledby="exclude-title"
+  oncancel={(e) => {
+    e.preventDefault(); // Escape, and Android's Back: down first
+    void lower(dialog);
+  }}
+>
   {#if folder}
     <div class="window-head">
-      <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
+      <button class="icon-btn flat" onclick={() => lower(dialog)} title="Cancel" aria-label="Cancel"><XMark /></button>
       <h2 id="exclude-title">Exclude {nameOf(folder.path)}?</h2>
       <button class="button primary" onclick={confirm} disabled={busy}>Exclude</button>
     </div>

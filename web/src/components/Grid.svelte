@@ -825,7 +825,7 @@
     content: '';
     position: absolute;
     inset: -3px -5px;
-    background: radial-gradient(closest-side, rgb(184 187 38 / 0.42), transparent);
+    background: radial-gradient(closest-side, rgb(184 187 38 / 0.28), transparent);
   }
   .edited :global(svg) {
     position: relative;
