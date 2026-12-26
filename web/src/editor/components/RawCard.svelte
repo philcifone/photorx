@@ -65,7 +65,7 @@
 
 <div class="col">
   <h3 class="section-label">Raw toolbox</h3>
-  <section class="card" aria-label="Raw toolbox">
+  <section aria-label="Raw toolbox">
     {#if smushed}
       <button
         class="tool raised glow"
@@ -95,16 +95,8 @@
 </div>
 
 <style>
-  /* As the Canvas card beside it (PhotoTools). */
-  .card {
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-    padding: 10px;
-  }
-
-  /* The key fills its card, its words in the middle. */
+  /* The key stands on the panel itself, as the Canvas keys beside it do
+     (PhotoTools), and fills its column, its words in the middle. */
   .tool {
     display: flex;
     width: 100%;
