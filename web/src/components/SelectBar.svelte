@@ -76,7 +76,7 @@
     display: flex;
     gap: 10px;
     padding: 10px 16px;
-    border-radius: 18px;
+    border-radius: var(--radius-window);
   }
   .wide {
     width: auto;

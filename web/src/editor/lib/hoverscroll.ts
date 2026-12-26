@@ -55,7 +55,10 @@ export function hoverScroll(row: HTMLElement): () => void {
     // A trackpad's own sideways scroll already works.
     if (Math.abs(e.deltaX) >= Math.abs(e.deltaY) || row.scrollWidth <= row.clientWidth) return;
     e.preventDefault();
-    row.scrollLeft += e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 24 : e.deltaY;
+    // Down goes on through the row: leftwards in one that starts at its right
+    // (row-reverse), whose scrollLeft runs from 0 down.
+    const on = getComputedStyle(row).flexDirection === 'row-reverse' ? -1 : 1;
+    row.scrollLeft += on * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 24 : e.deltaY);
   }
   row.addEventListener('pointermove', move);
   row.addEventListener('pointerleave', leave);
