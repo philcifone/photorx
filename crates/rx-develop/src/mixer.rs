@@ -30,8 +30,10 @@ const fn share(name: &'static str, default: f64, help: &'static str) -> ParamInf
     ParamInfo {
         name,
         int: true,
-        min: -200.0,
-        max: 200.0,
+        // A span of 300: a wider one and the slider turns logarithmic
+        // (rx-ui's `sliderScale`), which squeezes everything past 100.
+        min: -150.0,
+        max: 150.0,
         default,
         help,
     }
@@ -222,7 +224,7 @@ mod tests {
     #[test]
     fn a_color_pushed_out_of_range_is_eased_back_toward_its_gray() {
         // Far more red than fits, and green taken below black.
-        let m = made(&[(0, 200.0), (3, -200.0)], false);
+        let m = made(&[(0, 150.0), (3, -150.0)], false);
         for rgb in [[0.9, 0.3, 0.2], [0.8, 0.9, 0.7], [1.0, 0.0, 0.0]] {
             let out = m.pixel(rgb);
             assert!(
