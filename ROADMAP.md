@@ -299,6 +299,15 @@ matter.
 
 ## Later, in no set order
 
+- ○ **No Edit on a glitchRx project** (Phil, 2026-12-26, through
+  glitchRx's session; small, first after 0.18.0). A `.glrx` is only viewed
+  here (SPEC 15.5, D-65), but Edit opens it, on its preview: 1024 px, the
+  glitches baked in, no steps. An export is then that small, and nothing
+  says so; saving a project is refused, and the `.glrx` is never written.
+  Turn Edit off for it, in the app and on the server, with a short note to
+  open it in glitchRx; the note's wording and look are Phil's.
+  - Possible later, beside 1.0.0's formats, not chosen: open the original
+    inside with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
   only, never photos, whose edits live only in the database). Changes to a
   project are held in the database until they are saved to its file (SPEC
