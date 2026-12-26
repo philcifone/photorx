@@ -337,6 +337,22 @@ animation. What is left:
   0.02 s or less. Zone EQ and Dehaze themselves still take the whole photo
   (0.5 s), and a step below them does not.
 
+### A better default raw look, and a channel mixer
+
+Branch `raw-look-and-mixer`.
+
+- ✓ **Channel mixer**, a step in Color. It also serves black and white, and
+  film looks.
+- ▶ **The default raw look:** a soft, deeper black and darks that keep their
+  color's proportions are in `rx-raw` (`Shape::depth`, `Look::hold`), used by
+  no picture yet; `examples/looks.rs` renders the candidates. ○ Once Phil
+  picks, it becomes developing version 3:
+  - a raw edit saved without a `[develop]` table was made with the old look
+    and must keep it: read as version 2, and sent to the page as that;
+  - a new raw edit writes its version even when nothing else is set;
+  - golden hashes for both versions; glitchRx gets the look when it moves its
+    `rx-raw` pin.
+
 ### The editor's top bar, a histogram, the Raw toolbox and UI tweaks
 
 ✓ The top bar and the histogram, picked on `docs/options/top-bar/` (1B, 3A,

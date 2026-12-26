@@ -37,6 +37,12 @@ Updated 2026-12-26.
 
 ## Waiting on Phil
 
+- **Pick the default raw look** (branch `raw-look-and-mixer`): now, A, B
+  (recommended) or C, on eight of Phil's raws. The page is
+  `data/options/raw-look/` (not in git: his photos). Then it is wired in as
+  developing version 3; the plan is in ROADMAP, 0.18.0.
+- **Try the Channel mixer** (same branch) in Color, and pick its icon (a
+  blender for now).
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
