@@ -37,6 +37,10 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
+- **Try on port 7980:** branch `quiet-delete`, the new delete animation
+  (`rx-ui` 0.8.2, as glitchRx's): the card slips left and fades as the list closes
+  its gap. Passes the gate; tested in Chromium only. The server runs on a copy: edits
+  made there are not kept.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
