@@ -343,15 +343,8 @@ Branch `raw-look-and-mixer`.
 
 - ✓ **Channel mixer**, a step in Color. It also serves black and white, and
   film looks.
-- ▶ **The default raw look:** a soft, deeper black and darks that keep their
-  color's proportions are in `rx-raw` (`Shape::depth`, `Look::hold`), used by
-  no picture yet; `examples/looks.rs` renders the candidates. ○ Once Phil
-  picks, it becomes developing version 3:
-  - a raw edit saved without a `[develop]` table was made with the old look
-    and must keep it: read as version 2, and sent to the page as that;
-  - a new raw edit writes its version even when nothing else is set;
-  - golden hashes for both versions; glitchRx gets the look when it moves its
-    `rx-raw` pin.
+- ✓ **The default raw look,** developing version 3 (SPEC 15.9): halfway between
+  the old look and the strongest candidate. Old raw edits keep theirs.
 
 ### The editor's top bar, a histogram, the Raw toolbox and UI tweaks
 
@@ -530,6 +523,16 @@ release's full plan is in `docs/archive/build-plans.md`.
     render times, what the engine is doing, some facts about the image. A
     brief and an options round there first (photoRx `BarLine.svelte`,
     and the drawer in `Editor.svelte`).
+  - **The raw look, with the pin to `v0.18.0`** (SPEC 15.9): `rx-raw`'s
+    `Develop::default()` is then version 3, so before moving the pin:
+    1. a project or setlist without `[develop]` reads as version 2, never the
+       default (photoRx `edit/develop.rs`, `UNRECORDED` and `of`);
+    2. a page that sends no version means 2 (`dto.rs`, `current_develop`);
+    3. a raw opened fresh gets `{version: 3}` and keeps it while nothing else
+       is set (`EditBody::developing`, `fromSaved`, `developSet`);
+    4. the original, held, uses the edit's version (`develop::as_shot`);
+    5. check it by rendering old projects before and after: the same bytes.
+  - **The Channel mixer,** with the same pin: `rx-develop`'s `channelmixer`.
   - **In glitchRx's roadmap already** (its 0.11.3 and 0.12.0):
     - `CropTool`'s optional hooks (D-58), unused by glitchRx until the
       geometry modes.
