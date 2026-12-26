@@ -546,8 +546,8 @@
         {/each}
       </section>
       <p class="dim small note">
-        Never read, photos hidden, decisions kept. To exclude a folder, use the eye on its row in the
-        folder list, or press and hold it.
+        Never read, photos hidden, decisions kept. To exclude a folder, right-click it in the folder
+        list, or press and hold it on a phone.
       </p>
 
       <h3 class="section-label">Export</h3>
@@ -777,7 +777,7 @@
     --under: var(--card);
     background: var(--card);
     box-shadow: var(--raised-low);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: 4px 14px;
     display: flex;
     flex-direction: column;

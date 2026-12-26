@@ -300,8 +300,24 @@ Views:
 
 - **Folders:** the tree as it is on disk, with counts. Opening a folder shows
   its subfolders that hold photos as a list above its own photos, so a folder
-  with no photos of its own (`upload/`) leads somewhere. On a phone, the
-  back arrow goes up one folder.
+  with no photos of its own (`upload/`) leads somewhere. There the filter rows
+  rest, dimmed, under the list, so every folder's page looks alike. The list's
+  first row opens every photo below; its chevron folds the list away,
+  remembered for each folder on that device (`lib/folded.svelte.ts`).
+  In the list, a folder's row opens its page and its subfolders in place; its
+  chevron, at the left, only opens or closes those.
+  The open folder's row is darker and its icon lit, and it and its parents
+  open on the way in.
+- **The head** is the same on every page: the top bar, with photoRx in its name
+  tab (a tap goes to the folder list), and the breadcrumbs in a row under it
+  (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an
+  open photo last. Every step but the last goes there; the one a photo was
+  opened from goes back, so the grid keeps its place and filter. A path too
+  long scrolls sideways, starting at its end. The folder list and All photos
+  have no breadcrumbs; a photo opened from All photos has them, and says its
+  folder. Compare and a phone's crop screen cover the head. On a phone the
+  arrow on the name tab pulls down a menu (`PullTab.svelte`): all folders, the
+  theme, Settings, the version.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
   rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
   Thumbnails load five at a time from the grid's own queue (`thumbqueue.ts`):
@@ -315,7 +331,8 @@ Views:
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,
-  format and file size (a phone leaves the size out). The chevron, a tap on
+  format and file size (a phone leaves the size out), and in the loupe a lit
+  aperture at its right end if the photo is edited. The chevron, a tap on
   the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
   keywords and notes to edit, then the EXIF and file details); K opens it
   with the cursor in the keywords. Its line rides up as the drawer's front,
@@ -331,7 +348,7 @@ Views:
     While it is open a finger's tap works as a click: it shows that photo,
     and a second tap opens it. Closing it on a phone clears the ring.
     Starting select mode closes it; it can be opened again there.
-    With no photo chosen its line reads METADATA & KEYWORDING.
+    With no photo chosen its line reads Metadata & Keywords.
 - **Compare:** two up, side by side.
 - **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
   turns the photo (or every selected photo) a quarter turn clockwise
@@ -394,11 +411,17 @@ own differences in `web/src/depth-photorx.css`):
 - **Keys:** every button with a word on it, the filter, cull and select
   bars' buttons, Find's values. Pressed, a key's cap goes down; on, it is
   tinted and stays level. The green ones, and the green tabs, are domed.
+- **Corners:** keys 6 px, fields and cards 8 (`--radius`, `--radius-lg`),
+  windows and a phone's sheet 14 (`--radius-window`).
 - **Folder lists** are one card and one row (`FolderRow.svelte`): the tree,
   the open folder's subfolders and the folder picker. The card is a raised
   plate with a light line round its edge; grooves part the rows; a row
-  pressed, or the one the grid shows, sinks in. A chevron at the right leads
-  into the folder; in the tree it opens the folder in place instead.
+  pressed, or the one the grid shows, sinks in. In the folder picker a chevron
+  at the right leads into the folder; in the tree one at the left opens it in
+  place. The lists lie on the same neutral gray as the grid. Beside the grid,
+  the tree's width is set by dragging the divider, the same one the editor's
+  panel has (`Splitter.svelte`): 200 to 640 px, leaving the grid 360,
+  remembered on that device.
 - **The smush line** is a flat line; its handle is a key, green while held.
   Held above where it starts it stays put, and follows again from there; with
   kept steps it goes up to the top of the Steps card, to unsmush. While it is
@@ -420,9 +443,11 @@ own differences in `web/src/depth-photorx.css`):
   its name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
-  drawn outside it. In the photo view and edit mode the top bar's shadow lies
-  under the photo, and its tabs' shadows end at their own feet. The stage is a neutral gray: `#c8c8c8` in light,
+  drawn outside it. In the photo view and edit mode the head's shadow lies
+  under the photo. The stage is a neutral gray: `#c8c8c8` in light,
   `#2f2f2f` in dark.
+- **Under a photo in the grid,** a dark pill holds its flag, its stars and, if it
+  has an edit saved, a softly lit aperture.
 
 ## 8. Metadata
 
@@ -845,10 +870,6 @@ its next step (`edit::stop`), and the steps already run stay kept.
   phone it lies behind the photo count, always; on a desktop it is on top of
   the panel, folded away per device. Its lights mark what is clipped (any
   channel at its end, or all three black) over the photo and its sharp part.
-- **On a phone the name tab** (`PullTab.svelte`) says where you are and pulls
-  a menu down: all folders, the theme, Settings, the version. `../` before
-  the folder's name says it is a place. A name too long is cut in its
-  middle. Only the arrow at its end opens it.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.

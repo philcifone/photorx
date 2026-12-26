@@ -9,7 +9,7 @@
 <script lang="ts">
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
-  import { Flag, FlagOff, Star } from '@lucide/svelte';
+  import { Aperture, Flag, FlagOff, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import type { Mismatch } from '../lib/filter';
@@ -30,6 +30,7 @@
     cell = null,
     oncell = () => {},
     topInset = 0,
+    above = 0,
     columns = $bindable(1),
     firstVisible = $bindable(0),
     onopen,
@@ -62,6 +63,8 @@
     oncell?: (px: number) => void;
     /** Height of what sits stuck over the grid's top (the filter row). */
     topInset?: number;
+    /** Height of what stands above the grid and can fold away (the subfolders). */
+    above?: number;
     /** Out: columns now, for moving the highlight up and down. */
     columns?: number;
     /** Out: the first photo in view, where the highlight starts. */
@@ -301,7 +304,7 @@
   let width = $state(0); // the box's width, from bind:clientWidth
   let scrollTop = $state(0);
   let viewHeight = $state(0);
-  let boxTop = 0; // where the box starts inside the scroller
+  let boxTop = $state(0); // where the box starts inside the scroller
 
   const OVERSCAN = 3; // rows drawn beyond the view, each way
 
@@ -428,6 +431,7 @@
   $effect(() => {
     void photos;
     void width;
+    void above;
     measure();
   });
 
@@ -542,7 +546,7 @@
                pill holds the flag and stars; the color label is a bar along
                the cell's bottom edge (option B, Phil, 2026-12-01). -->
           <span class="marks">
-            {#if photo.flag !== 0 || photo.rating > 0}
+            {#if photo.flag !== 0 || photo.rating > 0 || photo.edited}
               <span class="badges" class:contradicts={off?.flag || off?.stars}>
                 {#if photo.flag === 1}
                   <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
@@ -553,6 +557,10 @@
                   <span class="stars"
                     ><Star size={12} strokeWidth={2} fill="currentColor" />{photo.rating}</span
                   >
+                {/if}
+                {#if photo.edited}
+                  <!-- Edit's own icon, lit (Phil, 2026-12-26). -->
+                  <span class="edited" role="img" aria-label="Edited"><Aperture size={13} strokeWidth={2} /></span>
                 {/if}
               </span>
             {/if}
@@ -805,6 +813,22 @@
   }
   .stars {
     color: var(--label-yellow);
+  }
+  /* Lit, as an icon that is on is in the panels, but softly: there may be many.
+     The light is a gradient behind it, not a drop-shadow filter, which would
+     slow scrolling. The same green in both themes: the pill is always dark. */
+  .edited {
+    position: relative;
+    color: #b8bb26;
+  }
+  .edited::before {
+    content: '';
+    position: absolute;
+    inset: -3px -5px;
+    background: radial-gradient(closest-side, rgb(184 187 38 / 0.28), transparent);
+  }
+  .edited :global(svg) {
+    position: relative;
   }
   /* The color label: a stripe across the cell's bottom edge, over the
      divider, away from the photo, readable at a glance while scrolling. */

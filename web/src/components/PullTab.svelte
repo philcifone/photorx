@@ -1,42 +1,29 @@
 <!-- The phone's name tab, which is also a drawer's handle: the dark tab at
-     the top left says where you are, with the way back on it, and pulls a
-     short menu down out of the top edge, as Artaraxia's phone menu does. It
-     follows the finger, and let go it opens or closes the way it was going;
-     a tap does the same. Only the arrow at its end takes taps and pulls: the
-     name is a name.
-
-     On the folder list it says photoRx; in a folder, or editing, the
-     folder's name after "../", so it reads as a place and not as the app's
-     name, and photoRx heads the drawer. -->
+     the top left says photoRx on every page, goes to the folder list, and
+     pulls a short menu down out of the top edge, as Artaraxia's phone menu
+     does. It follows the finger, and let go it opens or closes the way it was
+     going; a tap does the same. Only the arrow at its end takes those: the
+     name is the way home. -->
 <script lang="ts">
-  import { ChevronDown, ChevronLeft, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import HangingTab from './HangingTab.svelte';
   import { hangingCurve } from '../lib/edgetab';
-  import { cutMiddle } from '../lib/shortname';
   import { setTheme, theme } from '../lib/theme.svelte';
 
   let {
-    name = '',
-    upHref,
-    onback = null,
+    away,
     onsettings,
     version = '',
-    most,
     depth,
     safe,
     width = $bindable(0),
   }: {
-    /** The folder's, or '' on the folder list. */
-    name?: string;
-    /** Up one folder; or `onback`, in edit mode. */
-    upHref: string;
-    onback?: (() => void) | null;
+    /** Somewhere else than the folder list, which the menu then offers. */
+    away: boolean;
     onsettings: () => void;
     version?: string;
-    /** The widest it may be, px. */
-    most: number;
     /** Its depth below the status bar, and the status bar's height. */
     depth: number;
     safe: number;
@@ -44,26 +31,11 @@
     width?: number;
   } = $props();
 
-  const BACK = 38; // the arrow's room, px
   const CHEVRON = 20;
   const CURVE = 26; // half the curve's run, which the words stay clear of
-  const UP = '../';
   let words = $state(0);
   $effect(() => {
-    width = Math.min(most, Math.max(114, words + CHEVRON + CURVE + (name ? BACK + 10 : 30)));
-  });
-
-  // Too long for the tab, the name gives way in its middle.
-  let measure = $state<HTMLElement>();
-  const pen = document.createElement('canvas').getContext('2d');
-  const shown = $derived.by(() => {
-    const room = width - BACK - 10 - CHEVRON - CURVE;
-    if (!measure || !pen || words <= room) return name;
-    const { fontSize, fontFamily, wordSpacing } = getComputedStyle(measure);
-    pen.font = `${fontSize} ${fontFamily}`;
-    const gap = parseFloat(wordSpacing) || 0;
-    // "../" always shows whole.
-    return cutMiddle(name, room, (t) => pen.measureText(UP + t).width + gap * (t.split(' ').length - 1));
+    width = Math.max(114, words + CHEVRON + CURVE + 30);
   });
 
   // How far it is pulled: 0 shut, 1 open. The part of the tab behind the
@@ -115,13 +87,9 @@
 <svelte:window onkeydowncapture={keys} />
 
 {#if open}<button class="behind" tabindex="-1" aria-label="Close the menu" onclick={() => settle(false)}></button>{/if}
-<!-- Its name's whole width, wherever the tab cuts it. -->
-<span class="measure" bind:this={measure} bind:clientWidth={words} aria-hidden="true">{name ? UP + name : 'photoRx'}</span>
-
 <div class={["pull", { out: pulled.current > 0 }]} style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
   <nav class={['drawer', { shut: pulled.current <= 0 }]} bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
-    {#if name}
-      <p class="mark serif">photoRx</p>
+    {#if away}
       <a class="line" href="#/" onclick={() => settle(false)}><Folders size={19} strokeWidth={1.75} /><span>All folders</span></a>
     {/if}
     <button class="line" onclick={() => setTheme(dark ? 'light' : 'dark')}>
@@ -146,25 +114,14 @@
     style:width="{width}px"
     style:height="{h}px"
     style:--flare="{curve.s.toFixed(2)}px"
-    style:--cap-pad="{h - depth}px {CURVE}px 4px {name ? 0 : 14}px"
+    style:--cap-pad="{h - depth}px {CURVE}px 4px 14px"
     onpointerdown={down}
     onpointermove={move}
     onpointerup={up}
     onpointercancel={up}
   >
     <HangingTab id="tab-pull" w={width} {h} visible={depth}>
-      {#if name}
-        {#if onback}
-          <button class="icon-btn flat goback" onclick={onback} aria-label="Back to the photos" title="Back to the photos">
-            <ChevronLeft size={22} strokeWidth={1.75} />
-          </button>
-        {:else}
-          <a class="icon-btn flat goback" href={upHref} aria-label="Up one folder" onclick={() => settle(false)}>
-            <ChevronLeft size={22} strokeWidth={1.75} />
-          </a>
-        {/if}
-      {/if}
-      {#if name}<span class="folder" title={name}><span class="above">{UP}</span>{shown}</span>{:else}<h1>photoRx</h1>{/if}
+      <a class="home" href="#/" title="All folders" bind:clientWidth={words} onclick={() => settle(false)}><h1>photoRx</h1></a>
       <button class="handle" aria-expanded={open} aria-label="Menu" onclick={(e) => e.detail === 0 && settle(!open)}>
         <span class={['chevron', { up: open }]}><ChevronDown size={16} strokeWidth={2} /></span>
       </button>
@@ -187,16 +144,6 @@
     background: rgb(0 0 0 / 0.28);
   }
 
-  /* As HangingTab's words are set below. */
-  .measure {
-    position: absolute;
-    visibility: hidden;
-    pointer-events: none;
-    white-space: pre;
-    font-family: var(--font-head);
-    font-size: 1.02rem;
-  }
-
   .name {
     position: relative;
     --tab-face: #1d2021;
@@ -213,24 +160,17 @@
     gap: 0;
   }
 
-  .goback {
-    flex: none;
-    min-width: 38px;
+  .home {
+    display: flex;
+    align-items: center;
+    height: var(--bar-h);
     color: inherit;
+    text-decoration: none;
   }
-
   h1 {
     font-size: 1.08rem;
     white-space: nowrap;
   }
-  .folder {
-    min-width: 0;
-    overflow: hidden;
-    white-space: pre;
-    font-family: var(--font-head);
-    font-size: 1.02rem;
-  }
-
   /* The arrow is small, and what takes the finger is not: from just over
      the name's end to the tab's own (26px: CURVE). */
   .handle {
@@ -240,10 +180,6 @@
     height: var(--bar-h);
     margin: 0 -26px 0 -8px;
     padding: 0 26px 0 12px;
-  }
-
-  .above {
-    opacity: 0.6;
   }
 
   .chevron {
@@ -281,11 +217,6 @@
     inset: auto 0 100%;
     height: 60px;
     background: inherit;
-  }
-
-  .mark {
-    margin: 4px 16px 4px;
-    font-size: 1.15rem;
   }
 
   .line {

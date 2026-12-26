@@ -4,14 +4,16 @@
      icon, the name, how many photos, a chevron. The list around the rows is
      a `.listcard` (depth-photorx.css), which draws the card and the grooves.
 
-     The chevron says what a tap does. `go`: the row leads into the folder,
-     and the chevron is part of it. `ontoggle`: the chevron is its own button
-     and opens the folder in place, turning down.
+     The chevron says what a tap does. `go`: the whole row leads into the
+     folder, its chevron at the right. Else the row is one of the tree's, its
+     chevron at the left and, with `ontoggle`, a button of its own, which opens
+     the folder in place; the rest of the row leads to the folder.
 
-     With `onexclude`, a folder can be left out of the library (D-38): the eye
-     that shows on hover, a right click, or press and hold on a phone. -->
+     With `onexclude`, a folder can be left out of the library (D-38): a right
+     click anywhere on its row (the keyboard's menu key too), or press and
+     hold on a phone. -->
 <script lang="ts">
-  import { ChevronRight, EyeOff, Folder } from '@lucide/svelte';
+  import { ChevronRight, Folder } from '@lucide/svelte';
   import type { Component } from 'svelte';
 
   let {
@@ -26,6 +28,8 @@
     label,
     onopen,
     ontoggle = null,
+    toggleLabel,
+    wrap = false,
     onexclude = null,
   }: {
     name: string;
@@ -43,6 +47,10 @@
     label?: string;
     onopen: () => void;
     ontoggle?: (() => void) | null;
+    /** What the chevron does, read out, where the name does not say. */
+    toggleLabel?: string;
+    /** A name too long takes a second line, rather than being cut. */
+    wrap?: boolean;
     onexclude?: (() => void) | null;
   } = $props();
 
@@ -93,7 +101,19 @@
   }
 </script>
 
-<div class="row" class:selected style:--depth={depth}>
+<div class={['row', { selected, tree: !go, parent: ontoggle }]} style:--depth={depth}>
+  {#if ontoggle}
+    <button
+      class="toggle"
+      class:expanded
+      aria-label={toggleLabel ?? (expanded ? `Close ${name}` : `Open ${name} here`)}
+      aria-expanded={expanded}
+      onclick={() => ontoggle?.()}
+      oncontextmenu={menu}
+    >
+      <ChevronRight size={18} strokeWidth={1.75} />
+    </button>
+  {/if}
   <button
     class="open"
     {title}
@@ -107,49 +127,40 @@
     oncontextmenu={menu}
   >
     <span class="icon"><Icon size={20} strokeWidth={1.75} /></span>
-    <span class="name">{name}</span>
+    <span class="name" class:wrap>{name}</span>
     {#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
-  {#if onexclude}
-    <button
-      class="exclude"
-      title="Exclude from the library"
-      aria-label={`Exclude ${name} from the library`}
-      onclick={() => onexclude?.()}
-    >
-      <EyeOff size={16} strokeWidth={1.75} />
-    </button>
-  {/if}
-  {#if ontoggle}
-    <button
-      class="end toggle"
-      class:expanded
-      aria-label={expanded ? `Close ${name}` : `Open ${name} here`}
-      aria-expanded={expanded}
-      onclick={() => ontoggle?.()}
-    >
-      <ChevronRight size={18} strokeWidth={1.75} />
-    </button>
-  {:else if !go}
-    <!-- Nothing to open: the counts still line up. -->
-    <span class="end"></span>
-  {/if}
 </div>
 
 <style>
   .row {
-    --end-w: 40px;
+    --end-w: 40px; /* the chevron's room */
+    --edge: 16px;
+    --step: 16px; /* a level in */
     display: flex;
     align-items: stretch;
     min-height: var(--touch);
     /* The groove between this row and the one above (.listcard). */
     box-shadow: var(--groove);
   }
-  /* What the grid shows: the row sits pressed into the card, tinted. */
+  /* What the grid shows: the row sits pressed into the card, darker and with no
+     color of its own, and its folder is lit in it, as a key's icon is
+     (.raised.glow in depth.css), and filled, to be found at a glance. */
   .row.selected {
-    background: color-mix(in srgb, var(--accent) 16%, var(--plate));
+    background: color-mix(in srgb, var(--track) calc(var(--track-ink) * 2), var(--plate));
     box-shadow: var(--pressed-in);
+  }
+  .row.selected .icon {
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 65%, transparent))
+      drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent));
+  }
+  .row.selected .icon :global(svg) {
+    fill: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  /* Scrolled to, it is not hard against the list's edge. */
+  .open {
+    scroll-margin: 14px;
   }
   /* Pressed: into the card, as long as the finger is down. */
   .row:has(.open:active) {
@@ -169,13 +180,30 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 0 0 0 calc(16px + var(--depth) * 16px);
+    padding: 0 0 0 calc(var(--edge) + var(--depth) * var(--step));
     text-align: left;
     color: var(--fg);
     /* Press and hold must not raise iOS's own callout or select the text. */
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;
+  }
+  /* In the tree the chevron's room is at the left, whether there is one or
+     not, so the icons line up. */
+  .tree .open {
+    padding: 0 var(--edge) 0 calc(var(--end-w) + var(--depth) * var(--step));
+  }
+  .tree.parent .open {
+    padding-left: 0;
+  }
+  .toggle {
+    flex: none;
+    width: calc(var(--end-w) + var(--depth) * var(--step));
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 11px 0 0;
+    color: var(--fg-dim);
   }
   .icon {
     flex: none;
@@ -188,6 +216,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .name.wrap {
+    white-space: normal;
+    line-height: 1.25;
+    text-wrap: balance;
   }
   .count {
     flex: none;
@@ -214,17 +247,6 @@
   }
 
   /* Shown on hover (and keyboard focus) only; touch uses press and hold. */
-  .exclude {
-    flex: none;
-    width: 0;
-    display: grid;
-    place-items: center;
-    overflow: hidden;
-    color: var(--fg-dim);
-  }
-  .exclude:focus-visible {
-    width: 32px;
-  }
   .open:focus-visible,
   .toggle:focus-visible {
     outline: 2px solid var(--accent);
@@ -236,11 +258,15 @@
   @media (hover: hover) and (pointer: fine) {
     .row {
       --end-w: 32px;
+      --edge: 12px;
+      --step: 14px;
       min-height: 40px;
     }
     .open {
       gap: 10px;
-      padding-left: calc(12px + var(--depth) * 14px);
+    }
+    .toggle {
+      padding-right: 7px;
     }
     .open > .end {
       margin-left: -10px;
@@ -248,10 +274,6 @@
     .row:not(.selected):not(:has(.open:active)):hover {
       background: var(--fill);
     }
-    .row:hover .exclude {
-      width: 32px;
-    }
-    .exclude:hover,
     .toggle:hover {
       color: var(--fg);
     }

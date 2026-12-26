@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
+  import { Aperture } from '@lucide/svelte';
   import type { Photo, PhotoDetail } from '../lib/api';
   import { formatLabel, formatSize } from '../lib/exif';
   import BarLine from './BarLine.svelte';
@@ -27,6 +28,9 @@
     near: number[];
     /** Enter in an empty keyword field: on to the next photo. */
     onnext: (dir: 1 | -1) => void;
+    /** In the photo view: a lit aperture at the right says the photo is
+     *  edited. In the grid each photo has its own (Grid). */
+    marked?: boolean;
     open: boolean;
     ontoggle: () => void;
     /** Out: the room it takes at the window's foot, in px, where it is going. */
@@ -38,6 +42,7 @@
     photo,
     near,
     onnext,
+    marked = false,
     open,
     ontoggle,
     room = $bindable(0),
@@ -112,7 +117,7 @@
   class="bar"
   class:open
   id="info-bar"
-  aria-label="Metadata & keywording"
+  aria-label="Metadata & Keywords"
   style:height={writing && phone ? '78%' : `${openH}px`}
   style:--closed-h="{closedH}px"
   style:--slide="{slide}ms"
@@ -123,8 +128,13 @@
         <FileName name={photo.name} />
         {#if facts?.width && facts.height}<span class="wide">{facts.width}x{facts.height}</span>{/if}
         <span>{formatLabel(photo.kind)}{#if facts}, {formatSize(facts.size)}{/if}</span>
+        {#if marked && photo.edited}
+          <span class="edited" role="img" aria-label="Edited" title="Edited"
+            ><Aperture size={18} strokeWidth={1.75} /></span
+          >
+        {/if}
       {:else}
-        <span>METADATA &amp; KEYWORDING</span>
+        <span>Metadata &amp; Keywords</span>
       {/if}
     </BarLine>
   </div>
@@ -189,6 +199,15 @@
     padding-bottom: env(safe-area-inset-bottom);
     /* Wide enough, the panel stands in columns (ExifPanel). */
     container: info / inline-size;
+  }
+  /* Lit as the open folder's icon is (FolderRow). It is taller than the
+     line's text, and must not make the line so. */
+  .edited {
+    display: flex;
+    margin: -4px 0 -4px auto;
+    color: var(--accent);
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 65%, transparent))
+      drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent));
   }
   .none {
     margin: 0;

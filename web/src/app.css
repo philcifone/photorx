@@ -98,11 +98,16 @@
   --font: 'Outfit Variable', -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Courier Prime', ui-monospace, Menlo, Consolas, monospace;
   --hairline: 1px solid var(--line);
-  --radius: 10px;
-  --radius-lg: 14px;
+  /* Corners: a key's are 6 px (depth.css). Fields and cards have 8, in both
+     names rx-ui gives them; a window, or a phone's sheet, is rounder. */
+  --radius: 8px;
+  --radius-lg: 8px;
+  --radius-window: 14px;
   --pad: 16px;
   --touch: 44px;
   --bar-h: 44px; /* the family bar: philcifone.com, glitchRx (2026-12-01; was 52) */
+  --crumbs-h: 0px; /* the breadcrumbs under it, on a page that has them */
+  --head-h: calc(var(--bar-h) + var(--crumbs-h));
   /* Color labels and culling marks: Gruvbox's bright hues, which read on
      both the light and the dark stage. */
   --label-red: #fb4934;
@@ -121,6 +126,9 @@
   --st-dur: 825ms;
   --sl-dist: 4%;
   --sl-dur: 240ms;
+}
+:root:has(.breadcrumbs) {
+  --crumbs-h: 34px;
 }
 
 *,
@@ -353,7 +361,7 @@ select {
   display: flex;
   gap: 4px;
   padding: 5px;
-  border-radius: 9px;
+  border-radius: var(--radius);
 }
 .keyseg .key {
   width: auto;
@@ -391,10 +399,15 @@ dialog {
   background: var(--card);
   color: var(--fg);
   border: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-window);
   padding: 0;
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+}
+/* Safari puts the focus on the window itself as it opens, and would ring it.
+   What is in it keeps its rings. */
+dialog:focus-visible {
+  outline: none;
 }
 /* Dimmed, not blurred (Phil, 2026-12-06): on a phone the top bar shows
    above a sheet, and blurred it read as a rendering fault. iOS dims. */
@@ -408,8 +421,50 @@ dialog::backdrop {
     max-width: 100vw;
     margin: auto 0 0;
     max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-radius: var(--radius-window) var(--radius-window) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* One that slides up from the foot, and back down (lib/rise.ts), with the
+     light line round its edge that a card of rows has (.listcard). The curve
+     up is an iOS sheet's settle (the family's --ease-out). */
+  dialog.rises {
+    box-shadow:
+      var(--raised),
+      inset 0 0 0 1px rgb(255 255 255 / var(--outline));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.rises[open] {
+      animation: sheet-up 0.45s cubic-bezier(0.32, 0.72, 0, 1) both;
+    }
+    dialog.rises[open]::backdrop {
+      animation: dim-in 0.35s ease-out both;
+    }
+    dialog.rises.leaving[open] {
+      animation: sheet-down 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+    }
+    dialog.rises.leaving[open]::backdrop {
+      animation: dim-out 0.24s ease-in both;
+    }
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes dim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dim-out {
+  to {
+    opacity: 0;
   }
 }
 

@@ -8,7 +8,7 @@
      all have it, so a tap on a lit key clears it from all, and a tap on an
      unlit one gives it to all. -->
 <script lang="ts">
-  import { Download, Eye, PencilSparkles, Tag } from '@lucide/svelte';
+  import { Aperture, Download, Eye, Tag } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import CullBar from './CullBar.svelte';
 
@@ -43,7 +43,7 @@
       <Eye size={19} strokeWidth={1.75} /> View
     </button>
     <button class="key wide" onclick={onedit} title="Edit the selected photos one by one">
-      <PencilSparkles size={19} strokeWidth={1.75} /> Edit
+      <Aperture size={19} strokeWidth={1.75} /> Edit
     </button>
     <button class="key wide" onclick={onexport} title="Export the selected photos">
       <Download size={19} strokeWidth={1.75} /> Export

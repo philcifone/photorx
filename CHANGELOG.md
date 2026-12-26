@@ -39,14 +39,36 @@ version always opens in a later one.
   the panel on a computer, where a chevron hides it. It follows every change.
   Tap it to switch between colors and brightness. A light at each end shows
   when blacks or highlights are lost; tap it to see where on the photo.
-- **A pull-down menu on phones.** The tab at the top left has the folder's
-  name, with room to read it, and the way back. Pull it down, or tap it, for
-  all folders, the theme and Settings.
+- **Breadcrumbs** under the top bar: every folder on the way to where you are,
+  and the open photo. Tap one to go there. They take the place of the back
+  arrows, the X in the photo view and the folder's name in the bar.
+- **Edited photos show it:** a small lit aperture under the photo in the grid,
+  beside its flag and stars, and at the right of the photo view's bottom bar.
+- **A pull-down menu on phones.** Pull down the arrow beside photoRx, or tap it,
+  for all folders, the theme and Settings. photoRx itself goes to the folders.
 - **A magnifier for small brushes,** which shows what your finger covers. Off
   until you switch it on in Settings.
 
 ### Changed
 
+- **The folder list's chevrons are at the left,** and open a folder in place
+  without leaving the page. Choosing a folder opens it in the list too.
+  The folder you are in is lit, with its parents open.
+- **A folder's list of subfolders folds away,** by the chevron at its top, so a
+  long one does not push the photos off the screen. Each folder remembers.
+- That list's first row now reads "View all folder and subfolder images".
+- Excluding a folder is a right click on it, or press and hold on a phone; the
+  eye that showed beside its name is gone. On a phone the question slides up
+  from the foot of the screen.
+- **The folder list can be made wider or narrower:** drag the line between it
+  and the photos. Double-click it for the usual width.
+- The folder lists lie on the same gray as the grid, and the filter keys have as
+  much room below them as above.
+- Cards have one kind of corner everywhere, sharper than before: folders, steps,
+  settings and export.
+- Edit's icon is an aperture.
+- On a phone held sideways, the top bar's tabs are the size they are on a
+  computer.
 - **Straighten and Perspective have plain sliders,** in place of the ruler dials,
   and the photo follows them at once, however slow the connection.
 - **Arrow keys step a slider:** point at one and press left or right, with Shift
@@ -113,6 +135,8 @@ version always opens in a later one.
 
 ### Fixed
 
+- The Steps card's keys no longer jump sideways as the list's edit mode opens or
+  closes.
 - Two steps of the same kind could have the same number after Unsmush. Edits
   saved that way are put right when they open.
 - The photo no longer shifts by a fraction of a pixel when the sharp picture

@@ -458,6 +458,15 @@ release's full plan is in `docs/archive/build-plans.md`.
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
+  - **The Steps bar staying put** beside the add tab and in Edit mode, as the
+    Canvas card does there now: `.clear` on `.head` too, with its margin and
+    padding gliding together, or its keys jump (photoRx `StepStack.svelte`).
+    Its Canvas card's rule stops at `:not(.editing)`: check that it does not
+    jump as Edit mode opens.
+  - **Sharper cards:** `--radius` and `--radius-lg` at 8 px, a new
+    `--radius-window` at 14 for dialogs and the phone's sheet, and the cards
+    with their own 10 or 12 px moved onto them (photoRx `app.css`,
+    `depth-photorx.css`, which also has the dragged card's).
   - **Step numbers after Unsmush:** `stepnames.ts` counts the smush's steps
     and repairs twins (photoRx `stepnames.ts`, and `numberSteps` in
     `app.svelte.ts`).

@@ -67,7 +67,8 @@
     selectedCount?: number;
     onclearselection?: () => void;
     /** Select mode is on: the filter rows rest, dimmed and out of reach, so
-     *  the only flag and star keys that work are the bar's, which set. */
+     *  the only flag and star keys that work are the bar's, which set. In a
+     *  folder with no photos of its own they rest too. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
      *  under the top bar rather than over it (Phil, 2026-12-04). */
@@ -275,19 +276,20 @@
   .rest {
     transition: opacity 0.2s;
   }
-  /* Select mode: resting (see `off`). */
+  /* Resting (see `off`). */
   .rest.off {
     opacity: 0.4;
     filter: saturate(0.4);
   }
-  /* 6 px more above the first row than below, clear of the top bar. */
+  /* 12 px above the keys and 12 below them. The two rows stand closer
+     together than that. */
   .filter,
   .view {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px 22px;
-    padding: 15px 12px 10px;
+    padding: 12px 12px 9px;
     color: var(--fg);
   }
   .key {
@@ -296,14 +298,14 @@
   /* The second toolbar: a hairline above, a little shorter. */
   .view {
     padding-top: 6px;
-    padding-bottom: 7px;
+    padding-bottom: 12px;
     border-top: 1px solid var(--line);
   }
   .stars {
     display: flex;
     align-items: center;
     gap: 4px;
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   .star {
     width: 32px;
@@ -373,7 +375,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   /* A key per color, its circle as the cull bar's (app.css .label-dot). */
   .dot {
@@ -456,6 +458,9 @@
     }
     .filter {
       padding-top: 12px;
+    }
+    .view {
+      padding-bottom: 12px;
     }
     .flags .key {
       padding: 0 9px;

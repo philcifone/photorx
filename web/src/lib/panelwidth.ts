@@ -1,35 +1,42 @@
-// RX-UI: the panel's width by hand, a near copy of glitchRx's.
-// The steps panel's width on a desktop, set by dragging its left edge.
-// Copied from glitchRx (its D-103, 2026-12-07; SPEC D-9). Kept per device
-// in localStorage, as the theme is: a convenience, so a blocked or empty
-// store just means the default.
+// RX-UI: a side panel's width by hand, from glitchRx's (its D-103), here for
+// two panels, with Splitter.svelte as the divider.
+// Kept per device in localStorage, as the theme is: a convenience, so a
+// blocked or empty store just means the default.
 
-export const DEFAULT_WIDTH = 380;
-export const MIN_WIDTH = 320;
-/** Never wider than this, nor than leaves the photo `MIN_STAGE` px. */
-export const MAX_WIDTH = 760;
+/** A panel whose width can be dragged, in px. */
+export interface Panel {
+  key: string;
+  start: number;
+  min: number;
+  /** Never wider than this, nor than leaves the photos `MIN_STAGE`. */
+  max: number;
+}
 export const MIN_STAGE = 360;
-const KEY = 'photorx.panelWidth';
+
+/** The editor's steps. */
+export const STEPS: Panel = { key: 'photorx.panelWidth', start: 380, min: 320, max: 760 };
+/** The folder list. */
+export const FOLDERS: Panel = { key: 'photorx.foldersWidth', start: 280, min: 200, max: 640 };
 
 /** A width kept inside the limits for a window `viewport` px wide. */
-export function clampWidth(w: number, viewport: number): number {
-  const most = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, viewport - MIN_STAGE));
-  return Math.round(Math.min(most, Math.max(MIN_WIDTH, w)));
+export function clampWidth({ min, max }: Panel, w: number, viewport: number): number {
+  const most = Math.max(min, Math.min(max, viewport - MIN_STAGE));
+  return Math.round(Math.min(most, Math.max(min, w)));
 }
 
-export function savedWidth(): number {
+export function savedWidth({ key, start }: Panel): number {
   try {
-    const n = Number(localStorage.getItem(KEY));
-    return Number.isFinite(n) && n > 0 ? n : DEFAULT_WIDTH;
+    const n = Number(localStorage.getItem(key));
+    return Number.isFinite(n) && n > 0 ? n : start;
   } catch {
-    return DEFAULT_WIDTH;
+    return start;
   }
 }
 
-export function saveWidth(w: number): void {
+export function saveWidth({ key, start }: Panel, w: number): void {
   try {
-    if (w === DEFAULT_WIDTH) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, String(w));
+    if (w === start) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(w));
   } catch {
     // Private window or blocked storage: the width lasts this visit.
   }

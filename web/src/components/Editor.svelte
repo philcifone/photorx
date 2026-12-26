@@ -33,7 +33,8 @@
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
-  import { clampWidth, DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, saveWidth, savedWidth } from '../lib/panelwidth';
+  import { STEPS } from '../lib/panelwidth';
+  import Splitter from './Splitter.svelte';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
@@ -232,41 +233,9 @@
     if (app.busy || app.working) return work.begin();
   });
 
-  // The steps panel's width on a desktop: drag its left edge (or use the
-  // arrow keys on it), double-click to reset. From glitchRx (its D-103).
-  let panelW = $state(clampWidth(savedWidth(), innerWidth));
-  let resizing = $state<{ x: number; w: number } | null>(null);
-
-  function setPanel(w: number) {
-    panelW = clampWidth(w, innerWidth);
-  }
-
-  function resizeDown(e: PointerEvent) {
-    if (e.button !== 0) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    resizing = { x: e.clientX, w: panelW };
-  }
-
-  function resizeMove(e: PointerEvent) {
-    // Dragging left widens the panel.
-    if (resizing) setPanel(resizing.w + resizing.x - e.clientX);
-  }
-
-  function resizeUp() {
-    if (!resizing) return;
-    resizing = null;
-    saveWidth(panelW);
-  }
-
-  function resizeKey(e: KeyboardEvent) {
-    const step = e.shiftKey ? 64 : 16;
-    if (e.key === 'ArrowLeft') setPanel(panelW + step);
-    else if (e.key === 'ArrowRight') setPanel(panelW - step);
-    else if (e.key === 'Home') setPanel(DEFAULT_WIDTH);
-    else return;
-    e.preventDefault();
-    saveWidth(panelW);
-  }
+  // The steps panel's width on a desktop, set by its divider.
+  let panelW = $state(STEPS.start);
+  let resizing = $state(false);
   /** The stage's share while a finger drags the panel. */
   let dragShare = $state<number | null>(null);
   let sheetEl = $state<HTMLElement>();
@@ -447,15 +416,14 @@
   }
 </script>
 
-<!-- A smaller window keeps the panel inside its limits. -->
-<svelte:window onkeydowncapture={onkey} {onkeyup} onresize={() => setPanel(panelW)} />
+<svelte:window onkeydowncapture={onkey} {onkeyup} />
 
 <section
   class="editor"
   class:expanded={sheetExpanded || writing}
   class:full
   class:cropping={!!app.cropping}
-  class:grabbing={dragShare !== null || resizing !== null}
+  class:grabbing={dragShare !== null || resizing}
   style:--panel-w={`${panelW}px`}
   style:grid-template-rows={dragRows}
   aria-label="Edit {photo.name}"
@@ -571,31 +539,10 @@
 
   <!-- One color from its handle down (rx-ui's depth.css). -->
   <aside class="sheet one-pane" bind:this={sheetEl} aria-label="Steps">
-    <!-- Desktops: drag to make the panel wider or narrower. A focusable
-         separator with a value is ARIA's resizable splitter, which the
-         checker does not count as interactive. -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div
-      class="resizer"
-      class:on={resizing !== null}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Panel width"
-      aria-valuenow={panelW}
-      aria-valuemin={MIN_WIDTH}
-      aria-valuemax={MAX_WIDTH}
-      tabindex="0"
-      title="Drag to resize; double-click to reset"
-      onpointerdown={resizeDown}
-      onpointermove={resizeMove}
-      onpointerup={resizeUp}
-      onpointercancel={resizeUp}
-      ondblclick={() => {
-        setPanel(DEFAULT_WIDTH);
-        saveWidth(panelW);
-      }}
-      onkeydown={resizeKey}
-    ></div>
+    <!-- Desktops: drag to make the panel wider or narrower. -->
+    <div class="resizer">
+      <Splitter panel={STEPS} edge="left" label="Panel width" bind:width={panelW} bind:held={resizing} />
+    </div>
     <!-- Phones: the sheet's grabber (hidden on wider screens). -->
     <div class="grabber" inert={info}>
       <Handle
@@ -744,14 +691,14 @@
 </section>
 
 <style>
-  /* Under photoRx's top bar, whose green tab and back arrow serve edit
+  /* Under photoRx's top bar, whose green tab and breadcrumbs serve edit
      mode. The rest is glitchRx's grid: the photo and the steps panel, over
      the status line (glitchRx's tool rail column is cut: the add tab sits
      on the panel's edge on a desktop too). */
   .editor {
     --ease: cubic-bezier(0.32, 0.72, 0, 1); /* an iOS sheet's settle */
     position: fixed;
-    inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
+    inset: calc(var(--head-h) + env(safe-area-inset-top)) 0 0 0;
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px);
@@ -970,7 +917,7 @@
   }
   .graph {
     height: 88px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     overflow: hidden;
     background: color-mix(in srgb, var(--track) var(--track-ink), transparent);
     box-shadow: var(--field);
@@ -1020,42 +967,6 @@
 
   .grabber {
     display: none;
-  }
-
-  /* The panel's left edge: a wide grab area over the hairline, a green
-     line while held or focused. */
-  .resizer {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 7px;
-    z-index: 5;
-    cursor: col-resize;
-    touch-action: none;
-  }
-
-  .resizer::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 2px;
-    background: var(--accent);
-    opacity: 0;
-    transition: opacity 0.15s ease;
-  }
-
-  .resizer.on::after,
-  .resizer:focus-visible::after {
-    opacity: 1;
-  }
-
-  @media (hover: hover) {
-    .resizer:hover::after {
-      opacity: 0.5;
-    }
   }
 
   @media (max-width: 760px) {
@@ -1203,7 +1114,7 @@
     /* The sheet's rounded top overlaps the stage by its radius: the
        stage keeps that much room free at its foot. */
     .stage {
-      padding-bottom: var(--radius-lg);
+      padding-bottom: var(--radius-window);
     }
 
     .zoom-area {
@@ -1216,9 +1127,9 @@
       /* It runs on under the sheet, into the room the stage keeps there, so
          it shows behind the rounded corners and the sheet floats over it: a
          well with no lower lip, which drew a line across. */
-      height: calc(40px + var(--radius-lg));
-      padding-bottom: var(--radius-lg);
-      margin-bottom: calc(-1 * var(--radius-lg));
+      height: calc(40px + var(--radius-window));
+      padding-bottom: var(--radius-window);
+      margin-bottom: calc(-1 * var(--radius-window));
       box-shadow: inset calc(var(--light-x) * var(--well-y)) var(--well-y) var(--well-blur)
         rgb(0 0 0 / var(--well-shade));
       border-top: none;
@@ -1243,7 +1154,7 @@
 
     /* Over the steps sheet's rounded top too. */
     .drawer {
-      margin-top: calc(-1 * var(--radius-lg));
+      margin-top: calc(-1 * var(--radius-window));
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */
@@ -1252,8 +1163,8 @@
     }
     .sheet {
       border-left: none;
-      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      margin-top: calc(-1 * var(--radius-lg));
+      border-radius: var(--radius-window) var(--radius-window) 0 0;
+      margin-top: calc(-1 * var(--radius-window));
       /* Raised, its shadow falling up, over the photo. */
       box-shadow: var(--rims), 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
       position: relative;
@@ -1261,6 +1172,7 @@
     }
 
     .grabber {
+      --radius-lg: var(--radius-window); /* rx-ui's Handle has the sheet's corners */
       display: block;
       flex: none;
     }
