@@ -112,7 +112,7 @@
   class="bar"
   class:open
   id="info-bar"
-  aria-label="Metadata & keywording"
+  aria-label="Metadata & Keywords"
   style:height={writing && phone ? '78%' : `${openH}px`}
   style:--closed-h="{closedH}px"
   style:--slide="{slide}ms"
@@ -124,7 +124,7 @@
         {#if facts?.width && facts.height}<span class="wide">{facts.width}x{facts.height}</span>{/if}
         <span>{formatLabel(photo.kind)}{#if facts}, {formatSize(facts.size)}{/if}</span>
       {:else}
-        <span>METADATA &amp; KEYWORDING</span>
+        <span>Metadata &amp; Keywords</span>
       {/if}
     </BarLine>
   </div>

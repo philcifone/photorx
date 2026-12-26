@@ -300,8 +300,17 @@ Views:
 
 - **Folders:** the tree as it is on disk, with counts. Opening a folder shows
   its subfolders that hold photos as a list above its own photos, so a folder
-  with no photos of its own (`upload/`) leads somewhere. On a phone, the
-  back arrow goes up one folder.
+  with no photos of its own (`upload/`) leads somewhere.
+- **The head** is the same on every page: the top bar, with photoRx in its name
+  tab (a tap goes to the folder list), and the breadcrumbs in a row under it
+  (`Crumbs.svelte`, `lib/crumbs.ts`): Folders, each folder on the way, and an
+  open photo last. Every step but the last goes there; the one a photo was
+  opened from goes back, so the grid keeps its place and filter. A path too
+  long scrolls sideways, starting at its end. The folder list and All photos
+  have no breadcrumbs; a photo opened from All photos has them, and says its
+  folder. Compare and a phone's crop screen cover the head. On a phone the
+  arrow on the name tab pulls down a menu (`PullTab.svelte`): all folders, the
+  theme, Settings, the version.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
   rows are in the page), so "all 100k photos" scrolls as smoothly as one folder.
   Thumbnails load five at a time from the grid's own queue (`thumbqueue.ts`):
@@ -331,7 +340,7 @@ Views:
     While it is open a finger's tap works as a click: it shows that photo,
     and a second tap opens it. Closing it on a phone clears the ring.
     Starting select mode closes it; it can be opened again there.
-    With no photo chosen its line reads METADATA & KEYWORDING.
+    With no photo chosen its line reads Metadata & Keywords.
 - **Compare:** two up, side by side.
 - **Turn:** a key on the loupe's cull bar and the select bar, before Undo,
   turns the photo (or every selected photo) a quarter turn clockwise
@@ -420,8 +429,8 @@ own differences in `web/src/depth-photorx.css`):
   its name (rx-ui's `ChannelLed`): lit when the channel is changed, dark when not.
 - **Color labels** on keys are a ring; on, the circle fills and glows.
 - **Photos are never shaded.** In the grid each casts a shadow on the stage,
-  drawn outside it. In the photo view and edit mode the top bar's shadow lies
-  under the photo, and its tabs' shadows end at their own feet. The stage is a neutral gray: `#c8c8c8` in light,
+  drawn outside it. In the photo view and edit mode the head's shadow lies
+  under the photo. The stage is a neutral gray: `#c8c8c8` in light,
   `#2f2f2f` in dark.
 
 ## 8. Metadata
@@ -845,10 +854,6 @@ its next step (`edit::stop`), and the steps already run stay kept.
   phone it lies behind the photo count, always; on a desktop it is on top of
   the panel, folded away per device. Its lights mark what is clipped (any
   channel at its end, or all three black) over the photo and its sharp part.
-- **On a phone the name tab** (`PullTab.svelte`) says where you are and pulls
-  a menu down: all folders, the theme, Settings, the version. `../` before
-  the folder's name says it is a place. A name too long is cut in its
-  middle. Only the arrow at its end opens it.
 - **Common tools go without words:** no line beside their settings and no
   More info (the list: `web/src/editor/lib/plain.ts`). The line still shows
   on hovering a setting's name.

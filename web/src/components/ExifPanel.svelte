@@ -106,7 +106,7 @@
   }
 </script>
 
-<section class="panel" aria-label="Metadata & keywording">
+<section class="panel" aria-label="Metadata & Keywords">
   <!-- Always in place, so its keyword field keeps the cursor from photo
        to photo; it waits while a photo's details load. -->
   <div class="written">

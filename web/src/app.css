@@ -103,6 +103,8 @@
   --pad: 16px;
   --touch: 44px;
   --bar-h: 44px; /* the family bar: philcifone.com, glitchRx (2026-12-01; was 52) */
+  --crumbs-h: 0px; /* the breadcrumbs under it, on a page that has them */
+  --head-h: calc(var(--bar-h) + var(--crumbs-h));
   /* Color labels and culling marks: Gruvbox's bright hues, which read on
      both the light and the dark stage. */
   --label-red: #fb4934;
@@ -121,6 +123,9 @@
   --st-dur: 825ms;
   --sl-dist: 4%;
   --sl-dur: 240ms;
+}
+:root:has(.breadcrumbs) {
+  --crumbs-h: 34px;
 }
 
 *,

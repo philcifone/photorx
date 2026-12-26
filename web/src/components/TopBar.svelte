@@ -1,74 +1,76 @@
 <!-- RX-UI: the bar and its tabs, copied in all three apps. -->
 <!-- The family top bar (~/.claude/patterns/top-bar.md; chosen by Phil,
      2026-11-30): "photoRx" in a dark tab hanging from the top-left corner,
-     then a frosted bar in the cards' color with the folder, its count,
-     rescan, the theme toggle and Settings, and at the right the name tab's
+     then a frosted bar in the cards' color with the folder's count, rescan,
+     the theme toggle and Settings, and at the right the name tab's
      mirror image in green: the main action. Edit, on the current photo;
      in edit mode, Export the edited photo (D-49, Phil, 2026-12-04; it was
      Export from 2026-12-01, which moved to the filter rows). While a mask
      is worked on it is Done, a check, as glitchRx's: a stray tap up there
      ends the mask rather than opening Export.
 
-     On phones the name tab says where you are: photoRx on the folder list,
-     else the folder's name, with the way back on it. It pulls down a menu
-     with the theme, Settings and all folders, which leave the bar
-     (PullTab.svelte). Export becomes an icon.
+     Where you are is the row under it, the breadcrumbs (Crumbs.svelte). The
+     same bar stands over the grid, the photo view and edit mode.
+
+     On phones the name tab pulls down a menu with the theme, Settings and
+     all folders, which leave the bar (PullTab.svelte). Export becomes an icon.
 
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Check, ChevronLeft, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { Check, Download, Moon, PencilSparkles, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import Crumbs from './Crumbs.svelte';
   import HangingTab from './HangingTab.svelte';
   import PullTab from './PullTab.svelte';
   import { hangingCurve, lineEnd } from '../lib/edgetab';
+  import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
 
   let {
-    where,
+    crumbs,
+    onback,
     count,
     total = null,
-    inFolder,
-    upHref,
+    away,
     scanning,
     onrescan,
     onsettings,
     action,
-    onback = null,
     version = '',
     tools = null,
+    over = false,
     tabEdge = $bindable(0),
   }: {
-    /** The open folder's path, or '' on the folder list. */
-    where: string;
+    /** Where you are (lib/crumbs.ts); none on the folder list. */
+    crumbs: Crumb[];
+    /** Leave the open photo, or edit mode, for the grid. */
+    onback: () => void;
     /** Photos showing in the open folder (hidden when 0, and on a phone in
      *  edit mode, where the row under the photo says how many). */
     count: number;
     /** All photos in the folder, when a filter shows fewer: "50 of 1,237". */
     total?: number | null;
-    inFolder: boolean;
-    /** Where the phone's back arrow goes: up one folder. */
-    upHref: string;
+    /** Somewhere else than the folder list. */
+    away: boolean;
     scanning: boolean;
     onrescan: () => void;
     onsettings: () => void;
     /** The green tab: Edit, or in edit mode Export (D-49), or Done. */
     action: { kind: 'edit' | 'export' | 'done'; enabled: boolean; title: string; run: () => void };
-    /** In edit mode: the back arrow leaves it, on every screen size. */
-    onback?: (() => void) | null;
     /** The server's, at the foot of the phone's menu. */
     version?: string;
-    /** In edit mode: its keys (EditKeys), where Rescan is. */
+    /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
     tools?: Snippet | null;
+    /** Over the photo view, which covers the page. */
+    over?: boolean;
     /** Out: where the position line stops, px from the right (lineEnd). */
     tabEdge?: number;
   } = $props();
 
   // The tabs are measured, because their depth changes in a home-screen app
   // (they reach up behind the status bar), and the curve is drawn to fit.
-  // Measured on the green tab, which always shows: on phones inside a folder the
-  // name tab is hidden and would measure 0.
   const DEPTH = 48; // px below the safe area: the bar's 44, and 4 more (the family's 44/48, as glitchRx, 2026-12-01; was 52/58)
   let tabH = $state(DEPTH);
   let endW = $state(140);
@@ -81,12 +83,7 @@
 
   /** One column (App.svelte): the name tab pulls down. */
   const phone = new MediaQuery('max-width: 720px');
-  let barW = $state(390);
-  let keysW = $state(90);
   let pullW = $state(114);
-
-  // On phones, the folder's own name rather than a path cut off midway.
-  const leaf = $derived(where.slice(where.lastIndexOf('/') + 1));
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
   // in dark. It is a shortcut; Settings also offers System.
@@ -97,20 +94,17 @@
 </script>
 
 <header
-  class={{ 'over-photo': tools !== null }}
-  bind:clientWidth={barW}
+  id="top-bar"
+  class={{ 'over-photo': tools !== null, over }}
   style:--name-w={phone.current ? `${pullW}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
   style:--tab-h="{DEPTH}px"
 >
   {#if phone.current}
     <PullTab
-      name={inFolder ? leaf : ''}
-      {upHref}
-      {onback}
+      {away}
       {onsettings}
       {version}
-      most={barW - endW - keysW - 8}
       depth={DEPTH}
       safe={Math.max(0, tabH - DEPTH)}
       bind:width={pullW}
@@ -122,13 +116,7 @@
   {/if}
 
   <div class="middle">
-    {#if onback && !phone.current}
-      <button class="icon-btn flat back" onclick={onback} aria-label="Back to the photos" title="Back to the photos (Escape)">
-        <ChevronLeft size={22} strokeWidth={1.75} />
-      </button>
-    {/if}
-    <span class="where" title={where}>{phone.current ? '' : where}</span>
-    <div class="keys" bind:clientWidth={keysW}>
+    <div class="keys">
       {#if tools && phone.current}
         <!-- Editing on a phone: the row under the photo says how many. -->
       {:else if total !== null}
@@ -190,6 +178,8 @@
       {/if}
     </HangingTab>
   </button>
+
+  {#if crumbs.length}<div class="path"><Crumbs {crumbs} {onback} /></div>{/if}
 </header>
 
 <style>
@@ -216,10 +206,22 @@
       calc(var(--name-w) + var(--safe-left))
       minmax(0, 1fr)
       calc(var(--end-w) + var(--safe-right));
-    grid-template-rows: var(--bar-h);
+    grid-template-rows: var(--bar-h) auto;
     align-items: center;
     padding-top: var(--safe-top);
     color: var(--fg);
+  }
+  header.over {
+    z-index: 11; /* the photo view is 10 */
+  }
+
+  /* The breadcrumbs, behind the tabs' feet, which hang over them. */
+  .path {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    position: relative;
+    z-index: -1;
   }
 
   /* The bar: the cards' color, frosted, on a layer behind the contents. It
@@ -228,7 +230,7 @@
   header::before {
     content: '';
     position: absolute;
-    inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) 0
+    inset: 0 calc(var(--safe-right) + max(0px, var(--end-w) - var(--flare) - 6px)) var(--crumbs-h)
       calc(var(--safe-left) + max(0px, var(--name-w) - var(--flare) - 6px));
     z-index: -1;
     border-bottom: 1px solid var(--line);
@@ -309,23 +311,10 @@
     border-radius: 6px;
   }
 
-  /* In edit mode the bar is at a photo, and nothing falls on it: the editor
-     draws the bar's shadow under the photo, and a tab's ends with its side,
-     4px under its face. On a phone the photo starts at the face's foot, so the
-     side ends there too: dark and see-through, it reads as a shadow. The menu
-     pulled down does cast one. On a wide screen the green tab is over the
-     steps' panel, and keeps its. */
-  .over-photo::before {
+  /* At a photo nothing falls on it: the photo view and the editor draw the
+     head's shadow under the photo. */
+  .over-photo .path :global(.breadcrumbs) {
     box-shadow: none;
-  }
-  .over-photo :global(:is(.name.tab, .pull:not(.out) .tab) .side) {
-    clip-path: inset(-40px -40px -4px);
-  }
-  @media (max-width: 760px) {
-    .over-photo .end :global(.side),
-    .over-photo :global(.pull:not(.out) .tab .side) {
-      clip-path: inset(-40px -40px 0);
-    }
   }
 
   /* ---- The bar's contents ---------------------------------------- */
@@ -335,16 +324,9 @@
     min-width: 0;
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     padding: 0 4px 0 8px;
-  }
-  .where {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg-dim);
   }
   .count {
     flex: none;
@@ -387,7 +369,7 @@
       gap: 0;
       padding: 0 2px;
     }
-    /* "1,237", not "1,237 photos": the folder's name needs the room. */
+    /* "1,237", not "1,237 photos". */
     .unit {
       display: none;
     }

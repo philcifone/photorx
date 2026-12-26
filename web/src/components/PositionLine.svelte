@@ -2,38 +2,37 @@
      sliding along a faint track across the top, showing where you are
      between the first and last photo shown. Position only: not picks, not
      progress through decisions. In the grid it follows the scroll, along
-     the stage's top edge; in the photo view it shows the open photo, just
-     under the header with X and the name (Phil, 2026-12-01). It reads as "where", not "how far", so the
-     marker is a fixed short length rather than a bar that fills. It ends at
-     the green tab, tucked a little under it, so the last photo's marker
-     still shows. -->
+     the stage's top edge, under the breadcrumbs; in the photo view it shows the
+     open photo, in the same place (Phil, 2026-12-01). It reads as "where", not "how far", so the
+     marker is a fixed short length rather than a bar that fills. On
+     a page without breadcrumbs it ends at the green tab, tucked a little
+     under it, so the last photo's marker still shows. -->
 <script lang="ts">
   let {
     at,
     end = 0,
-    under = false,
+    wide = false,
   }: {
     /** Where, from 0 (the first photo) to 1 (the last); null hides it. */
     at: number | null;
     /** How far from the right edge it stops, px (lineEnd in edgetab.ts). */
     end?: number;
-    /** Along the bottom edge of the element it is placed in (the photo
-     *  view's header), instead of the stage's top. */
-    under?: boolean;
+    /** The whole screen's width: no folder column (the photo view). */
+    wide?: boolean;
   } = $props();
 </script>
 
 {#if at !== null}
-  <div class="line" class:under style:right="{end}px" aria-hidden="true">
+  <div class="line" class:wide style:right="{end}px" aria-hidden="true">
     <span class="marker" style:--at={Math.min(1, Math.max(0, at))}></span>
   </div>
 {/if}
 
 <style>
-  /* The stage's top edge, below the top bar (whose tabs hang over it). */
+  /* The stage's top edge, below the top bar and its breadcrumbs. */
   .line {
     position: fixed;
-    top: calc(var(--bar-h) + env(safe-area-inset-top));
+    top: calc(var(--head-h) + env(safe-area-inset-top));
     left: 280px; /* the folder column */
     right: 0;
     height: 2px;
@@ -41,15 +40,12 @@
     background: rgb(0 0 0 / 0.08); /* the track: faint on the gray surround */
     pointer-events: none;
   }
-  .line.under {
-    position: absolute;
-    top: 100%;
+  .line.wide {
     left: 0;
-    z-index: 0; /* behind the Edit tab, which comes after it in the page */
     background: rgb(128 128 128 / 0.18);
   }
   @media (max-width: 720px) {
-    .line:not(.under) {
+    .line {
       left: 0;
     }
   }

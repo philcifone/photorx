@@ -744,14 +744,14 @@
 </section>
 
 <style>
-  /* Under photoRx's top bar, whose green tab and back arrow serve edit
+  /* Under photoRx's top bar, whose green tab and breadcrumbs serve edit
      mode. The rest is glitchRx's grid: the photo and the steps panel, over
      the status line (glitchRx's tool rail column is cut: the add tab sits
      on the panel's edge on a desktop too). */
   .editor {
     --ease: cubic-bezier(0.32, 0.72, 0, 1); /* an iOS sheet's settle */
     position: fixed;
-    inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
+    inset: calc(var(--head-h) + env(safe-area-inset-top)) 0 0 0;
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px);

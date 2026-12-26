@@ -18,7 +18,7 @@
 <style>
   .line {
     position: fixed;
-    top: calc(var(--bar-h) + env(safe-area-inset-top));
+    top: calc(var(--head-h) + env(safe-area-inset-top));
     left: 0;
     right: 0;
     height: 2px;

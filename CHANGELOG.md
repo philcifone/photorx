@@ -39,9 +39,11 @@ version always opens in a later one.
   the panel on a computer, where a chevron hides it. It follows every change.
   Tap it to switch between colors and brightness. A light at each end shows
   when blacks or highlights are lost; tap it to see where on the photo.
-- **A pull-down menu on phones.** The tab at the top left has the folder's
-  name, with room to read it, and the way back. Pull it down, or tap it, for
-  all folders, the theme and Settings.
+- **Breadcrumbs** under the top bar: every folder on the way to where you are,
+  and the open photo. Tap one to go there. They take the place of the back
+  arrows, the X in the photo view and the folder's name in the bar.
+- **A pull-down menu on phones.** Pull down the arrow beside photoRx, or tap it,
+  for all folders, the theme and Settings. photoRx itself goes to the folders.
 - **A magnifier for small brushes,** which shows what your finger covers. Off
   until you switch it on in Settings.
 

@@ -37,6 +37,8 @@ Updated 2026-12-25.
 
 ## Waiting on Phil
 
+- **Breadcrumbs under the top bar:** `breadcrumbs`, to try on 7980. It replaces
+  `name-tab` (`../` in the tab), which can go if Phil keeps this.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear

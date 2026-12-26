@@ -7,11 +7,11 @@
      and Ctrl+Z (D-32), not a gesture. What the double tap does is a
      setting (D-34); pick by default.
 
-     The header is one translucent bar (Phil, 2026-12-01) holding X, the
-     name and Compare. The photo's details are in the bottom bar (InfoBar),
-     which App draws over this view and the grid alike: the photo and the
-     cull bar stand above it, and move up as it opens (`foot`). X stays down a moment (CLOSE_MS) before the loupe
-     closes, so the press is seen.
+     The top bar (TopBar.svelte) stands over this view as over the grid, with
+     Compare and Edit on it and the photo's name in the breadcrumbs. The
+     photo's details are in the bottom bar (InfoBar), which App draws over
+     this view and the grid alike: the photo and the cull bar stand above it,
+     and move up as it opens (`foot`).
      The grid thumbnail shows at once (it is already cached) and the sharper
      preview replaces it when it arrives.
 
@@ -30,14 +30,11 @@
      The math is in lib/zoom.ts. -->
 <script lang="ts">
   import { work, DELAY_MS } from '../lib/work.svelte';
-  import { ChevronLeft, ChevronRight, Columns2, Flag, FlagOff, PencilSparkles, Undo2, X } from '@lucide/svelte';
-  import HangingTab from './HangingTab.svelte';
-  import { hangingCurve, lineEnd } from '../lib/edgetab';
+  import { ChevronLeft, ChevronRight, Flag, FlagOff, Undo2 } from '@lucide/svelte';
   import { cubicInOut } from 'svelte/easing';
   import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
   import { doubleTapPatch, keyAction, keyFor, stampFor, type DoubleTap, type Stamp } from '../lib/cull';
-  import { Presser } from '../lib/press.svelte';
   import CullBar from './CullBar.svelte';
   import { SLIDE } from './InfoBar.svelte';
   import PositionLine from './PositionLine.svelte';
@@ -83,38 +80,6 @@
     onkeywords: () => void;
     onturn?: (dir: 1 | -1) => void;
   } = $props();
-
-  // The header's keys (X and Info), pressed like the cull bar's.
-  const header = new Presser();
-
-  // The Edit tab: the top bar's green tab, hanging at the header's right
-  // end (Phil, 2026-12-04). Measured, so its curve fits its depth, which
-  // grows with the safe area in a home-screen app.
-  let editH = $state(56);
-  let editW = $state(124);
-  const editCurve = $derived(hangingCurve(editH, Math.min(52, editW - 24)));
-  const CLOSE_MS = 160;
-  let closing = false;
-
-  /** Press X, then close once the press has been seen. */
-  function close() {
-    if (closing) return;
-    closing = true;
-    header.press('close', CLOSE_MS);
-    setTimeout(onclose, still ? 0 : CLOSE_MS);
-  }
-
-  /** Edit waits like close: on a phone the photo view leaves on the
-   *  finger's lift, and the click the browser sends after it would land on
-   *  whatever lay under the Edit key (the top bar's Settings). Waiting
-   *  keeps that click on the photo view. Always waits, even with reduced
-   *  motion: the wait is for the click, not an animation. */
-  function edit() {
-    if (closing) return;
-    closing = true;
-    header.press('edit', CLOSE_MS);
-    setTimeout(onedit, CLOSE_MS);
-  }
 
   const photo = $derived(photos[index]);
   let bar = $state<CullBar>();
@@ -338,6 +303,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (document.querySelector('dialog[open]')) return; // Settings, over it
     // Typing in the bottom bar (a title, a keyword) is the field's own:
     // no culling key, arrow or Escape may act on it.
     if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
@@ -347,8 +313,10 @@
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    // A button of the bottom bar with the focus has its own Enter and Space.
-    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement | null)?.closest?.('#info-bar button')) return;
+    // A button of the bottom bar with the focus has its own Enter and Space,
+    // and one of the top bar for someone moving by Tab (main.ts).
+    const own = 'tabbing' in document.documentElement.dataset ? '#info-bar button, #top-bar :is(a, button)' : '#info-bar button';
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement | null)?.closest?.(own)) return;
     const cull = keyAction(e.code, e.shiftKey, photo);
     if (cull) {
       e.preventDefault();
@@ -368,12 +336,9 @@
       return;
     }
     if (e.code === 'KeyE') {
-      if (!e.repeat) edit();
+      if (!e.repeat) onedit();
     } else if (e.code === 'KeyC') {
-      if (!e.repeat && index + 1 < photos.length) {
-        header.press('compare');
-        oncompare();
-      }
+      if (!e.repeat && index + 1 < photos.length) oncompare();
     } else if (e.code === 'KeyZ') {
       if (!e.repeat) toggleZoom(zoomPoint());
     } else if (e.key === 'Escape' && (zoomed || pendingZ)) {
@@ -387,7 +352,7 @@
     } else if (e.key === 'Escape' && info) oninfo();
     else if (e.key === 'ArrowRight') go(1);
     else if (e.key === 'ArrowLeft') go(-1);
-    else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') close();
+    else if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') onclose();
     else return;
     e.preventDefault();
   }
@@ -416,7 +381,7 @@
   }
 
   function down(e: PointerEvent) {
-    const onControl = (e.target as Element).closest('button, a, header, .cull');
+    const onControl = (e.target as Element).closest('button, a, .cull');
     if (onControl) return;
     if (e.pointerType === 'mouse') {
       if (e.button !== 0 || !zoomed) return;
@@ -521,7 +486,7 @@
   style:--foot="{foot}px"
   style:--phone-slide="{SLIDE.phone}ms"
   style:--desktop-slide="{SLIDE.desktop}ms"
-  aria-owns="info-bar"
+  aria-owns="top-bar info-bar"
   role="dialog"
   aria-modal="true"
   aria-label={photo.name}
@@ -534,7 +499,7 @@
     if (e.pointerType === 'mouse') mouse = null;
   }}
 >
-  <!-- The box the photo is fitted into, between the header and the cull
+  <!-- The box the photo is fitted into, between the top bar and the cull
        bar. Zoomed, the photo runs on under both (they are translucent). -->
   <div class="box" bind:this={viewEl} bind:clientWidth={boxW} bind:clientHeight={boxH}>
     {#key photo.id}
@@ -602,52 +567,7 @@
     {/key}
   </div>
 
-  <header>
-    <button
-      class="icon-btn flat"
-      class:pressing={header.pressing === 'close'}
-      aria-label="Back to the grid (Escape)"
-      title="Back to the grid (Escape)"
-      {...header.key('close', close)}
-    >
-      <X size={19} strokeWidth={1.75} />
-    </button>
-    <div class="title">
-      <div class="line">
-        <span class="name">{photo.name}</span>
-      </div>
-      {#if photo.folder}
-        <!-- In "All photos below" (D-39): where this one is from. -->
-        <span class="from">{photo.folder}</span>
-      {/if}
-    </div>
-    <button
-      class="icon-btn flat"
-      class:pressing={header.pressing === 'compare'}
-      disabled={index + 1 >= photos.length}
-      aria-label="Compare with the next (C)"
-      title="Compare with the next (C)"
-      {...header.key('compare', oncompare)}
-    >
-      <Columns2 size={19} strokeWidth={1.75} />
-    </button>
-    <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} end={lineEnd(editW, editCurve.s)} under />
-    <!-- Edit, as the top bar's green tab: hanging from the top right. -->
-    <button
-      class="edit-tab tab end"
-      class:pressing={header.pressing === 'edit'}
-      style:--flare="{editCurve.s.toFixed(2)}px"
-      bind:clientHeight={editH}
-      bind:clientWidth={editW}
-      aria-label="Edit (E)"
-      title="Edit (E)"
-      {...header.key('edit', edit)}
-    >
-      <HangingTab id="tab-edit" w={editW} h={editH} visible={48} flip>
-        <PencilSparkles size={18} strokeWidth={2} /><span class="label">Edit</span>
-      </HangingTab>
-    </button>
-  </header>
+  <PositionLine at={photos.length > 1 ? index / (photos.length - 1) : null} wide />
 
   {#if zoomed || pendingZ}
     <button
@@ -697,13 +617,13 @@
     outline: none;
     overflow: hidden;
   }
-  /* The header's shadow falls on the stage, under the photo: photos are never
+  /* The top bar's shadow falls on the stage, under the photo: photos are never
      shaded. */
   .loupe::before {
     content: '';
     position: absolute;
     inset: 0 0 auto;
-    height: calc(var(--bar-h) + env(safe-area-inset-top));
+    height: calc(var(--head-h) + env(safe-area-inset-top));
     box-shadow: var(--cast);
   }
   .loupe.zoomed {
@@ -712,11 +632,11 @@
   .loupe.zoomed:active {
     cursor: grabbing;
   }
-  /* The box the photo fits in: room for the header above and the cull bar
+  /* The box the photo fits in: room for the top bar above and the cull bar
      below. */
   .box {
     position: absolute;
-    top: calc(env(safe-area-inset-top) + var(--bar-h) + 8px);
+    top: calc(env(safe-area-inset-top) + var(--head-h) + 8px);
     left: 8px;
     right: 8px;
     bottom: calc(84px + var(--foot));
@@ -765,7 +685,7 @@
   }
   .zoom-chip {
     position: absolute;
-    top: calc(env(safe-area-inset-top) + var(--bar-h) + 16px);
+    top: calc(env(safe-area-inset-top) + var(--head-h) + 16px);
     left: 50%;
     transform: translateX(-50%);
     padding: 4px 12px;
@@ -846,110 +766,6 @@
   }
   .sharp.shown {
     opacity: 1;
-  }
-  header {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    /* The family bar's height, as the grid's top bar (TopBar.svelte;
-       Phil, 2026-12-05: the two were 51 and 44 px), under the safe area. */
-    box-sizing: border-box;
-    height: calc(var(--bar-h) + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) 10px 0;
-    color: var(--fg);
-    /* The family's translucent bar: the cards' color, frosted. */
-    border-bottom: 1px solid var(--line);
-    background: color-mix(in srgb, var(--card) 78%, transparent);
-    backdrop-filter: saturate(180%) blur(20px);
-  }
-  @supports not (backdrop-filter: blur(1px)) {
-    header {
-      background: var(--card);
-    }
-  }
-  /* Plain icons, as the grid's top bar (Phil, 2026-12-06); a little
-     under the touch size, so the bar keeps its 44 px. */
-  header .icon-btn {
-    min-width: 40px;
-    min-height: 40px;
-  }
-  /* Room at the right end for the Edit tab, so no key sits under it. */
-  header {
-    --edit-w: 124px;
-    padding-right: calc(var(--edit-w) + env(safe-area-inset-right) + 4px);
-  }
-
-  /* ---- Edit: the top bar's green tab (HangingTab.svelte) ---------- */
-  .edit-tab {
-    --tab-face: var(--accent);
-    --cap-pad: env(safe-area-inset-top) env(safe-area-inset-right) 4px calc(var(--flare) / 2);
-    position: absolute;
-    top: 0;
-    right: 0;
-    /* The header's depth and 4 px more: it hangs a little below the bar,
-       as the top bar's tabs do. */
-    height: calc(100% + 4px);
-    width: calc(var(--edit-w) + env(safe-area-inset-right));
-    color: var(--accent-fg);
-    font-weight: 600;
-    /* Only the painted tab takes taps, not the corner above its curve. */
-    pointer-events: none;
-  }
-  /* Its shadow, and its see-through side, end at its foot: a photo zoomed in
-     is right under it. */
-  .edit-tab :global(.side) {
-    clip-path: inset(-40px -40px 0);
-  }
-  .edit-tab:focus-visible {
-    outline: none;
-  }
-  .edit-tab:focus-visible :global(.words) {
-    outline: 2px solid var(--accent-fg);
-    outline-offset: 4px;
-    border-radius: 6px;
-  }
-  /* Phones: the icon alone, as the top bar's tab. */
-  @media (max-width: 599px) {
-    header {
-      --edit-w: 68px;
-    }
-    .edit-tab .label {
-      display: none;
-    }
-  }
-  @media (max-width: 429px) {
-    header {
-      --edit-w: 64px;
-    }
-  }
-  .title {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
-  }
-  .line {
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    min-width: 0;
-  }
-  .from {
-    opacity: 0.65;
-    font-size: 0.75rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .glass {
     color: #eee;

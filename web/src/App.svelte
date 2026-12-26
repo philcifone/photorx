@@ -33,6 +33,7 @@
   } from './lib/api';
   import { launchFile } from './lib/desktop';
   import { byName } from './lib/tree';
+  import { crumbsFor } from './lib/crumbs';
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { restoreEdit, turnSaved } from './lib/cullturn';
@@ -67,7 +68,7 @@
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import SelectBar from './components/SelectBar.svelte';
-  import { Check } from '@lucide/svelte';
+  import { Check, Columns2 } from '@lucide/svelte';
   import PositionLine from './components/PositionLine.svelte';
   import WorkingLine from './components/WorkingLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
@@ -236,8 +237,8 @@
   //
   // Edit mode works on the grid's cells (a stack's cover, a burst's shown
   // frame), from the green tab or E, in the grid or the photo view. It sits
-  // under the top bar, whose green tab becomes Export and whose back arrow
-  // leaves it.
+  // under the top bar, whose green tab becomes Export and whose breadcrumbs
+  // leave it.
 
   /** The editor, for the green tab's Export. */
   let editor = $state<Editor>();
@@ -313,6 +314,11 @@
   function editSaved(id: number, edited: number | null) {
     const p = photos.find((q) => q.id === id);
     if (p) p.edited = edited;
+  }
+
+  /** The open photo beside the next one. */
+  function compareNext() {
+    if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
   }
 
   function closeCompare(kept: Photo) {
@@ -567,7 +573,7 @@
   });
 
   // Where the grid's position line puts its marker: the scroll position.
-  // (The photo view draws its own, under its header.)
+  // (The photo view draws its own.)
   // The green tab is Done while a mask is worked on, and Export the moment
   // it ends: the second tap of a double tap is not for Export.
   let maskEnded = -Infinity;
@@ -679,21 +685,48 @@
   const folder = $derived(current?.folder.id === folderId ? current.folder : null);
   /** The whole library is open (All photos, 0.11.0). */
   const allOpen = $derived(below && root !== null && folderId === root.id);
-  const folderLabel = $derived(
-    // Not a slash: the phone's bar shows what follows the last one.
-    allOpen ? 'All photos' : folder ? `${folder.path || libraryName}${below ? ' · All photos' : ''}` : '',
+
+  // The breadcrumbs. A folder says its own path and its parent's id; the ids
+  // further up come from the tree, or are asked for (a folder opened from its
+  // address, with the tree still closed).
+  let above = $state<Map<string, Folder>>(new Map());
+  const known = $derived.by(() => {
+    const ids = new Map([...above].map(([path, f]) => [path, f.id]));
+    for (const list of levels.values()) for (const f of list) ids.set(f.path, f.id);
+    if (root) ids.set(root.path, root.id);
+    if (folder) ids.set(folder.path, folder.id);
+    return ids;
+  });
+  $effect(() => {
+    if (folder) void climb(folder);
+  });
+  async function climb(from: Folder) {
+    let at = from;
+    while (at.path !== '' && at.parent !== null) {
+      const up = at.path.slice(0, Math.max(0, at.path.lastIndexOf('/')));
+      if (up === '') return; // the folder list has the rest
+      const got = above.get(up) ?? (await getFolder(at.parent).catch(() => null))?.folder;
+      if (!got) return; // it stays words
+      if (above.get(up)?.id !== got.id) above = new Map(above).set(up, got);
+      at = got;
+    }
+  }
+  const crumbs = $derived(
+    crumbsFor({
+      path: folder?.path ?? null,
+      below,
+      all: allOpen,
+      library: libraryName,
+      photo: (editing !== null ? editPhotos[editing] : loupe !== null ? shown[loupe] : null) ?? null,
+      idOf: (path) => known.get(path),
+    }),
   );
-  // The phone's back arrow goes up one folder. From a top-level folder (or
-  // the root) it goes to the folder list.
-  const upHref = $derived(
-    allOpen
-      ? '#/' // All photos is reached from the folder list
-      : below && folder
-      ? `#/f/${folder.id}` // back to the folder itself
-      : folder?.parent != null && folder.parent !== root?.id
-        ? `#/f/${folder.parent}`
-        : '#/',
-  );
+  /** The last crumb but one, at a photo: back to where it was opened. */
+  function leavePhoto() {
+    if (editing !== null) closeEdit();
+    else closePhoto();
+  }
+
   // Subfolders of the open folder that hold photos somewhere below them.
   // Not in "All photos below": the grid already holds theirs.
   const subfolders = $derived(folder && current && !below ? byName(current.children) : []);
@@ -771,13 +804,15 @@
     void applyHash();
   }
 
-  /** The app's own links (the top bar's name and back arrow) go the same
+  /** The app's own links (the top bar's name, the breadcrumbs) go the same
    *  way. A click meant for a new tab or window is left to the browser. */
   function followLink(e: MouseEvent) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const href = (e.target as Element | null)?.closest?.('a[href^="#/"]')?.getAttribute('href');
     if (!href) return;
     e.preventDefault();
+    // Editing a file of its own (openLaunched), the address is already home's.
+    if (href === location.hash && editing !== null) closeEdit();
     goTo(href);
   }
 
@@ -1495,11 +1530,11 @@
 
 <div class="app" class:has-folder={folderId !== null} style:--foot="{infoShown ? infoSettled : 0}px">
   <TopBar
-    where={folderLabel}
+    {crumbs}
+    onback={leavePhoto}
     count={shown.length}
     total={members ? bursted.cells.length : null}
-    inFolder={folderId !== null}
-    {upHref}
+    away={folderId !== null || editing !== null}
     version={serverVersion}
     {scanning}
     onrescan={startRescan}
@@ -1514,6 +1549,8 @@
           title: 'Export the edited photo',
           run: showExport,
         }
+      : loupe !== null
+      ? { kind: 'edit', enabled: true, title: 'Edit (E)', run: () => openEdit(loupe) }
       : {
           kind: 'edit',
           // Off with nothing selected: you edit what you chose (D-51).
@@ -1525,12 +1562,23 @@
               : `Edit the ${selected.size} selected photos, one by one (E)`,
           run: editSelection,
         }}
-    onback={editing !== null ? closeEdit : null}
-    tools={editing !== null ? editKeys : null}
+    tools={editing !== null ? editKeys : loupe !== null ? photoKeys : null}
+    over={loupe !== null && editing === null && !compare}
     bind:tabEdge
   />
 
   {#snippet editKeys()}<EditKeys />{/snippet}
+  {#snippet photoKeys()}
+    <button
+      class="icon-btn flat"
+      disabled={loupe === null || (loupeIn ? loupeIn.indexOf(shown[loupe]) + 1 >= loupeIn.length : loupe + 1 >= shown.length)}
+      aria-label="Compare with the next (C)"
+      title="Compare with the next (C)"
+      onclick={compareNext}
+    >
+      <Columns2 size={20} strokeWidth={1.75} />
+    </button>
+  {/snippet}
 
   <!-- A well (depth.css): the frame casts the shade, the list scrolls in it. -->
   <aside class="folders well-frame">
@@ -1670,9 +1718,7 @@
   />
 {:else if loupe !== null && shown[loupe]}
   <Loupe
-    oncompare={() => {
-      if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
-    }}
+    oncompare={compareNext}
     onedit={() => openEdit(loupe)}
     photos={loupeIn ?? shown}
     index={loupeIn ? loupeIn.indexOf(shown[loupe]) : loupe}
@@ -1713,7 +1759,7 @@
   />
 {/if}
 
-<PositionLine at={position} end={tabEdge} />
+<PositionLine at={position} end={crumbs.length ? 0 : tabEdge} />
 <WorkingLine />
 
 <svelte:window onkeydown={onGridKey} />
@@ -1761,7 +1807,7 @@
     grid-template-columns: 280px minmax(0, 1fr);
     /* The bar's row includes the status bar's height in a home-screen app.
        The bar itself is fixed (TopBar.svelte); the row holds its place. */
-    grid-template-rows: calc(var(--bar-h) + env(safe-area-inset-top)) minmax(0, 1fr);
+    grid-template-rows: calc(var(--head-h) + env(safe-area-inset-top)) minmax(0, 1fr);
     /* Room for the bottom bar (InfoBar), which is fixed there. */
     box-sizing: border-box;
     padding-bottom: var(--foot);
@@ -1841,8 +1887,8 @@
     }
   }
 
-  /* Phones: one column at a time. The folder list, or the grid with a
-     back arrow in the bar. */
+  /* Phones: one column at a time. The folder list, or the grid with its
+     breadcrumbs over it. */
   @media (max-width: 720px) {
     .app {
       grid-template-columns: minmax(0, 1fr);
