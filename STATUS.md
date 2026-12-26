@@ -35,11 +35,22 @@ Updated 2026-12-26.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
+## UI lock
+
+**Once the add bar is picked and built, bugs only until 0.18.0 is out.** Phil's
+own boundary, and he asked to be held to it. A new UI idea before then: say the
+lock is on, put it under Later in ROADMAP, and go back to the release. Only
+Phil lifts it, by saying so outright.
+
 ## Waiting on Phil
 
 - **See the new default raw look** on port 7980 (branch
   `raw-look-and-mixer`), halfway between the old one and B, then say merge.
 - **The Channel mixer's icon:** a blender for now.
+- **The add bar:** pick the keys and the groups on `docs/options/add-bar/`
+  (photoRx and glitchRx on one page). The last UI round before the lock below.
+- **See the Raw toolbox and Canvas keys without cards** (branch
+  `add-bar-and-bare-keys`, port 7980). Its own commit, so it can go alone.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
