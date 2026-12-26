@@ -135,7 +135,8 @@
           disabled={scanning}
           onclick={onrescan}
         >
-          <RefreshCw size={20} strokeWidth={1.75} />
+          <!-- Smaller on a phone, where it stands alone beside Edit. -->
+          <RefreshCw size={phone.current ? 17 : 20} strokeWidth={1.75} />
         </button>
       {/if}
       {#if !phone.current}
@@ -170,7 +171,8 @@
   >
     <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
-        <Aperture size={18} strokeWidth={2} /><span class="label">Edit</span>
+        <!-- Alone on a phone's tab, it has the room to be larger. -->
+        <Aperture size={phone.current ? 25 : 20} strokeWidth={phone.current ? 1.9 : 2} /><span class="label">Edit</span>
       {:else if action.kind === 'done'}
         <Check size={20} strokeWidth={2} /><span class="label">Done</span>
       {:else}
@@ -298,7 +300,8 @@
   }
   .end:disabled {
     --tab-face: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
-    color: color-mix(in srgb, var(--accent-fg) 60%, transparent);
+    /* Not see-through: an icon's lines would show darker where they cross. */
+    color: color-mix(in srgb, var(--accent-fg) 60%, var(--tab-face));
     cursor: default;
   }
   .end:focus-visible {
