@@ -513,12 +513,21 @@ pub fn fits(dir: &Path, bytes: u64) -> Result<(), u64> {
     }
 }
 
+/// One of an import's folders.
+#[derive(Clone)]
+pub struct Place {
+    /// In full, and as the library calls it.
+    pub dest: PathBuf,
+    pub folder: String,
+    /// The files that go there, as paths on the card.
+    pub files: HashSet<String>,
+}
+
 /// One import. Only one runs at a time, on the server: a page can close and
 /// come back to it, and any device can see it.
 pub struct Job {
-    /// The new photos' folder, in full, and as the library calls it.
-    pub dest: PathBuf,
-    pub folder: String,
+    /// The new photos' folders: one, or one for each month.
+    pub places: Vec<Place>,
     pub card_size: u64,
     pub total: usize,
     pub total_bytes: u64,
@@ -538,7 +547,7 @@ pub struct Job {
 /// The job as the page sees it.
 #[derive(Serialize)]
 pub struct Progress {
-    pub folder: String,
+    pub folders: Vec<String>,
     pub total: usize,
     pub total_bytes: u64,
     pub copied: usize,
@@ -553,10 +562,9 @@ pub struct Progress {
 }
 
 impl Job {
-    pub fn new(dest: PathBuf, folder: String, card_size: u64, files: Vec<(String, u64)>) -> Job {
+    pub fn new(places: Vec<Place>, card_size: u64, files: Vec<(String, u64)>) -> Job {
         Job {
-            dest,
-            folder,
+            places,
             card_size,
             total: files.len(),
             total_bytes: files.iter().map(|f| f.1).sum(),
@@ -575,8 +583,7 @@ impl Job {
     /// The same import, for what this one did not get to.
     pub fn again(&self) -> Job {
         let mut j = Job::new(
-            self.dest.clone(),
-            self.folder.clone(),
+            self.places.clone(),
             self.card_size,
             self.left.hold().clone(),
         );
@@ -592,7 +599,7 @@ impl Job {
 
     pub fn progress(&self) -> Progress {
         Progress {
-            folder: self.folder.clone(),
+            folders: self.places.iter().map(|p| p.folder.clone()).collect(),
             total: self.total,
             total_bytes: self.total_bytes,
             copied: self.copied.load(Ordering::Relaxed),
@@ -610,7 +617,9 @@ impl Job {
     /// caller sets `finished`, whatever happens here.
     pub fn run(&self, root: &Path) {
         let started = std::time::Instant::now();
-        sweep(&self.dest);
+        for p in &self.places {
+            sweep(&p.dest);
+        }
         let mut left = self.left.hold().clone();
         let mut failed = Vec::new();
         // One shot's files together: a RAF, its JPEG and their sidecars.
@@ -648,15 +657,24 @@ impl Job {
             stopped = ?*self.stopped.hold(),
             ms = started.elapsed().as_millis() as u64,
             "imported to {}",
-            self.dest.display()
+            self.places
+                .iter()
+                .map(|p| p.folder.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
 
     /// Copy one shot's files, all of them checked before any is named, then
     /// name them with one number.
     fn shot(&self, root: &Path, group: &[(String, u64)]) -> Result<(), Failed> {
+        // Together in one folder, the first file's.
+        let place = |p: &&Place| group.first().is_some_and(|f| p.files.contains(&f.0));
+        let Some(place) = self.places.iter().find(place) else {
+            return Err(Failed::File("it has no folder to go to".into()));
+        };
         let mut made = Vec::new();
-        let result = self.shot_into(root, group, &mut made);
+        let result = self.shot_into(root, &place.dest, group, &mut made);
         // What was not named goes: only our own hidden files, never shown.
         for (tmp, ..) in &made {
             let _ = fs::remove_file(tmp);
@@ -667,6 +685,7 @@ impl Job {
     fn shot_into(
         &self,
         root: &Path,
+        dest: &Path,
         group: &[(String, u64)],
         made: &mut Vec<(PathBuf, String, blake3::Hash, u64)>,
     ) -> Result<(), Failed> {
@@ -674,9 +693,7 @@ impl Job {
             let src = root.join(path);
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
             *self.current.hold() = name.clone();
-            let tmp = self
-                .dest
-                .join(format!("{HIDDEN}{}-{}", std::process::id(), made.len()));
+            let tmp = dest.join(format!("{HIDDEN}{}-{}", std::process::id(), made.len()));
             // A copy that does not match gets one more try.
             let mut hash = self.checked(root, &src, &tmp)?;
             if hash.is_none() {
@@ -697,9 +714,7 @@ impl Job {
                 if made.iter().any(|m| m.1 == name) {
                     continue;
                 }
-                let tmp = self
-                    .dest
-                    .join(format!("{HIDDEN}{}-{}", std::process::id(), made.len()));
+                let tmp = dest.join(format!("{HIDDEN}{}-{}", std::process::id(), made.len()));
                 if let Some(hash) = self.checked(root, &xmp, &tmp)? {
                     made.push((tmp, name.into_owned(), hash, 0));
                 }
@@ -709,7 +724,7 @@ impl Job {
             // Free for every file of the shot, or taken by that very file.
             let mut same = Vec::new();
             for (_, name, hash, _) in made.iter() {
-                let to = self.dest.join(numbered(name, n));
+                let to = dest.join(numbered(name, n));
                 match fs::symlink_metadata(&to) {
                     Err(_) => same.push(false),
                     Ok(m)
@@ -730,7 +745,7 @@ impl Job {
                 // Taken since we looked, by another program: the next free
                 // number, for this one alone.
                 let mut k = n;
-                while !name_it(tmp, &self.dest.join(numbered(name, k))).map_err(full_or)? {
+                while !name_it(tmp, &dest.join(numbered(name, k))).map_err(full_or)? {
                     k += 1;
                 }
                 if *size > 0 {
@@ -913,9 +928,17 @@ mod tests {
         }
     }
 
+    fn place(dest: &Path, files: &[(String, u64)]) -> Place {
+        Place {
+            dest: dest.to_owned(),
+            folder: "shoot".into(),
+            files: files.iter().map(|f| f.0.clone()).collect(),
+        }
+    }
+
     impl Setup {
         fn job(&self, names: &[&str]) -> Job {
-            let files = names
+            let files: Vec<(String, u64)> = names
                 .iter()
                 .map(|n| {
                     let p = format!("DCIM/100_FUJI/{n}");
@@ -923,7 +946,7 @@ mod tests {
                     (p, size)
                 })
                 .collect();
-            Job::new(self.dest.clone(), "shoot".into(), 0, files)
+            Job::new(vec![place(&self.dest, &files)], 0, files)
         }
 
         fn names(&self) -> Vec<String> {
@@ -997,6 +1020,24 @@ mod tests {
         let p = j.progress();
         assert_eq!((p.stopped, p.copied, p.left, p.total), (None, 2, 0, 2));
         assert_eq!(s.names(), ["A.JPG", "B.JPG"]);
+    }
+
+    #[test]
+    fn months_go_to_folders_of_their_own() {
+        let s = setup(&[("A.RAF", "aa"), ("A.JPG", "a"), ("B.JPG", "bb")]);
+        let june = s.dest.with_file_name("june");
+        fs::create_dir(&june).unwrap();
+        let files = s.job(&["A.RAF", "A.JPG", "B.JPG"]).left.hold().clone();
+        let places = vec![place(&june, &files[..2]), place(&s.dest, &files[2..])];
+        let j = Job::new(places, 0, files);
+        j.cancel.store(true, Ordering::Relaxed);
+        j.run(&s.card);
+        // Carried on, each still goes to its own.
+        let j = j.again();
+        j.run(&s.card);
+        assert_eq!((j.progress().copied, j.progress().left), (3, 0));
+        assert_eq!(s.names(), ["B.JPG"]);
+        assert_eq!(all(&june).len(), 2);
     }
 
     #[test]

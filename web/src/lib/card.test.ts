@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Shot } from './api';
-import { byDay, dayName, folderName, startsChosen } from './card';
+import { byDay, byMonth, monthName, today, dayName, folderName, startsChosen } from './card';
 
 const shot = (name: string, taken: string, known: Shot['known'] = 'new', kind: string | null = 'jpeg'): Shot => ({
   path: `DCIM/100_FUJI/${name}`,
@@ -37,6 +37,22 @@ test('only what the library never had starts chosen, and only what it lacks is c
     [false, false, ['B.JPG']],
     [false, true, ['C.RAF']],
   ]);
+});
+
+test('by month, a shot whole and videos by their own date', () => {
+  const v = shot('C.MOV', '2026-07-02 12:00:00', 'new', null);
+  const cells = byDay([
+    shot('B.JPG', '2026-12-26 10:00:00'),
+    shot('A.JPG', '2026-07-01 00:00:01'),
+    shot('A.RAF', '2026-06-30 23:59:59', 'new', 'raf'),
+  ]).flatMap((d) => d.cells);
+  expect(byMonth(cells, [v]).map((m) => [m.id, m.cells.length, m.files.map((f) => f.name)])).toEqual([
+    ['2026-06', 1, ['A.JPG', 'A.RAF']],
+    ['2026-07', 0, ['C.MOV']],
+    ['2026-12', 1, ['B.JPG']],
+  ]);
+  expect(monthName('2026-06')).toBe('June 2026');
+  expect(today(new Date(2026, 0, 5))).toBe('2026-01-05');
 });
 
 test('names', () => {

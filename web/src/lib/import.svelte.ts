@@ -18,6 +18,9 @@ import { byDay, startsChosen, type Cell } from './card';
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Every folder of an import is in the library's list. */
+export const found = (job: ImportProgress) => !!job.folder_ids?.every((id) => id !== null);
+
 class Import {
   cards = $state.raw<Card[]>([]);
   /** The card being looked at (its address is #/card/ID). */
@@ -97,12 +100,10 @@ class Import {
     }
   }
 
-  /** Copy the chosen ones, and the videos if asked. Throws what went wrong. */
-  async start(into: string | null, name: string, videos: boolean): Promise<void> {
+  /** Copy what is chosen into these folders. Throws what went wrong. */
+  async start(into: string | null, folders: { name: string; files: string[] }[]): Promise<void> {
     if (!this.open) return;
-    const files = this.chosen.flatMap((c) => c.files.map((f) => f.path));
-    if (videos) files.push(...this.videos.map((v) => v.path));
-    this.#show(await startImport({ card: this.open, files, into, name }));
+    this.#show(await startImport({ card: this.open, into, folders }));
     this.window = 'copy';
   }
 
@@ -116,7 +117,7 @@ class Import {
     this.job = job;
     clearTimeout(this.#timer);
     // Followed closely until it is over and its folder has been found.
-    if (!job.finished || (job.folder_id == null && !job.stopped)) {
+    if (!job.finished || (!found(job) && !job.stopped)) {
       this.#timer = setTimeout(() => {
         getImport()
           .then((j) => j && this.#show(j))
@@ -124,7 +125,7 @@ class Import {
       }, 500);
     }
     // Over: the server knows which of the card's photos are here now.
-    const over = job.finished ? `${job.folder}/${job.copied}/${job.left}` : '';
+    const over = job.finished ? `${job.folders}/${job.copied}/${job.left}` : '';
     if (over && over !== this.#seen && this.open) {
       const id = this.open;
       getCardPhotos(id)

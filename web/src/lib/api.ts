@@ -600,8 +600,10 @@ export interface CardPhotos {
 }
 
 export interface ImportProgress {
-  folder: string;
-  folder_id?: number | null;
+  /** One, or one for each month. */
+  folders: string[];
+  /** Theirs, each null until the scanner has found it. */
+  folder_ids?: (number | null)[];
   total: number;
   total_bytes: number;
   copied: number;
@@ -627,7 +629,7 @@ export const getCardPhotos = (id: string) => getJson<CardPhotos>(`/api/cards/${e
 export const cardThumb = (id: string, path: string) =>
   `/api/cards/${encodeURIComponent(id)}/thumb?path=${encodeURIComponent(path)}`;
 export const getImport = () => getJson<ImportProgress | null>('/api/import');
-export const startImport = (to: { card: string; files: string[]; into: string | null; name: string }) =>
+export const startImport = (to: { card: string; into: string | null; folders: { name: string; files: string[] }[] }) =>
   sendJson<ImportProgress>('/api/import', to);
 export const importAgain = () => sendJson<ImportProgress>('/api/import/again', {});
 export const cancelImport = () => send('/api/import/cancel');

@@ -3,8 +3,9 @@
 <script lang="ts">
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
-  import { folderName, gigabytes } from '../lib/card';
-  import { importing } from '../lib/import.svelte';
+  import { cardThumb } from '../lib/api';
+  import { byMonth, folderName, gigabytes, monthName, today } from '../lib/card';
+  import { found, importing } from '../lib/import.svelte';
   import { lower } from '../lib/rise';
 
   let { libraryName, onshow }: { libraryName: string; onshow: (folder: number) => void } = $props();
@@ -14,6 +15,9 @@
   let date = $state('');
   let name = $state('');
   let videos = $state(false);
+  /** A folder for each month, and their names by month. */
+  let split = $state(false);
+  let names = $state<Record<string, string>>({});
   /** Chosen in the picker; null for the folder used last time. */
   let into = $state<string | null>(null);
   let busy = $state(false);
@@ -24,6 +28,17 @@
   const folder = $derived(folderName(date, name));
   const place = $derived(into ?? (p?.into ? `${libraryName}/${p.into}` : libraryName));
   const files = $derived(importing.chosen.flatMap((c) => c.files));
+  const months = $derived(byMonth(importing.chosen, videos ? importing.videos : []));
+  const splits = $derived(split && months.length > 1);
+  const folders = $derived(
+    splits
+      ? months.map((m) => ({ name: folderName(m.id, names[m.id] ?? ''), files: m.files.map((f) => f.path) }))
+      : [{ name: folder, files: months.flatMap((m) => m.files.map((f) => f.path)) }],
+  );
+  /** Each month starts with the name typed for the one folder. */
+  function splitUp(on: boolean) {
+    if (on) names = Object.fromEntries(months.map((m) => [m.id, names[m.id] || name]));
+  }
   const size = (list: { size: number }[]) => list.reduce((n, f) => n + f.size, 0);
   const bytes = $derived(size(files) + (videos ? size(importing.videos) : 0));
   /** The server keeps 1 GB free. */
@@ -35,8 +50,10 @@
     if (importing.window && !dialog.open) {
       error = '';
       if (importing.window === 'folder') {
-        date = importing.chosen[0]?.taken.slice(0, 10) ?? '';
+        date = today();
         name = '';
+        split = false;
+        names = {};
         into = null;
         videos = false;
       }
@@ -48,6 +65,13 @@
     importing.window = null;
     // Its end was read.
     if (job?.finished && !job.left) importing.job = null;
+  }
+
+  /** Leave for one of the new folders. */
+  function show(i: number) {
+    const id = job?.folder_ids?.[i];
+    close();
+    if (id != null) onshow(id);
   }
 
   async function run(what: () => Promise<unknown>) {
@@ -106,13 +130,51 @@
           <span class="path dim">{place}</span>
           <button class="button" onclick={change}>Change</button>
         </div>
-        <label class="row"><span>Date</span><input type="text" bind:value={date} autocomplete="off" /></label>
-        <label class="row">
-          <span>Name</span>
-          <input type="text" bind:value={name} placeholder="Name, if any" autocomplete="off" autocapitalize="off" />
-        </label>
+        {#if !splits}
+          <label class="row"><span>Date</span><input type="text" bind:value={date} autocomplete="off" /></label>
+          <label class="row">
+            <span>Name</span>
+            <input type="text" bind:value={name} placeholder="Name, if any" autocomplete="off" autocapitalize="off" />
+          </label>
+        {/if}
+        {#if months.length > 1}
+          <label class="row">
+            <span class="text">
+              <span>Split by month</span>
+              <span class="dim small">{months.length} folders, by when the photos were taken</span>
+            </span>
+            <input type="checkbox" class="switch" bind:checked={split} onchange={(e) => splitUp(e.currentTarget.checked)} />
+          </label>
+        {/if}
       </div>
-      <p class="dim small path">{place}/{folder}</p>
+      {#if splits}
+        {#each months as m (m.id)}
+          <div class="group month">
+            <p class="line">
+              <span>{monthName(m.id)}</span>
+              <span class="dim small">{m.cells.length ? n(m.cells.length, 'photo') : n(m.files.length, 'video')}</span>
+            </p>
+            {#if m.cells.length}
+              <div class="faces">
+                {#each m.cells.slice(0, 5) as c (c.key)}
+                  <img src={cardThumb(importing.open ?? '', c.face.path)} alt="" loading="lazy" decoding="async" />
+                {/each}
+              </div>
+            {/if}
+            <label class="named">
+              <span class="mono">{m.id}_</span>
+              <input
+                type="text"
+                bind:value={names[m.id]}
+                placeholder="Name, if any"
+                aria-label="Name for {monthName(m.id)}"
+                autocomplete="off"
+                autocapitalize="off"
+              />
+            </label>
+          </div>
+        {/each}
+      {:else}<p class="dim small path">{place}/{folder}</p>{/if}
       {#if importing.videos.length}
         <div class="group">
           <label class="row">
@@ -139,7 +201,7 @@
       {#if !job.finished}
         <p class="small mono">{job.current}</p>
         <p class="dim small">
-          {gigabytes(job.bytes)} of {gigabytes(job.total_bytes)}, into {job.folder}. You can close this: the copy carries on.
+          {gigabytes(job.bytes)} of {gigabytes(job.total_bytes)}, into {job.folders.join(', ')}. You can close this: the copy carries on.
         </p>
       {:else if job.stopped === 'card'}
         <p class="dim small">Those are in the library, each one checked. Put the card back to carry on with the other {job.left}.</p>
@@ -148,7 +210,17 @@
       {:else if job.stopped === 'asked'}
         <p class="dim small">{n(job.left, 'file')} not copied. Nothing is half copied.</p>
       {:else}
-        <p class="dim small">In {job.folder}{job.skipped ? `. ${n(job.skipped, 'file')} were there already` : ''}.</p>
+        {#if job.folders.length === 1}<p class="dim small path">In {job.folders[0]}.</p>{:else}
+          <div class="group">
+            {#each job.folders as f, i (f)}
+              <div class="row">
+                <span class="path name">{f.split('/').at(-1)}</span>
+                <button class="button" disabled={job.folder_ids?.[i] == null} onclick={() => show(i)}>Show</button>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#if job.skipped}<p class="dim small">{n(job.skipped, 'file')} were there already.</p>{/if}
       {/if}
       {#each job.errors as [file, why] (file)}<p class="err small">{file}: {why}. It is still on the card.</p>{/each}
     {/if}
@@ -159,8 +231,8 @@
       <button class="button" onclick={close}>Cancel</button>
       <button
         class="button primary"
-        disabled={busy || !folder || !!short || (!files.length && !videos)}
-        onclick={() => run(() => importing.start(into, folder, videos))}>Import</button
+        disabled={busy || folders.some((f) => !f.name) || !!short || (!files.length && !videos)}
+        onclick={() => run(() => importing.start(into, folders))}>Import</button
       >
     {:else if !job.finished}
       <button class="button" onclick={() => run(importing.stop)}>Stop</button>
@@ -173,11 +245,9 @@
       {#if importing.open}
         <button class="button" disabled={busy} onclick={() => run(async () => { if (importing.open && (await importing.eject(importing.open))) close(); else error = importing.error; })}>Eject card</button>
       {/if}
-      <button
-        class="button primary"
-        disabled={job.folder_id == null}
-        onclick={() => { const id = job.folder_id; close(); if (id != null) onshow(id); }}>Show photos</button
-      >
+      {#if job.folders.length === 1}
+        <button class="button primary" disabled={!found(job)} onclick={() => show(0)}>Show photos</button>
+      {:else}<button class="button primary" onclick={close}>Done</button>{/if}
     {/if}
   </div>
 </dialog>
@@ -224,6 +294,45 @@
     flex: 1;
     min-width: 0;
     text-align: right;
+  }
+  .row .name {
+    text-align: left;
+  }
+  .month {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .month .line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 0;
+  }
+  .faces {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .faces img {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 6px;
+    background: var(--fill);
+  }
+  .named {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .named .mono {
+    min-height: 0;
+  }
+  .named input {
+    flex: 1;
+    min-width: 0;
   }
   .path {
     overflow-wrap: anywhere;

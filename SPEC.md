@@ -591,7 +591,10 @@ photos a sheet.
   goes, or when the disk is full, keeps what is done, and can carry on until
   photoRx restarts. 1 GB is kept free.
 - **The folder** is `DATE_NAME` in the folder used last (the `import_dir`
-  setting, relative to the library). It may exist already.
+  setting, relative to the library), the date being the day of the import. It
+  may exist already. **Split by month,** offered when the photos span more than
+  one, makes a folder for each month they were taken in, `2026-06_NAME`, in one
+  import; a shot's files stay together, in its earliest file's month.
 
 ## 10. glitchRx: two apps in step
 

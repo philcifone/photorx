@@ -6186,14 +6186,20 @@ async fn eject_card(State(st): State<Shared>, Path(id): Path<String>) -> ApiResu
 #[derive(Deserialize)]
 struct ImportRequest {
     card: String,
-    /// Paths on the card, as listed.
-    files: Vec<String>,
-    /// The folder the new one goes in, as the folder browser gives it; none
+    /// The new folders: one, or one for each month.
+    folders: Vec<ImportFolder>,
+    /// The folder they go in, as the folder browser gives it; none
     /// for the library itself.
     #[serde(default)]
     into: Option<String>,
-    /// The new folder's name. If it is there, the photos join it.
+}
+
+#[derive(Deserialize)]
+struct ImportFolder {
+    /// If it is there, the photos join it.
     name: String,
+    /// Paths on the card, as listed.
+    files: Vec<String>,
 }
 
 async fn start_import(
@@ -6217,8 +6223,12 @@ async fn start_import(
     if !into.starts_with(&library) {
         return Err(bad("choose a folder in the library"));
     }
-    let name = req.name.trim();
-    if !browse::plain_name(name) {
+    // All of them, before any folder is made.
+    if !req
+        .folders
+        .iter()
+        .all(|f| browse::plain_name(f.name.trim()))
+    {
         return Err(bad(
             "a folder name, without slashes, not starting with a dot",
         ));
@@ -6229,9 +6239,9 @@ async fn start_import(
         .iter()
         .map(|s| (s.path.clone(), s.size))
         .collect();
-    let mut files = Vec::with_capacity(req.files.len());
+    let mut files = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for f in &req.files {
+    for f in req.folders.iter().flat_map(|f| &f.files) {
         let size = listed
             .get(f)
             .ok_or_else(|| bad(format!("{f} is not on the card")))?;
@@ -6248,18 +6258,27 @@ async fn start_import(
             short as f64 / 1e9
         )));
     }
-    let dest = into.join(name);
-    match std::fs::create_dir(&dest) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(bad(format!("cannot make {}: {e}", dest.display()))),
-    }
-    // Resolved, so a link is checked where it really leads.
-    let dest = dest
-        .canonicalize()
-        .map_err(|e| bad(format!("{}: {e}", dest.display())))?;
-    if !dest.is_dir() || !dest.starts_with(&library) {
-        return Err(bad(format!("{name} is not a folder in the library")));
+    let mut places = Vec::with_capacity(req.folders.len());
+    for f in req.folders.into_iter().filter(|f| !f.files.is_empty()) {
+        let name = f.name.trim();
+        let dest = into.join(name);
+        match std::fs::create_dir(&dest) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(bad(format!("cannot make {}: {e}", dest.display()))),
+        }
+        // Resolved, so a link is checked where it really leads.
+        let dest = dest
+            .canonicalize()
+            .map_err(|e| bad(format!("{}: {e}", dest.display())))?;
+        if !dest.is_dir() || !dest.starts_with(&library) {
+            return Err(bad(format!("{name} is not a folder in the library")));
+        }
+        places.push(crate::import::Place {
+            folder: browse::relative(&library, &dest),
+            dest,
+            files: f.files.into_iter().collect(),
+        });
     }
     let patch = serde_json::json!({ "import_dir": browse::relative(&library, &into) });
     if let serde_json::Value::Object(patch) = patch {
@@ -6268,8 +6287,7 @@ async fn start_import(
             .update(|cfg| crate::settings::update(&mut conn, cfg, &patch))
             .map_err(bad)?;
     }
-    let folder = browse::relative(&library, &dest);
-    let job = crate::import::Job::new(dest, folder, c.drive.size, files);
+    let job = crate::import::Job::new(places, c.drive.size, files);
     run_import(&st, job, c.root.clone())
 }
 
@@ -6311,7 +6329,7 @@ fn run_import(
             if let Some(card) = card {
                 card.copied(&given, &run.left.hold());
             }
-            request_changes(&st2, vec![run.folder.clone()]);
+            request_changes(&st2, run.places.iter().map(|p| p.folder.clone()).collect());
         })
         .map_err(|e| {
             job.finished.store(true, Ordering::Relaxed);
@@ -6320,29 +6338,29 @@ fn run_import(
     Ok(Json(job.progress()))
 }
 
-/// The import, and its folder's id once the scanner has found it.
+/// The import, and its folders' ids once the scanner has found them.
 #[derive(Serialize)]
 struct ImportNow {
     #[serde(flatten)]
     progress: crate::import::Progress,
-    folder_id: Option<i64>,
+    folder_ids: Vec<Option<i64>>,
 }
 
 async fn import_progress(State(st): State<Shared>) -> ApiResult<Json<Option<ImportNow>>> {
     let Some(progress) = st.import.job.hold().as_ref().map(|j| j.progress()) else {
         return Ok(Json(None));
     };
-    let folder_id = st
-        .db()
-        .query_row(
-            "SELECT id FROM folders WHERE path = ?1",
-            [&progress.folder],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let folder_ids = {
+        let db = st.db();
+        let id = |f: &String| {
+            db.query_row("SELECT id FROM folders WHERE path = ?1", [f], |r| r.get(0))
+                .optional()
+        };
+        progress.folders.iter().map(id).collect::<Result<_, _>>()?
+    };
     Ok(Json(Some(ImportNow {
         progress,
-        folder_id,
+        folder_ids,
     })))
 }
 

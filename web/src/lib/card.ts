@@ -84,6 +84,45 @@ export function folderName(date: string, name: string): string {
   return [clean(date), clean(name)].filter(Boolean).join('_');
 }
 
+/** Today, "2026-12-27", by this device's clock. */
+export function today(now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** One month of an import, with what it copies. */
+export interface Month {
+  /** "2026-06" */
+  id: string;
+  cells: Cell[];
+  files: Shot[];
+}
+
+/** What is chosen, by the month it was taken, the oldest first. A shot's
+ *  files go together, by the earliest; a video goes by its own date. */
+export function byMonth(cells: Cell[], videos: Shot[]): Month[] {
+  const months = new Map<string, Month>();
+  const month = (taken: string) => {
+    const id = taken.slice(0, 7);
+    let m = months.get(id);
+    if (!m) months.set(id, (m = { id, cells: [], files: [] }));
+    return m;
+  };
+  for (const c of cells) {
+    const m = month(c.taken);
+    m.cells.push(c);
+    m.files.push(...c.files);
+  }
+  for (const v of videos) month(v.taken).files.push(v);
+  return [...months.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/** "June 2026" */
+export function monthName(id: string): string {
+  const d = new Date(`${id}-15T12:00:00`);
+  return Number.isNaN(d.getTime()) ? id : d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
 /** "8.4 GB", "640 MB". */
 export function gigabytes(bytes: number): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
