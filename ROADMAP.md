@@ -43,8 +43,6 @@ With them, small, in both apps:
     wire, the source following at a fixed distance. Heal's math is for circles
     only, so Clone comes first. Strokes are new in the step's saved text:
     older edits must open as they were.
-  - **Size in the card**, beside Feather and Opacity. Today a spot is sized
-    only by dragging on the photo.
 
 ### One mask tool
 
@@ -184,6 +182,9 @@ release's full plan is in `docs/archive/build-plans.md`.
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
+  - **The magnifier** (`rx-ui` 0.9.0): its Settings switch reads
+    `tool.magnifier`, which was `magnify`, and is on by default; its words
+    should cover more than brushes. The crop screen gets it by itself.
   - **The Steps bar staying put** beside the add tab and in Edit mode, as the
     Canvas card does there now: `.clear` on `.head` too, with its margin and
     padding gliding together, or its keys jump (photoRx `StepStack.svelte`).
@@ -349,15 +350,8 @@ matter.
 
 ## Later, in no set order
 
-- ○ **No Edit on a glitchRx project** (Phil, 2026-12-26, through
-  glitchRx's session; small, first after 0.18.0). A `.glrx` is only viewed
-  here (SPEC 15.5, D-65), but Edit opens it, on its preview: 1024 px, the
-  glitches baked in, no steps. An export is then that small, and nothing
-  says so; saving a project is refused, and the `.glrx` is never written.
-  Turn Edit off for it, in the app and on the server, with a short note to
-  open it in glitchRx; the note's wording and look are Phil's.
-  - Possible later, beside 1.0.0's formats, not chosen: open the original
-    inside with its jams as steps, saved as a new `.phrx`.
+- ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
+  chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
   only, never photos, whose edits live only in the database). Changes to a
   project are held in the database until they are saved to its file (SPEC

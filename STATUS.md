@@ -59,11 +59,19 @@ Updated 2026-12-27.
 
 **0.19.0** (ROADMAP). How its branches work:
 
-- **Importing a card:** its brief and options round, on a branch of its own,
-  `card-import-options`. First.
+- **Importing a card** (`card-import-options`, worktree
+  `~/coding/photoraxia-card`): the brief and options round are done and wait
+  for Phil's picks and the exception to the invariants. Nothing is built.
 - **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
   One commit per feature, so each can be reverted alone. Phil decides when the
-  phase is over, and merges then.
+  phase is over, and merges then. On it so far:
+  - ✓ The magnifier, and the pipette reworked around it (`rx-ui` branch
+    `magnifier`, not tagged; photoRx links the folder until it is, and the
+    branch cannot merge before).
+  - ✓ Retouch's Size slider.
+  - ✓ No Edit on a `.glrx`.
+  - ○ Waiting for picks: the Canvas and Steps headings and the save format
+    (`docs/options/phase-1/`), and the Clone brush (options given in chat).
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
