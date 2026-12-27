@@ -40,7 +40,6 @@ Updated 2026-12-27.
 ## Waiting on Phil
 
 - **The Channel mixer's icon:** a blender for now.
-- **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
@@ -66,10 +65,6 @@ Updated 2026-12-27.
 
 **0.19.0** (ROADMAP). How its branches work:
 
-- **Importing a card** (`card-import-options`, worktree
-  `~/coding/photoraxia-card`): picked, not built. 1A, with the green Edit tab
-  as Import there; 2A, 3A, 4A, 5A, 6A, 7A; the exception to the invariants is
-  approved, and a phone may see a card nobody allowed at the computer (8A).
 - **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
   One commit per feature, so each can be reverted alone. Phil decides when the
   phase is over, and merges then. On it so far:
@@ -80,17 +75,19 @@ Updated 2026-12-27.
   - ✓ No Edit on a `.glrx`.
   - ✓ Retouch's Clone brush (new entries in its saved text; SPEC 15.6).
   - ✓ The save format setting.
-  - ○ Waiting for a pick: the Canvas and Steps headings
-    (`docs/options/phase-1/`, question 1).
+  - ✓ The Canvas and Steps headings: 20 px, a mark, a line to the keys (also
+    in `rx-ui`'s `magnifier` branch).
+  - ✓ Import from a card (SPEC 9.1). The branch `card-import-options` is
+    contained in it, and can go.
+  - ○ Next: the lens by holding the zoom key.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
-`~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
-(`docs/options/black-and-white-2/`) waits for Phil's picks.
+`~/coding/photoraxia-bw`): a brief and two rounds of an options page, both
+picked. Not built.
 
 ## Next up
 
-- **0.19.0:** the card import options round, with the small items in phase 1
-  while Phil looks at it; then one mask tool (brief and options round), black
+- **0.19.0:** the small items left in phase 1; then one mask tool (brief and options round), black
   and white, and film looks.
 
 Later, no order:

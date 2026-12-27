@@ -14,11 +14,12 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 The second big release. Its main priorities:
 
-1. ○ **Import a shoot or a card.** Its brief and options round come first; the
-   longer notes are under [Later](#later-in-no-set-order).
+1. ▶ **Import a shoot or a card.** From a card: built (SPEC 9.1). Left:
+   - ○ Import a folder already on the disk, by the same way.
+   - ○ The website and README say "No import": new words at the release.
 2. ○ **[One mask tool](#one-mask-tool)**, in glitchRx too.
-3. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
-   options page are on the branch `bw-options`.
+3. ▶ **[Black and white](#black-and-white).** Picked, and ready to build; the
+   brief, with the picks, is on the branch `bw-options`.
 4. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
 
 After those, if they fit:
@@ -35,8 +36,7 @@ With them, small, in both apps:
   one single setting in place of a toggle among every format, blank until it
   is set, and no saving until it is. To flesh out in a brief.
 - ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
-  it, once Canvas has its mask key. The Canvas and Steps headings bigger; the
-  Steps heading perhaps centered.
+  it, once Canvas has its mask key.
 
 - ○ **HSL: choose the range of each color** (Phil, 2026-12-27; after what is
   in progress). The color dots reach a fixed width of hues, and two picked
@@ -95,6 +95,8 @@ must work really well on **scanned black and white film** (scanRx's
 `.snrx` positives and older scans), not only on color photos made gray.
 Brief and options round first, tried on Phil's own scans.
 
+- ○ **The toning you start from is yours** (Phil, 2026-12-27): the look a new
+  Toning step opens with can be picked, saved, and overwritten.
 - **A scan is already gray**, so Conversion does nothing for it. Tone and
   toning carry the film side, and get the most care.
 - ○ **Tone by zone:** the Zone System (zones 0 to X) and paper grade (0 to
@@ -198,6 +200,10 @@ release's full plan is in `docs/archive/build-plans.md`.
   - **The magnifier** (`rx-ui` 0.9.0): its Settings switch reads
     `tool.magnifier`, which was `magnify`, and is on by default; its words
     should cover more than brushes. The crop screen gets it by itself.
+  - **The Steps heading** (`rx-ui` 0.9.0): bigger, with a line to its keys, by
+    itself; pass `StairsMark` as `ListBar`'s `Icon`, and give the Canvas heading
+    `EaselMark` and `.title-line` (photoRx `PhotoTools.svelte`).
+  - **The save format setting** (photoRx SPEC 15.6).
   - **The Steps bar staying put** beside the add tab and in Edit mode, as the
     Canvas card does there now: `.clear` on `.head` too, with its margin and
     padding gliding together, or its keys jump (photoRx `StepStack.svelte`).
@@ -318,7 +324,7 @@ side. Each needs a brief here when its turn comes.
   file is a negative.
 - ● **Opening `.snrx`**: shipped in 0.17.0.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
-  "Import a shoot or a card" (Later) to choose where the copies go.
+  Import to choose where the copies go.
 - ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
   setting by setting.** Nothing starts until he names one. (The keys
   themselves came with 0.17.1; the color labels' circles glow as the LEDs
@@ -399,16 +405,6 @@ matter.
   one to another, and placing a piece from one photo in another (within one
   photo: 0.18.0).
   Note only; a brief of its own when it comes.
-- ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
-  photos, or a shoot's folder, into the library from within photoRx. The
-  library's files are never changed (SPEC section 2) and there is no import
-  step by design (the index follows the disk), so this is copying new files
-  onto the disk, into a place the user chooses, never over anything. Open
-  questions for its brief: where the copies go and how they are named and
-  foldered (by date, by shoot), skipping what is already in the library
-  (fingerprints, D-11), verifying the copy, and whether to offer ejecting
-  the card. Needs its own brief and an exception written into the
-  invariants first.
 - ○ **A film scanning app, a sister to photoRx and glitchRx** (Phil,
   2026-12-08; just a note, not for this repository). Epson Scan 2's Linux
   frontend is poor to use; Phil's scanner is an Epson V600. The layer
