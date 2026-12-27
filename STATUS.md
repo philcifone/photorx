@@ -55,6 +55,13 @@ Updated 2026-12-27.
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
 
+## Watching
+
+- **RUSTSEC-2026-0724** (`zbus` 5, in the Linux desktop app): let through in
+  `.cargo/audit.toml`. At each release and block of work, look for a stable
+  `tauri-plugin-single-instance` that takes `zbus` 6.9 or later; then update,
+  and take out the exception and the CHANGELOG's known issue.
+
 ## In progress
 
 **0.19.0** (ROADMAP). How its branches work:
@@ -71,10 +78,8 @@ Updated 2026-12-27.
     branch cannot merge before).
   - ✓ Retouch's Size slider.
   - ✓ No Edit on a `.glrx`.
-  - The Clone brush and the save format setting: built, not committed. The
-    gate stops at `cargo audit`: RUSTSEC-2026-0724 in `zbus` 5, which the
-    desktop app's single-instance plugin needs, and no stable release of the
-    plugin has the fix. Waits for Phil.
+  - ✓ Retouch's Clone brush (new entries in its saved text; SPEC 15.6).
+  - ✓ The save format setting.
   - ○ Waiting for a pick: the Canvas and Steps headings
     (`docs/options/phase-1/`, question 1).
 
