@@ -80,6 +80,11 @@ Updated 2026-12-27.
   - ✓ Import from a card (SPEC 9.1). The branch `card-import-options` is
     contained in it, and can go.
   - ✓ The lens on the photo: hold the zoom key (SPEC 15.6).
+  - ✓ A RAW and JPEG shot edits as the RAW; the bottom bar names both.
+  - ✓ Import: today's date on the folder, and Split by month.
+  - ✓ The Raw toolbox keeps the panel's top row, the magnifier with it.
+  - ○ Color noise in the raw default (developing version 4) and in Sharpen and
+    noise: both change saved formats, and wait for Phil's yes and a strength.
   - ○ To merge: tag `rx-ui` 0.9.0 (its branch `magnifier`), pin it, merge.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
