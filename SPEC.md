@@ -942,6 +942,12 @@ its next step (`edit::stop`), and the steps already run stay kept.
   picked stroke, which it moves; a tap picks one, or puts the pick away. The
   server picks a new one's source: the place nearby that looks like what is on
   both sides of the stroke, so not another piece of the same wire.
+- **The save format** is a setting (`save_format` in `config.toml`), the same on
+  every device and blank until chosen. While it is, Export saves nothing; the
+  first format picked on the sheet becomes the setting. After that the sheet
+  opens on it whatever was saved last, and another picked there is for that time
+  only. Save over keeps the format of the file it writes. Each format's own
+  settings (quality and so on) stay with the browser.
 - **The pipette** (Raw's gray point; Hue EQ, Neutrals EQ and Zone EQ) has the
   same lens at 7 times, the pixel outlined and its color round the rim. A finger
   slides on the photo and lets go to pick; under a mouse the lens stays beside

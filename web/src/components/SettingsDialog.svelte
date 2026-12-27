@@ -28,6 +28,7 @@
     addressQr,
     waitForServer,
     KINDS,
+    SAVE_FORMATS,
     type Settings,
     type SettingsView,
   } from '../lib/api';
@@ -552,6 +553,19 @@
 
       <h3 class="section-label">Export</h3>
       <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Save as</span>
+            <span class="dim small">What Export opens on, on every device</span>
+          </span>
+          <select
+            value={now.save_format ?? ''}
+            onchange={(e) => set('save_format', (e.currentTarget.value || null) as Settings['save_format'])}
+          >
+            {#if !now.save_format}<option value="">Not chosen</option>{/if}
+            {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+          </select>
+        </label>
         <div class="row">
           <span class="text">
             <span>Export folder</span>

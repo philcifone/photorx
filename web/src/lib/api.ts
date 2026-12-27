@@ -332,7 +332,21 @@ export interface Settings {
   stacks: boolean;
   /** One cell per burst, opened into compare (D-46). */
   bursts: boolean;
+  /** What Export saves an edit as; null until chosen, and nothing saves then. */
+  save_format: SaveFormat | null;
 }
+
+/** What an edit can be saved as, in the order the lists show them. */
+export const SAVE_FORMATS = [
+  { id: 'phrx', label: 'Project (.phrx)' },
+  { id: 'tiff', label: 'TIFF' },
+  { id: 'png', label: 'PNG' },
+  { id: 'jpeg', label: 'JPEG' },
+  { id: 'webp', label: 'WebP' },
+  { id: 'avif', label: 'AVIF' },
+  { id: 'dng', label: 'DNG' },
+] as const;
+export type SaveFormat = (typeof SAVE_FORMATS)[number]['id'];
 
 /** Every file kind photoRx reads, in the order Settings lists them, and
  *  the label each wears. */

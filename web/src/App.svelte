@@ -129,6 +129,7 @@
     labels: ['glrx', 'phrx', 'snrx'],
     stacks: true,
     bursts: true,
+    save_format: null,
   });
 
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it

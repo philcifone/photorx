@@ -60,6 +60,23 @@ pub struct Settings {
     /// Show frames shot in a quick run as one cell, opened into compare
     /// (D-46).
     pub bursts: bool,
+    /// What Export saves an edit as, on every device. None until chosen, and
+    /// the app saves nothing until it is.
+    pub save_format: Option<SaveFormat>,
+}
+
+/// A format Export can save, by its extension-like name ("phrx", "jpeg").
+/// Stored as that name; any other value is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveFormat {
+    Phrx,
+    Tiff,
+    Png,
+    Jpeg,
+    Webp,
+    Avif,
+    Dng,
 }
 
 /// The order photos are listed in: by capture date, oldest or newest
@@ -119,6 +136,7 @@ impl Default for Settings {
             labels: vec!["glrx".into(), "phrx".into(), "snrx".into()],
             stacks: true,
             bursts: true,
+            save_format: None,
         }
     }
 }
@@ -355,6 +373,22 @@ mod tests {
         assert!(s.auto_advance);
         assert_eq!(s.double_tap, DoubleTap::Red);
         assert_eq!(s.excluded, vec!["iphone"]);
+    }
+
+    #[test]
+    fn the_save_format_is_blank_until_chosen() {
+        let mut c = open_in_memory().unwrap();
+        let mut cfg = Config::default();
+        assert_eq!(load(&c, &cfg).unwrap().save_format, None);
+        let s = update(&mut c, &mut cfg, &patch(json!({"save_format": "phrx"}))).unwrap();
+        assert_eq!(s.save_format, Some(SaveFormat::Phrx));
+        // The user's, not the library's: in config.toml.
+        assert_eq!((cfg.settings.len(), rows(&c)), (1, 0));
+        assert!(update(&mut c, &mut cfg, &patch(json!({"save_format": "gif"}))).is_err());
+        assert_eq!(load(&c, &cfg).unwrap(), s);
+        // And blank again.
+        update(&mut c, &mut cfg, &patch(json!({"save_format": null}))).unwrap();
+        assert!(cfg.settings.is_empty());
     }
 
     #[test]
