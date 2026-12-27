@@ -8,6 +8,8 @@ Updated 2026-12-27.
 
 ## Released
 
+- **0.18.0** (2026-12-27), tagged and pushed, GitHub Release up, alongside
+  glitchRx 0.12.0. What it holds is in the CHANGELOG.
 - **0.17.1** (2026-12-22), tagged and pushed: the family's depth, one
   folder list and window head, edit mode as glitchRx's (`rx-ui` 0.2.2),
   scrolling areas as wells, the Raw toolbox's fixed header, no page reload
@@ -30,56 +32,38 @@ Updated 2026-12-27.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- **Your desktop (prod) runs 0.17.0**, installed with pacman from
+- **Your desktop (prod) runs 0.18.0**, installed with pacman from
   `~/aur/photorx`; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
-## UI lock
-
-**On: bugs only until 0.18.0 is out,** in photoRx and glitchRx (0.12.0
-there). Phil's own boundary, and he asked to be held to it. A new UI idea
-before then: say the lock is on, put it under Later in ROADMAP, and go back to
-the release. Only Phil lifts it, by saying so outright.
-
 ## Waiting on Phil
 
 - **The Channel mixer's icon:** a blender for now.
-- **On the desktop, in a narrow panel:** the add bar's row moves under the mouse.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
-- **After pushing `main`:** delete the two old 5 GB caches (`gh cache
-  list`), which nothing uses any more.
-- **glitchRx's `rx-raw` pin** moves from `v0.14.0` to `v0.18.0` once that is
-  tagged: it is the first tag with the rawler memory fix (`vendor/rawler`).
+- **Deploy the site** with `just site-deploy`, once your web server is up.
+- **glitchRx's `rx-raw` and `rx-develop` pins** move to `v0.18.0`, now tagged,
+  in its 0.13.0: it is the first tag with the rawler memory fix
+  (`vendor/rawler`).
 - **glitchRx's CI** skips `CHANGELOG.md`, which its site's What's new page is
   built from: add it to the paths in its `check.yml`, as here.
-- **Install 0.17.1 on the desktop** (it has 0.17.0): the package runbook
-  below, once the GitHub Release is up.
-- **glitchRx 0.11.2** is released from its own session. Its engineering is
-  0.11.3 (ROADMAP, "To bring to glitchRx").
 - ScanRx still has its own copy of `depth.css`, without the wells: Phil has
   the prompt that moves it onto `rx-ui` 0.2.2.
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
-- The `systemctl` Status line shows once a package with the new unit is
-  installed.
 
 ## In progress
 
-**0.18.0** is on the branch `release-0.18.0`: versions, CHANGELOG, README and
-guide, site and pins done. What it holds is in the CHANGELOG. In this order:
+**0.19.0** (ROADMAP). How its branches work:
 
-1. Phil: merge, push `main`, wait for CI and the trial release build, then tag
-   (the runbook below). glitchRx `v0.12.0` and `rx-ui` 0.8.5 are out and
-   pinned.
-2. Phil: install it on the desktop (the package runbook), and deploy the site
-   once its web server is up.
-
-Checked earlier: edits made in the installed 0.17.0 export pixel for pixel the
-same at full size.
+- **Importing a card:** its brief and options round, on a branch of its own,
+  `card-import-options`. First.
+- **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
+  One commit per feature, so each can be reverted alone. Phil decides when the
+  phase is over, and merges then.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
@@ -87,9 +71,9 @@ Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 
 ## Next up
 
-- **0.19.0:** one mask tool first, then importing a card, and black and white; then several
-  photos in one window. Importing a card starts with a brief and an options
-  round.
+- **0.19.0:** the card import options round, with the small items in phase 1
+  while Phil looks at it; then one mask tool (brief and options round), black
+  and white, and film looks.
 
 Later, no order:
 

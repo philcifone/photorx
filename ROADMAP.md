@@ -14,9 +14,9 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 The second big release. Its main priorities:
 
-1. ○ **[One mask tool](#one-mask-tool)**, first, in glitchRx too.
-2. ○ **Import a shoot or a card.** Brief and options round first; the longer
-   notes are under [Later](#later-in-no-set-order).
+1. ○ **Import a shoot or a card.** Its brief and options round come first; the
+   longer notes are under [Later](#later-in-no-set-order).
+2. ○ **[One mask tool](#one-mask-tool)**, in glitchRx too.
 3. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
    options page are on the branch `bw-options`.
 4. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
@@ -37,6 +37,14 @@ With them, small, in both apps:
 - ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
   it, once Canvas has its mask key. The Canvas and Steps headings bigger; the
   Steps heading perhaps centered.
+
+- ○ **Retouch, in photoRx** (Phil, 2026-12-27):
+  - **Clone with a brush**, not only round spots: paint along a hair or a
+    wire, the source following at a fixed distance. Heal's math is for circles
+    only, so Clone comes first. Strokes are new in the step's saved text:
+    older edits must open as they were.
+  - **Size in the card**, beside Feather and Opacity. Today a spot is sized
+    only by dragging on the photo.
 
 ### One mask tool
 
