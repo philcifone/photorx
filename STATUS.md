@@ -79,7 +79,8 @@ Updated 2026-12-27.
     in `rx-ui`'s `magnifier` branch).
   - ✓ Import from a card (SPEC 9.1). The branch `card-import-options` is
     contained in it, and can go.
-  - ○ Next: the lens by holding the zoom key.
+  - ✓ The lens on the photo: hold the zoom key (SPEC 15.6).
+  - ○ To merge: tag `rx-ui` 0.9.0 (its branch `magnifier`), pin it, merge.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page, both

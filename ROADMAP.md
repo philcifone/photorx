@@ -16,10 +16,7 @@ The second big release, in phases. Each is one branch, `0.19.0-phase-N`, one
 commit per feature, merged when Phil says so. A phase with new screens starts
 with its brief and options round.
 
-- ▶ **Phase 1: import and small tools.** Built: STATUS. Left:
-  - ○ **The magnifier on the zoom key** (Phil, 2026-12-27): hold it for the
-    lens, a tap still zooms to 100%; useful with the noise reduction tools and to
-    check focus. Holding the photo stays the original.
+- ▶ **Phase 1: import and small tools.** Built, waiting to merge: STATUS.
 - ○ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
 - ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
@@ -191,6 +188,8 @@ release's full plan is in `docs/archive/build-plans.md`.
     itself; pass `StairsMark` as `ListBar`'s `Icon`, and give the Canvas heading
     `EaselMark` and `.title-line` (photoRx `PhotoTools.svelte`).
   - **The save format setting** (photoRx SPEC 15.6).
+  - **The lens on the photo**, held out of the zoom key (photoRx `Lens.svelte`,
+    `lens.ts`).
   - **The Steps bar staying put** beside the add tab and in Edit mode, as the
     Canvas card does there now: `.clear` on `.head` too, with its margin and
     padding gliding together, or its keys jump (photoRx `StepStack.svelte`).
