@@ -94,7 +94,7 @@ Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 
 ## Next up
 
-- **0.19.0:** importing a card, and black and white, first; then several
+- **0.19.0:** one mask tool first, then importing a card, and black and white; then several
   photos in one window. Importing a card starts with a brief and an options
   round.
 

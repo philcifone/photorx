@@ -4095,6 +4095,9 @@ struct CutoutRequest {
     /// The Collage step, from 0, and its piece, by its number in the setlist.
     step: usize,
     piece: usize,
+    /// No larger than on a photo this many pixels on its long edge.
+    #[serde(default)]
+    long: Option<u32>,
 }
 
 fn mask_tint() -> [u8; 3] {
@@ -5635,6 +5638,7 @@ async fn cutout(
                 req.piece,
                 &pic,
                 photo_long_edge(&st2, id),
+                req.long,
             )
         })
     })

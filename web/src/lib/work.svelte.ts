@@ -4,6 +4,8 @@
 // (developing a raw, rendering after a slider, making a sheet). Two rules
 // keep it calm: nothing shows for the first 200 ms, so quick work never
 // flickers, and once shown it stays at least 400 ms, so it never blinks.
+// Work that holds up the page itself says so (`begin(true)`): the line must
+// be there before it starts, as nothing can be shown while it runs.
 //
 // Wrap the wait: `await working(preview(...))`. Any number may overlap;
 // the signal shows while at least one is under way.
@@ -24,26 +26,29 @@ export class Signal {
 
   constructor(private now: () => number = () => performance.now()) {}
 
-  /** Work started; call the function it returns when it ends. */
-  begin(): () => void {
+  /** Work started; call the function it returns when it ends. `atOnce`: shown
+   *  without the delay. */
+  begin(atOnce = false): () => void {
     this.count++;
     if (this.hideTimer) {
       clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
-    if (!this.shown && !this.showTimer) {
-      this.showTimer = setTimeout(() => {
-        this.showTimer = null;
-        this.shown = true;
-        this.shownAt = this.now();
-      }, DELAY_MS);
-    }
+    if (atOnce && !this.shown) this.show();
+    if (!this.shown && !this.showTimer) this.showTimer = setTimeout(() => this.show(), DELAY_MS);
     let ended = false;
     return () => {
       if (ended) return;
       ended = true;
       this.end();
     };
+  }
+
+  private show() {
+    if (this.showTimer) clearTimeout(this.showTimer);
+    this.showTimer = null;
+    this.shown = true;
+    this.shownAt = this.now();
   }
 
   private end() {

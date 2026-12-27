@@ -118,8 +118,9 @@ library.
 - **Outlining is ordinary mask mode**, with every tool. A corner can be
   missed and dragged again, a brush lifted, a part added: nothing jumps out.
 - **Its controls**, picked 2026-12-24 (`docs/options/collage-2/`): they live on
-  the step's card. It opens on Cut, a scissors key that glows; pressed again,
-  Move beside it takes over; both can be off. Any number of shapes can be cut
+  the step's card. Cut is a scissors key that glows, and Move comes beside
+  it once something is cut. Neither turns on by itself (2026-12-26: it opened
+  on Cut, which led on to Move, and presses undid that); both can be off. Any number of shapes can be cut
   before leaving Cut, and each new shape is a new piece.
 - A new copy lies in place, with its outline: no jump, and no keys on the photo.
 - The copy in hand has a frame: corners to size it, a handle to turn it. No
