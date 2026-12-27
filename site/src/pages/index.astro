@@ -4,9 +4,8 @@
 // screenshot each, then "Host it yourself". Laid out as glitchRx's front
 // page, whose styles these are.
 //
-// Every picture here is generated (scripts/demo-library.py) and every
-// screenshot is photoRx running on that generated library
-// (scripts/screenshots.mjs): no real photos are published.
+// The pictures are Phil's own photos, and every screenshot is photoRx running
+// on a small library of them (scripts/demo-library.py, scripts/screenshots.mjs).
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import DocList, { type Doc } from '../components/DocList.astro';
@@ -19,6 +18,8 @@ import shotGrid from '../../../docs/images/app-grid.webp';
 import shotFind from '../../../docs/images/app-find.webp';
 import shotLoupe from '../../../docs/images/app-loupe.webp';
 import shotEdit from '../../../docs/images/app-edit.webp';
+import shotRaw from '../../../docs/images/app-raw.webp';
+import shotCollage from '../../../docs/images/app-collage.webp';
 import shotSelect from '../../../docs/images/phone-select.webp';
 import shotPhone from '../../../docs/images/phone-loupe.webp';
 
@@ -35,7 +36,7 @@ const REFERENCE: Doc[] = [
   { title: 'Raw photos', line: 'The Raw toolbox, DNG export', icon: 'aperture', href: '/docs/raw/' },
   { title: 'Keywords and captions', line: 'Titles, captions, notes, tags', icon: 'tags', href: '/docs/keywords/' },
   { title: 'Export', line: 'Copies, edits and projects', icon: 'image-down', href: '/docs/export/' },
-  { title: 'Glossary', line: 'Picks, stacks, steps and the rest', icon: 'book-open', href: '/docs/glossary/' },
+  { title: 'Glossary', line: 'Picks, flags, steps and the rest', icon: 'book-open', href: '/docs/glossary/' },
   { title: "What's new", line: 'Every release, newest first', icon: 'asterisk', href: '/docs/whats-new/' },
   { title: 'FAQ', line: 'Short answers', icon: 'circle-question-mark', href: '/docs/faq/' },
 ];
@@ -46,15 +47,15 @@ const TOUR = [
     id: 'cull',
     title: 'Cull',
     shot: shotGrid,
-    alt: 'photoRx on a computer: a grid of landscape photos with flags and stars under them, five selected by dragging across them',
-    text: 'Go through a shoot with one hand on the keyboard: P to pick, X to reject, 1 to 5 for stars, 6 to 9 for a color. Drag across a run of misfires and reject them all at once. A RAW and its JPEG are one photo; a burst is one cell until you open it.',
+    alt: 'photoRx on a computer: a grid of photos of houses at night and birch woods with flags and stars under them, five selected by dragging across them',
+    text: 'Go through a shoot with one hand on the keyboard: P to pick, X to reject, 1 to 5 for stars, 6 to 9 for a color. Drag across a run of misfires and reject them all at once.',
     more: { href: '/docs/first-cull/', label: 'Your first cull' },
   },
   {
     id: 'find',
     title: 'Find',
     shot: shotFind,
-    alt: 'The Find sheet: the word "places" typed, and the cameras, lenses and years in view with how many photos each holds',
+    alt: 'The Find sheet: the word "mountains" typed, and the file types, cameras and years in view with how many photos each holds',
     text: 'Type a word and photoRx looks in file and folder names, titles, captions, keywords, cameras and lenses. Then narrow by file type, camera, lens or year, each with its count. All photos puts the whole library in one grid.',
     more: { href: '/docs/finding/', label: 'Finding photos' },
   },
@@ -62,7 +63,7 @@ const TOUR = [
     id: 'look',
     title: 'Look closely',
     shot: shotLoupe,
-    alt: 'One photo filling the screen, with its title, keywords, camera, lens and exposure in a panel at the right',
+    alt: 'One photo filling the screen, with its title, keywords, camera and exposure in a panel under it',
     text: 'One photo at a time, as large as the screen allows, or two side by side to choose the better. Zoom to 100% to check focus. The info panel holds the camera details, and the title, caption and keywords you give it.',
     more: { href: '/docs/keywords/', label: 'Keywords and captions' },
   },
@@ -70,8 +71,24 @@ const TOUR = [
     id: 'develop',
     title: 'Develop',
     shot: shotEdit,
-    alt: 'Edit mode: the photo at the left, and at the right a list of steps (Exposure, Vibrance, Zone EQ) with their sliders',
-    text: 'Edit as a list of steps, each working on the one before: exposure, white balance, curves, Zone EQ, Detail EQ, Hue EQ, dehaze, sharpening and more, each with a mask if you want one. Raws develop from the sensor itself, at 16 bits. Your originals are never touched.',
+    alt: 'Edit mode: the photo at the left, and at the right a list of steps (Curves, Detail EQ, Hue EQ, Levels, Lighting), Detail EQ open with its line',
+    text: 'Edit as a list of steps, each working on the one before: exposure, white balance, curves, Zone EQ, Detail EQ, Hue EQ, dehaze, sharpening and more, each with a mask if you want one. Your originals are never touched.',
+    more: { href: '/docs/editing/', label: 'Editing' },
+  },
+  {
+    id: 'raw',
+    title: 'Raw',
+    shot: shotRaw,
+    alt: 'The Raw toolbox beside a photo of water tanks behind a basketball hoop: exposure, highlights, shadows, white and black point, with white balance, curves, color and detail folded',
+    text: 'Raws develop from the sensor itself, at 16 bits. The Raw toolbox comes before every step: white balance, exposure, highlights and shadows, curves, color, sharpening and noise.',
+    more: { href: '/docs/raw/', label: 'Raw photos' },
+  },
+  {
+    id: 'collage',
+    title: 'Collage',
+    shot: shotCollage,
+    alt: 'A photo of one red plastic chair in the woods, with five copies of the chair placed around it, one of them held by its corners',
+    text: 'Cut a piece out of a photo and place copies of it: move, turn, size and mirror each one. The cuts are masks, drawn with a brush, a lasso or by color, and other steps can use them too.',
     more: { href: '/docs/editing/', label: 'Editing' },
   },
 ];

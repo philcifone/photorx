@@ -1,20 +1,21 @@
 // Take the site's screenshots of photoRx (docs/briefs/site.md, decision 2):
-// photoRx running on the demo library (scripts/demo-library.py), never on
-// anyone's real photos, driven by a headless browser.
+// photoRx running on the demo library (scripts/demo-library.py), a choice of
+// Phil's own photos, driven by a headless browser. `just site-shots` does it.
 //
-//   1. python3 site/scripts/demo-library.py site/demo/library
-//   2. photorx serve --root site/demo/library --data site/demo/data \
+//   1. python3 site/scripts/demo-library.py ~/Pictures/phrx-demo site/demo/photos
+//   2. photorx serve --root site/demo/photos --data site/demo/data \
 //        --host 127.0.0.1 --port 7981            (with PHOTORX_TOKEN set)
 //   3. PHOTORX_TOKEN=... CHROME=/path/to/chrome node site/scripts/screenshots.mjs
 //
 // It marks some photos first (picks, rejects, stars, colors, keywords,
 // titles), as a library in use would have, then saves WebP screenshots in
 // docs/images/ (shared with the README, as in glitchRx). Run it against a
-// fresh data folder: the marks are written to it.
+// fresh data folder: the marks are written to it. `--no-marks` leaves them out
+// on another run, and names (app-grid phone-loupe ...) take only those.
 
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 
 const BASE = process.env.PHOTORX_URL ?? 'http://127.0.0.1:7981';
 const TOKEN = process.env.PHOTORX_TOKEN;
@@ -28,6 +29,20 @@ mkdirSync(OUT, { recursive: true });
 
 const api = (path, init = {}) =>
   fetch(BASE + path, { ...init, headers: { cookie: `photorx_token=${TOKEN}`, 'content-type': 'application/json' } });
+
+// The photos the pictures are of.
+const LOUPE = 'DSCF8268';
+const RAW = '_MG_6148';
+const EDIT = '_MG_4050-edit';
+// Edits made for two of them, in the manner of Phil's finished ones.
+const EDITS = new URL('./edits/', import.meta.url).pathname;
+const COLLAGE = '_MG_1073-edit';
+// Its Collage came after the project was saved: the edit, beside the library.
+const COLLAGE_EDIT = new URL('../demo/collage.json', import.meta.url).pathname;
+const PHONE = '_MG_9485';
+
+const names = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const wanted = (name) => !names.length || names.includes(name);
 
 // ---- The marks ------------------------------------------------------------
 
@@ -47,25 +62,30 @@ async function mark() {
   const by = (folder) => all.filter((p) => String(p.folder).includes(folder));
   const changes = [];
   const set = (list, patch) => list.forEach((p) => changes.push({ id: p.id, ...patch }));
-  // Each shoot: a few picks, the misfires of a burst rejected, some stars
+  // Each shoot: a few picks, a few rejects, some stars
   // and colors, a keyword for the place.
   const shoots = [
-    ['Lake at dawn', 'places/lake', 'green'],
-    ['Ridge walk', 'places/ridge', null],
-    ['Harbor town', 'places/harbor', 'yellow'],
-    ['Night drive', 'night', 'blue'],
-    ['Coast', 'places/coast', 'green'],
-    ['Hills', 'places/hills', null],
+    ['After dark', 'night', 'yellow'],
+    ['Birch woods', 'woods', null],
+    ['Central Park', 'city', null],
+    ['Concrete', 'night', 'blue'],
+    ['Water towers', 'industry', null],
+    ['Movie cameras', 'museum', 'red'],
+    ['Pulpit Rock', 'mountains', 'green'],
+    ['Montana', 'mountains', 'blue'],
+    ['Canada', 'mountains', 'green'],
+    ['Finished', 'finished', null],
   ];
   for (const [folder, keyword, color] of shoots) {
     const s = by(folder);
     set(s, { keywords_add: [keyword] });
     set(s.filter((_, i) => i % 4 === 0), { flag: 1, rating: 3 });
     set(s.filter((_, i) => i % 4 === 0).slice(0, 1), { rating: 5, ...(color ? { color } : {}) });
-    set(s.filter((_, i) => i % 3 === 2), { flag: -1 });
+    if (folder !== 'Finished') set(s.filter((_, i) => i % 3 === 2 && i % 4), { flag: -1 });
   }
-  const first = by('Coast')[0];
-  changes.push({ id: first.id, title: 'Last light on the coast', caption: 'The evening before the storm.' });
+  const one = (name, patch) => set(all.filter((p) => p.name.startsWith(name)), patch);
+  one(PHONE, { flag: 1, rating: 4 });
+  one(LOUPE, { title: 'Sun on the river', caption: 'Looking up the valley.', flag: 1, rating: 5, color: 'blue', keywords_add: ['water'] });
   // One request per change keeps them simple (a few dozen, once).
   for (const c of changes) {
     const { id, ...patch } = c;
@@ -78,6 +98,7 @@ async function mark() {
 // ---- The screenshots -------------------------------------------------------
 
 async function shoot(page, name, clip) {
+  if (!wanted(name)) return;
   const png = await page.screenshot(clip ? { clip } : {});
   await sharp(png).webp({ quality: 86 }).toFile(OUT + name + '.webp');
   console.log('saved', name);
@@ -108,6 +129,34 @@ async function grid(page) {
   await page.waitForTimeout(400);
 }
 
+/** One photo's page, by the start of its name. */
+async function openPhoto(page, name) {
+  const p = (await photos()).find((x) => x.name.startsWith(name));
+  if (!p) throw new Error(`no ${name} in the demo library`);
+  await page.goto(`${BASE}/#/f/1/all/p/${p.id}`);
+  await page.reload();
+  await page.waitForTimeout(2500);
+  return p;
+}
+
+/** Edit mode on a photo, any edit of an earlier run gone: fresh, or with the
+ *  edit in `file`, as `GET /api/photos/ID/edit` gives one. */
+async function edit(page, name, file) {
+  await putEdit(await openPhoto(page, name), file);
+  await page.reload();
+  await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: /^Edit/ }).first().click();
+  await page.waitForTimeout(3500);
+}
+
+async function putEdit(p, file) {
+  await api(`/api/photos/${p.id}/edit`, { method: 'DELETE' });
+  if (!file) return;
+  const { recipe, state } = JSON.parse(readFileSync(file, 'utf8'));
+  const res = await api(`/api/photos/${p.id}/edit`, { method: 'PUT', body: JSON.stringify({ recipe, state, base: null }) });
+  if (!res.ok) throw new Error(`${file}: ${res.status} ${await res.text()}`);
+}
+
 /** Drag across cells a..b, as a person selecting a run would. */
 async function sweep(page, a, b) {
   const ra = await page.locator(`[data-i="${a}"]`).boundingBox();
@@ -116,34 +165,6 @@ async function sweep(page, a, b) {
   await page.mouse.down();
   await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2, { steps: 12 });
   await page.mouse.up();
-}
-
-/** Nudge an editor slider by a number of key presses. */
-async function nudge(page, label, presses) {
-  const slider = page.getByRole('slider', { name: label }).first();
-  await slider.focus();
-  for (let i = 0; i < Math.abs(presses); i++) await page.keyboard.press(presses > 0 ? 'ArrowRight' : 'ArrowLeft');
-}
-
-async function addStep(page, group, tool) {
-  // The groups are on the add tab, tucked into the panel's right edge.
-  // The mouse moves off first, so the tab of the step before has gone back;
-  // resting on the edge brings it out.
-  await page.mouse.move(300, 500);
-  await page.waitForTimeout(1500);
-  const plus = page.locator('button.tab[aria-expanded]');
-  if ((await plus.getAttribute('tabindex')) !== '0') {
-    await page.getByRole('button', { name: 'Show the add tab' }).hover();
-    await page.locator('button.tab[aria-expanded][tabindex="0"]').waitFor();
-    await page.waitForTimeout(400);
-  }
-  await plus.click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: group, exact: true }).click();
-  await page.waitForTimeout(300);
-  // The group's tools slide out in a row beside it; picking one shuts the tab.
-  await page.getByRole('navigation', { name: group + ' tools' }).getByRole('button', { name: tool, exact: true }).click();
-  await page.waitForTimeout(500);
 }
 
 async function desktop(browser) {
@@ -156,47 +177,66 @@ async function desktop(browser) {
   await shoot(page, 'app-grid');
   await page.keyboard.press('Escape');
 
-  // Find: words and a camera.
-  await page.keyboard.press('/');
-  await page.keyboard.type('places');
-  await page.waitForTimeout(700);
-  await page.getByRole('group', { name: 'Camera' }).getByRole('button', { name: /X-T5/ }).click();
-  await page.waitForTimeout(500);
-  // Just the sheet and a margin of the grid around it, so it reads at a
-  // phone's width too.
-  const box = await page.locator('dialog[open]').boundingBox();
-  const m = 90;
-  await shoot(page, 'app-find', {
-    x: Math.max(box.x - m * 2, 0),
-    y: Math.max(box.y - m, 0),
-    width: Math.min(box.width + m * 4, 1440),
-    height: Math.min(box.height + m * 2, 900),
-  });
-  await page.getByRole('button', { name: 'Done' }).click();
+  // Find: a word and a camera.
+  if (wanted('app-find')) {
+    await page.keyboard.press('/');
+    await page.keyboard.type('mountains');
+    await page.waitForTimeout(700);
+    await page.getByRole('group', { name: 'Camera' }).getByRole('button', { name: /X100V/ }).click();
+    await page.waitForTimeout(700);
+    // Just the sheet and a margin of the grid around it, so it reads at a
+    // phone's width too.
+    const box = await page.locator('dialog[open]').boundingBox();
+    const m = 90;
+    await shoot(page, 'app-find', {
+      x: Math.max(box.x - m * 2, 0),
+      y: Math.max(box.y - m, 0),
+      width: Math.min(box.width + m * 4, 1440),
+      height: Math.min(box.height + m * 2, 900),
+    });
+  }
 
   // The loupe with the photo's info.
-  await grid(page);
-  await page.locator('[data-i="20"]').dblclick();
-  await page.waitForTimeout(900);
-  await page.keyboard.press('i');
-  await page.waitForTimeout(700);
-  await shoot(page, 'app-loupe');
-  await page.keyboard.press('i');
+  if (wanted('app-loupe')) {
+    await putEdit(await openPhoto(page, LOUPE), `${EDITS}${LOUPE}.json`);
+    await openPhoto(page, LOUPE);
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('i');
+    await page.waitForTimeout(700);
+    await shoot(page, 'app-loupe');
+    await page.keyboard.press('i');
+  }
 
-  // Edit mode: a few steps, on a fresh edit (an earlier run's is removed,
-  // or its steps would be added twice).
-  const name = await page.locator('.loupe').getAttribute('aria-label');
-  const shown = (await photos()).find((p) => p.name === name);
-  if (shown) await api(`/api/photos/${shown.id}/edit`, { method: 'DELETE' });
-  await page.locator('.loupe').getByRole('button', { name: /Edit/ }).first().click();
-  await page.waitForTimeout(1500);
-  await addStep(page, 'Light', 'Exposure');
-  await addStep(page, 'Color', 'Vibrance');
-  await addStep(page, 'EQ', 'Zone EQ');
-  // Off the add tab, so it goes back before the picture.
-  await page.mouse.move(300, 500);
-  await page.waitForTimeout(1800);
-  await shoot(page, 'app-edit');
+  // The Raw toolbox, on a raw with its settings made.
+  if (wanted('app-raw')) {
+    await edit(page, RAW, `${EDITS}${RAW}.json`);
+    await page.getByRole('button', { name: /^Raw toolbox/ }).click();
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => document.activeElement?.blur());
+    await shoot(page, 'app-raw');
+  }
+
+  // Edit mode: a finished edit of Phil's, one of its steps open.
+  if (wanted('app-edit')) {
+    await edit(page, EDIT);
+    await page.locator('article header .name', { hasText: 'Detail EQ' }).click();
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.move(300, 880);
+    await page.waitForTimeout(2500);
+    await shoot(page, 'app-edit');
+  }
+
+  // A finished edit: masks and a Collage.
+  if (wanted('app-collage') && existsSync(COLLAGE_EDIT)) {
+    await edit(page, COLLAGE, COLLAGE_EDIT);
+    await page.locator('article header .name', { hasText: 'Collage' }).click();
+    await page.waitForTimeout(1500);
+    await page.locator('article', { hasText: 'Collage' }).last().locator('.tile').first().click();
+    await page.waitForTimeout(2000);
+    await page.mouse.move(300, 880);
+    await page.waitForTimeout(1500);
+    await shoot(page, 'app-collage');
+  }
   await page.context().close();
 }
 
@@ -219,9 +259,9 @@ async function phone(browser) {
   await touch('touchEnd');
   await page.waitForTimeout(400);
   await shoot(page, 'phone-select');
-  await grid(page);
-  await page.locator('[data-i="20"]').tap();
-  await page.waitForTimeout(1200);
+  await openPhoto(page, PHONE);
+  // Its large picture, made on the first look, in place of the small one.
+  await page.waitForTimeout(3500);
   await shoot(page, 'phone-loupe');
   await page.context().close();
 }

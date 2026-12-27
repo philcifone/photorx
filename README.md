@@ -22,9 +22,11 @@ changed. It is the culling half of a family with
 [glitchRx](https://github.com/philcifone/glitchrx), and the two run side by
 side.
 
-![photoRx on a computer: a grid of landscape photos, flags and stars under them, five selected](docs/images/app-grid.webp)
+![photoRx on a computer: a grid of photos, flags and stars under them, five selected](docs/images/app-grid.webp)
 
-<sub>Screenshots show photoRx on a generated demo library (`site/scripts/demo-library.py`).</sub>
+![A photo of a red chair in the woods, with copies of the chair placed around it, and the Collage step at the right](docs/images/app-collage.webp)
+
+<sub>The photos are my own.</sub>
 
 ## Contents
 
@@ -51,8 +53,6 @@ side.
 - **Culling:** pick or reject, one to five stars, and a color label, by
   keyboard, by the keys under the photo, or by touch. Undo steps back one
   decision at a time.
-- **Stacks and bursts:** a RAW and its JPEG show as one photo, decided
-  together; frames shot in a quick run show as one, opened to compare.
 - **Compare** two photos side by side, keeping the better one until one
   is left, and **zoom** to 100% to check focus, on both at once.
 - **Select many** by dragging across them (holding and sliding on a
