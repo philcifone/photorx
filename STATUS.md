@@ -87,8 +87,8 @@ picked. Not built.
 
 ## Next up
 
-- **0.19.0:** the small items left in phase 1; then one mask tool (brief and options round), black
-  and white, and film looks.
+- **0.19.0, phase 2:** one mask tool, its brief and options round first. The
+  phases are in ROADMAP.
 
 Later, no order:
 

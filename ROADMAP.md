@@ -10,43 +10,28 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.19.0: one mask tool, importing a card, black and white, and film looks
+## 0.19.0: importing a card, one mask tool, black and white, and film looks
 
-The second big release. Its main priorities:
+The second big release, in phases. Each is one branch, `0.19.0-phase-N`, one
+commit per feature, merged when Phil says so. A phase with new screens starts
+with its brief and options round.
 
-1. ▶ **Import a shoot or a card.** From a card: built (SPEC 9.1). Left:
-   - ○ Import a folder already on the disk, by the same way.
-   - ○ The website and README say "No import": new words at the release.
-2. ○ **[One mask tool](#one-mask-tool)**, in glitchRx too.
-3. ▶ **[Black and white](#black-and-white).** Picked, and ready to build; the
-   brief, with the picks, is on the branch `bw-options`.
-4. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
+- ▶ **Phase 1: import and small tools.** Built: STATUS. Left:
+  - ○ **The magnifier on the zoom key** (Phil, 2026-12-27): hold it for the
+    lens, a tap still zooms to 100%; useful with the noise reduction tools and to
+    check focus. Holding the photo stays the original.
+- ○ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
+  Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
+- ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
+  the brief, with the picks, is on the branch `bw-options`.
+- ○ **Phase 4: color.** [Film looks](#film-looks), and
+  [HSL ranges](#hsl-ranges).
+- ○ **Phase 5: finishing.** Import a folder already on the disk, the way a card
+  is; then the release. The website and README say "No import": new words.
 
-After those, if they fit:
+Not in this release: several photos in one window (with copying steps and masks
+between photos), and compare over a whole burst. Both are further down.
 
-- ○ Several photos in one window, on 0.18.0's one app at a time; then
-  copying steps and masks between photos, and placing a piece of one photo
-  in another.
-- ○ Compare over a whole burst (below).
-
-With them, small, in both apps:
-
-- ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
-  it, once Canvas has its mask key.
-
-- ○ **HSL: choose the range of each color** (Phil, 2026-12-27; after what is
-  in progress). The color dots reach a fixed width of hues, and two picked
-  together can leave artifacts where they meet. Phil's idea: picking a dot
-  opens a hue strip like the Color range mask's, with that color's range on it
-  to widen, narrow or move. Several colors, several ranges (blue and orange
-  give two); a range dragged into another joins it. In practice: a hue
-  qualifier, each range with a soft falloff at both ends, and joined ranges
-  counted once where they overlap. Find what makes the artifacts first. New in
-  the step's saved settings: older edits must open as they were. Needs a brief
-  and an options round.
-- ○ **The magnifier, further** (Phil, 2026-12-27): hold the zoom key for the
-  lens, a tap still zooms to 100%; useful with the noise reduction tools and to
-  check focus. Holding the photo stays the original.
 ### One mask tool
 
 ○ Phil, 2026-12-26; both apps. A brief and an options round first. Today a
@@ -120,6 +105,18 @@ filtered.
   scan is often stored as RGB, sometimes with a slight cast); scanRx's
   film type could settle it for `.snrx`. A color photo with a Conversion
   step counts as gray after it. The user can override.
+
+### HSL ranges
+
+○ Phil, 2026-12-27: choose the range of each color. The color dots reach a
+fixed width of hues, and two picked together can leave artifacts where they
+meet. Phil's idea: picking a dot opens a hue strip like the Color range
+mask's, with that color's range on it to widen, narrow or move. Several
+colors, several ranges (blue and orange give two); a range dragged into
+another joins it. In practice: a hue qualifier, each range with a soft falloff
+at both ends, and joined ranges counted once where they overlap. Find what
+makes the artifacts first. New in the step's saved settings: older edits must
+open as they were. Needs a brief and an options round.
 
 ### Film looks
 
