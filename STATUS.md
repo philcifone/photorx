@@ -60,8 +60,9 @@ Updated 2026-12-27.
 **0.19.0** (ROADMAP). How its branches work:
 
 - **Importing a card** (`card-import-options`, worktree
-  `~/coding/photoraxia-card`): the brief and options round are done and wait
-  for Phil's picks and the exception to the invariants. Nothing is built.
+  `~/coding/photoraxia-card`): picked, not built. 1A, with the green Edit tab
+  as Import there; 2A, 3A, 4A, 5A, 6A, 7A; the exception to the invariants is
+  approved, and a phone may see a card nobody allowed at the computer (8A).
 - **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
   One commit per feature, so each can be reverted alone. Phil decides when the
   phase is over, and merges then. On it so far:
@@ -70,8 +71,12 @@ Updated 2026-12-27.
     branch cannot merge before).
   - ✓ Retouch's Size slider.
   - ✓ No Edit on a `.glrx`.
-  - ○ Waiting for picks: the Canvas and Steps headings and the save format
-    (`docs/options/phase-1/`), and the Clone brush (options given in chat).
+  - The Clone brush and the save format setting: built, not committed. The
+    gate stops at `cargo audit`: RUSTSEC-2026-0724 in `zbus` 5, which the
+    desktop app's single-instance plugin needs, and no stable release of the
+    plugin has the fix. Waits for Phil.
+  - ○ Waiting for a pick: the Canvas and Steps headings
+    (`docs/options/phase-1/`, question 1).
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two

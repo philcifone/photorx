@@ -38,6 +38,19 @@ With them, small, in both apps:
   it, once Canvas has its mask key. The Canvas and Steps headings bigger; the
   Steps heading perhaps centered.
 
+- ○ **HSL: choose the range of each color** (Phil, 2026-12-27; after what is
+  in progress). The color dots reach a fixed width of hues, and two picked
+  together can leave artifacts where they meet. Phil's idea: picking a dot
+  opens a hue strip like the Color range mask's, with that color's range on it
+  to widen, narrow or move. Several colors, several ranges (blue and orange
+  give two); a range dragged into another joins it. In practice: a hue
+  qualifier, each range with a soft falloff at both ends, and joined ranges
+  counted once where they overlap. Find what makes the artifacts first. New in
+  the step's saved settings: older edits must open as they were. Needs a brief
+  and an options round.
+- ○ **The magnifier, further** (Phil, 2026-12-27): hold the zoom key for the
+  lens, a tap still zooms to 100%; useful with the noise reduction tools and to
+  check focus. Holding the photo stays the original.
 - ○ **Retouch, in photoRx** (Phil, 2026-12-27):
   - **Clone with a brush**, not only round spots: paint along a hair or a
     wire, the source following at a fixed distance. Heal's math is for circles
