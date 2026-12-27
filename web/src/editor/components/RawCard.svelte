@@ -95,6 +95,11 @@
 </div>
 
 <style>
+  /* As Canvas beside it (PhotoTools). */
+  .section-label {
+    font-size: 0.9rem;
+  }
+
   /* The key stands on the panel itself, as the Canvas keys beside it do
      (PhotoTools), and fills its column, its words in the middle. */
   .tool {

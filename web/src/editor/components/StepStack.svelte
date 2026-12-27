@@ -9,6 +9,7 @@
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
   import ListBar from 'rx-ui/ListBar.svelte';
+  import StairsMark from 'rx-ui/StairsMark.svelte';
   import MaskList from 'rx-ui/MaskList.svelte';
   import { STEPS } from 'rx-ui/words';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
@@ -90,6 +91,7 @@
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
     <ListBar
       name="Steps"
+      Icon={StairsMark}
       words={STEPS}
       any={app.recipe.steps.length > 0}
       {editing}

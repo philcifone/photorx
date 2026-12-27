@@ -13,6 +13,7 @@
   // while zoomed in, by the key, a double tap or a pinch alike. How far is
   // beside the heading, so the keys keep their size.
   import CropIcon from '@lucide/svelte/icons/crop';
+  import EaselMark from 'rx-ui/EaselMark.svelte';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import { app } from '../lib/app.svelte';
   import { percent } from '../lib/view';
@@ -33,7 +34,11 @@
 <div class="col">
 {#if !wide}{@render heading()}{/if}
 <section class:wide aria-label="Canvas">
-  {#if wide}{@render heading()}{/if}
+  {#if wide}
+    <span class="mark"><EaselMark size={20} strokeWidth={1.75} /></span>
+    {@render heading()}
+    <span class="title-line"></span>
+  {/if}
   <div class="line">
   <button
     class="tool raised glow opens"
@@ -68,8 +73,14 @@
   .wide {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     padding: 0 10px 0 14px;
+  }
+
+  .mark {
+    flex: none;
+    display: grid;
+    color: var(--accent);
   }
 
   .line {
@@ -100,12 +111,13 @@
 
   .section-label {
     width: 0;
+    font-size: 0.9rem; /* and Raw toolbox's beside it (RawCard) */
   }
 
   /* Alone, it is a title, as the Steps card's under it. */
   .wide h3 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.25rem;
     font-weight: 400;
   }
 
