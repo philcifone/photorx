@@ -59,7 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
-import { developSet } from './develop';
+import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
@@ -4051,19 +4051,24 @@ export class App {
     this.render();
   }
 
-  /** A setting's value: the camera's own white balance, or 0, when unset. */
-  rawValue(k: RawSetting): number {
-    const d = this.recipe.develop;
-    if (k === 'temperature' || k === 'tint') return d?.[k] ?? this.rawWhite?.[k] ?? 0;
-    return d?.[k] ?? 0;
+  /** Where a setting rests, unset: the camera's own white balance, the color
+   *  noise of the edit's developing, else 0. */
+  rawHome(k: RawSetting): number {
+    if (k === 'temperature' || k === 'tint') return this.rawWhite?.[k] ?? 0;
+    if (k === 'color_noise' && (this.recipe.develop?.version ?? 0) >= COLOR_NOISE_FROM) return this.rawWhite?.color_noise ?? 0;
+    return 0;
   }
 
-  /** Set a raw setting while the screen is open; it renders at once. A
-   *  white balance back at the camera's own is left out, as a 0 is. */
+  /** A setting's value. */
+  rawValue(k: RawSetting): number {
+    return this.recipe.develop?.[k] ?? this.rawHome(k);
+  }
+
+  /** Set a raw setting while the screen is open; it renders at once. One
+   *  back where it rests is left out. */
   setRaw(k: RawSetting, v: number): void {
     const d = { ...(this.recipe.develop ?? {}) };
-    const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
-    if (Math.abs(v - home) < 1e-6) delete d[k];
+    if (Math.abs(v - this.rawHome(k)) < 1e-6) delete d[k];
     else d[k] = v;
     this.recipe.develop = d;
     this.revision++;

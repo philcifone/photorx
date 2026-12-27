@@ -15,7 +15,7 @@
 //!
 //! A table of an older developing (version 1, whose Highlights ran the
 //! other way) is upgraded as it is read (`Develop::upgraded`), with the
-//! same picture. Version 3 is a new look, so version 2 stays version 2.
+//! same picture. Versions 3 and 4 look different, so an older one stays as it is.
 //!
 //! **A missing version is version 2** ([`UNRECORDED`]), in a setlist with no
 //! table and from a page that sends none: until version 3 a raw as shot
@@ -93,8 +93,9 @@ fn to_params(d: &Develop) -> BTreeMap<String, String> {
     if d.noise != 0.0 {
         p.insert("noise".into(), d.noise.to_string());
     }
-    if d.color_noise != 0.0 {
-        p.insert("color_noise".into(), d.color_noise.to_string());
+    // A 0 too: left out, it is the version's own.
+    if let Some(n) = d.color_noise {
+        p.insert("color_noise".into(), n.to_string());
     }
     for (k, v) in [
         ("dehaze", d.dehaze),
@@ -144,7 +145,7 @@ fn from_step(s: &Step) -> Result<Develop> {
             .transpose()?
             .unwrap_or(false),
         noise: num("noise")?,
-        color_noise: num("color_noise")?,
+        color_noise: maybe("color_noise")?,
         dehaze: num("dehaze")?,
         vibrance: num("vibrance")?,
         saturation: num("saturation")?,
@@ -297,7 +298,7 @@ mod tests {
             "{text}"
         );
         let back = of(&steps::read(&text).unwrap()).unwrap();
-        assert_eq!((back.noise, back.color_noise), (30.0, 25.0));
+        assert_eq!((back.noise, back.color_noise), (30.0, Some(25.0)));
         // One point is no curve: refused as it arrives.
         assert!(
             serde_json::from_str::<RecipeDto>(r#"{"develop": {"curve": "0:0"}, "steps": []}"#)

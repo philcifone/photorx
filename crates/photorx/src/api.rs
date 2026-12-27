@@ -2745,6 +2745,9 @@ struct RawInfo {
     /// Kelvin and tint (green -100 to magenta 100).
     temperature: f64,
     tint: f64,
+    /// Its color noise when an edit does not say, by today's developing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color_noise: Option<f64>,
 }
 
 async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<RawInfo>> {
@@ -2752,7 +2755,8 @@ async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
     let st2 = st.clone();
     // Decoding a raw takes a second or two; the preview shares the result.
     let white = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
-        Ok(sensor(&st2, id, &path, &kind)?.map(|s| s.as_shot_white()))
+        Ok(sensor(&st2, id, &path, &kind)?
+            .map(|s| (s.as_shot_white(), s.color_noise(rx_raw::VERSION))))
     })
     .await
     .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -2760,9 +2764,13 @@ async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Js
     match white {
         None => Err(ApiError(StatusCode::NOT_FOUND, "not a raw photo".into())),
         // The camera's numbers make no sense: start from daylight.
-        Some(w) => {
+        Some((w, color_noise)) => {
             let (temperature, tint) = w.unwrap_or((5500.0, 0.0));
-            Ok(Json(RawInfo { temperature, tint }))
+            Ok(Json(RawInfo {
+                temperature,
+                tint,
+                color_noise: Some(color_noise),
+            }))
         }
     }
 }
@@ -2904,6 +2912,7 @@ async fn raw_neutral(
     Ok(Json(RawInfo {
         temperature: found.0,
         tint: found.1,
+        color_noise: None,
     }))
 }
 

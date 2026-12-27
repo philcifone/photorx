@@ -106,8 +106,7 @@
     noise: { ...zero100, label: 'Noise' },
     color_noise: { ...zero100, label: 'Color noise' },
   };
-  /** Where a setting rests: the camera's white balance, else 0. */
-  const home = (k: RawSetting) => (k === 'temperature' ? white.temperature : k === 'tint' ? white.tint : 0);
+  const home = (k: RawSetting) => app.rawHome(k);
 
   type Card = 'white' | 'light' | 'curves' | 'color' | 'detail';
   const CARDS: { id: Card; name: string; icon: Component<any>; settings: RawSetting[] }[] = [

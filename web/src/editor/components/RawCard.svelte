@@ -62,6 +62,7 @@
     if (d.rebuild_highlights) parts.push('rebuilt');
     if (d.sharpen) parts.push(`sharpen ${Math.round(d.sharpen)}`);
     if (d.noise || d.color_noise) parts.push('NR');
+    else if (d.color_noise === 0) parts.push('no NR');
     return parts.length ? parts.join(' · ') : 'As shot';
   });
 </script>

@@ -10,6 +10,10 @@ describe('developSet', () => {
 });
 
 describe('describeDevelop', () => {
+  it('says a color noise of 0, which is not the default', () => {
+    expect(describeDevelop({ version: 4, color_noise: 0 })).toBe('color noise 0');
+  });
+
   it('says as shot when nothing is set', () => {
     expect(describeDevelop({ version: 2 })).toBe('as shot');
   });

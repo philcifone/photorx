@@ -1104,7 +1104,9 @@ finished, as a 16-bit linear DNG.
 
 **A raw keeps the look it was edited with.** `[develop]` records the version of
 the developing, which decides the default look: 1 and 2 share the first, 3 has
-a softer, deeper black, more contrast, and darks that keep their color. A new
+a softer, deeper black, more contrast, and darks that keep their color, and 4
+adds color noise cleaned at 25. That one is written as set, a 0 included, and
+left out at 25; a DNG photoRx wrote finished has none by default. A new
 edit of a raw records the current version from its first change, even with
 nothing else set. An edit that does not say, with no table or from an older
 page, is version 2, for ever: raising that would change every old edit. Reset in

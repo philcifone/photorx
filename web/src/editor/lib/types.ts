@@ -276,7 +276,8 @@ export interface Develop {
   rebuild_highlights?: boolean;
   /** 0 to 100 (D-67): brightness noise (grain) cleaned. */
   noise?: number;
-  /** 0 to 100: color noise (blotches) cleaned. */
+  /** 0 to 100: color noise (blotches) cleaned; left out for the default,
+   *  which is 25 from version 4 on (`app.rawHome`). */
   color_noise?: number;
   /** -100 to 100 (D-67): haze taken away, or with a minus added. */
   dehaze?: number;
@@ -307,6 +308,8 @@ export type RawSetting =
 export interface RawWhite {
   temperature: number;
   tint: number;
+  /** Its color noise when an edit does not say, by today's developing. */
+  color_noise?: number;
 }
 
 export interface Crop {
