@@ -233,6 +233,13 @@ const TOUR = [
     height: clamp(220px, 40svh, 420px);
   }
 
+  /* Taller where there is room, to show more of the picture. */
+  @media (min-width: 861px) {
+    .band {
+      height: clamp(300px, 56svh, 640px);
+    }
+  }
+
   .band img {
     width: 100%;
     height: 100%;

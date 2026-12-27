@@ -32,8 +32,7 @@ npm run check      # type check (part of the repo's `just check`)
 The photos are Phil's own, and every screenshot is photoRx running on a small
 library of them. The photos stay out of the repo; only the screenshots and the
 two wide pictures (his `MC1021-2-1-edit.phrx`, and
-`_MG_6148`, edited, cropped to 2400 x 1000, their metadata removed) are in it.
-The first is darkened toward its foot, as the name over it shows inverted.
+`_MG_6148`, edited, cropped to 2400 wide, their metadata removed) are in it.
 
 - `scripts/demo-library.py` lists the photos and copies them from a folder of
   his into `demo/photos`, in folders by year and shoot. Nothing private may
