@@ -3536,6 +3536,9 @@ export class App {
     before: string;
   } | null>(null);
 
+  /** photoRx: Crop was opened from the Raw toolbox, and goes back there. */
+  private cropFromRaw = false;
+
   async startCrop(): Promise<void> {
     // photoRx: not before the saved edit is here: the crop screen works on
     // it, and Cancel goes back to it. On a slow connection that is a moment
@@ -3544,10 +3547,11 @@ export class App {
     while (this.reading) await this.reading.done;
     if (this.doc?.id !== asked) return;
     this.wake();
-    if (this.rawing) return;
+    if (!this.doc || this.cropping) return;
+    this.cropFromRaw = !!this.rawing;
+    if (this.rawing) this.applyRaw();
     this.leaveFor('screen');
     const doc = this.doc;
-    if (!doc || this.cropping) return;
     this.comparing = false;
     if (this.zoomed) this.setView(FIT);
     this.fullView = false;
@@ -3806,6 +3810,7 @@ export class App {
       this.render();
     }
     this.settleSharp();
+    if (this.cropFromRaw) this.startRaw();
   }
 
   /** Apply the frame (the whole photo removes the crop). One undo step. */
@@ -3835,6 +3840,7 @@ export class App {
       if (standIn) URL.revokeObjectURL(standIn.url);
       this.settleSharp();
     }
+    if (this.cropFromRaw) this.startRaw();
   }
 
   /**

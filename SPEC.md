@@ -1091,8 +1091,9 @@ the project". JPEG, PNG, TIFF and RAF photos.
 RAF (X-Trans included), CR2 and DNG are developed from the sensor's data
 at 16 bits by `crates/rx-raw` (its README), shared with glitchRx; the
 Raw card sets what belongs before the steps. It opens the Raw toolbox in the
-steps' place: a header that stays at the top with Done, and
-five cards scrolling under it: White balance (with the gray-point picker),
+steps' place. The panel's top row stays: its Raw toolbox key reads Done and goes
+back to the steps, and the Canvas keys work as before, the magnifier included.
+Crop opened from there comes back there. Under the row, five cards scroll: White balance (with the gray-point picker),
 Light, Curves, Color, and Detail (with Dehaze, Rebuild highlights and Show
 clipped). Each folds to a line saying what it changed, Curves to its curve in
 small; which are open is remembered on the device. Reset is under the last.

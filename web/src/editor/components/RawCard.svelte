@@ -8,7 +8,10 @@
   // While smushed it is locked, for the smush is a picture of the developed
   // raw. The key says so (a lock, "Smushed"); a tap turns it into Unsmush for a
   // few seconds, and a second tap does that, which gives the toolbox back.
+  // The toolbox keeps this row at its top, so the same key, in the same
+  // place, reads Done there and goes back to the steps.
   import Aperture from '@lucide/svelte/icons/aperture';
+  import Check from '@lucide/svelte/icons/check';
   import Lock from '@lucide/svelte/icons/lock';
   import UnfoldVertical from '@lucide/svelte/icons/unfold-vertical';
   import { app } from '../lib/app.svelte';
@@ -77,6 +80,11 @@
       >
         {#if offer}<UnfoldVertical size={18} strokeWidth={1.75} />{:else}<Lock size={16} strokeWidth={1.75} />{/if}
         <span class="what">{offer ? 'Unsmush' : 'Smushed'}</span>
+      </button>
+    {:else if app.rawing}
+      <button class="tool raised glow lit" onclick={() => app.applyRaw()} title="Done: keep the settings and go back to the steps">
+        <Check size={18} strokeWidth={1.75} />
+        <span class="what">Done</span>
       </button>
     {:else}
       <button

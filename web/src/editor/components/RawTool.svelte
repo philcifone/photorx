@@ -23,10 +23,10 @@
   // - Detail: also Dehaze and the sensor's repairs, rebuilt highlights and
   //   the clipped areas shown.
   //
-  // Its header stays put, as Edit mode's Steps header does, so Done is
-  // always in reach; the cards scroll under it.
+  // The steps' top row stays, Raw toolbox and Canvas: its Raw toolbox key,
+  // now Done, is the way in and the way out, and the zoom, the lens and Crop
+  // work here as there. The cards scroll under it.
   import type { Component } from 'svelte';
-  import DoneKey from 'rx-ui/DoneKey.svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Focus from '@lucide/svelte/icons/focus';
   import Palette from '@lucide/svelte/icons/palette';
@@ -35,6 +35,8 @@
   import Thermometer from '@lucide/svelte/icons/thermometer';
   import CurveField from './CurveField.svelte';
   import CurvesIcon from './CurvesIcon.svelte';
+  import PhotoTools from './PhotoTools.svelte';
+  import RawCard from './RawCard.svelte';
   import RawSlider from './RawSlider.svelte';
   import { app } from '../lib/app.svelte';
   import { curveFn, parseCurve } from '../lib/curve';
@@ -168,15 +170,21 @@
 
   function key(e: KeyboardEvent) {
     if (document.querySelector('dialog[open]')) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('input[type="text"], input[type="number"], textarea') && e.key !== 'Escape' && e.key !== 'Enter') return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Escape puts the pipette away first, then leaves, keeping the
-      // settings as Done does.
+      // Escape puts the pipette or the lens away first, then leaves,
+      // keeping the settings as Done does.
       if (picking) app.togglePicker();
+      else if (app.lens) app.closeLens();
       else app.applyRaw();
-    } else if (e.key === 'Enter' && !picking && !(e.target as HTMLElement | null)?.closest('button')) {
+    } else if (e.key === 'Enter' && !picking && !t?.closest('button, .lens')) {
       e.preventDefault();
       app.applyRaw();
+    } else if (e.key.toLowerCase() === 'z' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      app.toggleZoom();
     }
   }
 </script>
@@ -185,9 +193,9 @@
 
 <div class="tool" role="group" aria-label="Raw toolbox">
   <div class="head lip">
-    <h3 class="section-label">Raw toolbox</h3>
+    <RawCard />
+    <PhotoTools />
     {#if app.rawing?.note}<span class="note" role="status">{app.rawing.note}</span>{/if}
-    <DoneKey title="Done: keep the settings and go back to the steps" onclick={() => app.applyRaw()} />
   </div>
 
   <div class="settings scroll-well">
@@ -304,25 +312,32 @@
     box-shadow: var(--lip-shade-up);
   }
 
-  /* As Edit mode's Steps header (StepStack) and the mask screen's. */
+  /* The steps' top row (StepStack's .top), in the very same place. */
   .head {
     flex: none;
     position: relative; /* over the settings that scroll under it */
     z-index: 2;
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    min-height: 44px;
-    padding: 0 var(--pad) 0 calc(var(--pad) + 4px);
+    padding: 12px 24px 12px var(--pad);
     --under: var(--pane, var(--bg));
     background: var(--under);
   }
 
-  .head .section-label {
-    flex: 1;
+  .head :global(.col) {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .head :global(.col > .section-label) {
+    margin: 0 4px;
   }
 
   .note {
+    grid-column: 1 / -1;
     font-size: 0.85rem;
     color: var(--muted, inherit);
   }
