@@ -618,8 +618,8 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
-  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The gray-point picker's loupe,
-  // over the picture; its spot is read as it reaches the step (before the
+  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The pipette on the photo
+  // (PickPainter); its spot is read as it reaches the step (before the
   // step's own change), and a point lands on the open curve at that color.
 
   /** The picker, armed for a step's curve, with a line on why the last
@@ -639,7 +639,21 @@ export class App {
     this.colorPick = { uid, curve, note: null };
   }
 
-  /** The loupe's spot, at (x, y) in shares of the picture as shown. */
+  /** What the pipette is out for: Raw's gray point, a color, a zone; or null.
+   *  It takes one finger on the photo (PickPainter). */
+  get pipette(): 'gray' | 'color' | 'zone' | null {
+    if (this.rawing?.picking) return 'gray';
+    if (!this.colorPick || this.colorPick.note) return null;
+    return this.colorPick.curve === 'zones' ? 'zone' : 'color';
+  }
+
+  /** Put it away with nothing picked. */
+  dropPipette(): void {
+    if (this.rawing) this.rawing.picking = false;
+    this.colorPick = null;
+  }
+
+  /** The pipette's spot, at (x, y) in shares of the picture as shown. */
   async pickColor(x: number, y: number): Promise<void> {
     const doc = this.doc;
     const pick = this.colorPick;

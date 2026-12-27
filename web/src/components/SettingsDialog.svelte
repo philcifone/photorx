@@ -444,18 +444,18 @@
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
 
       <!-- This device's, so it acts at once, as the theme does. -->
-      <h3 class="section-label">Masks</h3>
+      <h3 class="section-label">Editing on the photo</h3>
       <section class="group">
         <label class="row">
           <span class="text">
             <span>Magnifier</span>
-            <span class="dim small">Shows what your finger covers, for small brushes</span>
+            <span class="dim small">Shows what your finger covers, for fine work</span>
           </span>
           <input
             type="checkbox"
             class="switch"
-            checked={editor.tool.magnify}
-            onchange={(e) => editor.setTool({ magnify: e.currentTarget.checked })}
+            checked={editor.tool.magnifier}
+            onchange={(e) => editor.setTool({ magnifier: e.currentTarget.checked })}
           />
         </label>
         <label class="row">

@@ -15,9 +15,8 @@
   // raw-toolbox), each folding to a line saying what it changed; which are
   // open is remembered on the device. Every slider has a row of its own.
   //
-  // - White balance: its key arms the gray-point picker, a loupe over the
-  //   picture (Loupe.svelte), dragged onto something neutral grey and
-  //   confirmed with its check.
+  // - White balance: its key arms the pipette (PickPainter.svelte):
+  //   slide on the photo to something neutral gray and let go.
   // - Curves: the Curves step's editor (D-67), a tone curve last in the
   //   raw's tone, at full precision, drawn over the raw's histogram before
   //   the curve. Folded, the card shows the curve in small.
@@ -129,7 +128,7 @@
     return ['light'];
   }
   function fold(g: Card) {
-    // The picker's key goes out of sight with its card, so the loupe goes too.
+    // The picker's key goes out of sight with its card, so the pipette goes too.
     if (g === 'white' && picking && open.includes(g)) app.togglePicker();
     open = open.includes(g) ? open.filter((x) => x !== g) : [...open, g];
     try {
@@ -171,7 +170,7 @@
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      // Escape puts the loupe away first, then leaves, keeping the
+      // Escape puts the pipette away first, then leaves, keeping the
       // settings as Done does.
       if (picking) app.togglePicker();
       else app.applyRaw();
@@ -221,7 +220,7 @@
                   class:on={picking}
                   onclick={() => app.togglePicker()}
                   aria-pressed={picking}
-                  title="Pick a gray point: drag the loupe onto something neutral gray"
+                  title="Pick a gray point: slide to something neutral gray and let go"
                   aria-label="Pick a gray point"
                 >
                   <Pipette size={17} strokeWidth={1.75} />
@@ -436,7 +435,7 @@
     color: var(--accent);
   }
 
-  /* Pressed in while the loupe is out, as every key that is on. */
+  /* Pressed in while the pipette is out, as every key that is on. */
   .gray.on {
     --face: color-mix(in srgb, var(--accent) 16%, var(--key));
   }

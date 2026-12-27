@@ -59,7 +59,6 @@
   import type { Place } from 'rx-ui/pane';
   import Histogram from '../editor/components/Histogram.svelte';
   import { noClipping } from '../editor/lib/clipping.svelte';
-  import Loupe from '../editor/components/Loupe.svelte';
   import ZoomStage from '../editor/components/ZoomStage.svelte';
   import SaveViewer from '../editor/components/SaveViewer.svelte';
   import TakenDialog from '../editor/components/TakenDialog.svelte';
@@ -271,6 +270,17 @@
     const t = e.target as HTMLElement | null;
     // Typing in a field (a step's name, a number): its keys are its own.
     if (t?.closest('input[type="text"], input[type="number"], textarea, select')) return;
+    // The pipette's own (PickPainter): arrows, Enter, Escape. This listener
+    // hears them first. Escape puts it away wherever the focus is (the Raw
+    // toolbox sees to its own).
+    if (app.pipette) {
+      if (t?.closest('.pipette')) return;
+      if (e.key === 'Escape' && !app.rawing) {
+        e.preventDefault();
+        app.dropPipette();
+        return;
+      }
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -437,18 +447,6 @@
         {/key}
       </div>
       {#if app.comparing}<span class="chip">Original</span>{/if}
-      <!-- photoRx: the gray-point picker's loupe (D-62), over the picture. -->
-      {#if app.rawing?.picking && photoEl}<Loupe host={photoEl} onpick={(x, y) => void app.pickNeutral(x, y)} />{/if}
-      <!-- photoRx: the Hue EQ and Neutrals EQ color picker (D-67), the same loupe. -->
-      {#if app.colorPick && !app.colorPick.note && photoEl}
-        <Loupe
-          host={photoEl}
-          onpick={(x, y) => void app.pickColor(x, y)}
-          oncancel={() => (app.colorPick = null)}
-          label="Color: drag onto the color to change, then press the check"
-          use="Use this color"
-        />
-      {/if}
     </div>
 
     <!-- The crop screen over the photo (rx-ui's). -->

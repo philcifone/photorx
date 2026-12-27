@@ -12,18 +12,21 @@
   // - a tap on a spot picks it (Heal or Clone, Delete in the step card).
   // Drags follow the recipe uncommitted, so the preview keeps up; the
   // release is one undo step.
+  import Magnifier from 'rx-ui/Magnifier.svelte';
   import { app } from '../lib/app.svelte';
   import { hitSpot, MIN_RADIUS, type Spot, type SpotHit } from '../lib/spots';
 
   let {
     uid,
     rect,
+    stage,
     cursor = $bindable('crosshair'),
   }: {
     /** The Retouch step. */
     uid: string;
     /** Where the whole photo sits on the stage: spots are shares of it. */
     rect: { x: number; y: number; w: number; h: number };
+    stage: { w: number; h: number };
     /** The mouse cursor the stage should show. */
     cursor?: string;
   } = $props();
@@ -71,6 +74,7 @@
     if (drag.kind === 'new') {
       const d = Math.hypot(p.x - drag.start.x, p.y - drag.start.y);
       if (d > SLOP) drag = { ...drag, moved: true, r: d };
+      if (drag.moved) lookAt(e, p);
       return;
     }
     const { hit, start, was } = drag;
@@ -83,11 +87,14 @@
       const cy = rect.y + was.y * rect.h;
       app.updateSpot(uid, hit.index, { r: Math.hypot(p.x - cx, p.y - cy) / long }, false);
     }
+    // The middle of what is moved, which a finger holds off-center; sizing, the edge.
+    const now = app.spots(uid)[hit.index];
+    if (now) lookAt(e, hit.part === 'edge' ? p : px(hit.part === 'spot' ? [now.x, now.y] : [now.sx, now.sy]));
   }
 
   export function up(e: PointerEvent) {
     const d = drag;
-    drag = null;
+    drag = glass = null;
     if (!d) return;
     if (d.kind === 'new') {
       const at = toShare(d.start);
@@ -103,13 +110,36 @@
 
   export function cancel() {
     const d = drag;
-    drag = null;
+    drag = glass = null;
     // Put a dragged spot back where it was.
     if (d?.kind === 'move') app.updateSpot(uid, d.hit.index, d.was, false);
   }
 
   export function leave() {
     if (!drag) cursor = 'default';
+  }
+
+  // The magnifier (rx-ui), for a finger.
+  let glass = $state.raw<{ x: number; y: number } | null>(null);
+  const px = ([x, y]: number[]) => ({ x: rect.x + x * rect.w, y: rect.y + y * rect.h });
+  function lookAt(e: PointerEvent, p: { x: number; y: number }) {
+    if (app.tool.magnifier && e.pointerType !== 'mouse') glass = p;
+  }
+  /** The circles again, over the photo in it. */
+  function inGlass(ctx: CanvasRenderingContext2D) {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 0.7;
+    const ring = (x: number, y: number, r: number, dash: number[] = []) => {
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.stroke();
+    };
+    if (drag?.kind === 'new') ring(drag.start.x, drag.start.y, drag.r);
+    for (const g of spots.map(shape)) {
+      ring(g.c.x, g.c.y, g.r);
+      ring(g.src.x, g.src.y, g.r, [2, 1.5]);
+    }
   }
 
   /** A spot's circles and the line between, in stage pixels. */
@@ -156,6 +186,7 @@
     <circle class="drawing" cx={drag.start.x} cy={drag.start.y} r={drag.r} />
   {/if}
 </svg>
+<Magnifier at={glass} {stage} from={root?.parentElement} paint={inGlass} rev={app.imageUrl} />
 
 <style>
   .spots {

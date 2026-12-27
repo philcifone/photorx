@@ -29,6 +29,7 @@
   import CollageStage from 'rx-ui/CollageStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
+  import PickPainter from './PickPainter.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
@@ -38,12 +39,18 @@
   // the mask tool instead, and the zoom stays put between strokes; two
   // fingers still pinch and pan.
   // photoRx (0.13.0): or Retouch's spots, which take one finger the same way.
-  let painter = $state<ReturnType<typeof MaskPainter> | ReturnType<typeof SpotPainter>>();
+  let painter = $state<ReturnType<typeof MaskPainter> | ReturnType<typeof SpotPainter> | ReturnType<typeof PickPainter>>();
   // (0.18.0) Or a Collage's copies, which take only what lands on them: one
   // finger beside them pans, or holds for the original, and two zoom.
   let copies = $state<ReturnType<typeof CollageStage>>();
   const tool = $derived(copies ?? painter);
-  const drawing = $derived(app.drawing);
+  // (0.19.0) Or the pipette, whatever else is open.
+  const drawing = $derived(app.drawing || !!app.pipette);
+  const PICK = {
+    gray: 'Gray point: move to something neutral gray, then Enter',
+    color: 'Color: move to the color to change, then Enter',
+    zone: 'Zone: move to the part to change, then Enter',
+  };
   /** The cursor the painter asks for while masking. */
   let paintCursor = $state('default');
 
@@ -467,7 +474,17 @@
       <!-- Where the other pieces are; the fingers are the painter's. -->
       <CollageStage host={app} rect={maskRect} visible={rect} stage={g.box} hidden={app.comparing} />
     {/if}
-    {#if app.masking && app.maskTarget && g && maskRect}
+    {#if app.pipette && g && !app.comparing}
+      <PickPainter
+        bind:this={painter}
+        bind:cursor={paintCursor}
+        rect={shownRect}
+        stage={g.box}
+        label={PICK[app.pipette]}
+        onpick={(x, y) => void (app.pipette === 'gray' ? app.pickNeutral(x, y) : app.pickColor(x, y))}
+        oncancel={() => app.dropPipette()}
+      />
+    {:else if app.masking && app.maskTarget && g && maskRect}
       <!-- The painter measures against the whole photo, which reaches past
            a crop: masks are shares of the photo. So does a feather, since
            photoRx crops after its steps. -->
@@ -482,7 +499,7 @@
       />
     {:else if app.retouching && !app.comparing && app.retouchTarget && g && maskRect}
       <!-- photoRx: spots are shares of the whole photo too. -->
-      <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} />
+      <SpotPainter bind:this={painter} bind:cursor={paintCursor} uid={app.retouching} rect={maskRect} stage={g.box} />
     {:else if app.placing && g && maskRect}
       <CollageStage
         bind:this={copies}

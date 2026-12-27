@@ -63,7 +63,7 @@
       class="icon"
       class:on={armed}
       onclick={() => app.toggleColorPick(uid, 'zones')}
-      title="Pick a zone on the photo: drag the loupe onto it"
+      title="Pick a zone on the photo: slide to it and let go"
       aria-label="Pick on the photo"
       aria-pressed={armed}
     >

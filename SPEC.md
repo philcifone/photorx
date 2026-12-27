@@ -915,6 +915,19 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - **Arrow keys on a slider:** left and right step the slider under the mouse by
   one value, ten with Shift; anywhere else they go to the next photo. In the
   crop screen, too, they step the slider under the mouse or last clicked.
+- **The magnifier** (`rx-ui`'s `Magnifier`), for a finger or a pen on fine work:
+  a small brush, a mask's handle or point, a loop, the crop frame's corners and
+  edges, Draw lines, and Retouch's spots. A round lens in a top corner of the
+  stage, which changes corner when the finger comes near, shows 2.2 times what
+  lies under what is being placed (the handle itself, not the fingertip), with
+  its lines but not its handles. Not while a whole shape or the frame moves, nor
+  under a mouse, which covers nothing. On unless switched off in Settings, per
+  device.
+- **The pipette** (Raw's gray point; Hue EQ, Neutrals EQ and Zone EQ) has the
+  same lens at 7 times, the pixel outlined and its color round the rim. A finger
+  slides on the photo and lets go to pick; under a mouse the lens stays beside
+  the pointer and a click picks. Two fingers still zoom, and pick nothing. By
+  keyboard: arrows, Shift for ten, Enter, Escape.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").
