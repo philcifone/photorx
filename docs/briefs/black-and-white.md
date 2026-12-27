@@ -2,7 +2,7 @@
 
 Size: big feature. Options: round two is
 `docs/options/black-and-white-2/index.html` (serve `docs/options`, open
-`/black-and-white-2/`), seven questions, not picked yet; round one is
+`/black-and-white-2/`), seven questions, picked below; round one is
 `docs/options/black-and-white/`. What is planned: ROADMAP, "Part 3". This holds
 the problem, the limits, and what the engine needs.
 
@@ -43,9 +43,20 @@ can show it.
   and whites on Print; a balance between the two toning colors; Zone EQ's map
   and pipette.
 
-Round two proposes, not picked: the same curve with seven dots for the colors,
-and filters, films and toners as keys that only move the dots or sliders above
-them, so nothing is hidden behind a preset.
+## The picks (round two)
+
+1. **The zone curve:** dots stay put; they go up and down only.
+2. **The colors:** the same curve, with seven dots.
+3. **Filters and toners:** keys below, which only move the dots or sliders above
+   them, so nothing is hidden behind a preset.
+4. **What else is on Print:** less.
+5. **Three steps,** not one.
+6. **Color tools on a gray photo:** hidden.
+7. **The names:** plain.
+
+And Toning's starting look is the user's: pick it, save the present one as it, or
+overwrite it. Where that is kept (a setting, or a saved look the step starts
+from) is to be drawn before it is built.
 
 ## The states
 
