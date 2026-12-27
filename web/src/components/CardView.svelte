@@ -87,12 +87,14 @@
   <p class="note">No photos on this card.</p>
 {:else}
   {#if p.read_only}<p class="note">The library is read-only on this computer, so nothing can be imported.</p>{/if}
-  {#if nothingNew && show === 'new'}<p class="note">Nothing new: every photo here is in the library.</p>{/if}
+  {#if nothingNew && show === 'new'}<p class="note">Nothing new: every photo here is in the library. To import some again, choose All.</p>{/if}
   {#each days as d (d.date)}
-    {@const free = d.all.filter((c) => !c.here)}
-    {@const on = free.length > 0 && free.every((c) => importing.has(c))}
+    <!-- The new ones; a day with none, seen under All, can be had again. -->
+    {@const fresh = d.all.filter((c) => !c.here)}
+    {@const free = fresh.length ? fresh : d.all}
+    {@const on = free.every((c) => importing.has(c))}
     <section>
-      <button class="day" aria-pressed={on} disabled={!free.length} onclick={() => importing.take(free, !on)}>
+      <button class="day" aria-pressed={on} onclick={() => importing.take(free, !on)}>
         <span class={['tick', { on }]}>{#if on}<Check size={14} strokeWidth={2.5} />{/if}</span>
         <b>{dayName(d.date)}</b>
         <span class="dim small">{note(d.all)}</span>
@@ -105,15 +107,12 @@
             aria-pressed={has}
             aria-label="{c.name}, {c.kinds}{c.here ? ', here already' : ''}"
             title="{c.name} ({c.kinds})"
-            disabled={c.here}
             onclick={() => importing.take([c], !has)}
           >
             <img alt="" decoding="async" draggable="false" {@attach whenSeen(() => ({ url: cardThumb(importing.open ?? '', c.face.path), index: places.get(c.key) ?? 0 }))} />
+            <span class={['tick', { on: has }]}>{#if has}<Check size={14} strokeWidth={2.5} />{/if}</span>
             {#if c.here}<span class="said">Here already</span>
-            {:else}
-              <span class={['tick', { on: has }]}>{#if has}<Check size={14} strokeWidth={2.5} />{/if}</span>
-              {#if c.before}<span class="said">Deleted before</span>{/if}
-            {/if}
+            {:else if c.before}<span class="said">Deleted before</span>{/if}
           </button>
         {/each}
       </div>

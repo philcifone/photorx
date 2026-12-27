@@ -45,12 +45,12 @@ class Import {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   has(c: Cell): boolean {
-    return !c.here && (this.touched.get(c.key) ?? startsChosen(c));
+    return this.touched.get(c.key) ?? startsChosen(c);
   }
 
   take(cells: Cell[], on: boolean): void {
     const next = new Map(this.touched);
-    for (const c of cells) if (!c.here) next.set(c.key, on);
+    for (const c of cells) next.set(c.key, on);
     this.touched = next;
   }
 
@@ -130,7 +130,11 @@ class Import {
       const id = this.open;
       getCardPhotos(id)
         .then((p) => {
-          if (this.open === id) this.photos = p;
+          if (this.open !== id) return;
+          this.photos = p;
+          // What came over is no longer chosen, or it would come twice.
+          const here = new Set(this.cells.filter((c) => c.here).map((c) => c.key));
+          this.touched = new Map([...this.touched].filter(([key]) => !here.has(key)));
         })
         .catch(() => {});
     }

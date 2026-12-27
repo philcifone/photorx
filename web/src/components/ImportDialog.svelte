@@ -4,19 +4,31 @@
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import { cardThumb } from '../lib/api';
-  import { byMonth, folderName, gigabytes, monthName, today } from '../lib/card';
+  import { folderName, gigabytes, inParts, SPLITS, today } from '../lib/card';
   import { found, importing } from '../lib/import.svelte';
   import { lower } from '../lib/rise';
+  import { storageGet, storageSet } from '../editor/lib/storage';
 
   let { libraryName, onshow }: { libraryName: string; onshow: (folder: number) => void } = $props();
 
   let dialog: HTMLDialogElement;
   let picker = $state<ReturnType<typeof FolderPicker>>();
+  /** Where the folder's date comes from. The one used last is remembered on
+   *  the device; whatever it is, the date can be typed over, or left out. */
+  type Dated = 'import' | 'taken' | 'none';
+  const DATED: { id: Dated; label: string }[] = [
+    { id: 'import', label: 'Import' },
+    { id: 'taken', label: 'Taken' },
+    { id: 'none', label: 'None' },
+  ];
+  const DATED_KEY = 'photorx.importDate';
+  let dated = $state<Dated>('import');
   let date = $state('');
   let name = $state('');
   let videos = $state(false);
-  /** A folder for each month, and their names by month. */
-  let split = $state(false);
+  /** The way it is split into several folders, by its id (SPLITS), and the
+   *  folders' names by part. */
+  let splitBy = $state<string | null>(null);
   let names = $state<Record<string, string>>({});
   /** Chosen in the picker; null for the folder used last time. */
   let into = $state<string | null>(null);
@@ -28,17 +40,44 @@
   const folder = $derived(folderName(date, name));
   const place = $derived(into ?? (p?.into ? `${libraryName}/${p.into}` : libraryName));
   const files = $derived(importing.chosen.flatMap((c) => c.files));
-  const months = $derived(byMonth(importing.chosen, videos ? importing.videos : []));
-  const splits = $derived(split && months.length > 1);
-  const folders = $derived(
-    splits
-      ? months.map((m) => ({ name: folderName(m.id, names[m.id] ?? ''), files: m.files.map((f) => f.path) }))
-      : [{ name: folder, files: months.flatMap((m) => m.files.map((f) => f.path)) }],
+  const extra = $derived(videos ? importing.videos : []);
+  /** The splits that would make more than one folder of this. */
+  const ways = $derived(
+    SPLITS.map((s) => ({ ...s, parts: inParts(importing.chosen, extra, s) })).filter((s) => s.parts.length > 1),
   );
-  /** Each month starts with the name typed for the one folder. */
-  function splitUp(on: boolean) {
-    if (on) names = Object.fromEntries(months.map((m) => [m.id, names[m.id] || name]));
+  const way = $derived(ways.find((w) => w.id === splitBy) ?? null);
+  /** How a part's folder starts: its own month, one date for all, or nothing. */
+  const start = (part: string) => (dated === 'taken' ? part : date);
+  const folders = $derived(
+    way
+      ? way.parts.map((m) => ({ name: folderName(start(m.id), names[m.id] ?? ''), files: m.files.map((f) => f.path) }))
+      : [{ name: folder, files: [...files, ...extra].map((f) => f.path) }],
+  );
+  const unnamed = $derived(folders.some((f) => !f.name));
+  /** Two parts under one name would end up in one folder. */
+  const twice = $derived(new Set(folders.map((f) => f.name.toLowerCase())).size < folders.length);
+  /** Chosen again, though the library has them. */
+  const again = $derived(importing.chosen.filter((c) => c.here).length);
+
+  function setDated(to: Dated, keep = true) {
+    dated = to;
+    date = to === 'import' ? today() : to === 'taken' ? (importing.chosen[0]?.taken.slice(0, 10) ?? '') : '';
+    if (keep) storageSet(DATED_KEY, to);
   }
+  /** Each part starts with the name typed for the one folder, and dated by
+   *  when it was taken, which is what tells the folders apart. */
+  function setSplit(id: string, on: boolean) {
+    splitBy = on ? id : null;
+    const w = ways.find((x) => x.id === id);
+    if (!on || !w) return;
+    names = Object.fromEntries(w.parts.map((m) => [m.id, names[m.id] || name]));
+    setDated('taken', false);
+  }
+
+  let innerWidth = $state(window.innerWidth);
+  /** A part's first few pictures; how many more there are is a number, so
+   *  the card is not read for pictures nobody asked to see. */
+  const FACES = $derived(innerWidth <= 760 ? 3 : 5);
   const size = (list: { size: number }[]) => list.reduce((n, f) => n + f.size, 0);
   const bytes = $derived(size(files) + (videos ? size(importing.videos) : 0));
   /** The server keeps 1 GB free. */
@@ -50,9 +89,10 @@
     if (importing.window && !dialog.open) {
       error = '';
       if (importing.window === 'folder') {
-        date = today();
+        const last = storageGet(DATED_KEY);
+        setDated(DATED.find((d) => d.id === last)?.id ?? 'import', false);
         name = '';
-        split = false;
+        splitBy = null;
         names = {};
         into = null;
         videos = false;
@@ -108,6 +148,8 @@
   );
 </script>
 
+<svelte:window bind:innerWidth />
+
 <dialog
   bind:this={dialog}
   class="rises"
@@ -130,44 +172,56 @@
           <span class="path dim">{place}</span>
           <button class="button" onclick={change}>Change</button>
         </div>
-        {#if !splits}
-          <label class="row"><span>Date</span><input type="text" bind:value={date} autocomplete="off" /></label>
+        <div class="row">
+          <span>Date</span>
+          <div class="segmented" role="group" aria-label="The folder's date">
+            {#each DATED as d (d.id)}
+              <button class={{ on: dated === d.id }} aria-pressed={dated === d.id} onclick={() => setDated(d.id)}>{d.label}</button>
+            {/each}
+          </div>
+        </div>
+        {#if !way}
+          <label class="row">
+            <span class="dim">Starts with</span>
+            <input type="text" bind:value={date} placeholder="Nothing" aria-label="The folder's date" autocomplete="off" />
+          </label>
           <label class="row">
             <span>Name</span>
             <input type="text" bind:value={name} placeholder="Name, if any" autocomplete="off" autocapitalize="off" />
           </label>
         {/if}
-        {#if months.length > 1}
+        {#each ways as w (w.id)}
           <label class="row">
             <span class="text">
-              <span>Split by month</span>
-              <span class="dim small">{months.length} folders, by when the photos were taken</span>
+              <span>{w.label}</span>
+              <span class="dim small">{w.parts.length} folders, {w.each}</span>
             </span>
-            <input type="checkbox" class="switch" bind:checked={split} onchange={(e) => splitUp(e.currentTarget.checked)} />
+            <input type="checkbox" class="switch" checked={splitBy === w.id} onchange={(e) => setSplit(w.id, e.currentTarget.checked)} />
           </label>
-        {/if}
+        {/each}
       </div>
-      {#if splits}
-        {#each months as m (m.id)}
+      {#if way}
+        {#each way.parts as m (m.id)}
           <div class="group month">
             <p class="line">
-              <span>{monthName(m.id)}</span>
+              <span>{way.title(m.id)}</span>
               <span class="dim small">{m.cells.length ? n(m.cells.length, 'photo') : n(m.files.length, 'video')}</span>
             </p>
             {#if m.cells.length}
-              <div class="faces">
-                {#each m.cells.slice(0, 5) as c (c.key)}
+              <div class="faces" style:--n={FACES + 1}>
+                {#each m.cells.slice(0, FACES) as c (c.key)}
                   <img src={cardThumb(importing.open ?? '', c.face.path)} alt="" loading="lazy" decoding="async" />
                 {/each}
+                {#if m.cells.length > FACES}<span class="more">+{(m.cells.length - FACES).toLocaleString()}</span>{/if}
               </div>
             {/if}
             <label class="named">
-              <span class="mono">{m.id}_</span>
+              {#if start(m.id)}<span class="mono">{start(m.id)}_</span>{/if}
               <input
                 type="text"
                 bind:value={names[m.id]}
-                placeholder="Name, if any"
-                aria-label="Name for {monthName(m.id)}"
+                placeholder={start(m.id) ? 'Name, if any' : 'Name'}
+                aria-label="Name for {way.title(m.id)}"
                 autocomplete="off"
                 autocapitalize="off"
               />
@@ -175,6 +229,14 @@
           </div>
         {/each}
       {:else}<p class="dim small path">{place}/{folder}</p>{/if}
+      {#if unnamed}<p class="err small">{way ? 'Each folder needs' : 'The folder needs'} a date or a name.</p>
+      {:else if twice}<p class="err small">Two folders have the same name.</p>{/if}
+      {#if again}
+        <p class="small">
+          {again === importing.chosen.length ? (again === 1 ? 'It is' : 'They are') : `${again.toLocaleString()} of them ${again === 1 ? 'is' : 'are'}`}
+          in the library already. This copies {again === 1 ? 'it' : 'them'} again, and leaves the ones there alone.
+        </p>
+      {/if}
       {#if importing.videos.length}
         <div class="group">
           <label class="row">
@@ -231,7 +293,7 @@
       <button class="button" onclick={close}>Cancel</button>
       <button
         class="button primary"
-        disabled={busy || folders.some((f) => !f.name) || !!short || (!files.length && !videos)}
+        disabled={busy || unnamed || twice || !!short || (!files.length && !videos)}
         onclick={() => run(() => importing.start(into, folders))}>Import</button
       >
     {:else if !job.finished}
@@ -312,7 +374,7 @@
   }
   .faces {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     gap: 6px;
   }
   .faces img {
@@ -321,6 +383,16 @@
     object-fit: cover;
     border-radius: 6px;
     background: var(--fill);
+  }
+  /* How many more there are, in the row's last place. */
+  .more {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 6px;
+    background: var(--fill);
+    color: var(--fg-dim);
+    font-variant-numeric: tabular-nums;
   }
   .named {
     display: flex;

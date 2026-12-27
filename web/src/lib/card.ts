@@ -8,7 +8,8 @@ export interface Cell {
   key: string;
   name: string;
   taken: string;
-  /** The files the library does not have now. */
+  /** What importing it copies: the files the library does not have now, or
+   *  all of them once it has them all. */
   files: Shot[];
   /** The file its picture is drawn from. */
   face: Shot;
@@ -40,15 +41,16 @@ export function byDay(shots: Shot[]): Day[] {
   }
   const days = new Map<string, Cell[]>();
   const all = [...cells].map(([key, files]): Cell => {
+    const here = files.every((f) => f.known === 'here');
     // A JPEG is the quickest to draw.
     const face = files.find((f) => f.kind === 'jpeg') ?? files[0];
     return {
       key,
       name: stem(face.name),
       taken: files.reduce((a, f) => (f.taken < a ? f.taken : a), files[0].taken),
-      files: files.filter((f) => f.known !== 'here'),
+      files: here ? files : files.filter((f) => f.known !== 'here'),
       face,
-      here: files.every((f) => f.known === 'here'),
+      here,
       before: files.some((f) => f.known === 'before'),
       kinds: files.map((f) => ending(f.name)).sort().reverse().join(' + '),
     };
@@ -90,31 +92,57 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-/** One month of an import, with what it copies. */
-export interface Month {
-  /** "2026-06" */
+/** A way to give one import several folders. */
+export interface Split {
+  id: string;
+  /** Its switch in the import window. */
+  label: string;
+  /** What it calls its folders: "6 folders, one for each month". */
+  each: string;
+  /** The part a photo belongs to, which starts its folder's name:
+   *  "2026-06" for "2026-06-19 18:02:11". Parts sort by it. */
+  part: (taken: string) => string;
+  /** The part in words: "June 2026". */
+  title: (part: string) => string;
+}
+
+/** The ways offered, one switch each. To add one (by day, say: the first 10
+ *  characters, and `dayName`), add it here; nothing else needs to know. */
+export const SPLITS: Split[] = [
+  {
+    id: 'month',
+    label: 'Split by month',
+    each: 'one for each month the photos were taken in',
+    part: (taken) => taken.slice(0, 7),
+    title: monthName,
+  },
+];
+
+/** One folder's share of an import. */
+export interface Part {
   id: string;
   cells: Cell[];
+  /** What it copies. */
   files: Shot[];
 }
 
-/** What is chosen, by the month it was taken, the oldest first. A shot's
- *  files go together, by the earliest; a video goes by its own date. */
-export function byMonth(cells: Cell[], videos: Shot[]): Month[] {
-  const months = new Map<string, Month>();
-  const month = (taken: string) => {
-    const id = taken.slice(0, 7);
-    let m = months.get(id);
-    if (!m) months.set(id, (m = { id, cells: [], files: [] }));
-    return m;
+/** What is chosen, in the parts of a split, the first first. A shot's files
+ *  go together, by the earliest; a video goes by its own date. */
+export function inParts(cells: Cell[], videos: Shot[], split: Split): Part[] {
+  const parts = new Map<string, Part>();
+  const at = (taken: string) => {
+    const id = split.part(taken);
+    let p = parts.get(id);
+    if (!p) parts.set(id, (p = { id, cells: [], files: [] }));
+    return p;
   };
   for (const c of cells) {
-    const m = month(c.taken);
-    m.cells.push(c);
-    m.files.push(...c.files);
+    const p = at(c.taken);
+    p.cells.push(c);
+    p.files.push(...c.files);
   }
-  for (const v of videos) month(v.taken).files.push(v);
-  return [...months.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  for (const v of videos) at(v.taken).files.push(v);
+  return [...parts.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 /** "June 2026" */
