@@ -891,13 +891,13 @@ export class App {
    * (rx-ui's maskdraw, the engine's own math).
    */
   maskPictures = $state.raw<{ original: Picture | null; step: Picture | null }>({ original: null, step: null });
-  private pictureQueue = new LatestOnly();
+  private pictureQueue = new LatestOnly(() => this.idle());
   private pictureKeys = { original: '', step: '' };
   /** The mask's refined parts, as the engine draws them (MaskHost), and what
    *  each was asked with. */
   maskEdges = $state.raw<ReadonlyMap<string, Light>>(new Map());
   private edgeKeys = new Map<string, string>();
-  private edgeQueue = new LatestOnly();
+  private edgeQueue = new LatestOnly(() => this.idle());
 
   /** Something is being drawn or placed on the photo: one finger is its. */
   get drawing(): boolean {
@@ -1037,10 +1037,20 @@ export class App {
   /**
    * Its pieces cut out of the picture as it reaches the step, in the step's
    * order. `key` says what each was made of, and `wants` what it should be:
-   * until they agree, it is the one before.
+   * until they agree, it is the one before. `long` is how large it was asked
+   * for (`cutLong`).
    */
-  private cuts = $state.raw<{ wants: string; key: string; cut: Cutout | 'empty' | null; photo?: { w: number; h: number } }[]>([]);
-  private cutQueue = new LatestOnly();
+  private cuts = $state.raw<{ wants: string; key: string; long?: number; cut: Cutout | 'empty' | null; photo?: { w: number; h: number } }[]>([]);
+  private cutQueue = new LatestOnly(() => this.idle());
+
+  /** The long edge of the photo the cuts are made for. Cutting shows them as
+   *  tiles and outlines only, and asks again at every change: small ones. To
+   *  be moved, as sharp as the screen shows the photo at fit. */
+  private get cutLong(): number {
+    if (this.cutting) return 480;
+    const { w, h, dpr } = this.box;
+    return Math.max(480, Math.round(Math.max(w, h) * Math.min(dpr, 3)));
+  }
 
   get placing(): boolean {
     return this.collage?.mode === 'move';
@@ -1353,14 +1363,19 @@ export class App {
       }),
     );
     this.centerPieces();
-    if (this.cuts.every((c) => c.key === c.wants)) return;
+    const long = this.cutLong;
+    // One already larger than asked for will do.
+    const ready = (c: (typeof this.cuts)[number]) => c.key === c.wants && (c.cut === 'empty' || (c.long ?? 0) >= long);
+    if (this.cuts.every(ready)) return;
+    this.busy = true;
     this.cutQueue.request(async () => {
-      for (const [i, { wants, key }] of this.cuts.entries()) {
-        if (key === wants) continue;
+      for (const [i, c] of this.cuts.entries()) {
+        if (ready(c)) continue;
+        const { wants } = c;
         const current = () => this.doc?.id === doc.id && this.cutsOf === uid && this.cuts.some((c) => c.wants === wants);
         if (!current()) return;
         try {
-          const got = await api.cutout(doc.id, recipe, index, mine[i]);
+          const got = await api.cutout(doc.id, recipe, index, mine[i], long);
           let made: { cut: Cutout | 'empty'; photo?: { w: number; h: number } } = { cut: 'empty' };
           if (got) {
             const url = URL.createObjectURL(got.blob);
@@ -1369,9 +1384,9 @@ export class App {
             await img.decode();
             if (!current()) return URL.revokeObjectURL(url);
             const [x, y, w, h] = got.place;
-            made = { cut: { url, x, y, w, h }, photo: { w: img.naturalWidth / w, h: img.naturalHeight / h } };
+            made = { cut: { url, x, y, w, h }, photo: this.photoSize ?? { w: img.naturalWidth / w, h: img.naturalHeight / h } };
           }
-          this.setCuts(this.cuts.map((c) => (c.wants === wants ? { ...made, wants, key: wants } : c)));
+          this.setCuts(this.cuts.map((c) => (c.wants === wants ? { ...made, wants, key: wants, long } : c)));
           this.centerPieces();
         } catch (e) {
           if (current()) this.fail(e);
@@ -1952,6 +1967,7 @@ export class App {
       return recipe && key && key !== this.pictureKeys[which] ? [{ which, recipe, key }] : [];
     });
     if (!asks.length) return;
+    this.busy = true;
     this.pictureQueue.request(async () => {
       for (const { which, recipe, key } of asks) {
         if (this.doc?.id !== doc.id || this.pictureKeys[which] === key) continue;
@@ -1988,6 +2004,7 @@ export class App {
       return { shape: shapeKey(op), one, key: `${probe.key} ${JSON.stringify(partsIn([one], lists))}` };
     });
     if (wanted.every((w) => this.edgeKeys.get(w.shape) === w.key)) return;
+    this.busy = true;
     this.edgeQueue.request(async () => {
       try {
         for (const w of wanted) {
@@ -3309,7 +3326,9 @@ export class App {
   }
 
   private idle(): void {
-    this.busy = this.queue.busy || this.patchQueue.busy;
+    // The mask tools' fetches too: a color cannot be tapped before its picture
+    // is here, so the working line says that it is on its way.
+    this.busy = [this.queue, this.patchQueue, this.pictureQueue, this.edgeQueue, this.cutQueue].some((q) => q.busy);
   }
 
   // -------------------------------------------------------------------------

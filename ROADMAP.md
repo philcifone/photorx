@@ -299,6 +299,22 @@ matter.
 
 ## Later, in no set order
 
+- ○ **One mask tool, and every mask in Masks** (Phil, 2026-12-26; both apps;
+  a brief and an options round first). Today there are two kinds: a Collage's
+  outlines go into Masks by themselves, a step's own mask only when saved,
+  so the card turns up only on photos with a Collage or a saved mask.
+  - **Masks is a card of its own above the Steps heading**, always there, and
+    the only place masks are made and changed. Not a step: it has no place in
+    the order.
+  - **Add mask on a step** opens that same tool. The mask goes into Masks,
+    named after the step, and is applied to the step at once.
+  - The format has it already (a step's part can be `shape = "mask"`), so
+    this is mostly the page: quick masks go, with their save and unlink keys.
+    Old edits keep opening, their masks as they are or listed on opening.
+  - To settle: a duplicated step shares its mask or gets its own; what goes
+    from Masks when its last step does; colors and brightness, which a listed
+    mask reads from the original photo and a step's own can read at its step;
+    many masks on a phone.
 - ○ **No Edit on a glitchRx project** (Phil, 2026-12-26, through
   glitchRx's session; small, first after 0.18.0). A `.glrx` is only viewed
   here (SPEC 15.5, D-65), but Edit opens it, on its preview: 1024 px, the
