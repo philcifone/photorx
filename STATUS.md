@@ -44,6 +44,11 @@ the release. Only Phil lifts it, by saying so outright.
 
 ## Waiting on Phil
 
+- **The site and README with his photos:** on the branch `site-photos`, to look
+  at before it is merged into `release-0.18.0`. Bursts and RAW and JPEG pairs
+  are left out of both on purpose.
+- **glitchRx 0.12.0 on GitHub** (with rx-ui 0.8.4, which is out): then
+  photoRx's `glitchrx-core` pin moves to its tag.
 - **The Channel mixer's icon:** a blender for now.
 - **On the desktop, in a narrow panel:** the add bar's row moves under the mouse.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.

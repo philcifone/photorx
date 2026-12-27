@@ -27,22 +27,24 @@ npm run check      # type check (part of the repo's `just check`)
   yourself").
 - `../docs/images/*.webp`: the screenshots, shared with the README.
 
-## No real photos
+## The pictures
 
-Every picture on the site is generated, and every screenshot is photoRx
-running on a generated library:
+The photos are Phil's own, and every screenshot is photoRx running on a small
+library of them. The photos stay out of the repo; only the screenshots and the
+two wide pictures (his `MC1021-2-1-edit.phrx`, and
+`_MG_6148`, edited, cropped to 2400 wide, their metadata removed) are in it.
 
-- `scripts/demo-library.py` paints landscapes (skies, ridges, water, town
-  lights) from gradients and noise, with camera data in their EXIF so Find
-  has cameras, lenses and years to show. `--band` paints the two wide
-  pictures in `src/assets/`. Seeded: the same pictures every run. Needs
-  numpy and Pillow.
+- `scripts/demo-library.py` lists the photos and copies them from a folder of
+  his into `demo/photos`, in folders by year and shoot. Nothing private may
+  show in one: no faces, license plates, house numbers or GPS position.
 - `scripts/screenshots.mjs` marks some of them (picks, stars, keywords) and
-  takes the screenshots with a headless browser.
+  takes the screenshots with a headless browser. `scripts/edits/` has the
+  edits it gives three of them. The Collage one needs its edit
+  in `demo/collage.json`, and is left as it was without.
 
 `just site-shots` (from the repo root, with `CHROME` set to a Chromium or
-Chrome binary) does it all: builds photoRx, makes the library in
-`site/demo/` (gitignored), serves it on 127.0.0.1:7981 with its own data
+Chrome binary) does it all: builds photoRx, copies the library from
+`DEMO` (`~/Pictures/phrx-demo`) into `site/demo/` (gitignored), serves it on 127.0.0.1:7981 with its own data
 folder, and saves the screenshots. Run it after a change to how photoRx
 looks.
 

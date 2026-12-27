@@ -28,6 +28,16 @@ After those, if they fit:
   in another.
 - ○ Compare over a whole burst (below).
 
+With them, small, in both apps:
+
+- ○ **The save format is chosen, not assumed.** Today the last format is
+  remembered, so Save can give a TIFF when a `.phrx` was meant. Phil's idea:
+  one single setting in place of a toggle among every format, blank until it
+  is set, and no saving until it is. To flesh out in a brief.
+- ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
+  it, once Canvas has its mask key. The Canvas and Steps headings bigger; the
+  Steps heading perhaps centered.
+
 ### One mask tool
 
 ○ Phil, 2026-12-26; both apps. A brief and an options round first. Today a

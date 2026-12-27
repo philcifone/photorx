@@ -38,22 +38,18 @@ photoRx, and What's new from the CHANGELOG.
    right, "Host it"), doc lists in iOS-style groups, colors, fonts and
    build. Copied, not shared (the shared UI package is "Alongside" on the
    roadmap); noted in both CHANGELOGs as the app's copies are.
-2. **No photos of Phil's.** Phil's photos are never fixtures or published
-   (standing rule). The site's pictures come from a **demo library** of
-   generated images (`site/scripts/demo-library.py`: skies, hills, water,
-   city lights, made from noise and gradients, with camera data in their
-   EXIF so Find has something to show), and the screenshots are of
-   photoRx running on that library (`site/scripts/screenshots.mjs`, by a
-   headless browser). A showcase of real photos is left out: Phil's photos
-   are never published unless he says so, and an empty section would
-   only be scaffolding. Adding one later is a section on the front page.
+2. **Phil's own photos**, since 0.18.0 (generated landscapes before). He
+   gathers them; `site/scripts/demo-library.py` lists the ones used, and the
+   screenshots are of photoRx running on copies of them
+   (`site/scripts/screenshots.mjs`, by a headless browser). Only the
+   screenshots and two wide pictures are published, and only once he has seen
+   them: no faces, plates, house numbers or places by GPS. Bursts and
+   RAW and JPEG pairs are left out until that feature is worked out.
 3. **What the front page says**, in this order: the name over a picture;
    one line ("Cull, sort and develop your photo library from any device on
-   your network"); the docs; a tour of four things it does, each with a
-   screenshot (Cull, Find, Look closely, Develop; raws are covered in
-   Develop's words and their own doc page, since a raw's toolbox looks
-   like any other edit in a screenshot); "Host it yourself" (one binary, your
-   own machine, nothing leaves it).
+   your network"); the docs; a tour of six things it does, each with a
+   screenshot (Cull, Find, Look closely, Develop, Raw, Collage); "Host it yourself" (how to
+   get it on each system). A heading and one line for each thing, no more.
 4. **Docs for readers, not developers**: Install, Your first cull, Keys
    and gestures, Finding photos, Editing (the tools, in plain words), The
    Raw toolbox, Keywords and metadata, Export, Hosting, Glossary, FAQ,

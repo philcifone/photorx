@@ -84,17 +84,17 @@ site-deploy: site
 site-dev:
     cd site && npm run dev
 
-# Remake the site's screenshots: the demo library (generated pictures, no
-# real photos), a photoRx on it on :7981 with its own data, then a headless
+# Remake the site's screenshots: the demo library (copies of Phil's photos,
+# from DEMO), a photoRx on it on :7981 with its own data, then a headless
 # browser (CHROME=path to a Chromium). See site/README.md.
 site-shots: build-all
     #!/usr/bin/env bash
     set -euo pipefail
     [ -n "${CHROME:-}" ] || { echo "set CHROME to a Chromium or Chrome binary"; exit 1; }
-    python3 site/scripts/demo-library.py site/demo/library
+    python3 site/scripts/demo-library.py "${DEMO:-$HOME/Pictures/phrx-demo}" site/demo/photos
     rm -rf site/demo/data && mkdir -p site/demo/data
     export PHOTORX_TOKEN="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    target/release/photorx serve --root site/demo/library --data site/demo/data --host 127.0.0.1 --port 7981 &
+    target/release/photorx serve --root site/demo/photos --data site/demo/data --host 127.0.0.1 --port 7981 &
     server=$!
     trap 'kill $server' EXIT
     until curl -fsS -o /dev/null -b "photorx_token=$PHOTORX_TOKEN" http://127.0.0.1:7981/api/status; do sleep 0.3; done
