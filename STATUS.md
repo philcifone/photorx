@@ -81,11 +81,13 @@ Updated 2026-12-27.
     contained in it, and can go.
   - ✓ The lens on the photo: hold the zoom key (SPEC 15.6).
   - ✓ A RAW and JPEG shot edits as the RAW; the bottom bar names both.
-  - ✓ Import: today's date on the folder, and Split by month.
+  - ✓ Import: the folder's date by choice (import, taken, none, or typed), Split
+    by month, and photos already here chosen again under All.
   - ✓ The Raw toolbox keeps the panel's top row, the magnifier with it.
-  - ○ Color noise in the raw default (developing version 4) and in Sharpen and
-    noise: both change saved formats, and wait for Phil's yes and a strength.
-  - ○ To merge: tag `rx-ui` 0.9.0 (its branch `magnifier`), pin it, merge.
+  - ✓ Color noise cleaned at 25 in the raw default (developing version 4, SPEC
+    15.9), and a slider for it in Sharpen and noise. Both change saved formats.
+  - ○ To merge: `rx-ui` 0.9.0 is merged and tagged on this computer. Phil pushes
+    it; then pin the tag here, run the gate, merge, and update 7979.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page, both

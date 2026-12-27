@@ -188,6 +188,11 @@ release's full plan is in `docs/archive/build-plans.md`.
     itself; pass `StairsMark` as `ListBar`'s `Icon`, and give the Canvas heading
     `EaselMark` and `.title-line` (photoRx `PhotoTools.svelte`).
   - **The save format setting** (photoRx SPEC 15.6).
+  - **Color noise**, with the pin to photoRx's `v0.19.0`: `rx-raw`'s default is
+    then version 4 (3's look, color noise cleaned at 25), and
+    `Develop::color_noise` is an `Option`: none is the version's own, a 0 is
+    written (`app.rawHome`, `RawInfo::color_noise`). The five points under "The
+    raw look" hold, with 4 for 3. Sharpen and noise has the slider by itself.
   - **The lens on the photo**, held out of the zoom key (photoRx `Lens.svelte`,
     `lens.ts`).
   - **The Steps bar staying put** beside the add tab and in Edit mode, as the
