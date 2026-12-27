@@ -9,6 +9,7 @@ import 'rx-ui/depth.css';
 import './depth-photorx.css';
 
 import { mount } from 'svelte';
+import { clearOfKeyboard } from 'rx-ui/keyboard';
 import App from './App.svelte';
 import { applySavedTheme } from './lib/theme.svelte';
 import { sendDesktopKey } from './lib/desktop';
@@ -22,4 +23,5 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Tab') document.documentElement.dataset.tabbing = '';
 });
 addEventListener('pointerdown', () => delete document.documentElement.dataset.tabbing, { passive: true });
+clearOfKeyboard();
 mount(App, { target: document.getElementById('app')! });

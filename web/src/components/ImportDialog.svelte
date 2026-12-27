@@ -1,6 +1,7 @@
 <!-- Import's window: the shoot's folder, then the copy, then how it went. The
      copy runs on the server: the window may close, and the phone may lock. -->
 <script lang="ts">
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import { cardThumb } from '../lib/api';
@@ -297,7 +298,9 @@
         onclick={() => run(() => importing.start(into, folders))}>Import</button
       >
     {:else if !job.finished}
-      <button class="button" onclick={() => run(importing.stop)}>Stop</button>
+      <ConfirmKeys title="Stop" choices={[{ name: 'Stop importing', title: 'What is copied stays; the rest can be carried on', act: () => run(importing.stop) }]}>
+        {#snippet key(ask)}<button class="button" onclick={ask}>Stop</button>{/snippet}
+      </ConfirmKeys>
     {:else if job.left}
       <button class="button" onclick={() => { importing.window = null; importing.job = null; }}>Close</button>
       <button class="button primary" disabled={busy} onclick={() => run(() => importing.again())}>

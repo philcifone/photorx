@@ -317,7 +317,7 @@
     position: relative; /* over the settings that scroll under it */
     z-index: 2;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 12px 24px 12px var(--pad);
     --under: var(--pane, var(--bg));

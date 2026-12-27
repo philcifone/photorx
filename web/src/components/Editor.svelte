@@ -33,6 +33,8 @@
      Z, or a double tap, zooms to 100% and back (pinch, ctrl + wheel and a
      trackpad pinch zoom too; zoomed in, drag or scroll to pan). -->
 <script lang="ts">
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
+  import XMark from 'rx-ui/XMark.svelte';
   import { STEPS } from '../lib/panelwidth';
   import Splitter from './Splitter.svelte';
   import { work } from '../lib/work.svelte';
@@ -468,9 +470,7 @@
       {@const known = r.stage === 'render' && r.total > 0}
       <div class="working export" role="status">
         <span class="what">{app.exportLabel()}</span>
-        <button class="icon" onclick={() => app.cancelExport()} title="Cancel" aria-label="Cancel the export">
-          <X size={18} strokeWidth={1.75} />
-        </button>
+        <ConfirmKeys flat title="Cancel the export" Icon={XMark} choices={[{ name: 'Cancel export', act: () => app.cancelExport() }]} />
         <span class="track" aria-hidden="true">
           <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
         </span>
@@ -481,9 +481,7 @@
         <button class="button primary save" onclick={() => app.share()} title="Save" aria-label="Save">
           <Save size={18} strokeWidth={2} />
         </button>
-        <button class="icon danger" onclick={() => (app.ready = null)} title="Discard" aria-label="Discard">
-          <Trash2 size={18} strokeWidth={1.75} />
-        </button>
+        <ConfirmKeys title="Discard" Icon={Trash2} choices={[{ name: 'Discard', title: 'Let the finished file go', act: () => (app.ready = null) }]} />
       </div>
     {:else if app.exportNote && !app.drawing}
       <div class="working export" role="status">

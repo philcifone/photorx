@@ -5,6 +5,7 @@
      or deleted (asked first; it comes off every photo). A keyword is
      listed under its parents, indented, as the tree its `/`s make. -->
 <script lang="ts">
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import { Pencil, Trash2 } from '@lucide/svelte';
   import { deleteKeyword, renameKeyword } from '../lib/api';
   import { cleanKeyword, fold, keywords as library, sameKeyword } from '../lib/keywords.svelte';
@@ -194,17 +195,6 @@
               </button>
             </div>
           </div>
-        {:else if deleting === r.path}
-          <div class="edit">
-            <p>
-              Take <strong>{r.path}</strong>, and the keywords under it, off every photo? The photos'
-              files are not touched.
-            </p>
-            <div class="actions">
-              <button class="button" onclick={() => (deleting = null)}>Cancel</button>
-              <button class="button danger" disabled={busy} onclick={() => remove(r.path)}>Delete</button>
-            </div>
-          </div>
         {:else}
           <div class="row">
             <button
@@ -216,21 +206,36 @@
               <span class="name">{search ? r.path : r.leaf}</span>
               {#if r.count !== null}<span class="count">{r.count.toLocaleString()}</span>{/if}
             </button>
-            <button class="icon" onclick={() => startRename(r.path)} aria-label="Rename {r.path}" title="Rename">
-              <Pencil size={15} strokeWidth={1.75} />
-            </button>
-            <button
-              class="icon"
-              onclick={() => {
-                renaming = null;
-                deleting = r.path;
-              }}
-              aria-label="Delete {r.path}"
-              title="Delete"
+            {#if deleting !== r.path}
+              <button class="icon" onclick={() => startRename(r.path)} aria-label="Rename {r.path}" title="Rename">
+                <Pencil size={15} strokeWidth={1.75} />
+              </button>
+            {/if}
+            <ConfirmKeys
+              bind:asking={() => deleting === r.path, (on) => (deleting = on ? r.path : deleting === r.path ? null : deleting)}
+              title="Delete {r.path}"
+              Icon={Trash2}
+              choices={[{ name: 'Delete keyword', title: 'It and the keywords under it come off every photo', act: () => remove(r.path) }]}
             >
-              <Trash2 size={15} strokeWidth={1.75} />
-            </button>
+              {#snippet key(ask)}
+                <button
+                  class="icon"
+                  disabled={busy}
+                  onclick={() => {
+                    renaming = null;
+                    ask();
+                  }}
+                  aria-label="Delete {r.path}"
+                  title="Delete"
+                >
+                  <Trash2 size={15} strokeWidth={1.75} />
+                </button>
+              {/snippet}
+            </ConfirmKeys>
           </div>
+          {#if deleting === r.path}
+            <p class="dim small">It and the keywords under it come off every photo. The photos' files are not touched.</p>
+          {/if}
         {/if}
       </li>
     {:else}

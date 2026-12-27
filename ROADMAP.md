@@ -31,7 +31,7 @@ between photos), and compare over a whole burst. Both are further down.
 
 ### One mask tool
 
-○ Phil, 2026-12-26; both apps. A brief and an options round first. Today a
+▶ Phil, 2026-12-26; both apps. Brief: `docs/briefs/one-mask-tool.md`. Today a
 Collage's outlines go into Masks by themselves and a step's own mask only
 when saved, so the card turns up only on photos with a Collage or a saved mask.
 
@@ -50,12 +50,8 @@ when saved, so the card turns up only on photos with a Collage or a saved mask.
 - **A deleted step's mask stays** in Masks.
 - The format has it already (a step's part can be `shape = "mask"`), so this
   is mostly the page. Old edits open as they were.
-- To settle in the brief:
-  - Renaming from the Masks card: only a new name, or a copy there too.
-  - Color and brightness parts read the picture as it reaches the step (Phil
-    leans to this), but a listed mask reads the original photo today. Shared
-    by two steps, such a part may then pick differently in each.
-  - Many masks on a phone.
+- **Color and brightness parts** keep their switch in Masks, to read the picture
+  as it reaches the step.
 - **The confirm in place** (rx-ui's `ConfirmKeys`: the key turns into what it
   would do for 5 seconds), on the mask screen's trash can since 0.18.0. Find
   the other places for it, Cancel keys among them; Phil picks.

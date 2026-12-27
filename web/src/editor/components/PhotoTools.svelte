@@ -12,21 +12,25 @@
   // cropped, and opens the crop screen again to change it; the magnifier's
   // while zoomed in, by the key, a double tap or a pinch alike, and while the
   // lens is out, which holding the key does (Lens.svelte). How far is
-  // beside the heading, so the keys keep their size.
+  // beside the heading, so the keys keep their size. The mask shows and hides
+  // Masks, the photo's masks over the steps (rx-ui's MaskList), and is lit while
+  // they show.
   import CropIcon from '@lucide/svelte/icons/crop';
   import EaselMark from 'rx-ui/EaselMark.svelte';
+  import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import { hold } from 'rx-ui/hold';
   import { app } from '../lib/app.svelte';
   import { percent } from '../lib/view';
 
-  /** Alone on its row (no Raw toolbox beside it): the heading on the left and
-   *  the keys on the right, as in the Steps card under it. */
+  /** Alone on its row (no Raw toolbox beside it): a card, the heading on the
+   *  left and the keys on the right, as the Steps card under it. */
   let { wide = false }: { wide?: boolean } = $props();
 
   const g = $derived(app.geometry);
   /** Crop has the stage while it is open; the rest waits for Done. */
   const busy = $derived(!!app.cropping);
+  const masks = $derived(app.maskListOpen && !app.rawing);
 </script>
 
 {#snippet heading()}
@@ -68,18 +72,43 @@
   >
     <ZoomIn size={18} strokeWidth={1.75} />
   </button>
+  <button
+    class="tool raised glow"
+    class:lit={masks}
+    onclick={() => {
+      // The Raw toolbox lies over the steps, and Masks with them.
+      if (!app.rawing) return app.toggleMaskList();
+      app.applyRaw();
+      if (!app.maskListOpen) app.toggleMaskList();
+    }}
+    disabled={busy || !app.doc}
+    title={masks ? 'Hide the masks' : "Masks: this photo's, and new ones"}
+    aria-label="Masks"
+    aria-pressed={masks}
+  >
+    <VenetianMask size={18} strokeWidth={1.75} />
+  </button>
   </div>
 </section>
 </div>
 
 <style>
-  /* The keys stand on the panel itself, with no card. Alone on the row, the
-     heading and the keys line up with the Steps card's under them. */
+  /* Beside the Raw toolbox the keys stand on the panel itself. Alone on the row
+     they have a card, the Steps card's twin (rx-ui's ListBar). */
   .wide {
+    --under: var(--card);
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 10px 0 14px;
+    padding: 10px 10px 10px 14px;
+    background: var(--card);
+    box-shadow: var(--raised-low);
+    border-radius: var(--radius-lg);
+  }
+
+  .wide .tool {
+    flex: none;
+    width: 40px;
   }
 
   .mark {
@@ -92,12 +121,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-
-  /* Beside the Raw toolbox the keys share a set width, with room for the
-     heading's longest, so nothing moves when the zoom joins it. */
-  section:not(.wide) .line {
-    width: 108px;
   }
 
   .tool {

@@ -4,9 +4,11 @@
 // format); only what the card shows changes.
 
 const LABELS: Record<string, Record<string, string>> = {
-  // Lens (0.13.0): the seam each slider closes, as you see it on an edge.
-  // Lighting (D-78): the Raw toolbox's names for the same two settings.
+  // Lighting (D-78) and Sharpen and noise: the Raw toolbox's names for the
+  // same settings.
   lighting: { whites: 'White point', blacks: 'Black point' },
+  sharpen: { color_noise: 'Color noise' },
+  // Lens (0.13.0): the seam each slider closes, as you see it on an edge.
   lens: { red_cyan: 'Red/cyan fringe', blue_yellow: 'Blue/yellow fringe' },
 };
 

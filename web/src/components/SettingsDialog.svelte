@@ -8,6 +8,7 @@
      follow you between devices; they change on Save (X leaves them as
      they were), as ScanRx's settings do. -->
 <script lang="ts">
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import {
     keepRunning,
     nativeFolders,
@@ -676,20 +677,16 @@
                     <button class="action" onclick={copyToken} disabled={serverBusy !== null}
                       >{tokenCopied ? 'Copied' : 'Copy'}</button
                     >
-                    <button
-                      class="action"
-                      onclick={() => (confirmNewToken = true)}
-                      disabled={serverBusy !== null || confirmNewToken}>New</button
-                    >
+                    <ConfirmKeys bind:asking={confirmNewToken} title="New token" choices={[{ name: 'New token', act: makeNewToken }]}>
+                      {#snippet key(ask)}
+                        <button class="action" onclick={ask} disabled={serverBusy !== null}>New</button>
+                      {/snippet}
+                    </ConfirmKeys>
                   </span>
                 </div>
                 {#if confirmNewToken}
                   <div class="row">
                     <span class="dim small">Every other device signs in again with the new token.</span>
-                    <span class="actions">
-                      <button class="action quiet" onclick={() => (confirmNewToken = false)}>Cancel</button>
-                      <button class="action" onclick={makeNewToken}>New token</button>
-                    </span>
                   </div>
                 {/if}
               {/if}
@@ -866,11 +863,7 @@
     flex: none;
     display: flex;
     gap: 16px;
-  }
-  .action.quiet {
-    color: var(--fg-dim);
-  }
-  .mono {
+  }  .mono {
     font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }

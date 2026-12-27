@@ -86,6 +86,7 @@
       <PhotoTools wide={!app.isRaw} />
     </div>
   {/if}
+  {#if !editing}<div class:clear={!edgeTab.tight} class:gone={!app.maskListOpen}><MaskList host={app} usable={!!app.doc} /></div>{/if}
   <!-- The list's title bar, its keys in line with the Canvas card's above. In
        Edit mode it stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
@@ -108,7 +109,6 @@
     <StepEditList />
   {:else}
 
-  <MaskList host={app} usable={!!app.doc} />
   <!-- The smush line (0.16.0): drag it down past steps to smush them. -->
   <SmushLine host={app} words={STEPS} {list} {blocks} />
   <ol class="steps" bind:this={list}>
@@ -269,8 +269,14 @@
     gap: 8px;
   }
 
+  /* Three keys' width each. */
   .top.two {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Empty, it leaves no gap. */
+  .gone {
+    display: none;
   }
 
   /* A heading over each card. */
