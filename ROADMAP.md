@@ -10,15 +10,16 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.19.0: importing a card, black and white, and film looks
+## 0.19.0: one mask tool, importing a card, black and white, and film looks
 
-The second big release. Its three main priorities:
+The second big release. Its main priorities:
 
-1. ○ **Import a shoot or a card.** Brief and options round first; the longer
+1. ○ **[One mask tool](#one-mask-tool)**, first, in glitchRx too.
+2. ○ **Import a shoot or a card.** Brief and options round first; the longer
    notes are under [Later](#later-in-no-set-order).
-2. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
+3. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
    options page are on the branch `bw-options`.
-3. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
+4. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
 
 After those, if they fit:
 
@@ -26,6 +27,37 @@ After those, if they fit:
   copying steps and masks between photos, and placing a piece of one photo
   in another.
 - ○ Compare over a whole burst (below).
+
+### One mask tool
+
+○ Phil, 2026-12-26; both apps. A brief and an options round first. Today a
+Collage's outlines go into Masks by themselves and a step's own mask only
+when saved, so the card turns up only on photos with a Collage or a saved mask.
+
+- **One mask mode**, whoever opens it: a step, a Collage, Canvas or the
+  Masks card. Every mask made goes into Masks, named after its step at first.
+- **Who asked decides where it goes**, never the name, which can change
+  before it is saved: a step's request applies the mask to that step, a
+  Collage's makes a cut, Canvas's or the card's only adds it to Masks.
+- **A card's mask tools stay** much as they are, and open that mode.
+- **Masks is a card, not a step**, above the Steps heading. Hidden until the
+  photo has a mask, or the Canvas mask key is pressed.
+- **Canvas:** the Raw toolbox takes 3 keys' width, not 4, and a mask key
+  (Lucide's `venetian-mask`, a glow key) goes to the right of Zoom.
+- **A duplicated step shares its mask**; changing it changes both. Renamed
+  from a step and saved, it is a new mask, for that step alone.
+- **A deleted step's mask stays** in Masks.
+- The format has it already (a step's part can be `shape = "mask"`), so this
+  is mostly the page. Old edits open as they were.
+- To settle in the brief:
+  - Renaming from the Masks card: only a new name, or a copy there too.
+  - Color and brightness parts read the picture as it reaches the step (Phil
+    leans to this), but a listed mask reads the original photo today. Shared
+    by two steps, such a part may then pick differently in each.
+  - Many masks on a phone.
+- **The confirm in place** (rx-ui's `ConfirmKeys`: the key turns into what it
+  would do for 5 seconds), on the mask screen's trash can since 0.18.0. Find
+  the other places for it, Cancel keys among them; Phil picks.
 
 ### Black and white
 
@@ -299,22 +331,6 @@ matter.
 
 ## Later, in no set order
 
-- ○ **One mask tool, and every mask in Masks** (Phil, 2026-12-26; both apps;
-  a brief and an options round first). Today there are two kinds: a Collage's
-  outlines go into Masks by themselves, a step's own mask only when saved,
-  so the card turns up only on photos with a Collage or a saved mask.
-  - **Masks is a card of its own above the Steps heading**, always there, and
-    the only place masks are made and changed. Not a step: it has no place in
-    the order.
-  - **Add mask on a step** opens that same tool. The mask goes into Masks,
-    named after the step, and is applied to the step at once.
-  - The format has it already (a step's part can be `shape = "mask"`), so
-    this is mostly the page: quick masks go, with their save and unlink keys.
-    Old edits keep opening, their masks as they are or listed on opening.
-  - To settle: a duplicated step shares its mask or gets its own; what goes
-    from Masks when its last step does; colors and brightness, which a listed
-    mask reads from the original photo and a step's own can read at its step;
-    many masks on a phone.
 - ○ **No Edit on a glitchRx project** (Phil, 2026-12-26, through
   glitchRx's session; small, first after 0.18.0). A `.glrx` is only viewed
   here (SPEC 15.5, D-65), but Edit opens it, on its preview: 1024 px, the
