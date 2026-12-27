@@ -1075,9 +1075,11 @@ export class App {
   }
 
   /** The step `collagePieces` and `pile` are of: the one being worked on, or
-   *  one whose card is open, which shows its pieces before a key is pressed. */
+   *  one whose card is open, which shows its pieces before a key is pressed.
+   *  Not one switched off: nothing is rendered for it, so its tiles would wait
+   *  for good. */
   get collageCard(): string | null {
-    const open = () => this.recipe.steps.find((s) => s.effect === 'collage' && s.pieces?.length && this.opened[s.uid]);
+    const open = () => this.recipe.steps.find((s) => s.effect === 'collage' && s.pieces?.length && this.opened[s.uid] && this.runs(s));
     return this.collage?.id ?? open()?.uid ?? null;
   }
 
