@@ -33,8 +33,9 @@ const api = (path, init = {}) =>
 // The photos the pictures are of.
 const LOUPE = 'DSCF8268';
 const RAW = '_MG_6148';
+const LAKE = 'DSCF8112';
 const EDIT = '_MG_4050-edit';
-// Edits made for two of them, in the manner of Phil's finished ones.
+// Edits made for three of them, in the manner of Phil's finished ones.
 const EDITS = new URL('./edits/', import.meta.url).pathname;
 const COLLAGE = '_MG_1073-edit';
 // Its Collage came after the project was saved: the edit, beside the library.
@@ -226,6 +227,16 @@ async function desktop(browser) {
     await shoot(page, 'app-edit');
   }
 
+  // The lake, for the foot of the front page: its edit, Color balance open.
+  if (wanted('app-lake')) {
+    await edit(page, LAKE, `${EDITS}${LAKE}.json`);
+    await page.locator('article header .name', { hasText: 'Color balance' }).click();
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.move(300, 880);
+    await page.waitForTimeout(2500);
+    await shoot(page, 'app-lake');
+  }
+
   // A finished edit: masks and a Collage.
   if (wanted('app-collage') && existsSync(COLLAGE_EDIT)) {
     await edit(page, COLLAGE, COLLAGE_EDIT);
@@ -242,27 +253,23 @@ async function desktop(browser) {
 
 async function phone(browser) {
   const page = await context(browser, true);
-  await grid(page);
-  // Select mode, by a long press and a slide (here: the same as a tap run).
-  const cell = page.locator('[data-i="2"]');
-  const box = await cell.boundingBox();
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type, x, y) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  await touch('touchStart', box.x + 20, box.y + 20);
-  await page.waitForTimeout(700);
-  const end = await page.locator('[data-i="7"]').boundingBox();
-  for (let k = 1; k <= 10; k++) {
-    await touch('touchMove', box.x + 20 + ((end.x - box.x) * k) / 10, box.y + 20 + ((end.y - box.y) * k) / 10);
-    await page.waitForTimeout(30);
-  }
-  await touch('touchEnd');
-  await page.waitForTimeout(400);
-  await shoot(page, 'phone-select');
   await openPhoto(page, PHONE);
   // Its large picture, made on the first look, in place of the small one.
   await page.waitForTimeout(3500);
   await shoot(page, 'phone-loupe');
+  // The same photo being edited, the add tab out: the groups, and a group's
+  // tools in the row beside it.
+  if (wanted('phone-edit')) {
+    await page.getByRole('button', { name: /^Edit/ }).first().tap();
+    await page.waitForTimeout(5000);
+    await page.getByRole('button', { name: 'Show the add tab' }).tap();
+    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: 'Add a step' }).tap();
+    await page.waitForTimeout(1000);
+    await page.getByRole('button', { name: 'Color', exact: true }).tap();
+    await page.waitForTimeout(1500);
+    await shoot(page, 'phone-edit');
+  }
   await page.context().close();
 }
 

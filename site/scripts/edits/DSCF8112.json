@@ -1,0 +1,63 @@
+{
+ "recipe": {
+  "encoding": "u8",
+  "channels": 1,
+  "develop": {
+   "version": 3,
+   "exposure": 0.2,
+   "highlights": -70,
+   "shadows": -5,
+   "blacks": -30,
+   "curve": "0:0/64:48/190:200/255:255",
+   "dehaze": 35,
+   "vibrance": 16,
+   "color_noise": 10
+  },
+  "steps": [
+   {
+    "effect": "detaileq",
+    "effect_version": 1,
+    "seed": "7",
+    "enabled": true,
+    "params": {
+     "detail": "0:145/93:155/198:160/255:170",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hsl",
+    "effect_version": 4,
+    "seed": "7",
+    "enabled": true,
+    "params": {
+     "blues_hue": "-8",
+     "yellows_hue": "-10",
+     "yellows_saturation": "20",
+     "lighten": "flat"
+    }
+   },
+   {
+    "effect": "balance",
+    "effect_version": 3,
+    "seed": "7",
+    "enabled": true,
+    "params": {
+     "highlights_red": "6",
+     "highlights_blue": "-6",
+     "shadows_blue": "6",
+     "shadows_red": "-5"
+    }
+   },
+   {
+    "effect": "curves",
+    "effect_version": 3,
+    "seed": "7",
+    "enabled": true,
+    "params": {
+     "points": "0:0/80:68/200:213/255:255"
+    }
+   }
+  ]
+ },
+ "state": null
+}

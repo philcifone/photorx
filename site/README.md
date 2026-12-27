@@ -39,7 +39,7 @@ two wide pictures (his `MC1021-2-1-edit.phrx`, and
   show in one: no faces, license plates, house numbers or GPS position.
 - `scripts/screenshots.mjs` marks some of them (picks, stars, keywords) and
   takes the screenshots with a headless browser. `scripts/edits/` has the
-  edits it gives two of them. The Collage one needs its edit
+  edits it gives three of them. The Collage one needs its edit
   in `demo/collage.json`, and is left as it was without.
 
 `just site-shots` (from the repo root, with `CHROME` set to a Chromium or

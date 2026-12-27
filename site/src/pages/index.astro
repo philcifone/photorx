@@ -20,8 +20,9 @@ import shotLoupe from '../../../docs/images/app-loupe.webp';
 import shotEdit from '../../../docs/images/app-edit.webp';
 import shotRaw from '../../../docs/images/app-raw.webp';
 import shotCollage from '../../../docs/images/app-collage.webp';
-import shotSelect from '../../../docs/images/phone-select.webp';
+import shotLake from '../../../docs/images/app-lake.webp';
 import shotPhone from '../../../docs/images/phone-loupe.webp';
+import shotPhoneEdit from '../../../docs/images/phone-edit.webp';
 
 const START: Doc[] = [
   { title: 'Install', line: 'Clone it, build it, open it', icon: 'download', href: '/docs/install/' },
@@ -166,34 +167,35 @@ const TOUR = [
       <h2 class="inv">Host it yourself</h2>
     </div>
     <div class="wrap">
-      <div class="host">
-        <div>
-          <p>No accounts, no cloud, no tracking.</p>
-          <ul class="ways">
-            {GET.map((w) => (
-              <li>
-                <Icon name={w.icon} />
-                <span>
-                  <strong>{w.title}</strong>
-                  {w.line}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <a class="btn primary" href="/docs/install/">Install</a>
-          <a class="btn" href="/docs/hosting/">Hosting</a>
-          <a class="btn" href="https://github.com/philcifone/photorx">Source</a>
+      <p class="dim">No accounts, no cloud, no tracking.</p>
+      <ul class="ways get">
+        {GET.map((w) => (
+          <li>
+            <Icon name={w.icon} />
+            <span>
+              <strong>{w.title}</strong>
+              {w.line}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <!-- The app itself: on a computer, then on a phone (one photo, and the
+           same one being edited). Columns in proportion to each picture's
+           shape, so all three stand the same height, as on glitchRx's site. -->
+      <div class="shots">
+        <div class="shot">
+          <Image src={shotLake} alt="photoRx on a computer: a photo of a lake under mountains being edited, its Color balance step open at the right" widths={[800, 1400, 2000]} sizes="(max-width: 860px) 100vw, 60vw" format="avif" quality={78} />
         </div>
-        <!-- On a phone: selecting a run by holding and sliding, and one photo. -->
-        <div class="phones">
-          <div class="shot">
-            <Image src={shotSelect} alt="photoRx on a phone: six photos selected, with the keys to flag, star or label them all at once" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
-          </div>
-          <div class="shot">
-            <Image src={shotPhone} alt="photoRx on a phone: one photo, with the culling keys under it" widths={[390, 780]} sizes="(max-width: 860px) 45vw, 18vw" format="avif" quality={78} />
-          </div>
+        <div class="shot">
+          <Image src={shotPhone} alt="photoRx on a phone: one photo, with the culling keys under it" widths={[390, 780]} sizes="(max-width: 860px) 50vw, 20vw" format="avif" quality={78} />
+        </div>
+        <div class="shot">
+          <Image src={shotPhoneEdit} alt="photoRx on a phone: the same photo being edited, the add tab pulled out to show the groups of tools and the color tools" widths={[390, 780]} sizes="(max-width: 860px) 50vw, 20vw" format="avif" quality={78} />
         </div>
       </div>
+      <a class="btn primary" href="/docs/install/">Install</a>
+      <a class="btn" href="/docs/hosting/">Hosting</a>
+      <a class="btn" href="https://github.com/philcifone/photorx">Source</a>
     </div>
   </section>
 
@@ -375,16 +377,8 @@ const TOUR = [
     padding-top: 28px;
   }
 
-  .host {
-    display: grid;
-    grid-template-columns: 1.4fr 1fr;
-    gap: 32px;
-    align-items: start;
-  }
-
-  .host p {
+  .end .dim {
     color: var(--fg-dim);
-    max-width: 34em;
     margin: 0 0 16px;
   }
 
@@ -410,14 +404,22 @@ const TOUR = [
     font-weight: 500;
   }
 
-  .phones {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+  /* At the foot: side by side, two by two on smaller screens. */
+  .ways.get {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px 24px;
   }
 
-  /* The phones' own picture: not stretched by the band's rule above. */
-  .end .phones img {
+  .shots {
+    display: grid;
+    /* The pictures' widths over their heights: 1.6, then 0.462 twice. */
+    grid-template-columns: 1.6fr 0.462fr 0.462fr;
+    gap: 14px;
+    margin: 8px 0 24px;
+  }
+
+  /* The app's own pictures: not stretched by the wide picture's rule above. */
+  .end .shots img {
     height: auto;
   }
 
@@ -448,8 +450,7 @@ const TOUR = [
   @media (max-width: 860px) {
     .intro,
     .stop,
-    .stop.flip,
-    .host {
+    .stop.flip {
       grid-template-columns: 1fr;
       gap: 14px;
     }
@@ -458,12 +459,24 @@ const TOUR = [
       order: 0;
     }
 
-    .phones {
-      max-width: 440px;
+    .ways.get {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .shots {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .shots .shot:first-child {
+      grid-column: 1 / -1;
     }
   }
 
   @media (max-width: 600px) {
+    .ways.get {
+      grid-template-columns: 1fr;
+    }
+
     .lists {
       grid-template-columns: 1fr;
     }
