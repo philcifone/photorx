@@ -68,8 +68,9 @@ per feature, so each can be reverted alone. Phil decides when a phase is over,
 and merges then.
 
 - ✓ **Phase 1: import and small tools.** Merged, with `rx-ui` 0.9.0 pinned.
-- ▶ **Phase 2: one mask tool.** Its brief and options round, for Phil to pick
-  from. Nothing built.
+- ▶ **Phase 2: one mask tool**, on `0.19.0-phase-2`. Waiting for Phil's picks
+  on eight questions: `docs/options/one-mask/`, brief
+  `docs/briefs/one-mask-tool.md`. Nothing of it is built.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page, both
