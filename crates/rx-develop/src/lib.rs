@@ -40,7 +40,8 @@ pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use mixer::Mixer;
 pub use retouch::{
-    MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source, read_spots, write_spots,
+    MAX_POINTS as MAX_STROKE_POINTS, MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source,
+    find_stroke_source, read_spots, write_spots,
 };
 pub use sample::Sample;
 pub use vibrance::Vibrance;

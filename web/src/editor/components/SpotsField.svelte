@@ -28,13 +28,18 @@
       app.sizingSpot = !commit;
     }
   }
-  const count = $derived(spots.length === 1 ? '1 spot' : `${spots.length} spots`);
+  const count = $derived.by(() => {
+    const strokes = spots.filter((s) => s.path).length;
+    const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+    return [spots.length > strokes || !strokes ? n(spots.length - strokes, 'spot') : '', strokes ? n(strokes, 'stroke') : ''].filter(Boolean).join(', ');
+  });
+  const what = $derived(picked?.path ? 'stroke' : 'spot');
 </script>
 
 {#snippet size()}
   <SliderRow
     name="Size"
-    label={picked ? 'Size of the picked spot' : 'Size of the next spot'}
+    label={picked ? `Size of the picked ${what}` : `Size of the next ${app.spotBrush ? 'stroke' : 'spot'}`}
     pos={sizeToSlider(radius)}
     max={SIZE_STEPS}
     defaultPos={Math.round(sizeToSlider(DEFAULT_RADIUS))}
@@ -63,14 +68,25 @@
     <span class="grow dim count">{count}</span>
   </div>
   {#if placing}
+    <div class="segmented" role="radiogroup" aria-label="Retouch with">
+      <button role="radio" aria-checked={!app.spotBrush} class:on={!app.spotBrush} onclick={() => (app.spotBrush = false)}>Spot</button>
+      <button role="radio" aria-checked={app.spotBrush} class:on={app.spotBrush} onclick={() => (app.spotBrush = true)}>Brush</button>
+    </div>
     <p class="note dim">
-      Tap a blemish to place a spot, or drag to draw a bigger one. Drag a circle to move it, its edge to size it.
+      {#if app.spotBrush}
+        Paint along a hair or a wire. Tap a stroke to pick it, then drag it, or its dashed source, to move it.
+      {:else}
+        Tap a blemish to place a spot, or drag to draw a bigger one. Drag a circle to move it, its edge to size it.
+      {/if}
     </p>
     {#if app.spotNote}<p class="note warn">{app.spotNote}</p>{/if}
   {/if}
   {#if picked && app.activeSpot !== null}
     {@const i = app.activeSpot}
     <div class="row">
+      {#if picked.path}
+        <span class="dim">Clone stroke</span>
+      {:else}
       <div class="segmented" role="radiogroup" aria-label="The picked spot">
         <button role="radio" aria-checked={picked.heal} class:on={picked.heal} onclick={() => app.updateSpot(uid, i, { heal: true })}>
           Heal
@@ -79,8 +95,9 @@
           Clone
         </button>
       </div>
+      {/if}
       <span class="grow"></span>
-      <button class="icon" onclick={() => app.removeSpot(uid, i)} title="Remove the picked spot (Delete)" aria-label="Remove the picked spot">
+      <button class="icon" onclick={() => app.removeSpot(uid, i)} title="Remove the picked {what} (Delete)" aria-label="Remove the picked {what}">
         <Trash2 size={17} strokeWidth={1.75} />
       </button>
     </div>
@@ -89,7 +106,7 @@
     {#each [{ key: 'feather', label: 'Feather', value: picked.feather, dflt: DEFAULT_FEATHER }, { key: 'opacity', label: 'Opacity', value: picked.opacity, dflt: 1 }] as f (f.key)}
       <SliderRow
         name={f.label}
-        label="{f.label} of the picked spot"
+        label="{f.label} of the picked {what}"
         pos={pct.toSlider(Math.round(f.value * 100))}
         defaultPos={Math.round(pct.toSlider(f.dflt * 100))}
         value="{Math.round(f.value * 100)}%"

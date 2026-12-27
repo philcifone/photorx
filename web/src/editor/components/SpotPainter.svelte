@@ -10,11 +10,13 @@
   //   drag's length its radius;
   // - drag a spot or its source to move it, the edge to size it;
   // - a tap on a spot picks it (Heal or Clone, Delete in the step card).
+  // With the brush in hand a drag paints a stroke instead, over anything but
+  // the picked one, which it moves; a tap picks, or puts the pick away.
   // Drags follow the recipe uncommitted, so the preview keeps up; the
   // release is one undo step.
   import Magnifier from 'rx-ui/Magnifier.svelte';
   import { app } from '../lib/app.svelte';
-  import { hitSpot, MIN_RADIUS, type Spot, type SpotHit } from '../lib/spots';
+  import { hitSpot, MIN_RADIUS, moved, thin, type Spot, type SpotHit } from '../lib/spots';
 
   let {
     uid,
@@ -37,6 +39,7 @@
   const SLOP = 8;
 
   type Drag =
+    | { kind: 'paint'; points: { x: number; y: number }[]; hit: SpotHit }
     | { kind: 'new'; start: { x: number; y: number }; r: number; moved: boolean }
     | { kind: 'move'; hit: NonNullable<SpotHit>; start: { x: number; y: number }; was: Spot };
   let drag = $state<Drag | null>(null);
@@ -55,7 +58,9 @@
   export function down(e: PointerEvent) {
     const p = onStage(e);
     const hit = hitSpot(spots, p, rect, slop(e));
-    if (hit) {
+    if (app.spotBrush && hit?.index !== app.activeSpot) {
+      if (onPhoto(p)) drag = { kind: 'paint', points: [p], hit };
+    } else if (hit) {
       app.activeSpot = hit.index;
       drag = { kind: 'move', hit, start: p, was: spots[hit.index] };
     } else if (onPhoto(p)) {
@@ -71,6 +76,12 @@
       cursor = !hit ? (onPhoto(p) ? 'crosshair' : 'default') : hit.part === 'edge' ? 'nesw-resize' : 'move';
       return;
     }
+    if (drag.kind === 'paint') {
+      const last = drag.points[drag.points.length - 1];
+      if (Math.hypot(p.x - last.x, p.y - last.y) >= 1.5) drag = { ...drag, points: [...drag.points, p] };
+      lookAt(e, p);
+      return;
+    }
     if (drag.kind === 'new') {
       const d = Math.hypot(p.x - drag.start.x, p.y - drag.start.y);
       if (d > SLOP) drag = { ...drag, moved: true, r: d };
@@ -80,7 +91,7 @@
     const { hit, start, was } = drag;
     const dx = (p.x - start.x) / rect.w;
     const dy = (p.y - start.y) / rect.h;
-    if (hit.part === 'spot') app.updateSpot(uid, hit.index, { x: was.x + dx, y: was.y + dy }, false);
+    if (hit.part === 'spot') app.updateSpot(uid, hit.index, moved(was, dx, dy), false);
     else if (hit.part === 'source') app.updateSpot(uid, hit.index, { sx: was.sx + dx, sy: was.sy + dy }, false);
     else {
       const cx = rect.x + was.x * rect.w;
@@ -89,13 +100,26 @@
     }
     // The middle of what is moved, which a finger holds off-center; sizing, the edge.
     const now = app.spots(uid)[hit.index];
-    if (now) lookAt(e, hit.part === 'edge' ? p : px(hit.part === 'spot' ? [now.x, now.y] : [now.sx, now.sy]));
+    // A stroke is held anywhere along it, so there the finger's own place.
+    if (now) lookAt(e, hit.part === 'edge' || now.path ? p : px(hit.part === 'spot' ? [now.x, now.y] : [now.sx, now.sy]));
   }
 
   export function up(e: PointerEvent) {
     const d = drag;
     drag = glass = null;
     if (!d) return;
+    if (d.kind === 'paint') {
+      const [a, b] = [d.points[0], d.points[d.points.length - 1]];
+      const far = d.points.some((q) => Math.hypot(q.x - a.x, q.y - a.y) > SLOP);
+      if (!far) {
+        app.activeSpot = d.hit?.index ?? null;
+        return;
+      }
+      // Half a pixel of the stage, so what is saved is what was drawn.
+      const [first, ...rest] = thin([...d.points.slice(0, -1), b], 0.5).map(toShare);
+      void app.placeSpot(uid, first.x, first.y, rest.map((q): [number, number] => [q.x, q.y]));
+      return;
+    }
     if (d.kind === 'new') {
       const at = toShare(d.start);
       if (d.moved) app.spotRadius = Math.max(MIN_RADIUS, d.r / long);
@@ -135,12 +159,19 @@
       ctx.arc(x, y, r, 0, 2 * Math.PI);
       ctx.stroke();
     };
+    if (drag?.kind === 'paint') ring(glass!.x, glass!.y, app.spotRadius * long);
     if (drag?.kind === 'new') ring(drag.start.x, drag.start.y, drag.r);
-    for (const g of spots.map(shape)) {
+    for (const s of spots) {
+      if (s.path) continue;
+      const g = shape(s);
       ring(g.c.x, g.c.y, g.r);
       ring(g.src.x, g.src.y, g.r, [2, 1.5]);
     }
   }
+
+  /** A stroke's line on the stage, as SVG points, moved by a distance. */
+  const line = (s: Spot, dx = 0, dy = 0) =>
+    [[s.x, s.y], ...(s.path ?? [])].map(([x, y]) => `${rect.x + (x + dx) * rect.w},${rect.y + (y + dy) * rect.h}`).join(' ');
 
   /** A spot's circles and the line between, in stage pixels. */
   function shape(s: Spot) {
@@ -163,9 +194,33 @@
 </script>
 
 <svg class="spots" bind:this={root} aria-label="Retouch spots">
+  <defs>
+    <pattern id="rt-dash" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="4" height="7" fill="#fff" />
+    </pattern>
+  </defs>
   {#each spots as s, i (i)}
     {@const g = shape(s)}
     {@const on = app.activeSpot === i}
+    {#if s.path}
+      <!-- Outlined by a mask: the line at its width, less the same line a
+           little thinner. The source's outline is cut into dashes by stripes. -->
+      {#snippet band(id: string, points: string, fill: string, edge: number)}
+        <mask {id} maskUnits="userSpaceOnUse" x="0" y="0" width={stage.w} height={stage.h}>
+          <polyline {points} stroke="#fff" stroke-width={2 * g.r + edge} />
+          <polyline {points} stroke="#000" stroke-width={Math.max(0.01, 2 * g.r - edge)} />
+        </mask>
+        <rect width={stage.w} height={stage.h} {fill} mask="url(#{id})" />
+      {/snippet}
+      <g class:on class="stroke">
+        {#if on}
+          {@render band(`rt-${i}-sh`, line(s, s.sx - s.x, s.sy - s.y), 'rgb(0 0 0 / 0.55)', 3.75)}
+          {@render band(`rt-${i}-s`, line(s, s.sx - s.x, s.sy - s.y), 'url(#rt-dash)', 1.75)}
+        {/if}
+        {@render band(`rt-${i}-h`, line(s), 'rgb(0 0 0 / 0.55)', on ? 3.75 : 3.25)}
+        {@render band(`rt-${i}-l`, line(s), '#fff', on ? 1.75 : 1.25)}
+      </g>
+    {:else}
     <g class:on>
       {#if g.line}
         <line class="halo" x1={g.line.x1} y1={g.line.y1} x2={g.line.x2} y2={g.line.y2} />
@@ -180,11 +235,15 @@
         <circle class="handle" cx={g.c.x + g.r} cy={g.c.y} r="5" />
       {/if}
     </g>
+    {/if}
   {/each}
   {#if app.sizingSpot}
     <!-- No spot picked: the next one's size, in the middle for now. -->
     <circle class="halo" cx={stage.w / 2} cy={stage.h / 2} r={app.spotRadius * long} />
     <circle class="drawing" cx={stage.w / 2} cy={stage.h / 2} r={app.spotRadius * long} />
+  {/if}
+  {#if drag?.kind === 'paint'}
+    <polyline class="wet" points={drag.points.map((q) => `${q.x},${q.y}`).join(' ')} stroke-width={app.spotRadius * 2 * long} />
   {/if}
   {#if drag?.kind === 'new' && drag.moved}
     <circle class="halo" cx={drag.start.x} cy={drag.start.y} r={drag.r} />
@@ -210,6 +269,25 @@
     stroke: #fff;
     stroke-width: 1.25;
     opacity: 0.75;
+  }
+
+  polyline {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .stroke {
+    opacity: 0.75;
+  }
+
+  .stroke.on {
+    opacity: 1;
+  }
+
+  /* The stroke being painted. */
+  .wet {
+    stroke: rgb(255 255 255 / 0.45);
   }
 
   .halo {

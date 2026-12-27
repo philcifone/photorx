@@ -4065,6 +4065,9 @@ struct SpotRequest {
     x: f64,
     y: f64,
     r: f64,
+    /// A brush stroke's points after the first; none for a round spot.
+    #[serde(default)]
+    path: Vec<(f64, f64)>,
 }
 
 /// A source for it, as shares of the photo.
@@ -5424,12 +5427,28 @@ async fn spot_source(
     if !(ok(req.x) && ok(req.y) && req.r > 0.0 && req.r <= rx_develop::MAX_SPOT_RADIUS) {
         return Err(bad("the spot is outside the photo"));
     }
+    let on = |v: f64| v.is_finite() && (-1.0..=2.0).contains(&v);
+    if req.path.len() >= rx_develop::MAX_STROKE_POINTS
+        || !req.path.iter().all(|&(x, y)| on(x) && on(y))
+    {
+        return Err(bad("the stroke is too long, or outside the photo"));
+    }
     let recipe = edit_recipe(&st, id, &req.recipe)?;
     let st2 = st.clone();
     let (x, y) = tokio::task::spawn_blocking(move || -> anyhow::Result<_> {
         let (pic, _) = edit_preview(&st2, id, Some(&recipe))?;
         let input = crate::edit::step_input(&recipe, req.step, &pic, photo_long_edge(&st2, id))?;
         let (w, h) = (input.width() as usize, input.height() as usize);
+        if !req.path.is_empty() {
+            let points: Vec<_> = std::iter::once((req.x, req.y)).chain(req.path).collect();
+            return Ok(rx_develop::find_stroke_source(
+                input.as_raw(),
+                w,
+                h,
+                &points,
+                req.r,
+            ));
+        }
         Ok(rx_develop::find_source(
             input.as_raw(),
             w,

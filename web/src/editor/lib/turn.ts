@@ -101,13 +101,13 @@ export function turnLists(l: Lists, dir: TurnDir, n = 1): Lists {
   return out;
 }
 
-/** Retouch's spots (their text) after a quarter turn: centres and sources move. */
+/** Retouch's spots (their text) after a quarter turn: centres, sources and strokes move. */
 export function turnSpots(text: string, dir: TurnDir): string {
   return writeSpots(
     readSpots(text).map((s) => {
       const [x, y] = turnPoint(s.x, s.y, dir);
       const [sx, sy] = turnPoint(s.sx, s.sy, dir);
-      return { ...s, x, y, sx, sy };
+      return { ...s, x, y, sx, sy, ...(s.path ? { path: s.path.map(([a, b]) => turnPoint(a, b, dir) as [number, number]) } : {}) };
     }),
   );
 }

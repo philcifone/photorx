@@ -36,13 +36,15 @@ pub static RETOUCH: ToolInfo = ToolInfo {
     details: "Place spots on the photo: each takes its texture from a source nearby that \
               photoRx picks. Heal blends the source into the spot's own light and color, \
               which hides dust; Clone copies it as it is. Drag a circle to move it, its \
-              edge to size it.",
+              edge to size it. With the brush, paint along a hair or a wire: the \
+              stroke copies a source beside it.",
     params: &[] as &[ParamInfo],
     choices: &[],
     texts: &[TextInfo {
         name: "spots",
         kind: "spots",
-        max: 32768,
+        // Room for strokes: a hundred of them at thirty points each.
+        max: 131_072,
         help: "the spots, placed on the photo",
     }],
     curves: &[],
@@ -55,7 +57,7 @@ pub const MAX_RADIUS: f64 = 0.25;
 
 /// One spot. Positions are shares of the picture's width and height; the
 /// radius is a share of its long edge.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Spot {
     pub heal: bool,
     pub x: f64,
@@ -67,7 +69,14 @@ pub struct Spot {
     pub feather: f64,
     /// How much of the result shows, 0 to 1.
     pub opacity: f64,
+    /// A brush stroke's points after the first, which is `(x, y)`; empty for
+    /// a round spot. A stroke only clones: every point of it copies from the
+    /// same distance away, `(sx - x, sy - y)`.
+    pub path: Vec<(f64, f64)>,
 }
+
+/// The most points one stroke holds.
+pub const MAX_POINTS: usize = 512;
 
 /// A spot's soft edge unless set.
 pub const DEFAULT_FEATHER: f64 = 0.3;
@@ -81,17 +90,41 @@ pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
         .filter(|p| !p.is_empty())
         .enumerate()
     {
-        let bad = || format!("spot {}: expected h or c and five or seven numbers", i + 1);
+        let bad = || {
+            format!(
+                "spot {}: expected h or c and five or seven numbers, or b, seven numbers and points",
+                i + 1
+            )
+        };
         let mut f = part.split_whitespace();
-        let heal = match f.next() {
-            Some("h") => true,
-            Some("c") => false,
+        let (heal, stroke) = match f.next() {
+            Some("h") => (true, false),
+            Some("c") => (false, false),
+            Some("b") => (false, true),
             _ => return Err(bad()),
         };
         let n: Vec<f64> = f
             .map(|v| v.parse::<f64>().map_err(|_| bad()))
             .collect::<Result<_, _>>()?;
-        let (x, y, r, sx, sy, feather, opacity) = match n[..] {
+        // A stroke's own numbers are a spot's, all seven; its points follow.
+        let (n, rest) = if stroke {
+            n.split_at_checked(7).ok_or_else(bad)?
+        } else {
+            (&n[..], &[][..])
+        };
+        if rest.len() % 2 != 0 || stroke == rest.is_empty() {
+            return Err(bad());
+        }
+        if rest.len() / 2 >= MAX_POINTS {
+            return Err(format!("spot {}: at most {MAX_POINTS} points", i + 1));
+        }
+        let path: Vec<(f64, f64)> = rest.chunks_exact(2).map(|p| (p[0], p[1])).collect();
+        // Moved toward an edge, a long stroke may run well past it.
+        let near = |v: f64| v.is_finite() && (-1.0..=2.0).contains(&v);
+        if !path.iter().all(|&(x, y)| near(x) && near(y)) {
+            return Err(format!("spot {}: out of range", i + 1));
+        }
+        let (x, y, r, sx, sy, feather, opacity) = match *n {
             [x, y, r, sx, sy] => (x, y, r, sx, sy, DEFAULT_FEATHER, 1.0),
             [x, y, r, sx, sy, f, o] => (x, y, r, sx, sy, f, o),
             _ => return Err(bad()),
@@ -119,6 +152,7 @@ pub fn read_spots(text: &str) -> Result<Vec<Spot>, String> {
             sy,
             feather,
             opacity,
+            path,
         });
     }
     if out.len() > MAX_SPOTS {
@@ -135,7 +169,11 @@ pub fn write_spots(spots: &[Spot]) -> String {
         .map(|s| {
             let base = format!(
                 "{} {:.4} {:.4} {:.4} {:.4} {:.4}",
-                if s.heal { "h" } else { "c" },
+                match (s.path.is_empty(), s.heal) {
+                    (false, _) => "b",
+                    (_, true) => "h",
+                    _ => "c",
+                },
                 s.x,
                 s.y,
                 s.r,
@@ -143,7 +181,14 @@ pub fn write_spots(spots: &[Spot]) -> String {
                 s.sy
             );
             // Feather and opacity only when not the defaults.
-            if s.feather == DEFAULT_FEATHER && s.opacity == 1.0 {
+            if !s.path.is_empty() {
+                let points: String = s
+                    .path
+                    .iter()
+                    .map(|(x, y)| format!(" {x:.4} {y:.4}"))
+                    .collect();
+                format!("{base} {:.2} {:.2}{points}", s.feather, s.opacity)
+            } else if s.feather == DEFAULT_FEATHER && s.opacity == 1.0 {
                 base
             } else {
                 format!("{base} {:.2} {:.2}", s.feather, s.opacity)
@@ -198,6 +243,10 @@ impl Retouch {
         }
         let long = width.max(height) as f64;
         for s in &self.spots {
+            if !s.path.is_empty() {
+                stroke(s, rgb, width, height);
+                continue;
+            }
             let r = (s.r * long).max(1.0);
             // Pixel units with 0 at the first pixel's centre.
             let (cx, cy) = (s.x * width as f64 - 0.5, s.y * height as f64 - 0.5);
@@ -307,6 +356,155 @@ impl Retouch {
             }
         }
     }
+}
+
+/// How far `(px, py)` is from the line `a` to `b`, squared.
+fn to_line((px, py): (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx * dx + dy * dy;
+    let t = if len > 0.0 {
+        (((px - a.0) * dx + (py - a.1) * dy) / len).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (px - a.0 - t * dx).powi(2) + (py - a.1 - t * dy).powi(2)
+}
+
+/// Paint one brush stroke: each pixel within `r` of its line takes the one
+/// at the stroke's distance. Row by row, so what is held grows with the
+/// stroke and not with the box around it, which can be the whole photo.
+fn stroke<S: Sample>(s: &Spot, rgb: &mut [S], width: usize, height: usize) {
+    let (w, h) = (width as f64, height as f64);
+    let r = (s.r * w.max(h)).max(1.0);
+    let (dx, dy) = ((s.sx - s.x) * w, (s.sy - s.y) * h);
+    let points: Vec<(f64, f64)> = std::iter::once(&(s.x, s.y))
+        .chain(&s.path)
+        .map(|(x, y)| (x * w - 0.5, y * h - 0.5))
+        .collect();
+    // Worked out against the picture as it was before the stroke, then
+    // written: where the source crosses the stroke, it does not feed back.
+    let mut out: Vec<(usize, [f64; 3], f64)> = Vec::new();
+    let mut near = vec![f64::INFINITY; width];
+    for y in 0..height {
+        let fy = y as f64;
+        let (mut from, mut to) = (width, 0);
+        for l in points.windows(2) {
+            let (a, b) = (l[0], l[1]);
+            if fy < a.1.min(b.1) - r || fy > a.1.max(b.1) + r {
+                continue;
+            }
+            let x0 = (a.0.min(b.0) - r).ceil().max(0.0) as usize;
+            // One past the last; none when the line is left of the photo.
+            let x1 = ((a.0.max(b.0) + r).floor() + 1.0).clamp(0.0, w) as usize;
+            for (x, d) in near.iter_mut().enumerate().take(x1).skip(x0) {
+                *d = d.min(to_line((x as f64, fy), a, b));
+            }
+            if x0 < x1 {
+                (from, to) = (from.min(x0), to.max(x1));
+            }
+        }
+        for (x, d) in near.iter_mut().enumerate().take(to).skip(from) {
+            let share = feather(d.sqrt() / r, s.feather, r) * s.opacity;
+            *d = f64::INFINITY;
+            if share > 0.0 {
+                let v = [0, 1, 2].map(|c| bilinear(rgb, width, height, c, x as f64 + dx, fy + dy));
+                out.push(((y * width + x) * 3, v, share));
+            }
+        }
+    }
+    for (p, v, share) in out {
+        for c in 0..3 {
+            let was = rgb[p + c].get() as f64;
+            rgb[p + c] = S::put64(was + (v[c] - was) * share);
+        }
+    }
+}
+
+/// A source for a brush stroke through `points` with radius `r` (shares, as
+/// [`Spot`]): where its first point copies from. Every place along the stroke
+/// is asked to look like what is on both sides of it there, so another part
+/// of the same wire is never the answer.
+pub fn find_stroke_source<S: Sample>(
+    rgb: &[S],
+    width: usize,
+    height: usize,
+    points: &[(f64, f64)],
+    r: f64,
+) -> (f64, f64) {
+    let (w, h) = (width as f64, height as f64);
+    let rp = (r * w.max(h)).max(1.0);
+    let px: Vec<(f64, f64)> = points
+        .iter()
+        .map(|(x, y)| (x * w - 0.5, y * h - 0.5))
+        .collect();
+    let Some(&first) = px.first() else {
+        return (0.5, 0.5);
+    };
+    let read = |x: f64, y: f64| [0, 1, 2].map(|c| bilinear(rgb, width, height, c, x, y));
+    // Up to 48 places evenly along it, each with its direction.
+    let lengths: Vec<f64> = px
+        .windows(2)
+        .map(|l| (l[1].0 - l[0].0).hypot(l[1].1 - l[0].1))
+        .collect();
+    let total: f64 = lengths.iter().sum();
+    let n = ((total / rp).ceil() as usize).clamp(2, 48);
+    let mut places = Vec::with_capacity(n);
+    let (mut line, mut before) = (0, 0.0);
+    for k in 0..n {
+        let at = total * k as f64 / (n - 1) as f64;
+        while line + 1 < lengths.len() && before + lengths[line] < at {
+            before += lengths[line];
+            line += 1;
+        }
+        let Some(&len) = lengths.get(line).filter(|l| **l > 0.0) else {
+            continue;
+        };
+        let (a, b) = (px[line], px[line + 1]);
+        let t = ((at - before) / len).clamp(0.0, 1.0);
+        let u = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+        let (x, y) = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        // What belongs here: the mean of the two sides, just outside.
+        let mut want = [0.0; 3];
+        for f in [-1.6, -1.25, 1.25, 1.6] {
+            let v = read(x - u.1 * f * rp, y + u.0 * f * rp);
+            for c in 0..3 {
+                want[c] += v[c] / 4.0;
+            }
+        }
+        places.push(((x, y), u, want));
+    }
+    let max = S::MAX as f64;
+    // Nothing fits: beside the start, on the side with more room.
+    let side = if first.0 < w / 2.0 { 3.0 } else { -3.0 };
+    let mut best = (f64::INFINITY, (first.0 + side * rp, first.1));
+    for dist in [2.2, 3.0, 4.0, 5.5, 8.0] {
+        for k in 0..24 {
+            let a = k as f64 / 24.0 * std::f64::consts::TAU;
+            let (dx, dy) = (a.cos() * dist * rp, a.sin() * dist * rp);
+            // The whole source inside the picture.
+            let inside = px.iter().all(|(x, y)| {
+                x + dx >= rp && y + dy >= rp && x + dx <= w - 1.0 - rp && y + dy <= h - 1.0 - rp
+            });
+            if !inside {
+                continue;
+            }
+            let mut cost = 0.0;
+            for ((x, y), u, want) in &places {
+                for f in [-0.6, 0.0, 0.6] {
+                    let v = read(x + dx - u.1 * f * rp, y + dy + u.0 * f * rp);
+                    for c in 0..3 {
+                        cost += (v[c] - want[c]).powi(2);
+                    }
+                }
+            }
+            let cost = cost / (places.len().max(1) * 3) as f64 / (max * max) + 0.0004 * dist;
+            if cost < best.0 {
+                best = (cost, (first.0 + dx, first.1 + dy));
+            }
+        }
+    }
+    let (x, y) = best.1;
+    ((x + 0.5) / w, (y + 0.5) / h)
 }
 
 /// A source for a spot at `(x, y)` with radius `r` (shares, as [`Spot`]):
@@ -458,8 +656,12 @@ mod tests {
             sy: (y as f64 + 0.5) / h as f64,
             feather: DEFAULT_FEATHER,
             opacity: 1.0,
+            path: vec![],
         };
-        Retouch { spots: vec![spot] }.apply(&mut px, w, h);
+        Retouch {
+            spots: vec![spot.clone()],
+        }
+        .apply(&mut px, w, h);
         let at = px[(y * w + x) * 3] as i32;
         assert!((at - (60 + x as i32)).abs() <= 3, "healed to {at}");
         let mut cloned = speck().0;
@@ -503,6 +705,7 @@ mod tests {
                 sy: 0.5,
                 feather: DEFAULT_FEATHER,
                 opacity: 1.0,
+                path: vec![],
             };
             // Mark the source darker.
             for y in 0..h {
@@ -514,5 +717,88 @@ mod tests {
             assert!(px[(h / 2 * w + w / 2) * 3] < 40, "{scale}");
             assert!(px[(h / 2 * w + w / 2 + 6 * scale) * 3] > 100, "{scale}");
         }
+    }
+
+    #[test]
+    fn a_stroke_reads_and_writes_back_among_spots() {
+        let text = "h 0.4123 0.5521 0.0210 0.4502 0.5521; \
+                    b 0.1000 0.2000 0.0040 0.1000 0.2300 0.30 1.00 0.5000 0.2500 0.9000 0.2100; \
+                    c 0.1000 0.2000 0.0100 0.1500 0.2000";
+        let spots = read_spots(text).unwrap();
+        assert_eq!(spots[1].path, [(0.5, 0.25), (0.9, 0.21)]);
+        assert!(!spots[1].heal && spots[0].path.is_empty() && spots[2].path.is_empty());
+        assert_eq!(write_spots(&spots), text);
+        for bad in [
+            "b 0.1 0.2 0.01 0.1 0.3 0.3",
+            "b 0.1 0.2 0.01 0.1 0.3 0.3 1",
+            "b 0.1 0.2 0.01 0.1 0.3 0.3 1 0.5",
+            "b 0.1 0.2 0.01 0.1 0.3 0.3 1 0.5 7",
+            "b 0.1 0.2 0.01 0.1 0.3 0.3 1 0.5 NaN",
+            "c 0.1 0.2 0.01 0.1 0.3 0.3 1 0.5 0.5",
+        ] {
+            assert!(read_spots(bad).is_err(), "{bad}");
+        }
+        let long = format!("b 0 0 0.01 0 0.1 0.3 1{}", " 0.5 0.5".repeat(MAX_POINTS));
+        assert!(read_spots(&long).is_err());
+    }
+
+    /// A sky, brighter downward, with a dark wire sloping across it.
+    fn wire() -> (Vec<u8>, usize, usize) {
+        let (w, h) = (200, 100);
+        let mut px = vec![0u8; w * h * 3];
+        for y in 0..h {
+            for x in 0..w {
+                let on = (y as f64 - (40.0 + x as f64 * 0.1)).abs() < 1.5;
+                let v = if on { 10 } else { 120 + (y / 2) as u8 };
+                px[(y * w + x) * 3..][..3].copy_from_slice(&[v, v, v]);
+            }
+        }
+        (px, w, h)
+    }
+
+    #[test]
+    fn a_stroke_takes_a_wire_out_and_touches_nothing_else() {
+        let (mut px, w, h) = wire();
+        let was = px.clone();
+        // The middles of the pixels on the wire at both ends.
+        let at = |x: f64| ((x + 0.5) / w as f64, (40.0 + x * 0.1 + 0.5) / h as f64);
+        let points = [at(20.0), at(100.0), at(180.0)];
+        let r = 4.0 / w as f64;
+        let (sx, sy) = find_stroke_source(&px, w, h, &points, r);
+        let spot = Spot {
+            heal: false,
+            x: points[0].0,
+            y: points[0].1,
+            r,
+            sx,
+            sy,
+            feather: DEFAULT_FEATHER,
+            opacity: 1.0,
+            path: points[1..].to_vec(),
+        };
+        Retouch { spots: vec![spot] }.apply(&mut px, w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 3;
+                let d = (y as f64 - (40.0 + x as f64 * 0.1)).abs();
+                if d < 1.5 && (25..175).contains(&x) {
+                    let sky = 120 + (y / 2) as i32;
+                    assert!((px[i] as i32 - sky).abs() < 12, "{x},{y}: {}", px[i]);
+                }
+                if d > 5.0 || !(15..186).contains(&x) {
+                    assert_eq!(px[i], was[i], "{x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stroke_may_run_off_the_photo() {
+        let (mut px, w, h) = wire();
+        let text = "b 0.0100 0.5000 0.0200 0.0100 0.2000 0.30 1.00 -0.8000 0.5000 0.5000 1.9000";
+        Retouch {
+            spots: read_spots(text).unwrap(),
+        }
+        .apply(&mut px, w, h);
     }
 }

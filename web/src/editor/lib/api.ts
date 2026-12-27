@@ -273,8 +273,9 @@ export const spotSource = (
   x: number,
   y: number,
   r: number,
+  path: [number, number][] = [],
 ): Promise<{ x: number; y: number }> =>
-  post(`/api/photos/${id}/spot-source`, { recipe, step, x, y, r }).then((r) => r.json());
+  post(`/api/photos/${id}/spot-source`, { recipe, step, x, y, r, path }).then((r) => r.json());
 
 export const colorAt = (id: number, recipe: RecipeDto, step: number, x: number, y: number): Promise<ColorAt> =>
   post(`/api/photos/${id}/color`, { recipe, step, x, y }).then((r) => r.json());

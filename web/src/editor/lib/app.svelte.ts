@@ -871,6 +871,8 @@ export class App {
   spotRadius = $state(DEFAULT_RADIUS);
   /** Its size is being set with no spot picked: a ring shows it (SpotPainter). */
   sizingSpot = $state(false);
+  /** Retouch's brush is in hand: a drag paints a stroke, not a bigger spot. */
+  spotBrush = $state(false);
   /** A new spot's feather and opacity: the last ones set. */
   spotFeather = DEFAULT_FEATHER;
   spotOpacity = 1;
@@ -976,18 +978,20 @@ export class App {
   /**
    * A new spot at (x, y), shares of the photo, with the last radius: placed
    * at once with a source beside it, then given the source the server picks
-   * (the place nearby that matches its surroundings best).
+   * (the place nearby that matches its surroundings best). With `path`, a
+   * brush stroke that starts there.
    */
-  async placeSpot(uid: string, x: number, y: number, heal = true): Promise<void> {
+  async placeSpot(uid: string, x: number, y: number, path?: [number, number][]): Promise<void> {
     const doc = this.doc;
     const index = this.stepIndex(uid);
     if (!doc || index === null) return;
     const r = this.spotRadius;
     const placed = tidy({
-      heal,
+      heal: !path,
       x,
       y,
       r,
+      ...(path ? { path } : {}),
       sx: x + (x < 0.5 ? 3 : -3) * r,
       sy: y,
       feather: this.spotFeather,
@@ -1000,7 +1004,7 @@ export class App {
     this.spotNote = null;
     let source: { x: number; y: number } | null = null;
     try {
-      source = await api.spotSource(doc.id, this.dto(), index, placed.x, placed.y, placed.r);
+      source = await api.spotSource(doc.id, this.dto(), index, placed.x, placed.y, placed.r, placed.path);
     } catch (e) {
       this.spotNote = e instanceof Error ? e.message : String(e);
     }

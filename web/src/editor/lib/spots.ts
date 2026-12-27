@@ -5,6 +5,10 @@
 // radius as a share of the long edge, its source's centre; then, when not
 // the defaults, its feather (the soft edge, a share of the radius) and
 // opacity, 0 to 1.
+//
+// A brush stroke is `b` and the same seven numbers, always all of them, then
+// the rest of its points: `b x y r sx sy feather opacity x1 y1 x2 y2`. It
+// only clones, every point of it from the same distance away.
 
 export interface Spot {
   heal: boolean;
@@ -15,7 +19,12 @@ export interface Spot {
   sy: number;
   feather: number;
   opacity: number;
+  /** A brush stroke's points after the first, (x, y). None for a round spot. */
+  path?: [number, number][];
 }
+
+/** The most points one stroke holds (as the engine, which counts the first). */
+const MAX_POINTS = 512;
 
 /** The largest radius, as a share of the long edge (as the engine). */
 export const MAX_RADIUS = 0.25;
@@ -43,6 +52,15 @@ export function readSpots(text: string | undefined): Spot[] {
   const out: Spot[] = [];
   for (const part of (text ?? '').split(';')) {
     const f = part.trim().split(/\s+/);
+    if (f[0] === 'b') {
+      const n = f.slice(1).map(Number);
+      if (n.length < 9 || n.length % 2 === 0 || !n.every(Number.isFinite) || n[2] <= 0) continue;
+      const [x, y, r, sx, sy, feather, opacity] = n;
+      const path: [number, number][] = [];
+      for (let i = 7; i < n.length; i += 2) path.push([n[i], n[i + 1]]);
+      out.push({ heal: false, x, y, r, sx, sy, feather, opacity, path });
+      continue;
+    }
     if ((f.length !== 6 && f.length !== 8) || (f[0] !== 'h' && f[0] !== 'c')) continue;
     const [x, y, r, sx, sy, feather = DEFAULT_FEATHER, opacity = 1] = f.slice(1).map(Number);
     if (![x, y, r, sx, sy, feather, opacity].every(Number.isFinite) || r <= 0) continue;
@@ -56,7 +74,11 @@ export function writeSpots(spots: Spot[]): string {
   const n = (v: number) => round(v).toFixed(4);
   return spots
     .map((s) => {
-      const base = `${s.heal ? 'h' : 'c'} ${n(s.x)} ${n(s.y)} ${n(s.r)} ${n(s.sx)} ${n(s.sy)}`;
+      const base = `${s.path ? 'b' : s.heal ? 'h' : 'c'} ${n(s.x)} ${n(s.y)} ${n(s.r)} ${n(s.sx)} ${n(s.sy)}`;
+      if (s.path) {
+        const points = s.path.map(([x, y]) => `${n(x)} ${n(y)}`).join(' ');
+        return `${base} ${s.feather.toFixed(2)} ${s.opacity.toFixed(2)} ${points}`;
+      }
       const plain = s.feather === DEFAULT_FEATHER && s.opacity === 1;
       return plain ? base : `${base} ${s.feather.toFixed(2)} ${s.opacity.toFixed(2)}`;
     })
@@ -68,7 +90,7 @@ export function tidy(s: Spot): Spot {
   const c = (v: number) => round(Math.min(1, Math.max(0, v)));
   const hundredth = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
   return {
-    heal: s.heal,
+    heal: s.heal && !s.path,
     x: c(s.x),
     y: c(s.y),
     r: round(Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, s.r))),
@@ -76,7 +98,48 @@ export function tidy(s: Spot): Spot {
     sy: c(s.sy),
     feather: hundredth(s.feather ?? DEFAULT_FEATHER),
     opacity: hundredth(s.opacity ?? 1),
+    ...(s.path ? { path: s.path.map(([x, y]): [number, number] => [round(x), round(y)]) } : {}),
   };
+}
+
+/** A spot or stroke moved by a share of the photo; its source stays. Its first
+ *  point keeps to the photo, and a stroke keeps its shape. */
+export function moved(s: Spot, dx: number, dy: number): Partial<Spot> {
+  const x = round(Math.min(1, Math.max(0, s.x + dx)));
+  const y = round(Math.min(1, Math.max(0, s.y + dy)));
+  if (!s.path) return { x, y };
+  return { x, y, path: s.path.map(([px, py]): [number, number] => [px + x - s.x, py + y - s.y]) };
+}
+
+type P = { x: number; y: number };
+
+/** How far `p` is from the line `a` to `b`. */
+function toLine(p: P, a: P, b: P): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+/** The same line with fewer points, none further off it than `off`
+ *  (Ramer-Douglas-Peucker), and never more than a stroke may hold. */
+export function thin(points: P[], off: number): P[] {
+  const keep = new Set([0, points.length - 1]);
+  const todo: [number, number][] = [[0, points.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop()!;
+    let far = off;
+    let at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = toLine(points[i], points[a], points[b]);
+      if (d > far) [far, at] = [d, i];
+    }
+    if (at < 0) continue;
+    keep.add(at);
+    todo.push([a, at], [at, b]);
+  }
+  const out = points.filter((_, i) => keep.has(i));
+  return out.length > MAX_POINTS ? thin(points, off * 2) : out;
 }
 
 /** What a press on the stage lands on. */
@@ -98,6 +161,14 @@ export function hitSpot(
   for (let i = spots.length - 1; i >= 0; i--) {
     const s = spots[i];
     const r = s.r * long;
+    if (s.path) {
+      // A stroke: anywhere along it, a thin one within a finger's reach.
+      const line = [[s.x, s.y], ...s.path].map(([x, y]) => ({ x: rect.x + x * rect.w, y: rect.y + y * rect.h }));
+      const near = (q: P) => line.slice(1).some((b, k) => toLine(q, line[k], b) <= Math.max(r, slop));
+      if (near(p)) return { index: i, part: 'spot' };
+      if (near({ x: p.x - (s.sx - s.x) * rect.w, y: p.y - (s.sy - s.y) * rect.h })) return { index: i, part: 'source' };
+      continue;
+    }
     const d = Math.hypot(p.x - (rect.x + s.x * rect.w), p.y - (rect.y + s.y * rect.h));
     if (Math.abs(d - r) <= slop) return { index: i, part: 'edge' };
     if (d < r) return { index: i, part: 'spot' };

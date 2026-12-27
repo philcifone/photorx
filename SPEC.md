@@ -927,6 +927,21 @@ its next step (`edit::stop`), and the steps already run stay kept.
   its lines but not its handles. Not while a whole shape or the frame moves, nor
   under a mouse, which covers nothing. On unless switched off in Settings, per
   device.
+- **Retouch** has round spots, which Heal or Clone, and brush strokes, which
+  only clone: heal's math is for circles. Both are entries of the step's `spots`
+  text, in the order they are applied, joined by `; `. Positions are shares of
+  the photo's width and height, `r` a share of its long edge:
+  - `h` or `c`, then `x y r sx sy`, then `feather opacity` when not the defaults;
+  - `b x y r sx sy feather opacity x1 y1 ...`, a stroke: always all seven, then
+    its points after the first, up to 512 in all. Every point copies from the
+    same distance away, `(sx - x, sy - y)`, out of the picture as it was before
+    the stroke.
+
+  A version from before strokes refuses a step that has one, and says so; it
+  never drops it. With the brush in hand a drag paints over anything but the
+  picked stroke, which it moves; a tap picks one, or puts the pick away. The
+  server picks a new one's source: the place nearby that looks like what is on
+  both sides of the stroke, so not another piece of the same wire.
 - **The pipette** (Raw's gray point; Hue EQ, Neutrals EQ and Zone EQ) has the
   same lens at 7 times, the pixel outlined and its color round the rim. A finger
   slides on the photo and lets go to pick; under a mouse the lens stays beside
