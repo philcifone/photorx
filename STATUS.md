@@ -68,13 +68,10 @@ per feature, so each can be reverted alone. Phil decides when a phase is over,
 and merges then.
 
 - ✓ **Phase 1: import and small tools.** Merged, with `rx-ui` 0.9.0 pinned.
-- ▶ **Phase 2: one mask tool**, on `0.19.0-phase-2`, with `rx-ui`'s branch
-  `one-mask-tool` linked by path. Picked: A in all eight. Built, for Phil to try on
-  7980: all but question 5. Not tried: an iPhone, the New token key.
-- ○ **Color and brightness parts read the step in Masks too** (question 5, changes
-  the saved format): in this order, once Phil likes the rest: `rx-ui` 0.10.0
-  with the page's half; glitchRx pins it, makes the engine change and releases;
-  photoRx pins that glitchRx tag.
+- ▶ **Phase 2: one mask tool**, on `0.19.0-phase-2`, with `rx-ui`
+  0.10.0 and `glitchrx-core` `v0.12.1` pinned. Built, and on 7980. It waits for
+  Phil's word to merge. To try on an iPhone: a mask's name with the keyboard up.
+  Not clicked in a test: the New token key.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page, both

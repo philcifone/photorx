@@ -157,10 +157,10 @@ describe("a step's own mask, from an older edit", () => {
     expect(app.recipe.steps[0].mask).toEqual({ off: true, ...uses(1) });
   });
 
-  it('stays its own while it reads the picture at its step', () => {
+  it('joins it as it is when a part reads the picture at its step', () => {
     app.recipe.steps[0].mask = { op: [range] };
     app.selectComponent('a', 0);
-    expect([app.masking, names()]).toEqual(['a', []]);
+    expect([app.maskTarget!.listed, app.recipe.masks![0].op]).toEqual([true, [range]]);
   });
 });
 

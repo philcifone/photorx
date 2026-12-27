@@ -53,7 +53,7 @@ import {
 } from 'rx-ui/mask';
 import { recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
 import type { CollageMode, PieceShown } from 'rx-ui/collagehost';
-import { addPiece, canList, copyPieces, dropUnused, freeName, listedAs, listsOf, partsIn, pileOf, saveMask, unlinkMask, useOf, usedOnce, usersOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
+import { addPiece, copyPieces, dropUnused, freeName, listedAs, listsOf, partsIn, pileOf, LISTS, saveMask, savedLists, unlinkMask, useOf, usedOnce, usersOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
 import { toggleSmooth } from 'rx-ui/shapes';
 import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
@@ -82,6 +82,11 @@ const NOT_YET = 'Not saved yet';
 
 let uidCounter = 0;
 const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
+
+/** Whether what runs before step `at` uses the named masks or pieces: if not,
+ *  a change to one, as it is painted, does not change the picture there. */
+const usesLists = (r: RecipeDto, at: number): boolean =>
+  [...r.steps.slice(0, at), ...(r.groups ?? []), ...(r.smush?.jams ?? [])].some((s) => !!s.mask?.op?.length || ('pieces' in s && !!s.pieces?.length));
 
 /** A short, typeable seed, like the CLI's. */
 export const randomSeed = () => String(Math.floor(Math.random() * 1_000_000));
@@ -149,7 +154,9 @@ function migrated<T extends { mask?: Mask }>(s: T): T {
 function stamped(r: RecipeState, effect: (id: string) => EffectInfo | undefined): RecipeState {
   const stamp = (list: StepState[]) =>
     list.map((s) => (s.effect_version !== undefined ? s : { ...s, effect_version: effect(s.effect)?.version }));
-  return { ...r, steps: stamp(r.steps), ...(r.smush ? { smush: { ...r.smush, jams: stamp(r.smush.jams) } } : {}) };
+  // And what its masks in Masks read (`savedLists`).
+  const lists = r.masks ? { lists_version: LISTS } : {};
+  return { ...r, ...lists, steps: stamp(r.steps), ...(r.smush ? { smush: { ...r.smush, jams: stamp(r.smush.jams) } } : {}) };
 }
 
 /** The first thing in a saved edit that `fromSaved` would leave out, or
@@ -202,7 +209,7 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     const smush = cleanSmush(state.smush);
     const kept = smush ? fresh(smush.jams) : [];
     const t = groups.tidy([...kept, ...fresh(state.steps)], groups.cleanGroups(state.groups));
-    return withSmush({ ...emptyRecipe(), ...crop, ...listsOf(state), ...t }, smush, kept.length);
+    return withSmush({ ...emptyRecipe(), ...crop, ...savedLists(state), ...t }, smush, kept.length);
   }
   // The setlist's own groups (0.16.0), each step pointing at its by number.
   const own = (saved.recipe?.groups ?? []).map((g, i) => jamGroupFrom(g, i));
@@ -1497,14 +1504,13 @@ export class App {
 
   /**
    * The number of the mask step or group `uid` has in the list, 0 for none. One
-   * of its own, from an older edit, joins the list here, unless it would cover
-   * something else there (`canList`).
+   * of its own, from an older edit, joins the list here.
    */
   private listedFor(uid: string): number {
     const m = this.maskHolder(uid)?.mask;
     if (!m?.op?.length || listed(uid) || outlined(uid)) return 0;
     const number = listedAs(m);
-    if (number || !canList(m)) return number;
+    if (number) return number;
     const saved = saveMask(this.plainLists(), $state.snapshot(m) as Mask, this.ownerName(uid));
     this.setLists(saved.lists);
     m.op = saved.mask.op;
@@ -1814,7 +1820,7 @@ export class App {
       if (!s.mask?.op?.length) {
         const next = fromPlain(pasted);
         // A copy of a whole mask that is in the list: the step uses the same one.
-        if (listedAs(next) || !canList(next)) {
+        if (listedAs(next)) {
           s.mask = next;
           return this.changed();
         }
@@ -2093,9 +2099,12 @@ export class App {
     if (!doc || !uid) return null;
     const recipe = this.stageDto();
     const running = this.recipe.steps.filter((s) => this.runs(s));
-    // A named mask, an outline too, reads the original photo: that is, what
+    // An outline, and any mask that says so, reads the original photo: that is, what
     // a first step gets, with no smush whose steps are kept under it.
-    const of = outlined(uid)?.uid ?? listed(uid);
+    // One of the list's with a part that reads the picture at the step is asked
+    // about there, in the step's own place.
+    const at = this.readsStep ? this.reader : null;
+    const of = outlined(uid)?.uid ?? (at ? 0 : listed(uid));
     if (of) {
       const own = running.findIndex((s) => s.uid === of);
       if (own < 0 && !listed(uid)) return null;
@@ -2105,12 +2114,13 @@ export class App {
       delete recipe.groups;
       if (recipe.smush?.jams) delete recipe.smush;
     }
-    const step = of ? 0 : running.findIndex((s) => s.uid === uid);
-    const group = step < 0 ? this.wireGroupNumber(uid) : undefined;
+    const holder = at ?? uid;
+    const step = of ? 0 : running.findIndex((s) => s.uid === holder);
+    const group = step < 0 ? this.wireGroupNumber(holder) : undefined;
     if (step < 0 && !group) return null;
-    const first = group ? running.findIndex((s) => s.group === uid) : step;
+    const first = group ? running.findIndex((s) => s.group === holder) : step;
     // Nor do the lists matter to an outline's: they hold what is being drawn.
-    const lists = of ? { masks: null, pieces: null } : {};
+    const lists = of || !usesLists(recipe, first) ? { masks: null, pieces: null } : {};
     const key = JSON.stringify([doc.id, { ...recipe, ...lists, steps: recipe.steps.slice(0, first), groups: null }]);
     const ask = async (mask: Mask) => {
       const asked = group
@@ -2119,6 +2129,29 @@ export class App {
       return readAlpha(await api.maskView(doc.id, asked, Math.max(0, step), [255, 255, 255], group));
     };
     return { key, ask };
+  }
+
+  /**
+   * The step or group whose picture the mask being edited gets, where a part
+   * reads the picture at the step: for one of the list's, the one it was opened
+   * from, or else the first that uses it. A piece is cut from the original.
+   */
+  private get reader(): string | null {
+    const uid = this.masking;
+    if (!uid || outlined(uid)) return null;
+    const n = listed(uid);
+    if (!n) return uid;
+    const running = this.recipe.steps.filter((s) => this.runs(s));
+    const runs = (id: string) => running.some((s) => s.uid === id || s.group === id);
+    if (this.maskFrom && runs(this.maskFrom)) return this.maskFrom;
+    const first = usersOf(n, this.maskUsers, this.maskLists).map((u) => ('effect' in u ? u.uid : u.id));
+    return first.find(runs) ?? null;
+  }
+
+  /** A part of the mask being edited reads the picture at the step. */
+  private get readsStep(): boolean {
+    const ops = partsIn(this.maskTarget?.mask?.op ?? [], this.maskLists);
+    return !outlined(this.masking) && ops.some((op) => (op.shape === 'brightness' || op.shape === 'color') && !op.original);
   }
 
   private dropPicture(which: 'original' | 'step'): void {
@@ -2153,7 +2186,12 @@ export class App {
       const { group: _g, ...alone } = s;
       return alone;
     });
-    return { ...recipe, steps };
+    const made = { ...recipe, steps };
+    if (!usesLists(made, first)) {
+      delete made.masks;
+      delete made.pieces;
+    }
+    return made;
   }
 
   /**
@@ -2164,14 +2202,16 @@ export class App {
   private refreshPictures(): void {
     const doc = this.doc;
     if (!doc) return;
-    const uid = this.masking;
+    const uid = this.reader;
     const target = this.maskTarget;
     const lists = this.maskLists;
     const reading = target ? partsIn(target.mask?.op ?? [], lists).filter((op) => op.shape === 'brightness' || op.shape === 'color') : [];
     const wants = {
-      original: !!lists.masks || reading.some((op) => !!target?.number || op.original),
-      step: !target?.number && reading.some((op) => !op.original),
+      // On no step yet, the original stands in for the step's (rx-ui).
+      original: !!lists.masks || reading.some((op) => op.original || !uid || !!outlined(this.masking)),
+      step: !!uid && this.readsStep,
     };
+    if (!wants.step) this.dropPicture('step');
     const asks = (['original', 'step'] as const).flatMap((which) => {
       const recipe = wants[which] ? this.pictureDto(which, uid) : null;
       const key = recipe && JSON.stringify([doc.id, recipe]);

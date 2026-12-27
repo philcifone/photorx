@@ -708,9 +708,10 @@ asked for it; a step or a group has one part that uses it (`shape = "mask"`), so
 a change shows wherever it is used. One made from a card is named after its step
 or group, one made in Masks is "Mask", and a number tells two of a name apart.
 A duplicated step shares its mask. A step's own mask, from an older edit, joins
-the list when it is opened, not before; one with a color or brightness part that
-reads the picture at its step stays the step's own, because in the list those
-are read from the original photo (rx-ui's `canList`).
+the list when it is opened, not before. A color or brightness part reads the
+original photo (`original = true`) or the picture as it arrives at each step that
+uses the mask; a Collage's outline always reads the original. Edits the page saved
+before this (`lists_version` under 17 in their state) read the original in the list.
 
 The Masks card lies above the Steps bar, the masks in use first, then the
 newest. The mask key in Canvas shows and hides it (kept on the device); on a photo
@@ -866,8 +867,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   of those run on it once, and that picture is kept. The part after each
   slow step is kept as well (`edit::parts`, 192 MB at most), so a slider
   reruns only what is below it.
-- **The original photo, for masks that read it** (Refine, named masks'
-  Brightness and Color, `original = true`), is what the first step gets, at
+- **The original photo, for masks that read it** (Refine, a Collage's
+  outlines, and Brightness and Color with `original = true`), is what the first step gets, at
   the size being rendered. Under a one-way smush it is the smush's picture.
 - **Named masks and pieces** (`[[mask]]`, `[[piece]]`, glitchRx's SPEC 8.7)
   are looked up before a step runs, for photoRx's steps as for glitchRx's.
@@ -881,7 +882,9 @@ its next step (`edit::stop`), and the steps already run stay kept.
 
 - One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
   photoRx's steps among its steps. One that uses named masks, pieces or the
-  mask parts that came with them is version 15. glitchRx writes them `[[jam]]` (and
+  mask parts that came with them is version 15, and one with a named mask that
+  reads the picture at its step is version 17; before 17, a named mask's Brightness
+  and Color parts are read as `original`. glitchRx writes them `[[jam]]` (and
   reads the older `[[step]]`); photoRx writes through glitchRx's own
   writer (`Recipe::to_toml`), so its files are exactly glitchRx's.
 - Each photoRx step carries `owner = "photorx"`, so a later glitchRx can

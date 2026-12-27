@@ -51,7 +51,7 @@ when saved, so the card turns up only on photos with a Collage or a saved mask.
 - The format has it already (a step's part can be `shape = "mask"`), so this
   is mostly the page. Old edits open as they were.
 - **Color and brightness parts** keep their switch in Masks, to read the picture
-  as it reaches the step. Waits for glitchRx's engine: STATUS.
+  as it reaches the step.
 - **The confirm in place** (rx-ui's `ConfirmKeys`: the key turns into what it
   would do for 5 seconds), on the mask screen's trash can since 0.18.0. Find
   the other places for it, Cancel keys among them; Phil picks.
@@ -168,11 +168,6 @@ release's full plan is in `docs/archive/build-plans.md`.
   not every file, as flags do; Phil, 2026-12-05: "fine for now, but that
   might be a revisit".
 - ○ **To bring to glitchRx** (photoRx says when to switch):
-  - **With photoRx 0.19.0, in one release:** pin `rx-ui` 0.10.0 (from 0.8.5: read
-    its CHANGELOG, each **app's part**), and in `glitchrx-core` let a listed mask's
-    color and brightness parts keep `original`, off for the picture at the step.
-    A setlist with such a part is a new format version; every other is still
-    written as 15, and a version 15 file's listed parts are read as `original`.
   - **In glitchRx 0.11.1**, to stand where photoRx 0.17.0 does:
     - Zoom: load around the view, from `rx-ui` v0.1.0's `tiles`
       (`docs/briefs/zoom-prefetch.md`; photoRx `ZoomStage`, `web/src/lib/zoom.ts`).
