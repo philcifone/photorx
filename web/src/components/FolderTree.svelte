@@ -88,7 +88,7 @@
           <FolderRow
             name={c.name}
             icon={CardSim}
-            note={copying ?? (c.state === 'ejected' ? 'Safe to take out' : c.new === null ? 'Card found' : c.new ? `${c.new.toLocaleString()} new` : 'Nothing new')}
+            note={copying ?? (c.state === 'ejected' ? 'Safe to take out' : c.new === null ? (c.state === 'found' ? 'Mount and open' : 'Open') : c.new ? `${c.new.toLocaleString()} new` : 'Nothing new')}
             selected={card === c.id}
             go
             onopen={() => oncard?.(c.id)}
