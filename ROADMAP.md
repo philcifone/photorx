@@ -31,10 +31,6 @@ After those, if they fit:
 
 With them, small, in both apps:
 
-- ○ **The save format is chosen, not assumed.** Today the last format is
-  remembered, so Save can give a TIFF when a `.phrx` was meant. Phil's idea:
-  one single setting in place of a toggle among every format, blank until it
-  is set, and no saving until it is. To flesh out in a brief.
 - ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
   it, once Canvas has its mask key.
 
@@ -51,12 +47,6 @@ With them, small, in both apps:
 - ○ **The magnifier, further** (Phil, 2026-12-27): hold the zoom key for the
   lens, a tap still zooms to 100%; useful with the noise reduction tools and to
   check focus. Holding the photo stays the original.
-- ○ **Retouch, in photoRx** (Phil, 2026-12-27):
-  - **Clone with a brush**, not only round spots: paint along a hair or a
-    wire, the source following at a fixed distance. Heal's math is for circles
-    only, so Clone comes first. Strokes are new in the step's saved text:
-    older edits must open as they were.
-
 ### One mask tool
 
 ○ Phil, 2026-12-26; both apps. A brief and an options round first. Today a
