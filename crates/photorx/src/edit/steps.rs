@@ -515,6 +515,51 @@ mod tests {
     const HEAD: &str =
         "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
 
+    /// glitchRx's pixelsort has a setting called `order`, as a Collage step
+    /// has a list called that: a project with either opens (glitchrx-core
+    /// v0.12.0 on; its alphas refused the first).
+    #[test]
+    fn a_glitchrx_setlist_with_pixelsort_s_order_opens() {
+        let text = format!(
+            "{HEAD}\n[[jam]]\neffect = \"pixelsort\"\neffect_version = 1\nseed = 5\norder = \"descending\"\n"
+        );
+        let r = read(&text).unwrap();
+        assert_eq!(r.steps[0].params["order"], "descending");
+        assert_eq!(read(&write(&r)).unwrap(), r);
+    }
+
+    /// A step's settings sit beside its own fields in a file (`name`,
+    /// `mask`, `order`...), so a setting named as one of them would be lost
+    /// or refused, as glitchRx's pixelsort's `order` once was: every setting
+    /// of every photoRx tool comes back.
+    #[test]
+    fn every_setting_of_photorx_s_tools_survives_a_file() {
+        for tool in rx_develop::TOOLS {
+            let names = (tool.params.iter().map(|p| p.name))
+                .chain(tool.curves.iter().map(|c| c.name))
+                .chain(tool.choices.iter().map(|c| c.name))
+                .chain(tool.texts.iter().map(|t| t.name));
+            for name in names {
+                let mut r = read(&format!(
+                    "{HEAD}\n[[jam]]\neffect = \"{}\"\neffect_version = {}\nseed = 0\nowner = \"photorx\"\n",
+                    tool.id, tool.version
+                ))
+                .unwrap();
+                // Straighten and Perspective are read into the frame, which
+                // keeps none here; a step of their own is what a file held.
+                r.steps.truncate(1);
+                if r.steps.is_empty() {
+                    continue;
+                }
+                // Only the file is under test, so any word will do.
+                r.steps[0].params.insert(name.into(), "x".into());
+                let back: Recipe = toml::from_str(&r.to_toml())
+                    .unwrap_or_else(|e| panic!("{} {name}: {e}", tool.id));
+                assert_eq!(back.steps, r.steps, "{} {name}", tool.id);
+            }
+        }
+    }
+
     #[test]
     fn photorx_steps_keep_their_place_among_glitchrx_s() {
         let text = format!(

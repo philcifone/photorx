@@ -613,7 +613,8 @@ pub fn mask_view(
 /// picture as it reaches the step, for the page to drag about (glitchRx's
 /// `Collage::cutout`): where it lies,
 /// as shares of the whole photo (x, y, w, h), and a PNG of it, as large as it
-/// is on `pic`. None while its outline covers nothing. Its copies change
+/// is on `pic`, or on a photo `long` pixels on its long edge if that is less:
+/// a big one is many megabytes for a phone to fetch. None while its outline covers nothing. Its copies change
 /// nothing here.
 pub fn cutout(
     recipe: &Recipe,
@@ -621,6 +622,7 @@ pub fn cutout(
     piece: usize,
     pic: &impl kept::Source,
     photo_long: Option<u32>,
+    long: Option<u32>,
 ) -> Result<Option<([f64; 4], Vec<u8>)>> {
     let step = recipe
         .steps
@@ -660,11 +662,24 @@ pub fn cutout(
         original.as_deref(),
         glitchrx_core::recipe::NEVER,
     )?;
-    let Some((area, rgba)) = cut else {
+    let Some((area, mut rgba)) = cut else {
         return Ok(None);
     };
+    // The photo is still there under what is clear: out with it, or a small
+    // piece is as big a file as the whole photo.
+    for px in rgba.chunks_exact_mut(4).filter(|px| px[3] == 0) {
+        px.fill(0);
+    }
     let img = image::RgbaImage::from_raw(area.w as u32, area.h as u32, rgba)
         .context("the piece's size")?;
+    let img = match long {
+        Some(long) if (long as usize) < w.max(h) => {
+            let k = long as f64 / w.max(h) as f64;
+            let side = |v: usize| ((v as f64 * k).round() as u32).max(1);
+            shrink_clear(&img, side(area.w), side(area.h))
+        }
+        _ => img,
+    };
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png)?;
     let place = [
@@ -674,6 +689,24 @@ pub fn cutout(
         area.h as f64 / h as f64,
     ];
     Ok(Some((place, out.into_inner())))
+}
+
+/// A picture with transparency made smaller. Each pixel counts by how solid it
+/// is: averaged plainly, the black of the clear ones darkens the edges.
+fn shrink_clear(img: &image::RgbaImage, w: u32, h: u32) -> image::RgbaImage {
+    let of = |f: &dyn Fn([u8; 4]) -> [u8; 3]| {
+        let px = img.pixels().flat_map(|p| f(p.0)).collect();
+        let whole = RgbImage::from_raw(img.width(), img.height(), px).expect("the same size");
+        crate::media::shrink_exact(&whole, w, h)
+    };
+    let solid = of(&|[r, g, b, a]| [r, g, b].map(|v| ((v as u16 * a as u16 + 127) / 255) as u8));
+    let alpha = of(&|[.., a]| [a; 3]);
+    image::RgbaImage::from_fn(solid.width(), solid.height(), |x, y| {
+        let a = alpha.get_pixel(x, y).0[0];
+        let full = |v: u8| ((v as u32 * 255 + a as u32 / 2) / (a as u32).max(1)).min(255) as u8;
+        let [r, g, b] = solid.get_pixel(x, y).0.map(full);
+        image::Rgba(if a == 0 { [0; 4] } else { [r, g, b, a] })
+    })
 }
 
 /// The raw's clipped areas as they lie on the stage's picture (D-67, Show
@@ -1253,6 +1286,24 @@ mod tests {
     /// A Collage's piece for the page: where it lies on the whole photo, crop
     /// or no crop, with its pixels as they reach the step; copies aside.
     #[test]
+    fn a_smaller_cutout_keeps_its_color_to_the_edge() {
+        // Half of each new pixel is clear: half as solid, the same color.
+        let img = image::RgbaImage::from_fn(8, 4, |x, _| {
+            image::Rgba(if x % 2 == 0 {
+                [200, 40, 10, 255]
+            } else {
+                [0; 4]
+            })
+        });
+        for px in shrink_clear(&img, 4, 2).pixels() {
+            assert!(px.0[3].abs_diff(128) <= 1, "{px:?}");
+            for (v, want) in px.0.into_iter().zip([200, 40, 10]) {
+                assert!(v.abs_diff(want) <= 2, "{px:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_cutout_is_the_piece_as_it_reaches_the_step() {
         let pic = Picture::Eight(raster_of(RgbImage::from_fn(40, 20, |x, y| {
             image::Rgb([x as u8 * 5, y as u8 * 9, 7])
@@ -1273,7 +1324,7 @@ mod tests {
         let rect = r#"{"shape": "rect", "mode": "add", "center": [0.25, 0.5], "size": [0.25, 0.25], "angle": 0}"#;
         let crop = r#""crop": {"x": 0.25, "y": 0.25, "w": 0.5, "h": 0.5}, "crop_result": true,"#;
         for more in ["", crop] {
-            let (place, png) = cutout(&recipe(rect, more), 1, 1, &pic, None)
+            let (place, png) = cutout(&recipe(rect, more), 1, 1, &pic, None, None)
                 .unwrap()
                 .unwrap();
             assert_eq!(place, [0.125, 0.25, 0.25, 0.5]);
@@ -1284,11 +1335,30 @@ mod tests {
             assert!(r.abs_diff(255 - 25) <= 1, "{r}");
             assert_eq!(a, 255);
         }
+        // Beside an ellipse, within its box, nothing of the photo is left.
+        let round = rect.replace("rect", "ellipse");
+        let (_, png) = cutout(&recipe(&round, ""), 1, 1, &pic, None, None)
+            .unwrap()
+            .unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(img.get_pixel(0, 0).0, [0; 4]);
+        assert_eq!(img.get_pixel(5, 5).0[3], 255);
+        // Asked for smaller, it lies in the same place.
+        let (place, png) = cutout(&recipe(rect, ""), 1, 1, &pic, None, Some(20))
+            .unwrap()
+            .unwrap();
+        assert_eq!(place, [0.125, 0.25, 0.25, 0.5]);
+        let img = image::load_from_memory(&png).unwrap();
+        assert_eq!((img.width(), img.height()), (5, 5));
         // Nothing drawn yet: nothing cut out, and no error.
-        assert!(cutout(&recipe("", ""), 1, 1, &pic, None).unwrap().is_none());
-        assert!(cutout(&recipe(rect, ""), 0, 1, &pic, None).is_err());
-        assert!(cutout(&recipe(rect, ""), 1, 2, &pic, None).is_err());
-        assert!(cutout(&recipe(rect, ""), 2, 1, &pic, None).is_err());
+        assert!(
+            cutout(&recipe("", ""), 1, 1, &pic, None, None)
+                .unwrap()
+                .is_none()
+        );
+        assert!(cutout(&recipe(rect, ""), 0, 1, &pic, None, None).is_err());
+        assert!(cutout(&recipe(rect, ""), 1, 2, &pic, None, None).is_err());
+        assert!(cutout(&recipe(rect, ""), 2, 1, &pic, None, None).is_err());
     }
 
     #[test]

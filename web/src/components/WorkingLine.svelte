@@ -43,6 +43,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
+    left: 0;
     width: 22%;
     border-radius: 1px;
     background: var(--accent);
@@ -52,13 +53,14 @@
   .on .seg {
     animation-play-state: running;
   }
-  /* From off the left edge to off the right. */
+  /* From off the left edge to off the right (100 / 22 of its own width). A
+     transform, not `left`: it keeps gliding while the page itself is held up. */
   @keyframes glide {
     from {
-      left: -22%;
+      transform: translateX(-100%);
     }
     to {
-      left: 100%;
+      transform: translateX(455%);
     }
   }
   @media (prefers-reduced-motion: reduce) {

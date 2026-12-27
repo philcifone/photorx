@@ -2,6 +2,8 @@
 
 **Cull a photo library from any browser, without ever changing it.**
 
+![A chain-link fence grown over with vines, lit trees and a house behind it, at night](docs/images/cover.webp)
+
 <p>
   <a href="https://github.com/philcifone/photorx/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/philcifone/photorx?label=version&style=flat-square&labelColor=1d2021&color=79740e"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-d79921?style=flat-square&labelColor=1d2021">
@@ -22,9 +24,11 @@ changed. It is the culling half of a family with
 [glitchRx](https://github.com/philcifone/glitchrx), and the two run side by
 side.
 
-![photoRx on a computer: a grid of landscape photos, flags and stars under them, five selected](docs/images/app-grid.webp)
+![photoRx on a computer: a grid of photos, flags and stars under them, five selected](docs/images/app-grid.webp)
 
-<sub>Screenshots show photoRx on a generated demo library (`site/scripts/demo-library.py`).</sub>
+![A photo of a red chair in the woods, with copies of the chair placed around it, and the Collage step at the right](docs/images/app-collage.webp)
+
+<sub>The photos are my own.</sub>
 
 ## Contents
 
@@ -51,8 +55,6 @@ side.
 - **Culling:** pick or reject, one to five stars, and a color label, by
   keyboard, by the keys under the photo, or by touch. Undo steps back one
   decision at a time.
-- **Stacks and bursts:** a RAW and its JPEG show as one photo, decided
-  together; frames shot in a quick run show as one, opened to compare.
 - **Compare** two photos side by side, keeping the better one until one
   is left, and **zoom** to 100% to check focus, on both at once.
 - **Select many** by dragging across them (holding and sliding on a
@@ -65,20 +67,19 @@ side.
   selection.
 - **Edit** as a list of steps: exposure, white balance, levels, curves,
   HSL, vibrance, dehaze, Zone EQ, Detail EQ, Hue EQ, Neutrals EQ,
-  sharpening and more, with masks, crop, quarter turns, straighten and
-  perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
+  a channel mixer, Collage, sharpening and more, with masks, crop, quarter
+  turns, straighten and perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
   bits, and scanRx's film frames (`.snrx`) open by their positive. Edits live in
   photoRx's data folder; the originals are never touched.
-- **Export** the photos in view, with their sidecars, to a folder you
-  choose. Nothing is ever overwritten.
+- **Export** the photos in view, or the ones you selected, with their
+  sidecars, to a folder you choose. Nothing is ever overwritten.
 - **Daily database backups,** and settings kept on the server, so they
   follow you from device to device.
 
 ## Install
 
-There are no ready-made downloads yet: you build it from source. It takes
-a few minutes and about 2 GB of memory; the result is a single program that
-needs nothing else to run but libjpeg-turbo and dav1d.
+It takes a few minutes and about 2 GB of memory; the result is a single
+program that needs nothing else to run but libjpeg-turbo and dav1d.
 
 ### Requirements
 
@@ -116,6 +117,22 @@ cargo build --release
 
 The program is `target/release/photorx`. The web app is built into it, so
 it runs anywhere you copy it (with libjpeg-turbo and dav1d installed).
+
+The repository also has a `PKGBUILD` (in `packaging/aur`), for those who
+would rather have pacman install what they build: run `makepkg -si` there.
+It is not in any package repository.
+
+### Ready-built programs
+
+[Each release](https://github.com/philcifone/photorx/releases) also has the
+programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
+on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
+and dav1d, and webkit2gtk-4.1 for the desktop app.
+
+### Mac
+
+It builds from source on Apple Silicon, and is less tested there than on
+Linux: [docs/macos.md](docs/macos.md).
 
 ### Update
 

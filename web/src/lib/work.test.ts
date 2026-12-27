@@ -35,6 +35,19 @@ describe('the working signal', () => {
     expect(s.shown).toBe(false);
   });
 
+  it('shows at once for work that holds up the page', () => {
+    const s = new Signal(() => t);
+    const quick = s.begin();
+    const end = s.begin(true);
+    expect(s.shown).toBe(true);
+    end();
+    quick();
+    advance(HOLD_MS - 10);
+    expect(s.shown).toBe(true);
+    advance(20);
+    expect(s.shown).toBe(false);
+  });
+
   it('shows while any of several overlapping works runs', () => {
     const s = new Signal(() => t);
     const a = s.begin();

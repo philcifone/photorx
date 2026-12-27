@@ -1884,8 +1884,8 @@ dependencies = [
 
 [[package]]
 name = "glitchrx-core"
-version = "0.11.2"
-source = "git+https://github.com/philcifone/glitchrx.git?tag=core-v0.12.0-alpha.2#e2317f23249f68abe17e9464204ef6c699e4599f"
+version = "0.12.0"
+source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.12.0#c7be278c757f7d0ffe672cb02f652dbe3ddab330"
 dependencies = [
  "avif-serialize",
  "blake3",
@@ -3794,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "photorx"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3830,7 +3830,7 @@ dependencies = [
 
 [[package]]
 name = "photorx-desktop"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "libc",
  "serde",
@@ -4452,11 +4452,11 @@ dependencies = [
 
 [[package]]
 name = "rx-develop"
-version = "0.17.1"
+version = "0.18.0"
 
 [[package]]
 name = "rx-raw"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "blake3",
  "image",

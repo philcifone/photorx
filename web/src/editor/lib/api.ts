@@ -208,14 +208,16 @@ export const maskView = (
 
 /** One of a Collage step's pieces (its number in the setlist), cut out of the picture as it reaches the step, and
  *  where it lies: x, y, width and height, as shares of the photo. Null while
- *  its outline covers nothing. `step` counts the steps sent, from 0. */
+ *  its outline covers nothing. `step` counts the steps sent, from 0; `long`,
+ *  how large to have it: as on a photo with that long an edge. */
 export async function cutout(
   id: number,
   recipe: RecipeDto,
   step: number,
   piece: number,
+  long: number,
 ): Promise<{ blob: Blob; place: [number, number, number, number] } | null> {
-  const res = await post(`/api/photos/${id}/cutout`, { recipe, step, piece });
+  const res = await post(`/api/photos/${id}/cutout`, { recipe, step, piece, long });
   if (res.status === 204) return null;
   const place = (res.headers.get('x-place') ?? '').split(',').map(Number) as [number, number, number, number];
   return { blob: await res.blob(), place };

@@ -344,9 +344,8 @@
     return true;
   }
 
-  /** While a Collage is worked on: Enter or Escape finish (cutting leads on to
-   *  moving), and Delete or Backspace removes the copy in hand. True when the
-   *  key was one of them. */
+  /** While a Collage is worked on: Enter or Escape finish, and Delete or
+   *  Backspace removes the copy in hand. True when the key was one of them. */
   function collageKey(e: KeyboardEvent): boolean {
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return false;

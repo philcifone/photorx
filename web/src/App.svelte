@@ -584,8 +584,6 @@
   // it ends: the second tap of a double tap is not for Export.
   let maskEnded = -Infinity;
   function endMask() {
-    // Done cutting a Collage leads to moving, and Done again ends that: not for
-    // the second tap of a double tap either.
     if (performance.now() - maskEnded < 500) return;
     maskEnded = performance.now();
     if (editApp.collage) editApp.stopCollage();

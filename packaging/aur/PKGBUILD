@@ -16,7 +16,7 @@ arch=(x86_64)
 url='https://github.com/philcifone/photorx'
 license=('GPL-3.0-or-later')
 # cargo comes from rust or rustup; webkit2gtk-4.1 is for building the window.
-makedepends=(cargo nodejs npm libjpeg-turbo webkit2gtk-4.1)
+makedepends=(cargo nodejs npm libjpeg-turbo dav1d webkit2gtk-4.1)
 # No link-time optimization: makepkg's -flto makes the C inside (SQLite,
 # built by rusqlite) into GCC's intermediate code, which Rust's linker
 # cannot read ("undefined symbol: sqlite3_..."). Usual for Rust with C.
@@ -52,7 +52,7 @@ check() {
 }
 
 package_photorx() {
-  depends=(gcc-libs glibc libjpeg-turbo)
+  depends=(gcc-libs glibc libjpeg-turbo dav1d)
   cd "$pkgbase-$pkgver"
   install -Dm755 target/release/photorx "$pkgdir/usr/bin/photorx"
   # The user service behind the desktop app's Keep running (0.15.0); the

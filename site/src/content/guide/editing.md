@@ -12,7 +12,7 @@ edge (on a desktop, rest the pointer on it): pick a group, then a tool. Every st
 has an on/off switch, and its **Toolbox** holds its opacity and its mask.
 
 Hold a step to rearrange the list: select several, drag to reorder, rename,
-duplicate or remove. Hold the photo (or press \\) to see the original.
+duplicate or remove. Drag one step onto another to group the two. Hold the photo (or press \\) to see the original.
 Undo and redo are in the top bar.
 
 In that mode, **Group** gathers the selected steps under one switch, one opacity
@@ -27,15 +27,12 @@ back. A project can keep the smushed steps, or leave them out.
 **Light**
 
 - **Exposure**: brighter or darker, in stops.
+- **Lighting**: highlights, shadows, whites and blacks, each on its own.
 - **Levels**: the black point, white point and midtones, over the
   histogram, for RGB and for each of red, green and blue.
 - **Curves**: reshape the tones: an RGB curve, then one each for red,
   green and blue, each tab keeping its own. The others' curves show
   faintly behind the one open.
-- **Dehaze**: takes away the haze over distant hills and skies; minus adds
-  it, for a misty look.
-- **Vignette**: darken the corners to draw the eye in, or lighten them.
-  Midpoint, roundness and feather shape it; it follows your crop.
 
 **Color**
 
@@ -47,7 +44,8 @@ back. A project can keep the smushed steps, or leave them out.
   dot) and of each color. Select several colors to change them together.
 - **Color balance**: tint the shadows, midtones and highlights, each
   with its own values.
-- **Invert**: a negative, and six other ways to turn colors over.
+- **Channel mixer**: make each of red, green and blue from a mix of all
+  three. Grays stay gray unless you set them free.
 
 **EQ**: four curve tools, each across something different.
 
@@ -64,7 +62,7 @@ back. A project can keep the smushed steps, or leave them out.
 
 A dot on a tab means that tab changes something.
 
-**Pixel**
+**Fix**
 
 - **Lens**: straightens lines a lens bends, brightens the corners it
   darkened, and closes the colored seams along edges toward the corners.
@@ -79,8 +77,19 @@ A dot on a tab means that tab changes something.
   is. Delete removes the picked spot; **Done** or Escape finishes.
 - **Sharpen and noise**: smooth grain while keeping edges, and bring out
   fine detail. Zoom to 100% to judge it.
+- **Dehaze**: takes away the haze over distant hills and skies; minus adds
+  it, for a misty look.
+
+**Effects**
+
+- **Vignette**: darken the corners to draw the eye in, or lighten them.
+  Midpoint, roundness and feather shape it; it follows your crop.
 - **Grain**: film-like grain, strongest in the midtones. Amount, size and
   roughness; the same grain in the preview and the export.
+- **Invert**: a negative, and six other ways to turn colors over.
+- **Collage**: cut pieces out of the photo with the mask tools and place
+  copies of them: move, size, turn or flip each one, and drag their tiles
+  to say which lies on top. The original stays where it is.
 
 ## Crop, straighten, perspective
 
@@ -92,15 +101,19 @@ the step list, so moving the frame never changes a step.
 
 In Perspective, **Draw lines** lets you trace along two or more edges that
 should be straight up or level (a steep line counts as vertical). photoRx
-sets the turn and both tilts to make them so; the dials still fine-tune
+sets the turn and both tilts to make them so; the sliders still fine-tune
 after, and Cancel puts it all back.
 
 ## Masks
 
-Any step can apply to part of the photo only. Open its Toolbox and start a
-mask with a brush, a pen path, a brightness range, a gradient, a circle or
-a rectangle; add, subtract or intersect parts, and feather them. The red
-overlay shows where the step applies.
+Any step can apply to part of the photo only. Add a mask from its Toolbox:
+a brush, a pen path or a freehand loop, a gradient, an ellipse or a
+rectangle, a range of brightness or of color. The mask has a screen of its
+own, where its parts add to, take from or cross one another. Feather or
+grow each part's edge, or let **Refine** settle it onto the photo's own
+edges. **Paint in** places the step where you paint; **Paint out** keeps it
+away. The mask shows as a color over the photo, in black and white, or as
+the photo cut out on gray.
 
 ## Zoom
 
