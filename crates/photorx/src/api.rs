@@ -97,6 +97,8 @@ pub struct AppState {
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
     /// D-85): their progress, and Cancel.
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
+    /// Cards, and the running or last import from one.
+    pub import: crate::import::Desk,
     /// Finished edit exports waiting behind a download link.
     pub downloads: crate::edit::downloads::Downloads,
     /// The desktop app's secret (`serve --desktop`, D-76, D-83): a request
@@ -227,6 +229,14 @@ pub fn router(state: Shared) -> Router {
         .route("/api/desktop/token", post(new_token))
         .route("/api/desktop/qr", get(address_qr))
         .route("/api/export/cancel", post(cancel_export))
+        .route("/api/cards", get(list_cards))
+        .route("/api/cards/{id}/open", post(open_card))
+        .route("/api/cards/{id}/photos", get(card_photos))
+        .route("/api/cards/{id}/thumb", get(card_thumb))
+        .route("/api/cards/{id}/eject", post(eject_card))
+        .route("/api/import", get(import_progress).post(start_import))
+        .route("/api/import/again", post(import_again))
+        .route("/api/import/cancel", post(cancel_import))
         .fallback(assets::serve)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         // A handler that panics answers 500 instead of dropping the
@@ -5907,6 +5917,469 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
         }
     }
     next.run(req).await
+}
+
+// ---------------------------------------------------------------------------
+// Import (import.rs): cards in this computer, and copying from one. Any
+// signed-in device may see a card and import from it: the phone of someone
+// who put one in and walked away.
+
+/// A card, as the folder list shows it.
+#[derive(Serialize)]
+struct CardRow {
+    id: String,
+    name: String,
+    size: u64,
+    /// "found": not mounted. "ready": it can be read. "ejected": unmounted
+    /// by Eject, safe to take out.
+    state: &'static str,
+    /// Photos the library does not have; none until the card was read.
+    new: Option<usize>,
+}
+
+/// Blocking work off the request threads, its refusals as a 400.
+async fn aside<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> ApiResult<T> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(bad)
+}
+
+async fn list_cards(State(st): State<Shared>) -> ApiResult<Json<Vec<CardRow>>> {
+    let drives = aside(|| Ok(crate::import::drives())).await?;
+    let desk = &st.import;
+    // Taken out, or put back: what was known about it is over.
+    desk.cards.hold().retain(|id, c| {
+        drives
+            .iter()
+            .any(|d| d.id == *id && d.mount.as_ref() == Some(&c.root) && d.size == c.drive.size)
+    });
+    desk.ejected
+        .hold()
+        .retain(|id| drives.iter().any(|d| d.id == *id && d.mount.is_none()));
+    let (cards, ejected) = (desk.cards.hold(), desk.ejected.hold());
+    Ok(Json(
+        drives
+            .into_iter()
+            .map(|d| CardRow {
+                state: match (&d.mount, ejected.contains(&d.id)) {
+                    (Some(_), _) => "ready",
+                    (None, true) => "ejected",
+                    (None, false) => "found",
+                },
+                new: cards
+                    .get(&d.id)
+                    .filter(|c| c.read.load(Ordering::Relaxed))
+                    .map(|c| {
+                        let shots = c.shots.hold();
+                        // A RAW and its JPEG are one photo, as on the page.
+                        shots
+                            .iter()
+                            .filter(|s| s.kind.is_some() && s.known == crate::import::Known::New)
+                            .map(|s| s.path.rsplit_once('.').map_or(&s.path[..], |p| p.0))
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                    }),
+                name: d.label.unwrap_or_else(|| {
+                    format!("{} GB card", (d.size as f64 / 1e9).round().max(1.0))
+                }),
+                id: d.id,
+                size: d.size,
+            })
+            .collect(),
+    ))
+}
+
+/// The library's photos by size, to tell which of a card's are here.
+fn photos_by_size(st: &AppState) -> anyhow::Result<crate::import::BySize> {
+    let conn = st.db();
+    let mut q =
+        conn.prepare("SELECT size, path, fingerprint, missing_since IS NULL FROM photos")?;
+    let mut out = crate::import::BySize::new();
+    for row in q.query_map([], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get(2)?,
+            r.get(3)?,
+        ))
+    })? {
+        let (size, path, print, there) = row?;
+        out.entry(size as u64)
+            .or_default()
+            .push((st.library.join(path), print, there));
+    }
+    Ok(out)
+}
+
+/// Open a card: mount it, read-only, if nothing has, and start reading it.
+async fn open_card(State(st): State<Shared>, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    aside(move || {
+        let drive = crate::import::drives()
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or("the card is gone")?;
+        let root = crate::import::mounted(&drive)?;
+        st.import.ejected.hold().remove(&id);
+        let library = photos_by_size(&st).map_err(|e| format!("{e:#}"))?;
+        let open = st.import.cards.hold().get(&id).cloned();
+        if let Some(c) = open.filter(|c| c.root == root) {
+            // Opened before, by this page or another: only the library may
+            // have changed.
+            if c.read.load(Ordering::Relaxed) {
+                let again = Arc::new(c.again(&library));
+                st.import.cards.hold().insert(id, again);
+            }
+            return Ok(());
+        }
+        let mut cards = st.import.cards.hold();
+        let card = Arc::new(crate::import::Card::new(drive, root));
+        cards.insert(id, card.clone());
+        drop(cards);
+        std::thread::Builder::new()
+            .name("photorx-card".into())
+            .spawn(move || card.look(&library))
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn card(st: &AppState, id: &str) -> ApiResult<Arc<crate::import::Card>> {
+    let c = st.import.cards.hold().get(id).cloned();
+    c.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "the card is not open".into()))
+}
+
+#[derive(Serialize)]
+struct CardPhotos {
+    shots: Vec<crate::import::Shot>,
+    /// Files on the card, and whether all of them are in `shots` yet.
+    total: usize,
+    read: bool,
+    /// Room in the library, in bytes.
+    room: Option<u64>,
+    read_only: bool,
+    /// Where the shoot's folder goes, as last time: its path in the library,
+    /// and as the folder browser calls it (none where that may not go).
+    into: String,
+    into_place: Option<String>,
+}
+
+/// The folder Import last used, or the library, if that has gone. The
+/// library and the folder, resolved.
+fn import_base(st: &AppState) -> ApiResult<(PathBuf, PathBuf)> {
+    let library = st
+        .library
+        .canonicalize()
+        .map_err(|e| bad(format!("the library: {e}")))?;
+    let last = crate::settings::load(&st.db(), &st.config.get())?.import_dir;
+    let base = last
+        .and_then(|d| library.join(d).canonicalize().ok())
+        .filter(|d| d.is_dir() && d.starts_with(&library))
+        .unwrap_or_else(|| library.clone());
+    Ok((library, base))
+}
+
+async fn card_photos(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<CardPhotos>> {
+    let c = card(&st, &id)?;
+    // Before the list, so that "read" never comes with a list still short.
+    let read = c.read.load(Ordering::Relaxed);
+    let (library, base) = import_base(&st)?;
+    Ok(Json(CardPhotos {
+        into: browse::relative(&library, &base),
+        into_place: st.places.hold_read().wire(&base),
+        shots: c.shots.hold().clone(),
+        total: c.total.load(Ordering::Relaxed),
+        read,
+        room: crate::import::room(&st.library),
+        read_only: st.library_read_only,
+    }))
+}
+
+#[derive(Deserialize)]
+struct CardThumb {
+    path: String,
+}
+
+/// A small picture of a photo on the card. Not kept: the card is soon gone.
+async fn card_thumb(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<CardThumb>,
+) -> ApiResult<Response> {
+    let c = card(&st, &id)?;
+    let shot = c.find(&q.path).ok_or_else(not_found)?;
+    let kind = shot.kind.ok_or_else(not_found)?;
+    let share = if st.import.busy() {
+        crate::import::LOOKS
+    } else {
+        1
+    };
+    // The page drops a request for a picture scrolled past, which ends its
+    // wait here.
+    let look = st
+        .import
+        .looks
+        .clone()
+        .acquire_many_owned(share)
+        .await
+        .expect("semaphore never closes");
+    // Ejected while it waited.
+    card(&st, &id)?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _look = look;
+        media::render(&c.root.join(&shot.path), kind, Tier::Grid)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, max-age=3600"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+async fn eject_card(State(st): State<Shared>, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    if st.import.busy() {
+        return Err(bad("photos are still being copied"));
+    }
+    // Closed first, so that thumbnails still waiting give up; then those
+    // under way are waited for, or the card is too busy to unmount.
+    let open = st.import.cards.hold().remove(&id);
+    let looks = st.import.looks.clone();
+    let _still = looks
+        .acquire_many(crate::import::LOOKS)
+        .await
+        .expect("semaphore never closes");
+    let st = st.clone();
+    aside(move || {
+        let drive = crate::import::drives()
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or("the card is gone")?;
+        if drive.mount.is_some()
+            && let Err(e) = crate::import::eject(&drive.device)
+        {
+            // Still there, so still open.
+            if let Some(c) = open {
+                st.import.cards.hold().insert(id, c);
+            }
+            return Err(format!("could not eject it: {e}"));
+        }
+        st.import.ejected.hold().insert(id);
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ImportRequest {
+    card: String,
+    /// Paths on the card, as listed.
+    files: Vec<String>,
+    /// The folder the new one goes in, as the folder browser gives it; none
+    /// for the library itself.
+    #[serde(default)]
+    into: Option<String>,
+    /// The new folder's name. If it is there, the photos join it.
+    name: String,
+}
+
+async fn start_import(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<ImportRequest>,
+) -> ApiResult<Json<crate::import::Progress>> {
+    if st.library_read_only {
+        return Err(bad("the library is mounted read-only on this computer"));
+    }
+    // Before a folder is made for it.
+    if st.import.busy() {
+        return Err(bad("an import is already running"));
+    }
+    let c = card(&st, &req.card)?;
+    let (library, last) = import_base(&st)?;
+    let into = match &req.into {
+        Some(rel) => chosen_folder(&st, &headers, rel)?,
+        None => last,
+    };
+    if !into.starts_with(&library) {
+        return Err(bad("choose a folder in the library"));
+    }
+    let name = req.name.trim();
+    if !browse::plain_name(name) {
+        return Err(bad(
+            "a folder name, without slashes, not starting with a dot",
+        ));
+    }
+    let listed: std::collections::HashMap<String, u64> = c
+        .shots
+        .hold()
+        .iter()
+        .map(|s| (s.path.clone(), s.size))
+        .collect();
+    let mut files = Vec::with_capacity(req.files.len());
+    let mut seen = std::collections::HashSet::new();
+    for f in &req.files {
+        let size = listed
+            .get(f)
+            .ok_or_else(|| bad(format!("{f} is not on the card")))?;
+        if seen.insert(f) {
+            files.push((f.clone(), *size));
+        }
+    }
+    if files.is_empty() {
+        return Err(bad("no photos chosen"));
+    }
+    if let Err(short) = crate::import::fits(&into, files.iter().map(|f| f.1).sum()) {
+        return Err(bad(format!(
+            "not enough room in the library: {:.1} GB more is needed (1 GB is kept free)",
+            short as f64 / 1e9
+        )));
+    }
+    let dest = into.join(name);
+    match std::fs::create_dir(&dest) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(bad(format!("cannot make {}: {e}", dest.display()))),
+    }
+    // Resolved, so a link is checked where it really leads.
+    let dest = dest
+        .canonicalize()
+        .map_err(|e| bad(format!("{}: {e}", dest.display())))?;
+    if !dest.is_dir() || !dest.starts_with(&library) {
+        return Err(bad(format!("{name} is not a folder in the library")));
+    }
+    let patch = serde_json::json!({ "import_dir": browse::relative(&library, &into) });
+    if let serde_json::Value::Object(patch) = patch {
+        let mut conn = st.db();
+        st.config
+            .update(|cfg| crate::settings::update(&mut conn, cfg, &patch))
+            .map_err(bad)?;
+    }
+    let folder = browse::relative(&library, &dest);
+    let job = crate::import::Job::new(dest, folder, c.drive.size, files);
+    run_import(&st, job, c.root.clone())
+}
+
+/// Start a job, unless one is running. When it ends, the folder is scanned as
+/// after any change on the disk.
+fn run_import(
+    st: &Shared,
+    job: crate::import::Job,
+    root: PathBuf,
+) -> ApiResult<Json<crate::import::Progress>> {
+    let mut slot = st.import.job.hold();
+    if slot
+        .as_ref()
+        .is_some_and(|j| !j.finished.load(Ordering::Relaxed))
+    {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "an import is already running".into(),
+        ));
+    }
+    let job = Arc::new(job);
+    *slot = Some(job.clone());
+    drop(slot);
+    let (st2, run) = (st.clone(), job.clone());
+    std::thread::Builder::new()
+        .name("photorx-import".into())
+        .spawn(move || {
+            // Over on any way out, or no other import could ever start.
+            let _over = crate::sound::Finally(|| run.finished.store(true, Ordering::Relaxed));
+            let given = run.left.hold().clone();
+            run.run(&root);
+            let card = st2
+                .import
+                .cards
+                .hold()
+                .values()
+                .find(|c| c.root == root)
+                .cloned();
+            if let Some(card) = card {
+                card.copied(&given, &run.left.hold());
+            }
+            request_changes(&st2, vec![run.folder.clone()]);
+        })
+        .map_err(|e| {
+            job.finished.store(true, Ordering::Relaxed);
+            anyhow::anyhow!("starting the import: {e}")
+        })?;
+    Ok(Json(job.progress()))
+}
+
+/// The import, and its folder's id once the scanner has found it.
+#[derive(Serialize)]
+struct ImportNow {
+    #[serde(flatten)]
+    progress: crate::import::Progress,
+    folder_id: Option<i64>,
+}
+
+async fn import_progress(State(st): State<Shared>) -> ApiResult<Json<Option<ImportNow>>> {
+    let Some(progress) = st.import.job.hold().as_ref().map(|j| j.progress()) else {
+        return Ok(Json(None));
+    };
+    let folder_id = st
+        .db()
+        .query_row(
+            "SELECT id FROM folders WHERE path = ?1",
+            [&progress.folder],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(Json(Some(ImportNow {
+        progress,
+        folder_id,
+    })))
+}
+
+async fn cancel_import(State(st): State<Shared>) -> StatusCode {
+    if let Some(j) = st.import.job.hold().as_ref() {
+        j.cancel.store(true, Ordering::Relaxed);
+    }
+    StatusCode::NO_CONTENT
+}
+
+/// Carry on with what the last import did not get to. The card may have
+/// come back under another name: it is the one that holds those files.
+async fn import_again(State(st): State<Shared>) -> ApiResult<Json<crate::import::Progress>> {
+    let last = st.import.job.hold().clone();
+    let last = last
+        .filter(|j| j.finished.load(Ordering::Relaxed) && !j.left.hold().is_empty())
+        .ok_or_else(|| bad("there is nothing left to import"))?;
+    let job = last.again();
+    let left = job.left.hold().clone();
+    let size = job.card_size;
+    let root = aside(move || {
+        for d in crate::import::drives()
+            .into_iter()
+            .filter(|d| d.size == size)
+        {
+            let root = crate::import::mounted(&d)?;
+            let same = |(p, n): &(String, u64)| {
+                std::fs::metadata(root.join(p)).is_ok_and(|m| m.len() == *n)
+            };
+            if left.iter().any(same) {
+                return Ok(root);
+            }
+        }
+        Err("put the same card back first".into())
+    })
+    .await?;
+    run_import(&st, job, root)
 }
 
 #[cfg(test)]

@@ -39,7 +39,20 @@ Tests enforce these.
    photo is carried over byte for byte (D-57). In production the library is also mounted read-only, as a second
    guard, with the export folder as a separate writable mount. At startup the server checks whether the library is writable
    (`statvfs`) and, if so, prints that the second guard is missing.
-2. **No import.** The index mirrors the disk. A new file appears without a user
+
+   **Import adds files.** When the user starts an import, photoRx may make new
+   folders and new files under the library, in the folder the user chose,
+   copied byte for byte from the card the user chose. It never replaces,
+   renames or changes a file that was there. While a copy is being made it has
+   a hidden name of photoRx's own (`.photorx-import-*`); it gets its real name
+   only once it is complete and checked, in one step that fails if the name is
+   taken. Those hidden files are the only ones in the library photoRx may
+   rename or delete. The source is opened read-only: nothing on it is written,
+   renamed or deleted. photoRx may mount a card, always read-only, when the
+   user opens it; ejecting unmounts it and does nothing else.
+2. **No import step.** Import is a way to copy files, not a way into the index:
+   a copied file is found by the scanner like any other, and one copied by hand
+   is its equal. The index mirrors the disk. A new file appears without a user
    action; a missing file is marked missing, never forgotten, so its decisions
    come back if it returns.
 3. **Decisions outlive paths.** A rename or move keeps ratings, flags, labels,
@@ -239,6 +252,11 @@ new mount point is a config change. Every decision change also bumps
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
 | `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
+| `GET /api/cards` | the cameras' cards in this computer: found, ready or ejected, and how many new photos (section 9.1) |
+| `POST /api/cards/{id}/open`, `/eject` | mount a card read-only and read it; unmount it |
+| `GET /api/cards/{id}/photos`, `/thumb?path=` | what is on it, each new, here or deleted before; a small picture |
+| `GET`, `POST /api/import` | the running or last import; start one: `{card, files, into, name}` |
+| `POST /api/import/again`, `/cancel` | carry on with what is left; stop |
 
 Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
 
@@ -544,6 +562,33 @@ letters used), so the sheet looks the same anywhere and its text can be
 searched and copied; a letter the font lacks prints as `?`. Helvetica,
 when chosen, is the reader's own and covers Latin-1 only. Up to 2,000
 photos a sheet.
+
+### 9.1 Import from a card
+
+`crates/photorx/src/import.rs`; the page's side is `lib/import.svelte.ts`.
+
+- **Finding a card.** `lsblk`, asked with the page's poll: a removable drive
+  (or a laptop's own card slot) with FAT or exFAT, which is what cameras write.
+  A mounted one needs a `DCIM` folder. One not mounted is listed as found, and
+  mounted only when opened, by `udisksctl`, read-only; with no `DCIM` it is
+  unmounted again. Hard disks in USB cases do not call themselves removable, and
+  are never offered. UDisks lets whoever is logged in at the computer mount a
+  card; a server nobody is logged in on needs a polkit rule, or the card mounted
+  some other way. On a Mac, cards are mounted by the system, under `/Volumes`.
+- **Any signed-in device** may see a card and import from it.
+- **Here already** is the relinking test: the same size, then the same
+  fingerprint. A photo that was in the library and is gone says so, and is not
+  chosen.
+- **A copy:** read once, hashed (BLAKE3) as it is written under its hidden name,
+  flushed, read back and hashed again; a mismatch gets one more try. A shot's
+  files (RAW, JPEG, `.xmp`) are all checked before any is named, and share a
+  number when a name is taken (`-2`). A file already there, byte for byte, is
+  left and counted as there.
+- **One import at a time,** on the server. It stops when asked, when the card
+  goes, or when the disk is full, keeps what is done, and can carry on until
+  photoRx restarts. 1 GB is kept free.
+- **The folder** is `DATE_NAME` in the folder used last (the `import_dir`
+  setting, relative to the library). It may exist already.
 
 ## 10. glitchRx: two apps in step
 

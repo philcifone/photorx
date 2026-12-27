@@ -11,9 +11,9 @@
      "All photos below" the root (D-39), where a search covers
      everything. -->
 <script lang="ts">
-  import { Images } from '@lucide/svelte';
+  import { Images, CardSim } from '@lucide/svelte';
   import FolderRow from './FolderRow.svelte';
-  import type { Folder } from '../lib/api';
+  import type { Card, Folder } from '../lib/api';
   import { nameOf } from '../lib/tree';
 
   let {
@@ -27,6 +27,10 @@
     onexclude,
     allOpen = false,
     onall,
+    cards = [],
+    card = null,
+    copying = null,
+    oncard,
   }: {
     root: Folder;
     /** Subfolders of each folder fetched so far, in order. */
@@ -42,6 +46,12 @@
     allOpen?: boolean;
     /** Open All photos. */
     onall: () => void;
+    /** Cameras' cards in the computer, and the open one. */
+    cards?: Card[];
+    card?: string | null;
+    /** "98 of 212", while an import runs. */
+    copying?: string | null;
+    oncard?: (id: string) => void;
   } = $props();
 </script>
 
@@ -71,6 +81,22 @@
 {/snippet}
 
 <nav aria-label="Folders">
+  {#if cards.length}
+    <ul class="listcard cards">
+      {#each cards as c (c.id)}
+        <li>
+          <FolderRow
+            name={c.name}
+            icon={CardSim}
+            note={copying ?? (c.state === 'ejected' ? 'Safe to take out' : c.new === null ? 'Card found' : c.new ? `${c.new.toLocaleString()} new` : 'Nothing new')}
+            selected={card === c.id}
+            go
+            onopen={() => oncard?.(c.id)}
+          />
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <ul class="listcard">
     <li>
       <FolderRow name="All photos" icon={Images} count={root.total} selected={allOpen} onopen={onall} />
@@ -82,6 +108,9 @@
 <style>
   nav {
     padding: 12px;
+  }
+  .cards {
+    margin-bottom: 12px;
   }
   /* A level inside the card: only the rows' indent sets it off. */
   ul ul {

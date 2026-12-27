@@ -334,6 +334,8 @@ export interface Settings {
   bursts: boolean;
   /** What Export saves an edit as; null until chosen, and nothing saves then. */
   save_format: SaveFormat | null;
+  /** Where Import makes a shoot's folder, in the library; null for its top. */
+  import_dir: string | null;
 }
 
 /** What an edit can be saved as, in the order the lists show them. */
@@ -558,6 +560,77 @@ async function sendJson<T>(url: string, body: unknown): Promise<T> {
 export const listDirs = (path: string) =>
   getJson<DirListing>(`/api/dirs?path=${encodeURIComponent(path)}`);
 export const newDir = (path: string, name: string) => sendJson<DirListing>('/api/dirs', { path, name });
+
+// --- import (import.rs) ------------------------------------------------------
+
+/** A card in the computer running photoRx. */
+export interface Card {
+  id: string;
+  name: string;
+  size: number;
+  /** Not opened yet; can be read; unmounted by Eject, safe to take out. */
+  state: 'found' | 'ready' | 'ejected';
+  /** Photos the library does not have; null until the card was read. */
+  new: number | null;
+}
+
+/** A photo or video on a card. */
+export interface Shot {
+  path: string;
+  name: string;
+  size: number;
+  /** Null for a video. */
+  kind: string | null;
+  /** "2026-12-26 18:04:11" */
+  taken: string;
+  /** Not in the library; in it now; was once, and is gone. */
+  known: 'new' | 'here' | 'before';
+}
+
+export interface CardPhotos {
+  shots: Shot[];
+  total: number;
+  /** All of them are in `shots`. */
+  read: boolean;
+  room: number | null;
+  read_only: boolean;
+  /** Where the shoot's folder goes: in the library, and for the picker. */
+  into: string;
+  into_place: string | null;
+}
+
+export interface ImportProgress {
+  folder: string;
+  folder_id?: number | null;
+  total: number;
+  total_bytes: number;
+  copied: number;
+  skipped: number;
+  bytes: number;
+  current: string;
+  left: number;
+  errors: [string, string][];
+  stopped: 'asked' | 'card' | 'full' | null;
+  finished: boolean;
+}
+
+/** A POST that answers with nothing. */
+async function send(url: string): Promise<void> {
+  const res = await fetch(url, { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export const getCards = () => getJson<Card[]>('/api/cards');
+export const openCard = (id: string) => send(`/api/cards/${encodeURIComponent(id)}/open`);
+export const ejectCard = (id: string) => send(`/api/cards/${encodeURIComponent(id)}/eject`);
+export const getCardPhotos = (id: string) => getJson<CardPhotos>(`/api/cards/${encodeURIComponent(id)}/photos`);
+export const cardThumb = (id: string, path: string) =>
+  `/api/cards/${encodeURIComponent(id)}/thumb?path=${encodeURIComponent(path)}`;
+export const getImport = () => getJson<ImportProgress | null>('/api/import');
+export const startImport = (to: { card: string; files: string[]; into: string | null; name: string }) =>
+  sendJson<ImportProgress>('/api/import', to);
+export const importAgain = () => sendJson<ImportProgress>('/api/import/again', {});
+export const cancelImport = () => send('/api/import/cancel');
 
 // --- export (SPEC D-25, D-30) ----------------------------------------------
 

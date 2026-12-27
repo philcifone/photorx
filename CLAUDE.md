@@ -49,7 +49,7 @@ The docs are synced two-way with Phil's Obsidian vault by Unison (a systemd user
 
 ## Invariants (tests enforce these; SPEC section 2)
 
-- **The library's files are never changed**, sidecars included. photoRx only adds new files in the chosen export folder (which may be inside the library), never overwriting, except its own unchanged exports on Replace or Save over, and a `.phrx` being edited, unchanged since opened. Everything else goes to the data folder. Tests use a read-only fixture library.
+- **The library's files are never changed**, sidecars included. photoRx only adds new files in the chosen export folder (which may be inside the library), never overwriting, except its own unchanged exports on Replace or Save over, and a `.phrx` being edited, unchanged since opened; and new files an import copies in, never overwriting (the card is only read). Everything else goes to the data folder. Tests use a read-only fixture library.
 - **No import step**: the index follows the disk; missing files are marked, not deleted.
 - **Decisions outlive paths** (fingerprint relinking).
 - **The cache is disposable.**

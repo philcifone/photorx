@@ -18,7 +18,7 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Aperture, Check, Download, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { Aperture, Check, Download, FolderDown, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
   import HangingTab from './HangingTab.svelte';
@@ -57,9 +57,10 @@
     scanning: boolean;
     onrescan: () => void;
     onsettings: () => void;
-    /** The green tab: Edit, or in edit mode Export (D-49), or Done. */
+    /** The green tab: Edit, or in edit mode Export (D-49), or Done; at a
+     *  card, Import. */
     /** `off`: it looks off, but a press still says why. */
-    action: { kind: 'edit' | 'export' | 'done'; enabled: boolean; off?: boolean; title: string; run: () => void };
+    action: { kind: 'edit' | 'export' | 'done' | 'import'; enabled: boolean; off?: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
     version?: string;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
@@ -176,12 +177,14 @@
     class:off={action.off}
     onclick={action.run}
     title={action.title}
-    aria-label={{ edit: 'Edit', export: 'Export', done: 'Done' }[action.kind]}
+    aria-label={{ edit: 'Edit', export: 'Export', done: 'Done', import: 'Import' }[action.kind]}
   >
     <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
       {#if action.kind === 'edit'}
         <!-- Alone on a phone's tab, it has the room to be larger. -->
         <Aperture size={phone.current ? 23 : 18.5} strokeWidth={1.8} /><span class="label">Edit</span>
+      {:else if action.kind === 'import'}
+        <FolderDown size={phone.current ? 22 : 18.5} strokeWidth={1.8} /><span class="label">Import</span>
       {:else if action.kind === 'done'}
         <Check size={20} strokeWidth={2} /><span class="label">Done</span>
       {:else}

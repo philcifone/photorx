@@ -62,7 +62,10 @@
   import Grid from './components/Grid.svelte';
   import InfoBar from './components/InfoBar.svelte';
   import Loupe from './components/Loupe.svelte';
+  import CardView from './components/CardView.svelte';
   import Compare from './components/Compare.svelte';
+  import ImportDialog from './components/ImportDialog.svelte';
+  import { importing } from './lib/import.svelte';
   import Editor from './components/Editor.svelte';
   import EditKeys from './editor/components/EditKeys.svelte';
   import { app as editApp } from './editor/lib/app.svelte';
@@ -130,6 +133,7 @@
     stacks: true,
     bursts: true,
     save_format: null,
+    import_dir: null,
   });
 
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it
@@ -748,7 +752,9 @@
     listEl?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }
   const crumbs = $derived(
-    crumbsFor({
+    importing.open !== null
+    ? [{ label: 'Folders', href: '#/' }, { label: importing.card?.name ?? 'Card' }]
+    : crumbsFor({
       path: folder?.path ?? null,
       below,
       all: allOpen,
@@ -853,6 +859,8 @@
   }
 
   async function applyHash() {
+    // A camera's card, which is no folder of the library's.
+    void importing.go(location.hash.match(/^#\/card\/([\w.-]+)$/)?.[1] ?? null);
     const { f, all, p, q } = parseHash();
     if (f !== folderId || all !== below) {
       const seq = ++loadSeq;
@@ -1487,9 +1495,17 @@
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Leave a card's page once it is unmounted. */
+  async function ejectOpen() {
+    if (importing.open && (await importing.eject(importing.open))) goTo('#/');
+  }
+
   function poll() {
     clearTimeout(timer);
     if (document.visibilityState !== 'visible') return; // resumes on return
+    importing.look().catch(() => {
+      /* no word on cards this time */
+    });
     refresh()
       .catch(() => {
         /* the server may be restarting; try again next time */
@@ -1515,6 +1531,7 @@
       .catch(() => {
         /* defaults until the next load */
       });
+    importing.look().catch(() => {});
     refresh()
       .then(applyHash)
       // After the grid, so a project in the library opens where it is.
@@ -1568,7 +1585,7 @@
 
 <div
   class="app"
-  class:has-folder={folderId !== null}
+  class:has-folder={folderId !== null || importing.open !== null}
   class:resizing
   style:--foot="{infoShown ? infoSettled : 0}px"
   style:--folders-w="{foldersW}px"
@@ -1576,9 +1593,9 @@
   <TopBar
     {crumbs}
     onback={leavePhoto}
-    count={shown.length}
+    count={importing.open !== null ? importing.cells.length : shown.length}
     total={members ? bursted.cells.length : null}
-    away={folderId !== null || editing !== null}
+    away={importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
     {scanning}
     onrescan={startRescan}
@@ -1592,6 +1609,13 @@
           enabled: !editApp.exportRun,
           title: 'Export the edited photo',
           run: showExport,
+        }
+      : importing.open !== null
+      ? {
+          kind: 'import',
+          enabled: !!importing.photos?.read && !importing.photos.read_only && (importing.running || importing.chosen.length > 0 || importing.videos.length > 0),
+          title: importing.running ? 'The import under way' : 'Import the chosen photos',
+          run: () => (importing.window = importing.running ? 'copy' : 'folder'),
         }
       : loupe !== null
       ? {
@@ -1633,7 +1657,7 @@
 
   <aside class="folders">
     <div class="list" bind:this={listEl}>
-    {#if root && root.total > 0}
+    {#if root && (root.total > 0 || importing.cards.length)}
       <FolderTree
         {root}
         {levels}
@@ -1649,6 +1673,13 @@
         onexclude={(f) => excludeDialog?.show(f)}
         {allOpen}
         onall={() => openAll()}
+        cards={importing.cards}
+        card={importing.open}
+        copying={importing.running && importing.job ? `${(importing.job.copied + importing.job.skipped).toLocaleString()} of ${importing.job.total.toLocaleString()}` : null}
+        oncard={(id) => {
+          goTo(`#/card/${id}`);
+          if (importing.running) importing.window = 'copy';
+        }}
       />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
@@ -1665,7 +1696,9 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
   <main class="stage" bind:this={gridEl} onpointerdown={stageDown} onclick={stageClick}>
-    {#if error}
+    {#if importing.open !== null}
+      <CardView oneject={ejectOpen} />
+    {:else if error}
       <p class="note">{error}</p>
     {:else if folderId === null}
       <p class="note">Choose a folder.</p>
@@ -1839,6 +1872,7 @@
 />
 <ExportDialog bind:this={exportDialog} />
 <SavedNotice />
+<ImportDialog {libraryName} onshow={(id) => goTo(`#/f/${id}`)} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
 <FindSheet

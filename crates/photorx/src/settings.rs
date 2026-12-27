@@ -63,6 +63,9 @@ pub struct Settings {
     /// What Export saves an edit as, on every device. None until chosen, and
     /// the app saves nothing until it is.
     pub save_format: Option<SaveFormat>,
+    /// The folder Import makes a shoot's folder in, relative to the library:
+    /// the last one used. None: the library itself.
+    pub import_dir: Option<String>,
 }
 
 /// A format Export can save, by its extension-like name ("phrx", "jpeg").
@@ -137,6 +140,7 @@ impl Default for Settings {
             stacks: true,
             bursts: true,
             save_format: None,
+            import_dir: None,
         }
     }
 }
