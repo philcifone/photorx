@@ -1054,8 +1054,9 @@ export class App {
     return p && this.recipe.masks?.[p.mask - 1];
   }
 
+  /** Whether the step has a piece to move: one with anything drawn in it. */
   hasPieces(uid: string): boolean {
-    return !!this.step(uid)?.pieces?.length;
+    return !!this.step(uid)?.pieces?.some((_, i) => this.outlineOf(outlineId(uid, i))?.op?.some(drawn));
   }
 
   /** The pieces of the step being worked on. */
@@ -1161,11 +1162,9 @@ export class App {
     }
   }
 
-  /** Done with the mode: cutting leads on to moving, if anything was cut. */
+  /** Done with either mode: only a key turns one on. */
   stopCollage(): void {
-    if (!this.collage) return;
-    if (this.cutting) this.startCollage(this.collage.id, 'move');
-    else this.endCollage();
+    this.endCollage();
   }
 
   /** Back to the steps. */
@@ -2409,8 +2408,6 @@ export class App {
     this.changed();
     // A new Retouch step is for placing spots: start at once.
     if (effect === 'retouch') this.startRetouching(uid);
-    // And a new Collage for cutting.
-    if (effect === 'collage') this.startCollage(uid, 'cut');
     return uid;
   }
 
