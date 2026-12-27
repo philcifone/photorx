@@ -34,6 +34,7 @@ mod folders;
 pub mod fuzzing;
 mod glrx;
 mod headers;
+mod import;
 mod keywords;
 mod lists;
 mod logs;
@@ -353,6 +354,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         places: std::sync::RwLock::new(places),
         export: Mutex::new(None),
         edit_exports: Default::default(),
+        import: Default::default(),
         downloads: Default::default(),
         desktop_key,
         port: args.port,

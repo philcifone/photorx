@@ -32,8 +32,8 @@ fn fingerprint(p: &rx_raw::Picture) -> String {
 
 /// Decoded, the size the header promised, developed at preview size to
 /// the golden fingerprints: versions 1 and 2, which look the same (an old
-/// edit must never change), then version 3.
-fn develops_to(name: &str, size: (usize, usize), golden: [&str; 2]) {
+/// edit must never change), then versions 3 and 4.
+fn develops_to(name: &str, size: (usize, usize), golden: [&str; 3]) {
     let Some(bytes) = fixture(name) else { return };
     let info = rx_raw::probe(&bytes).unwrap();
     assert_eq!((info.width, info.height), size, "{name}: header");
@@ -49,6 +49,7 @@ fn develops_to(name: &str, size: (usize, usize), golden: [&str; 2]) {
     assert_eq!(by(1), golden[0], "{name}: version 1's picture changed");
     assert_eq!(by(2), golden[0], "{name}: version 2's picture changed");
     assert_eq!(by(3), golden[1], "{name}: version 3's picture changed");
+    assert_eq!(by(4), golden[2], "{name}: version 4's picture changed");
 }
 
 #[test]
@@ -56,7 +57,11 @@ fn an_x_trans_raf_develops_the_same_everywhere() {
     develops_to(
         RAF,
         (6240, 4160),
-        ["892x595 00d83ba851cc55e9", "892x595 418b1c51ca0fb033"],
+        [
+            "892x595 00d83ba851cc55e9",
+            "892x595 418b1c51ca0fb033",
+            "892x595 25c3fcbcffa335c8",
+        ],
     );
 }
 
@@ -65,7 +70,11 @@ fn a_canon_cr2_develops_the_same_everywhere() {
     develops_to(
         CR2,
         (5472, 3648),
-        ["912x608 4e145534eff4f7d9", "912x608 8cd231ba74fb7c1a"],
+        [
+            "912x608 4e145534eff4f7d9",
+            "912x608 8cd231ba74fb7c1a",
+            "912x608 2f273f78e146d770",
+        ],
     );
 }
 
@@ -74,7 +83,11 @@ fn a_phone_s_dng_develops_the_same_everywhere() {
     develops_to(
         DNG,
         (4016, 3008),
-        ["804x602 45202094fd7ed3f0", "804x602 2661f6b625d0411d"],
+        [
+            "804x602 45202094fd7ed3f0",
+            "804x602 2661f6b625d0411d",
+            "804x602 274a5ce7b436d501",
+        ],
     );
 }
 

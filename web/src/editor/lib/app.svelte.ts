@@ -59,7 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
-import { developSet } from './develop';
+import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
@@ -618,8 +618,8 @@ export class App {
   }
 
   // -------------------------------------------------------------------------
-  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The gray-point picker's loupe,
-  // over the picture; its spot is read as it reaches the step (before the
+  // photoRx: the Hue EQ and Neutrals EQ color picker (D-67). The pipette on the photo
+  // (PickPainter); its spot is read as it reaches the step (before the
   // step's own change), and a point lands on the open curve at that color.
 
   /** The picker, armed for a step's curve, with a line on why the last
@@ -639,7 +639,21 @@ export class App {
     this.colorPick = { uid, curve, note: null };
   }
 
-  /** The loupe's spot, at (x, y) in shares of the picture as shown. */
+  /** What the pipette is out for: Raw's gray point, a color, a zone; or null.
+   *  It takes one finger on the photo (PickPainter). */
+  get pipette(): 'gray' | 'color' | 'zone' | null {
+    if (this.rawing?.picking) return 'gray';
+    if (!this.colorPick || this.colorPick.note) return null;
+    return this.colorPick.curve === 'zones' ? 'zone' : 'color';
+  }
+
+  /** Put it away with nothing picked. */
+  dropPipette(): void {
+    if (this.rawing) this.rawing.picking = false;
+    this.colorPick = null;
+  }
+
+  /** The pipette's spot, at (x, y) in shares of the picture as shown. */
   async pickColor(x: number, y: number): Promise<void> {
     const doc = this.doc;
     const pick = this.colorPick;
@@ -854,7 +868,11 @@ export class App {
   /** The spot picked: moved, sized, set to Heal or Clone, removed. */
   activeSpot = $state<number | null>(null);
   /** A new spot's radius: the last one sized (a share of the long edge). */
-  spotRadius = DEFAULT_RADIUS;
+  spotRadius = $state(DEFAULT_RADIUS);
+  /** Its size is being set with no spot picked: a ring shows it (SpotPainter). */
+  sizingSpot = $state(false);
+  /** Retouch's brush is in hand: a drag paints a stroke, not a bigger spot. */
+  spotBrush = $state(false);
   /** A new spot's feather and opacity: the last ones set. */
   spotFeather = DEFAULT_FEATHER;
   spotOpacity = 1;
@@ -960,18 +978,20 @@ export class App {
   /**
    * A new spot at (x, y), shares of the photo, with the last radius: placed
    * at once with a source beside it, then given the source the server picks
-   * (the place nearby that matches its surroundings best).
+   * (the place nearby that matches its surroundings best). With `path`, a
+   * brush stroke that starts there.
    */
-  async placeSpot(uid: string, x: number, y: number, heal = true): Promise<void> {
+  async placeSpot(uid: string, x: number, y: number, path?: [number, number][]): Promise<void> {
     const doc = this.doc;
     const index = this.stepIndex(uid);
     if (!doc || index === null) return;
     const r = this.spotRadius;
     const placed = tidy({
-      heal,
+      heal: !path,
       x,
       y,
       r,
+      ...(path ? { path } : {}),
       sx: x + (x < 0.5 ? 3 : -3) * r,
       sy: y,
       feather: this.spotFeather,
@@ -984,7 +1004,7 @@ export class App {
     this.spotNote = null;
     let source: { x: number; y: number } | null = null;
     try {
-      source = await api.spotSource(doc.id, this.dto(), index, placed.x, placed.y, placed.r);
+      source = await api.spotSource(doc.id, this.dto(), index, placed.x, placed.y, placed.r, placed.path);
     } catch (e) {
       this.spotNote = e instanceof Error ? e.message : String(e);
     }
@@ -3094,6 +3114,11 @@ export class App {
     return !place || !now || place === now;
   }
 
+  /** The steps the stage shows. */
+  get stageRecipe(): RecipeDto {
+    return this.stageDto();
+  }
+
   /** How the stage's own recipe frames the photo: what the pieces show. */
   get stagePlace(): string {
     return placeOf(this.stageDto());
@@ -3146,6 +3171,25 @@ export class App {
       this.dropPatches();
       this.settleSharp();
     }
+  }
+
+  /** The lens standing on the photo (Lens.svelte), as shares of the picture;
+   *  null while it is away. */
+  lens = $state.raw<Point | null>(null);
+  /** Where it was last, for the next time. */
+  private lensLast: Point = { x: 0.5, y: 0.5 };
+
+  /** Hold the zoom key: take the lens out, where it was last. */
+  openLens(): void {
+    if (!this.doc) return;
+    this.wake();
+    this.lens ??= this.lensLast;
+  }
+
+  /** The zoom key while it is out, and leaving the editor: put it away. */
+  closeLens(): void {
+    if (this.lens) this.lensLast = this.lens;
+    this.lens = null;
   }
 
   /** The magnifier, a double tap or Z: fit to 100% and back, about `p` (default: the middle). */
@@ -3492,6 +3536,9 @@ export class App {
     before: string;
   } | null>(null);
 
+  /** photoRx: Crop was opened from the Raw toolbox, and goes back there. */
+  private cropFromRaw = false;
+
   async startCrop(): Promise<void> {
     // photoRx: not before the saved edit is here: the crop screen works on
     // it, and Cancel goes back to it. On a slow connection that is a moment
@@ -3500,10 +3547,11 @@ export class App {
     while (this.reading) await this.reading.done;
     if (this.doc?.id !== asked) return;
     this.wake();
-    if (this.rawing) return;
+    if (!this.doc || this.cropping) return;
+    this.cropFromRaw = !!this.rawing;
+    if (this.rawing) this.applyRaw();
     this.leaveFor('screen');
     const doc = this.doc;
-    if (!doc || this.cropping) return;
     this.comparing = false;
     if (this.zoomed) this.setView(FIT);
     this.fullView = false;
@@ -3762,6 +3810,7 @@ export class App {
       this.render();
     }
     this.settleSharp();
+    if (this.cropFromRaw) this.startRaw();
   }
 
   /** Apply the frame (the whole photo removes the crop). One undo step. */
@@ -3791,6 +3840,7 @@ export class App {
       if (standIn) URL.revokeObjectURL(standIn.url);
       this.settleSharp();
     }
+    if (this.cropFromRaw) this.startRaw();
   }
 
   /**
@@ -4001,19 +4051,24 @@ export class App {
     this.render();
   }
 
-  /** A setting's value: the camera's own white balance, or 0, when unset. */
-  rawValue(k: RawSetting): number {
-    const d = this.recipe.develop;
-    if (k === 'temperature' || k === 'tint') return d?.[k] ?? this.rawWhite?.[k] ?? 0;
-    return d?.[k] ?? 0;
+  /** Where a setting rests, unset: the camera's own white balance, the color
+   *  noise of the edit's developing, else 0. */
+  rawHome(k: RawSetting): number {
+    if (k === 'temperature' || k === 'tint') return this.rawWhite?.[k] ?? 0;
+    if (k === 'color_noise' && (this.recipe.develop?.version ?? 0) >= COLOR_NOISE_FROM) return this.rawWhite?.color_noise ?? 0;
+    return 0;
   }
 
-  /** Set a raw setting while the screen is open; it renders at once. A
-   *  white balance back at the camera's own is left out, as a 0 is. */
+  /** A setting's value. */
+  rawValue(k: RawSetting): number {
+    return this.recipe.develop?.[k] ?? this.rawHome(k);
+  }
+
+  /** Set a raw setting while the screen is open; it renders at once. One
+   *  back where it rests is left out. */
   setRaw(k: RawSetting, v: number): void {
     const d = { ...(this.recipe.develop ?? {}) };
-    const home = k === 'temperature' || k === 'tint' ? (this.rawWhite?.[k] ?? 0) : 0;
-    if (Math.abs(v - home) < 1e-6) delete d[k];
+    if (Math.abs(v - this.rawHome(k)) < 1e-6) delete d[k];
     else d[k] = v;
     this.recipe.develop = d;
     this.revision++;

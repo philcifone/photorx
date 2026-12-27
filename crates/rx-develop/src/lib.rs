@@ -40,7 +40,8 @@ pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use mixer::Mixer;
 pub use retouch::{
-    MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source, read_spots, write_spots,
+    MAX_POINTS as MAX_STROKE_POINTS, MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source,
+    find_stroke_source, read_spots, write_spots,
 };
 pub use sample::Sample;
 pub use vibrance::Vibrance;
@@ -215,6 +216,7 @@ pub enum Prepared {
         amount: f64,
         radius: f64,
         noise: f64,
+        color: f64,
     },
     /// Detail EQ (D-67): a gain per level of detail, and Midtones.
     DetailEq(Box<local::DetailEq>),
@@ -265,7 +267,8 @@ impl Prepared {
                 amount,
                 radius,
                 noise,
-            } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise),
+                color,
+            } => detail::apply(rgb, width, height, scale, *amount, *radius, *noise, *color),
             Prepared::DetailEq(d) => d.apply(rgb, width, height),
             Prepared::Vibrance(v) => {
                 if let Some(v) = v {
@@ -309,7 +312,8 @@ impl Prepared {
                 amount,
                 radius,
                 noise,
-            } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise)),
+                color,
+            } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise, *color)),
             Prepared::DetailEq(d) => Reach::Margin(d.reach(full.0.max(full.1))),
             // Where a pixel sits changes what they do: the whole picture.
             Prepared::Dehaze { .. }
@@ -363,7 +367,12 @@ impl Prepared {
                     .enumerate()
                     .all(|(i, &v)| i == v as usize)
             }),
-            Prepared::Detail { amount, noise, .. } => *amount == 0.0 && *noise == 0.0,
+            Prepared::Detail {
+                amount,
+                noise,
+                color,
+                ..
+            } => *amount == 0.0 && *noise == 0.0 && *color == 0.0,
             Prepared::DetailEq(d) => d.is_identity(),
             Prepared::Vibrance(v) => v.is_none(),
             Prepared::Dehaze { amount } => *amount == 0.0,
@@ -556,7 +565,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "exposure" => light::exposure(v[0]),
         "lighting" => tone::lighting(v[0], v[1], v[2], v[3]),
         "whitebalance" => light::white_balance(v[0], v[1]),
-        "sharpen" => detail::sharpen(v[0], v[1], v[2]),
+        "sharpen" => detail::sharpen(v[0], v[1], v[2], v[3]),
         "hueeq" => hue::hue_eq(&curves(tool, given)?),
         "neutralseq" => hue::neutrals_eq(&curves(tool, given)?),
         "detaileq" => local::detail_eq(&curves(tool, given)?[0], v[0]),
@@ -648,6 +657,7 @@ mod tests {
             ("exposure", &[("exposure", "0.6")]),
             ("whitebalance", &[("temperature", "40"), ("tint", "-20")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("sharpen", &[("color_noise", "50")]),
             ("detaileq", &[("detail", "0:128/120:220/255:160")]),
             ("vibrance", &[("vibrance", "70"), ("saturation", "-20")]),
             ("channelmixer", &[("blue_green", "40"), ("red_blue", "-30")]),
@@ -730,6 +740,7 @@ mod tests {
         let cases: &[(&str, &[(&str, &str)])] = &[
             ("exposure", &[("exposure", "0.6")]),
             ("sharpen", &[("sharpen", "80"), ("noise", "30")]),
+            ("sharpen", &[("color_noise", "50")]),
             ("sharpen", &[("sharpen", "150"), ("radius", "2.5")]),
             ("detaileq", &[("detail", "0:128/120:220/255:160")]),
             ("detaileq", &[("detail", "0:128/180:128/255:230")]),

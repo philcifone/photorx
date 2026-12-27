@@ -10,10 +10,13 @@
   // size (a glitch setting) and its More info are cut. Both are hardware keys
   // whose icon is the light (rx-ui's .glow): Crop's is lit while the photo is
   // cropped, and opens the crop screen again to change it; the magnifier's
-  // while zoomed in, by the key, a double tap or a pinch alike. How far is
+  // while zoomed in, by the key, a double tap or a pinch alike, and while the
+  // lens is out, which holding the key does (Lens.svelte). How far is
   // beside the heading, so the keys keep their size.
   import CropIcon from '@lucide/svelte/icons/crop';
+  import EaselMark from 'rx-ui/EaselMark.svelte';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
+  import { hold } from 'rx-ui/hold';
   import { app } from '../lib/app.svelte';
   import { percent } from '../lib/view';
 
@@ -33,7 +36,11 @@
 <div class="col">
 {#if !wide}{@render heading()}{/if}
 <section class:wide aria-label="Canvas">
-  {#if wide}{@render heading()}{/if}
+  {#if wide}
+    <span class="mark"><EaselMark size={20} strokeWidth={1.75} /></span>
+    {@render heading()}
+    <span class="title-line"></span>
+  {/if}
   <div class="line">
   <button
     class="tool raised glow opens"
@@ -47,13 +54,16 @@
   </button>
   <button
     class="tool raised glow"
-    class:lit={app.zoomed}
-    onclick={() => app.toggleZoom()}
+    class:lit={app.zoomed || app.lens}
+    onclick={() => (app.lens ? app.closeLens() : app.toggleZoom())}
+    {@attach hold(() => app.openLens())}
     disabled={busy || !app.doc}
-    title={app.zoomed
+    title={app.lens
+      ? 'Put the magnifier away'
+      : app.zoomed
       ? 'Back to fit (Z, or double tap)'
-      : 'Zoom to 100% (Z, or double tap; pinch to zoom). Press and hold the photo for the original.'}
-    aria-label="Zoom to 100%"
+      : 'Zoom to 100% (Z, or double tap; pinch to zoom). Hold this key for a magnifier. Press and hold the photo for the original.'}
+    aria-label={app.lens ? 'Put the magnifier away' : 'Zoom to 100%'}
     aria-pressed={app.zoomed}
   >
     <ZoomIn size={18} strokeWidth={1.75} />
@@ -68,8 +78,14 @@
   .wide {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
     padding: 0 10px 0 14px;
+  }
+
+  .mark {
+    flex: none;
+    display: grid;
+    color: var(--accent);
   }
 
   .line {
@@ -100,12 +116,13 @@
 
   .section-label {
     width: 0;
+    font-size: 0.9rem; /* and Raw toolbox's beside it (RawCard) */
   }
 
   /* Alone, it is a title, as the Steps card's under it. */
   .wide h3 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.25rem;
     font-weight: 400;
   }
 

@@ -9,7 +9,12 @@
   //   over files photoRx exported itself, unchanged since (D-54).
   // - Save next to original: photoRx writes only into the export folder
   //   (or one you choose), never beside a photo in the library.
-  // - Picture or Project: a project is photoRx's .phrx (D-57), saved like a
+  // - Picture or Project, and its row of formats: one row for the format, a
+  //   project (photoRx's .phrx, D-57) among them. The sheet opens on the save
+  //   format in Settings, whatever was saved last; another one picked here is
+  //   for this time only. Until that setting is chosen, nothing saves, and the
+  //   first one picked here becomes it.
+  // - A project is saved like a
   //   picture (download, or into a folder). A .phrx in the library that
   //   photoRx wrote is offered by the Save over card, as glitchRx offers
   //   "Save over NAME.glrx".
@@ -17,7 +22,7 @@
   //   setlists saved on the server (presets): glitchRx's own.
   //
   // From glitchRx: download (or save in a folder) at full resolution, and
-  // save or load the setlist. The format and its settings are remembered
+  // save or load the setlist. Each format's own settings are remembered
   // on this device. One name, at the top, for every way of saving: it
   // suggests the name the photo was last exported under, or NAME-edit the
   // first time, until it is typed over.
@@ -28,9 +33,10 @@
   import * as api from '../lib/api';
   import { WEBP_MAX_SIDE, carriesLocation, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
   import type { ExportFormat, LastSave } from '../lib/types';
+  import { delivery } from '../../lib/saved.svelte';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
-  import { getSettings } from '../../lib/api';
+  import { getSettings, SAVE_FORMATS, updateSettings, type SaveFormat } from '../../lib/api';
 
   const PREFS_KEY = 'photorx.export';
 
@@ -38,6 +44,13 @@
   let recipeInput: HTMLInputElement;
   let picker: FolderPicker;
   let prefs = $state<ExportPrefs>(load());
+  /** The save format in Settings: null when never chosen, undefined until read. */
+  let setting = $state<SaveFormat | null | undefined>();
+  /** The format this save is in, once there is one. */
+  let chosen = $state<SaveFormat | null>(null);
+  let formatError = $state('');
+  /** Settings are being read: the format is not known yet, so not asked for. */
+  let reading = $state(false);
   let withRecipe = $state(false);
   /** Save: a folder chosen here (relative to home), or null for the
    *  export folder in Settings. */
@@ -70,20 +83,38 @@
     } catch {
       // Private browsing: remembered for this visit only.
     }
-    if (patch.format || patch.kind) void suggest();
+  }
+
+  /** Another format: for this time only, or for good when it is the first. */
+  async function choose(f: SaveFormat) {
+    chosen = f;
+    void suggest();
+    if (setting !== null) return;
+    formatError = '';
+    try {
+      setting = (await updateSettings({ save_format: f })).settings.save_format;
+    } catch (e) {
+      formatError = `Not kept for next time: ${e instanceof Error ? e.message : String(e)}`;
+    }
   }
 
   export async function show(): Promise<void> {
     dialog.showModal();
     typed = false;
     void findLast();
+    setting = undefined;
+    chosen = null;
+    formatError = '';
+    reading = true;
     try {
       const s = await getSettings();
       exportFolder = s.export.rel !== null ? `~/${s.export.rel}` : s.export.dir;
       canBrowse = s.export.can_browse || nativeFolders();
+      setting = chosen = s.settings.save_format;
     } catch {
       // Saving still goes to the export folder; it just is not named here.
     }
+    reading = false;
     void suggest();
   }
 
@@ -150,12 +181,14 @@
   ];
 
   const doc = $derived(app.doc);
-  /** The settings, and the name if there is one (else the server's automatic name). */
-  const opts = $derived({ ...optionsOf(prefs), ...(name.trim() ? { file_name: name.trim() } : {}) });
+  /** This computer's own window (the desktop app) or a browser somewhere. */
+  const here = $derived(delivery.desktop);
   /** photoRx: a project (D-57), or the picture. */
-  const project = $derived(prefs.kind === 'project');
-  /** The format sent: the picture's, or 'phrx'. */
-  const fmt = $derived<ExportFormat>(project ? 'phrx' : prefs.format);
+  const project = $derived(chosen === 'phrx');
+  /** The format sent. While none is chosen nothing is, but a name is suggested. */
+  const fmt = $derived<ExportFormat>(chosen ?? 'phrx');
+  /** The settings, and the name if there is one (else the server's automatic name). */
+  const opts = $derived({ ...optionsOf(prefs, fmt), ...(name.trim() ? { file_name: name.trim() } : {}) });
   /** The extension a save adds. */
   const ext = $derived(fmt === 'jpeg' ? 'jpg' : fmt === 'tiff' ? 'tif' : fmt);
   const shownFolder = $derived(
@@ -209,13 +242,30 @@
         spellcheck="false"
         aria-label="File name"
       />
-      <span class="dim ext">.{ext}</span>
+      {#if chosen}<span class="dim ext">.{ext}</span>{/if}
     </label>
 
-    <div class="segmented kind" role="radiogroup" aria-label="What to save">
-      <button role="radio" aria-checked={!project} class:on={!project} onclick={() => set({ kind: 'picture' })}>Picture</button>
-      <button role="radio" aria-checked={project} class:on={project} onclick={() => set({ kind: 'project' })}>Project</button>
-    </div>
+    <label class="group row name">
+      <span class="lbl">Format</span>
+      <span class="said">
+        {#if setting && chosen !== setting}<span class="dim small">This time only</span>{/if}
+      </span>
+      <select
+        class:blank={!chosen}
+        value={chosen ?? ''}
+        disabled={reading}
+        onchange={(e) => choose(e.currentTarget.value as SaveFormat)}
+        aria-label="Format"
+      >
+        {#if !chosen}<option value="" disabled>Choose</option>{/if}
+        {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+      </select>
+    </label>
+    {#if formatError}
+      <p class="warn small note">{formatError}</p>
+    {:else if setting === null && !chosen}
+      <p class="dim small note">Choose a format to save. It is kept for every device; change it in Settings.</p>
+    {/if}
 
     {#if project}
     <section class="group">
@@ -239,26 +289,14 @@
           />
         </label>
       {/if}
-      <div class="buttons">
-        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
-          <Download size={18} strokeWidth={2} /> Download
-        </button>
-      </div>
     </section>
-    {:else}
+    {:else if chosen}
     <section class="group">
-      <div class="segmented formats" role="radiogroup" aria-label="Format">
-        {#each FORMATS as f (f.id)}
-          <button role="radio" aria-checked={prefs.format === f.id} class:on={prefs.format === f.id} onclick={() => set({ format: f.id })}>
-            {f.label}
-          </button>
-        {/each}
-      </div>
-      <p class="dim small">{FORMATS.find((f) => f.id === prefs.format)?.note}</p>
+      <p class="dim small">{FORMATS.find((f) => f.id === chosen)?.note}</p>
 
-      {#if prefs.format === 'jpeg'}
+      {#if chosen === 'jpeg'}
         {@render slider('Quality', prefs.jpegQuality, 1, 100, (v) => set({ jpegQuality: v }))}
-      {:else if prefs.format === 'webp'}
+      {:else if chosen === 'webp'}
         <div class="segmented" role="radiogroup" aria-label="WebP compression">
           <button role="radio" aria-checked={!prefs.webpLossless} class:on={!prefs.webpLossless} onclick={() => set({ webpLossless: false })}>Lossy</button>
           <button role="radio" aria-checked={prefs.webpLossless} class:on={prefs.webpLossless} onclick={() => set({ webpLossless: true })}>Lossless</button>
@@ -267,7 +305,7 @@
           {@render slider('Quality', prefs.webpQuality, 1, 100, (v) => set({ webpQuality: v }))}
         {/if}
         <p class="dim small">WebP holds at most {WEBP_MAX_SIDE} pixels a side.</p>
-      {:else if prefs.format === 'avif'}
+      {:else if chosen === 'avif'}
         {@render slider('Quality', prefs.avifQuality, 1, 100, (v) => set({ avifQuality: v }))}
         {@render slider('Speed', prefs.avifSpeed, 1, 10, (v) => set({ avifSpeed: v }), '1 smallest, 10 fastest')}
         {#if !avifKeeps}
@@ -276,40 +314,45 @@
           </p>
         {/if}
       {/if}
-      {#if isLossy(prefs)}
+      {#if isLossy(prefs, fmt)}
         <p class="dim small">Lossy: fine detail is smoothed a little. TIFF, PNG and lossless WebP keep every pixel.</p>
       {/if}
 
-      <div class="buttons">
-        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc}>
-          <Download size={18} strokeWidth={2} /> Download
-        </button>
-      </div>
     </section>
     {/if}
 
     <!-- photoRx (D-87): one switch for every kind of export, Download and
          Save alike. The camera's info always goes in; where the photo was
          taken only when asked. -->
-    <label class="opt" class:off={!carriesLocation(prefs)}>
+    <label class="opt" class:off={!carriesLocation(fmt)}>
       <span>Include location</span>
       <input
         class="switch"
         type="checkbox"
-        checked={prefs.location && carriesLocation(prefs)}
-        disabled={!carriesLocation(prefs)}
+        checked={prefs.location && carriesLocation(fmt)}
+        disabled={!carriesLocation(fmt)}
         onchange={(e) => set({ location: e.currentTarget.checked })}
       />
     </label>
     <p class="dim small note">
-      {#if carriesLocation(prefs)}
+      {#if carriesLocation(fmt)}
         GPS from the camera or phone. Off for photos you post. The camera, lens, date and exposure always go in.
       {:else}
         WebP and AVIF carry no metadata yet: no location, no camera info.
       {/if}
     </p>
 
-    <h3 class="section-label">Save in a folder</h3>
+    <h3 class="section-label">{here ? 'Save to Downloads' : 'Save to this device'}</h3>
+    <section class="group">
+      <p class="dim small">{here ? 'Into the Downloads folder in Settings.' : 'A download, to the phone or computer you are holding.'}</p>
+      <div class="buttons">
+        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc || !chosen}>
+          <Download size={18} strokeWidth={2} /> {here ? 'Save to Downloads' : 'Save to this device'}
+        </button>
+      </div>
+    </section>
+
+    <h3 class="section-label">{here ? 'Save in a folder' : 'Save to the server'}</h3>
     <section class="group">
       <div class="row">
         <span class="lbl">Folder</span>
@@ -326,12 +369,12 @@
         <button
           class="button primary"
           onclick={() => run(() => app.saveTo(opts, folder, name.trim(), withRecipe && !project))}
-          disabled={!doc || !name.trim()}
+          disabled={!doc || !chosen || !name.trim()}
         >
-          <Save size={18} strokeWidth={2} /> Save
+          <Save size={18} strokeWidth={2} /> {here ? 'Save in the folder' : 'Save to the server'}
         </button>
       </div>
-      <p class="dim small">With the name above, on the server. If the name is taken, you choose: replace it (only a file photoRx exported itself) or keep both. Your photos are never written. The default folder is the export folder in Settings.</p>
+      <p class="dim small">{here ? 'With the name above.' : 'With the name above, on the computer running photoRx.'} If the name is taken, you choose: replace it (only a file photoRx exported itself) or keep both. Your photos are never written. The default folder is the export folder in Settings.</p>
     </section>
 
     {#if !project}
@@ -361,9 +404,16 @@
 <FolderPicker bind:this={picker} />
 
 <style>
-  /* Six formats across a phone: less padding than a segmented control's. */
-  .formats button {
-    padding-inline: 4px;
+  /* The format's note, between its name and its value. */
+  .said {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.3;
+  }
+
+  select.blank {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .body {

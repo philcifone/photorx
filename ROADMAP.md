@@ -10,41 +10,24 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.19.0: one mask tool, importing a card, black and white, and film looks
+## 0.19.0: importing a card, one mask tool, black and white, and film looks
 
-The second big release. Its main priorities:
+The second big release, in phases. Each is one branch, `0.19.0-phase-N`, one
+commit per feature, merged when Phil says so. A phase with new screens starts
+with its brief and options round.
 
-1. ○ **Import a shoot or a card.** Its brief and options round come first; the
-   longer notes are under [Later](#later-in-no-set-order).
-2. ○ **[One mask tool](#one-mask-tool)**, in glitchRx too.
-3. ▶ **[Black and white](#black-and-white).** The brief and two rounds of an
-   options page are on the branch `bw-options`.
-4. ○ **[Film looks](#film-looks)**: general film simulations, or presets.
+- ✓ **Phase 1: import and small tools.** Merged.
+- ▶ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
+  Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
+- ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
+  the brief, with the picks, is on the branch `bw-options`.
+- ○ **Phase 4: color.** [Film looks](#film-looks), and
+  [HSL ranges](#hsl-ranges).
+- ○ **Phase 5: finishing.** Import a folder already on the disk, the way a card
+  is; then the release. The website and README say "No import": new words.
 
-After those, if they fit:
-
-- ○ Several photos in one window, on 0.18.0's one app at a time; then
-  copying steps and masks between photos, and placing a piece of one photo
-  in another.
-- ○ Compare over a whole burst (below).
-
-With them, small, in both apps:
-
-- ○ **The save format is chosen, not assumed.** Today the last format is
-  remembered, so Save can give a TIFF when a `.phrx` was meant. Phil's idea:
-  one single setting in place of a toggle among every format, blank until it
-  is set, and no saving until it is. To flesh out in a brief.
-- ○ **The Canvas row as a card**, like Steps, where no Raw toolbox is beside
-  it, once Canvas has its mask key. The Canvas and Steps headings bigger; the
-  Steps heading perhaps centered.
-
-- ○ **Retouch, in photoRx** (Phil, 2026-12-27):
-  - **Clone with a brush**, not only round spots: paint along a hair or a
-    wire, the source following at a fixed distance. Heal's math is for circles
-    only, so Clone comes first. Strokes are new in the step's saved text:
-    older edits must open as they were.
-  - **Size in the card**, beside Feather and Opacity. Today a spot is sized
-    only by dragging on the photo.
+Not in this release: several photos in one window (with copying steps and masks
+between photos), and compare over a whole burst. Both are further down.
 
 ### One mask tool
 
@@ -84,6 +67,8 @@ must work really well on **scanned black and white film** (scanRx's
 `.snrx` positives and older scans), not only on color photos made gray.
 Brief and options round first, tried on Phil's own scans.
 
+- ○ **The toning you start from is yours** (Phil, 2026-12-27): the look a new
+  Toning step opens with can be picked, saved, and overwritten.
 - **A scan is already gray**, so Conversion does nothing for it. Tone and
   toning carry the film side, and get the most care.
 - ○ **Tone by zone:** the Zone System (zones 0 to X) and paper grade (0 to
@@ -117,6 +102,18 @@ filtered.
   scan is often stored as RGB, sometimes with a slight cast); scanRx's
   film type could settle it for `.snrx`. A color photo with a Conversion
   step counts as gray after it. The user can override.
+
+### HSL ranges
+
+○ Phil, 2026-12-27: choose the range of each color. The color dots reach a
+fixed width of hues, and two picked together can leave artifacts where they
+meet. Phil's idea: picking a dot opens a hue strip like the Color range
+mask's, with that color's range on it to widen, narrow or move. Several
+colors, several ranges (blue and orange give two); a range dragged into
+another joins it. In practice: a hue qualifier, each range with a soft falloff
+at both ends, and joined ranges counted once where they overlap. Find what
+makes the artifacts first. New in the step's saved settings: older edits must
+open as they were. Needs a brief and an options round.
 
 ### Film looks
 
@@ -184,6 +181,20 @@ release's full plan is in `docs/archive/build-plans.md`.
       (photoRx `web/src/editor/lib/upgrade.ts` and its test; jams saved
       with their version).
   - ✓ `rx-ui`'s shared editing pieces: on glitchRx's branch `edit-mode`.
+  - **The magnifier** (`rx-ui` 0.9.0): its Settings switch reads
+    `tool.magnifier`, which was `magnify`, and is on by default; its words
+    should cover more than brushes. The crop screen gets it by itself.
+  - **The Steps heading** (`rx-ui` 0.9.0): bigger, with a line to its keys, by
+    itself; pass `StairsMark` as `ListBar`'s `Icon`, and give the Canvas heading
+    `EaselMark` and `.title-line` (photoRx `PhotoTools.svelte`).
+  - **The save format setting** (photoRx SPEC 15.6).
+  - **Color noise**, with the pin to photoRx's `v0.19.0`: `rx-raw`'s default is
+    then version 4 (3's look, color noise cleaned at 25), and
+    `Develop::color_noise` is an `Option`: none is the version's own, a 0 is
+    written (`app.rawHome`, `RawInfo::color_noise`). The five points under "The
+    raw look" hold, with 4 for 3. Sharpen and noise has the slider by itself.
+  - **The lens on the photo**, held out of the zoom key (photoRx `Lens.svelte`,
+    `lens.ts`).
   - **The Steps bar staying put** beside the add tab and in Edit mode, as the
     Canvas card does there now: `.clear` on `.head` too, with its margin and
     padding gliding together, or its keys jump (photoRx `StepStack.svelte`).
@@ -304,7 +315,7 @@ side. Each needs a brief here when its turn comes.
   file is a negative.
 - ● **Opening `.snrx`**: shipped in 0.17.0.
 - ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
-  "Import a shoot or a card" (Later) to choose where the copies go.
+  Import to choose where the copies go.
 - ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
   setting by setting.** Nothing starts until he names one. (The keys
   themselves came with 0.17.1; the color labels' circles glow as the LEDs
@@ -349,15 +360,8 @@ matter.
 
 ## Later, in no set order
 
-- ○ **No Edit on a glitchRx project** (Phil, 2026-12-26, through
-  glitchRx's session; small, first after 0.18.0). A `.glrx` is only viewed
-  here (SPEC 15.5, D-65), but Edit opens it, on its preview: 1024 px, the
-  glitches baked in, no steps. An export is then that small, and nothing
-  says so; saving a project is refused, and the `.glrx` is never written.
-  Turn Edit off for it, in the app and on the server, with a short note to
-  open it in glitchRx; the note's wording and look are Phil's.
-  - Possible later, beside 1.0.0's formats, not chosen: open the original
-    inside with its jams as steps, saved as a new `.phrx`.
+- ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
+  chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
   only, never photos, whose edits live only in the database). Changes to a
   project are held in the database until they are saved to its file (SPEC
@@ -392,16 +396,6 @@ matter.
   one to another, and placing a piece from one photo in another (within one
   photo: 0.18.0).
   Note only; a brief of its own when it comes.
-- ○ **Import a shoot or a card** (Phil, 2026-12-08): bring a memory card's
-  photos, or a shoot's folder, into the library from within photoRx. The
-  library's files are never changed (SPEC section 2) and there is no import
-  step by design (the index follows the disk), so this is copying new files
-  onto the disk, into a place the user chooses, never over anything. Open
-  questions for its brief: where the copies go and how they are named and
-  foldered (by date, by shoot), skipping what is already in the library
-  (fingerprints, D-11), verifying the copy, and whether to offer ejecting
-  the card. Needs its own brief and an exception written into the
-  invariants first.
 - ○ **A film scanning app, a sister to photoRx and glitchRx** (Phil,
   2026-12-08; just a note, not for this repository). Epson Scan 2's Linux
   frontend is poor to use; Phil's scanner is an Epson V600. The layer

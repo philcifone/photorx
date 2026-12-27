@@ -8,6 +8,13 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Known issues
+
+- Linux desktop app: another program on the same computer could stop photoRx
+  from noticing that it is already open, so a second window may open instead of
+  the first coming forward (RUSTSEC-2026-0724, in a library photoRx uses).
+  Photos and edits are not affected. It waits for that library's update.
+
 ## [0.18.0] - 2026-12-27
 
 ### Added

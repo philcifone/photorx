@@ -75,7 +75,8 @@ A dot on a tab means that tab changes something.
   spot; drag either circle to move it and its edge to size it. **Heal**
   keeps the spot's own light and color, **Clone** copies the source as it
   is. Delete removes the picked spot; **Done** or Escape finishes.
-- **Sharpen and noise**: smooth grain while keeping edges, and bring out
+- **Sharpen and noise**: smooth grain while keeping edges, even out specks of
+  color, and bring out
   fine detail. Zoom to 100% to judge it.
 - **Dehaze**: takes away the haze over distant hills and skies; minus adds
   it, for a misty look.

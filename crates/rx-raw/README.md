@@ -38,7 +38,8 @@ refused, zeros left out): white balance as `temperature` (kelvin) and
 `tint` (green -100 to magenta 100), each left out for the camera's own,
 then `exposure`, `highlights` and `shadows`. Its `version` says which developing made
 the picture, its look included: 1 and 2 share the first look (`LOOK_1`), 3 has
-a softer, deeper black and more contrast (`LOOK_3`). Every version keeps
+a softer, deeper black and more contrast (`LOOK_3`), and 4 is 3 with color noise
+cleaned at 25 unless `color_noise` says otherwise (a 0 is written). Every version keeps
 rendering as it did, so an app must keep the version with each edit; a newer
 one is refused with a message.
 

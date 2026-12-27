@@ -37,10 +37,11 @@
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { restoreEdit, turnSaved } from './lib/cullturn';
+  import { editable, leftOut } from './lib/theirs';
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved } from './editor/lib/saves';
-  import { stack, type Stack } from './lib/stack';
+  import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
@@ -61,7 +62,10 @@
   import Grid from './components/Grid.svelte';
   import InfoBar from './components/InfoBar.svelte';
   import Loupe from './components/Loupe.svelte';
+  import CardView from './components/CardView.svelte';
   import Compare from './components/Compare.svelte';
+  import ImportDialog from './components/ImportDialog.svelte';
+  import { importing } from './lib/import.svelte';
   import Editor from './components/Editor.svelte';
   import EditKeys from './editor/components/EditKeys.svelte';
   import { app as editApp } from './editor/lib/app.svelte';
@@ -128,6 +132,8 @@
     labels: ['glrx', 'phrx', 'snrx'],
     stacks: true,
     bursts: true,
+    save_format: null,
+    import_dir: null,
   });
 
   // The filter (ROADMAP 2.6). `members` are the photos it matched when it
@@ -152,7 +158,7 @@
       : { cells: stacked.cells, burstOf: new Map<number, Burst>() },
   );
   const shown = $derived(
-    members ? bursted.cells.filter((p) => members!.has(p.id)) : bursted.cells,
+    members ? bursted.cells.filter((p) => stackFiles(p).some((f) => members!.has(f.id))) : bursted.cells,
   );
   const loupeIn = $derived(
     loupeList && loupe !== null && shown[loupe] && loupeList.includes(shown[loupe]) ? loupeList : null,
@@ -162,6 +168,12 @@
   function stackFiles(p: Photo): Photo[] {
     const s = stacked.stackOf.get(p.id);
     return s && !s.open ? s.files : [p];
+  }
+
+  /** The grid index of the cell with file `id`, in a closed stack too: its
+   *  cover changes with its edits, and an address may name either. */
+  function cellWith(id: number | null | undefined): number {
+    return shown.findIndex((c) => stackFiles(c).some((f) => f.id === id));
   }
 
   /** The files a decision on this cell changes: a closed burst's every
@@ -251,28 +263,57 @@
   /** The edit strip: the selection when several are selected (edited one
    *  by one, never as a batch: D-51), or null for the whole grid. */
   let editList = $state<Photo[] | null>(null);
-  const editPhotos = $derived(editList ?? shown);
+  /** Which file of each closed stack is edited, settled as edit mode opens:
+   *  taking an edit back must not change the photo under the hand. */
+  let editAs = $state.raw<Map<string, Photo['id']> | null>(null);
+  const editChoice = () => new Map([...stacked.stackOf.values()].map((s) => [s.key, editFile(s.files).id]));
+  /** The file Edit opens for a cell: a RAW and JPEG shot's raw (editFile). */
+  function toEdit(p: Photo): Photo {
+    const s = stacked.stackOf.get(p.id);
+    if (!s || s.open) return p;
+    const id = editAs?.get(s.key);
+    return s.files.find((f) => f.id === id) ?? editFile(s.files);
+  }
+  /** A closed stack's cover changes as it gets or loses an edit: what is
+   *  selected, and the strip of the open photo, stay on the same cells. */
+  function keepCells() {
+    const cells = new Map(shown.flatMap((c) => stackFiles(c).map((f) => [f.id, c] as const)));
+    selected = new Set([...selected].map((id) => cells.get(id)?.id ?? id));
+    if (loupeList) loupeList = loupeList.map((p) => cells.get(p.id) ?? p);
+  }
+  const editPhotos = $derived((editList ?? shown).filter(editable).map(toEdit));
+
+  /** Say which of these are glitchRx's to edit, if any are. */
+  function sayLeftOut(list: Photo[]) {
+    const note = leftOut(list);
+    if (note) delivery.tell(...note);
+  }
 
   /** Edit cell `i` of the grid, with the whole grid in the strip. */
   function openEdit(i: number | null) {
     if (i === null || !shown[i]) return;
+    if (!editable(shown[i])) return sayLeftOut([shown[i]]);
     if (loupe !== null) closePhoto();
     compare = null;
     cursor = i;
     editList = null;
-    editing = i;
+    editAs = editChoice();
+    editing = editPhotos.indexOf(toEdit(shown[i]));
   }
 
   /** Edit the selection: one photo with the grid in the strip, or several
    *  as a strip of their own, starting from the one last chosen. */
   function editSelection() {
-    const list = shown.filter((p) => selected.has(p.id));
+    const chosen = shown.filter((p) => selected.has(p.id));
+    const list = chosen.filter(editable);
+    sayLeftOut(chosen);
     if (list.length === 0) return;
     if (list.length === 1) return openEdit(shown.indexOf(list[0]));
     const from = cursor !== null ? list.indexOf(shown[cursor]) : -1;
     if (loupe !== null) closePhoto();
     compare = null;
     editList = list;
+    editAs = editChoice();
     editing = Math.max(0, from);
   }
 
@@ -284,9 +325,11 @@
       // Back in the grid on the photo last edited, unless several were.
       if (byTouch() && !info) clearSelection();
       else if (selected.size <= 1) selected = new Set([shown[i].id]);
+      else keepCells();
     }
     editing = null;
     editList = null;
+    editAs = null;
   }
 
   /**
@@ -737,12 +780,14 @@
     listEl?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }
   const crumbs = $derived(
-    crumbsFor({
+    importing.open !== null
+    ? [{ label: 'Folders', href: '#/' }, { label: importing.card?.name ?? 'Card' }]
+    : crumbsFor({
       path: folder?.path ?? null,
       below,
       all: allOpen,
       library: libraryName,
-      photo: (editing !== null ? editPhotos[editing] : loupe !== null ? shown[loupe] : null) ?? null,
+      photo: (editing !== null ? editPhotos[editing] : loupe !== null && shown[loupe] ? rawFirst(stackFiles(shown[loupe]))[0] : null) ?? null,
       idOf: (path) => known.get(path),
     }),
   );
@@ -842,6 +887,8 @@
   }
 
   async function applyHash() {
+    // A camera's card, which is no folder of the library's.
+    void importing.go(location.hash.match(/^#\/card\/([\w.-]+)$/)?.[1] ?? null);
     const { f, all, p, q } = parseHash();
     if (f !== folderId || all !== below) {
       const seq = ++loadSeq;
@@ -883,7 +930,7 @@
       // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
       if (loupe !== null && byTouch()) clearSelection();
     }
-    const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
+    const i = p === null ? -1 : cellWith(p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
   }
@@ -1082,7 +1129,7 @@
     const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
     filter = f;
     members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, judge)).map((p) => p.id)) : null;
-    const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
+    const i = currentId === null ? -1 : cellWith(currentId);
     cursor = i >= 0 ? i : null;
     selected = keepShown(selected, shownIds());
     if (cursor === null) gridEl?.scrollTo(0, 0);
@@ -1165,7 +1212,10 @@
    *  saved into each photo's edit; one undo step puts every edit back.
    *  Turns wait for the one before, so two quick presses turn twice. */
   let turning: Promise<void> = Promise.resolve();
-  function turnPhotos(targets: Photo[], dir: 1 | -1) {
+  function turnPhotos(chosen: Photo[], dir: 1 | -1) {
+    // Of a RAW and JPEG shot, the file Edit opens.
+    const targets = chosen.filter(editable).map(toEdit);
+    sayLeftOut(chosen);
     if (!targets.length) return;
     const lead = targets[0];
     turning = turning.then(async () => {
@@ -1186,6 +1236,7 @@
       } finally {
         saving--;
       }
+      keepCells();
       const before = { flag: lead.flag, rating: lead.rating, color: lead.color };
       undoStack = remember(undoStack, { id: lead.id, before, edits: done }, lead);
     });
@@ -1247,6 +1298,7 @@
           ),
         )
         .then((done) => {
+          keepCells();
           // Edited since the turn (409): that edit stays, and asking again
           // would not change it. Anything else can be undone once more.
           const again = edits.filter((_, i) => {
@@ -1462,11 +1514,11 @@
     photos = fresh;
     selected = keepShown(selected, shownIds());
     if (cursor !== null) {
-      const i = shown.findIndex((p) => p.id === openId);
+      const i = cellWith(openId);
       cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
     }
     if (loupe !== null) {
-      const i = shown.findIndex((p) => p.id === openId);
+      const i = cellWith(openId);
       if (i >= 0) movePhoto(i);
       else if (shown.length) movePhoto(Math.min(loupe, shown.length - 1));
       else closePhoto();
@@ -1474,9 +1526,17 @@
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Leave a card's page once it is unmounted. */
+  async function ejectOpen() {
+    if (importing.open && (await importing.eject(importing.open))) goTo('#/');
+  }
+
   function poll() {
     clearTimeout(timer);
     if (document.visibilityState !== 'visible') return; // resumes on return
+    importing.look().catch(() => {
+      /* no word on cards this time */
+    });
     refresh()
       .catch(() => {
         /* the server may be restarting; try again next time */
@@ -1502,6 +1562,7 @@
       .catch(() => {
         /* defaults until the next load */
       });
+    importing.look().catch(() => {});
     refresh()
       .then(applyHash)
       // After the grid, so a project in the library opens where it is.
@@ -1555,7 +1616,7 @@
 
 <div
   class="app"
-  class:has-folder={folderId !== null}
+  class:has-folder={folderId !== null || importing.open !== null}
   class:resizing
   style:--foot="{infoShown ? infoSettled : 0}px"
   style:--folders-w="{foldersW}px"
@@ -1563,9 +1624,9 @@
   <TopBar
     {crumbs}
     onback={leavePhoto}
-    count={shown.length}
+    count={importing.open !== null ? importing.cells.length : shown.length}
     total={members ? bursted.cells.length : null}
-    away={folderId !== null || editing !== null}
+    away={importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
     {scanning}
     onrescan={startRescan}
@@ -1580,16 +1641,30 @@
           title: 'Export the edited photo',
           run: showExport,
         }
+      : importing.open !== null
+      ? {
+          kind: 'import',
+          enabled: !!importing.photos?.read && !importing.photos.read_only && (importing.running || importing.chosen.length > 0 || importing.videos.length > 0),
+          title: importing.running ? 'The import under way' : 'Import the chosen photos',
+          run: () => (importing.window = importing.running ? 'copy' : 'folder'),
+        }
       : loupe !== null
-      ? { kind: 'edit', enabled: true, title: 'Edit (E)', run: () => openEdit(loupe) }
+      ? {
+          kind: 'edit',
+          enabled: true,
+          off: !!shown[loupe] && !editable(shown[loupe]),
+          title: editable(shown[loupe]) ? 'Edit (E)' : 'Edited in glitchRx',
+          run: () => openEdit(loupe),
+        }
       : {
           kind: 'edit',
           // Off with nothing selected: you edit what you chose (D-51).
           enabled: folderId !== null && selected.size > 0,
+          off: selected.size > 0 && !shown.some((p) => selected.has(p.id) && editable(p)),
           title: !selected.size
             ? 'Select a photo to edit'
             : selected.size === 1
-              ? `Edit ${shown.find((p) => selected.has(p.id))?.name ?? 'the photo'} (E)`
+              ? `Edit ${shown.filter((p) => selected.has(p.id)).map((p) => toEdit(p).name)[0] ?? 'the photo'} (E)`
               : `Edit the ${selected.size} selected photos, one by one (E)`,
           run: editSelection,
         }}
@@ -1613,7 +1688,7 @@
 
   <aside class="folders">
     <div class="list" bind:this={listEl}>
-    {#if root && root.total > 0}
+    {#if root && (root.total > 0 || importing.cards.length)}
       <FolderTree
         {root}
         {levels}
@@ -1629,6 +1704,13 @@
         onexclude={(f) => excludeDialog?.show(f)}
         {allOpen}
         onall={() => openAll()}
+        cards={importing.cards}
+        card={importing.open}
+        copying={importing.running && importing.job ? `${(importing.job.copied + importing.job.skipped).toLocaleString()} of ${importing.job.total.toLocaleString()}` : null}
+        oncard={(id) => {
+          goTo(`#/card/${id}`);
+          if (importing.running) importing.window = 'copy';
+        }}
       />
     {:else if scanning}
       <p class="note">Scanning the library...</p>
@@ -1645,7 +1727,9 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
   <main class="stage" bind:this={gridEl} onpointerdown={stageDown} onclick={stageClick}>
-    {#if error}
+    {#if importing.open !== null}
+      <CardView oneject={ejectOpen} />
+    {:else if error}
       <p class="note">{error}</p>
     {:else if folderId === null}
       <p class="note">Choose a folder.</p>
@@ -1793,6 +1877,7 @@
   <InfoBar
     bind:this={infoBar}
     photo={infoAt !== null ? (shown[infoAt] ?? null) : null}
+    files={infoAt !== null && shown[infoAt] ? stackFiles(shown[infoAt]) : []}
     near={infoNear}
     onnext={infoStep}
     marked={loupe !== null}
@@ -1819,6 +1904,7 @@
 />
 <ExportDialog bind:this={exportDialog} />
 <SavedNotice />
+<ImportDialog {libraryName} onshow={(id) => goTo(`#/f/${id}`)} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
 <FindSheet

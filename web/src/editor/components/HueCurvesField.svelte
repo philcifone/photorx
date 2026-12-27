@@ -7,7 +7,7 @@
   // change on another tab is not forgotten. The tabs are the card's own,
   // not part of the recipe or its history.
   //
-  // The pipette arms the color picker (the gray-point picker's loupe): the
+  // The pipette arms the color picker (PickPainter): the
   // color under it, as it reaches this step, puts a point on the open
   // curve where that color sits, ready to drag.
   import Pipette from '@lucide/svelte/icons/pipette';
@@ -79,8 +79,8 @@
       class:on={armed}
       onclick={() => app.toggleColorPick(uid, curve)}
       title={grays
-        ? 'Pick a gray on the photo: drag the loupe onto it'
-        : 'Pick a color on the photo: drag the loupe onto it'}
+        ? 'Pick a gray on the photo: slide to it and let go'
+        : 'Pick a color on the photo: slide to it and let go'}
       aria-label="Pick on the photo"
       aria-pressed={armed}
     >

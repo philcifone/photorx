@@ -40,7 +40,6 @@ Updated 2026-12-27.
 ## Waiting on Phil
 
 - **The Channel mixer's icon:** a blender for now.
-- **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
@@ -55,25 +54,30 @@ Updated 2026-12-27.
 - photoRx's desktop crop keeps the panel's column, empty, where glitchRx
   shrinks it to nothing: your call whether to match.
 
+## Watching
+
+- **RUSTSEC-2026-0724** (`zbus` 5, in the Linux desktop app): let through in
+  `.cargo/audit.toml`. At each release and block of work, look for a stable
+  `tauri-plugin-single-instance` that takes `zbus` 6.9 or later; then update,
+  and take out the exception and the CHANGELOG's known issue.
+
 ## In progress
 
-**0.19.0** (ROADMAP). How its branches work:
+**0.19.0** (ROADMAP), in phases: one branch each, `0.19.0-phase-N`, one commit
+per feature, so each can be reverted alone. Phil decides when a phase is over,
+and merges then.
 
-- **Importing a card:** its brief and options round, on a branch of its own,
-  `card-import-options`. First.
-- **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
-  One commit per feature, so each can be reverted alone. Phil decides when the
-  phase is over, and merges then.
+- ✓ **Phase 1: import and small tools.** Merged, with `rx-ui` 0.9.0 pinned.
+- ▶ **Phase 2: one mask tool.** Its brief and options round, for Phil to pick
+  from. Nothing built.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
-`~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two
-(`docs/options/black-and-white-2/`) waits for Phil's picks.
+`~/coding/photoraxia-bw`): a brief and two rounds of an options page, both
+picked. Not built.
 
 ## Next up
 
-- **0.19.0:** the card import options round, with the small items in phase 1
-  while Phil looks at it; then one mask tool (brief and options round), black
-  and white, and film looks.
+- **0.19.0, phase 3:** black and white, picked and ready to build.
 
 Later, no order:
 

@@ -20,6 +20,7 @@
     name,
     icon: Icon = Folder,
     count = null,
+    note = null,
     depth = 0,
     selected = false,
     go = false,
@@ -36,6 +37,8 @@
     icon?: Component<any>;
     /** Photos in it and below it; null shows none. */
     count?: number | null;
+    /** Said where the count is, in the accent: a card's "212 new". */
+    note?: string | null;
     /** How many levels in, in the tree. */
     depth?: number;
     /** What the grid is showing. */
@@ -129,6 +132,7 @@
     <span class="icon"><Icon size={20} strokeWidth={1.75} /></span>
     <span class="name" class:wrap>{name}</span>
     {#if count !== null}<span class="count">{count.toLocaleString()}</span>{/if}
+    {#if note}<span class="count said">{note}</span>{/if}
     {#if go}<span class="end"><ChevronRight size={18} strokeWidth={1.75} /></span>{/if}
   </button>
 </div>
@@ -227,6 +231,9 @@
     color: var(--fg-dim);
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
+  }
+  .count.said {
+    color: var(--accent);
   }
   .end {
     flex: none;

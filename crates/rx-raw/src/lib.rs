@@ -44,7 +44,7 @@ pub mod wb;
 
 #[doc(hidden)]
 pub use curve::Shape;
-pub use develop::{Develop, VERSION};
+pub use develop::{COLOR_NOISE, Develop, VERSION};
 #[doc(hidden)]
 pub use develop::{LOOK_1, LOOK_3, Look};
 pub use lens::lens_profile;

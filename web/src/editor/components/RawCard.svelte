@@ -8,7 +8,10 @@
   // While smushed it is locked, for the smush is a picture of the developed
   // raw. The key says so (a lock, "Smushed"); a tap turns it into Unsmush for a
   // few seconds, and a second tap does that, which gives the toolbox back.
+  // The toolbox keeps this row at its top, so the same key, in the same
+  // place, reads Done there and goes back to the steps.
   import Aperture from '@lucide/svelte/icons/aperture';
+  import Check from '@lucide/svelte/icons/check';
   import Lock from '@lucide/svelte/icons/lock';
   import UnfoldVertical from '@lucide/svelte/icons/unfold-vertical';
   import { app } from '../lib/app.svelte';
@@ -59,6 +62,7 @@
     if (d.rebuild_highlights) parts.push('rebuilt');
     if (d.sharpen) parts.push(`sharpen ${Math.round(d.sharpen)}`);
     if (d.noise || d.color_noise) parts.push('NR');
+    else if (d.color_noise === 0) parts.push('no NR');
     return parts.length ? parts.join(' · ') : 'As shot';
   });
 </script>
@@ -78,6 +82,11 @@
         {#if offer}<UnfoldVertical size={18} strokeWidth={1.75} />{:else}<Lock size={16} strokeWidth={1.75} />{/if}
         <span class="what">{offer ? 'Unsmush' : 'Smushed'}</span>
       </button>
+    {:else if app.rawing}
+      <button class="tool raised glow lit" onclick={() => app.applyRaw()} title="Done: keep the settings and go back to the steps">
+        <Check size={18} strokeWidth={1.75} />
+        <span class="what">Done</span>
+      </button>
     {:else}
       <button
         class="tool raised glow opens"
@@ -95,6 +104,11 @@
 </div>
 
 <style>
+  /* As Canvas beside it (PhotoTools). */
+  .section-label {
+    font-size: 0.9rem;
+  }
+
   /* The key stands on the panel itself, as the Canvas keys beside it do
      (PhotoTools), and fills its column, its words in the middle. */
   .tool {

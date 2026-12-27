@@ -39,7 +39,20 @@ Tests enforce these.
    photo is carried over byte for byte (D-57). In production the library is also mounted read-only, as a second
    guard, with the export folder as a separate writable mount. At startup the server checks whether the library is writable
    (`statvfs`) and, if so, prints that the second guard is missing.
-2. **No import.** The index mirrors the disk. A new file appears without a user
+
+   **Import adds files.** When the user starts an import, photoRx may make new
+   folders and new files under the library, in the folder the user chose,
+   copied byte for byte from the card the user chose. It never replaces,
+   renames or changes a file that was there. While a copy is being made it has
+   a hidden name of photoRx's own (`.photorx-import-*`); it gets its real name
+   only once it is complete and checked, in one step that fails if the name is
+   taken. Those hidden files are the only ones in the library photoRx may
+   rename or delete. The source is opened read-only: nothing on it is written,
+   renamed or deleted. photoRx may mount a card, always read-only, when the
+   user opens it; ejecting unmounts it and does nothing else.
+2. **No import step.** Import is a way to copy files, not a way into the index:
+   a copied file is found by the scanner like any other, and one copied by hand
+   is its equal. The index mirrors the disk. A new file appears without a user
    action; a missing file is marked missing, never forgotten, so its decisions
    come back if it returns.
 3. **Decisions outlive paths.** A rename or move keeps ratings, flags, labels,
@@ -239,6 +252,11 @@ new mount point is a config change. Every decision change also bumps
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
 | `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
+| `GET /api/cards` | the cameras' cards in this computer: found, ready or ejected, and how many new photos (section 9.1) |
+| `POST /api/cards/{id}/open`, `/eject` | mount a card read-only and read it; unmount it |
+| `GET /api/cards/{id}/photos`, `/thumb?path=` | what is on it, each new, here or deleted before; a small picture |
+| `GET`, `POST /api/import` | the running or last import; start one: `{card, files, into, name}` |
+| `POST /api/import/again`, `/cancel` | carry on with what is left; stop |
 
 Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
 
@@ -327,11 +345,14 @@ Views:
 - **Stacks** (D-22): files of the same shot (`DSCF0007.RAF` and
   `DSCF0007.JPG`, same folder and base name) show as one cell. A decision on a
   stack applies to the stack. A small format label on the cell says what it
-  holds.
+  holds, and tapping it shows each file. Closed, Edit and Turn work on the raw,
+  unless only the JPEG has an edit already; the cell shows the JPEG until the
+  raw has an edit, then the raw. To edit the JPEG, open the stack first.
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,
-  format and file size (a phone leaves the size out), and in the loupe a lit
+  format and file size (a phone leaves the size out; a closed stack gives its
+  files instead, `DSCF0007.RAF & .JPG`), and in the loupe a lit
   aperture at its right end if the photo is edited. The chevron, a tap on
   the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
   keywords and notes to edit, then the EXIF and file details); K opens it
@@ -356,7 +377,7 @@ Views:
   photo's edit as the crop screen's would (15.6), moving its crop, masks
   and spots; a photo with no edit gets one holding only the turn. Undo
   puts each edit back exactly as it was, unless the photo was edited since
-  the turn: that edit is kept, and undo says so. In a stack, the file shown.
+  the turn: that edit is kept, and undo says so. In a stack, the file Edit opens.
 - **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
@@ -545,6 +566,43 @@ searched and copied; a letter the font lacks prints as `?`. Helvetica,
 when chosen, is the reader's own and covers Latin-1 only. Up to 2,000
 photos a sheet.
 
+### 9.1 Import from a card
+
+`crates/photorx/src/import.rs`; the page's side is `lib/import.svelte.ts`.
+
+- **Finding a card.** `lsblk`, asked with the page's poll: a removable drive
+  (or a laptop's own card slot) with FAT or exFAT, which is what cameras write.
+  A mounted one needs a `DCIM` folder. One not mounted is listed as found, and
+  mounted only when opened, by `udisksctl`, read-only; with no `DCIM` it is
+  unmounted again. Hard disks in USB cases do not call themselves removable, and
+  are never offered. UDisks lets whoever is logged in at the computer mount a
+  card; a server nobody is logged in on needs a polkit rule, or the card mounted
+  some other way. On a Mac, cards are mounted by the system, under `/Volumes`.
+- **Any signed-in device** may see a card and import from it.
+- **Here already** is the relinking test: the same size, then the same
+  fingerprint. A photo that was in the library and is gone says so, and is not
+  chosen.
+- **A copy:** read once, hashed (BLAKE3) as it is written under its hidden name,
+  flushed, read back and hashed again; a mismatch gets one more try. A shot's
+  files (RAW, JPEG, `.xmp`) are all checked before any is named, and share a
+  number when a name is taken (`-2`). A file already there, byte for byte, is
+  left and counted as there.
+- **One import at a time,** on the server. It stops when asked, when the card
+  goes, or when the disk is full, keeps what is done, and can carry on until
+  photoRx restarts. 1 GB is kept free.
+- **The folder** is `DATE_NAME` in the folder used last (the `import_dir`
+  setting, relative to the library). It may exist already. The date is the
+  day of the import, the first photo's, or none (the choice is remembered on
+  the device), and can be typed over; either part may be empty, not both.
+- **Splits** give one import several folders: a table, `SPLITS` in
+  `lib/card.ts`, with a switch in the window for each that would make more
+  than one. By month is the only one: `2026-06_NAME`. A shot's files stay
+  together, in its earliest file's part. The window shows each part's first
+  pictures (3 on a phone, 5 wider) and how many more there are; only those are
+  read.
+- **Photos already here** can be chosen by hand, under All, and copied again to
+  another folder. In a folder that has the same file, they are left alone.
+
 ## 10. glitchRx: two apps in step
 
 There is no handoff (D-65): each app opens only its own files. A photo
@@ -605,7 +663,7 @@ second glitchRx. The library is never written (section
 | Vibrance | photoRx `vibrance` | D-67: `vibrance` and `saturation`, -100 to 100, in OKLab, lightness and hue kept. **Saturation** multiplies every color's chroma by 1 + s (twice at 100, none at -100). **Vibrance** multiplies it by 1 + v x (1 - c / 0.2)^2 (up to twice for a near-gray, nothing from chroma 0.2), and, for plus, holds skin hues back (centered on OKLCh 60 degrees, 30 either side, smoothstep; 40% of the boost kept at the middle). A color pushed past range (below 0, or above 1 on a finished picture; before rx-raw's tone curve only below 0) is eased back along its own chroma (bisection) rather than clipped per channel, so hue holds. The Raw bar's Vibrance and Saturation are the same engine. |
 | Dehaze | photoRx `dehaze` | D-67: `amount`, -100 to 100, the dark channel prior (He, Sun and Tang 2009), in linear light. Measured on a grid of the whole picture, at most 600 px on the long side (block means): the dark channel is each cell's lowest channel, eroded over a square of 0.02 of the long side; the haze's color is the mean of the top 0.1% of it; the haze map is 0.95 x the dark channel of the grid over that color, refined by a guided filter (reach 0.05 of the long side, edge 0.03) guided by brightness over the haze's color. Each pixel reads the filter's coefficients bilinearly from the grid and applies them to its own brightness, so the map follows edges at any size and previews, zoomed patches and exports agree. Plus: `(I - A) / max(1 - amount x haze, 0.1) + A`. Minus: a veil toward the haze's color, 0.2 to 0.6 of the way by the haze map, times the amount. The Raw bar's Dehaze is the same engine, its grid taken from the sensor through white balance, highlights and the color matrix. About 0.05 s on a preview. |
 | Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.06 s on a 2048 px preview and 0.7 s on 24 MP with every size moved (16 threads). |
-| Sharpen and noise | photoRx `sharpen` | One tool, two sides: a guided filter smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
+| Sharpen and noise | photoRx `sharpen` | A guided filter evens out specks of color, brightness kept (`color_noise`, since 0.19.0: an older photoRx refuses a step that uses it), another smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Collage | glitchRx's `collage` | Pieces of the photo, each cut out by an outline and drawn again as copies, which are moved, sized, turned or flipped; the original stays (below). |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
@@ -825,7 +883,11 @@ its next step (`edit::stop`), and the steps already run stay kept.
   and writes its own. glitchRx removes the location from the original
   inside; photoRx keeps it (D-60). photoRx's may hold a RAF original (D-57).
 - A `.phrx` opens only in photoRx, and a `.glrx` is edited only in
-  glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures.
+  glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures. The
+  server refuses to save or export an edit of one (403); an edit from before
+  that can still be removed. In the app the Edit key looks off for one and a
+  press says why, the edit strip leaves them out, and Edit or Turn on a
+  selection does the others and says how many were left out.
 - **A `.snrx` is scanRx's** (its SPEC 6.1): one film frame in the same
   container, `mimetype` `application/vnd.scanrx.project`, `format =
   "scanrx-project"`, version 1 (a newer one is refused). photoRx reads
@@ -915,6 +977,47 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - **Arrow keys on a slider:** left and right step the slider under the mouse by
   one value, ten with Shift; anywhere else they go to the next photo. In the
   crop screen, too, they step the slider under the mouse or last clicked.
+- **The magnifier** (`rx-ui`'s `Magnifier`), for a finger or a pen on fine work:
+  a small brush, a mask's handle or point, a loop, the crop frame's corners and
+  edges, Draw lines, and Retouch's spots. A round lens in a top corner of the
+  stage, which changes corner when the finger comes near, shows 2.2 times what
+  lies under what is being placed (the handle itself, not the fingertip), with
+  its lines but not its handles. Not while a whole shape or the frame moves, nor
+  under a mouse, which covers nothing. On unless switched off in Settings, per
+  device.
+- **The lens on the photo** (`Lens.svelte`): hold the Canvas zoom key, and a
+  round lens stands on the photo, showing what is under it at 100% (twice the
+  view once that is there), from the same full-resolution parts a zoomed view
+  asks for. It is dragged, or moved with the arrow keys, and stays where it is
+  left, in shares of the picture, from photo to photo; a tap on the key or
+  Escape puts it away. Holding the photo shows the original in it too. It steps
+  aside while masks, spots, a Collage's pieces or the pipette have the fingers.
+- **Retouch** has round spots, which Heal or Clone, and brush strokes, which
+  only clone: heal's math is for circles. Both are entries of the step's `spots`
+  text, in the order they are applied, joined by `; `. Positions are shares of
+  the photo's width and height, `r` a share of its long edge:
+  - `h` or `c`, then `x y r sx sy`, then `feather opacity` when not the defaults;
+  - `b x y r sx sy feather opacity x1 y1 ...`, a stroke: always all seven, then
+    its points after the first, up to 512 in all. Every point copies from the
+    same distance away, `(sx - x, sy - y)`, out of the picture as it was before
+    the stroke.
+
+  A version from before strokes refuses a step that has one, and says so; it
+  never drops it. With the brush in hand a drag paints over anything but the
+  picked stroke, which it moves; a tap picks one, or puts the pick away. The
+  server picks a new one's source: the place nearby that looks like what is on
+  both sides of the stroke, so not another piece of the same wire.
+- **The save format** is a setting (`save_format` in `config.toml`), the same on
+  every device and blank until chosen. While it is, Export saves nothing; the
+  first format picked on the sheet becomes the setting. After that the sheet
+  opens on it whatever was saved last, and another picked there is for that time
+  only. Save over keeps the format of the file it writes. Each format's own
+  settings (quality and so on) stay with the browser.
+- **The pipette** (Raw's gray point; Hue EQ, Neutrals EQ and Zone EQ) has the
+  same lens at 7 times, the pixel outlined and its color round the rim. A finger
+  slides on the photo and lets go to pick; under a mouse the lens stays beside
+  the pointer and a click picks. Two fingers still zoom, and pick nothing. By
+  keyboard: arrows, Shift for ten, Enter, Escape.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").
@@ -995,8 +1098,9 @@ the project". JPEG, PNG, TIFF and RAF photos.
 RAF (X-Trans included), CR2 and DNG are developed from the sensor's data
 at 16 bits by `crates/rx-raw` (its README), shared with glitchRx; the
 Raw card sets what belongs before the steps. It opens the Raw toolbox in the
-steps' place: a header that stays at the top with Done, and
-five cards scrolling under it: White balance (with the gray-point picker),
+steps' place. The panel's top row stays: its Raw toolbox key reads Done and goes
+back to the steps, and the Canvas keys work as before, the magnifier included.
+Crop opened from there comes back there. Under the row, five cards scroll: White balance (with the gray-point picker),
 Light, Curves, Color, and Detail (with Dehaze, Rebuild highlights and Show
 clipped). Each folds to a line saying what it changed, Curves to its curve in
 small; which are open is remembered on the device. Reset is under the last.
@@ -1007,7 +1111,9 @@ finished, as a 16-bit linear DNG.
 
 **A raw keeps the look it was edited with.** `[develop]` records the version of
 the developing, which decides the default look: 1 and 2 share the first, 3 has
-a softer, deeper black, more contrast, and darks that keep their color. A new
+a softer, deeper black, more contrast, and darks that keep their color, and 4
+adds color noise cleaned at 25. That one is written as set, a 0 included, and
+left out at 25; a DNG photoRx wrote finished has none by default. A new
 edit of a raw records the current version from its first change, even with
 nothing else set. An edit that does not say, with no table or from an older
 page, is version 2, for ever: raising that would change every old edit. Reset in

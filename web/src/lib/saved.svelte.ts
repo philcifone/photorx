@@ -14,8 +14,8 @@ export interface Notice {
   /** Bumped for each notice, so a new one restarts the timer. */
   n: number;
   /** `edit`: a photo's edit that was not saved or put back; `name` is the
-   *  whole headline then. */
-  kind: 'saved' | 'downloading' | 'failed' | 'edit';
+   *  whole headline then. `note`: the same, but nothing went wrong. */
+  kind: 'saved' | 'downloading' | 'failed' | 'edit' | 'note';
   name: string;
   /** Where it went (desktop), or the error. */
   detail: string;
@@ -36,6 +36,11 @@ class Delivery {
   /** Say what became of a photo's edit, over whatever is on screen. */
   say(headline: string, detail: string) {
     this.show('edit', headline, detail);
+  }
+
+  /** Say something that is not a failure. */
+  tell(headline: string, detail: string) {
+    this.show('note', headline, detail);
   }
 
   dismiss() {

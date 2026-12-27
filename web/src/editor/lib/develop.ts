@@ -6,6 +6,9 @@ import type { Develop } from './types';
 
 const signed = (v: number, digits: number) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
 
+/** photoRx: the first developing that cleans color noise by default. */
+export const COLOR_NOISE_FROM = 4;
+
 /** photoRx: whether anything is set. The version alone, which every edit of
  *  a raw carries, says only which look it has. */
 export const developSet = (d: Develop | undefined): boolean => !!d && Object.keys(d).some((k) => k !== 'version');
@@ -28,7 +31,8 @@ export function describeDevelop(d: Develop): string {
   if (d.curve) parts.push('curve');
   if (d.rebuild_highlights) parts.push('rebuilt highlights');
   plain(d.noise, 'noise');
-  plain(d.color_noise, 'color noise');
+  // A 0 is said too: the default may not be.
+  if (d.color_noise !== undefined) parts.push(`color noise ${d.color_noise.toFixed(0)}`);
   plain(d.sharpen, 'sharpen');
   plus(d.dehaze, 'dehaze');
   plus(d.vibrance, 'vibrance');

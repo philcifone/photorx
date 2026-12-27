@@ -49,7 +49,14 @@ use crate::{Error, Picture, Result, math};
 /// Version 3: a new look ([`LOOK_3`]), richer and with deeper blacks. The
 /// settings mean what they did, but the picture differs, so a version 2
 /// table stays version 2 and keeps [`LOOK_1`].
-pub const VERSION: u32 = 3;
+///
+/// Version 4: version 3's look, with color noise cleaned unless told not to
+/// ([`COLOR_NOISE`]).
+pub const VERSION: u32 = 4;
+
+/// How hard color noise is cleaned when an edit does not say, from version 4
+/// on. The noise is measured on each raw, so one number suits every ISO.
+pub const COLOR_NOISE: f64 = 25.0;
 
 /// A raw's development settings: photoRx's `[develop]` table (D-60).
 ///
@@ -66,14 +73,15 @@ pub const VERSION: u32 = 3;
 /// curve = "0:0/64:52/192:204/255:255"  # the Curves step's points
 /// rebuild_highlights = true  # clipped channels rebuilt
 /// noise = 30           # 0 to 100, grain cleaned
-/// color_noise = 25     # 0 to 100, color blotches cleaned
+/// color_noise = 40     # 0 to 100, color blotches cleaned; 25 if left out
 /// dehaze = 40          # -100 to 100, haze taken away (minus adds it)
 /// vibrance = 30        # -100 to 100, muted colors first
 /// saturation = -10     # -100 to 100, every color alike
 /// sharpen = 40         # 0 to 100, fine detail brought out
 /// ```
 ///
-/// Zeros are left out when written, and so is a white balance as shot;
+/// Zeros are left out when written (but for color noise's, as its default is
+/// 25 from version 4 on), and so is a white balance as shot;
 /// everything missing reads as the raw as shot, so an empty table is
 /// exactly that.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -124,9 +132,10 @@ pub struct Develop {
     /// (`denoise.rs`).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub noise: f64,
-    /// 0 to 100: how hard color noise (blotches) is cleaned.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub color_noise: f64,
+    /// 0 to 100: how hard color noise (blotches) is cleaned; none for the
+    /// version's own ([`Sensor::color_noise`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_noise: Option<f64>,
     /// -100 to 100 (D-67): haze taken away, or with a minus added
     /// (rx-develop's `Haze`, in linear light before the tone).
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -176,7 +185,7 @@ impl Develop {
         curve: None,
         rebuild_highlights: false,
         noise: 0.0,
-        color_noise: 0.0,
+        color_noise: None,
         dehaze: 0.0,
         vibrance: 0.0,
         saturation: 0.0,
@@ -202,7 +211,7 @@ impl Develop {
             && no_curve(&self.curve)
             && !self.rebuild_highlights
             && self.noise == 0.0
-            && self.color_noise == 0.0
+            && self.color_noise.is_none()
             && self.dehaze == 0.0
             && self.vibrance == 0.0
             && self.saturation == 0.0
@@ -250,7 +259,10 @@ impl Develop {
         if !(0.0..=100.0).contains(&self.noise) {
             return Err(Error("noise is 0 to 100".into()));
         }
-        if !(0.0..=100.0).contains(&self.color_noise) {
+        if self
+            .color_noise
+            .is_some_and(|n| !(0.0..=100.0).contains(&n))
+        {
             return Err(Error("color noise is 0 to 100".into()));
         }
         if !(0.0..=100.0).contains(&self.sharpen) {
@@ -311,7 +323,7 @@ pub const LOOK_1: Look = Look {
     hold: 0.0,
 };
 
-/// Version 3's look: more contrast, a soft black that deepens the darkest
+/// The look of versions 3 and 4: more contrast, a soft black that deepens the darkest
 /// tones without clipping any, and dark tones that keep their color's
 /// proportions.
 pub const LOOK_3: Look = Look {
@@ -351,6 +363,16 @@ impl Sensor {
             PLAIN
         } else {
             look_of(settings.version)
+        }
+    }
+
+    /// How hard color noise is cleaned here when an edit made with
+    /// developing `version` does not say. A finished picture had it done.
+    pub fn color_noise(&self, version: u32) -> f64 {
+        if version >= 4 && !self.finished {
+            COLOR_NOISE
+        } else {
+            0.0
         }
     }
 
@@ -641,7 +663,10 @@ impl Sensor {
             w,
             h,
             (settings.noise / 100.0) as f32,
-            (settings.color_noise / 100.0) as f32,
+            (settings
+                .color_noise
+                .unwrap_or_else(|| self.color_noise(settings.version))
+                / 100.0) as f32,
         );
         // Rows (and, for noise reduction, tiles) of the drawn rectangle,
         // which is the whole picture unless a part was asked for.
@@ -709,6 +734,40 @@ impl Sensor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Color noise left alone: these tiny pictures are all edges, which
+    /// measure as noise.
+    const QUIET: Develop = Develop {
+        color_noise: Some(0.0),
+        ..Develop::DEFAULT
+    };
+
+    /// Version 4 is version 3 with its color noise cleaned, unless told not
+    /// to be; before it, and on a finished picture, nothing is cleaned.
+    #[test]
+    fn color_noise_is_cleaned_by_default_from_version_4() {
+        let px: Vec<u16> = (0..64 * 64 * 3u32)
+            .map(|i| 9000 + (i.wrapping_mul(2_654_435_761) >> 21) as u16)
+            .collect();
+        let mut s = Sensor::from_parts(64, 64, px, [1.0; 3]);
+        let by = |s: &Sensor, version, color_noise| {
+            let d = Develop {
+                version,
+                color_noise,
+                ..Develop::DEFAULT
+            };
+            s.render(&d, None).unwrap().samples
+        };
+        assert_eq!(by(&s, 4, None), by(&s, 3, Some(COLOR_NOISE)));
+        assert_eq!(by(&s, 4, Some(0.0)), by(&s, 3, None));
+        assert_ne!(by(&s, 4, None), by(&s, 3, None));
+        s.finished = true;
+        assert_eq!(by(&s, 4, None), by(&s, 4, Some(0.0)));
+        // A 0 is a choice, so it is written.
+        assert!(!QUIET.is_as_shot());
+        let text = toml::to_string(&QUIET).unwrap();
+        assert_eq!(text, "version = 4\ncolor_noise = 0.0\n");
+    }
 
     /// A sensor of one color everywhere (camera RGB, 1.0 = sensor white).
     fn flat(w: usize, h: usize, rgb: [f32; 3], as_shot: [f32; 3]) -> Sensor {
@@ -864,12 +923,16 @@ mod tests {
 
     #[test]
     fn rebuilding_keeps_a_clipped_cloud_s_shape() {
+        let rebuild = Develop {
+            rebuild_highlights: true,
+            ..QUIET
+        };
         // Green clipped in both halves; red and blue, amplified less by
         // this white balance, did not, and differ.
         let s = halves([1.2, 1.0, 1.2], [1.5, 1.0, 1.5], [2.0, 1.0, 1.6]);
-        let (a, b) = ends(&s.render(&Develop::default(), None).unwrap());
+        let (a, b) = ends(&s.render(&QUIET, None).unwrap());
         assert_eq!(a, b, "eased to white, both halves alike");
-        let (a, b) = ends(&s.render(&REBUILD, None).unwrap());
+        let (a, b) = ends(&s.render(&rebuild, None).unwrap());
         assert!(
             a[0] < b[0],
             "rebuilt: the brighter half is brighter, {a:?} {b:?}"
@@ -886,7 +949,7 @@ mod tests {
         let s = halves([1.2, 0.85, 0.75], [1.6, 1.0, 1.0], [2.0, 1.0, 1.6]);
         let down = Develop {
             exposure: -1.0,
-            ..Develop::DEFAULT
+            ..QUIET
         };
         let up = Develop {
             exposure: -1.0,
@@ -926,7 +989,7 @@ mod tests {
         );
         // Kept as one line in the table.
         let text = toml::to_string(&REBUILD).unwrap();
-        assert_eq!(text, "version = 3\nrebuild_highlights = true\n");
+        assert_eq!(text, "version = 4\nrebuild_highlights = true\n");
         assert!(!REBUILD.is_as_shot());
     }
 
@@ -949,7 +1012,7 @@ mod tests {
         let diagonal = with("0:0/255:255");
         assert_eq!(s.render(&diagonal, None).unwrap().samples[0], plain);
         assert!(diagonal.is_as_shot());
-        assert_eq!(toml::to_string(&diagonal).unwrap(), "version = 3\n");
+        assert_eq!(toml::to_string(&diagonal).unwrap(), "version = 4\n");
         // Written and read as the Curves step's text.
         let d = with("0:0/64:52/192:204/255:255");
         let text = toml::to_string(&d).unwrap();
@@ -965,16 +1028,16 @@ mod tests {
     fn vibrance_and_saturation_move_color_not_gray() {
         // A muted blue half and a gray half.
         let s = halves([0.10, 0.11, 0.15], [0.12, 0.12, 0.12], [1.0; 3]);
-        let plain = ends(&s.render(&Develop::default(), None).unwrap());
+        let plain = ends(&s.render(&QUIET, None).unwrap());
         let spread = |p: [u16; 3]| p.iter().max().unwrap() - p.iter().min().unwrap();
         for d in [
             Develop {
                 vibrance: 80.0,
-                ..Develop::DEFAULT
+                ..QUIET
             },
             Develop {
                 saturation: 60.0,
-                ..Develop::DEFAULT
+                ..QUIET
             },
         ] {
             let (blue, gray) = ends(&s.render(&d, None).unwrap());
@@ -988,7 +1051,7 @@ mod tests {
         }
         let bw = Develop {
             saturation: -100.0,
-            ..Develop::DEFAULT
+            ..QUIET
         };
         let (blue, _) = ends(&s.render(&bw, None).unwrap());
         assert!(spread(blue) <= 2, "{blue:?}");
@@ -1139,7 +1202,7 @@ mod tests {
             },
             Develop {
                 noise: 50.0,
-                color_noise: 40.0,
+                color_noise: Some(40.0),
                 sharpen: 30.0,
                 ..Develop::DEFAULT
             },

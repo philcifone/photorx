@@ -25,7 +25,7 @@ camera's own settings.
 - **Vibrance**, **Saturation** and **Dehaze**, as the steps of the same
   names.
 - **Noise**, **Color noise** and **Sharpen**: cleaned on the raw itself,
-  before anything else.
+  before anything else. Color noise starts at 25 on a new edit.
 - **Rebuild highlights**: where the sensor clipped one or two colors, the
   color and shape are rebuilt from the ones that held, so a blown sky keeps
   its gradient. **Show clipped** marks what the sensor clipped.

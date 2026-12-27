@@ -5,7 +5,7 @@
      download started. It leaves after a few seconds, or stays while the
      pointer is on it. -->
 <script lang="ts">
-  import { CircleCheck, Download, FolderOpen, TriangleAlert, X } from '@lucide/svelte';
+  import { CircleCheck, Download, FolderOpen, Info, TriangleAlert, X } from '@lucide/svelte';
   import { delivery } from '../lib/saved.svelte';
 
   const STAY_MS = 6000;
@@ -40,6 +40,8 @@
         <CircleCheck size={20} strokeWidth={1.75} />
       {:else if n.kind === 'downloading'}
         <Download size={20} strokeWidth={1.75} />
+      {:else if n.kind === 'note'}
+        <Info size={20} strokeWidth={1.75} />
       {:else}
         <TriangleAlert size={20} strokeWidth={1.75} />
       {/if}
@@ -48,7 +50,7 @@
       <span>
         {#if n.kind === 'saved'}Saved <b class="name">{n.name}</b>
         {:else if n.kind === 'downloading'}Downloading <b class="name">{n.name}</b>
-        {:else if n.kind === 'edit'}{n.name}
+        {:else if n.kind === 'edit' || n.kind === 'note'}{n.name}
         {:else}Could not save{n.name ? ` ${n.name}` : ''}{/if}
       </span>
       <span class="dim small">{n.kind === 'saved' ? tilde(n.detail) : n.detail}</span>

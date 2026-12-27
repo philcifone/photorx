@@ -28,6 +28,7 @@
     addressQr,
     waitForServer,
     KINDS,
+    SAVE_FORMATS,
     type Settings,
     type SettingsView,
   } from '../lib/api';
@@ -444,18 +445,18 @@
       <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
 
       <!-- This device's, so it acts at once, as the theme does. -->
-      <h3 class="section-label">Masks</h3>
+      <h3 class="section-label">Editing on the photo</h3>
       <section class="group">
         <label class="row">
           <span class="text">
             <span>Magnifier</span>
-            <span class="dim small">Shows what your finger covers, for small brushes</span>
+            <span class="dim small">Shows what your finger covers, for fine work</span>
           </span>
           <input
             type="checkbox"
             class="switch"
-            checked={editor.tool.magnify}
-            onchange={(e) => editor.setTool({ magnify: e.currentTarget.checked })}
+            checked={editor.tool.magnifier}
+            onchange={(e) => editor.setTool({ magnifier: e.currentTarget.checked })}
           />
         </label>
         <label class="row">
@@ -552,6 +553,19 @@
 
       <h3 class="section-label">Export</h3>
       <section class="group">
+        <label class="row">
+          <span class="text">
+            <span>Save as</span>
+            <span class="dim small">What Export opens on, on every device</span>
+          </span>
+          <select
+            value={now.save_format ?? ''}
+            onchange={(e) => set('save_format', (e.currentTarget.value || null) as Settings['save_format'])}
+          >
+            {#if !now.save_format}<option value="">Not chosen</option>{/if}
+            {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+          </select>
+        </label>
         <div class="row">
           <span class="text">
             <span>Export folder</span>

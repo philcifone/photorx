@@ -48,6 +48,10 @@ describe('quarter turns', () => {
     const text = writeSpots([{ heal: true, x: 0.2, y: 0.3, r: 0.02, sx: 0.25, sy: 0.3, feather: 0.3, opacity: 1 }]);
     const [s] = readSpots(turnSpots(text, 1));
     expect([s.x, s.y, s.sx, s.sy, s.r]).toEqual([0.7, 0.2, 0.7, 0.25, 0.02]);
+    // A brush stroke, every point of it; and back.
+    const stroke = 'b 0.2000 0.3000 0.0040 0.2000 0.3300 0.30 1.00 0.5000 0.4000';
+    expect(turnSpots(stroke, 1)).toBe('b 0.7000 0.2000 0.0040 0.6700 0.2000 0.30 1.00 0.6000 0.5000');
+    expect(turnSpots(turnSpots(stroke, 1), -1)).toBe(stroke);
   });
 
   it('the frame counts turns round and turns its tilts', () => {
