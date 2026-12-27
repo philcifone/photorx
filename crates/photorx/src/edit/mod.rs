@@ -660,9 +660,14 @@ pub fn cutout(
         original.as_deref(),
         glitchrx_core::recipe::NEVER,
     )?;
-    let Some((area, rgba)) = cut else {
+    let Some((area, mut rgba)) = cut else {
         return Ok(None);
     };
+    // The photo is still there under what is clear: out with it, or a small
+    // piece is as big a file as the whole photo.
+    for px in rgba.chunks_exact_mut(4).filter(|px| px[3] == 0) {
+        px.fill(0);
+    }
     let img = image::RgbaImage::from_raw(area.w as u32, area.h as u32, rgba)
         .context("the piece's size")?;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -1284,6 +1289,14 @@ mod tests {
             assert!(r.abs_diff(255 - 25) <= 1, "{r}");
             assert_eq!(a, 255);
         }
+        // Beside an ellipse, within its box, nothing of the photo is left.
+        let round = rect.replace("rect", "ellipse");
+        let (_, png) = cutout(&recipe(&round, ""), 1, 1, &pic, None)
+            .unwrap()
+            .unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(img.get_pixel(0, 0).0, [0; 4]);
+        assert_eq!(img.get_pixel(5, 5).0[3], 255);
         // Nothing drawn yet: nothing cut out, and no error.
         assert!(cutout(&recipe("", ""), 1, 1, &pic, None).unwrap().is_none());
         assert!(cutout(&recipe(rect, ""), 0, 1, &pic, None).is_err());

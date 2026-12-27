@@ -673,7 +673,8 @@ the picture as it arrives at the step, never from another copy.
 
 It is worked on in its card (rx-ui's `CollageCard`, and `CollageStage` on the
 photo), by two keys of which one or neither is on; only a press changes that, and a new
-step opens with neither.
+step opens with neither. The copies' tiles are there from the start, and one
+tapped starts Move with it. The pieces' pictures load as the card opens.
 **Cuts:** a tile for each piece, and a key beside them that opens the tools for
 another (open while there is none). Each shape chosen there is a new piece, with
 the mask tools unchanged (the outline's id is `outline:`, its place in the step
