@@ -1,4 +1,4 @@
-//! Sharpening and noise reduction: one tool with two sides (SPEC 15.2),
+//! Sharpening and noise reduction: one tool (SPEC 15.2),
 //! set together because each works against the other.
 //!
 //! - **Noise** is a guided filter (He, Sun and Tang, 2010) with each
@@ -13,7 +13,12 @@
 //!   amount, is added to all three channels alike, so edges gain contrast
 //!   without colored fringes.
 //!
-//! Noise runs first, so sharpening does not bring the grain back up.
+//! - **Color noise** is the same guided filter on color alone, in a wider
+//!   window, as color blotches are bigger than grain: red and blue less the
+//!   brightness are smoothed, and green is what keeps the brightness.
+//!
+//! Color noise runs first, then noise, so sharpening does not bring either
+//! back up.
 
 use crate::{ParamInfo, Prepared, Sample, ToolInfo};
 
@@ -22,10 +27,11 @@ pub static SHARPEN: ToolInfo = ToolInfo {
     version: 1,
     name: "Sharpen and noise",
     group: "pixel",
-    summary: "Bring out fine detail, and smooth away grain.",
+    summary: "Bring out fine detail, and smooth away grain and color specks.",
     details: "Sharpen raises the contrast of fine detail at the size set by radius, on brightness \
               only, so edges do not pick up colored fringes. Noise smooths grain while sparing \
-              edges; it runs first, so the sharpening does not bring the grain back. Both are set \
+              edges, and Color noise evens out specks of wrong color, leaving the brightness alone; \
+              they run first, so the sharpening does not bring them back. All are set \
               in the photo's own pixels: a preview, being smaller, shows them as the export will \
               look at that size. Zoom in to judge them.",
     params: &[
@@ -53,6 +59,16 @@ pub static SHARPEN: ToolInfo = ToolInfo {
             default: 0.0,
             help: "how much grain is smoothed away; edges are spared",
         },
+        // Added in 0.19.0. The page leaves out a setting at its default, so
+        // only a step that uses it is refused by an older photoRx.
+        ParamInfo {
+            name: "color_noise",
+            int: true,
+            min: 0.0,
+            max: 100.0,
+            default: 0.0,
+            help: "how much specks and blotches of color are evened out; brightness stays",
+        },
     ],
     choices: &[],
     texts: &[],
@@ -63,21 +79,29 @@ pub static SHARPEN: ToolInfo = ToolInfo {
 const NOISE_REACH: f64 = 2.0;
 /// The grain (as a share of full scale) that noise 100 smooths away.
 const NOISE_LEVEL: f64 = 0.06;
+/// The color filter's window reach, in the photo's pixels, and the color
+/// noise (as a share of full scale) that 100 smooths away.
+const COLOR_REACH: f64 = 6.0;
+const COLOR_LEVEL: f64 = 0.1;
 
 /// Sharpen and noise, ready to run.
-pub(crate) fn sharpen(amount: f64, radius: f64, noise: f64) -> Prepared {
+pub(crate) fn sharpen(amount: f64, radius: f64, noise: f64, color: f64) -> Prepared {
     Prepared::Detail {
         amount: amount / 100.0,
         radius,
         noise: noise / 100.0,
+        color: color / 100.0,
     }
 }
 
 /// How far sharpen and noise reach, in the picture's pixels (see
 /// `Reach`): the noise's guided filter takes two box means, then the
 /// sharpening's Gaussian.
-pub(crate) fn reach(scale: f64, amount: f64, radius: f64, noise: f64) -> usize {
+pub(crate) fn reach(scale: f64, amount: f64, radius: f64, noise: f64, color: f64) -> usize {
     let mut r = 0;
+    if color > 0.0 {
+        r += 2 * ((COLOR_REACH * scale).round() as usize).max(1);
+    }
     if noise > 0.0 {
         r += 2 * ((NOISE_REACH * scale).round() as usize).max(1);
     }
@@ -89,6 +113,7 @@ pub(crate) fn reach(scale: f64, amount: f64, radius: f64, noise: f64) -> usize {
 }
 
 /// Run sharpen and noise on an RGB picture (see the module documentation).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply<S: Sample>(
     rgb: &mut [S],
     w: usize,
@@ -97,9 +122,14 @@ pub(crate) fn apply<S: Sample>(
     amount: f64,
     radius: f64,
     noise: f64,
+    color: f64,
 ) {
     if w == 0 || h == 0 {
         return;
+    }
+    if color > 0.0 {
+        let reach = ((COLOR_REACH * scale).round() as usize).max(1);
+        denoise_color(rgb, w, h, reach, ((color * COLOR_LEVEL) as f32).powi(2));
     }
     if noise > 0.0 {
         let reach = ((NOISE_REACH * scale).round() as usize).max(1);
@@ -116,8 +146,48 @@ pub(crate) fn apply<S: Sample>(
 /// One channel through a self-guided filter, in place.
 fn denoise_channel<S: Sample>(rgb: &mut [S], w: usize, h: usize, c: usize, reach: usize, eps: f32) {
     let max = S::MAX as f32;
-    // The window means of the channel and of its square...
-    let mut mean: Vec<f32> = (0..w * h).map(|i| rgb[i * 3 + c].get() / max).collect();
+    let mut v: Vec<f32> = (0..w * h).map(|i| rgb[i * 3 + c].get() / max).collect();
+    self_guided(&mut v, w, h, reach, eps);
+    for (p, v) in rgb.chunks_exact_mut(3).zip(v) {
+        p[c] = S::put(v * max);
+    }
+}
+
+/// Brightness, by Rec. 709's weights.
+fn luma(p: [f32; 3]) -> f32 {
+    0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+}
+
+/// Color through a self-guided filter, the brightness kept: red and blue
+/// less the brightness are filtered, side by side, and green follows.
+fn denoise_color<S: Sample>(rgb: &mut [S], w: usize, h: usize, reach: usize, eps: f32) {
+    let max = S::MAX as f32;
+    let apart = |c: usize| -> Vec<f32> {
+        rgb.chunks_exact(3)
+            .map(|p| {
+                let p = [p[0].get() / max, p[1].get() / max, p[2].get() / max];
+                p[c] - luma(p)
+            })
+            .collect()
+    };
+    let (mut red, mut blue) = (apart(0), apart(2));
+    std::thread::scope(|s| {
+        s.spawn(|| self_guided(&mut red, w, h, reach, eps));
+        self_guided(&mut blue, w, h, reach, eps);
+    });
+    for ((p, r), b) in rgb.chunks_exact_mut(3).zip(red).zip(blue) {
+        let y = luma([p[0].get() / max, p[1].get() / max, p[2].get() / max]);
+        let g = -(0.2126 * r + 0.0722 * b) / 0.7152;
+        for (v, d) in p.iter_mut().zip([r, g, b]) {
+            *v = S::put((y + d) * max);
+        }
+    }
+}
+
+/// Values through a guided filter that guides itself, in place.
+fn self_guided(v: &mut [f32], w: usize, h: usize, reach: usize, eps: f32) {
+    // The window means of the values and of their squares...
+    let mut mean = v.to_vec();
     let mut sq: Vec<f32> = mean.iter().map(|v| v * v).collect();
     box_mean(&mut mean, w, h, reach);
     box_mean(&mut sq, w, h, reach);
@@ -131,9 +201,8 @@ fn denoise_channel<S: Sample>(rgb: &mut [S], w: usize, h: usize, c: usize, reach
     // ...and each pixel takes the average of the lines through it.
     box_mean(&mut mean, w, h, reach);
     box_mean(&mut sq, w, h, reach);
-    for i in 0..w * h {
-        let v = mean[i] * (rgb[i * 3 + c].get() / max) + sq[i];
-        rgb[i * 3 + c] = S::put(v * max);
+    for ((v, a), b) in v.iter_mut().zip(mean).zip(sq) {
+        *v = a * *v + b;
     }
 }
 
@@ -293,7 +362,7 @@ mod tests {
         let (w, h) = (40, 20);
         let mut rgb = step_with_grain(w, h);
         let before = spread(&rgb, w, 2, 15);
-        sharpen(0.0, 1.0, 100.0).apply(&mut rgb, w, h, 1.0);
+        sharpen(0.0, 1.0, 100.0, 0.0).apply(&mut rgb, w, h, 1.0);
         assert!(spread(&rgb, w, 2, 15) * 2 < before, "grain stays");
         // Either side of the edge stays far apart.
         let at = |x: usize| rgb[(10 * w + x) * 3] as i32;
@@ -306,6 +375,35 @@ mod tests {
     }
 
     #[test]
+    fn color_noise_evens_out_specks_and_keeps_brightness_and_color_edges() {
+        let (w, h) = (60, 30);
+        // Red beside blue, equally bright, with specks of color on both.
+        let was: Vec<u16> = (0..w * h)
+            .flat_map(|i| {
+                let (x, y) = (i % w, i / w);
+                let (r, b) = if x < w / 2 { (0.2, -0.1) } else { (-0.15, 0.4) };
+                let speck = [0.0f32, 0.03, -0.03, 0.02, -0.02, 0.03, -0.03][(x * 3 + y * 5) % 7];
+                let (r, b) = (r + speck, b - speck);
+                let g = -(0.2126 * r + 0.0722 * b) / 0.7152;
+                [r, g, b].map(|d| ((0.5 + d) * 65535.0) as u16)
+            })
+            .collect();
+        let mut rgb = was.clone();
+        sharpen(0.0, 1.0, 0.0, 100.0).apply(&mut rgb, w, h, 1.0);
+        let red = |rgb: &[u16], x: usize| rgb[(10 * w + x) * 3] as i32;
+        let wide = |rgb: &[u16]| {
+            let v: Vec<i32> = (8..20).map(|x| red(rgb, x)).collect();
+            v.iter().max().unwrap() - v.iter().min().unwrap()
+        };
+        assert!(wide(&rgb) * 3 < wide(&was), "{} {}", wide(&rgb), wide(&was));
+        assert!(red(&rgb, w / 2 - 2) - red(&rgb, w / 2 + 1) > 15_000);
+        for (a, b) in was.chunks_exact(3).zip(rgb.chunks_exact(3)) {
+            let y = |p: &[u16]| luma([p[0] as f32, p[1] as f32, p[2] as f32]);
+            assert!((y(a) - y(b)).abs() < 3.0);
+        }
+    }
+
+    #[test]
     fn sharpening_steepens_an_edge_and_leaves_flat_gray_alone() {
         let (w, h) = (20, 4);
         let mut rgb: Vec<u8> = (0..w * h)
@@ -314,7 +412,7 @@ mod tests {
                 [v, v, v]
             })
             .collect();
-        sharpen(100.0, 1.0, 0.0).apply(&mut rgb, w, h, 1.0);
+        sharpen(100.0, 1.0, 0.0, 0.0).apply(&mut rgb, w, h, 1.0);
         let at = |x: usize| rgb[(w + x) * 3];
         // Undershoot on the dark side, overshoot on the light side...
         assert!(
