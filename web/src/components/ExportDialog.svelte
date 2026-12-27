@@ -11,6 +11,7 @@
      page) is closed; opening Export again while it runs shows its
      progress. Nothing is ever overwritten (export.rs). -->
 <script lang="ts">
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../lib/desktop';
   import FolderPicker from './FolderPicker.svelte';
@@ -655,9 +656,13 @@
         Copy {chosen.length.toLocaleString()}
       </button>
     {:else if step === 'running'}
-      <button class="button" onclick={stop} disabled={progress?.cancelled}>
-        {progress?.cancelled ? 'Stopping...' : 'Stop'}
-      </button>
+      <ConfirmKeys title="Stop" choices={[{ name: 'Stop exporting', title: 'What is written stays', act: stop }]}>
+        {#snippet key(ask)}
+          <button class="button" onclick={ask} disabled={progress?.cancelled}>
+            {progress?.cancelled ? 'Stopping...' : 'Stop'}
+          </button>
+        {/snippet}
+      </ConfirmKeys>
     {:else}
       <button class="button primary" onclick={close}>Done</button>
     {/if}

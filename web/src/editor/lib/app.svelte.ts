@@ -3800,6 +3800,16 @@ export class App {
     this.cropping = null;
   }
 
+  /** The crop screen changed something: Cancel asks first. A frame set right by
+   *  less than a pixel or two as it opened is no change. */
+  get cropDirty(): boolean {
+    const c = this.cropping;
+    if (!c) return false;
+    const was = (JSON.parse(c.before) as RecipeState).crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    const moved = (['x', 'y', 'w', 'h'] as const).some((k) => Math.abs(c.rect[k] - was[k]) > 0.002);
+    return moved || this.snapshot() !== c.before;
+  }
+
   cancelCrop(): void {
     const c = this.cropping;
     this.endCrop();
