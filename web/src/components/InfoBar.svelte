@@ -20,10 +20,13 @@
   import BarLine from './BarLine.svelte';
   import ExifPanel, { details } from './ExifPanel.svelte';
   import FileName from './FileName.svelte';
+  import { extension, rawFirst } from '../lib/stack';
 
   interface Props {
     /** The photo it shows: the open one, or the grid's current one. */
     photo: Photo | null;
+    /** Its shot's files, when a RAW and its JPEG are one cell. */
+    files?: Photo[];
     /** The photos either side, fetched ahead (ExifPanel). */
     near: number[];
     /** Enter in an empty keyword field: on to the next photo. */
@@ -40,6 +43,7 @@
   }
   let {
     photo,
+    files = [],
     near,
     onnext,
     marked = false,
@@ -125,9 +129,14 @@
   <div class="front" bind:offsetHeight={lineH}>
     <BarLine {open} {ontoggle} controls={shown ? 'info-inside' : undefined}>
       {#if photo}
-        <FileName name={photo.name} />
+        {#if files.length > 1}
+          {@const [first, ...rest] = rawFirst(files)}
+          <!-- Both files are what is worked on here; Edit opens the raw. -->
+          <FileName name={first.name} />
+          <span class="with">& {rest.map((f) => `.${extension(f.name)}`).join(' ')}</span>
+        {:else}<FileName name={photo.name} />{/if}
         {#if facts?.width && facts.height}<span class="wide">{facts.width}x{facts.height}</span>{/if}
-        <span>{formatLabel(photo.kind)}{#if facts}, {formatSize(facts.size)}{/if}</span>
+        {#if files.length < 2}<span>{formatLabel(photo.kind)}{#if facts}, {formatSize(facts.size)}{/if}</span>{/if}
         {#if marked && photo.edited}
           <span class="edited" role="img" aria-label="Edited" title="Edited"
             ><Aperture size={18} strokeWidth={1.75} /></span
@@ -159,6 +168,12 @@
 </section>
 
 <style>
+  /* One name with the file's before it: no gap of its own. */
+  .with {
+    margin-left: -9px;
+    font-weight: 600;
+    color: var(--fg);
+  }
   .bar {
     --lift: 0;
     position: fixed;

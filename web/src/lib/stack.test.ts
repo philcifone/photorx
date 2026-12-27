@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Photo } from './api';
-import { baseName, formats, mixed, stack } from './stack';
+import { baseName, editFile, formats, mixed, stack } from './stack';
 
 let next = 1;
 const ph = (name: string, kind: string, extra: Partial<Photo> = {}): Photo => ({
@@ -23,7 +23,18 @@ describe('stack', () => {
     expect(cells.map((c) => c.name)).toEqual(['dscf0007.jpg', 'DSCF0008.JPG']);
     expect(stackOf.get(raf.id)?.files.map((f) => f.kind)).toEqual(['jpeg', 'raf']);
     expect(stackOf.has(lone.id)).toBe(false);
-    expect(formats(stackOf.get(raf.id)!)).toBe('JPG+RAF');
+    expect(formats(stackOf.get(raf.id)!)).toBe('RAF+JPG');
+  });
+
+  it('edits the raw, unless only the JPEG was edited; the edit is the cover', () => {
+    const files = (raf: number | null, jpg: number | null) => {
+      const s = stack([ph('e.JPG', 'jpeg', { edited: jpg }), ph('e.RAF', 'raf', { edited: raf })], new Set());
+      return [editFile(s.stackOf.get(s.cells[0].id)!.files).kind, s.cells[0].kind];
+    };
+    expect(files(null, null)).toEqual(['raf', 'jpeg']);
+    expect(files(5, null)).toEqual(['raf', 'raf']);
+    expect(files(null, 5)).toEqual(['jpeg', 'jpeg']);
+    expect(files(5, 5)).toEqual(['raf', 'raf']);
   });
 
   it('leaves projects out of stacks', () => {
@@ -49,7 +60,7 @@ describe('stack', () => {
     const edit = ph('DSCF0009.tif', 'tiff');
     const shot = stack([raf, cam, edit], new Set());
     expect(shot.cells.map((c) => c.name)).toEqual(['DSCF0009.JPG', 'DSCF0009.tif']);
-    expect(formats(shot.stackOf.get(raf.id)!)).toBe('JPG+RAF');
+    expect(formats(shot.stackOf.get(raf.id)!)).toBe('RAF+JPG');
     expect(shot.stackOf.has(edit.id)).toBe(false);
   });
 

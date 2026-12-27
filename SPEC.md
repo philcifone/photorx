@@ -345,11 +345,14 @@ Views:
 - **Stacks** (D-22): files of the same shot (`DSCF0007.RAF` and
   `DSCF0007.JPG`, same folder and base name) show as one cell. A decision on a
   stack applies to the stack. A small format label on the cell says what it
-  holds.
+  holds, and tapping it shows each file. Closed, Edit and Turn work on the raw,
+  unless only the JPEG has an edit already; the cell shows the JPEG until the
+  raw has an edit, then the raw. To edit the JPEG, open the stack first.
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,
-  format and file size (a phone leaves the size out), and in the loupe a lit
+  format and file size (a phone leaves the size out; a closed stack gives its
+  files instead, `DSCF0007.RAF & .JPG`), and in the loupe a lit
   aperture at its right end if the photo is edited. The chevron, a tap on
   the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
   keywords and notes to edit, then the EXIF and file details); K opens it
@@ -374,7 +377,7 @@ Views:
   photo's edit as the crop screen's would (15.6), moving its crop, masks
   and spots; a photo with no edit gets one holding only the turn. Undo
   puts each edit back exactly as it was, unless the photo was edited since
-  the turn: that edit is kept, and undo says so. In a stack, the file shown.
+  the turn: that edit is kept, and undo says so. In a stack, the file Edit opens.
 - **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
 
 Culling keys (Lightroom-like, because they are familiar; D-5):

@@ -7,7 +7,7 @@ import { formats, mixed, type Stack } from './stack';
 
 export interface GroupView {
   key: string;
-  /** "JPG+RAF" for a stack, "×3" for a burst. */
+  /** "RAF+JPG" for a stack, "×3" for a burst. */
   label: string;
   open: boolean;
   /** A stack whose files disagree (bursts are never decided as one). */

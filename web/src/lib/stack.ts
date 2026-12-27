@@ -41,6 +41,13 @@ function coverRank(p: Photo): number {
   return i < 0 ? COVER_ORDER.length : i;
 }
 
+/** The file Edit opens for a shot: the raw, unless only another has an edit
+ *  already, which is then the one to go on with. */
+export function editFile(files: Photo[]): Photo {
+  const from = files.some((f) => f.edited) ? files.filter((f) => f.edited) : files;
+  return from.find((f) => RAW_KINDS.has(f.kind)) ?? from[0];
+}
+
 /** A name without its extension, for matching in any case. */
 export function baseName(name: string): string {
   const dot = name.lastIndexOf('.');
@@ -86,6 +93,12 @@ export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
     if (files.length < 2) continue;
     // Stable: equal ranks keep the list's order.
     const sorted = [...files].sort((a, b) => coverRank(a) - coverRank(b));
+    // Once edited, the shot shows its edit.
+    if (files.some((f) => f.edited)) {
+      const e = editFile(sorted);
+      sorted.splice(sorted.indexOf(e), 1);
+      sorted.unshift(e);
+    }
     const s: Stack = { key, files: sorted, open: open.has(key) };
     for (const f of files) stackOf.set(f.id, s);
   }
@@ -102,9 +115,14 @@ export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
   return { cells, stackOf };
 }
 
-/** The stack's formats for its label, cover first: "JPG+RAF". */
+/** The stack's files, the raw first: how a shot is named and labeled. */
+export function rawFirst(files: Photo[]): Photo[] {
+  return [...files].sort((a, b) => Number(RAW_KINDS.has(b.kind)) - Number(RAW_KINDS.has(a.kind)));
+}
+
+/** The stack's formats for its label: "RAF+JPG". */
 export function formats(s: Stack): string {
-  return [...new Set(s.files.map((f) => extension(f.name)))].join('+');
+  return [...new Set(rawFirst(s.files).map((f) => extension(f.name)))].join('+');
 }
 
 /** Whether the files disagree (decided apart before stacking, or by an

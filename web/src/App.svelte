@@ -41,7 +41,7 @@
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved } from './editor/lib/saves';
-  import { stack, type Stack } from './lib/stack';
+  import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
@@ -158,7 +158,7 @@
       : { cells: stacked.cells, burstOf: new Map<number, Burst>() },
   );
   const shown = $derived(
-    members ? bursted.cells.filter((p) => members!.has(p.id)) : bursted.cells,
+    members ? bursted.cells.filter((p) => stackFiles(p).some((f) => members!.has(f.id))) : bursted.cells,
   );
   const loupeIn = $derived(
     loupeList && loupe !== null && shown[loupe] && loupeList.includes(shown[loupe]) ? loupeList : null,
@@ -168,6 +168,12 @@
   function stackFiles(p: Photo): Photo[] {
     const s = stacked.stackOf.get(p.id);
     return s && !s.open ? s.files : [p];
+  }
+
+  /** The grid index of the cell with file `id`, in a closed stack too: its
+   *  cover changes with its edits, and an address may name either. */
+  function cellWith(id: number | null | undefined): number {
+    return shown.findIndex((c) => stackFiles(c).some((f) => f.id === id));
   }
 
   /** The files a decision on this cell changes: a closed burst's every
@@ -257,7 +263,25 @@
   /** The edit strip: the selection when several are selected (edited one
    *  by one, never as a batch: D-51), or null for the whole grid. */
   let editList = $state<Photo[] | null>(null);
-  const editPhotos = $derived((editList ?? shown).filter(editable));
+  /** Which file of each closed stack is edited, settled as edit mode opens:
+   *  taking an edit back must not change the photo under the hand. */
+  let editAs = $state.raw<Map<string, Photo['id']> | null>(null);
+  const editChoice = () => new Map([...stacked.stackOf.values()].map((s) => [s.key, editFile(s.files).id]));
+  /** The file Edit opens for a cell: a RAW and JPEG shot's raw (editFile). */
+  function toEdit(p: Photo): Photo {
+    const s = stacked.stackOf.get(p.id);
+    if (!s || s.open) return p;
+    const id = editAs?.get(s.key);
+    return s.files.find((f) => f.id === id) ?? editFile(s.files);
+  }
+  /** A closed stack's cover changes as it gets or loses an edit: what is
+   *  selected, and the strip of the open photo, stay on the same cells. */
+  function keepCells() {
+    const cells = new Map(shown.flatMap((c) => stackFiles(c).map((f) => [f.id, c] as const)));
+    selected = new Set([...selected].map((id) => cells.get(id)?.id ?? id));
+    if (loupeList) loupeList = loupeList.map((p) => cells.get(p.id) ?? p);
+  }
+  const editPhotos = $derived((editList ?? shown).filter(editable).map(toEdit));
 
   /** Say which of these are glitchRx's to edit, if any are. */
   function sayLeftOut(list: Photo[]) {
@@ -273,7 +297,8 @@
     compare = null;
     cursor = i;
     editList = null;
-    editing = editPhotos.indexOf(shown[i]);
+    editAs = editChoice();
+    editing = editPhotos.indexOf(toEdit(shown[i]));
   }
 
   /** Edit the selection: one photo with the grid in the strip, or several
@@ -288,6 +313,7 @@
     if (loupe !== null) closePhoto();
     compare = null;
     editList = list;
+    editAs = editChoice();
     editing = Math.max(0, from);
   }
 
@@ -299,9 +325,11 @@
       // Back in the grid on the photo last edited, unless several were.
       if (byTouch() && !info) clearSelection();
       else if (selected.size <= 1) selected = new Set([shown[i].id]);
+      else keepCells();
     }
     editing = null;
     editList = null;
+    editAs = null;
   }
 
   /**
@@ -759,7 +787,7 @@
       below,
       all: allOpen,
       library: libraryName,
-      photo: (editing !== null ? editPhotos[editing] : loupe !== null ? shown[loupe] : null) ?? null,
+      photo: (editing !== null ? editPhotos[editing] : loupe !== null && shown[loupe] ? rawFirst(stackFiles(shown[loupe]))[0] : null) ?? null,
       idOf: (path) => known.get(path),
     }),
   );
@@ -902,7 +930,7 @@
       // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
       if (loupe !== null && byTouch()) clearSelection();
     }
-    const i = p === null ? -1 : shown.findIndex((ph) => ph.id === p);
+    const i = p === null ? -1 : cellWith(p);
     loupe = i >= 0 ? i : null;
     if (loupe !== null) cursor = loupe;
   }
@@ -1101,7 +1129,7 @@
     const currentId = cursor !== null ? (shown[cursor]?.id ?? null) : null;
     filter = f;
     members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, judge)).map((p) => p.id)) : null;
-    const i = currentId === null ? -1 : shown.findIndex((p) => p.id === currentId);
+    const i = currentId === null ? -1 : cellWith(currentId);
     cursor = i >= 0 ? i : null;
     selected = keepShown(selected, shownIds());
     if (cursor === null) gridEl?.scrollTo(0, 0);
@@ -1185,7 +1213,8 @@
    *  Turns wait for the one before, so two quick presses turn twice. */
   let turning: Promise<void> = Promise.resolve();
   function turnPhotos(chosen: Photo[], dir: 1 | -1) {
-    const targets = chosen.filter(editable);
+    // Of a RAW and JPEG shot, the file Edit opens.
+    const targets = chosen.filter(editable).map(toEdit);
     sayLeftOut(chosen);
     if (!targets.length) return;
     const lead = targets[0];
@@ -1207,6 +1236,7 @@
       } finally {
         saving--;
       }
+      keepCells();
       const before = { flag: lead.flag, rating: lead.rating, color: lead.color };
       undoStack = remember(undoStack, { id: lead.id, before, edits: done }, lead);
     });
@@ -1268,6 +1298,7 @@
           ),
         )
         .then((done) => {
+          keepCells();
           // Edited since the turn (409): that edit stays, and asking again
           // would not change it. Anything else can be undone once more.
           const again = edits.filter((_, i) => {
@@ -1483,11 +1514,11 @@
     photos = fresh;
     selected = keepShown(selected, shownIds());
     if (cursor !== null) {
-      const i = shown.findIndex((p) => p.id === openId);
+      const i = cellWith(openId);
       cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
     }
     if (loupe !== null) {
-      const i = shown.findIndex((p) => p.id === openId);
+      const i = cellWith(openId);
       if (i >= 0) movePhoto(i);
       else if (shown.length) movePhoto(Math.min(loupe, shown.length - 1));
       else closePhoto();
@@ -1633,7 +1664,7 @@
           title: !selected.size
             ? 'Select a photo to edit'
             : selected.size === 1
-              ? `Edit ${shown.find((p) => selected.has(p.id))?.name ?? 'the photo'} (E)`
+              ? `Edit ${shown.filter((p) => selected.has(p.id)).map((p) => toEdit(p).name)[0] ?? 'the photo'} (E)`
               : `Edit the ${selected.size} selected photos, one by one (E)`,
           run: editSelection,
         }}
@@ -1846,6 +1877,7 @@
   <InfoBar
     bind:this={infoBar}
     photo={infoAt !== null ? (shown[infoAt] ?? null) : null}
+    files={infoAt !== null && shown[infoAt] ? stackFiles(shown[infoAt]) : []}
     near={infoNear}
     onnext={infoStep}
     marked={loupe !== null}
