@@ -2,6 +2,8 @@
 
 **Cull a photo library from any browser, without ever changing it.**
 
+![A chain-link fence grown over with vines, lit trees and a house behind it, at night](docs/images/cover.webp)
+
 <p>
   <a href="https://github.com/philcifone/photorx/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/philcifone/photorx?label=version&style=flat-square&labelColor=1d2021&color=79740e"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-d79921?style=flat-square&labelColor=1d2021">
@@ -76,9 +78,35 @@ side.
 
 ## Install
 
-There are no ready-made downloads yet: you build it from source. It takes
-a few minutes and about 2 GB of memory; the result is a single program that
-needs nothing else to run but libjpeg-turbo and dav1d.
+### Arch Linux
+
+The repository holds a `PKGBUILD` for Arch. It makes two packages:
+`photorx`, the server, and `photorx-desktop`, the app in a window of its
+own. `makepkg` fetches what it needs, builds them and has pacman install
+them; you run no build steps yourself.
+
+```sh
+git clone https://github.com/philcifone/photorx.git
+cd photorx/packaging/aur
+makepkg -si
+```
+
+### Ready-built programs
+
+[Each release](https://github.com/philcifone/photorx/releases) also has the
+programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
+on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
+and dav1d, and webkit2gtk-4.1 for the desktop app.
+
+### Mac
+
+It builds from source on Apple Silicon, and is less tested there than on
+Linux: [docs/macos.md](docs/macos.md).
+
+### From source
+
+It takes a few minutes and about 2 GB of memory; the result is a single
+program that needs nothing else to run but libjpeg-turbo and dav1d.
 
 ### Requirements
 

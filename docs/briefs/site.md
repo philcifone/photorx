@@ -48,8 +48,8 @@ photoRx, and What's new from the CHANGELOG.
 3. **What the front page says**, in this order: the name over a picture;
    one line ("Cull, sort and develop your photo library from any device on
    your network"); the docs; a tour of six things it does, each with a
-   screenshot (Cull, Find, Look closely, Develop, Raw, Collage); "Host it yourself" (one binary, your
-   own machine, nothing leaves it).
+   screenshot (Cull, Find, Look closely, Develop, Raw, Collage); "Host it yourself" (how to
+   get it on each system). A heading and one line for each thing, no more.
 4. **Docs for readers, not developers**: Install, Your first cull, Keys
    and gestures, Finding photos, Editing (the tools, in plain words), The
    Raw toolbox, Keywords and metadata, Export, Hosting, Glossary, FAQ,

@@ -38,7 +38,7 @@ SHOOTS = [
     ('2022/07 Montana', WEST, some('DSCF', 'RAF', 8112, 8117, 8121, 8124, 8128, 8129, 8150, 8156, 8171, 8174, 8177)),
     ('2022/07 Canada', WEST, some('DSCF', 'RAF', 8212, 8268)
         + some('_MG_', 'CR2', 9475, 9476, 9477, 9480, 9482, 9484, 9501, 9557, 9624, 9629, 9642, 9657)),
-    ('Finished', 'phrx-finals', [f'_MG_{n}-edit.phrx' for n in (1036, 1073, 4050, 9436)]),
+    ('Finished', 'phrx-finals', ['MC1021-2-1-edit.phrx'] + [f'_MG_{n}-edit.phrx' for n in (1036, 1073, 4050, 9436)]),
 ]
 
 

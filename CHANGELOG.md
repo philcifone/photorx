@@ -142,6 +142,7 @@ version always opens in a later one.
 
 ### Fixed
 
+- **The Arch package lists dav1d**, which photoRx needs to run.
 - **Export takes the photos you selected.** With several selected on a computer,
   the Export key above the grid took the whole folder.
 - In a narrow panel, the add tab's row of tools can be reached with a mouse: rest

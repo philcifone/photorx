@@ -39,7 +39,7 @@ const EDITS = new URL('./edits/', import.meta.url).pathname;
 const COLLAGE = '_MG_1073-edit';
 // Its Collage came after the project was saved: the edit, beside the library.
 const COLLAGE_EDIT = new URL('../demo/collage.json', import.meta.url).pathname;
-const PHONE = '_MG_9485';
+const PHONE = 'MC1021-2-1-edit';
 
 const names = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const wanted = (name) => !names.length || names.includes(name);
@@ -84,7 +84,7 @@ async function mark() {
     if (folder !== 'Finished') set(s.filter((_, i) => i % 3 === 2 && i % 4), { flag: -1 });
   }
   const one = (name, patch) => set(all.filter((p) => p.name.startsWith(name)), patch);
-  one(PHONE, { flag: 1, rating: 4 });
+  one(PHONE, { flag: 1, rating: 5 });
   one(LOUPE, { title: 'Sun on the river', caption: 'Looking up the valley.', flag: 1, rating: 5, color: 'blue', keywords_add: ['water'] });
   // One request per change keeps them simple (a few dozen, once).
   for (const c of changes) {

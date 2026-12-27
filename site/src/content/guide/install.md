@@ -1,14 +1,41 @@
 # Install
 
-photoRx is one program, `photorx`, that you build from source and run on
-the computer that holds your photos. Then you open it in a browser, on that
-computer or any other device on your network. There are no ready-made
-downloads yet; building takes a few minutes and about 2 GB of memory.
+photoRx runs as a desktop app, or as a server that you open in a browser on
+any device on your network.
 
-## What you need
+## Arch Linux
 
-- **Linux.** photoRx is developed on Arch Linux; any current distribution
-  works.
+The repository holds a `PKGBUILD` for Arch. It makes two packages:
+`photorx`, the server, and `photorx-desktop`, the app in a window of its
+own. `makepkg` fetches what it needs, builds them and has pacman install
+them; you run no build steps yourself.
+
+```sh
+git clone https://github.com/philcifone/photorx.git
+cd photorx/packaging/aur
+makepkg -si
+```
+
+Open photoRx from your launcher, or run the server as below.
+
+## Ready-built programs
+
+[Each release](https://github.com/philcifone/photorx/releases) also has the
+programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
+on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
+and dav1d, and webkit2gtk-4.1 for the desktop app.
+
+## Mac
+
+photoRx builds from source on Apple Silicon, desktop app included. It is
+new there and less tested than on Linux, and there is no download yet.
+[The Mac guide](https://github.com/philcifone/photorx/blob/main/docs/macos.md)
+has the steps.
+
+## Other Linux: build from source
+
+It takes a few minutes and about 2 GB of memory. You need:
+
 - **Rust**, 1.89 or newer: your distribution's package if it is new enough,
   otherwise [rustup](https://rustup.rs).
 - **Node.js and npm** (a current LTS), to build the web app.
@@ -22,7 +49,7 @@ downloads yet; building takes a few minutes and about 2 GB of memory.
 | Debian, Ubuntu | `sudo apt install build-essential git pkg-config nodejs npm libturbojpeg0-dev libdav1d-dev`, then rustup |
 | Fedora | `sudo dnf install gcc git pkgconf nodejs npm turbojpeg-devel libdav1d-devel`, then rustup |
 
-## Build
+### Build the server
 
 ```sh
 git clone https://github.com/philcifone/photorx.git
@@ -40,7 +67,7 @@ cargo build --release
 The program is `target/release/photorx`. The web app is built into it, so
 you can copy it anywhere (with libjpeg-turbo and dav1d installed).
 
-## Run
+## Run the server
 
 ```sh
 photorx serve --root ~/Pictures
@@ -66,7 +93,8 @@ Screen) and it opens full screen with its own icon, like an app.
 
 ## Update
 
-The web app is built into the program, so build again after pulling:
+On Arch, pull and run `makepkg -si` again. From source, build again after
+pulling, as the web app is built into the program:
 
 ```sh
 git pull && just build-all

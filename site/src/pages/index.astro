@@ -24,7 +24,7 @@ import shotSelect from '../../../docs/images/phone-select.webp';
 import shotPhone from '../../../docs/images/phone-loupe.webp';
 
 const START: Doc[] = [
-  { title: 'Install', line: 'Build it, run it, open it', icon: 'download', href: '/docs/install/' },
+  { title: 'Install', line: 'Arch, other Linux, Mac', icon: 'download', href: '/docs/install/' },
   { title: 'Your first cull', line: 'Pick, reject, stars and colors', icon: 'flag', href: '/docs/first-cull/' },
   { title: 'Keys and gestures', line: 'Every key, every tap', icon: 'keyboard', href: '/docs/keys/' },
   { title: 'Hosting', line: 'On your LAN, as a service', icon: 'server', href: '/docs/hosting/' },
@@ -41,6 +41,22 @@ const REFERENCE: Doc[] = [
   { title: 'FAQ', line: 'Short answers', icon: 'circle-question-mark', href: '/docs/faq/' },
 ];
 
+// Under the lead: the ways to use it, a heading and a line each.
+const WAYS = [
+  { title: 'Desktop app', line: 'In a window of its own.', icon: 'app-window' },
+  { title: 'On your network', line: 'In any browser on your LAN.', icon: 'wifi' },
+  { title: 'Desktop and mobile', line: 'Built equally for keyboard and touch.', icon: 'monitor-smartphone' },
+  { title: 'Your folders, as they are', line: 'No import. Originals are never changed.', icon: 'eye-off' },
+];
+
+// At the foot: how to get it.
+const GET = [
+  { title: 'Arch Linux', line: 'A package that pacman installs, desktop app included.', icon: 'package' },
+  { title: 'Other Linux', line: 'Built from source in a few minutes.', icon: 'download' },
+  { title: 'Mac', line: 'Built from source, on Apple Silicon. New, and less tested.', icon: 'app-window' },
+  { title: 'Phones and tablets', line: 'Nothing to install: open it in the browser.', icon: 'monitor-smartphone' },
+];
+
 // The tour: what photoRx does, one screenshot each.
 const TOUR = [
   {
@@ -48,7 +64,7 @@ const TOUR = [
     title: 'Cull',
     shot: shotGrid,
     alt: 'photoRx on a computer: a grid of photos of houses at night and birch woods with flags and stars under them, five selected by dragging across them',
-    text: 'Go through a shoot with one hand on the keyboard: P to pick, X to reject, 1 to 5 for stars, 6 to 9 for a color. Drag across a run of misfires and reject them all at once.',
+    text: 'Flag, star and color by key or by thumb. Drag across a run to mark it all at once.',
     more: { href: '/docs/first-cull/', label: 'Your first cull' },
   },
   {
@@ -56,7 +72,7 @@ const TOUR = [
     title: 'Find',
     shot: shotFind,
     alt: 'The Find sheet: the word "mountains" typed, and the file types, cameras and years in view with how many photos each holds',
-    text: 'Type a word and photoRx looks in file and folder names, titles, captions, keywords, cameras and lenses. Then narrow by file type, camera, lens or year, each with its count. All photos puts the whole library in one grid.',
+    text: 'Search names, keywords, cameras and lenses across the whole library.',
     more: { href: '/docs/finding/', label: 'Finding photos' },
   },
   {
@@ -64,7 +80,7 @@ const TOUR = [
     title: 'Look closely',
     shot: shotLoupe,
     alt: 'One photo filling the screen, with its title, keywords, camera and exposure in a panel under it',
-    text: 'One photo at a time, as large as the screen allows, or two side by side to choose the better. Zoom to 100% to check focus. The info panel holds the camera details, and the title, caption and keywords you give it.',
+    text: 'One photo full screen, or two side by side. Zoom to 100% to check focus.',
     more: { href: '/docs/keywords/', label: 'Keywords and captions' },
   },
   {
@@ -72,7 +88,7 @@ const TOUR = [
     title: 'Develop',
     shot: shotEdit,
     alt: 'Edit mode: the photo at the left, and at the right a list of steps (Curves, Detail EQ, Hue EQ, Levels, Lighting), Detail EQ open with its line',
-    text: 'Edit as a list of steps, each working on the one before: exposure, white balance, curves, Zone EQ, Detail EQ, Hue EQ, dehaze, sharpening and more, each with a mask if you want one. Your originals are never touched.',
+    text: 'Edit in steps, each with its own mask. Change any of them later.',
     more: { href: '/docs/editing/', label: 'Editing' },
   },
   {
@@ -80,7 +96,7 @@ const TOUR = [
     title: 'Raw',
     shot: shotRaw,
     alt: 'The Raw toolbox beside a photo of water tanks behind a basketball hoop: exposure, highlights, shadows, white and black point, with white balance, curves, color and detail folded',
-    text: 'Raws develop from the sensor itself, at 16 bits. The Raw toolbox comes before every step: white balance, exposure, highlights and shadows, curves, color, sharpening and noise.',
+    text: 'Developed from the sensor data, in 16 bits.',
     more: { href: '/docs/raw/', label: 'Raw photos' },
   },
   {
@@ -88,7 +104,7 @@ const TOUR = [
     title: 'Collage',
     shot: shotCollage,
     alt: 'A photo of one red plastic chair in the woods, with five copies of the chair placed around it, one of them held by its corners',
-    text: 'Cut a piece out of a photo and place copies of it: move, turn, size and mirror each one. The cuts are masks, drawn with a brush, a lasso or by color, and other steps can use them too.',
+    text: 'Cut out a piece and place copies of it anywhere.',
     more: { href: '/docs/editing/', label: 'Editing' },
   },
 ];
@@ -103,12 +119,19 @@ const TOUR = [
   <main class="wrap">
     <section class="intro">
       <div class="pitch">
-        <p class="lead">Cull, sort and develop your photo library from any device on your network.</p>
-        <p>
-          photoRx runs on the computer that holds your photos and opens in any browser: the desktop, a laptop, a phone on the couch. It
-          reads your folders as they are, with no import, and never changes a file in them.
-        </p>
-        <a class="btn primary" href="#host">Host it</a>
+        <p class="lead">Cull, sort and develop your photos.</p>
+        <ul class="ways">
+          {WAYS.map((w) => (
+            <li>
+              <Icon name={w.icon} />
+              <span>
+                <strong>{w.title}</strong>
+                {w.line}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <a class="btn primary" href="/docs/install/">Install</a>
         <a class="btn" href="/docs/whats-new/">What's new</a>
         <p class="note">Version {VERSION}. Free and open source, in early development.</p>
       </div>
@@ -145,14 +168,17 @@ const TOUR = [
     <div class="wrap">
       <div class="host">
         <div>
-          <p>
-            One program on your own machine: a home server, a NAS, the desktop under your desk. Point it at your photos, open its address on
-            any device in the house. No accounts, no cloud, no tracking; nothing leaves your network.
-          </p>
-          <ul class="facts">
-            <li><Icon name="eye-off" /> Your photos are opened read-only. Decisions, edits and thumbnails live in photoRx's own folder.</li>
-            <li><Icon name="house" /> On your LAN, or over a VPN such as WireGuard, behind a token.</li>
-            <li><Icon name="download" /> One binary for Linux, built from source in a few minutes.</li>
+          <p>No accounts, no cloud, no tracking.</p>
+          <ul class="ways">
+            {GET.map((w) => (
+              <li>
+                <Icon name={w.icon} />
+                <span>
+                  <strong>{w.title}</strong>
+                  {w.line}
+                </span>
+              </li>
+            ))}
           </ul>
           <a class="btn primary" href="/docs/install/">Install</a>
           <a class="btn" href="/docs/hosting/">Hosting</a>
@@ -355,19 +381,26 @@ const TOUR = [
     margin: 0 0 16px;
   }
 
-  .facts {
+  /* An icon, a heading and one line under it. */
+  .ways {
     list-style: none;
     margin: 0 0 22px;
     padding: 0;
     display: grid;
-    gap: 10px;
+    gap: 14px;
   }
 
-  .facts li {
+  .ways li {
     display: flex;
     gap: 12px;
     align-items: flex-start;
-    max-width: 34em;
+    color: var(--fg-dim);
+  }
+
+  .ways strong {
+    display: block;
+    color: var(--fg);
+    font-weight: 500;
   }
 
   .phones {
