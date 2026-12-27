@@ -98,6 +98,49 @@ describe('a mask on two steps', () => {
     expect(app.maskTarget!.on).toHaveLength(1);
   });
 
+  const shapes = () => app.recipe.masks!.map((m) => m.op!.map((o) => o.shape));
+
+  it('goes back to how it was opened when the changes become a new mask', () => {
+    app.addComponent(app.masking!, 'ellipse');
+    app.updateMaskOp(app.masking!, 0, { center: [0.1, 0.1] });
+    const first = names()[0];
+    app.maskDraft = 'Cab';
+    app.splitMask();
+    expect(names()).toEqual([first, 'Cab']);
+    expect(shapes()).toEqual([['rect'], ['rect', 'ellipse']]);
+    expect(app.recipe.masks![0].op![0]).not.toMatchObject({ center: [0.1, 0.1] });
+    expect(app.recipe.masks![1].op![0]).toMatchObject({ center: [0.1, 0.1] });
+    app.undo();
+    expect([names(), shapes()]).toEqual([[first], [['rect', 'ellipse']]]);
+  });
+
+  it('keeps the changes on both by Done, or by a new name for both', () => {
+    app.addComponent(app.masking!, 'ellipse');
+    app.renameMask(1, 'Both');
+    app.addComponent(app.masking!, 'rect');
+    app.maskDraft = 'Cab';
+    app.splitMask();
+    // What was there when it was renamed was meant for both.
+    expect(shapes()).toEqual([['rect', 'ellipse'], ['rect', 'ellipse', 'rect']]);
+    app.stopMasking();
+    app.selectComponent('a', 0);
+    app.addComponent(app.masking!, 'ellipse');
+    app.stopMasking();
+    expect(shapes()[0]).toEqual(['rect', 'ellipse', 'ellipse']);
+  });
+
+  it('is still for its step after a paste, and after a look at another mask', () => {
+    app.copyMaskOps(app.masking!);
+    app.pasteMaskOps(app.masking!);
+    expect(app.maskTarget!.from).toMatchObject({ id: 'b' });
+    app.recipe.masks!.push({ name: 'Other', op: [rect] });
+    app.editMask(2);
+    app.stopMasking();
+    app.maskDraft = 'Cab';
+    app.splitMask();
+    expect(shapes()).toEqual([['rect'], ['rect'], ['rect', 'rect']]);
+  });
+
   it('comes off one, and is deleted only when nothing uses it', () => {
     app.takeOffMask('b', true);
     expect([app.recipe.steps[1].mask, names().length]).toEqual([undefined, 1]);

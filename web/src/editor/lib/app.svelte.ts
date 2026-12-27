@@ -869,6 +869,9 @@ export class App {
   private maskFrom = $state<string | null>(null);
   /** The name being typed for it; leaving it gives it that name. */
   maskDraft = $state<string | null>(null);
+  /** That mask as it was when it was opened, or last given a name: what the
+   *  others keep when this one becomes another mask (`splitMask`). */
+  private maskWas: Mask | null = null;
   /** It was made just now, by its number: with nothing drawn, it goes again. */
   private maskNew = 0;
   /** photoRx (0.13.0): the Retouch step whose spots are placed on the stage. */
@@ -1173,7 +1176,10 @@ export class App {
     const kept = r.smush?.jams ?? [];
     const presets = (r.groups ?? []).filter(groups.isPreset);
     const mine = (r.groups ?? []).filter((g): g is JamGroup => !groups.isPreset(g));
-    const users: (StepState | JamGroup)[] = [...kept, ...r.steps, ...mine];
+    // What a mask was when it was opened may come back (splitMask): what it
+    // names stays, and keeps its right number.
+    const was = [{ mask: this.maskWas }, ...this.maskBack.map((b) => ({ mask: b.was }))].map((w) => ({ mask: w.mask ?? undefined }));
+    const users: (StepState | JamGroup | { mask?: Mask })[] = [...kept, ...r.steps, ...mine, ...was];
     const after = dropUnused(listsOf(r), users);
     if (after.users === users) return;
     this.setLists(after.lists);
@@ -1181,11 +1187,13 @@ export class App {
     const now = (id: string) => (listed(id) ? listedId(after.number(listed(id))) : id);
     if (this.masking) this.masking = now(this.masking);
     this.maskNew = after.number(this.maskNew);
-    this.maskBack = this.maskBack.map((b) => ({ ...b, id: now(b.id) }));
+    const then = after.users.slice(-was.length).map((w) => w.mask ?? null);
+    this.maskWas = then[0];
+    this.maskBack = this.maskBack.map((b, i) => ({ ...b, id: now(b.id), was: then[i + 1] }));
     const steps = after.users.slice(0, kept.length + r.steps.length) as StepState[];
     if (r.smush) r.smush.jams = steps.slice(0, kept.length);
     r.steps = steps.slice(kept.length);
-    if (mine.length) r.groups = [...presets, ...(after.users.slice(steps.length) as JamGroup[])];
+    if (mine.length) r.groups = [...presets, ...(after.users.slice(steps.length, steps.length + mine.length) as JamGroup[])];
   }
 
   /** Working on a step on the stage needs its card open, and it and its group on. */
@@ -1465,7 +1473,7 @@ export class App {
   // id its number (`listedId`), and Done goes back to where it was opened from.
 
   /** The masks to go back to, the last one first to come. */
-  private maskBack: { id: string; index: number | null; from: string | null }[] = [];
+  private maskBack: { id: string; index: number | null; from: string | null; was: Mask | null }[] = [];
 
   /** Put new parts in a mask, and take up part `index`. */
   private putMask(uid: string, m: Mask, next: Mask, index: number): void {
@@ -1568,7 +1576,8 @@ export class App {
   }
 
   /** The mask open here as another one, under the name typed, for the step it
-   *  was opened from alone. */
+   *  was opened from alone. What was changed since it was opened goes with it:
+   *  the one the others use is again as it was. */
   splitMask(): void {
     const number = listed(this.masking);
     const holder = this.maskFrom ? this.maskHolder(this.maskFrom) : undefined;
@@ -1577,10 +1586,18 @@ export class App {
     const name = this.maskDraft?.trim();
     if (!was || !holder?.mask || !name || listedAs(holder.mask) !== number) return;
     this.maskDraft = null;
-    this.recipe.masks = [...masks, { ...was, name: freeName(name, masks) }];
+    const kept = masks.map((m, i) => (i === number - 1 && this.maskWas ? { ...this.maskWas, name: m.name } : m));
+    this.recipe.masks = [...kept, { ...was, name: freeName(name, masks) }];
     holder.mask = { ...holder.mask, op: [{ shape: 'mask', mode: 'add', mask: masks.length + 1 }] };
     this.masking = listedId(masks.length + 1);
+    this.keepMask(this.masking);
     this.changed();
+  }
+
+  /** Remember mask `uid` as it is now, if it is one of the list's. */
+  private keepMask(uid: string | null): void {
+    const m = listed(uid) ? this.recipe.masks?.[listed(uid) - 1] : undefined;
+    this.maskWas = m ? ($state.snapshot(m) as Mask) : null;
   }
 
   /** Give the mask open here the name typed for it, if one is being typed. */
@@ -1592,7 +1609,7 @@ export class App {
   }
 
   editMask(number: number): void {
-    const from = this.masking && this.masking !== listedId(number) ? { id: this.masking, index: this.activeOp, from: this.maskFrom } : null;
+    const from = this.masking && this.masking !== listedId(number) ? { id: this.masking, index: this.activeOp, from: this.maskFrom, was: this.maskWas } : null;
     const back = from ? [...this.maskBack, from] : [];
     if (!this.recipe.masks?.[number - 1]) return;
     this.openListed(number, null);
@@ -1608,6 +1625,7 @@ export class App {
     const text = name.trim();
     if (!m || !text || text === m.name) return;
     m.name = freeName(text, this.recipe.masks?.filter((o) => o !== m));
+    if (listed(this.masking) === number) this.keepMask(this.masking);
     this.changed();
   }
 
@@ -1988,7 +2006,11 @@ export class App {
     const outline = !!outlined(uid);
     this.nameMask();
     if (!outline) this.leaveFor('mask');
-    this.maskFrom = null;
+    // Open already (parts were pasted into it): still for the same step.
+    if (this.masking !== uid) {
+      this.maskFrom = null;
+      this.keepMask(uid);
+    }
     const n = this.maskHolder(uid)?.mask?.op?.length ?? 0;
     const was = this.unframed;
     this.masking = uid;
@@ -2014,6 +2036,7 @@ export class App {
     if (!this.maskHolder(back.id)?.mask) return;
     this.startMasking(back.id, back.index ?? undefined);
     this.maskFrom = back.from;
+    this.maskWas = back.was;
     this.maskBack = rest;
   }
 
@@ -2024,7 +2047,7 @@ export class App {
     const from = this.maskFrom;
     const made = this.maskNew === number;
     this.maskBack = [];
-    this.masking = this.maskFrom = this.maskDraft = null;
+    this.masking = this.maskFrom = this.maskDraft = this.maskWas = null;
     this.maskNew = 0;
     this.activeOp = null;
     this.selected = [];

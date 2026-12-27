@@ -722,7 +722,9 @@ A mask is opened under the id `listed:` and its number, which the store keeps
 right when the list is renumbered, along with the step it was opened from; Done
 goes back to where that was. The screen says what the mask is on. A new name for
 a mask on several steps, typed from one of them, asks: rename it on all of them, or
-save a new mask for that step alone. Leaving in the middle renames it. A step's
+save a new mask for that step alone. The new one takes what was changed since the
+mask was opened (or last renamed), and the one the others use is again as it was
+then. Leaving in the middle renames it and keeps the changes everywhere. A step's
 trash can asks too: Take off leaves the mask in Masks, Delete mask is there only
 when nothing else uses it. One in use cannot be removed from the list; emptied while
 several steps use it, it shows nowhere, never everywhere. One never drawn goes when
