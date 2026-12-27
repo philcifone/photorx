@@ -281,6 +281,12 @@
         return;
       }
     }
+    // The lens (hold the zoom key) goes first.
+    if (app.lens && e.key === 'Escape') {
+      e.preventDefault();
+      app.closeLens();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -328,7 +334,7 @@
       // The slider under the mouse takes them (rx-ui's `underMouse`).
       if (underMouse.active(e)) return;
       // Not while a control has the keys (a slider, a levels handle).
-      if (t && t !== document.body && !t.closest('.picture, .strip')) return;
+      if (t && t !== document.body && (!t.closest('.picture, .strip') || t.closest('.lens'))) return;
       const to = index + (e.key === 'ArrowLeft' ? -1 : 1);
       if (to < 0 || to >= photos.length) return;
       e.preventDefault();

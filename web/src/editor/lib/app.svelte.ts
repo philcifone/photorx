@@ -3114,6 +3114,11 @@ export class App {
     return !place || !now || place === now;
   }
 
+  /** The steps the stage shows. */
+  get stageRecipe(): RecipeDto {
+    return this.stageDto();
+  }
+
   /** How the stage's own recipe frames the photo: what the pieces show. */
   get stagePlace(): string {
     return placeOf(this.stageDto());
@@ -3166,6 +3171,25 @@ export class App {
       this.dropPatches();
       this.settleSharp();
     }
+  }
+
+  /** The lens standing on the photo (Lens.svelte), as shares of the picture;
+   *  null while it is away. */
+  lens = $state.raw<Point | null>(null);
+  /** Where it was last, for the next time. */
+  private lensLast: Point = { x: 0.5, y: 0.5 };
+
+  /** Hold the zoom key: take the lens out, where it was last. */
+  openLens(): void {
+    if (!this.doc) return;
+    this.wake();
+    this.lens ??= this.lensLast;
+  }
+
+  /** The zoom key while it is out, and leaving the editor: put it away. */
+  closeLens(): void {
+    if (this.lens) this.lensLast = this.lens;
+    this.lens = null;
   }
 
   /** The magnifier, a double tap or Z: fit to 100% and back, about `p` (default: the middle). */

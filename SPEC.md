@@ -972,6 +972,13 @@ its next step (`edit::stop`), and the steps already run stay kept.
   its lines but not its handles. Not while a whole shape or the frame moves, nor
   under a mouse, which covers nothing. On unless switched off in Settings, per
   device.
+- **The lens on the photo** (`Lens.svelte`): hold the Canvas zoom key, and a
+  round lens stands on the photo, showing what is under it at 100% (twice the
+  view once that is there), from the same full-resolution parts a zoomed view
+  asks for. It is dragged, or moved with the arrow keys, and stays where it is
+  left, in shares of the picture, from photo to photo; a tap on the key or
+  Escape puts it away. Holding the photo shows the original in it too. It steps
+  aside while masks, spots, a Collage's pieces or the pipette have the fingers.
 - **Retouch** has round spots, which Heal or Clone, and brush strokes, which
   only clone: heal's math is for circles. Both are entries of the step's `spots`
   text, in the order they are applied, joined by `; `. Positions are shares of

@@ -16,6 +16,7 @@
   //   zooms too
   // - zoomed in, one finger (or the middle mouse button) pans, so does the
   //   wheel
+  // - on the lens (Lens.svelte), one finger moves it
   //
   // Zoomed in, the picture underneath is the preview enlarged (soft), with
   // a sharp patch on top: the visible part cut from the full-resolution
@@ -30,6 +31,7 @@
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
   import PickPainter from './PickPainter.svelte';
+  import Lens from './Lens.svelte';
   import SpotPainter from './SpotPainter.svelte';
 
   /** What to show before the first preview arrives (the saved thumbnail). */
@@ -68,6 +70,7 @@
     box.addEventListener('gesturestart', noPageZoom);
     box.addEventListener('gesturechange', noPageZoom);
     return () => {
+      app.closeLens();
       ro.disconnect();
       box.removeEventListener('wheel', wheel);
       box.removeEventListener('gesturestart', noPageZoom);
@@ -510,6 +513,11 @@
         stage={g.box}
         hidden={app.comparing}
       />
+    {/if}
+    {#if app.lens && app.shownGeometry && !app.standIn && !drawing && !app.placing}
+      <!-- Away while the fingers have other work: a finger's own magnifier
+           is there for that. -->
+      <Lens g={app.shownGeometry} src={shown} />
     {/if}
   {:else}
     <!-- photoRx: the picture's size is not known until the first preview:
