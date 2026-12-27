@@ -703,17 +703,30 @@ brush, or both.
 **Grow.** A part's `grow` moves its edge out or in, before Refine and the
 feather.
 
-**Masks.** The setlist's named masks (`masks`) have a card over the steps, there
-once it holds one, with how many steps use each. A step's own mask is a quick mask; saved,
-it moves to the list and the step has one part that uses it, so a change shows
-wherever it is used. In the list, colors and brightness are read from the
-original photo, so every step gets the same mask. Make it a quick mask puts the
-parts back in the step where that is the same mask, and otherwise gives the step
-a copy of its own in the list (rx-ui's `saveMask`, `quickMask`). One opened from
-the list is masked under the id `listed:` and its number, which the store keeps
-right when the list is renumbered; Done goes back to the mask it was opened
-from. One in use cannot be removed; emptied, what uses it shows nowhere, never
-everywhere. One never drawn goes when it is left.
+**Masks.** Every mask is one of the setlist's named masks (`masks`), whoever
+asked for it; a step or a group has one part that uses it (`shape = "mask"`), so
+a change shows wherever it is used. One made from a card is named after its step
+or group, one made in Masks is "Mask", and a number tells two of a name apart.
+A duplicated step shares its mask. A step's own mask, from an older edit, joins
+the list when it is opened, not before; one with a color or brightness part that
+reads the picture at its step stays the step's own, because in the list those
+are read from the original photo (rx-ui's `canList`).
+
+The Masks card lies above the Steps bar, the masks in use first, then the
+newest. The mask key in Canvas shows and hides it (kept on the device); on a photo
+with no mask it is hidden until that key is pressed, and the first mask brings it
+out. Its thumbnails need the original photo, so a raw that is not developed yet
+is developed for them once it has been looked at for a moment.
+
+A mask is opened under the id `listed:` and its number, which the store keeps
+right when the list is renumbered, along with the step it was opened from; Done
+goes back to where that was. The screen says what the mask is on. A new name for
+a mask on several steps, typed from one of them, asks: rename it on all of them, or
+save a new mask for that step alone. Leaving in the middle renames it. A step's
+trash can asks too: Take off leaves the mask in Masks, Delete mask is there only
+when nothing else uses it. One in use cannot be removed from the list; emptied while
+several steps use it, it shows nowhere, never everywhere. One never drawn goes when
+it is left.
 
 **Refine.** A part's `refine` (0 to 0.06, a share of the longer side) settles it
 onto the original photo's edges, looking that far around; the engine does it,
