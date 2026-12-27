@@ -15,7 +15,7 @@
 // here instead of mutating state themselves, so every edit goes through one
 // place that schedules a re-render and records history.
 
-import { working } from '../../lib/work.svelte';
+import { work, working } from '../../lib/work.svelte';
 import * as api from './api';
 import { openEdit, type OpenEdit } from './saves';
 import { upgrade } from './upgrade';
@@ -895,6 +895,8 @@ export class App {
   private pictureKeys = { original: '', step: '' };
   /** The mask's refined parts, as the engine draws them (MaskHost), and what
    *  each was asked with. */
+  /** The mask's picture is about to be drawn, which holds up the page. */
+  drawingMask = (): (() => void) => work.begin(true);
   maskEdges = $state.raw<ReadonlyMap<string, Light>>(new Map());
   private edgeKeys = new Map<string, string>();
   private edgeQueue = new LatestOnly(() => this.idle());
