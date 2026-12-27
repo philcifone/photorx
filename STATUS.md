@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-26.
+Updated 2026-12-27.
 
 ## Released
 
@@ -44,8 +44,6 @@ the release. Only Phil lifts it, by saying so outright.
 
 ## Waiting on Phil
 
-- **glitchRx 0.12.0 on GitHub** (with rx-ui 0.8.5, which is out): then
-  photoRx's `glitchrx-core` pin moves to its tag.
 - **The Channel mixer's icon:** a blender for now.
 - **On the desktop, in a narrow panel:** the add bar's row moves under the mouse.
 - **Black and white:** round two waits on `bw-options`, until Phil comes back to it.
@@ -72,23 +70,16 @@ the release. Only Phil lifts it, by saying so outright.
 ## In progress
 
 **0.18.0** is on the branch `release-0.18.0`: versions, CHANGELOG, README and
-guide done. What it holds is in the CHANGELOG. In this order:
+guide, site and pins done. What it holds is in the CHANGELOG. In this order:
 
-1. glitchRx `v0.12.0` is tagged and pushed (its session, and Phil).
-2. Agent: move the `glitchrx-core` pin in `crates/photorx/Cargo.toml` from
-   `core-v0.12.0-alpha.2` to `v0.12.0`; `just check`, `just package-check`,
-   `just release-check`; correct the CHANGELOG's date.
-   Add a test to `edit/steps.rs` that a setlist with pixelsort's
-   `order = "descending"` opens and survives `write`: the alpha refuses it
-   ("expected a sequence"), `v0.12.0` does not. Tried on glitchRx's
-   `release-0.12.0` branch: every test passes there. A CHANGELOG line is only
-   needed if 0.17.1 (core `v0.11.0`) refused such a project, which it did not.
-3. Phil: merge, push `main`, wait for CI, the trial release build, then tag
-   (the runbook below).
+1. Phil: merge, push `main`, wait for CI and the trial release build, then tag
+   (the runbook below). glitchRx `v0.12.0` and `rx-ui` 0.8.5 are out and
+   pinned.
+2. Phil: install it on the desktop (the package runbook), and deploy the site
+   once its web server is up.
 
-Checked on 2026-12-26: the gate and the package build pass on the release
-branch; the tests pass on glitchRx `main`'s core; edits made in the installed
-0.17.0 export pixel for pixel the same at full size.
+Checked earlier: edits made in the installed 0.17.0 export pixel for pixel the
+same at full size.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page. Round two

@@ -8,7 +8,7 @@ version always opens in a later one.
 
 ## [Unreleased]
 
-## [0.18.0] - 2026-12-26
+## [0.18.0] - 2026-12-27
 
 ### Added
 

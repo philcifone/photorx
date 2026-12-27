@@ -515,6 +515,19 @@ mod tests {
     const HEAD: &str =
         "format = \"glitchrx-setlist\"\nversion = 10\nencoding = \"u8\"\nchannels = 3\n";
 
+    /// glitchRx's pixelsort has a setting called `order`, as a Collage step
+    /// has a list called that: a project with either opens (glitchrx-core
+    /// v0.12.0 on; its alphas refused the first).
+    #[test]
+    fn a_glitchrx_setlist_with_pixelsort_s_order_opens() {
+        let text = format!(
+            "{HEAD}\n[[jam]]\neffect = \"pixelsort\"\neffect_version = 1\nseed = 5\norder = \"descending\"\n"
+        );
+        let r = read(&text).unwrap();
+        assert_eq!(r.steps[0].params["order"], "descending");
+        assert_eq!(read(&write(&r)).unwrap(), r);
+    }
+
     /// A step's settings sit beside its own fields in a file (`name`,
     /// `mask`, `order`...), so a setting named as one of them would be lost
     /// or refused, as glitchRx's pixelsort's `order` once was: every setting
