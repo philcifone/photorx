@@ -97,7 +97,7 @@ export interface Split {
   id: string;
   /** Its switch in the import window. */
   label: string;
-  /** What it calls its folders: "6 folders, one for each month". */
+  /** What it calls its folders: "4 folders, by when they were taken". */
   each: string;
   /** The part a photo belongs to, which starts its folder's name:
    *  "2026-06" for "2026-06-19 18:02:11". Parts sort by it. */
@@ -112,7 +112,7 @@ export const SPLITS: Split[] = [
   {
     id: 'month',
     label: 'Split by month',
-    each: 'one for each month the photos were taken in',
+    each: 'by when they were taken',
     part: (taken) => taken.slice(0, 7),
     title: monthName,
   },
@@ -153,5 +153,6 @@ export function monthName(id: string): string {
 
 /** "8.4 GB", "640 MB". */
 export function gigabytes(bytes: number): string {
+  if (!bytes) return '0 MB';
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
