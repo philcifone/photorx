@@ -28,6 +28,16 @@ export const DEFAULT_FEATHER = 0.3;
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
+/** The size slider's: a spot's width across, as a percent of the photo's long
+ *  edge. Each step grows it by the same share, so dust gets as much of the
+ *  slider as a large patch does. */
+export const SIZE_STEPS = 1000;
+const GROWTH = Math.log(MAX_RADIUS / MIN_RADIUS);
+export const sizeToSlider = (r: number) =>
+  Math.min(SIZE_STEPS, Math.max(0, (Math.log(r / MIN_RADIUS) / GROWTH) * SIZE_STEPS));
+export const sizeFromSlider = (pos: number) => round(MIN_RADIUS * Math.exp((pos / SIZE_STEPS) * GROWTH));
+export const sizeText = (r: number) => `${(r * 200).toFixed(r < 0.05 ? 1 : 0)}%`;
+
 /** Read a step's text; spots that do not read are left out. */
 export function readSpots(text: string | undefined): Spot[] {
   const out: Spot[] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_RADIUS, hitSpot, readSpots, tidy, writeSpots } from './spots';
+import { DEFAULT_RADIUS, MAX_RADIUS, MIN_RADIUS, SIZE_STEPS, hitSpot, readSpots, sizeFromSlider, sizeText, sizeToSlider, tidy, writeSpots } from './spots';
 
 describe('spots', () => {
   it('read and write back as the engine does', () => {
@@ -34,5 +34,19 @@ describe('spots', () => {
     expect(hitSpot(spots, { x: 520, y: 250 }, rect, 6)).toEqual({ index: 0, part: 'edge' });
     expect(hitSpot(spots, { x: 600, y: 255 }, rect, 6)).toEqual({ index: 0, part: 'source' });
     expect(hitSpot(spots, { x: 300, y: 100 }, rect, 6)).toBeNull();
+  });
+});
+
+describe('the size slider', () => {
+  it('runs from the smallest spot to the largest, and back to the same place', () => {
+    expect(sizeFromSlider(0)).toBe(MIN_RADIUS);
+    expect(sizeFromSlider(SIZE_STEPS)).toBe(MAX_RADIUS);
+    for (const r of [MIN_RADIUS, 0.004, DEFAULT_RADIUS, 0.1, MAX_RADIUS]) {
+      expect(sizeFromSlider(sizeToSlider(r))).toBeCloseTo(r, 4);
+    }
+  });
+  it('says the width across', () => {
+    expect(sizeText(DEFAULT_RADIUS)).toBe('3.0%');
+    expect(sizeText(MAX_RADIUS)).toBe('50%');
   });
 });

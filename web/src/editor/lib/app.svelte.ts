@@ -868,7 +868,9 @@ export class App {
   /** The spot picked: moved, sized, set to Heal or Clone, removed. */
   activeSpot = $state<number | null>(null);
   /** A new spot's radius: the last one sized (a share of the long edge). */
-  spotRadius = DEFAULT_RADIUS;
+  spotRadius = $state(DEFAULT_RADIUS);
+  /** Its size is being set with no spot picked: a ring shows it (SpotPainter). */
+  sizingSpot = $state(false);
   /** A new spot's feather and opacity: the last ones set. */
   spotFeather = DEFAULT_FEATHER;
   spotOpacity = 1;

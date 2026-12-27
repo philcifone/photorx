@@ -181,6 +181,11 @@
       {/if}
     </g>
   {/each}
+  {#if app.sizingSpot}
+    <!-- No spot picked: the next one's size, in the middle for now. -->
+    <circle class="halo" cx={stage.w / 2} cy={stage.h / 2} r={app.spotRadius * long} />
+    <circle class="drawing" cx={stage.w / 2} cy={stage.h / 2} r={app.spotRadius * long} />
+  {/if}
   {#if drag?.kind === 'new' && drag.moved}
     <circle class="halo" cx={drag.start.x} cy={drag.start.y} r={drag.r} />
     <circle class="drawing" cx={drag.start.x} cy={drag.start.y} r={drag.r} />

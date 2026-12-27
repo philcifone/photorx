@@ -1,13 +1,14 @@
 <script lang="ts">
   // photoRx (0.13.0): Retouch's spots in its step card. The spots are placed
   // on the photo (SpotPainter); here: start and finish placing them, how
-  // many there are, and the picked one's Heal or Clone, or its removal.
+  // many there are, their size, and the picked one's Heal or Clone, or its
+  // removal.
   import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
   import Check from '@lucide/svelte/icons/check';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { app } from '../lib/app.svelte';
   import { sliderScale } from 'rx-ui/slider';
-  import { DEFAULT_FEATHER } from '../lib/spots';
+  import { DEFAULT_FEATHER, DEFAULT_RADIUS, SIZE_STEPS, sizeFromSlider, sizeText, sizeToSlider } from '../lib/spots';
   import SliderRow from 'rx-ui/SliderRow.svelte';
 
   /** Feather and opacity as percents on the editor's own sliders. */
@@ -18,8 +19,33 @@
   const spots = $derived(app.spots(uid));
   const placing = $derived(app.retouching === uid);
   const picked = $derived(placing && app.activeSpot !== null ? spots[app.activeSpot] : undefined);
+  /** The picked spot's radius, or the next one's when none is picked. */
+  const radius = $derived(picked?.r ?? app.spotRadius);
+  function setSize(r: number, commit: boolean) {
+    if (picked && app.activeSpot !== null) app.updateSpot(uid, app.activeSpot, { r }, commit);
+    else {
+      app.spotRadius = r;
+      app.sizingSpot = !commit;
+    }
+  }
   const count = $derived(spots.length === 1 ? '1 spot' : `${spots.length} spots`);
 </script>
+
+{#snippet size()}
+  <SliderRow
+    name="Size"
+    label={picked ? 'Size of the picked spot' : 'Size of the next spot'}
+    pos={sizeToSlider(radius)}
+    max={SIZE_STEPS}
+    defaultPos={Math.round(sizeToSlider(DEFAULT_RADIUS))}
+    value={sizeText(radius)}
+    rest={radius === DEFAULT_RADIUS}
+    chars={5}
+    oninput={(p) => setSize(sizeFromSlider(p), false)}
+    onchange={() => (picked ? app.commit() : (app.sizingSpot = false))}
+    onreset={() => setSize(DEFAULT_RADIUS, true)}
+  />
+{/snippet}
 
 <div class="spots-field">
   <div class="row">
@@ -58,6 +84,7 @@
         <Trash2 size={17} strokeWidth={1.75} />
       </button>
     </div>
+    {@render size()}
     <!-- The picked spot's soft edge and strength; new spots take the last set. -->
     {#each [{ key: 'feather', label: 'Feather', value: picked.feather, dflt: DEFAULT_FEATHER }, { key: 'opacity', label: 'Opacity', value: picked.opacity, dflt: 1 }] as f (f.key)}
       <SliderRow
@@ -73,6 +100,8 @@
         onreset={() => app.updateSpot(uid, i, { [f.key]: f.dflt })}
       />
     {/each}
+  {:else if placing}
+    {@render size()}
   {/if}
 </div>
 
