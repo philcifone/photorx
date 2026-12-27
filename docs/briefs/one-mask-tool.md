@@ -2,8 +2,8 @@
 
 Size: big feature, for both apps; nearly all of it is in `rx-ui`. Options
 round: `docs/options/one-mask/index.html` (serve `docs/options`, open
-`/one-mask/`), eight questions, waiting for picks. What is decided already:
-ROADMAP, "One mask tool".
+`/one-mask/`), eight questions, picked: A in all. The trash can is a key; the
+first answer to a rename has Done's check. How it works now: SPEC 15.2.
 
 **Problem.** There are two kinds of mask, and which one you have depends on how
 you got it. A Collage's outlines go into Masks by themselves; a step's own mask
