@@ -825,7 +825,11 @@ its next step (`edit::stop`), and the steps already run stay kept.
   and writes its own. glitchRx removes the location from the original
   inside; photoRx keeps it (D-60). photoRx's may hold a RAF original (D-57).
 - A `.phrx` opens only in photoRx, and a `.glrx` is edited only in
-  glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures.
+  glitchRx (D-65); photoRx shows `.glrx` files in the grid as pictures. The
+  server refuses to save or export an edit of one (403); an edit from before
+  that can still be removed. In the app the Edit key looks off for one and a
+  press says why, the edit strip leaves them out, and Edit or Turn on a
+  selection does the others and says how many were left out.
 - **A `.snrx` is scanRx's** (its SPEC 6.1): one film frame in the same
   container, `mimetype` `application/vnd.scanrx.project`, `format =
   "scanrx-project"`, version 1 (a newer one is refused). photoRx reads

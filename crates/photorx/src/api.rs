@@ -3081,6 +3081,11 @@ async fn put_edit(
         || r.frame.is_some()
         // A version alone is a raw as shot: nothing to keep.
         || r.develop.is_some_and(|d| !d.is_as_shot());
+    // Steps that are switched off are an edit too. Saving nothing is not: it
+    // clears an edit made before glitchRx's projects were left alone.
+    if keep && let Ok((_, kind, _)) = photo_file(&st, id) {
+        editable(&kind)?;
+    }
     let stamp = edit_set(db::set_edit(
         &st.db(),
         id,
@@ -3360,11 +3365,27 @@ fn full_source(
 /// A photo decoded at full size, at its depth, with its ICC profile.
 pub type FullSource = (glitchrx_core::raster::Picture, Option<Vec<u8>>);
 
+/// Refuse to edit a glitchRx project: only glitchRx does (SPEC 15.5). All
+/// photoRx reads of one is its small preview, the glitches already in it.
+fn editable(kind: &str) -> Result<(), ApiError> {
+    if kind == "glrx" {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "a glitchRx project is edited in glitchRx".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The page's recipe for a photo, its depth set from the photo (D-60), so
 /// a saved setlist says `depth = 16` for a raw as glitchRx's do.
 fn recipe_for(st: &AppState, id: i64, dto: &RecipeDto) -> Result<glitchrx_core::Recipe, ApiError> {
     let mut recipe = crate::edit::recipe_of(dto).map_err(|e| bad(format!("{e:#}")))?;
     if let Ok((path, kind, _)) = photo_file(st, id) {
+        // Exported as it is, a glitchRx project is a picture like any other.
+        if !crate::edit::is_untouched(&recipe) {
+            editable(&kind)?;
+        }
         recipe.depth = media::depth_of(&path, &kind);
         // The Lens step's camera correction, read from the photo.
         crate::edit::lens::attach(&mut recipe, &path, &kind);

@@ -37,6 +37,7 @@
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { restoreEdit, turnSaved } from './lib/cullturn';
+  import { editable, leftOut } from './lib/theirs';
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved } from './editor/lib/saves';
@@ -251,22 +252,31 @@
   /** The edit strip: the selection when several are selected (edited one
    *  by one, never as a batch: D-51), or null for the whole grid. */
   let editList = $state<Photo[] | null>(null);
-  const editPhotos = $derived(editList ?? shown);
+  const editPhotos = $derived((editList ?? shown).filter(editable));
+
+  /** Say which of these are glitchRx's to edit, if any are. */
+  function sayLeftOut(list: Photo[]) {
+    const note = leftOut(list);
+    if (note) delivery.tell(...note);
+  }
 
   /** Edit cell `i` of the grid, with the whole grid in the strip. */
   function openEdit(i: number | null) {
     if (i === null || !shown[i]) return;
+    if (!editable(shown[i])) return sayLeftOut([shown[i]]);
     if (loupe !== null) closePhoto();
     compare = null;
     cursor = i;
     editList = null;
-    editing = i;
+    editing = editPhotos.indexOf(shown[i]);
   }
 
   /** Edit the selection: one photo with the grid in the strip, or several
    *  as a strip of their own, starting from the one last chosen. */
   function editSelection() {
-    const list = shown.filter((p) => selected.has(p.id));
+    const chosen = shown.filter((p) => selected.has(p.id));
+    const list = chosen.filter(editable);
+    sayLeftOut(chosen);
     if (list.length === 0) return;
     if (list.length === 1) return openEdit(shown.indexOf(list[0]));
     const from = cursor !== null ? list.indexOf(shown[cursor]) : -1;
@@ -1165,7 +1175,9 @@
    *  saved into each photo's edit; one undo step puts every edit back.
    *  Turns wait for the one before, so two quick presses turn twice. */
   let turning: Promise<void> = Promise.resolve();
-  function turnPhotos(targets: Photo[], dir: 1 | -1) {
+  function turnPhotos(chosen: Photo[], dir: 1 | -1) {
+    const targets = chosen.filter(editable);
+    sayLeftOut(chosen);
     if (!targets.length) return;
     const lead = targets[0];
     turning = turning.then(async () => {
@@ -1581,11 +1593,18 @@
           run: showExport,
         }
       : loupe !== null
-      ? { kind: 'edit', enabled: true, title: 'Edit (E)', run: () => openEdit(loupe) }
+      ? {
+          kind: 'edit',
+          enabled: true,
+          off: !!shown[loupe] && !editable(shown[loupe]),
+          title: editable(shown[loupe]) ? 'Edit (E)' : 'Edited in glitchRx',
+          run: () => openEdit(loupe),
+        }
       : {
           kind: 'edit',
           // Off with nothing selected: you edit what you chose (D-51).
           enabled: folderId !== null && selected.size > 0,
+          off: selected.size > 0 && !shown.some((p) => selected.has(p.id) && editable(p)),
           title: !selected.size
             ? 'Select a photo to edit'
             : selected.size === 1

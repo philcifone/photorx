@@ -107,3 +107,45 @@ fn an_edit_of_a_raw_says_which_look_it_has() {
     let said = get(raw).1;
     assert!(said.contains(r#""developing":2"#), "{said}");
 }
+
+/// A glitchRx project is glitchRx's to edit: photoRx saves and exports no edit
+/// of one, but still clears one, and still exports the picture as it is.
+#[test]
+fn a_glitchrx_project_is_not_edited() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    // The kind goes by the name; nothing here has to read the file.
+    std::fs::write(tmp.path().join("library/z.glrx"), b"not read").unwrap();
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    // Its number is whichever the first scan gave it.
+    let start = std::time::Instant::now();
+    let id = loop {
+        let found = (1..=20).find(|id| {
+            let (status, said) = s.send("GET", &format!("/api/photos/{id}"), true, "");
+            status == 200 && said.contains("z.glrx")
+        });
+        if let Some(id) = found {
+            break id;
+        }
+        assert!(start.elapsed().as_secs() < 30, "the scan never found it");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let at = format!("/api/photos/{id}/edit");
+    let crop = r#"{"recipe":{"channels":1,"steps":[],"crop":{"x":0,"y":0,"w":0.5,"h":1}}}"#;
+    let (status, said) = s.send("PUT", &at, true, crop);
+    assert_eq!(status, 403, "{said}");
+    assert!(said.contains("glitchRx"), "{said}");
+    // Only switched-off steps: nothing renders, but it is an edit.
+    let off = r#"{"recipe":{"channels":1,"steps":[]},"state":{"steps":[1]}}"#;
+    assert_eq!(s.send("PUT", &at, true, off).0, 403);
+    // Nothing to keep, and removing: both allowed.
+    let nothing = r#"{"recipe":{"channels":1,"steps":[]},"state":null}"#;
+    assert_eq!(s.send("PUT", &at, true, nothing).0, 200);
+    assert_eq!(s.send("DELETE", &at, true, "").0, 204);
+}

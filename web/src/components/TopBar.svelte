@@ -58,7 +58,8 @@
     onrescan: () => void;
     onsettings: () => void;
     /** The green tab: Edit, or in edit mode Export (D-49), or Done. */
-    action: { kind: 'edit' | 'export' | 'done'; enabled: boolean; title: string; run: () => void };
+    /** `off`: it looks off, but a press still says why. */
+    action: { kind: 'edit' | 'export' | 'done'; enabled: boolean; off?: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
     version?: string;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
@@ -172,6 +173,7 @@
     bind:clientWidth={endW}
     bind:clientHeight={tabH}
     disabled={!action.enabled}
+    class:off={action.off}
     onclick={action.run}
     title={action.title}
     aria-label={{ edit: 'Edit', export: 'Export', done: 'Done' }[action.kind]}
@@ -305,7 +307,8 @@
     font-family: var(--font-head);
     font-weight: 400;
   }
-  .end:disabled {
+  .end:disabled,
+  .end.off {
     --tab-face: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
     /* Not see-through: an icon's lines would show darker where they cross. */
     color: color-mix(in srgb, var(--accent-fg) 60%, var(--tab-face));
