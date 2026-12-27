@@ -16,8 +16,8 @@ The second big release, in phases. Each is one branch, `0.19.0-phase-N`, one
 commit per feature, merged when Phil says so. A phase with new screens starts
 with its brief and options round.
 
-- ▶ **Phase 1: import and small tools.** Built, waiting to merge: STATUS.
-- ○ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
+- ✓ **Phase 1: import and small tools.** Merged.
+- ▶ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
 - ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
   the brief, with the picks, is on the branch `bw-options`.

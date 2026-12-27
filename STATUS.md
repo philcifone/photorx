@@ -63,31 +63,13 @@ Updated 2026-12-27.
 
 ## In progress
 
-**0.19.0** (ROADMAP). How its branches work:
+**0.19.0** (ROADMAP), in phases: one branch each, `0.19.0-phase-N`, one commit
+per feature, so each can be reverted alone. Phil decides when a phase is over,
+and merges then.
 
-- **`0.19.0-phase-1`:** everything built, on one branch, not one per feature.
-  One commit per feature, so each can be reverted alone. Phil decides when the
-  phase is over, and merges then. On it so far:
-  - ✓ The magnifier, and the pipette reworked around it (`rx-ui` branch
-    `magnifier`, not tagged; photoRx links the folder until it is, and the
-    branch cannot merge before).
-  - ✓ Retouch's Size slider.
-  - ✓ No Edit on a `.glrx`.
-  - ✓ Retouch's Clone brush (new entries in its saved text; SPEC 15.6).
-  - ✓ The save format setting.
-  - ✓ The Canvas and Steps headings: 20 px, a mark, a line to the keys (also
-    in `rx-ui`'s `magnifier` branch).
-  - ✓ Import from a card (SPEC 9.1). The branch `card-import-options` is
-    contained in it, and can go.
-  - ✓ The lens on the photo: hold the zoom key (SPEC 15.6).
-  - ✓ A RAW and JPEG shot edits as the RAW; the bottom bar names both.
-  - ✓ Import: the folder's date by choice (import, taken, none, or typed), Split
-    by month, and photos already here chosen again under All.
-  - ✓ The Raw toolbox keeps the panel's top row, the magnifier with it.
-  - ✓ Color noise cleaned at 25 in the raw default (developing version 4, SPEC
-    15.9), and a slider for it in Sharpen and noise. Both change saved formats.
-  - ○ To merge: `rx-ui` 0.9.0 is merged and tagged on this computer. Phil pushes
-    it; then pin the tag here, run the gate, merge, and update 7979.
+- ✓ **Phase 1: import and small tools.** Merged, with `rx-ui` 0.9.0 pinned.
+- ▶ **Phase 2: one mask tool.** Its brief and options round, for Phil to pick
+  from. Nothing built.
 
 Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
 `~/coding/photoraxia-bw`): a brief and two rounds of an options page, both
@@ -95,8 +77,7 @@ picked. Not built.
 
 ## Next up
 
-- **0.19.0, phase 2:** one mask tool, its brief and options round first. The
-  phases are in ROADMAP.
+- **0.19.0, phase 3:** black and white, picked and ready to build.
 
 Later, no order:
 
