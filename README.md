@@ -78,33 +78,6 @@ side.
 
 ## Install
 
-### Arch Linux
-
-The repository holds a `PKGBUILD` for Arch. It makes two packages:
-`photorx`, the server, and `photorx-desktop`, the app in a window of its
-own. `makepkg` fetches what it needs, builds them and has pacman install
-them; you run no build steps yourself.
-
-```sh
-git clone https://github.com/philcifone/photorx.git
-cd photorx/packaging/aur
-makepkg -si
-```
-
-### Ready-built programs
-
-[Each release](https://github.com/philcifone/photorx/releases) also has the
-programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
-on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
-and dav1d, and webkit2gtk-4.1 for the desktop app.
-
-### Mac
-
-It builds from source on Apple Silicon, and is less tested there than on
-Linux: [docs/macos.md](docs/macos.md).
-
-### From source
-
 It takes a few minutes and about 2 GB of memory; the result is a single
 program that needs nothing else to run but libjpeg-turbo and dav1d.
 
@@ -144,6 +117,22 @@ cargo build --release
 
 The program is `target/release/photorx`. The web app is built into it, so
 it runs anywhere you copy it (with libjpeg-turbo and dav1d installed).
+
+The repository also has a `PKGBUILD` (in `packaging/aur`), for those who
+would rather have pacman install what they build: run `makepkg -si` there.
+It is not in any package repository.
+
+### Ready-built programs
+
+[Each release](https://github.com/philcifone/photorx/releases) also has the
+programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
+on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
+and dav1d, and webkit2gtk-4.1 for the desktop app.
+
+### Mac
+
+It builds from source on Apple Silicon, and is less tested there than on
+Linux: [docs/macos.md](docs/macos.md).
 
 ### Update
 

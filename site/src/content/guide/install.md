@@ -3,36 +3,7 @@
 photoRx runs as a desktop app, or as a server that you open in a browser on
 any device on your network.
 
-## Arch Linux
-
-The repository holds a `PKGBUILD` for Arch. It makes two packages:
-`photorx`, the server, and `photorx-desktop`, the app in a window of its
-own. `makepkg` fetches what it needs, builds them and has pacman install
-them; you run no build steps yourself.
-
-```sh
-git clone https://github.com/philcifone/photorx.git
-cd photorx/packaging/aur
-makepkg -si
-```
-
-Open photoRx from your launcher, or run the server as below.
-
-## Ready-built programs
-
-[Each release](https://github.com/philcifone/photorx/releases) also has the
-programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
-on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
-and dav1d, and webkit2gtk-4.1 for the desktop app.
-
-## Mac
-
-photoRx builds from source on Apple Silicon, desktop app included. It is
-new there and less tested than on Linux, and there is no download yet.
-[The Mac guide](https://github.com/philcifone/photorx/blob/main/docs/macos.md)
-has the steps.
-
-## Other Linux: build from source
+## Linux: build from source
 
 It takes a few minutes and about 2 GB of memory. You need:
 
@@ -67,6 +38,24 @@ cargo build --release
 The program is `target/release/photorx`. The web app is built into it, so
 you can copy it anywhere (with libjpeg-turbo and dav1d installed).
 
+The repository also has a `PKGBUILD` (in `packaging/aur`), for those who
+would rather have pacman install what they build: run `makepkg -si` there.
+It is not in any package repository.
+
+## Ready-built programs
+
+[Each release](https://github.com/philcifone/photorx/releases) also has the
+programs ready built for 64-bit PCs (`x86_64-linux.tar.gz`). They are built
+on Arch and need a system as new (glibc 2.43 or later), with libjpeg-turbo
+and dav1d, and webkit2gtk-4.1 for the desktop app.
+
+## Mac
+
+photoRx builds from source on Apple Silicon, desktop app included. It is
+new there and less tested than on Linux, and there is no download yet.
+[The Mac guide](https://github.com/philcifone/photorx/blob/main/docs/macos.md)
+has the steps.
+
 ## Run the server
 
 ```sh
@@ -93,8 +82,7 @@ Screen) and it opens full screen with its own icon, like an app.
 
 ## Update
 
-On Arch, pull and run `makepkg -si` again. From source, build again after
-pulling, as the web app is built into the program:
+Build again after pulling, as the web app is built into the program:
 
 ```sh
 git pull && just build-all
