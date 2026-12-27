@@ -17,7 +17,7 @@ commit per feature, merged when Phil says so. A phase with new screens starts
 with its brief and options round.
 
 - ✓ **Phase 1: import and small tools.** Merged.
-- ▶ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. With it, the
+- ✓ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. Merged. With it, the
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
 - ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
   the brief, with the picks, is on the branch `bw-options`.
@@ -31,7 +31,7 @@ between photos), and compare over a whole burst. Both are further down.
 
 ### One mask tool
 
-▶ Phil, 2026-12-26; both apps. Brief: `docs/briefs/one-mask-tool.md`. Today a
+✓ Phil, 2026-12-26; both apps. Brief: `docs/briefs/one-mask-tool.md`. Today a
 Collage's outlines go into Masks by themselves and a step's own mask only
 when saved, so the card turns up only on photos with a Collage or a saved mask.
 
