@@ -22,9 +22,9 @@ version always opens in a later one.
   balance between them, and a white, warm or cream paper. Selenium, Sepia,
   Platinum and Cyanotype are keys that show your photo in each and move the
   sliders for you.
-- A color tool added to a photo that a step made black and white goes in above
-  that step, where it changes how each color comes out in gray. One moved
-  below it has a key to go back above: **Move above b&w step**.
+- A color tool below the step that made a photo black and white, where it does
+  nothing, has a key for it: **Move above b&w step**. Above, it changes how each
+  color comes out in gray.
 - A group is a tray its steps sit in, with its opacity and mask at the top. Hold its
   header to select or move all of it, as you hold a step's.
 - **B&W**, a group of its own at the top of the tool list.

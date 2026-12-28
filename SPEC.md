@@ -1047,10 +1047,9 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - **Color tools on a black and white** (`lib/gray.ts`): White balance, Vibrance,
   HSL, Channel mixer and Hue EQ change how each color comes out in gray only above
   the step that takes the color out (Gray Mix, or Vibrance's or HSL's saturation at -100, at
-  full opacity and unmasked, in no group that is either). So a new one goes in
-  just above that step, or the group it is in, and says so. Color balance and
-  Neutrals EQ, which can tint a gray, go at the end like any other. No tool is
-  hidden on a gray photo. A step may sit anywhere; one that does nothing where it
+  full opacity and unmasked, in no group that is either). A new one goes in at
+  the end like any other, and no tool is hidden on a gray photo. A step may sit
+  anywhere; one that does nothing where it
   is has a key on its card, "Move above b&w step", gone once it has moved. Which
   ones do nothing is followed step by step: Vibrance, Hue EQ, HSL with its overall
   Lightness at 0 and the Channel mixer on Keep grays, while a step above has left the

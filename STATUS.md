@@ -75,8 +75,8 @@ and merges then.
   `v0.12.1` pinned. Not tried: a mask's name with an iPhone's keyboard up, and the
   New token key.
 
-- ✓ **Phase 3: black and white.** Merged: Print, Toning, Gray Mix, and the color
-  tools hidden on a gray photo. Not tried: Safari and a real phone.
+- ✓ **Phase 3: black and white.** Merged: Print, Toning and
+  Gray Mix. Not tried: Safari and a real phone.
 
 - ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
   not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.

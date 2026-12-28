@@ -83,21 +83,8 @@ Brief and options round first, tried on Phil's own scans.
 
 #### The tool list on a gray picture
 
-✓ Phil's idea: tools that cannot help a gray picture get out of the way,
-so the list does not grow cluttered. Not a second view: the same list,
-filtered.
-
-- **Out of the way:** White balance, Vibrance, HSL, Color balance, Hue EQ,
-  Neutrals EQ, Conversion. The black and white group comes first. Light,
-  Detail EQ and Pixel stay.
-- **Hidden behind "Show all", or dimmed:** options round. Proposed:
-  hidden, since dimmed tools still clutter.
-- **Never locked:** steps already in an edit always show and run; only
-  adding is filtered.
-- **How it knows:** measured from the pixels with some tolerance (a gray
-  scan is often stored as RGB, sometimes with a slight cast); scanRx's
-  film type could settle it for `.snrx`. A color photo with a Conversion
-  step counts as gray after it. The user can override.
+✓ Every tool stays in the list. A color tool below the step that took the color
+out, where it does nothing, has a key to move above it (SPEC 15).
 
 ### HSL ranges
 

@@ -51,8 +51,8 @@ can show it.
    them, so nothing is hidden behind a preset.
 4. **What else is on Print:** less: the grade and the zones.
 5. **Three steps,** not one.
-6. **Color tools on a gray photo:** shown; a new one goes above the step that
-   took the color out (first hidden, behind a "Show color tools" key).
+6. **Color tools on a gray photo:** shown; one with no color left to change has a
+   key to move above the step that took it out.
 7. **The names:** plain.
 
 A new Toning step has no tone. A starting look of the user's own was drawn

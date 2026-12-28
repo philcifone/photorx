@@ -59,7 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
-import { ABOVE_GRAY, colorless, grayAt } from './gray';
+import { colorless } from './gray';
 import { asLook, forLook, withLook, type Look } from './looks';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
@@ -2813,14 +2813,8 @@ export class App {
     const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
     // photoRx: lens corrections belong before every other step (0.13.0),
     // so the Lens step goes to the top; the rest go to the end.
-    // One that changes colors goes above the step that takes them out, where
-    // it still has some to change, and so sets how they come out in gray.
-    const gray = ABOVE_GRAY.has(effect) ? grayAt(this.recipe, (s) => this.runs(s)) : null;
     if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
-    else if (gray) {
-      this.recipe.steps.splice(gray.at, 0, step);
-      this.flash(`Added above ${gray.group ?? this.stepName(gray.step)}, so it changes how the colors come out in gray`);
-    } else this.recipe.steps.push(step);
+    else this.recipe.steps.push(step);
     this.openOnly(uid);
     this.changed();
     // A new Retouch step is for placing spots: start at once.

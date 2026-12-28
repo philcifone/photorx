@@ -475,7 +475,8 @@
           title={g.about}
           onclick={() => pickGroup(g.id)}
         >
-          <Icon size={22} strokeWidth={1.75} />
+          <!-- The film has twice the lines of the rest, and looked brighter. -->
+          <Icon size={22} strokeWidth={g.id === 'bw' ? 1.25 : 1.75} />
           <span>{g.label}</span>
         </button>
       {/each}
