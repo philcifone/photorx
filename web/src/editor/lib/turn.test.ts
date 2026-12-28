@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { placeOf, turnEdit, turnFrame, turnLists, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
+import { placeOf, textsOf, turnEdit, turnFrame, turnLists, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
 import { readSpots, writeSpots } from './spots';
 import type { Lists, Mask } from './types';
+
+/** The photo, before it turns. */
+const SIZE = { w: 3000, h: 2000 };
 
 describe('quarter turns', () => {
   it('a clockwise turn brings the left edge to the top', () => {
@@ -31,7 +34,7 @@ describe('quarter turns', () => {
         { mode: 'subtract', shape: 'brightness', low: 0.1, high: 0.9, soft: 0.1 },
       ],
     };
-    const t = turnMask(m, 1);
+    const t = turnMask(m, 1, SIZE);
     expect(t.invert).toBe(true);
     const [brush, linear, radial, rect, path, bright] = t.op!;
     expect(brush.shape === 'brush' && brush.stroke[0]).toEqual({ size: 0.05, hardness: 0.5, points: [0.8, 0.1, 0.6, 0.3] });
@@ -41,7 +44,7 @@ describe('quarter turns', () => {
     expect(path.shape === 'path' && path.points).toEqual([[0.9, 0.1], [0.8, 0.5, 0.8, 0.6]]);
     expect(bright).toEqual(m.op![5]);
     // And back.
-    expect(turnMask(t, -1)).toEqual(m);
+    expect(turnMask(t, -1, { w: 2000, h: 3000 })).toEqual(m);
   });
 
   it("Retouch's spots and their sources move", () => {
@@ -115,7 +118,7 @@ describe('quarter turns', () => {
       expect(r.pieces![0].copy![0]).toEqual({ offset: [-0.25, 0.1], flip: true, angle: 180 });
     }
     // All the way round, it is where it was.
-    expect(turnLists(lists, 1, 4)).toEqual({ ...lists, pieces: [{ ...lists.pieces![0], copy: [{ offset: [0.1, 0.25], flip: true, angle: 0 }] }] });
+    expect(turnLists(lists, 1, SIZE, 4)).toEqual({ ...lists, pieces: [{ ...lists.pieces![0], copy: [{ offset: [0.1, 0.25], flip: true, angle: 0 }] }] });
   });
 
   it('a smush without its steps turns too', () => {
@@ -138,5 +141,36 @@ describe('what a render shows', () => {
     expect(placeOf({ crop })).not.toBe(placeOf({}));
     // Upside down has the same shape, and still does not line up.
     expect(placeOf({ frame: { turns: 2 } })).not.toBe(placeOf({}));
+  });
+});
+
+describe('words', () => {
+  const blank = { encoding: 'u8', channels: 1 as const, steps: [] };
+  const text = { words: 'Up', font: 'anton', size: 0.1, at: [0.1, 0.2] as [number, number], width: 0.4, color: '#ffffff' };
+  const { color: _, ...letters } = text;
+  const edit = {
+    recipe: {
+      ...blank,
+      masks: [{ name: 'A', op: [{ shape: 'text' as const, mode: 'add' as const, ...letters }] }],
+      steps: [{ effect: 'text', seed: '1', params: {}, text }],
+    },
+    state: null,
+  };
+
+  it('stay upright, their middle going with the photo, and come back', () => {
+    const once = turnEdit(edit, 1, blank, SIZE);
+    const at = once.recipe!.steps[0].text!.at;
+    // The middle: (0.3, 0.29) of 3000 x 2000 goes to (0.71, 0.3) of 2000 x 3000.
+    expect(at[0] + (0.4 * 3000) / 2 / 2000).toBeCloseTo(0.71);
+    expect(at[1] + (1.2 * 0.1 * 3000) / 2 / 3000).toBeCloseTo(0.3);
+    expect(once.recipe!.masks![0].op![0]).toMatchObject({ at });
+    const back = turnEdit(once, -1, blank, { w: 2000, h: 3000 }).recipe!.steps[0].text!;
+    expect(back.at[0]).toBeCloseTo(0.1, 4);
+    expect(back.at[1]).toBeCloseTo(0.2, 4);
+  });
+
+  it('are all found in a saved edit', () => {
+    expect(textsOf(edit).map((t) => t.words)).toEqual(['Up', 'Up']);
+    expect(textsOf({ recipe: null, state: null })).toEqual([]);
   });
 });

@@ -170,8 +170,9 @@ impl Store {
 /// which come after them. On the photo turned the way up a smush's picture
 /// is made (edit::frame): the photo's own turn for a new smush, or the one
 /// recorded for a smush made again from its kept steps. Smushing on top of
-/// a smush, that one's picture is read as it is in `recipe`.
-pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
+/// a smush, that one's picture is read as it is in `recipe`. `size` is the
+/// photo's as `recipe` turns it.
+pub fn top_through(recipe: &Recipe, through: usize, size: (usize, usize)) -> Result<Recipe> {
     let mut top = recipe.upto(through);
     if let Some(d) = super::develop::take(&mut recipe.clone())? {
         super::develop::put(&mut top, &d);
@@ -180,7 +181,8 @@ pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
         super::frame::keep_turn(recipe, &mut top);
     } else {
         // The named masks and pieces turned with the photo: back they go.
-        super::frame::turn_lists(&mut top, (4 - super::frame::after_smush(recipe)) % 4);
+        let back = (4 - super::frame::after_smush(recipe)) % 4;
+        super::frame::turn_lists(&mut top, back, size);
         super::frame::set_turns(&mut top, super::frame::smush_turns_of(recipe));
     }
     if top.crop_result {
@@ -192,9 +194,9 @@ pub fn top_through(recipe: &Recipe, through: usize) -> Result<Recipe> {
 
 /// [`top_through`] of a smushed recipe: its kept steps, as they made its
 /// picture.
-pub fn top(recipe: &Recipe) -> Result<Recipe> {
+pub fn top(recipe: &Recipe, size: (usize, usize)) -> Result<Recipe> {
     let kept = recipe.smush.as_ref().map_or(0, |s| s.jams.len());
-    top_through(&recipe.unsmushed(), kept)
+    top_through(&recipe.unsmushed(), kept, size)
 }
 
 /// The picture the steps below start from, for a canvas of `size` at

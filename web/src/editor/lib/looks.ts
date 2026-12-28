@@ -83,7 +83,7 @@ export function withLook(r: RecipeState, look: Look, steps: StepState[], id: str
 }
 
 /** Steps made for one photo, which a saved look leaves out (as looks.rs). */
-const ONE_PHOTO = new Set(['retouch', 'collage', 'lens']);
+const ONE_PHOTO = new Set(['retouch', 'collage', 'text', 'lens']);
 /** Steps that put one photo right: saved, but worth a word. */
 const CORRECTS: Record<string, string> = { whitebalance: 'white balance', exposure: 'exposure' };
 
@@ -107,7 +107,7 @@ export function caution(steps: StepState[], group: Pick<JamGroup, 'mask'>): stri
   const on = steps.filter((s) => s.enabled);
   const left = [
     ...(group.mask || on.some((s) => s.mask) ? ['masks'] : []),
-    ...(on.some((s) => ONE_PHOTO.has(s.effect)) ? ['retouching, collage and lens steps'] : []),
+    ...(on.some((s) => ONE_PHOTO.has(s.effect)) ? ['retouching, collage, text and lens steps'] : []),
   ];
   if (left.length) out.push(`Left out, as they were made for this photo: ${left.join(', ')}.`);
   const fixes = Object.keys(CORRECTS).filter((e) => on.some((s) => s.effect === e));

@@ -10,6 +10,15 @@ version always opens in a later one.
 
 ### Added
 
+- **Canvas**, a third tab on the crop screen: put the finished picture on a canvas with
+  a border, in inches or centimeters, by dragging its sides or picking a ratio or a paper
+  size. Lock the size and the export is made at just that many inches and dpi, shrunk to
+  it but never enlarged. Add shapes and text around the photo or over it.
+- **Text**, a new step that writes on the photo: 22 fonts, a color, spacing, alignment,
+  and bold, italic, headings and lists by a little Markdown. Drag it on the photo.
+- **Letters**, a new mask shape: words as the mask for any step.
+- JPEG, PNG and TIFF exports of a picture on a canvas say its dpi, so a print program
+  opens them at the right size.
 - An aperture key in the filter row shows only the photos you have edited, the ones
   with the aperture badge. Under **All photos** it finds them in the whole
   library.

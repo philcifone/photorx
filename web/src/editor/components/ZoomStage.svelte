@@ -21,13 +21,15 @@
   // Zoomed in, the picture underneath is the preview enlarged (soft), with
   // a sharp patch on top: the visible part cut from the full-resolution
   // render, asked for once the view holds still.
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { app } from '../lib/app.svelte';
   import { photoRect } from 'rx-ui/mask';
   import { matrix3d } from 'rx-ui/tilt';
   import { clampView, pan, pinch, placement, spread, wheelZoom, type Point, type Spread, type View } from '../lib/view';
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import CollageStage from 'rx-ui/CollageStage.svelte';
+  import PaperLayer from 'rx-ui/PaperLayer.svelte';
+  import TextStage from 'rx-ui/TextStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
   import PickPainter from './PickPainter.svelte';
@@ -45,7 +47,9 @@
   // (0.18.0) Or a Collage's copies, which take only what lands on them: one
   // finger beside them pans, or holds for the original, and two zoom.
   let copies = $state<ReturnType<typeof CollageStage>>();
-  const tool = $derived(copies ?? painter);
+  // (0.19.0) So does an open text step's box.
+  let words = $state<ReturnType<typeof TextStage>>();
+  const tool = $derived<Pick<ReturnType<typeof MaskPainter>, 'move' | 'up' | 'cancel' | 'leave'> | undefined>(copies ?? words ?? painter);
   // (0.19.0) Or the pipette, whatever else is open.
   const drawing = $derived(app.drawing || !!app.pipette);
   const PICK = {
@@ -88,6 +92,18 @@
   const shownRect = $derived.by(() => {
     const sg = app.shownGeometry;
     return sg ? placement(clampView(app.view, sg), sg) : null;
+  });
+  /** The canvas it lies on, drawn here and not by the server. Out of the way
+   *  while the original is held up. */
+  const paper = $derived(app.comparing ? undefined : app.stagePaper);
+  // A text's card opened or closed on a tilted photo: the stage goes level for
+  // it, and tilts again after.
+  let level = untrack(() => app.unframed && !!app.textStep);
+  $effect(() => {
+    const now = app.unframed && !!app.textStep;
+    if (now === level) return;
+    level = now;
+    untrack(() => app.restage());
   });
   /** The whole photo's place on the stage, reaching past a crop: masks are shares of the photo. */
   const maskRect = $derived(rect && app.maskFrame ? photoRect(rect, app.maskFrame) : rect);
@@ -211,7 +227,7 @@
         app.compare(true);
       }, PAINT_HOLD_MS);
       gesture = { kind: 'wait', start: p, timer, e };
-    } else if (copies?.down(e)) {
+    } else if (copies?.down(e) || words?.down(e)) {
       gesture = { kind: 'paint' };
     } else if (drawing && !app.placing) {
       gesture = painter ? { kind: 'paint' } : { kind: 'spent' };
@@ -366,6 +382,7 @@
   aria-label={alt}
 >
   {#if rect && shownRect}
+    {#if paper && g}<PaperLayer {paper} photo={shownRect} stage={g.box} side="under" />{/if}
     {#if app.standIn && !(app.comparing && app.originalUrl)}
       <!-- photoRx: just cropped: the crop screen's picture, cut here. -->
       {@const s = app.standIn}
@@ -474,6 +491,7 @@
         style:height="{rect.h}px"
       />
     {/if}
+    {#if paper && g}<PaperLayer {paper} photo={shownRect} stage={g.box} side="over" />{/if}
     {#if app.cutting && g && maskRect}
       <!-- Where the other pieces are; the fingers are the painter's. -->
       <CollageStage host={app} rect={maskRect} visible={rect} stage={g.box} hidden={app.comparing} />
@@ -522,6 +540,9 @@
         stage={g.box}
         hidden={app.comparing}
       />
+    {:else if app.textStep && !app.comparing && !app.fullView && g && maskRect}
+      {@const step = app.textStep}
+      <TextStage bind:this={words} text={step.text} rect={maskRect} onchange={(patch, done) => app.setText(step.uid, patch, done)} />
     {/if}
     {#if app.lens && app.shownGeometry && !app.standIn && !drawing && !app.placing}
       <!-- Away while the fingers have other work: a finger's own magnifier

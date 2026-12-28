@@ -3,6 +3,7 @@
 // editor components copied from glitchRx work unchanged; the routes are
 // photoRx's, with a photo id where glitchRx has an open document.
 
+import type { Drawn, Font, Text } from 'rx-ui/letters';
 import { working } from '../../lib/work.svelte';
 import { delivery } from '../../lib/saved.svelte';
 import type { SavedLook } from './looks';
@@ -60,6 +61,12 @@ function post(url: string, body: unknown, method = 'POST'): Promise<Response> {
     body: JSON.stringify(body),
   }).then(check);
 }
+
+/** The fonts, each with its name drawn in it. */
+export const getFonts = async () => json<Font[]>(await check(await fetch('/api/fonts')));
+/** Texts as outlines, for the page to draw. */
+export const drawLetters = async (texts: Text[]) =>
+  json<Drawn[]>(await check(await fetch('/api/letters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(texts) })));
 
 /** The tools, as glitchRx lists its effects. */
 export const getEffects = (): Promise<EffectInfo[]> =>

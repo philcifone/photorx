@@ -43,6 +43,9 @@ pub struct RecipeDto {
     /// The crop frames the finished picture (`Recipe::crop_result`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crop_result: bool,
+    /// The paper the finished picture lies on (`Recipe::paper`): Canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paper: Option<glitchrx_core::paper::Paper>,
     /// photoRx: the turn and tilts the crop screen sets (edit::frame).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<super::frame::Frame>,
@@ -127,6 +130,7 @@ impl Default for RecipeDto {
             source: None,
             crop: None,
             crop_result: false,
+            paper: None,
             frame: None,
             develop: None,
             groups: Vec::new(),
@@ -170,6 +174,9 @@ pub struct StepDto {
     pub pieces: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<[usize; 2]>,
+    /// A text step's words (`Step::text`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<glitchrx_core::text::Lettering>,
     /// The group the step is in (`Step::group`): its place in `groups`,
     /// counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,6 +245,7 @@ impl RecipeDto {
                         .collect(),
                     pieces: s.pieces.clone(),
                     order: s.order.clone(),
+                    text: s.text.clone(),
                     group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
@@ -271,6 +279,7 @@ impl RecipeDto {
                 .filter(|s| !s.is_empty()),
             crop: self.crop,
             crop_result: self.crop_result,
+            paper: self.paper.clone(),
             groups: self
                 .groups
                 .iter()
@@ -305,6 +314,7 @@ impl RecipeDto {
             source: r.source.clone(),
             crop: r.crop,
             crop_result: r.crop_result,
+            paper: r.paper.clone(),
             frame: None,   // edit::dto_of fills it
             develop: None, // and this
             groups: r.groups.clone(),
@@ -334,6 +344,7 @@ impl StepDto {
             pin: Vec::new(),
             pieces: s.pieces.clone(),
             order: s.order.clone(),
+            text: s.text.clone(),
             group: s.group,
         }
     }

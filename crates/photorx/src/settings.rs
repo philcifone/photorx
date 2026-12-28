@@ -63,9 +63,20 @@ pub struct Settings {
     /// What Export saves an edit as, on every device. None until chosen, and
     /// the app saves nothing until it is.
     pub save_format: Option<SaveFormat>,
+    /// What the canvas's size is shown in.
+    pub paper_unit: PaperUnit,
     /// The folder Import makes a shoot's folder in, relative to the library:
     /// the last one used. None: the library itself.
     pub import_dir: Option<String>,
+}
+
+/// Inches or centimeters; any other value is refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PaperUnit {
+    #[default]
+    In,
+    Cm,
 }
 
 /// A format Export can save, by its extension-like name ("phrx", "jpeg").
@@ -140,6 +151,7 @@ impl Default for Settings {
             stacks: true,
             bursts: true,
             save_format: None,
+            paper_unit: PaperUnit::In,
             import_dir: None,
         }
     }
@@ -393,6 +405,16 @@ mod tests {
         // And blank again.
         update(&mut c, &mut cfg, &patch(json!({"save_format": null}))).unwrap();
         assert!(cfg.settings.is_empty());
+    }
+
+    #[test]
+    fn a_canvas_is_in_inches_until_told() {
+        let mut c = open_in_memory().unwrap();
+        let mut cfg = Config::default();
+        assert_eq!(load(&c, &cfg).unwrap().paper_unit, PaperUnit::In);
+        let s = update(&mut c, &mut cfg, &patch(json!({"paper_unit": "cm"}))).unwrap();
+        assert_eq!(s.paper_unit, PaperUnit::Cm);
+        assert!(update(&mut c, &mut cfg, &patch(json!({"paper_unit": "feet"}))).is_err());
     }
 
     #[test]

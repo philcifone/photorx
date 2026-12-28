@@ -153,8 +153,9 @@ pub fn keep_turn(from: &Recipe, to: &mut Recipe) {
 
 /// Turn a recipe's named masks and pieces `turns` quarters clockwise, as the
 /// page does when the photo turns (its `turnLists`): places move, and lengths,
-/// shares of the longer side, stay.
-pub fn turn_lists(recipe: &mut Recipe, turns: u8) {
+/// shares of the longer side, stay. Letters stay upright: the middle of their
+/// box moves. `size` is the photo's before the turn.
+pub fn turn_lists(recipe: &mut Recipe, turns: u8, mut size: (usize, usize)) {
     let at = |[x, y]: [f64; 2]| [1.0 - y, x];
     let flat = |points: &mut Vec<f64>| {
         for p in points.chunks_exact_mut(2) {
@@ -162,6 +163,8 @@ pub fn turn_lists(recipe: &mut Recipe, turns: u8) {
         }
     };
     for _ in 0..turns % 4 {
+        let (w, h) = (size.0.max(1) as f64, size.1.max(1) as f64);
+        size = (size.1, size.0);
         for op in recipe.masks.iter_mut().flat_map(|m| &mut m.ops) {
             match &mut op.shape {
                 Shape::Brush { strokes } => strokes.iter_mut().for_each(|s| flat(&mut s.points)),
@@ -175,6 +178,12 @@ pub fn turn_lists(recipe: &mut Recipe, turns: u8) {
                 }
                 // A smooth point's handle is a place too.
                 Shape::Path { points, .. } => points.iter_mut().for_each(flat),
+                Shape::Text(t) => {
+                    let half = t.width * w.max(h) / 2.0;
+                    let down = t.height() * t.size * w.max(h) / 2.0;
+                    let [x, y] = at([t.at[0] + half / w, t.at[1] + down / h]);
+                    t.at = [x - half / h, y - down / w];
+                }
                 Shape::Color { pins, .. } => pins.iter_mut().for_each(|p| p.at = at(p.at)),
                 Shape::Brightness { .. }
                 | Shape::Mask { .. }
@@ -311,6 +320,7 @@ pub fn put(recipe: &mut Recipe, f: &Frame) {
             pull: Vec::new(),
             pieces: Vec::new(),
             order: Vec::new(),
+            text: None,
             group: None,
         }
     };
@@ -352,6 +362,7 @@ fn put_turn(recipe: &mut Recipe, turns: u8, smush: Option<u8>) {
         pull: Vec::new(),
         pieces: Vec::new(),
         order: Vec::new(),
+        text: None,
         group: None,
     });
 }

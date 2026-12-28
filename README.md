@@ -297,5 +297,6 @@ and build plans, is in `docs/archive/`); `VOCAB.md` defines the terms;
 
 GPL-3.0-or-later. See `LICENSE`.
 
-The fonts built in for contact sheets (`crates/photorx/fonts`) are their
-authors', under the SIL Open Font License 1.1; see that folder's README.
+The fonts built in, for text and for contact sheets, are their authors', under
+the SIL Open Font License 1.1 or the Apache License 2.0; see the README in
+`crates/photorx/fonts` and in glitchRx's `crates/glitchrx-core/fonts`.

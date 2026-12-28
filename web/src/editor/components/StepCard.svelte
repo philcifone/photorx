@@ -10,6 +10,7 @@
   // and the mask switch (masks come in 0.8.0). Steps, not jams, and the
   // tools' plain names.
   import CollageCard from 'rx-ui/CollageCard.svelte';
+  import TextCard from 'rx-ui/TextCard.svelte';
   import ShakeRow from 'rx-ui/ShakeRow.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -164,6 +165,10 @@
           {/if}
           {#if step.effect === 'collage'}
             <CollageCard host={app} id={step.uid} disabled={!!app.cropping || !!app.rawing} />
+          {/if}
+          {#if step.text}
+            <!-- Its words, which can be moved on the photo too. -->
+            <TextCard text={step.text} color={step.text.color} onchange={(patch, done) => app.setText(step.uid, patch, done)} disabled={!!app.cropping || !!app.rawing} />
           {/if}
           {#if info.tabs}<TabbedFields {step} {info} />{/if}
           {#if step.effect === 'toning'}

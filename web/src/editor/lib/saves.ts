@@ -145,12 +145,12 @@ export async function openEdit(id: number, events: SaveEvents): Promise<{ saved:
 
 /** Read a photo's edit and save what `change` makes of it, with nothing
  *  from here in between. Not tried again: whoever asked is told. */
-export async function changeEdit(id: number, change: (before: SavedEdit) => EditContent): Promise<{ before: SavedEdit; saved: SavedEdit }> {
+export async function changeEdit(id: number, change: (before: SavedEdit) => EditContent | Promise<EditContent>): Promise<{ before: SavedEdit; saved: SavedEdit }> {
   await unsaved.get(id)?.flush();
   if (unsaved.has(id)) throw new Error('its last changes are not saved yet; try again in a moment');
   return inOrder(id, async () => {
     const before = await getEdit(id);
-    const { recipe, state } = change(before);
+    const { recipe, state } = await change(before);
     return { before, saved: await saveEdit(id, recipe, state, before.updated_at) };
   });
 }

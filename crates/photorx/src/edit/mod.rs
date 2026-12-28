@@ -73,6 +73,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("lens", "Lens", "pixel"),
     ("retouch", "Retouch", "pixel"),
     ("collage", "Collage", "pixel"),
+    ("text", "Text", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio
@@ -164,11 +165,12 @@ pub fn dto_of(setlist: &str) -> Result<RecipeDto> {
     Ok(dto)
 }
 
-/// Whether a recipe leaves the photo as it is: no steps, no crop, and a
+/// Whether a recipe leaves the photo as it is: no steps, no crop, no canvas, and a
 /// raw's settings as shot. A raw so left exports as a raw DNG (D-60).
 pub fn is_untouched(recipe: &Recipe) -> bool {
     recipe.crop.is_none()
         && recipe.smush.is_none()
+        && recipe.paper.is_none()
         && recipe.steps.iter().all(|s| develop::is_develop(&s.effect))
         && develop::of(recipe).is_ok_and(|d| d.is_as_shot())
 }
@@ -283,7 +285,7 @@ pub fn render<S: Bits>(
             if frame::after_smush(recipe) == 0 {
                 return render(&recipe.unsmushed(), original, job, scale);
             }
-            let picture = render(&smush::top(recipe)?, original, None, scale)?;
+            let picture = render(&smush::top(recipe, size)?, original, None, scale)?;
             frame::turn_raster(&picture, frame::after_smush(recipe))
         }
     };
@@ -1194,7 +1196,7 @@ mod tests {
             let want = frame::turn_raster(&made, turns);
             // Turned, not smushed: the lists follow the photo.
             let mut turned = whole.clone();
-            frame::turn_lists(&mut turned, turns);
+            frame::turn_lists(&mut turned, turns, (48, 32));
             frame::set_turns(&mut turned, turns);
             assert!(
                 near(&super::render(&turned, &src, None, 1.0).unwrap(), &want),
@@ -1219,6 +1221,61 @@ mod tests {
                 "smushed, {turns}"
             );
         }
+    }
+
+    #[test]
+    fn letters_stay_upright_as_the_photo_turns() {
+        let mut r = recipe_of(&dto(r#"{"masks": [{"name": "A", "op": [{"shape": "text", "mode": "add",
+            "words": "Hi", "font": "anton", "size": 0.2, "at": [0.1, 0.15], "width": 0.3}]}], "steps": []}"#))
+        .unwrap();
+        let first = r.masks.clone();
+        let place = |r: &glitchrx_core::Recipe| match &r.masks[0].ops[0].shape {
+            glitchrx_core::mask::Shape::Text(t) => t.clone(),
+            s => panic!("{s:?}"),
+        };
+        let (w, h) = (480.0, 320.0);
+        let was = place(&r);
+        let half = [was.width * w / 2.0, was.height() * was.size * w / 2.0];
+        frame::turn_lists(&mut r, 1, (480, 320));
+        // Its middle has gone where the photo under it went.
+        let t = place(&r);
+        let middle = [t.at[0] * h + half[0], t.at[1] * w + half[1]];
+        assert!((middle[0] - (h - (was.at[1] * h + half[1]))).abs() < 1e-6);
+        assert!((middle[1] - (was.at[0] * w + half[0])).abs() < 1e-6);
+        // Round to where it was.
+        frame::turn_lists(&mut r, 3, (320, 480));
+        assert!((0..2).all(|i| (place(&r).at[i] - was.at[i]).abs() < 1e-9));
+        assert_eq!(first[0].ops.len(), r.masks[0].ops.len());
+    }
+
+    /// Canvas: round the finished picture, in the setlist and back, and in
+    /// nothing a step reads.
+    #[test]
+    fn a_canvas_goes_round_the_finished_picture_only() {
+        let d = dto(
+            r##"{"crop": {"x": 0.5, "y": 0, "w": 0.5, "h": 1}, "crop_result": true,
+            "paper": {"border": [0.5, 0, 0, 0], "color": "#ff0000"},
+            "steps": [{"effect": "invert", "seed": "0", "params": {"mode": "negative"}}]}"##,
+        );
+        let r = recipe_of(&d).unwrap();
+        let src = Raster::new(40, 10, vec![10; 40 * 10 * 3]);
+        let out = super::render(&r, &src, None, 1.0).unwrap();
+        assert_eq!((out.width, out.height), (30, 10));
+        assert_eq!(out.bytes[..3], [255, 0, 0]);
+        assert_eq!(out.bytes[29 * 3..30 * 3], [245, 245, 245]);
+        let back = dto_of(&setlist_of(&d).unwrap()).unwrap();
+        assert_eq!(back.paper, d.paper);
+        let pic = Picture::Eight(src);
+        for img in [
+            step_input(&r, 1, &pic, None).unwrap(),
+            whole_input(&r, 1, &pic, None).unwrap(),
+        ] {
+            assert!(img.pixels().all(|p| p.0 == [245, 245, 245]));
+        }
+        let only = recipe_of(&dto(
+            r##"{"paper": {"border": [0.1, 0.1, 0.1, 0.1], "color": "#ffffff"}, "steps": []}"##,
+        ));
+        assert!(!is_untouched(&only.unwrap()));
     }
 
     #[test]

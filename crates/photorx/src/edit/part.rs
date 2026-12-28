@@ -44,6 +44,7 @@ use glitchrx_core::Recipe;
 use glitchrx_core::collage;
 use glitchrx_core::group::{self, Runner, Span};
 use glitchrx_core::mask::{Area, Mask, MaskOp, Mode, Original, Pixels, Reads, Shape, composite_at};
+use glitchrx_core::paper::Laid;
 use glitchrx_core::params::Units;
 use glitchrx_core::raster::{Picture, Raster, to_8};
 pub use rx_develop::Rect;
@@ -93,6 +94,7 @@ fn need_of(run: &Run, full: (usize, usize)) -> Need {
                 }
             }
         }
+        Run::Tone { step, over } if step.info.id == glitchrx_core::text::ID => margin(masked(over)),
         Run::Tone { step, over } => {
             // One window over the whole picture.
             let units = Units::full(full.0, full.1);
@@ -191,6 +193,16 @@ pub fn both(a: Rect, b: Rect) -> Rect {
     let (x, y) = (a.0.min(b.0), a.1.min(b.1));
     let (x1, y1) = ((a.0 + a.2).max(b.0 + b.2), (a.1 + a.3).max(b.1 + b.3));
     (x, y, x1 - x, y1 - y)
+}
+
+/// What the part `part` of a canvas shows of the picture on it, in the
+/// picture's pixels; none where there is only border.
+pub fn on_paper(laid: &Laid, part: Rect) -> Option<Rect> {
+    let [left, top, ..] = laid.border;
+    let (x, y) = (part.0.max(left), part.1.max(top));
+    let x1 = (part.0 + part.2).min(left + laid.photo.0);
+    let y1 = (part.1 + part.3).min(top + laid.photo.1);
+    (x < x1 && y < y1).then(|| (x - left, y - top, x1 - x, y1 - y))
 }
 
 /// Plan the part `out` of the finished picture (in its pixels) of a
@@ -742,6 +754,60 @@ offset = [0.1, 0.05]
         finish.crop = cropped.crop;
         finish.crop_result = true;
         agrees(&finish, (10, 20, 40, 30), None);
+    }
+
+    const WORDS: &str = "words = \"# Hi\\nthere\"\nfont = \"anton\"\nsize = 0.2\n\
+        at = [0.3, 0.2]\nwidth = 0.6\n";
+
+    #[test]
+    fn words_are_drawn_on_the_part_alone() {
+        let text = format!("[step.text]\n{WORDS}color = \"#ff8000\"\n");
+        let r = read(format!(
+            "{HEAD}{}{}{}{}{}",
+            step("sharpen", "sharpen = 90\n"),
+            step("text", "opacity = 0.7\n"),
+            text,
+            step("exposure", "exposure = 0.6\n"),
+            masked(&format!("shape = \"text\"\n{WORDS}")),
+        ));
+        agrees_within(&r, (50, 30, 40, 50), None, 1);
+        // Nothing typed yet: no step at all.
+        let empty = read(format!(
+            "{HEAD}{}{}",
+            step("exposure", "exposure = 0.6\n"),
+            step("text", "")
+        ));
+        agrees(&empty, (50, 30, 40, 50), None);
+    }
+
+    #[test]
+    fn a_part_of_a_canvas_is_the_same_part_of_the_whole() {
+        use glitchrx_core::paper::Photo;
+        let r = read(format!(
+            "{HEAD}[paper]\nborder = [0.1, 0.05, 0.2, 0.3]\ncolor = \"#f0e0d0\"\n\
+             [[paper.item]]\nkind = \"photo\"\n[[paper.item]]\nkind = \"text\"\n\
+             color = \"#102030\"\n{WORDS}"
+        ));
+        let (src, p) = (photo(160, 120), r.paper.as_ref().unwrap());
+        let whole = crate::edit::render(&r, &src, None, 1.0).unwrap();
+        assert_eq!((whole.width, whole.height), r.output_size(160, 120));
+        let laid = p.printed(160, 120);
+        // Within the photo, over its corner, and on the border alone.
+        for (part, shows) in [
+            ((60, 40, 50, 30), Some((44, 32, 50, 30))),
+            ((0, 0, 40, 30), Some((0, 0, 24, 22))),
+            ((20, 140, 30, 20), None),
+        ] {
+            assert_eq!(on_paper(&laid, part), shows);
+            let pixels = shows.map(|s| cut(&src, (0, 0, 160, 120), s));
+            let photo = pixels.as_ref().zip(shows);
+            let photo = photo.map(|(pixels, s)| Photo {
+                pixels,
+                at: (s.0, s.1),
+            });
+            let want = whole.crop(part.0, part.1, part.2, part.3);
+            assert!(p.draw_part(&laid, part, photo) == want, "{part:?}");
+        }
     }
 
     #[test]

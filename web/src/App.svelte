@@ -133,6 +133,7 @@
     stacks: true,
     bursts: true,
     save_format: null,
+    paper_unit: 'in',
     import_dir: null,
   });
 

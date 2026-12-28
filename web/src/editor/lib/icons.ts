@@ -6,6 +6,7 @@
 // reserved for re-rolling seeds, and shuffle for shaking settings. Distort
 // is a shell (Phil, 2026-11-22), for its spiralling warp.
 
+import Type from '@lucide/svelte/icons/type';
 import Mountain from '@lucide/svelte/icons/mountain';
 import Blender from '@lucide/svelte/icons/blender';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
@@ -178,6 +179,7 @@ const ICONS: Record<string, IconComponent> = {
   lens: Scan,
   retouch: Bandage,
   collage: Puzzle,
+  text: Type,
   // 0.19.0, provisional, from the options page: a stamp for Print, a flask
   // for the toning bath, a swatch book for Gray Mix.
   graymix: SwatchBook,

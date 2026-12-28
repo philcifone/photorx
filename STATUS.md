@@ -85,10 +85,15 @@ and merges then.
 
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`, Build
-  order). Steps 1 to 7 are built in glitchRx and `rx-ui`, each on a branch
-  `text-canvas`, and wait for Phil's iPhone. photoRx's own part is next; it can start on
-  the branches, before their tags.
+- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built,
+  and waits for Phil: branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
+  here. Not tried: Safari and a real phone. To land it, in this order:
+  1. merge and tag `rx-ui` 0.12.0;
+  2. glitchRx: pin that tag, merge, tag (`glitchrx-core`); a group's header held for
+     Edit mode is still to wire there (`rx-ui` CHANGELOG 0.11.0, `lift`);
+  3. here: pin both tags in `Cargo.toml` and `web/package.json`, run the gate, merge.
+     Until then the branch does not build from a clean checkout: the links to the
+     two branches are uncommitted in the working tree.
 
 Later, no order:
 

@@ -299,6 +299,8 @@ fn run<S: Deep>(
         pieces: Vec::new(),
         crop: recipe.crop.filter(|_| !recipe.crop_result),
         crop_result: false,
+        // Round the finished picture, as the crop of it is.
+        paper: None,
         ..recipe.clone()
     };
     let key = format!(
