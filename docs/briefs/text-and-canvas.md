@@ -72,10 +72,15 @@ It is the one choice the saved format hangs on.
 
 - **Straighten** goes into the Crop tab as its slider.
 - **Crop inside the photo** stays with Crop. Canvas only goes outward from it.
-- **Size:** the pixels are the photo's and never resampled by the canvas. Typing an
-  inch size changes the canvas; typing the dpi changes only the inches. The dpi is
-  written into the exported file. A pinch on the photo keeps the paper's inches, so the
+- **Size, unlocked:** the pixels are the photo's and never resampled by the canvas.
+  Typing an inch size changes the canvas; typing the dpi changes only the inches. The
+  dpi is written into the exported file (JPEG, PNG, TIFF). A pinch on the photo keeps the paper's inches, so the
   dpi changes. Shapes and text keep their place on the photo.
+- **Size, locked** (asked for by Phil): the inches and the dpi hold, and the pixels
+  follow, so a 4 x 6 at 300 dpi saves as 1200 x 1800. The photo is shrunk with a print
+  filter and the text and shapes drawn at the new size. Never enlarged: a photo with too
+  few pixels keeps them and shows the dpi it gets. Proposed control: a lock key beside
+  the dpi; still Phil's to pick.
 - **Inches or centimeters** is kept on the server, as the save format is.
 - **Text wraps** at its box, and its size is a share of the photo, so a preview and an
   export match.
@@ -103,12 +108,13 @@ is never committed.
    winding. It gets `Frame`, `Area`, feather, add and subtract as the other shapes do.
 3. **The Text step:** an effect that fills the same outlines with a color, at 8 and 16
    bits, with its own effect version and golden hash.
-4. **`[canvas]` in the setlist, version 18:** four sides as shares of the finished
+4. **`[paper]` in the setlist, version 18** ("canvas" in the core is already the picture
+   the steps run on; the screens say Canvas): four sides as shares of the finished
    picture's longer side, a background color, dpi, and a list of items in order, the
    photo one of them. An item is a shape (`mask::Shape`'s own) with a fill, gradient and
    border, or a text. Drawn last: after every step, the crop, `crop_result` and
    `scale_back`. `needed_version` gives 18 only to a setlist with a canvas or a text.
-5. **dpi** written into each exported format that can hold it.
+5. **dpi** written into JPEG, PNG and TIFF exports. (WebP, AVIF and DNG: none.)
 6. **`rx-ui`:** the Canvas tab in `CropScreen` (Straighten moves into Crop), the tray, the
    text card with its font row, and Letters in `MaskAdd`.
 7. **glitchRx's screens and server** on those, then its release and tag.
