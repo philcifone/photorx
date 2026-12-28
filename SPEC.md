@@ -1182,7 +1182,7 @@ to the original, a raw is developed as today.
   mask and opacity. A group moves whole; a setlist's takes no step in and lets
   none out. Letting go is one undo step; Escape puts everything back, and no
   other key acts meanwhile.
-- **Holding a step's card** by its header 0.3 s opens Edit mode with that step
+- **Holding a step's card, or a group,** by its header 0.3 s opens Edit mode with that step
   already lifted, under the same finger. Let go without moving, it is selected.
 - **Groups**: glitchRx's `[[group]]` in the setlist; a step names its
   group by number (`group = 1`). A group has a name, an opacity and a

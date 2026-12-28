@@ -12,6 +12,7 @@
   import SaveLook from './SaveLook.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
+  import { liftInto } from 'rx-ui/dragrows';
 
   let { group, steps }: { group: JamGroup; steps: { step: StepState; i: number }[] } = $props();
 
@@ -29,6 +30,7 @@
   onswitch={() => app.toggleGroupOff(group.id)}
   opacity={app.groupOpacity(group)}
   onungroup={() => app.ungroup(group.id)}
+  lift={liftInto({ kind: 'group', id: group.id }, () => app.startEditingSteps(), '.toggle, .mask-toggle')}
 >
   {#snippet badge()}
     <!-- The badge is the group mask's switch, as on a step's header. -->

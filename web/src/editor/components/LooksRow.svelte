@@ -14,13 +14,10 @@
   let {
     shown,
     onpick,
-    ontry,
     onlaid,
   }: {
     shown: boolean;
     onpick: (look: Look) => void;
-    /** A held look is showing on the photo, or no longer. */
-    ontry: (on: boolean) => void;
     onlaid: () => void;
   } = $props();
 
@@ -37,7 +34,6 @@
     if (removing || !e.isPrimary || e.button !== 0) return;
     holding = setTimeout(() => {
       held = trying = true;
-      ontry(true);
       app.tryLook(l);
     }, HOLD_MS);
   }
@@ -47,7 +43,6 @@
     clearTimeout(holding);
     if (!trying) return;
     trying = false;
-    ontry(false);
     app.tryLook(null);
   }
   onDestroy(release);

@@ -312,10 +312,6 @@
     }
   }
 
-  /** photoRx: a look held, showing on the photo: the columns fade, so they
-   *  are not in front of it. */
-  let trying = $state(false);
-
   function pickLook(l: Look) {
     onlook(l);
     setOpen(false);
@@ -418,7 +414,6 @@
     class:open={edgeTab.open}
     class:picked={picked !== null}
     class:looking={picked === LOOKS.id}
-    class:trying
     class:dragging={edgeTab.drag !== null}
     class:gentle={edgeTab.gentle}
     style:--reveal={edgeTab.drag ?? undefined}
@@ -444,7 +439,7 @@
       >
         <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades} {@attach hoverScroll}>
           {#if listed === LOOKS.id}
-            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={pickLook} ontry={(on) => (trying = on)} onlaid={fades} />
+            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={pickLook} onlaid={fades} />
           {:else if listedGroup}
             {#each listedGroup.effects as e (e.id)}
               {@const Icon = iconFor(e.id)}
@@ -606,16 +601,6 @@
   /* photoRx: a look is judged on the photo, so nothing dims it. */
   .open.looking .scrim {
     background: transparent;
-  }
-
-  .open.trying .col,
-  .open.trying .tab {
-    opacity: 0.12;
-    transition: opacity 0.15s ease;
-  }
-
-  .open.trying .row {
-    opacity: 0.35;
   }
 
   /* -- The tab -------------------------------------------------------------- */
