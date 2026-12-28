@@ -22,8 +22,8 @@ with its brief and options round.
 - ✓ **Phase 3: [black and white](#black-and-white).** Merged. Brief:
   `docs/briefs/black-and-white.md`.
 - ✓ **Phase 4: [film looks](#film-looks).** Merged.
-- ○ **Phase 5: [HSL ranges](#hsl-ranges),** on its own branch.
-- ○ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. One brief and
+- ⏸ **Phase 5: [HSL ranges](#hsl-ranges).** Postponed, not in 0.19.0.
+- ▶ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. One brief and
   one options round for both.
 - ○ **Phase 7: finishing.** Import a folder already on the disk, the way a card
   is; then the release. The website and README say "No import": new words.
@@ -90,15 +90,21 @@ out, where it does nothing, has a key to move above it (SPEC 15).
 
 ### HSL ranges
 
-○ Phil, 2026-12-27: choose the range of each color. The color dots reach a
-fixed width of hues, and two picked together can leave artifacts where they
-meet. Phil's idea: picking a dot opens a hue strip like the Color range
-mask's, with that color's range on it to widen, narrow or move. Several
-colors, several ranges (blue and orange give two); a range dragged into
-another joins it. In practice: a hue qualifier, each range with a soft falloff
-at both ends, and joined ranges counted once where they overlap. Find what
-makes the artifacts first. New in the step's saved settings: older edits must
-open as they were. Needs a brief and an options round.
+⏸ Postponed: Hue EQ does the job without the artifact. The idea: tapping a color dot
+opens a hue strip with that color's range on it, to widen, narrow or move.
+
+What makes the artifact, on a 16-bit scan of grass with Greens and Cyans turned -77:
+
+- **The range's edge.** Greens fades in from 75 to 105 degrees, and grass sits at 90 to
+  105. Where a turn is larger than the fade (30 degrees), neighboring hues swap
+  places: 24% of the neighboring colors compared, seen as rims round leaves.
+- **HSL's own wheel.** With the edge moved off the grass the rims go, but the greens
+  spread 1.8 times as far apart (red, brown and green). In OKLCh, Hue EQ's wheel, they
+  stay together (1.1).
+- **Not** two dots meeting (seamless when their values match), low-color pixels, or JPEG.
+
+If it comes back: ranges measured and turned in OKLCh, in a new version of glitchRx's
+`hsl`, with older steps kept on today's arithmetic.
 
 ### Film looks
 

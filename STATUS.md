@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-27.
+Updated 2026-12-28.
 
 ## Released
 
@@ -85,8 +85,8 @@ and merges then.
 
 ## Next up
 
-- **Phase 5, HSL ranges**, on its own branch: a brief and an options round (ROADMAP).
-- **Phase 6, text and canvas**, in both apps: one brief and one options round.
+- **Phase 6, text and canvas**, in both apps: brief written, options round at
+  `docs/options/text-canvas/`, waiting for Phil's picks.
 
 Later, no order:
 
