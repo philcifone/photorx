@@ -23,10 +23,10 @@ with its brief and options round.
   `docs/briefs/black-and-white.md`.
 - ✓ **Phase 4: [film looks](#film-looks).** Merged.
 - ⏸ **Phase 5: [HSL ranges](#hsl-ranges).** Postponed, not in 0.19.0.
-- ▶ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. One brief and
-  one options round for both.
-- ○ **Phase 7: finishing.** Import a folder already on the disk, the way a card
-  is; then the release. The website and README say "No import": new words.
+- ✓ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. Merged. Brief:
+  `docs/briefs/text-and-canvas.md`.
+- ○ **Phase 7: finishing.** The website and README say "No import": new words. Then
+  the release.
 
 Not in this release: several photos in one window (with copying steps and masks
 between photos), and compare over a whole burst. Both are further down.
@@ -171,6 +171,22 @@ toggles (faded, warmer, grain), and renaming a look in place.
 - **To settle:** steps work on the photo, before the crop, so what is on the border
   is outside them. The round says what text and shapes there belong to, and
   whether steps reach them.
+
+## 0.19.1: gradients and flips, from the tools already there
+
+Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.
+
+- ○ **A gradient wherever there is a color:** text and the canvas's background, as
+  shapes have it now. The fill part of `rx-ui`'s `ShapeCard` (none, color, gradient,
+  its far color and its turn) becomes a piece the three share; in the engine, `shape.rs`'s
+  gradient, which `text.rs`'s `paint` already takes.
+- ○ **Flip, left to right and top to bottom:** text, shapes, a gradient's direction, and
+  masks. The key and the arithmetic are Collage's, which has left to right only; top to
+  bottom is that and half a turn. A mask's drawn parts are mirrored where they lie;
+  parts that read the photo (color, brightness) have nothing to flip.
+- **To settle:** a mask flips about its own middle or the photo's; where the two keys go.
+- A gradient on text or the background, and flipped text, are saved in the setlist: a new
+  version of it, so a new `glitchrx-core` tag, then `rx-ui`, then both apps.
 
 ## 1.0.0: the file formats made official
 
@@ -368,6 +384,10 @@ side. Each needs a brief here when its turn comes.
 
 ## Postponed
 
+- ⏸ **Import a folder already on the disk** (from 0.19.0, Phil, 2026-12-28: useful, not
+  a priority): one outside the library, such as an old drive, through the card's window,
+  which skips photos already here and checks each copy. A folder put into the library
+  needs no import. `docs/briefs/card-import.md`, slice 5.
 - ⏸ **Smart collections**: saved filters. Phil's name for the button: "Save
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.

@@ -81,16 +81,16 @@ and merges then.
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
   23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
+- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.12.0 and `glitchrx-core`
+  `core-v0.13.0-alpha.1` pinned. Not tried: Safari.
+
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built
-  and tried by Phil; `rx-ui` 0.12.0 is tagged and pinned, and glitchRx's half is on its
-  local `main`. To land it here (branch `0.19.0-phase-6`):
-  1. glitchRx: push `main` and a tag photoRx can pin (`core-v0.13.0-alpha.1`);
-  2. here: pin it in `crates/photorx/Cargo.toml`, take out the uncommitted `[patch]` in
-     `Cargo.toml`, run the gate, merge. Until then the branch does not build from a
-     clean checkout.
-- **Phase 7, finishing** (ROADMAP), then the release.
+- **Phase 7, finishing** (ROADMAP): new words for "No import" in the README (its
+  introduction) and on the site (`index.astro`, `glossary.md`), Phil's pick; then the
+  release branch.
+- **Open:** in a folder with subfolders the filter rows still cover the top of the
+  scroll bar, as the list above them scrolls away. Rows above the list would cure it.
 
 Later, no order:
 
