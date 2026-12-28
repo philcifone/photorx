@@ -68,8 +68,10 @@ stand until Phil changes them.
 
 ## How it works in the app
 
-- **Looks is a group in the add tab.** Its row shows this photo in each look, and
-  stays open while they are tried; each tap replaces the look before it.
+- **Looks is a group in the add tab.** Its row shows this photo in each look. Held,
+  one shows on the photo itself; a tap adds it, in place of the look before it,
+  and closes the tab. Looks do not stack, but one renamed is the user's own group,
+  and stays.
 - **A look arrives as ordinary steps** in a group named after it, open in the edit
   pane. Every step can be changed or removed; the group's opacity is the strength.
 - **Adding to photoRx's own** is adding a recipe to one list, no new code.

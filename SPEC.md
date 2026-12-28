@@ -949,8 +949,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge (its tools by what they are for: Black &
-  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; on a gray photo without
-  the color tools, below; then Looks, below), and on a phone the steps as a bottom
+  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; then
+  Looks, below), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1044,15 +1044,13 @@ its next step (`edit::stop`), and the steps already run stay kept.
   slides on the photo and lets go to pick; under a mouse the lens stays beside
   the pointer and a click picks. Two fingers still zoom, and pick nothing. By
   keyboard: arrows, Shift for ten, Enter, Escape.
-- **A gray photo hides the color tools** from the add list (White balance,
-  Vibrance, HSL, Color balance, Channel mixer, Hue EQ, Neutrals EQ, Gray Mix;
-  `lib/gray.ts`). "Show color tools", the last key of the list, brings them back
-  until the next photo; steps already in the edit always show and run. Gray is
-  measured on the photo itself (`GET /api/photos/{id}/gray`, `rx_develop::is_gray`):
-  99 in 100 places of a copy about 256 px across have an OKLab chroma of 0.016 or
-  less. A raw is color, whatever its embedded preview shows. A photo also counts as
-  gray while a step leaves it so: Gray Mix, or Vibrance's or HSL's saturation at
-  -100, at full opacity and unmasked.
+- **Color tools on a black and white** (`lib/gray.ts`): White balance, Vibrance,
+  HSL, Channel mixer and Hue EQ change how each color comes out in gray only above
+  the step that takes the color out (Gray Mix, or Vibrance's or HSL's saturation at -100, at
+  full opacity and unmasked, in no group that is either). So a new one goes in
+  just above that step, or the group it is in, and says so. Color balance and
+  Neutrals EQ, which can tint a gray, go at the end like any other. No tool is
+  hidden on a gray photo.
 - **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
   dots have fixed places across and go up and down only. A tap beside one sends
   the nearest there, a double tap puts one back, and within 5 of no change a dot
@@ -1189,12 +1187,14 @@ to the original, a raw is developed as today.
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
 - **Looks** (`looks.ts`): the add tab's last group. Its row shows the open photo
-  in each look, by kind, the user's own first, and stays open while they are
-  tried, with nothing dimming the photo; on a gray photo only Black & White and
-  the user's own. A look goes in as ordinary steps in a group named after it,
+  in each look, by kind, the user's own first, and nothing
+  dims the photo behind it. Held, a look shows on the photo until let go, small at
+  first and then sharp, and the edit is not touched; a tap adds it and closes the
+  add tab. A look goes in as ordinary steps in a group named after it,
   after every other step; its strength is the group's opacity. Another look
   takes its place and keeps its mask; the one already on is left as it is,
-  changes and all. The editor's list marks the group (`look`); a `.phrx`, which
+  changes and all. Renamed, the group is the user's and no longer a look, so the
+  next one goes in after it. The editor's list marks the group (`look`); a `.phrx`, which
   has only the name, is known by the names of photoRx's own. Nothing in a saved
   edit is new: a look changed or removed later changes no photo.
   - **photoRx's own** are `web/src/editor/lib/looks.json`: a new one is an entry

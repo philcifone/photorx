@@ -22,13 +22,15 @@ version always opens in a later one.
   balance between them, and a white, warm or cream paper. Selenium, Sepia,
   Platinum and Cyanotype are keys that show your photo in each and move the
   sliders for you.
-- On a black and white photo the color tools stay out of the tool list. **Show
-  color tools**, at its end, brings them back.
+- A color tool added to a photo that a step made black and white goes in above
+  that step, where it changes how each color comes out in gray.
 - **Black & White**, a group of its own at the top of the tool list.
 - **Looks**: 23 ready-made looks, at the end of the tool list, with your photo
   shown in each: retro and film ones, plain everyday ones, nature, night, and
   three in black and white. A look goes in as ordinary steps in a group, so you can
-  change any of it, and the group's opacity is its strength.
+  change any of it, and the group's opacity is its strength. Hold a look to see it
+  on the photo without adding it. A new look takes the place of the last, unless
+  you rename that one's group.
 - **Save as a look**, on any group of steps, keeps it to put on other photos.
 
 ### Changed

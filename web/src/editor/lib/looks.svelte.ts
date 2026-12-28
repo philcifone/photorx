@@ -22,13 +22,10 @@ class Looks {
   /** The look on the photo now. */
   readonly on = $derived(keyOf(lookGroup(app.recipe)));
 
-  /** The row's parts; on a black and white photo, only those that suit it. */
+  /** The row's parts. */
   readonly shelves = $derived.by(() => {
-    const gray = app.grayWithout(lookGroup(app.recipe)?.id) && !app.colorTools;
     const all = [...this.mine, ...OWN];
-    return SHELVES.filter((s) => !gray || s.id === 'mine' || s.id === 'bw')
-      .map((s) => ({ ...s, looks: all.filter((l) => l.shelf === s.id) }))
-      .filter((s) => s.looks.length);
+    return SHELVES.map((s) => ({ ...s, looks: all.filter((l) => l.shelf === s.id) })).filter((s) => s.looks.length);
   });
 
   async load(): Promise<void> {

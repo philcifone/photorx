@@ -62,7 +62,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 export const isOwnName = (name: string) => OWN.some((l) => same(l.name, name));
 
 /**
- * The group a look made, if the photo has one: marked when it was put on, or
+ * The group a look made, if the photo has one: marked when it was put on (and
+ * no longer once renamed, which makes it the user's), or
  * named after one of photoRx's (a project opened again keeps only names).
  */
 export function lookGroup(r: Pick<RecipeState, 'groups'>): JamGroup | undefined {

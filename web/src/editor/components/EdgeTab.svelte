@@ -28,12 +28,9 @@
   import { Spring, prefersReducedMotion } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
   import Plus from '@lucide/svelte/icons/plus';
-  import Eye from '@lucide/svelte/icons/eye';
-  import EyeOff from '@lucide/svelte/icons/eye-off';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { app } from '../lib/app.svelte';
   import { groupIconFor, iconFor } from '../lib/icons';
-  import { COLOR_TOOLS } from '../lib/gray';
   import { groupEffects } from '../lib/palette';
   import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
@@ -59,24 +56,15 @@
     /** photoRx: the cards above the steps, which the tab keeps clear of. */
     top?: HTMLElement;
     onpick: (effect: string) => void;
-    /** photoRx: a look tapped. The row stays open, to try another. */
+    /** photoRx: a look tapped. */
     onlook: (look: Look) => void;
   } = $props();
 
-  // photoRx: a black and white photo has no use for the color tools, so they
-  // stay out of the way until the key at the end of the groups.
-  const groups = $derived(
-    groupEffects(app.isGray && !app.colorTools ? app.effects.filter((e) => !COLOR_TOOLS.has(e.id)) : app.effects),
-  );
+  const groups = $derived(groupEffects(app.effects));
 
   /** photoRx: looks, last among the groups: groups of steps, not tools. */
   const LOOKS = { id: 'looks', label: 'Looks', about: 'Ready-made groups of steps, and your own' };
 
-  function toggleColorTools() {
-    app.colorTools = !app.colorTools;
-    // The open group may be gone, or its row another length.
-    picked = null;
-  }
   const hasJams = $derived(app.recipe.steps.length > 0);
   const phone = new MediaQuery('max-width: 760px');
   /** A mouse, or a trackpad: the tab comes out on hover. */
@@ -324,6 +312,15 @@
     }
   }
 
+  /** photoRx: a look held, showing on the photo: the columns fade, so they
+   *  are not in front of it. */
+  let trying = $state(false);
+
+  function pickLook(l: Look) {
+    onlook(l);
+    setOpen(false);
+  }
+
   function pickEffect(id: string) {
     onpick(id);
     setOpen(false);
@@ -421,6 +418,7 @@
     class:open={edgeTab.open}
     class:picked={picked !== null}
     class:looking={picked === LOOKS.id}
+    class:trying
     class:dragging={edgeTab.drag !== null}
     class:gentle={edgeTab.gentle}
     style:--reveal={edgeTab.drag ?? undefined}
@@ -446,7 +444,7 @@
       >
         <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades} {@attach hoverScroll}>
           {#if listed === LOOKS.id}
-            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={onlook} onlaid={fades} />
+            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={pickLook} ontry={(on) => (trying = on)} onlaid={fades} />
           {:else if listedGroup}
             {#each listedGroup.effects as e (e.id)}
               {@const Icon = iconFor(e.id)}
@@ -475,13 +473,6 @@
           <span>{g.label}</span>
         </button>
       {/each}
-      {#if app.isGray}
-        {@const Icon = app.colorTools ? EyeOff : Eye}
-        <button class="it" onclick={toggleColorTools} title="This photo is black and white">
-          <Icon size={22} strokeWidth={1.75} />
-          <span>{app.colorTools ? 'Hide' : 'Show'} color tools</span>
-        </button>
-      {/if}
     </nav>
 
     <button
@@ -615,6 +606,16 @@
   /* photoRx: a look is judged on the photo, so nothing dims it. */
   .open.looking .scrim {
     background: transparent;
+  }
+
+  .open.trying .col,
+  .open.trying .tab {
+    opacity: 0.12;
+    transition: opacity 0.15s ease;
+  }
+
+  .open.trying .row {
+    opacity: 0.35;
   }
 
   /* -- The tab -------------------------------------------------------------- */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLOR_TOOLS, leavesGray } from './gray';
+import { ABOVE_GRAY, grayAt, leavesGray } from './gray';
 import type { StepState } from './types';
 
 const step = (effect: string, params: Record<string, string> = {}, mask?: unknown) =>
@@ -20,7 +20,23 @@ describe('a photo that is gray', () => {
     expect(leavesGray(step('graymix', {}, { ops: [], off: true }))).toBe(true);
   });
 
-  it('keeps what works on light', () => {
-    for (const id of ['print', 'toning', 'grain', 'curves', 'zoneeq', 'invert']) expect(COLOR_TOOLS.has(id)).toBe(false);
+  it('says where a color tool still has color to change', () => {
+    const at = (steps: StepState[], groups: object[] = []) => {
+      const g = grayAt({ steps, groups: groups as never }, (s) => s.enabled);
+      return g && [g.at, g.group ?? g.step.effect];
+    };
+    const a = { ...step('curves'), uid: 'a' };
+    const gray = { ...step('graymix'), uid: 'g' };
+    expect(at([a])).toBeNull();
+    expect(at([a, gray, step('print')])).toEqual([1, 'graymix']);
+    expect(at([a, { ...gray, enabled: false }])).toBeNull();
+    // In a group, above all of it; not when the group shows only partly.
+    const inside = [a, { ...step('curves'), uid: 'c', group: 'G' }, { ...gray, group: 'G' }];
+    expect(at(inside, [{ id: 'G', name: 'Plain Gray' }])).toEqual([1, 'Plain Gray']);
+    expect(at(inside, [{ id: 'G', name: 'Plain Gray', opacity: 0.5 }])).toBeNull();
+  });
+
+  it('leaves alone the tools that work on a gray photo', () => {
+    for (const id of ['print', 'toning', 'curves', 'balance', 'neutralseq', 'graymix']) expect(ABOVE_GRAY.has(id)).toBe(false);
   });
 });
