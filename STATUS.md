@@ -86,10 +86,18 @@ and merges then.
 
 ## Next up
 
-- **Release 0.19.0:** the branch `release-0.19.0` is ready but for one pin.
-  `just release-check` wants `glitchrx-core` from a glitchRx release, and it is
-  `core-v0.13.0-alpha.1`: release glitchRx 0.13.0 with text and canvas, then pin
-  `v0.13.0` here, run the gate, and go on at step 5 of the runbook.
+- **Release 0.19.0, with glitchRx 0.13.0.** The branch `release-0.19.0` is ready
+  (gate and `just package-check` passed) but for one pin. Each app needs the other's
+  crates, so the raw code goes out first, as a pre-release tag. `rx-raw` and
+  `rx-develop` depend on nothing in glitchRx. In this order:
+  1. here: tag `raw-v0.19.0-alpha.1` on `release-0.19.0` and push the tag alone (no
+     release is made: that needs a `v` tag);
+  2. glitchRx: all of its 0.13.0 (its STATUS), pinned to that tag; release `v0.13.0`;
+  3. here: pin `glitchrx-core` to `v0.13.0` in place of `core-v0.13.0-alpha.1`, set the
+     CHANGELOG's date, gate, `just package-check`, `just release-check`, merge, push,
+     trial build, tag `v0.19.0`;
+  4. glitchRx: move the raw pins to `v0.19.0` in its next release. If `rx-raw` and
+     `rx-develop` have not changed since the alpha, nothing looks different.
 
 Later, no order:
 
