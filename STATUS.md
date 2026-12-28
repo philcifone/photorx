@@ -54,8 +54,6 @@ Updated 2026-12-28.
   built from: add it to the paths in its `check.yml`, as here.
 - ScanRx still has its own copy of `depth.css`, without the wells: Phil has
   the prompt that moves it onto `rx-ui` 0.2.2.
-- photoRx's desktop crop keeps the panel's column, empty, where glitchRx
-  shrinks it to nothing: your call whether to match.
 
 ## Watching
 
@@ -86,7 +84,8 @@ and merges then.
 ## Next up
 
 - **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built,
-  and waits for Phil: branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
+  and waits for Phil's pick on one list of layers (`docs/options/text-canvas/round3.html`):
+  branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
   here. Not tried: Safari and a real phone. To land it, in this order:
   1. merge and tag `rx-ui` 0.12.0;
   2. glitchRx: pin that tag, merge, tag (`glitchrx-core`); a group's header held for
