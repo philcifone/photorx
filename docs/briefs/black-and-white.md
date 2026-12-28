@@ -54,9 +54,8 @@ can show it.
 6. **Color tools on a gray photo:** hidden.
 7. **The names:** plain.
 
-And Toning's starting look is the user's: pick it, save the present one as it, or
-overwrite it. Where that is kept is drawn in
-`docs/options/toning-start/index.html`, to be picked before it is built.
+A new Toning step has no tone. A starting look of the user's own was drawn
+(`docs/options/toning-start/`) and left out.
 
 ## The states
 

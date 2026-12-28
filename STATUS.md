@@ -39,7 +39,6 @@ Updated 2026-12-27.
 
 ## Waiting on Phil
 
-- **Toning's starting look:** pick one (`docs/options/toning-start/`).
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (Black & White), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), an eye (Show color tools).
@@ -77,8 +76,7 @@ and merges then.
   New token key.
 
 - **Phase 3: black and white**, on `0.19.0-phase-3`, green, not merged: Print,
-  Toning, Gray Mix, and the color tools hidden on a gray photo. Left: Toning's
-  starting look, after Phil's pick. Not tried: Safari and a real phone.
+  Toning, Gray Mix, and the color tools hidden on a gray photo. Not tried: Safari and a real phone.
 
 ## Next up
 
