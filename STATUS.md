@@ -78,10 +78,13 @@ and merges then.
 - ✓ **Phase 3: black and white.** Merged: Print, Toning, Gray Mix, and the color
   tools hidden on a gray photo. Not tried: Safari and a real phone.
 
+- ▶ **Phase 4: color**, on `0.19.0-phase-4`. Film looks has its brief
+  (`docs/briefs/film-looks.md`); its options page waits on Phil's twelve test
+  photos. Nothing is built.
+
 ## Next up
 
-- **0.19.0, phase 4:** color: film looks and HSL ranges, a brief and an options
-  round each (ROADMAP).
+- **HSL ranges** (phase 4): a brief and an options round (ROADMAP).
 
 Later, no order:
 
