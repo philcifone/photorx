@@ -160,7 +160,7 @@ toggles (faded, warmer, grain), and renaming a look in place.
 - **Shapes,** drawn with the mask tools, in a tray. Picked, one shows its usual
   options and its color: fill, border, gradient.
 - **Below the photo too:** a switch hides the photo, to draw under it.
-- **More crop ratios,** for film: 3:2 (35mm, 6x9), 4:3 (6x4.5), 7:6 (6x7), 2:1
+- **More crop ratios,** for film: 3:2 (35mm, 6x9), 4:3 (6x4.5, 6x8), 7:6 (6x7), 2:1
   (6x12), 17:6 (6x17), 65:24 (XPan), and 7:5 for prints. Crop has 1:1, 5:4 and 16:9.
 - **To settle:** steps work on the photo, before the crop, so what is on the border
   is outside them. The round says what text and shapes there belong to, and

@@ -78,8 +78,7 @@ and merges then.
 - ✓ **Phase 3: black and white.** Merged: Print, Toning and
   Gray Mix. Not tried: Safari and a real phone.
 
-- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
-  not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
+- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged. Not tried: Safari, or with masks or Raw open.
 
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
   23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
