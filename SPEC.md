@@ -948,7 +948,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge (its tools by what they are for: Black &
-  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`), and on a phone the steps as a bottom
+  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; on a gray photo without
+  the color tools, below), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1039,6 +1040,15 @@ its next step (`edit::stop`), and the steps already run stay kept.
   slides on the photo and lets go to pick; under a mouse the lens stays beside
   the pointer and a click picks. Two fingers still zoom, and pick nothing. By
   keyboard: arrows, Shift for ten, Enter, Escape.
+- **A gray photo hides the color tools** from the add list (White balance,
+  Vibrance, HSL, Color balance, Channel mixer, Hue EQ, Neutrals EQ, Gray Mix;
+  `lib/gray.ts`). "Show color tools", the last key of the list, brings them back
+  until the next photo; steps already in the edit always show and run. Gray is
+  measured on the photo itself (`GET /api/photos/{id}/gray`, `rx_develop::is_gray`):
+  99 in 100 places of a copy about 256 px across have an OKLab chroma of 0.016 or
+  less. A raw is color, whatever its embedded preview shows. A photo also counts as
+  gray while a step leaves it so: Gray Mix, or Vibrance's or HSL's saturation at
+  -100, at full opacity and unmasked.
 - **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
   dots have fixed places across and go up and down only. A tap beside one sends
   the nearest there, a double tap puts one back, and within 5 of no change a dot

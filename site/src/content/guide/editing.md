@@ -43,6 +43,9 @@ back. A project can keep the smushed steps, or leave them out.
 - **Grain**: film-like grain, strongest in the midtones. Amount, size and
   roughness; the same grain in the preview and the export.
 
+On a black and white photo the list leaves out the color tools. **Show color
+tools**, its last key, brings them back.
+
 **Light**
 
 - **Exposure**: brighter or darker, in stops.

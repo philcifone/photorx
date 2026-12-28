@@ -59,6 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
+import { leavesGray } from './gray';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
@@ -2381,6 +2382,7 @@ export class App {
     this.rawWhite = null;
     this.recipe = emptyRecipe();
     this.opened = {};
+    this.grayPhoto = this.colorTools = false;
     this.setCuts([]);
     this.collapsed = {};
     this.editingSteps = false;
@@ -2413,6 +2415,20 @@ export class App {
     }
   }
 
+  /** The photo itself is black and white (the server measured it). */
+  private grayPhoto = $state(false);
+  /** The color tools asked for all the same, until the next photo. */
+  colorTools = $state(false);
+  /** Gray where a new step would go: the photo, or a step that made it so. */
+  isGray = $derived.by(
+    () => this.grayPhoto || [...(this.recipe.smush?.jams ?? []), ...this.recipe.steps].some((s) => this.runs(s) && leavesGray(s)),
+  );
+
+  private async askGray(id: number): Promise<void> {
+    const gray = await api.isGray(id).catch(() => false); // every tool, then
+    if (this.doc?.id === id) this.grayPhoto = gray;
+  }
+
   /** The open photo's saved edit is on its way. */
   private reading: { done: Promise<void> } | null = null;
 
@@ -2422,6 +2438,7 @@ export class App {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (!still()) return; // moved on meanwhile
     }
+    if (!photo.raw) void this.askGray(photo.id);
     // photoRx: a raw is not developed until a tool is touched (Phil,
     // 2026-12-06): until then the stage shows its preview picture, as the
     // photo view does, so moving through raws costs nothing. A JPEG

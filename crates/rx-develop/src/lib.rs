@@ -38,7 +38,7 @@ mod zones;
 
 pub use finish::{Grain, Vignette};
 pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
-pub use hue::{Place, lightness, place, spread};
+pub use hue::{Place, is_gray, lightness, place, spread};
 pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use mixer::Mixer;

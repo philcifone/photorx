@@ -22,6 +22,8 @@ version always opens in a later one.
   balance between them, and a white, warm or cream paper. Selenium, Sepia,
   Platinum and Cyanotype are keys that show your photo in each and move the
   sliders for you.
+- On a black and white photo the color tools stay out of the tool list. **Show
+  color tools**, at its end, brings them back.
 - **Black & White**, a group of its own at the top of the tool list. Grain is in
   it now, from Effects.
 
