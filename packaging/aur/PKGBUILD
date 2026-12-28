@@ -9,7 +9,7 @@
 
 pkgbase=photorx
 pkgname=(photorx photorx-desktop)
-pkgver=0.18.0
+pkgver=0.19.0
 pkgrel=1
 pkgdesc='Cull and edit a photo library from any browser, without changing its files'
 arch=(x86_64)
@@ -23,7 +23,7 @@ makedepends=(cargo nodejs npm libjpeg-turbo dav1d webkit2gtk-4.1)
 options=(!lto)
 # The source tarball the release workflow makes with `git archive`.
 source=("$url/releases/download/v$pkgver/$pkgbase-$pkgver.tar.gz")
-sha256sums=('c4b340c63c04d11406d7393b9ee90fb0088b71a14d879e7f70988b16cfc240ee')
+sha256sums=('e7ff43efa983a95f61366e70f9f8659dd573bc1fa2ee12131c4084cf6c60f1d9')
 
 # Fetching happens here, the one step allowed the network: the crates
 # (glitchRx's core comes from its git tag) and the web page's packages.
