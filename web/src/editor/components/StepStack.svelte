@@ -18,6 +18,7 @@
   import JamGroupPanel from './JamGroupPanel.svelte';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
+  import { work } from '../../lib/work.svelte';
   import { iconFor } from '../lib/icons';
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
@@ -108,6 +109,7 @@
     <ListBar
       name="Steps"
       Icon={StairsMark}
+      working={work.shown}
       words={STEPS}
       any={app.recipe.steps.length > 0}
       {editing}
