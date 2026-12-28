@@ -14,7 +14,7 @@
      (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
+  import { Aperture, CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -43,7 +43,7 @@
     filter: Filter;
     /** How many photos on screen no longer match, and which parts of the
      *  filter they contradict. */
-    stale: { count: number; flag: boolean; color: boolean; stars: boolean; keyword: boolean; find: boolean };
+    stale: { count: number; flag: boolean; color: boolean; stars: boolean; edited: boolean; keyword: boolean; find: boolean };
     onchange: (f: Filter) => void;
     onrefresh: () => void;
     /** The Keyword key: the keyword list, to filter by one (D-66). */
@@ -179,6 +179,19 @@
       >
     {/each}
   </div>
+
+  <!-- Edited photos only: the grid badge's own icon. -->
+  <button
+    class="key editedkey"
+    class:on={filter.edited}
+    class:contradicted={stale.edited}
+    aria-pressed={!!filter.edited}
+    aria-label="Edited"
+    title="Edited photos only"
+    onclick={() => onchange({ ...filter, edited: filter.edited ? undefined : true })}
+  >
+    <Aperture size={18} strokeWidth={1.75} />
+  </button>
 
   <span class="end wide-only">{@render filterEnd()}</span>
 </div>
@@ -353,6 +366,13 @@
     width: 40px;
     padding: 0;
   }
+  .editedkey {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    padding: 0;
+  }
   .sortkey {
     width: auto;
     min-width: 76px;
@@ -472,8 +492,13 @@
     .flags .key {
       padding: 0 9px;
     }
+    /* Room for the aperture key on a 375 px phone, in one row. */
+    .flags .key.icon,
+    .editedkey {
+      width: 34px;
+    }
     .dot {
-      width: 30px;
+      width: 28px;
     }
     /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
     .stars {

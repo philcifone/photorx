@@ -10,6 +10,9 @@ version always opens in a later one.
 
 ### Added
 
+- An aperture key in the filter row shows only the photos you have edited, the ones
+  with the aperture badge. Under **All photos** it finds them in the whole
+  library.
 - **Gray Mix**, a new step that turns a color photo gray and sets how light each
   color comes out: a curve with seven dots, a pipette to drag a color from the
   photo, and keys for colored filters, orthochromatic film and an imitation of

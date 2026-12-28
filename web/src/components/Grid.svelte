@@ -547,7 +547,7 @@
                the cell's bottom edge (option B, Phil, 2026-12-01). -->
           <span class="marks">
             {#if photo.flag !== 0 || photo.rating > 0 || photo.edited}
-              <span class="badges" class:contradicts={off?.flag || off?.stars}>
+              <span class="badges" class:contradicts={off?.flag || off?.stars || off?.edited}>
                 {#if photo.flag === 1}
                   <span class="pick"><Flag size={13} strokeWidth={2} fill="currentColor" /></span>
                 {:else if photo.flag === -1}
