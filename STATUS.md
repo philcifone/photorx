@@ -83,15 +83,14 @@ and merges then.
 
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built,
-  with one list of layers and his notes on it, and waits for Phil to try it: branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
-  here. Not tried: Safari and a real phone. To land it, in this order:
-  1. merge and tag `rx-ui` 0.12.0;
-  2. glitchRx: pin that tag, merge, tag (`glitchrx-core`); a group's header held for
-     Edit mode is still to wire there (`rx-ui` CHANGELOG 0.11.0, `lift`);
-  3. here: pin both tags in `Cargo.toml` and `web/package.json`, run the gate, merge.
-     Until then the branch does not build from a clean checkout: the links to the
-     two branches are uncommitted in the working tree.
+- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built
+  and tried by Phil; `rx-ui` 0.12.0 is tagged and pinned, and glitchRx's half is on its
+  local `main`. To land it here (branch `0.19.0-phase-6`):
+  1. glitchRx: push `main` and a tag photoRx can pin (`core-v0.13.0-alpha.1`);
+  2. here: pin it in `crates/photorx/Cargo.toml`, take out the uncommitted `[patch]` in
+     `Cargo.toml`, run the gate, merge. Until then the branch does not build from a
+     clean checkout.
+- **Phase 7, finishing** (ROADMAP), then the release.
 
 Later, no order:
 
