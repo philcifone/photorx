@@ -22,6 +22,7 @@
   import { iconFor } from '../lib/icons';
   import { tip } from 'rx-ui/hold';
   import { liftInto } from 'rx-ui/dragrows';
+  import { thingName } from 'rx-ui/layers';
   import { keepStill, toTop } from 'rx-ui/scroll';
   import { paramShown, shakes } from '../lib/palette';
   import type { StepState } from '../lib/types';
@@ -121,7 +122,7 @@
         <span class="label serif">{step.name}</span><span class="effect">{app.effectLabel(step)}</span>
       {:else}
         <!-- photoRx: the plain name, where glitchRx shows the id. -->
-        <span class="label serif">{app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
+        <span class="label serif">{thingName(step) ?? app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
       {/if}
     </button>
     <!-- The badge is the mask's switch (glitchRx D-75). -->

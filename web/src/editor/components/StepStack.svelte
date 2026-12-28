@@ -61,6 +61,12 @@
     toTop(list?.querySelector(`[data-uid="${uid}"]`)?.closest('.panel'));
   }
 
+  // Picked on the photo: its card comes to the top.
+  $effect(() => {
+    const p = app.pickedThing;
+    if (p) void tick().then(() => toTop(list?.querySelector(`[data-uid="${p.uid}"]`)));
+  });
+
   /** The smushed steps (0.16.0), said in the list's title bar. */
   const smushed = $derived.by(() => {
     const m = app.recipe.smush;
@@ -146,7 +152,7 @@
           </div>
           <ol class="steps inner">
             {#each b.steps as s (s.step.uid)}
-              <li><StepCard step={s.step} index={s.i} /></li>
+              <li data-uid={s.step.uid}><StepCard step={s.step} index={s.i} /></li>
             {/each}
           </ol>
           <div class="gfoot">

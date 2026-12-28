@@ -7,6 +7,7 @@
   // pan and gestures, without pulls, the region band and the messages
   // (the editor shows its own); the mask painter came back in 0.8.0
   // (D-64). Gestures, the same with a finger or the mouse:
+  // - a tap on a text or a shape: its card (or, on the canvas, the Canvas tab)
   // - a tap: full view and back (as in Photos), once it is clear the tap
   //   is not the first of two
   // - press and hold: the original, until released
@@ -346,6 +347,9 @@
     } else {
       singleTimer = window.setTimeout(() => {
         lastTap = null;
+        // On a text or a shape: that is in hand. With the panels away there is no
+        // card to show, so a tap brings them back first.
+        if (!app.fullView && shownRect && app.pickThing([p.x - shownRect.x, p.y - shownRect.y], shownRect)) return;
         if (!drawing && !app.cropping && !app.rawing) app.fullView = !app.fullView;
       }, DOUBLE_TAP_MS);
     }
@@ -542,7 +546,7 @@
       />
     {:else if app.thingStep && !app.comparing && !app.fullView && g && maskRect}
       {@const step = app.thingStep}
-      <ThingStage bind:this={words} it={step.it} rect={maskRect} onchange={(it, done) => app.setThing(step.uid, it, done)} />
+      <ThingStage bind:this={words} it={step.it} rect={maskRect} onchange={(it, done) => app.setThing(step.uid, it, done)} ontap={([x, y]) => shownRect && app.pickThing([x - shownRect.x, y - shownRect.y], shownRect)} />
     {/if}
     {#if app.lens && app.shownGeometry && !app.standIn && !drawing && !app.placing}
       <!-- Away while the fingers have other work: a finger's own magnifier

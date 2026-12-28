@@ -380,6 +380,9 @@ Views:
   and spots; a photo with no edit gets one holding only the turn. Undo
   puts each edit back exactly as it was, unless the photo was edited since
   the turn: that edit is kept, and undo says so. In a stack, the file Edit opens.
+- **Selecting by touch:** a finger held 0.6 seconds on a photo starts select mode with
+  that photo; there, held and slid, it adds the run it crosses. The page scrolling
+  ends a hold, and none starts in the right 30 px, an iPhone's scroll bar.
 - **Filter rows** (flag, colors, edited, stars, keyword) and the **Find** sheet
   (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
   burst counts if any of its files has one.
@@ -800,6 +803,8 @@ crop screen's third tab. What is photoRx's own:
   not part of one.
 - The canvas's unit is a setting, `paper_unit` (`in` or `cm`).
 - JPEG, PNG and TIFF exports say the canvas's dpi.
+- An export's own size (`print`, glitchRx SPEC 8.8) goes for that file alone; the
+  `written` table records it, so Save over repeats it. A `.phrx` never has it.
 
 A preview, zoomed part or mask whose request is dropped stops rendering at
 its next step (`edit::stop`), and the steps already run stay kept.

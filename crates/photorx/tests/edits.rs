@@ -149,3 +149,52 @@ fn a_glitchrx_project_is_not_edited() {
     assert_eq!(s.send("PUT", &at, true, nothing).0, 200);
     assert_eq!(s.send("DELETE", &at, true, "").0, 204);
 }
+
+/// An export's own size is for that file alone, and Save over makes it again.
+#[test]
+fn an_export_is_made_at_the_size_asked_for() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let out = tmp.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    let start = std::time::Instant::now();
+    let id = loop {
+        let found = (1..=20).find(|id| {
+            let (status, said) = s.send("GET", &format!("/api/photos/{id}"), true, "");
+            status == 200 && said.contains("lake.png")
+        });
+        if let Some(id) = found {
+            break id;
+        }
+        assert!(start.elapsed().as_secs() < 30, "the scan never found it");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let recipe = r#""recipe":{"channels":1,"steps":[]}"#;
+    let save = |name: &str, more: &str| {
+        let body = format!(r#"{{{recipe},"format":"png","folder":"out","name":"{name}"{more}}}"#);
+        s.send("POST", &format!("/api/photos/{id}/save-to"), true, &body)
+    };
+    let size = |name: &str| image::image_dimensions(out.join(name)).unwrap();
+
+    // The photo is 64 x 48. A tenth of an inch at 320 dpi is 32 pixels.
+    let (status, said) = save("small", r#","print":{"inches":0.1,"dpi":320}"#);
+    assert_eq!(status, 200, "{said}");
+    assert_eq!(size("small.png"), (32, 24));
+    let over = format!("/api/photos/{id}/save-over");
+    let (status, said) = s.send("POST", &over, true, &format!("{{{recipe}}}"));
+    assert_eq!(status, 200, "{said}");
+    assert_eq!(size("small.png"), (32, 24));
+
+    // The next one does not remember it, and none is made larger.
+    assert_eq!(save("whole", "").0, 200);
+    assert_eq!(size("whole.png"), (64, 48));
+    assert_eq!(save("large", r#","print":{"inches":10,"dpi":300}"#).0, 200);
+    assert_eq!(size("large.png"), (64, 48));
+}

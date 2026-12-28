@@ -1,5 +1,7 @@
 <!-- RX-UI: the export sheet, also in glitchRx, drifted. -->
 <script lang="ts">
+  import ExportSize from 'rx-ui/ExportSize.svelte';
+  import { type Print } from 'rx-ui/exportsize';
   import SliderRow from 'rx-ui/SliderRow.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../../lib/desktop';
@@ -51,6 +53,9 @@
   let formatError = $state('');
   /** Settings are being read: the format is not known yet, so not asked for. */
   let reading = $state(false);
+  /** Its size, for this file alone; as it is again when the sheet opens. */
+  let print = $state<Print>();
+  let times = $state(0);
   let withRecipe = $state(false);
   /** Save: a folder chosen here (relative to home), or null for the
    *  export folder in Settings. */
@@ -100,6 +105,7 @@
 
   export async function show(): Promise<void> {
     dialog.showModal();
+    times++;
     typed = false;
     void findLast();
     setting = undefined;
@@ -188,7 +194,7 @@
   /** The format sent. While none is chosen nothing is, but a name is suggested. */
   const fmt = $derived<ExportFormat>(chosen ?? 'phrx');
   /** The settings, and the name if there is one (else the server's automatic name). */
-  const opts = $derived({ ...optionsOf(prefs, fmt), ...(name.trim() ? { file_name: name.trim() } : {}) });
+  const opts = $derived({ ...optionsOf(prefs, fmt), ...(print && !project ? { print } : {}), ...(name.trim() ? { file_name: name.trim() } : {}) });
   /** The extension a save adds. */
   const ext = $derived(fmt === 'jpeg' ? 'jpg' : fmt === 'tiff' ? 'tif' : fmt);
   const shownFolder = $derived(
@@ -313,6 +319,9 @@
             AVIF cannot carry this photo's color profile, so colors may shift. TIFF, PNG, JPEG and WebP keep it.
           </p>
         {/if}
+      {/if}
+      {#if app.canvasSize}
+        {#key times}<ExportSize photo={app.canvasSize} paper={app.recipe.paper} bind:print />{/key}
       {/if}
       {#if isLossy(prefs, fmt)}
         <p class="dim small">Lossy: fine detail is smoothed a little. TIFF, PNG and lossless WebP keep every pixel.</p>

@@ -171,7 +171,6 @@ toggles (faded, warmer, grain), and renaming a look in place.
 - **To settle:** steps work on the photo, before the crop, so what is on the border
   is outside them. The round says what text and shapes there belong to, and
   whether steps reach them.
-- Overlaps the idea Print sizes, further down.
 
 ## 1.0.0: the file formats made official
 
@@ -374,12 +373,9 @@ side. Each needs a brief here when its turn comes.
   2026-12-01: exports cover it for now; core culling first.
 
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
-  - **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
-    prints): an export at the paper's size and resolution, the crop held
-    to the print's ratio (4:5 is a crop ratio already; 5:7 joins it; 4x6
-    is most cameras' own 3:2), a border if wanted, and optionally
-    converted to a paper profile (ICC) for the printer and paper used.
-    Printed from the phone or a desktop as any file is.
+  - **Print profiles:** a print-size export converted to a paper profile
+    (ICC) for the printer and paper used. The sizes themselves are built, with
+    text and canvas (0.19.0 phase 6).
   - **Printing straight to a network printer,** if the print-size export
     leaves a real gap. Needs a decision of its own: it is photoRx's first
     network call (SPEC 2 forbids runtime network calls today), and

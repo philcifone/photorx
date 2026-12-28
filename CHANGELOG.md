@@ -21,6 +21,10 @@ version always opens in a later one.
 - One list of layers: the canvas's list shows the text and shapes in the photo too. Drag
   one out of the photo to keep it whole and clean, or into it to have the steps after it
   change it. It stays where it was.
+- A size for each export: full size, for the web, or a 4x6, 5x7, 8x10 or any other print
+  with its dpi. The picture fits inside that size; nothing is cropped or made larger.
+- Tap a text or a shape on the photo and its card comes up; one on the canvas opens in
+  the Canvas tab.
 - **Letters**, a new mask shape: words as the mask for any step.
 - JPEG, PNG and TIFF exports of a picture on a canvas say its dpi, so a print program
   opens them at the right size.
@@ -58,6 +62,17 @@ version always opens in a later one.
 - On a desktop, the editor's bottom bar opens across the whole window, its
   chevron at the far left. The photo and the steps move up to make room, and
   dragging the bar's line sets how tall it is.
+- **Selecting by touch:** a longer hold starts select mode, and takes that one photo.
+  Then hold and slide adds a run of them. No hold starts at the grid's right edge,
+  where an iPhone's scroll bar is.
+- The aperture key in the filter row glows while it is on.
+- While the list of steps is edited, Done is in the corner and the trash can beside
+  Duplicate.
+- A step dragged over the edge of a group waits a moment before it goes in or out.
+
+### Fixed
+
+- A second slide to select no longer unselects what the first one took.
 
 ### Known issues
 

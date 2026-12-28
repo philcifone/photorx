@@ -53,7 +53,7 @@ import {
 } from 'rx-ui/mask';
 import { recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
 import { letters, newText } from 'rx-ui/letters';
-import { insideOf, stepsFrom, type Inside, type Thing } from 'rx-ui/layers';
+import { insideOf, stepKey, stepsFrom, thingUnder, viewOf, type Inside, type Thing } from 'rx-ui/layers';
 import { fileSize, newFigure, noPaper, opened as openedPaper, paperShares, samePaper, tidied as tidyPaper, type Figure, type Paper } from 'rx-ui/paper';
 import { getSettings, updateSettings } from '../../lib/api';
 import type { CollageMode, PieceShown } from 'rx-ui/collagehost';
@@ -2727,6 +2727,38 @@ export class App {
     this.changed(commit);
   }
 
+  /** The step last picked on the photo, for the list to bring its card up. */
+  pickedThing = $state.raw<{ uid: string } | null>(null);
+
+  /**
+   * A tap at `q` on the picture, which is `at` large on the stage: the text or shape
+   * there is in hand. In the photo its step's card opens; on the canvas, the Canvas
+   * tab with it. False when there is none.
+   */
+  pickThing(q: [number, number], at: { w: number; h: number }): boolean {
+    if (!this.doc || this.drawing || this.collage || this.cropping || this.rawing || this.pipette) return false;
+    const photo = this.photoSize;
+    if (!photo) return false;
+    const { w, h } = photo;
+    const paper = openedPaper($state.snapshot(this.stagePaper) as Paper | undefined);
+    const steps = insideOf(this.recipe.steps, (s) => this.runs(s), (s) => this.stepName(s));
+    const view = viewOf(photo, tiltMatrix(this.unframed ? LEVEL : this.cropTilt, w, h), cropRect(this.unframed ? undefined : this.recipe.crop, w, h), at);
+    // While something in the photo is in hand, what the canvas has over it is
+    // faint: it comes after everything in the photo.
+    const key = (this.canvasFaded ? thingUnder({ paper: openedPaper(undefined), steps }, view, q, at, 14) : null) ?? thingUnder({ paper, steps }, view, q, at, 14);
+    if (key === null) return false;
+    const step = this.recipe.steps.find((s) => stepKey(s.uid) === key);
+    if (!step) {
+      void this.startCrop(key);
+      return true;
+    }
+    this.stopEditingSteps();
+    if (step.group) delete this.collapsed[step.group];
+    if (!this.opened[step.uid]) this.openOnly(step.uid);
+    this.pickedThing = { uid: step.uid };
+    return true;
+  }
+
   /** Something in the photo is being worked on, so what the canvas has over it
    *  steps aside. */
   get canvasFaded(): boolean {
@@ -4017,6 +4049,8 @@ export class App {
     rect: Crop;
     /** The canvas, as the screen has it. */
     paper: Paper;
+    /** What it was opened for: something on the canvas (`pickThing`). */
+    open?: string;
     url: string | null;
     /** photoRx: the quarter turns `url` was made with (see `cropSpin`). */
     urlTurns: number;
@@ -4031,7 +4065,7 @@ export class App {
   /** photoRx: Crop was opened from the Raw toolbox, and goes back there. */
   private cropFromRaw = false;
 
-  async startCrop(): Promise<void> {
+  async startCrop(open?: string): Promise<void> {
     // photoRx: not before the saved edit is here: the crop screen works on
     // it, and Cancel goes back to it. On a slow connection that is a moment
     // after the photo opens; the tap still counts.
@@ -4050,6 +4084,7 @@ export class App {
     this.cropping = {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
       paper: openedPaper($state.snapshot(this.recipe.paper) as Paper | undefined),
+      open,
       url: null,
       urlTurns: this.recipe.frame?.turns ?? 0,
       // The stored picture has its canvas in it: not what the frame lies on.

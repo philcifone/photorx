@@ -37,6 +37,7 @@
   import { tip } from 'rx-ui/hold';
   import { dragRows, type Dragging } from 'rx-ui/dragrows';
   import { closeGap } from 'rx-ui/closegap';
+  import { thingName } from 'rx-ui/layers';
   import { STEP } from '../lib/words';
   import type { AnyGroup, StepState } from '../lib/types';
 
@@ -186,7 +187,7 @@
             <span class="serif own">{step.name}</span>
             <span class="effect">{app.effectLabel(step)}</span>
           {:else}
-            <span class="serif">{app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
+            <span class="serif">{thingName(step) ?? app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
           {/if}
         </span>
         {#if !step.enabled}<span class="dim tag">off</span>{/if}

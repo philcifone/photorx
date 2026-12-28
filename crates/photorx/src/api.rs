@@ -16,6 +16,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use glitchrx_core::paper::Print;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
@@ -4291,6 +4292,9 @@ struct EditExport {
     /// export with its camera info. Off unless the sheet says so.
     #[serde(default)]
     location: bool,
+    /// The size a picture prints at, for this file alone.
+    #[serde(default)]
+    print: Option<Print>,
 }
 
 /// The answer to "DSCF0042-edit.tif already exists" (glitchRx's D-93).
@@ -4345,6 +4349,7 @@ fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiEr
 
 /// The edit at full size, encoded, carrying the photo's title, caption and
 /// keywords where the format can (`xmp.rs`, D-66; notes never go out).
+#[allow(clippy::too_many_arguments)]
 fn export_bytes(
     st: &AppState,
     id: i64,
@@ -4353,7 +4358,14 @@ fn export_bytes(
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
     location: bool,
+    print: Option<Print>,
 ) -> anyhow::Result<Vec<u8>> {
+    // A project holds the edit as it is.
+    let sized = match print {
+        Some(p) if format != crate::edit::save::Format::Phrx => Some(recipe.printed(p)?),
+        _ => None,
+    };
+    let recipe = sized.as_ref().unwrap_or(recipe);
     let bytes = encode_edit(st, id, recipe, format, settings, job, location)?;
     let (described, camera) = {
         let conn = st.db();
@@ -4842,6 +4854,7 @@ async fn export_edit(
     let st2 = st.clone();
     let format = req.format;
     let location = req.location;
+    let print = req.print;
     tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
         let bytes = export_bytes(
             &st2,
@@ -4851,6 +4864,7 @@ async fn export_edit(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         // A conversion's name is not an edit's, so the next edit's export
@@ -5056,6 +5070,9 @@ struct EncodeRecord {
     /// before the switch, or a project photoRx did not write.
     #[serde(default)]
     location: Option<bool>,
+    /// The size it was made to print at, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    print: Option<Print>,
 }
 
 /// Why a save was not written: a name taken since it was checked (asked
@@ -5201,12 +5218,13 @@ async fn save_edit_to(
     let job = export.track(&st)?;
     let st2 = st.clone();
     let format = export.format;
-    let location = export.location;
+    let (location, print) = (export.location, export.print);
     let encode = EncodeRecord {
         quality: export.quality,
         lossless: export.lossless,
         speed: export.speed,
         location: Some(export.location),
+        print: export.print,
     };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
         let bytes = export_bytes(
@@ -5217,6 +5235,7 @@ async fn save_edit_to(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
@@ -5345,10 +5364,11 @@ async fn save_over(
         // always sends it); a client that does not, the last save's
         // choice; else off, the default everywhere (D-87).
         location: req.location.or(encode.location).unwrap_or(false),
+        print: encode.print,
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
-    let location = export.location;
+    let (location, print) = (export.location, export.print);
     let encode = EncodeRecord {
         location: Some(location),
         ..encode
@@ -5365,6 +5385,7 @@ async fn save_over(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = last
