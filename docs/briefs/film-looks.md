@@ -43,23 +43,25 @@ edit, no: see "How a look goes in".
 
 ## The looks
 
-Twenty-two, each only today's steps, in `web/src/editor/lib/looks.json`. The names
+Twenty-three, each only today's steps, in `web/src/editor/lib/looks.json`. The names
 stand until Phil changes them.
 
 | | Looks |
 |---|---|
 | Retro | Cold Print, Peel-Apart, Pool Water, Sun-Faded, Shoebox |
 | Film | One Hour, Slide Tray, Matinee |
-| General | Fresh Paint, White Wall, Late Light, Overcast, Quiet Color, Low Lamp, Art Book |
+| General | Fresh Paint, White Wall, Late Light, Overcast, Quiet Color, Low Lamp, Art Book, Pale Page |
 | Everyday | House Blend, Window Seat |
 | By subject | Trailhead (nature), After Hours (night) |
 | Black and white | Plain Gray, Bright Print, Hard Print |
 
 - **Peel-Apart** goes between the 669 and 79 curves, much weakened and adjusted
   by eye. **Cold Print** is the by-eye blue-green test, kept as a look of its own.
-- **Art Book** is the high key of art photography magazines: open shadows and
-  pale, even tones, but anchored, near black to true white, with no gray fade.
-  **Bright Print** is the same in black and white.
+- **Art Book** is the clear, crisp print of art photography books, after examples
+  Phil sent, a little calmer than they are: real blacks, upper tones pushed to
+  paper white, texture from Detail EQ. **Bright Print** is the same in black and
+  white. **Pale Page** is its high key version, open shadows and pale, even tones,
+  still near black to true white.
 - Every other look is by eye. Only Hard Print has grain.
 - Tried on Phil's fourteen photos: thirteen raws as photoRx develops them, with
   no correction, and one JPEG. After Hours is too strong on daylight photos.

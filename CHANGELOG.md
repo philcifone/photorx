@@ -25,7 +25,7 @@ version always opens in a later one.
 - On a black and white photo the color tools stay out of the tool list. **Show
   color tools**, at its end, brings them back.
 - **Black & White**, a group of its own at the top of the tool list.
-- **Looks**: 22 ready-made looks, at the end of the tool list, with your photo
+- **Looks**: 23 ready-made looks, at the end of the tool list, with your photo
   shown in each: retro and film ones, plain everyday ones, nature, night, and
   three in black and white. A look goes in as ordinary steps in a group, so you can
   change any of it, and the group's opacity is its strength.

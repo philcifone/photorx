@@ -65,7 +65,7 @@ table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem 
 @media (max-width:700px) { .pick { scrollbar-width:none } .line { grid-template-columns:1fr; gap:6px } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px } .mark { padding:6px } .mark button { font-size:.8rem } .text { padding:8px 9px 2px } .text p { font-size:.8rem } .note { padding:0 6px 8px } .opt>p { min-height:0 } .own { grid-template-columns:1fr } .one .grid { grid-template-columns:1fr } td,th { padding-right:8px; font-size:.88rem } .group { flex-wrap:wrap; gap:0 12px } }
 </style></head><body><main>
 <div class="top"><h1>Film looks</h1><button id="theme">Light or dark</button></div>
-<p><b>Round 2.</b> Your fourteen looks and eight more: all twenty-two are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
+<p><b>Round 2.</b> Your fourteen looks and nine more: all twenty-three are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
 <p id="missing" hidden>The photographs are not here: they are Phil's, and this repository is public. The looks themselves are in looks.json.</p>
 
 <section><h2 style="margin-top:28px">1. The looks</h2>
@@ -127,7 +127,7 @@ function draw() {
     : LOOKS.map((l) => `<button class="word" data-k="${l.id}" aria-pressed="${l.id === st.look}">${esc(nameOf(l))}</button>`).join('');
   if (byPhoto) $('#view1').innerHTML = '<div class="grid">' + Object.entries(GROUPS).map(([g, [t, w]]) => `<div class="group"><h3>${t}</h3><span>${w}</span></div>` + LOOKS.filter((l) => l.group === g).map(lookCard).join('')).join('') + '</div>';
   else {
-    const l = LOOKS.find((x) => x.id === st.look), used = [...new Set(l.steps.map((s) => ({ curves:'Curves', hueeq:'Hue EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' })[s.effect]))].join(', ');
+    const l = LOOKS.find((x) => x.id === st.look), used = [...new Set(l.steps.map((s) => ({ curves:'Curves', hueeq:'Hue EQ', detaileq:'Detail EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' })[s.effect]))].join(', ');
     $('#view1').innerHTML = `<div class="look" data-id="${l.id}" data-m="${st.marks[l.id] ?? ''}" style="margin-top:16px;max-width:720px"><div class="text"><h3>${esc(nameOf(l))}</h3><p>${l.says}. ${l.from} Made of: ${used}.</p></div><div class="note" style="padding-top:8px"><input type="text" data-name="${l.id}" aria-label="Your name for it" placeholder="Your name for it" value="${esc(st.names[l.id] ?? '')}"></div><div class="mark" style="padding-top:0">${marks(l.id)}</div>${note(l)}</div><div class="grid">` + PHOTOS.map(([n, w]) => `<div><button class="pic" style="border-radius:8px" data-n="${n}" data-k="${l.id}" aria-label="${w}, large">${two(n, l.id, w)}</button></div>`).join('') + '</div>';
   }
   mocks(); count();
@@ -154,7 +154,7 @@ function hold(el) { const show = (on) => { const i = $$('img', el)[1]; if (i) i.
 hold($('#bp'));
 
 // -- The add tab, and looks of your own (a mock: nothing is saved but in this browser's page) --
-const STEP = { curves:'Curves', hueeq:'Hue EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' };
+const STEP = { curves:'Curves', hueeq:'Hue EQ', detaileq:'Detail EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' };
 const M = { open:false, from:null, name:'', steps:[], s:100, saving:false, ask:false, said:'' };
 let mine = [];
 const tile = (k, name, from, on) => `<button data-a="look" data-k="${k}" aria-pressed="${on}"><img src="${src(st.photo, from)}" alt="" loading="lazy">${esc(name)}</button>`;

@@ -457,13 +457,60 @@
   "id": "art-book",
   "name": "Art Book",
   "group": "general",
-  "says": "High key: open shadows and even tones, from near black to true white",
-  "from": "A bright print on good paper. No tint, no fade.",
+  "says": "Crisp and clear: real blacks, paper whites, calm color",
+  "from": "Upper tones pushed toward white, shadows dark but readable, texture brought out.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/16:17/48:58/104:132/160:198/208:238/255:255",
+     "red_points": "0:0/128:128/255:255",
+     "blue_points": "0:1/128:127/255:250"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:134/170:144/255:140",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-4",
+     "saturation": "-6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/72:128/101:138/138:134/179:128/255:128",
+     "saturation": "0:128/72:118/101:112/179:134/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "pale-page",
+  "name": "Pale Page",
+  "group": "general",
+  "says": "Art Book, much lighter: open shadows, pale even tones",
+  "from": "Still near black to true white, with no gray fade.",
   "steps": [
    {
     "effect": "curves",
     "params": {
      "points": "0:5/16:24/48:86/104:158/168:212/224:246/255:255"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:132/170:140/255:136",
+     "owner": "photorx"
     }
    },
    {
@@ -570,20 +617,27 @@
   "id": "bright-print",
   "name": "Bright Print",
   "group": "bw",
-  "says": "High key: open shadows and pale tones, from near black to true white",
-  "from": "Art Book in black and white. Skin and leaves lighter.",
+  "says": "Crisp and clear: real blacks, paper whites, bright middle",
+  "from": "Art Book in black and white. Skin and leaves a little lighter.",
   "steps": [
    {
     "effect": "graymix",
     "params": {
-     "colors": "19:144/44:146/72:140/101:138/138:130/179:126/221:132",
+     "colors": "19:140/44:142/72:136/101:134/138:128/179:122/221:130",
      "owner": "photorx"
     }
    },
    {
     "effect": "curves",
     "params": {
-     "points": "0:4/16:22/48:84/104:160/168:216/224:248/255:255"
+     "points": "0:0/16:17/48:58/104:134/160:202/208:240/255:255"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:134/170:146/255:142",
+     "owner": "photorx"
     }
    }
   ]
