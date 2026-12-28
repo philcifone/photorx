@@ -43,7 +43,7 @@ edit, no: see "How a look goes in".
 
 ## The looks
 
-Twenty-one, each only today's steps, in `web/src/editor/lib/looks.json`. The names
+Twenty-two, each only today's steps, in `web/src/editor/lib/looks.json`. The names
 stand until Phil changes them.
 
 | | Looks |
@@ -53,12 +53,13 @@ stand until Phil changes them.
 | General | Fresh Paint, White Wall, Late Light, Overcast, Quiet Color, Low Lamp, Art Book |
 | Everyday | House Blend, Window Seat |
 | By subject | Trailhead (nature), After Hours (night) |
-| Black and white | Plain Gray, Hard Print |
+| Black and white | Plain Gray, Bright Print, Hard Print |
 
 - **Peel-Apart** goes between the 669 and 79 curves, much weakened and adjusted
   by eye. **Cold Print** is the by-eye blue-green test, kept as a look of its own.
-- **Art Book** is the pale, even high key of art photography magazines: shadows
-  well up, a flat middle, highlights held just under white.
+- **Art Book** is the high key of art photography magazines: open shadows and
+  pale, even tones, but anchored, near black to true white, with no gray fade.
+  **Bright Print** is the same in black and white.
 - Every other look is by eye. Only Hard Print has grain.
 - Tried on Phil's fourteen photos: thirteen raws as photoRx develops them, with
   no correction, and one JPEG. After Hours is too strong on daylight photos.

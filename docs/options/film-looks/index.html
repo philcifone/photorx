@@ -65,7 +65,7 @@ table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem 
 @media (max-width:700px) { .pick { scrollbar-width:none } .line { grid-template-columns:1fr; gap:6px } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px } .mark { padding:6px } .mark button { font-size:.8rem } .text { padding:8px 9px 2px } .text p { font-size:.8rem } .note { padding:0 6px 8px } .opt>p { min-height:0 } .own { grid-template-columns:1fr } .one .grid { grid-template-columns:1fr } td,th { padding-right:8px; font-size:.88rem } .group { flex-wrap:wrap; gap:0 12px } }
 </style></head><body><main>
 <div class="top"><h1>Film looks</h1><button id="theme">Light or dark</button></div>
-<p><b>Round 2.</b> Your fourteen looks and seven general ones: all twenty-one are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
+<p><b>Round 2.</b> Your fourteen looks and eight more: all twenty-two are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
 <p id="missing" hidden>The photographs are not here: they are Phil's, and this repository is public. The looks themselves are in looks.json.</p>
 
 <section><h2 style="margin-top:28px">1. The looks</h2>
@@ -102,7 +102,7 @@ table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem 
 const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
 const LOOKS = await (await fetch('looks.json')).json();
 const PHOTOS = [[2749,'Container'],[1130,'Portrait'],[3075,'Yellow house'],[2334,'Night street'],[2894,'Forest trail'],[2880,'Into the sun'],[2399,'Roast pork shop'],[2501,'Late sun'],[2916,'Radio'],[1550,'Benches'],[2970,'Leaves'],[2961,'Dome'],[2903,'Lake'],[3107,'Birches']];
-const GROUPS = { general:['General','new: no film behind them'], retro:['Retro','instant film and faded prints'], film:['Film','the character of a kind of film'], everyday:['Everyday','plain and general'], subject:['By subject','nature, and night'], bw:['Black and white','two, and no more'] };
+const GROUPS = { general:['General','new: no film behind them'], retro:['Retro','instant film and faded prints'], film:['Film','the character of a kind of film'], everyday:['Everyday','plain and general'], subject:['By subject','nature, and night'], bw:['Black and white','plain, bright and hard'] };
 const KEY = 'photorx-film-looks';
 let st = { view:'photo', photo:2749, look:'cold-print', s:100, marks:{}, notes:{}, names:{}, way:null, tog:null, all:'' };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch {}

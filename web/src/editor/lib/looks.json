@@ -68,11 +68,11 @@
     "id": "art-book",
     "name": "Art Book",
     "group": "general",
-    "about": "High key: open shadows, even tones, highlights just held",
+    "about": "High key: open shadows and even tones, from near black to true white",
     "steps": [
-      {"effect": "curves", "params": {"points": "0:44/32:84/80:134/128:172/192:214/255:243"}},
-      {"effect": "vibrance", "params": {"vibrance": "-14", "saturation": "-10"}},
-      {"effect": "hueeq", "params": {"hue": "0:128/101:122/255:128", "brightness": "0:134/44:136/101:138/179:140/255:134"}}
+      {"effect": "curves", "params": {"points": "0:5/16:24/48:86/104:158/168:212/224:246/255:255"}},
+      {"effect": "vibrance", "params": {"vibrance": "-12", "saturation": "-8"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/101:122/255:128", "brightness": "0:130/44:134/101:134/179:134/255:130"}}
     ]
   },
   {
@@ -206,6 +206,16 @@
     "steps": [
       {"effect": "graymix", "params": {"colors": "19:139/44:136/72:129/101:123/138:121/179:123/221:132"}},
       {"effect": "print", "params": {"grade": "2.5"}}
+    ]
+  },
+  {
+    "id": "bright-print",
+    "name": "Bright Print",
+    "group": "bw",
+    "about": "High key: open shadows and pale tones, from near black to true white",
+    "steps": [
+      {"effect": "graymix", "params": {"colors": "19:144/44:146/72:140/101:138/138:130/179:126/221:132"}},
+      {"effect": "curves", "params": {"points": "0:4/16:22/48:84/104:160/168:216/224:248/255:255"}}
     ]
   },
   {

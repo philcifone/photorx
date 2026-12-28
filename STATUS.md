@@ -82,7 +82,7 @@ and merges then.
   not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
 
 - ▶ **Phase 4: color**, on `0.19.0-phase-4`. **Film looks is built** (SPEC 15,
-  "Looks"): 21 looks in the add tab, and saving your own. Waits on Phil: a try on
+  "Looks"): 22 looks in the add tab, and saving your own. Waits on Phil: a try on
   his phone, and the names. Not tried: Safari and a real phone.
 
 ## Next up

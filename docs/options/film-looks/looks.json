@@ -457,20 +457,20 @@
   "id": "art-book",
   "name": "Art Book",
   "group": "general",
-  "says": "High key: open shadows, even tones, highlights just held",
-  "from": "A pale, flat print on matte paper. No tint.",
+  "says": "High key: open shadows and even tones, from near black to true white",
+  "from": "A bright print on good paper. No tint, no fade.",
   "steps": [
    {
     "effect": "curves",
     "params": {
-     "points": "0:44/32:84/80:134/128:172/192:214/255:243"
+     "points": "0:5/16:24/48:86/104:158/168:212/224:246/255:255"
     }
    },
    {
     "effect": "vibrance",
     "params": {
-     "vibrance": "-14",
-     "saturation": "-10",
+     "vibrance": "-12",
+     "saturation": "-8",
      "owner": "photorx"
     }
    },
@@ -478,7 +478,7 @@
     "effect": "hueeq",
     "params": {
      "hue": "0:128/101:122/255:128",
-     "brightness": "0:134/44:136/101:138/179:140/255:134",
+     "brightness": "0:130/44:134/101:134/179:134/255:130",
      "owner": "photorx"
     }
    }
@@ -562,6 +562,28 @@
     "params": {
      "grade": "2.5",
      "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "bright-print",
+  "name": "Bright Print",
+  "group": "bw",
+  "says": "High key: open shadows and pale tones, from near black to true white",
+  "from": "Art Book in black and white. Skin and leaves lighter.",
+  "steps": [
+   {
+    "effect": "graymix",
+    "params": {
+     "colors": "19:144/44:146/72:140/101:138/138:130/179:126/221:132",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/16:22/48:84/104:160/168:216/224:248/255:255"
     }
    }
   ]
