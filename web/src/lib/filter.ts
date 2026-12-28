@@ -16,6 +16,8 @@ export interface Filter {
   colors: Color[];
   /** At least this many stars (0: any, unrated included). */
   stars: number;
+  /** Only photos with an edit: the ones with the aperture badge. */
+  edited?: boolean;
   /** Photos with this keyword or one under it (`travel` shows
    *  `travel/dc` too). Which photos those are comes from the server. */
   keyword?: string;
@@ -40,7 +42,8 @@ export interface Judge<P> {
   /** Whether a cell matches the filter's words (from the server). */
   found?: (p: P) => boolean;
   /** The files a cell stands for (a closed stack's or burst's): it
-   *  matches a type, camera, lens or date if any of them does. */
+   *  matches a type, camera, lens or date if any of them does, and counts
+   *  as edited if any of them is. */
   files?: (p: P) => P[];
 }
 
@@ -50,6 +53,8 @@ export interface Findable {
   camera?: string | null;
   lens?: string | null;
   taken_at?: string | null;
+  /** When its edit last changed; null or absent: no edit. */
+  edited?: number | null;
 }
 
 /** Camera raws: one file type, RAW, in the Find sheet. */
@@ -119,11 +124,11 @@ export function findSummary(f: Filter): string {
 export const NO_FILTER: Filter = { flag: 'all', colors: [], stars: 0 };
 
 export function isActive(f: Filter): boolean {
-  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.keyword || finds(f);
+  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.edited || !!f.keyword || finds(f);
 }
 
 /** Which parts of the filter a photo fails (`find`: the Find sheet's). */
-export type Mismatch = { flag: boolean; color: boolean; stars: boolean; keyword: boolean; find: boolean };
+export type Mismatch = { flag: boolean; color: boolean; stars: boolean; edited: boolean; keyword: boolean; find: boolean };
 
 /**
  * Which parts of the filter a photo fails, or null if it matches. The
@@ -136,9 +141,10 @@ export function mismatch<P extends Decision & Findable>(p: P, f: Filter, judge: 
   const flag = want !== null && p.flag !== want;
   const color = f.colors.length > 0 && !(p.color && f.colors.includes(p.color));
   const stars = p.rating < f.stars;
+  const edited = !!f.edited && !(judge.files?.(p) ?? [p]).some((x) => x.edited);
   const keyword = !!f.keyword && !!judge.tagged && !judge.tagged(p);
   const find = finds(f) && !findMatches(p, f, judge);
-  return flag || color || stars || keyword || find ? { flag, color, stars, keyword, find } : null;
+  return flag || color || stars || edited || keyword || find ? { flag, color, stars, edited, keyword, find } : null;
 }
 
 export const matches = <P extends Decision & Findable>(p: P, f: Filter, judge?: Judge<P>) =>
@@ -152,6 +158,7 @@ export function toQuery(f: Filter): string {
   const colors = COLORS.filter((c) => f.colors.includes(c));
   if (colors.length) parts.push(`color=${colors.join(',')}`);
   if (f.stars > 0) parts.push(`stars=${f.stars}`);
+  if (f.edited) parts.push('edited=1');
   if (f.keyword) parts.push(`keyword=${encodeURIComponent(f.keyword)}`);
   // The Find sheet's (0.11.0): words, types, then each camera and lens as
   // a key of its own (their names may hold commas), then the dates.
@@ -189,6 +196,7 @@ export function fromQuery(q: string): Filter {
     flag: FLAG_FILTERS.includes(flag as FlagFilter) ? (flag as FlagFilter) : 'all',
     colors: COLORS.filter((c) => colors.includes(c)),
     stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : 0,
+    ...(params.get('edited') === '1' ? { edited: true } : {}),
     ...(keyword ? { keyword } : {}),
     ...(text ? { text } : {}),
     ...(types.length ? { types } : {}),

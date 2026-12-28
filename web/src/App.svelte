@@ -379,6 +379,7 @@
     let flag = false;
     let color = false;
     let stars = false;
+    let edited = false;
     let keyword = false;
     let find = false;
     if (members) {
@@ -389,12 +390,13 @@
           flag ||= m.flag;
           color ||= m.color;
           stars ||= m.stars;
+          edited ||= m.edited;
           keyword ||= m.keyword;
           find ||= m.find;
         }
       }
     }
-    return { count, flag, color, stars, keyword, find };
+    return { count, flag, color, stars, edited, keyword, find };
   });
   let filterHeight = $state(0);
   let subfoldersHeight = $state(0);

@@ -17,13 +17,13 @@ describe('filter', () => {
   it('flags', () => {
     const picks = { flag: 'pick' as const, colors: [], stars: 0 };
     expect(matches(d(1), picks)).toBe(true);
-    expect(mismatch(d(0), picks)).toEqual({ flag: true, color: false, stars: false, keyword: false, find: false });
+    expect(mismatch(d(0), picks)).toEqual({ flag: true, color: false, stars: false, edited: false, keyword: false, find: false });
     const unflagged = { flag: 'unflagged' as const, colors: [], stars: 0 };
     expect(matches(d(0), unflagged)).toBe(true);
     expect(matches(d(-1), unflagged)).toBe(false);
     const rejects = { flag: 'reject' as const, colors: [], stars: 0 };
     expect(matches(d(-1), rejects)).toBe(true);
-    expect(mismatch(d(0), rejects)).toEqual({ flag: true, color: false, stars: false, keyword: false, find: false });
+    expect(mismatch(d(0), rejects)).toEqual({ flag: true, color: false, stars: false, edited: false, keyword: false, find: false });
     expect(matches(d(1), rejects)).toBe(false);
   });
 
@@ -31,8 +31,8 @@ describe('filter', () => {
     const f = { flag: 'pick' as const, colors: ['green' as const, 'red' as const], stars: 0 };
     expect(matches(d(1, 'green'), f)).toBe(true);
     expect(matches(d(1, 'red'), f)).toBe(true);
-    expect(mismatch(d(1, 'blue'), f)).toEqual({ flag: false, color: true, stars: false, keyword: false, find: false });
-    expect(mismatch(d(0, null), f)).toEqual({ flag: true, color: true, stars: false, keyword: false, find: false });
+    expect(mismatch(d(1, 'blue'), f)).toEqual({ flag: false, color: true, stars: false, edited: false, keyword: false, find: false });
+    expect(mismatch(d(0, null), f)).toEqual({ flag: true, color: true, stars: false, edited: false, keyword: false, find: false });
   });
 
   it('round-trips through the address, in a fixed color order', () => {
@@ -49,9 +49,23 @@ describe('filter', () => {
     const has = (p: { rating: number }) => p.rating > 0;
     expect(isActive(f)).toBe(true);
     expect(mismatch(d(0, null, 1), f, { tagged: has })).toBeNull();
-    expect(mismatch(d(0, null, 0), f, { tagged: has })).toEqual({ flag: false, color: false, stars: false, keyword: true, find: false });
+    expect(mismatch(d(0, null, 0), f, { tagged: has })).toEqual({ flag: false, color: false, stars: false, edited: false, keyword: true, find: false });
     expect(toQuery(f)).toBe('keyword=travel%2Fdc');
     expect(fromQuery(toQuery(f))).toEqual(f);
+  });
+
+  it('edited: only photos with an edit, a stack if any of its files has one', () => {
+    const f = { ...NO_FILTER, edited: true };
+    const p = (edited: number | null) => ({ ...d(0), edited });
+    expect(isActive(f)).toBe(true);
+    expect(matches(p(1700000000), f)).toBe(true);
+    expect(mismatch(p(null), f)).toEqual({ flag: false, color: false, stars: false, edited: true, keyword: false, find: false });
+    expect(matches(p(null), f, { files: () => [p(null), p(5)] })).toBe(true);
+    // With the rest of the filter, and through the address.
+    expect(matches(p(5), { ...f, flag: 'pick' })).toBe(false);
+    expect(toQuery(f)).toBe('edited=1');
+    expect(fromQuery('edited=1')).toEqual(f);
+    expect(fromQuery('')).toEqual(NO_FILTER);
   });
 
   it('stars: at least so many, combined with the rest', () => {
@@ -59,11 +73,12 @@ describe('filter', () => {
     expect(isActive(three)).toBe(true);
     expect(matches(d(0, null, 3), three)).toBe(true);
     expect(matches(d(0, null, 5), three)).toBe(true);
-    expect(mismatch(d(0, null, 2), three)).toEqual({ flag: false, color: false, stars: true, keyword: false, find: false });
+    expect(mismatch(d(0, null, 2), three)).toEqual({ flag: false, color: false, stars: true, edited: false, keyword: false, find: false });
     expect(mismatch(d(0, null, 0), { ...three, flag: 'pick' })).toEqual({
       flag: true,
       color: false,
       stars: true,
+      edited: false,
       keyword: false,
       find: false,
     });

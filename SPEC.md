@@ -379,7 +379,9 @@ Views:
   and spots; a photo with no edit gets one holding only the turn. Undo
   puts each edit back exactly as it was, unless the photo was edited since
   the turn: that edit is kept, and undo says so. In a stack, the file Edit opens.
-- **Filter rows** (flag, colors, stars, keyword) and the **Find** sheet (D-68).
+- **Filter rows** (flag, colors, edited, stars, keyword) and the **Find** sheet
+  (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
+  burst counts if any of its files has one.
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
 
