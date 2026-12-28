@@ -74,15 +74,15 @@ and merges then.
   New token key.
 
 - ✓ **Phase 3: black and white.** Merged: Print, Toning and
-  Gray Mix. Not tried: Safari and a real phone.
+  Gray Mix.
 
-- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged. Not tried: Safari, or with masks or Raw open.
+- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged. Not tried: with masks or Raw open.
 
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
-  23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
+  23 looks in the add tab, saving your own.
 
 - ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.13.0 and `glitchrx-core`
-  `v0.13.0` pinned. Not tried: Safari.
+  `v0.13.0` pinned.
 
 ## Next up
 
