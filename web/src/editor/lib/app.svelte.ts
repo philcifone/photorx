@@ -60,6 +60,7 @@ import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { leavesGray } from './gray';
+import { asLook, forLook, keyOf, lookGroup, withLook, type Look } from './looks';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
@@ -2424,6 +2425,13 @@ export class App {
     () => this.grayPhoto || [...(this.recipe.smush?.jams ?? []), ...this.recipe.steps].some((s) => this.runs(s) && leavesGray(s)),
   );
 
+  /** Whether it would be gray without the steps of one group: a black and
+   *  white look does not hide the others. */
+  grayWithout(group: string | undefined): boolean {
+    const rest = this.recipe.steps.filter((s) => !group || s.group !== group);
+    return this.grayPhoto || [...(this.recipe.smush?.jams ?? []), ...rest].some((s) => this.runs(s) && leavesGray(s));
+  }
+
   private async askGray(id: number): Promise<void> {
     const gray = await api.isGray(id).catch(() => false); // every tool, then
     if (this.doc?.id === id) this.grayPhoto = gray;
@@ -3166,6 +3174,51 @@ export class App {
     if (!g) return undefined;
     const mine = this.recipe.steps.filter((s) => s.group === g.id).map((s) => s.uid);
     return mine.length === uids.length && mine.every((u) => uids.includes(u)) ? g : undefined;
+  }
+
+  /**
+   * Put a look on the photo, in place of the one it has: its steps, folded,
+   * in an open group. The look already on stays as it is, changes and all.
+   * Returns its first step, or null when there is nothing to do.
+   */
+  applyLook(look: Look): string | null {
+    const had = lookGroup(this.recipe);
+    if (!this.doc || look.error || keyOf(had) === look.key) return null;
+    // A mask or a setting being worked on in the old look goes with it.
+    if (had && (this.worksOn(had.id) || this.recipe.steps.some((s) => s.group === had.id && this.worksOn(s.uid)))) this.endWork();
+    const steps = look.steps
+      .filter((s) => this.effect(s.effect))
+      .map((s) => upgrade({ ...s, params: { ...s.params } }, this.effect(s.effect)))
+      .map((s) => ({ ...s, uid: newUid(), seed: randomSeed(), enabled: true }));
+    if (!steps.length) return null;
+    const next = withLook($state.snapshot(this.recipe) as RecipeState, look, steps, newUid());
+    this.recipe.steps = next.steps;
+    this.recipe.groups = next.groups;
+    this.opened = {};
+    this.changed();
+    return steps[0].uid;
+  }
+
+  /**
+   * Save a group as one of the user's looks; the group takes its name.
+   * Returns the look, `taken` when there is one of that name and `replace`
+   * was not said, or throws with the reason.
+   */
+  async saveLook(id: string, name: string, replace: boolean): Promise<Look | 'taken'> {
+    const g = this.jamGroup(id);
+    if (!g) throw new Error('The group is gone');
+    const steps = forLook($state.snapshot(this.recipe.steps.filter((s) => s.group === id)) as StepState[]);
+    const res = await api.saveLook({ name: name.trim(), opacity: this.groupOpacity(g), steps }, replace);
+    if ('taken' in res) return 'taken';
+    const look = asLook(res.saved);
+    // It may have been ungrouped, or another photo opened, meanwhile.
+    const now = this.jamGroup(id);
+    if (now) {
+      now.name = look.name;
+      now.look = look.key;
+      this.changed();
+    }
+    return look;
   }
 
   /** Name a group; blank keeps the one it has. */
@@ -4732,7 +4785,7 @@ export class App {
     }
   }
 
-  private fail(e: unknown): void {
+  fail(e: unknown): void {
     this.working = null;
     this.error = e instanceof Error ? e.message : String(e);
   }

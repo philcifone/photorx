@@ -99,6 +99,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   config.toml          the chosen library, the known ones, settings (D-41)
   photorx.db           SQLite, WAL mode: every decision (the first library's)
   backups/photorx-YYYY-MM-DD.db         its daily copies (D-24)
+  looks/NAME.toml      the user's own looks, for every library (section 15)
   backups/before-schema-N.db            as it was before moving to schema N
   libraries/2/photorx.db                each later library's own database
   libraries/2/backups/                  and its backups
@@ -949,7 +950,7 @@ its next step (`edit::stop`), and the steps already run stay kept.
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge (its tools by what they are for: Black &
   White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; on a gray photo without
-  the color tools, below), and on a phone the steps as a bottom
+  the color tools, below; then Looks, below), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1127,7 +1128,9 @@ next to original stays out: your photos' folders are written only when
 you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
 `/save-to`, `/suggest`, `GET /last-save`, `POST /save-over`; `GET /api/exports/{job}` and `POST .../cancel`;
 `/api/downloads` (links need no token: the 128-bit id is the secret);
-`/api/recipe/to-toml` and `/from-toml`.
+`/api/recipe/to-toml` and `/from-toml`;
+`GET /api/looks`, `PUT` (`{opacity, steps, replace}`, 409 when the name is taken)
+and `DELETE /api/looks/{name}`.
 
 **Project** (D-57): the sheet's Picture or Project switch, as glitchRx's.
 A project is a `.phrx` (15.5) and saves like a picture, by Download or
@@ -1185,6 +1188,26 @@ to the original, a raw is developed as today.
   glitchRx; the bar fits any panel from 288 px. The
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
+- **Looks** (`looks.ts`): the add tab's last group. Its row shows the open photo
+  in each look, by kind, the user's own first, and stays open while they are
+  tried, with nothing dimming the photo; on a gray photo only Black & White and
+  the user's own. A look goes in as ordinary steps in a group named after it,
+  after every other step; its strength is the group's opacity. Another look
+  takes its place and keeps its mask; the one already on is left as it is,
+  changes and all. The editor's list marks the group (`look`); a `.phrx`, which
+  has only the name, is known by the names of photoRx's own. Nothing in a saved
+  edit is new: a look changed or removed later changes no photo.
+  - **photoRx's own** are `web/src/editor/lib/looks.json`: a new one is an entry
+    there, no code. None sets white balance, exposure, levels or dehaze, and only
+    Hard Print has grain (tests hold the first).
+  - **The user's**: *Save as a look* on any group's panel; the group takes the
+    look's name. Kept as a recipe in `<data>/looks/NAME.toml`, one group with its
+    opacity. Left out, and said so: masks, and steps made for one photo
+    (Retouch, Collage, Lens); steps switched off too. A name of photoRx's own is
+    refused; one of the user's asks before it is replaced (case does not tell
+    two names apart). The row's Edit key removes them. A file this version cannot
+    use is listed, disabled, with the reason. The daily database copies do not
+    hold them.
 - **Smush**: `[smush]` in the setlist (`picture`, `count`, and the kept
   steps as `[[smush.jam]]`, photoRx's among them). `POST
   /api/photos/{id}/smush` (`{recipe, through}`) renders the first

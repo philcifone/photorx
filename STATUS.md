@@ -81,10 +81,9 @@ and merges then.
 - ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
   not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
 
-- ▶ **Phase 4: color**, on `0.19.0-phase-4`. Film looks has its brief
-  (`docs/briefs/film-looks.md`) and its options page (`docs/options/film-looks/`),
-  now in its second round: the fourteen looks, the add tab and steps in a group are
-  settled; six general looks and saving your own wait on Phil. No looks are built.
+- ▶ **Phase 4: color**, on `0.19.0-phase-4`. **Film looks is built** (SPEC 15,
+  "Looks"): 21 looks in the add tab, and saving your own. Waits on Phil: a try on
+  his phone, and the names. Not tried: Safari and a real phone.
 
 ## Next up
 

@@ -454,6 +454,37 @@
   ]
  },
  {
+  "id": "art-book",
+  "name": "Art Book",
+  "group": "general",
+  "says": "High key: open shadows, even tones, highlights just held",
+  "from": "A pale, flat print on matte paper. No tint.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:44/32:84/80:134/128:172/192:214/255:243"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-14",
+     "saturation": "-10",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:122/255:128",
+     "brightness": "0:134/44:136/101:138/179:140/255:134",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
   "id": "trailhead",
   "name": "Trailhead",
   "group": "subject",

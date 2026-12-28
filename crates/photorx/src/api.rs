@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
 
 use crate::db::{self, DB_FILE, DecisionPatch};
+use crate::edit::looks::{self, Look, LookError};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
@@ -211,6 +212,11 @@ pub fn router(state: Shared) -> Router {
         .route("/api/exports/{job}/cancel", post(cancel_edit_export))
         .route("/api/downloads", post(stash_download))
         .route("/api/downloads/{id}/{name}", get(fetch_download))
+        .route("/api/looks", get(list_looks))
+        .route(
+            "/api/looks/{name}",
+            axum::routing::put(save_look).delete(delete_look),
+        )
         .route("/api/recipe/to-toml", post(recipe_to_toml))
         .route("/api/recipe/from-toml", post(recipe_from_toml))
         .route("/api/settings", get(get_settings).patch(patch_settings))
@@ -5413,6 +5419,49 @@ async fn recipe_from_toml(body: String) -> ApiResult<Json<RecipeDto>> {
     let dto = crate::edit::dto_of(&body).map_err(|e| bad(format!("not a setlist: {e:#}")))?;
     crate::edit::recipe_of(&dto).map_err(|e| bad(format!("{e:#}")))?;
     Ok(Json(dto))
+}
+
+// The user's own looks (edit::looks).
+
+impl From<LookError> for ApiError {
+    fn from(e: LookError) -> ApiError {
+        let code = match &e {
+            LookError::Bad(_) => StatusCode::BAD_REQUEST,
+            LookError::NotFound(_) => StatusCode::NOT_FOUND,
+            LookError::Exists(_) => StatusCode::CONFLICT,
+            LookError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        ApiError(code, e.to_string())
+    }
+}
+
+async fn list_looks(State(st): State<Shared>) -> ApiResult<Json<Vec<Look>>> {
+    Ok(Json(looks::list(&looks::dir(&st.data))?))
+}
+
+#[derive(Deserialize)]
+struct SaveLook {
+    #[serde(flatten)]
+    look: Look,
+    /// Replace the one of the same name (after the user said so).
+    #[serde(default)]
+    replace: bool,
+}
+
+/// Save a look: as saved, or 409 if the name is taken and `replace` was not
+/// given.
+async fn save_look(
+    State(st): State<Shared>,
+    Path(name): Path<String>,
+    Json(req): Json<SaveLook>,
+) -> ApiResult<Json<Look>> {
+    let dir = looks::dir(&st.data);
+    Ok(Json(looks::put(&dir, &name, &req.look, req.replace)?))
+}
+
+async fn delete_look(State(st): State<Shared>, Path(name): Path<String>) -> ApiResult<StatusCode> {
+    looks::delete(&looks::dir(&st.data), &name)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The picture as it reaches a step, as histograms (levels and curves).

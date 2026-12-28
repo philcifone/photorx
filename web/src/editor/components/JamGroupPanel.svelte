@@ -9,6 +9,7 @@
   import type { JamGroup, StepState } from '../lib/types';
   import { STEP } from '../lib/words';
   import StepCard from './StepCard.svelte';
+  import SaveLook from './SaveLook.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
 
@@ -36,7 +37,10 @@
     {/if}
   {/snippet}
   {#each steps as s (s.step.uid)}
-    <li><StepCard step={s.step} index={s.i} /></li>
+    <li data-uid={s.step.uid}><StepCard step={s.step} index={s.i} /></li>
   {/each}
-  {#snippet blend()}<BlendSection {group} />{/snippet}
+  {#snippet blend()}
+    <BlendSection {group} />
+    <SaveLook {group} steps={steps.map((s) => s.step)} />
+  {/snippet}
 </GroupPanel>

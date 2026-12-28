@@ -113,8 +113,9 @@ open as they were. Needs a brief and an options round.
 
 ### Film looks
 
-○ Presets that give similar pictures a similar result, as VSCO's do.
-Brief and options round first; the name is Phil's.
+✓ Built, on the phase 4 branch. Presets that give similar pictures a similar
+result, as VSCO's do. Brief: `docs/briefs/film-looks.md`. Left for later: quick
+toggles (faded, warmer, grain), and renaming a look in place.
 
 - **Why a saved edit drifts from photo to photo:** it holds that photo's own
   corrections (white balance, exposure, white and black point) along with the

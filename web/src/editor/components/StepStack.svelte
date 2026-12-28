@@ -26,6 +26,7 @@
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
   import StepEditList from './StepEditList.svelte';
+  import type { Look } from '../lib/looks';
   import SmushLine from 'rx-ui/SmushLine.svelte';
 
   // photoRx: the opened bottom bar lies over the steps and the add tab.
@@ -50,6 +51,14 @@
     await tick();
     // At the end of the list, or its top (Lens corrections).
     toTop(list?.querySelector(`[data-uid="${uid}"]`));
+  }
+
+  /** Put a look on, and bring its group to the top. */
+  async function look(l: Look) {
+    const uid = app.applyLook(l);
+    if (!uid) return;
+    await tick();
+    toTop(list?.querySelector(`[data-uid="${uid}"]`)?.closest('.panel'));
   }
 
   /** The smushed steps (0.16.0), said in the list's title bar. */
@@ -169,7 +178,7 @@
      on the painting tools. Away in the Raw screen, and while the photo
      fills the window (cropping, full view; as glitchRx 0.11.0): the cards
      are hidden then, so a step added would land out of sight. -->
-<EdgeTab anchor={wrap} {top} under={covered} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} />
+<EdgeTab anchor={wrap} {top} under={covered} away={editing || app.drawing || !!app.rawing || !!app.cropping || app.fullView} onpick={add} onlook={look} />
 </div>
 
 <style>

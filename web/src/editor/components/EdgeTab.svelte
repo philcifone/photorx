@@ -38,6 +38,8 @@
   import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
   import { hoverScroll } from 'rx-ui/hoverscroll';
+  import LooksRow from './LooksRow.svelte';
+  import type { Look } from '../lib/looks';
 
   let {
     anchor,
@@ -45,6 +47,7 @@
     under = false,
     top,
     onpick,
+    onlook,
   }: {
     /** The jam panel's area: the tab sits at its foot, on the right. */
     anchor: HTMLElement | undefined;
@@ -56,6 +59,8 @@
     /** photoRx: the cards above the steps, which the tab keeps clear of. */
     top?: HTMLElement;
     onpick: (effect: string) => void;
+    /** photoRx: a look tapped. The row stays open, to try another. */
+    onlook: (look: Look) => void;
   } = $props();
 
   // photoRx: a black and white photo has no use for the color tools, so they
@@ -63,6 +68,9 @@
   const groups = $derived(
     groupEffects(app.isGray && !app.colorTools ? app.effects.filter((e) => !COLOR_TOOLS.has(e.id)) : app.effects),
   );
+
+  /** photoRx: looks, last among the groups: groups of steps, not tools. */
+  const LOOKS = { id: 'looks', label: 'Looks', about: 'Ready-made groups of steps, and your own' };
 
   function toggleColorTools() {
     app.colorTools = !app.colorTools;
@@ -412,6 +420,7 @@
     class:shown={edgeTab.shown}
     class:open={edgeTab.open}
     class:picked={picked !== null}
+    class:looking={picked === LOOKS.id}
     class:dragging={edgeTab.drag !== null}
     class:gentle={edgeTab.gentle}
     style:--reveal={edgeTab.drag ?? undefined}
@@ -432,11 +441,13 @@
       <nav
         class="row effects"
         style:--row-y="{rowY}px"
-        aria-label="{listedGroup?.label ?? ''} tools"
+        aria-label={listed === LOOKS.id ? LOOKS.label : `${listedGroup?.label ?? ''} tools`}
         inert={!edgeTab.open || picked === null}
       >
         <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades} {@attach hoverScroll}>
-          {#if listedGroup}
+          {#if listed === LOOKS.id}
+            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={onlook} onlaid={fades} />
+          {:else if listedGroup}
             {#each listedGroup.effects as e (e.id)}
               {@const Icon = iconFor(e.id)}
               <button class="it" onclick={() => pickEffect(e.id)} title={e.summary} disabled={!app.config}>
@@ -450,7 +461,7 @@
     {/key}
 
     <nav class="col groups" aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
-      {#each groups as g (g.id)}
+      {#each [...groups, LOOKS] as g (g.id)}
         {@const Icon = groupIconFor(g.id)}
         <button
           class="it"
@@ -599,6 +610,11 @@
   .open .scrim {
     background: rgb(0 0 0 / 0.42);
     pointer-events: auto;
+  }
+
+  /* photoRx: a look is judged on the photo, so nothing dims it. */
+  .open.looking .scrim {
+    background: transparent;
   }
 
   /* -- The tab -------------------------------------------------------------- */
