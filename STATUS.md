@@ -78,9 +78,12 @@ and merges then.
 - ✓ **Phase 3: black and white.** Merged: Print, Toning, Gray Mix, and the color
   tools hidden on a gray photo. Not tried: Safari and a real phone.
 
+- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
+  not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
+
 - ▶ **Phase 4: color**, on `0.19.0-phase-4`. Film looks has its brief
-  (`docs/briefs/film-looks.md`); its options page waits on Phil's twelve test
-  photos. Nothing is built.
+  (`docs/briefs/film-looks.md`) and its options page (`docs/options/film-looks/`),
+  which waits on Phil's picks. No looks are built.
 
 ## Next up
 

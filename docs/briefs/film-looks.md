@@ -2,7 +2,7 @@
 
 Size: big feature. What is planned: ROADMAP, "Film looks". This holds the
 problem, the limits, what was found out, and how a look could work. The options
-page waits on the choice of test photos.
+page is `docs/options/film-looks/`; it waits on Phil's picks.
 
 **Problem.** A saved edit put on another photo does not give the same result.
 There is nothing in photoRx that gives a set of photos one character in a tap.
@@ -38,7 +38,27 @@ edit, no: see "How a look goes in".
   shadows, with skin and stone still warm.
 - **"S79":** no VSCO preset of that name was found. A guess: Polaroid's Type 79
   (Polacolor Pro 100, 4x5 sheets), whose published curves have blue blacks.
-  SX-70 misremembered is the other. Not settled.
+  SX-70 misremembered is the other. Not settled, and it need not be: the two are
+  inspiration, not something to copy.
+
+## The looks proposed
+
+Fourteen, each only today's steps, as recipes in `docs/options/film-looks/looks.json`.
+The names are placeholders until Phil picks.
+
+| | Looks |
+|---|---|
+| Retro | Cold Print, Peel-Apart, Pool Water, Sun-Faded, Shoebox |
+| Film | One Hour, Slide Tray, Matinee |
+| Everyday | House Blend, Window Seat |
+| By subject | Trailhead (nature), After Hours (night) |
+| Black and white | Plain Gray, Hard Print |
+
+- **Peel-Apart** goes between the 669 and 79 curves, much weakened and adjusted
+  by eye. **Cold Print** is the by-eye blue-green test, kept as a look of its own.
+- Every other look is by eye. Only Hard Print has grain.
+- Tried on Phil's fourteen photos: thirteen raws as photoRx develops them, with
+  no correction, and one JPEG. After Hours is too strong on daylight photos.
 
 ## What makes the character
 
@@ -71,7 +91,7 @@ only. No look is fitted to another company's preset or its samples.
 
 ## Can today's steps make them
 
-Yes. Tried with the real engine on six photos: Curves (its red, green and blue
+Yes. Tried with the real engine on fourteen photos: Curves (its red, green and blue
 tabs) carries the tone, the fade and the color by brightness; Hue EQ moves the
 colors.
 
