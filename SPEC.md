@@ -1050,7 +1050,17 @@ its next step (`edit::stop`), and the steps already run stay kept.
   full opacity and unmasked, in no group that is either). So a new one goes in
   just above that step, or the group it is in, and says so. Color balance and
   Neutrals EQ, which can tint a gray, go at the end like any other. No tool is
-  hidden on a gray photo.
+  hidden on a gray photo. A step may sit anywhere; one that does nothing where it
+  is says so on its card, names what took the color out, and has a key to move it
+  above that ("Move above it"; not out of a group, nor above smushed steps). Which
+  ones do nothing is followed step by step: Vibrance, Hue EQ, a second Gray Mix, HSL
+  with its overall Lightness at 0 and the Channel mixer on Keep grays, while the
+  photo is gray at that place. Toning, a color channel's curve or any tint brings
+  color back, and a group at part strength or masked lets the color through. A
+  photo that is black and white to begin with gets the same line without the key.
+  Gray is measured (`GET /api/photos/{id}/gray`, `rx_develop::is_gray`): 99 in 100
+  places of a copy about 256 px across have an OKLab chroma of 0.016 or less. A raw
+  is color, whatever its embedded preview shows.
 - **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
   dots have fixed places across and go up and down only. A tap beside one sends
   the nearest there, a double tap puts one back, and within 5 of no change a dot

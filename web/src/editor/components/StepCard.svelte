@@ -15,6 +15,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
   import { iconFor } from '../lib/icons';
   import { tip } from 'rx-ui/hold';
@@ -75,12 +76,22 @@
   // Open when first added, one card at a time. Not part of history; the app
   // keeps it, so it survives the cards being rebuilt (Edit mode).
   const open = $derived(!!app.opened[step.uid]);
+  /** photoRx: a color tool with no color left to change says so. */
+  const gray = $derived(app.noColor(step.uid));
 
   let card: HTMLElement;
   /** Fold this card, or open it: the others fold, and it goes to the top. */
   function fold() {
     keepStill(card, () => app.toggleOpen(step.uid));
     if (open) toTop(card);
+  }
+
+  /** Up to where it has color to change, still in view. */
+  async function moveAbove() {
+    const list = card.closest('.stack');
+    app.moveAboveGray(step.uid);
+    await tick();
+    toTop(list?.querySelector(`[data-uid="${step.uid}"]`));
   }
 
   /** Delete this step, its card slipping away as the list closes its gap. */
@@ -124,6 +135,17 @@
       </button>
     </label>
   </header>
+
+  {#if gray}
+    <!-- Never in the way: the step can stay here. -->
+    <p class="gray">
+      <span>
+        {#if gray.by}No color left to change here: {gray.by} already took it out.
+        {:else}No color to change: this photo is black and white.{/if}
+      </span>
+      {#if gray.to !== undefined}<button class="plain" onclick={moveAbove}>Move above it</button>{/if}
+    </p>
+  {/if}
 
   {#if open}
     <div class="body">
@@ -332,6 +354,24 @@
   .lit .led {
     background: var(--accent);
     box-shadow: 0 0 6px 1px var(--accent);
+  }
+
+  /* In line with the name. */
+  .gray {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    margin: 0;
+    padding: 0 14px 8px calc(14px + 1.3rem);
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--fg-dim);
+  }
+
+  .gray .plain {
+    font-size: 0.85rem;
+    padding-inline: 0;
   }
 
   .body {

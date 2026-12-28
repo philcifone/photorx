@@ -190,6 +190,7 @@ pub fn router(state: Shared) -> Router {
         )
         .route("/api/photos/{id}/preview", post(preview))
         .route("/api/photos/{id}/raw", get(raw_info))
+        .route("/api/photos/{id}/gray", get(gray_photo))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
         .route("/api/photos/{id}/raw/clipped", post(raw_clipped))
         .route("/api/photos/{id}/zones", post(zone_view))
@@ -2754,6 +2755,27 @@ struct RawInfo {
     /// Its color noise when an edit does not say, by today's developing.
     #[serde(skip_serializing_if = "Option::is_none")]
     color_noise: Option<f64>,
+}
+
+/// Whether the photo itself is black and white, before any step
+/// (`rx_develop::is_gray`): the page then says why a color tool does nothing. A raw
+/// is color, whatever its embedded preview shows: a camera set to a black
+/// and white look still records every color.
+async fn gray_photo(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<bool>> {
+    let (_, kind, _) = photo_file(&st, id)?;
+    if media::is_raw(&kind) {
+        return Ok(Json(false));
+    }
+    let st2 = st.clone();
+    let gray = tokio::task::spawn_blocking(move || -> anyhow::Result<bool> {
+        let (img, _) = preview_base(&st2, id)?;
+        let (w, h) = img.dimensions();
+        Ok(rx_develop::is_gray(img.as_raw(), w as usize, h as usize))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(gray))
 }
 
 async fn raw_info(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<RawInfo>> {

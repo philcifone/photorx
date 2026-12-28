@@ -59,7 +59,7 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
-import { ABOVE_GRAY, grayAt } from './gray';
+import { ABOVE_GRAY, colorless, grayAt, type Colorless } from './gray';
 import { asLook, forLook, keyOf, lookGroup, withLook, type Look } from './looks';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
@@ -2397,6 +2397,7 @@ export class App {
     this.rawWhite = null;
     this.recipe = emptyRecipe();
     this.opened = {};
+    this.grayPhoto = false;
     this.tried = null;
     this.setCuts([]);
     this.collapsed = {};
@@ -2430,6 +2431,36 @@ export class App {
     }
   }
 
+  /** The photo itself is black and white (the server measured it). */
+  private grayPhoto = $state(false);
+
+  private async askGray(id: number): Promise<void> {
+    const gray = await api.isGray(id).catch(() => false); // nothing said, then
+    if (this.doc?.id === id) this.grayPhoto = gray;
+  }
+
+  /** The steps with no color left to change, by uid, and why. */
+  private colorless = $derived.by(() =>
+    colorless(this.recipe, (s) => this.runs(s), this.grayPhoto, (s) => this.stepName(s)),
+  );
+
+  /** Why a color tool does nothing where it is, for its card; undefined when
+   *  it does something. */
+  noColor(uid: string): Colorless | undefined {
+    return this.colorless.get(uid);
+  }
+
+  /** Move a step to where the photo still has its colors. */
+  moveAboveGray(uid: string): void {
+    const why = this.colorless.get(uid);
+    const step = this.step(uid);
+    if (!step || why?.to === undefined) return;
+    const rest = this.recipe.steps.filter((s) => s.uid !== uid);
+    rest.splice(why.to, 0, step); // above it in the list, so the place holds
+    this.recipe.steps = rest;
+    this.changed();
+  }
+
   /** The open photo's saved edit is on its way. */
   private reading: { done: Promise<void> } | null = null;
 
@@ -2439,6 +2470,7 @@ export class App {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (!still()) return; // moved on meanwhile
     }
+    if (!photo.raw) void this.askGray(photo.id);
     // photoRx: a raw is not developed until a tool is touched (Phil,
     // 2026-12-06): until then the stage shows its preview picture, as the
     // photo view does, so moving through raws costs nothing. A JPEG

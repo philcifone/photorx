@@ -409,6 +409,46 @@ pub fn spread(rgb: &[u8], bins: usize) -> (Vec<f64>, Vec<f64>) {
     (hues, grays)
 }
 
+/// The most chroma (OKLab) a gray photo has: a scan of black and white film
+/// kept as RGB, with the scanner's faint cast, measures up to 0.013; the
+/// palest color photos (fog) start at about 0.024.
+const GRAY_PHOTO: f32 = 0.016;
+
+/// Whether a photo is gray: a black and white one, or as good as. From an
+/// 8-bit sRGB picture (a preview is plenty), averaged down to about 256
+/// pixels across, since noise has color and is not one. 99 in 100 places
+/// must be gray; near black and white they are not asked. A toned photo
+/// counts as color.
+pub fn is_gray(rgb: &[u8], w: usize, h: usize) -> bool {
+    let side = (w.max(h) / 256).max(1);
+    let linear: Vec<f32> = (0..256)
+        .map(|i| to_linear(i as f64 / 255.0) as f32)
+        .collect();
+    let (mut asked, mut colored) = (0usize, 0usize);
+    for top in (0..h).step_by(side) {
+        for left in (0..w).step_by(side) {
+            let mut sum = [0.0f32; 3];
+            let mut n = 0.0;
+            for y in top..(top + side).min(h) {
+                for px in
+                    rgb[(y * w + left) * 3..(y * w + (left + side).min(w)) * 3].chunks_exact(3)
+                {
+                    for c in 0..3 {
+                        sum[c] += linear[px[c] as usize];
+                    }
+                    n += 1.0;
+                }
+            }
+            let [l, a, b] = oklab(sum.map(|v| v / n));
+            if (0.12..0.99).contains(&l) {
+                asked += 1;
+                colored += (a.hypot(b) > GRAY_PHOTO) as usize;
+            }
+        }
+    }
+    asked > 0 && colored * 100 <= asked
+}
+
 /// A smooth curve through points that wraps round: x from 0 to 255, where
 /// 255 is 0 again.
 ///
@@ -582,6 +622,35 @@ mod tests {
             Prepared::Hue(h) => *h,
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn a_scan_s_faint_cast_is_gray_and_a_foggy_photo_is_not() {
+        let photo = |tint: [f64; 3]| -> Vec<u8> {
+            (0..64 * 48)
+                .flat_map(|i| {
+                    let v = 40.0 + (i % 64) as f64 * 3.0;
+                    tint.map(|t| (v * t).round() as u8)
+                })
+                .collect()
+        };
+        assert!(is_gray(&photo([1.0; 3]), 64, 48));
+        assert!(is_gray(&photo([1.02, 1.0, 0.98]), 64, 48));
+        assert!(!is_gray(&photo([0.95, 1.0, 1.08]), 64, 48));
+        // A small red thing in a gray photo is a color photo.
+        let mut red = photo([1.0; 3]);
+        for px in red[..64 * 3].chunks_exact_mut(3) {
+            px.copy_from_slice(&[200, 40, 30]);
+        }
+        assert!(!is_gray(&red, 64, 48));
+        // Noise with color in it is still a gray photo.
+        let mut noisy = vec![0u8; 1024 * 768 * 3];
+        for (i, v) in noisy.iter_mut().enumerate() {
+            *v = 120 + ((i * 7919 + i / 3 * 104_729) % 13) as u8;
+        }
+        assert!(is_gray(&noisy, 1024, 768));
+        // Nothing but black says nothing.
+        assert!(!is_gray(&[0; 300], 10, 10));
     }
 
     #[test]
