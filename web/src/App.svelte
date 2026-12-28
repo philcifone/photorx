@@ -803,6 +803,15 @@
   // Subfolders of the open folder that hold photos somewhere below them.
   // Not in "All photos below": the grid already holds theirs.
   const subfolders = $derived(folder && current && !below ? byName(current.children) : []);
+  /** The filter rows show. In a folder of subfolders only too, resting: every
+   *  folder's page looks alike, and it says the photos would be under them. */
+  const filterRows = $derived(
+    importing.open === null && !error && folderId !== null && (photos.length > 0 || subfolders.length > 0),
+  );
+  /** They stand above what scrolls, so its scroll bar starts below them and is
+   *  never behind them. Under a list of subfolders, which scrolls away, they
+   *  are in what scrolls, and stick to its top. */
+  const rowsApart = $derived(filterRows && subfolders.length === 0);
 
   // --- address bar -------------------------------------------------------
 
@@ -1617,6 +1626,29 @@
   </div>
 {/snippet}
 
+{#snippet filters()}
+  <FilterBar
+    {filter}
+    {stale}
+    bind:height={filterHeight}
+    cell={gridSize.cell}
+    oncell={setCell}
+    {order}
+    onorder={setOrder}
+    onchange={(f) => setFilter(f)}
+    onrefresh={() => setFilter(filter)}
+    onkeywords={() => keywordList?.show()}
+    onfind={() => findSheet?.show()}
+    canExport={folderId !== null && shown.length > 0}
+    onexport={openExport}
+    exportCount={onlySelected ? selected.size : 0}
+    selectedCount={selectMode || infoRing ? 0 : selected.size}
+    off={selectMode || !photos.length}
+    head={selectMode ? selectHead : undefined}
+    onclearselection={clearSelection}
+  />
+{/snippet}
+
 <div
   class="app"
   class:has-folder={folderId !== null || importing.open !== null}
@@ -1729,101 +1761,81 @@
   </aside>
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
-  <main class="stage" bind:this={gridEl} onpointerdown={stageDown} onclick={stageClick}>
-    {#if importing.open !== null}
-      <CardView oneject={ejectOpen} />
-    {:else if error}
-      <p class="note">{error}</p>
-    {:else if folderId === null}
-      <p class="note">Choose a folder.</p>
-    {:else}
-      {#if subfolders.length}
-        <Subfolders
-          id={folder?.id ?? 0}
-          bind:height={subfoldersHeight}
-          nodes={subfolders}
-          total={folder?.total ?? 0}
-          onselect={openFolder}
-          onall={() => goTo(`#/f/${folderId}/all`)}
-        />
-      {/if}
-      <!-- Also in a folder of subfolders only, resting: every folder's page
-           looks alike, and it says the photos would be under it. -->
-      {#if photos.length || subfolders.length}
-        <FilterBar
-          {filter}
-          {stale}
-          bind:height={filterHeight}
-          cell={gridSize.cell}
-          oncell={setCell}
-          {order}
-          onorder={setOrder}
-          onchange={(f) => setFilter(f)}
-          onrefresh={() => setFilter(filter)}
-          onkeywords={() => keywordList?.show()}
-          onfind={() => findSheet?.show()}
-          canExport={folderId !== null && shown.length > 0}
-          onexport={openExport}
-          exportCount={onlySelected ? selected.size : 0}
-          selectedCount={selectMode || infoRing ? 0 : selected.size}
-          off={selectMode || !photos.length}
-          head={selectMode ? selectHead : undefined}
-          onclearselection={clearSelection}
-        />
-      {/if}
-      {#if shown.length}
-        <Grid
-          photos={shown}
-          mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
-          topInset={filterHeight}
-          above={subfolders.length ? subfoldersHeight : 0}
-          scroller={gridEl}
-          current={cursor}
-          {selected}
-          labels={settings.labels}
-          {groupOf}
-          ontoggle={toggleGroup}
-          cell={gridSize.cell}
-          oncell={setCell}
-          bind:columns={gridColumns}
-          bind:firstVisible={gridFirstVisible}
-          onopen={openPhoto}
-          {onchoose}
-          {onhold}
-          {onsweep}
-          selecting={selectMode}
-          {opening}
-        />
-        {#if selectMode && editing === null && loupe === null && !compare}
-          <SelectBar
-            decision={sharedDecision}
-            ondecide={decideSelected}
-            canUndo={undoStack.length > 0}
-            onundo={undo}
-            onview={viewSelection}
-            onedit={editSelection}
-            onexport={openExport}
-            onkeywords={keywordSelection}
-            onturn={() => turnSelected(1)}
+  <main class="stage" onpointerdown={stageDown} onclick={stageClick}>
+    {#if rowsApart}{@render filters()}{/if}
+    <div class="scroller" bind:this={gridEl}>
+      {#if importing.open !== null}
+        <CardView oneject={ejectOpen} />
+      {:else if error}
+        <p class="note">{error}</p>
+      {:else if folderId === null}
+        <p class="note">Choose a folder.</p>
+      {:else}
+        {#if subfolders.length}
+          <Subfolders
+            id={folder?.id ?? 0}
+            bind:height={subfoldersHeight}
+            nodes={subfolders}
+            total={folder?.total ?? 0}
+            onselect={openFolder}
+            onall={() => goTo(`#/f/${folderId}/all`)}
           />
         {/if}
-      {:else if photos.length}
-        <p class="note">
-          No photos here match this filter.
-          {#if !allOpen}
-            <button class="link" onclick={() => openAll(true)}>Search all photos</button>
+        {#if filterRows && !rowsApart}{@render filters()}{/if}
+        {#if shown.length}
+          <Grid
+            photos={shown}
+            mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
+            topInset={rowsApart ? 0 : filterHeight}
+            above={subfolders.length ? subfoldersHeight : 0}
+            scroller={gridEl}
+            current={cursor}
+            {selected}
+            labels={settings.labels}
+            {groupOf}
+            ontoggle={toggleGroup}
+            cell={gridSize.cell}
+            oncell={setCell}
+            bind:columns={gridColumns}
+            bind:firstVisible={gridFirstVisible}
+            onopen={openPhoto}
+            {onchoose}
+            {onhold}
+            {onsweep}
+            selecting={selectMode}
+            {opening}
+          />
+          {#if selectMode && editing === null && loupe === null && !compare}
+            <SelectBar
+              decision={sharedDecision}
+              ondecide={decideSelected}
+              canUndo={undoStack.length > 0}
+              onundo={undo}
+              onview={viewSelection}
+              onedit={editSelection}
+              onexport={openExport}
+              onkeywords={keywordSelection}
+              onturn={() => turnSelected(1)}
+            />
           {/if}
-        </p>
-      {:else if subfolders.length}
-        <p class="note">No loose photos in this folder.</p>
-      {:else if scanning}
-        <p class="note">Scanning the library...</p>
-      {:else if photosLoading}
-        <p class="note later">Loading...</p>
-      {:else}
-        <p class="note">No photos in this folder.</p>
+        {:else if photos.length}
+          <p class="note">
+            No photos here match this filter.
+            {#if !allOpen}
+              <button class="link" onclick={() => openAll(true)}>Search all photos</button>
+            {/if}
+          </p>
+        {:else if subfolders.length}
+          <p class="note">No loose photos in this folder.</p>
+        {:else if scanning}
+          <p class="note">Scanning the library...</p>
+        {:else if photosLoading}
+          <p class="note later">Loading...</p>
+        {:else}
+          <p class="note">No photos in this folder.</p>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </main>
 </div>
 
@@ -2001,9 +2013,16 @@
   }
   .stage {
     grid-area: stage;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     background: var(--stage);
     color: var(--stage-fg);
+  }
+  .scroller {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
   .note {
     padding: var(--pad);
@@ -2056,7 +2075,7 @@
       display: none;
     }
     .has-folder .stage {
-      display: block;
+      display: flex;
     }
   }
 </style>

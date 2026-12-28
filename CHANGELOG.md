@@ -72,6 +72,8 @@ version always opens in a later one.
 
 ### Fixed
 
+- The grid's scroll bar starts below the filter rows, where it was hidden behind them
+  for the first part of a large folder.
 - A second slide to select no longer unselects what the first one took.
 
 ### Known issues
