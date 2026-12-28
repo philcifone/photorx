@@ -19,7 +19,7 @@ with its brief and options round.
 - ✓ **Phase 1: import and small tools.** Merged.
 - ✓ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. Merged. With it, the
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
-- ○ **Phase 3: [black and white](#black-and-white).** Built, on its branch. Brief:
+- ✓ **Phase 3: [black and white](#black-and-white).** Merged. Brief:
   `docs/briefs/black-and-white.md`.
 - ○ **Phase 4: color.** [Film looks](#film-looks), and
   [HSL ranges](#hsl-ranges).
@@ -124,6 +124,17 @@ Brief and options round first; the name is Phil's.
   detail, grain, with one strength slider.
 - **Tested on a set,** not one picture: daylight, shade, tungsten, skin,
   foliage, sky, high and low contrast.
+- **What Phil wants in the options round** (his words, sorted), shown on his own
+  photographs:
+  - **Retro ones most of all**, instant film and faded prints. He remembers a
+    "Polaroid 69 something" (probably 669 or 690) and an "S79" of VSCO's (not
+    identified), with a cool blue and orange look.
+  - **Many color ones:** film simulations, and plain everyday ones too.
+  - **By subject:** nature and outdoors, a little high key, warm, with warmer
+    greens; night, with rich shadows, punchier colors and some color balance.
+  - **One or two general black and white ones,** no more.
+  - **Not a wall of variants** (VSCO's ++ and --). One general preset, and perhaps
+    quick toggles for such variations: nice, not needed.
 - Joining a look's steps to an edit renumbers named masks and pieces
   (`rx-ui`'s `joinLists`).
 

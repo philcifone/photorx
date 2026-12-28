@@ -75,12 +75,13 @@ and merges then.
   `v0.12.1` pinned. Not tried: a mask's name with an iPhone's keyboard up, and the
   New token key.
 
-- **Phase 3: black and white**, on `0.19.0-phase-3`, green, not merged: Print,
-  Toning, Gray Mix, and the color tools hidden on a gray photo. Not tried: Safari and a real phone.
+- ✓ **Phase 3: black and white.** Merged: Print, Toning, Gray Mix, and the color
+  tools hidden on a gray photo. Not tried: Safari and a real phone.
 
 ## Next up
 
-- **0.19.0, phase 4:** color (ROADMAP).
+- **0.19.0, phase 4:** color: film looks and HSL ranges, a brief and an options
+  round each (ROADMAP).
 
 Later, no order:
 
