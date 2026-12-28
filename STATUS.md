@@ -81,16 +81,15 @@ and merges then.
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
   23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
-- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.12.0 and `glitchrx-core`
-  `core-v0.13.0-alpha.1` pinned. Not tried: Safari.
+- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.13.0 and `glitchrx-core`
+  `v0.13.0` pinned. Not tried: Safari.
 
 ## Next up
 
-- **Phase 7, finishing** (ROADMAP): new words for "No import" in the README (its
-  introduction) and on the site (`index.astro`, `glossary.md`), Phil's pick; then the
-  release branch.
-- **To see on the iPhone:** the grid's scroll bar over the filter rows and the grid's
-  lines, in a folder with subfolders too. Chromium never showed the fault.
+- **Release 0.19.0.** glitchRx `v0.13.0` is out and pinned here; the release is on local
+  `main`. Phil: push, the trial build, `just release-check`, tag `v0.19.0` (the runbook
+  below). Then in glitchRx: `rx-raw` and `rx-develop` from `raw-v0.19.0-alpha.1` to
+  `v0.19.0` on its `main`, the output the same.
 
 Later, no order:
 

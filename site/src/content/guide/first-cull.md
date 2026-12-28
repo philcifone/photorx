@@ -11,6 +11,25 @@ gives every photo three kinds of decision, all independent of each other:
 None of them changes your photos. They live in photoRx's own database, and
 a reject is a mark, never a delete.
 
+## Import from a card
+
+Put a camera's card in the computer photoRx runs on, and it appears at the top
+of the folder list, on every device that is signed in. Opening it mounts it
+read-only and reads what is on it:
+
+- **Duplicates:** each photo is compared with the library by its size and its
+  contents, not its name. New ones are chosen; ones already in the library, or
+  deleted from it before, are not. Choose any of them by hand.
+- **The folder:** a date and a name, `2026-12-28_harbor`, in the folder you
+  used last. The date is today's, the first photo's, or none.
+- **By month:** photos from more than one month can go to a folder for each.
+- **The copies** are each read back and verified against the card. Nothing in
+  the library is replaced, and nothing on the card is changed or deleted.
+  Videos are not copied; photoRx says how many there are.
+
+If the card comes out or the disk fills up, what was copied is kept, and the
+import can carry on. Eject is in photoRx too.
+
 ## Open a folder
 
 The folder tree at the left (on a phone, the first screen) is your library

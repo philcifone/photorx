@@ -1346,6 +1346,14 @@
     z-index: 2;
   }
 
+  /* Long words end in dots inside the pill. */
+  .working:not(.export) {
+    box-sizing: border-box;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   /* Room for its buttons, the text giving way first, and a thin progress
      line inside the bottom edge. */
   .working.export {

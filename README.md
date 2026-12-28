@@ -18,9 +18,9 @@
 
 photoRx runs on the computer that holds your photos and serves a culling
 app to any browser: a computer, a tablet, or a phone on your network. It
-reads your library where it is, with no import step, and keeps every
-decision in its own data folder. Your photos are never moved, renamed or
-changed. It is the culling half of a family with
+indexes the folders of your library and follows changes on the disk, imports
+from camera cards, and keeps every decision in its own data folder. Files
+in the library are never moved, renamed or changed. It is the culling half of a family with
 [glitchRx](https://github.com/philcifone/glitchrx), and the two run side by
 side.
 
@@ -52,6 +52,10 @@ side.
   glitchRx projects (`.glrx`), shown as their finished picture.
 - **Follows the disk:** new, moved and deleted photos show up on their own.
   A moved or renamed photo keeps its decisions.
+- **Imports from camera cards:** finds a card when you put it in the computer
+  photoRx runs on, mounts it read-only when you open it, and marks the photos
+  the library already has. The rest are copied to a folder you name, by date and
+  shoot, or to one for each month, and every copy is verified against the card.
 - **Culling:** pick or reject, one to five stars, and a color label, by
   keyboard, by the keys under the photo, or by touch. Undo steps back one
   decision at a time.
@@ -71,6 +75,9 @@ side.
   turns, straighten and perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
   bits, and scanRx's film frames (`.snrx`) open by their positive. Edits live in
   photoRx's data folder; the originals are never touched.
+- **Text, shapes and borders:** write or draw on the photo, or put it on a
+  canvas with a border, at a print's size in inches or centimeters and its dpi.
+- **Looks:** 23 to start from, each a group of ordinary steps, and your own.
 - **Export** the photos in view, or the ones you selected, with their
   sidecars, to a folder you choose. Nothing is ever overwritten.
 - **Daily database backups,** and settings kept on the server, so they
@@ -229,8 +236,8 @@ read-only.
 - **Your photos are never changed:** library files are opened read-only,
   and nothing in the library is ever renamed, moved or deleted, sidecars
   included. Decisions live in photoRx's own database.
-- **The only thing photoRx ever adds** is new files in the export folder
-  you choose, and **it never overwrites** anything but its own work: a
+- **The only things photoRx ever adds** are the photos you import from a card
+  and new files in the export folder you choose, and **it never overwrites** anything but its own work: a
   file photoRx exported itself, or a `.phrx` project you are editing,
   when you choose Replace or Save over and the file is unchanged since.
   Anything else with the same name is kept, and you choose a new name or

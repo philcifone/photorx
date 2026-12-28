@@ -8,8 +8,16 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-28
+
 ### Added
 
+- **Import from a camera's card.** photoRx finds a card when you put it in its
+  computer, mounts it read-only when you open it, and marks the photos the library
+  already has, by their contents. The rest are copied to a folder with a date and a
+  name you choose, or to one for each month. Every copy is verified against the card;
+  nothing on the card is changed, and nothing in the library is replaced. Eject is
+  there too.
 - **Canvas**, a third tab on the crop screen: put the finished picture on a canvas with
   a border, in inches or centimeters, by dragging its sides, picking a ratio or typing the
   size. Lock the size and the export is made at just that many inches and dpi, shrunk to
@@ -56,22 +64,43 @@ version always opens in a later one.
   on the photo without adding it. Looks stack, each with its own strength and
   mask: one on the sky, another on the rest.
 - **Save as a look**, on any group of steps, keeps it to put on other photos.
+- **A lens on the photo:** hold the zoom key for a round lens at 100%, and drag it over
+  the photo.
+- **A brush for Retouch's Clone,** for hairs and wires, and a **Size** slider for its
+  spots.
+- **Color noise,** a slider in the Raw toolbox and in Sharpen and noise.
 
 ### Changed
 
+- The Steps heading glows slowly, its icon and its line together, while photoRx works.
+- **One mask tool.** Every mask is in **Masks**, above the steps, by name. Several
+  steps can use the same one, and one screen makes them all. A mask's color and
+  brightness parts can read the photo as it is at the step, or the original. Saved
+  edits look as they did.
+- **The save format is one setting,** the same on every device and blank until you
+  first pick one, so nothing is saved in a format you did not choose.
+- New raw edits clean color noise from the start. Raws you have already edited keep
+  their look.
+- Editing a RAW with a JPEG beside it edits the RAW, and the bottom bar names both.
+- The magnifier for small brushes now helps with all fine work by finger, and is on
+  unless you switch it off. The pipette uses it too.
+- glitchRx projects are shown, but no longer edited here: open them in glitchRx.
+- Keys that lose something Undo cannot bring back ask first.
+- Straighten is on the crop screen's Crop tab.
 - On a desktop, the editor's bottom bar opens across the whole window, its
   chevron at the far left. The photo and the steps move up to make room, and
   dragging the bar's line sets how tall it is.
 - **Selecting by touch:** a longer hold starts select mode, and takes that one photo.
   Then hold and slide adds a run of them. No hold starts at the grid's right edge,
   where an iPhone's scroll bar is.
-- The aperture key in the filter row glows while it is on.
 - While the list of steps is edited, Done is in the corner and the trash can beside
   Duplicate.
 - A step dragged over the edge of a group waits a moment before it goes in or out.
 
 ### Fixed
 
+- On an iPhone, typing no longer zooms the page, and the keyboard no longer covers the
+  field you type in.
 - The grid's scroll bar is no longer hidden behind the filter rows and the grid's lines.
 - A second slide to select no longer unselects what the first one took.
 
@@ -1245,7 +1274,9 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/philcifone/photorx/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/philcifone/photorx/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/philcifone/photorx/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/philcifone/photorx/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/philcifone/photorx/compare/v0.15.3...v0.16.0
