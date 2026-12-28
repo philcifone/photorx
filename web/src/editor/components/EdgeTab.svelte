@@ -28,9 +28,12 @@
   import { Spring, prefersReducedMotion } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
   import Plus from '@lucide/svelte/icons/plus';
+  import Eye from '@lucide/svelte/icons/eye';
+  import EyeOff from '@lucide/svelte/icons/eye-off';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { app } from '../lib/app.svelte';
   import { groupIconFor, iconFor } from '../lib/icons';
+  import { COLOR_TOOLS } from '../lib/gray';
   import { groupEffects } from '../lib/palette';
   import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
@@ -55,7 +58,17 @@
     onpick: (effect: string) => void;
   } = $props();
 
-  const groups = $derived(groupEffects(app.effects));
+  // photoRx: a black and white photo has no use for the color tools, so they
+  // stay out of the way until the key at the end of the groups.
+  const groups = $derived(
+    groupEffects(app.isGray && !app.colorTools ? app.effects.filter((e) => !COLOR_TOOLS.has(e.id)) : app.effects),
+  );
+
+  function toggleColorTools() {
+    app.colorTools = !app.colorTools;
+    // The open group may be gone, or its row another length.
+    picked = null;
+  }
   const hasJams = $derived(app.recipe.steps.length > 0);
   const phone = new MediaQuery('max-width: 760px');
   /** A mouse, or a trackpad: the tab comes out on hover. */
@@ -448,6 +461,13 @@
           <span>{g.label}</span>
         </button>
       {/each}
+      {#if app.isGray}
+        {@const Icon = app.colorTools ? EyeOff : Eye}
+        <button class="it" onclick={toggleColorTools} title="This photo is black and white">
+          <Icon size={22} strokeWidth={1.75} />
+          <span>{app.colorTools ? 'Hide' : 'Show'} color tools</span>
+        </button>
+      {/if}
     </nav>
 
     <button
@@ -931,6 +951,12 @@
 
   .groups .it {
     padding-block: 8px 6px;
+  }
+
+  /* A group's name of two words (Black & White) takes two lines. */
+  .groups .it span {
+    white-space: normal;
+    text-align: center;
   }
 
   .picked .groups .it:not(.on) {

@@ -56,11 +56,15 @@ describe('groupEffects', () => {
       retouch: 'pixel',
       collage: 'pixel',
       grain: 'pixel',
+      graymix: 'color',
+      print: 'light',
+      toning: 'color',
       vignette: 'light',
       invert: 'color',
     };
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
+      ['Black & White', ['graymix', 'print', 'toning']],
       ['Light', ['exposure', 'curves']],
       ['Color', ['whitebalance', 'vibrance', 'channelmixer']],
       ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],

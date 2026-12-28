@@ -31,6 +31,11 @@
   // brightness instead, black to white, without wrapping. Either way the
   // box is wide (the card's full width, about half as tall), so the colors
   // across have room (Phil, 2026-12-05: "the color fields are too narrow").
+  //
+  // With `dots` (Print, Gray Mix; lib/dots.ts) the points are given and stay
+  // put: they go up and down only. A tap beside them sends the nearest one
+  // there, a double tap puts one back, and there is nothing to add or remove.
+  import type { Snippet } from 'svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import {
     curveFn,
@@ -54,6 +59,7 @@
     type HueCurve,
   } from '../lib/curve';
   import { app } from '../lib/app.svelte';
+  import { dotsOf, nearestDot, withDot, type DotScale } from '../lib/dots';
   import type { Histogram } from '../lib/api';
   import { countsFor, histogramPath } from '../lib/histogram';
 
@@ -62,9 +68,12 @@
     text,
     eq = false,
     hue,
+    dots,
+    lit = null,
     histogram,
     channel = 'rgb',
     ghosts = [],
+    keys,
     oninput,
     onchange,
   }: {
@@ -75,6 +84,10 @@
     eq?: boolean;
     /** One of the hue curves rather than a tone curve. */
     hue?: HueCurve;
+    /** A curve whose dots stay put. */
+    dots?: DotScale;
+    /** With `dots`: the one under the finger on the photo. */
+    lit?: number | null;
     /** Where the histogram comes from, if not the step's input (the Raw
      *  screen's curve: the raw before its curve). */
     histogram?: () => Promise<Histogram | null>;
@@ -84,6 +97,9 @@
      *  (Curves' tabs, option 4B, as glitchRx 0.11.0's); only this one
      *  takes touches. */
     ghosts?: { text: string; channel: string }[];
+    /** With `dots`: the card's keys (the map, the pipette), at the end of
+     *  the line under the curve. */
+    keys?: Snippet;
     /** Live change while dragging. */
     oninput: (v: string) => void;
     /** A finished change, recorded in history. */
@@ -92,14 +108,16 @@
 
   /** Flat along the middle when nothing changes (eq, hue), with ends
    *  that stay at the edges; a diagonal otherwise. */
-  const flat = $derived(eq || !!hue);
+  const flat = $derived(eq || !!hue || !!dots);
+  /** The card's full width, about half as tall. */
+  const wide = $derived(!!hue || !!dots);
   /** Round the hue circle (hue, saturation, brightness), not along the
    *  brightness (Neutrals EQ's curves). */
-  const round = $derived(hue === 'hue' || hue === 'saturation' || hue === 'brightness');
+  const round = $derived(!!dots?.round || hue === 'hue' || hue === 'saturation' || hue === 'brightness');
   /** How the line runs through the points: one round the circle wraps. */
   const draw = $derived(round ? periodicFn : curveFn);
   /** The box's height in curve units: a hue curve's box is wide and low. */
-  const VH = $derived(hue ? 120 : 255);
+  const VH = $derived(wide ? 120 : 255);
   /** A height on the curve (0..255, up) as drawn (down from the top). */
   const sy = (v: number) => ((255 - v) * VH) / 255;
   /** The curve that changes nothing: a diagonal, or a flat middle. */
@@ -114,16 +132,22 @@
           [255, 255],
         ],
   );
-  const points = $derived(parseCurve(text) ?? IDENTITY);
+  const points = $derived(dots ? dotsOf(text, dots) : (parseCurve(text) ?? IDENTITY));
   /** Vertical lines in eighths; horizontal ones too, or for eq every 6 dB
    * (32 steps), stronger every 12. */
-  const VGRID = [1, 2, 3, 4, 5, 6, 7].map((k) => ({ at: (k * 255) / 8, major: k % 2 === 0 }));
+  const EIGHTHS = [1, 2, 3, 4, 5, 6, 7].map((k) => ({ at: (k * 255) / 8, major: k % 2 === 0 }));
+  /** Dots that stay put stand on lines of their own. */
+  const VGRID = $derived(dots ? dots.at.map((at) => ({ at, major: false })) : EIGHTHS);
   const HGRID = $derived(
-    flat ? [1, 2, 3, 5, 6, 7].map((k) => ({ at: k * 32, major: k % 2 === 0 })) : VGRID,
+    flat ? [1, 2, 3, 5, 6, 7].map((k) => ({ at: k * 32, major: k % 2 === 0 })) : EIGHTHS,
   );
 
   /** The current point: filled, its numbers shown. */
   let selected = $state(-1);
+  // Dragged on the photo, a dot is the current one here too.
+  $effect(() => {
+    if (lit !== null) selected = lit;
+  });
   const sel = $derived(selected >= 0 && selected < points.length ? points[selected] : null);
   /** Points marked by holding them, for the trash. */
   let marked = $state<number[]>([]);
@@ -166,8 +190,9 @@
     histTimer = setTimeout(async () => {
       // The photo's colors for the Hue EQ and Neutrals EQ curves, its zones for
       // Zone EQ; Detail EQ has only the brightness behind it.
-      const colors = !!hue && hue !== 'zones' && hue !== 'detail';
-      hist = await (histogram ? histogram() : app.histogram(uid, colors, hue === 'zones'));
+      const colors = dots ? dots.spread === 'hues' : !!hue && hue !== 'zones' && hue !== 'detail';
+      const zones = hue === 'zones' || dots?.spread === 'zones';
+      hist = await (histogram ? histogram() : app.histogram(uid, colors, zones));
     }, 250);
     return () => clearTimeout(histTimer);
   });
@@ -181,7 +206,7 @@
   // greens actually sit. Square roots, so a little of a color still shows
   // beside a lot of another.
   const spreadPath = $derived.by(() => {
-    const v = hue ? (round ? hist?.hues : hue === 'zones' ? hist?.zones : hist?.grays) : undefined;
+    const v = !wide ? undefined : round ? hist?.hues : hue === 'zones' || dots ? hist?.zones : hist?.grays;
     if (!v?.length) return '';
     const n = v.length;
     const at = (i: number) => (round ? v[(i + n) % n] : v[Math.min(n - 1, Math.max(0, i))]);
@@ -197,7 +222,7 @@
     return `${d}L255,${yOf(edge ?? soft[n - 1]).toFixed(1)}L255,${VH}Z`;
   });
   /** An id for this editor's gradients (several may be on the page). */
-  const gid = $derived(`cf-${uid}-${hue ?? 'tone'}`);
+  const gid = $derived(`cf-${uid}-${hue ?? (dots ? 'dots' : 'tone')}`);
   /** Up the left side of a Neutrals EQ curve, what up and down mean. */
   const GUIDE: Record<'temperature' | 'tint' | 'zones', [string, string]> = {
     temperature: ['oklch(0.68 0.13 250)', 'oklch(0.78 0.13 70)'],
@@ -267,6 +292,7 @@
     box.setPointerCapture(e.pointerId);
     pressed = i;
     clearTimeout(holdTimer);
+    if (dots) return; // nothing to mark: none can be removed
     holdTimer = setTimeout(() => {
       if (!press || press.moved) return;
       press.held = true;
@@ -284,6 +310,13 @@
     if (press.i < 0 || press.held) return;
     const [x, y] = at(e);
     const i = press.i;
+    if (dots) {
+      const v = withDot(text, dots, i, y);
+      if (v === text) return;
+      press.changed = true;
+      selected = i;
+      return oninput(v);
+    }
     const pts = points.map((q) => [...q] as CurvePoint);
     // Inputs keep rising: a point stays strictly between its neighbors.
     // An eq or hue curve's ends stay at the edges.
@@ -319,6 +352,10 @@
 
   function tapEmpty(p: CurvePoint) {
     lastTap = { i: -1, t: 0 };
+    if (dots) {
+      selected = nearestDot(dots, p[0]);
+      return onchange(withDot(text, dots, selected, p[1]));
+    }
     // With points marked, a tap away clears them, and adds nothing.
     if (marks.length) {
       marked = [];
@@ -331,13 +368,17 @@
   }
 
   function tapPoint(i: number, shift: boolean) {
-    if (shift || marks.length) {
+    if (!dots && (shift || marks.length)) {
       toggleMark(i);
       return;
     }
     const now = performance.now();
     if (lastTap.i === i && now - lastTap.t < DOUBLE_MS) {
       lastTap = { i: -1, t: 0 };
+      if (dots) {
+        selected = i;
+        return onchange(withDot(text, dots, i, 128));
+      }
       remove([i]);
       return;
     }
@@ -387,19 +428,21 @@
   }
 
   /** What the trash takes: the marked points, else the current one. */
-  const doomed = $derived(removable(marks.length ? marks : sel ? [selected] : []));
+  const doomed = $derived(dots ? [] : removable(marks.length ? marks : sel ? [selected] : []));
 </script>
 
 <div class="curve">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     class="box"
-    class:wide={!!hue}
-    style:aspect-ratio={hue ? `${SPAN} / ${VH + 2 * PAD}` : undefined}
+    class:wide
+    style:aspect-ratio={wide ? `${SPAN} / ${VH + 2 * PAD}` : undefined}
     class:grabbing={pressed >= 0}
     bind:this={box}
     role="application"
-    aria-label="{eq
+    aria-label={dots
+      ? `${dots.label}: drag a dot up or down, double-tap to put it back`
+      : `${eq
       ? 'Gain by size of detail'
       : hue === 'zones'
         ? 'Brightness by zone'
@@ -407,7 +450,7 @@
           ? 'Contrast by size of detail'
         : hue
           ? `${hue[0].toUpperCase()}${hue.slice(1)} ${round ? 'by hue' : 'of the grays by brightness'}`
-          : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several"
+          : 'Tone curve'}: tap to add a point; drag one to move it, double-tap to remove it, hold to mark several`}
     onpointerdown={down}
     onpointermove={move}
     onpointerup={end}
@@ -417,10 +460,12 @@
     <svg bind:this={svg} viewBox="{-PAD} {-PAD} {SPAN} {VH + 2 * PAD}" aria-hidden="true">
       <rect class="bg" x="0" y="0" width="255" height={VH} rx="6" />
       {#if histPath}<path class="hist {channel}" d={histPath} />{/if}
-      {#if hue}
+      {#if wide}
         <defs>
           <linearGradient id="{gid}-across" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="255" y2="0">
-            {#if round}
+            {#if dots}
+              {#each dots.ramp as color, k (k)}<stop offset={k / (dots.ramp.length - 1)} style:stop-color={color} />{/each}
+            {:else if round}
               {#each RAMP_STOPS as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
             {:else if hue === 'zones'}
               {#each ZONE_RAMP as st (st.at)}<stop offset={st.at} style:stop-color={st.color} />{/each}
@@ -491,6 +536,15 @@
     <div class="ends" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
       <span>Large shapes</span><span>Fine texture</span>
     </div>
+  {:else if dots}
+    <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
+      <div style:background="linear-gradient(to right, {dots.ramp.join(', ')})"></div>
+    </div>
+    {#if dots.marks}
+      <div class="marks" aria-hidden="true">
+        {#each dots.marks as m, i (i)}<span class:on={i === selected} style:left="{left(dots.at[i])}%">{m}</span>{/each}
+      </div>
+    {/if}
   {:else if hue}
     <!-- Which color is where: the hues across, as the curve reads them. -->
     <div class="ramp" style:--pad="{(PAD / SPAN) * 100}%" aria-hidden="true">
@@ -500,7 +554,17 @@
     </div>
   {/if}
   <div class="info">
-    {#if marks.length}
+    {#if dots}
+      {#if sel}
+        {@const d = dots.say(selected, sel[1])}
+        <span class="swatch" style:background={d.color}></span>
+        <span class="dim">{d.what}</span>
+        <span class="v">{d.much}</span>
+      {:else}
+        <span class="dim">{dots.hint}</span>
+      {/if}
+      {#if keys}<span class="grow"></span>{@render keys()}{/if}
+    {:else if marks.length}
       <span class="v">{marks.length}</span>
       <span class="dim">marked</span>
     {:else if sel && hue === 'detail'}
@@ -722,6 +786,26 @@
     width: 100%;
     align-self: center;
     margin-top: -4px;
+  }
+
+  /* A mark under each dot, on the curve's own scale. */
+  .marks {
+    position: relative;
+    height: 1.1em;
+    margin-top: -3px;
+    font-size: 0.72rem;
+    line-height: 1.1;
+    color: var(--fg-dim);
+  }
+
+  .marks span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+
+  .marks .on {
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .ends {

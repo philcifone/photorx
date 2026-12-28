@@ -32,7 +32,7 @@ export interface ColorAt {
   brightness: number;
   color: number;
   gray: number;
-  /** For a Zone EQ step: where the spot sits across its zones, 0 to 255. */
+  /** For a Zone EQ or Print step: where the spot sits across its zones, 0 to 255. */
   zone?: number;
 }
 
@@ -102,6 +102,13 @@ export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState
     keepalive: new Blob([body]).size < KEEPALIVE_MAX,
   });
   if (!res.ok) throw new ApiError(res.status, (await res.text()) || `${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+/** photoRx: whether the photo itself is black and white. */
+export async function isGray(id: number): Promise<boolean> {
+  const res = await fetch(`/api/photos/${id}/gray`);
+  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
   return res.json();
 }
 

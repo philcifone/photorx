@@ -24,6 +24,26 @@ back. A project can keep the smushed steps, or leave them out.
 
 ## The tools
 
+**Black & White**
+
+- **Gray Mix**: turns a color photo gray, and you say how light each color
+  comes out: up for lighter, down for darker, or take the pipette, press a
+  color on the photo and drag. The keys are colored filters and films, and
+  only move the dots: red darkens a blue sky, green lightens leaves.
+- **Print**: a print's two controls. **Grade** is the paper's contrast, from
+  0 (soft) to 5 (hard); 2 changes nothing. Under it, the eleven zones from
+  black (0) to paper white (X), with V as middle gray: drag a dot up to
+  lighten that zone, down to darken it. Or take the pipette, press a part of
+  the photo and drag up or down. Each region moves as one, so its texture
+  stays.
+- **Toning**: a color for the shadows and one for the highlights, each with
+  its strength, and **Balance** for where they meet. Black and white stay
+  clean. **Paper** tints the sheet itself. The small prints at the bottom
+  are toners: a tap moves the sliders, and you carry on from there.
+
+On a black and white photo the list leaves out the color tools. **Show color
+tools**, its last key, brings them back.
+
 **Light**
 
 - **Exposure**: brighter or darker, in stops.

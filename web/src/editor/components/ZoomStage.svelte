@@ -52,6 +52,7 @@
     gray: 'Gray point: move to something neutral gray, then Enter',
     color: 'Color: move to the color to change, then Enter',
     zone: 'Zone: move to the part to change, then Enter',
+    dots: 'Press the photo and drag up or down',
   };
   /** The cursor the painter asks for while masking. */
   let paintCursor = $state('default');
@@ -484,6 +485,14 @@
         rect={shownRect}
         stage={g.box}
         label={PICK[app.pipette]}
+        drag={app.dotPick
+          ? {
+              start: (x, y) => void app.grabDot(x, y),
+              by: (up) => app.dragDot(up),
+              end: () => app.dropDot(),
+              said: app.dotPick.said,
+            }
+          : undefined}
         onpick={(x, y) => void (app.pipette === 'gray' ? app.pickNeutral(x, y) : app.pickColor(x, y))}
         oncancel={() => app.dropPipette()}
       />

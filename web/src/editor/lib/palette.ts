@@ -25,7 +25,7 @@
 import type { EffectGroup, EffectInfo } from './types';
 
 /** A group in the picker: the server's groups, and the picker's own. */
-export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves' | 'fix' | 'effects';
+export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves' | 'fix' | 'effects' | 'bw';
 
 export interface Group {
   id: Shelf;
@@ -45,6 +45,8 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'spectral', label: 'Spectral', about: 'Taken apart into frequencies and rebuilt: gated, shifted, frozen, crossed' },
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
   // photoRx: its tool groups (D-52), set by the server's tool list.
+  // Black and white first: a gray photo shows few others.
+  { id: 'bw', label: 'Black & White', about: 'Black and white: contrast by paper grade and by zone, toning, color into gray' },
   { id: 'light', label: 'Light', about: 'Exposure, lighting, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, vibrance, hue and saturation, color balance, the channel mixer' },
   // photoRx (Phil, 2026-12-05): its curves drawn across something other
@@ -92,6 +94,9 @@ const SHELF: Record<string, Shelf> = {
   sharpen: 'fix',
   dehaze: 'fix',
   vignette: 'effects',
+  graymix: 'bw',
+  print: 'bw',
+  toning: 'bw',
   grain: 'effects',
   invert: 'effects',
   collage: 'effects',
@@ -129,6 +134,7 @@ const ORDER = [
   'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
   'lens', 'retouch', 'sharpen', 'dehaze',
   'vignette', 'grain', 'invert', 'collage',
+  'graymix', 'print', 'toning',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */

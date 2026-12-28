@@ -26,7 +26,7 @@
   import SetField from './SetField.svelte';
   import SpotsField from './SpotsField.svelte';
   import { DRAWINGS, drawn } from '../lib/waves';
-  import { settingLabel } from '../lib/labels';
+  import { settingLabel, settingStep } from '../lib/labels';
   import { mixed } from '../lib/tabs';
   import { showsHelp } from '../lib/plain';
 
@@ -82,6 +82,10 @@
 
   const numeric = $derived(spec.kind === 'int' || spec.kind === 'float');
   const scale = $derived(numeric ? sliderScale(spec.min ?? 0, spec.max ?? 1, spec.kind === 'int') : null);
+
+  /** photoRx: a slider that moves in steps of its own (a paper's half grades). */
+  const notch = $derived(settingStep(app.step(uid)?.effect, spec.name));
+  const notched = (v: number) => (notch ? Math.round(v / notch) * notch : v);
 
   /** Live update while dragging; history is recorded on `change`. */
   const live = (v: string) =>
@@ -193,7 +197,7 @@
       type,
       min: numeric ? spec.min : undefined,
       max: numeric ? spec.max : undefined,
-      step: spec.kind === 'int' ? 1 : numeric ? 0.01 : undefined,
+      step: spec.kind === 'int' ? 1 : numeric ? (notch ?? 0.01) : undefined,
       placeholder: mix ? 'mixed' : undefined,
       onchange: commitField,
     }}
@@ -220,7 +224,7 @@
 {/snippet}
 
 {#if numeric && scale}
-  {@render row({ pos: scale.toSlider(Number(text)), dflt: Math.round(scale.toSlider(Number(spec.default))), at: (p) => String(scale.fromSlider(p)) }, 'number')}
+  {@render row({ pos: scale.toSlider(Number(text)), dflt: Math.round(scale.toSlider(Number(spec.default))), at: (p) => String(notched(scale.fromSlider(p))) }, 'number')}
 {:else if spec.kind === 'size' && sizeSlider}
   {@const sl = sizeSlider}
   {@render row({ pos: sl.scale.toSlider(sl.value), dflt: sl.dflt, at: (p) => `${sl.scale.fromSlider(p)}${sl.unit}` }, 'text')}

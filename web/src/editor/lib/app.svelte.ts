@@ -59,6 +59,8 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
+import { leavesGray } from './gray';
+import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
@@ -641,14 +643,83 @@ export class App {
       this.colorPick = null;
       return;
     }
-    if (this.rawing) this.rawing.picking = false;
+    this.dropPipette();
     this.colorPick = { uid, curve, note: null };
+  }
+
+  // Dots dragged from the photo (Print, Gray Mix). Pressing a spot finds the
+  // dot it belongs to; dragging up or down moves that dot. The spot is read by
+  // the server, so a drag may start before its dot is known: it catches up.
+
+  /** Out for a step's curve: its setting, the dot in hand, what the spot is. */
+  dotPick = $state<{ uid: string; param: string; scale: DotScale; lit: number | null; said: string } | null>(null);
+  /** The drag under way: how far up so far, and where its dot began. */
+  private dotDrag: { up: number; from: number | null; over: boolean } | null = null;
+
+  toggleDotPick(uid: string, param: string, scale: DotScale): void {
+    const on = this.dotPick?.uid === uid;
+    this.dropPipette();
+    if (!on) this.dotPick = { uid, param, scale, lit: null, said: '' };
+  }
+
+  /** A press on the photo, at (x, y) in shares of the picture as shown. */
+  async grabDot(x: number, y: number): Promise<void> {
+    const pick = this.dotPick;
+    const index = pick ? this.stepIndex(pick.uid) : null;
+    if (!this.doc || !pick || index === null) return;
+    const drag = { up: 0, from: null as number | null, over: false };
+    this.dotDrag = drag;
+    pick.lit = null;
+    pick.said = '';
+    try {
+      const c = await api.colorAt(this.doc.id, this.dto(), index, x, y);
+      if (this.dotPick !== pick || this.dotDrag !== drag) return;
+      const at = pick.scale.place(c);
+      if (at === null) {
+        pick.said = pick.scale.nowhere ?? '';
+        return;
+      }
+      pick.lit = nearestDot(pick.scale, at);
+      drag.from = dotsOf(this.step(pick.uid)?.params[pick.param] ?? '', pick.scale)[pick.lit][1];
+      this.dragDot(drag.up);
+      if (drag.over) this.dropDot();
+    } catch {
+      // Beside the photo, or it went away: nothing in hand.
+    }
+  }
+
+  /** The finger is this many pixels above where it pressed. */
+  dragDot(up: number): void {
+    const pick = this.dotPick;
+    const drag = this.dotDrag;
+    if (!pick || !drag) return;
+    drag.up = up;
+    if (drag.from === null || pick.lit === null) return;
+    const text = this.step(pick.uid)?.params[pick.param] ?? '';
+    const y = drag.from + up;
+    pick.said = this.dotSaid(pick, y);
+    if (up) this.setParam(pick.uid, pick.param, withDot(text, pick.scale, pick.lit, y), false);
+  }
+
+  private dotSaid(pick: { scale: DotScale; lit: number | null }, y: number): string {
+    const d = pick.scale.say(pick.lit ?? 0, Math.min(255, Math.max(0, Math.abs(y - 128) < 5 ? 128 : y)));
+    return `${d.what}  ${d.much}`;
+  }
+
+  /** The finger lifted: one change in the history, however far it went. */
+  dropDot(): void {
+    if (!this.dotDrag) return;
+    this.dotDrag.over = true; // still being read: it ends once it is
+    if (this.dotDrag.from === null) return;
+    if (this.dotDrag.up) this.commit();
+    this.dotDrag = null;
   }
 
   /** What the pipette is out for: Raw's gray point, a color, a zone; or null.
    *  It takes one finger on the photo (PickPainter). */
-  get pipette(): 'gray' | 'color' | 'zone' | null {
+  get pipette(): 'gray' | 'color' | 'zone' | 'dots' | null {
     if (this.rawing?.picking) return 'gray';
+    if (this.dotPick) return 'dots';
     if (!this.colorPick || this.colorPick.note) return null;
     return this.colorPick.curve === 'zones' ? 'zone' : 'color';
   }
@@ -657,6 +728,8 @@ export class App {
   dropPipette(): void {
     if (this.rawing) this.rawing.picking = false;
     this.colorPick = null;
+    this.dotPick = null;
+    this.dotDrag = null;
   }
 
   /** The pipette's spot, at (x, y) in shares of the picture as shown. */
@@ -733,6 +806,7 @@ export class App {
   /** A pipette waiting for a tap goes away with its card. */
   private dropPick(): void {
     if (this.colorPick && !this.opened[this.colorPick.uid]) this.colorPick = null;
+    if (this.dotPick && !this.opened[this.dotPick.uid]) this.dropPipette();
   }
 
   /** Groups' panels folded shut, by group id: these fold on their own. */
@@ -2308,6 +2382,7 @@ export class App {
     this.rawWhite = null;
     this.recipe = emptyRecipe();
     this.opened = {};
+    this.grayPhoto = this.colorTools = false;
     this.setCuts([]);
     this.collapsed = {};
     this.editingSteps = false;
@@ -2340,6 +2415,20 @@ export class App {
     }
   }
 
+  /** The photo itself is black and white (the server measured it). */
+  private grayPhoto = $state(false);
+  /** The color tools asked for all the same, until the next photo. */
+  colorTools = $state(false);
+  /** Gray where a new step would go: the photo, or a step that made it so. */
+  isGray = $derived.by(
+    () => this.grayPhoto || [...(this.recipe.smush?.jams ?? []), ...this.recipe.steps].some((s) => this.runs(s) && leavesGray(s)),
+  );
+
+  private async askGray(id: number): Promise<void> {
+    const gray = await api.isGray(id).catch(() => false); // every tool, then
+    if (this.doc?.id === id) this.grayPhoto = gray;
+  }
+
   /** The open photo's saved edit is on its way. */
   private reading: { done: Promise<void> } | null = null;
 
@@ -2349,6 +2438,7 @@ export class App {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (!still()) return; // moved on meanwhile
     }
+    if (!photo.raw) void this.askGray(photo.id);
     // photoRx: a raw is not developed until a tool is touched (Phil,
     // 2026-12-06): until then the stage shows its preview picture, as the
     // photo view does, so moving through raws costs nothing. A JPEG
@@ -4215,13 +4305,13 @@ export class App {
     });
   }
 
-  /** photoRx (D-67): Zone EQ's map on the stage, for the step whose
+  /** photoRx (D-67): Zone EQ's or Print's map on the stage, for the step whose
    *  "show map" key is on (one at a time), with the PNG once it came. */
   zoneMap = $state<{ uid: string | null; url: string | null }>({ uid: null, url: null });
   private zoneKey = '';
   private zoneQueue = new LatestOnly();
 
-  /** The map key of a Zone EQ step: on, or off if it was on. */
+  /** The map key of a Zone EQ or Print step: on, or off if it was on. */
   toggleZoneMap(uid: string): void {
     if (this.zoneMap.uid === uid) {
       this.hideZoneMap(uid);
@@ -4255,7 +4345,8 @@ export class App {
     // curve dragged does not fetch it again.
     const upTo = recipe.steps.slice(0, index + 1).map((s, i) => {
       if (i < index) return s;
-      const { zones: _, ...rest } = s.params;
+      // Nor does Print's grade, which comes after its zones.
+      const { zones: _, grade: __, ...rest } = s.params;
       return { ...s, params: rest };
     });
     const key = JSON.stringify([doc.id, index, { ...recipe, steps: upTo }]);

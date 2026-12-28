@@ -660,6 +660,9 @@ second glitchRx. The library is never written (section
 | White balance | photoRx `whitebalance` | Temperature (blue to amber) and tint (green to magenta), -100 to +100: gains on red, green and blue in linear light, a gray keeping its brightness. |
 | Hue EQ, Neutrals EQ | photoRx `hueeq`, `neutralseq` | D-67: Hue EQ's three curves and Neutrals EQ's two, each the Curves step's text (`IN:OUT/...`, 0 to 255), 128 no change. **Hue, Saturation, Brightness** run round the hue circle of OKLCh (0 to 255 once round, 0 degrees at both ends; the curve wraps, Steffen's tangents): up to 60 degrees of turn, twice the chroma or none, half the brightness again or half of it, each scaled by chroma (none below 0.002, full from 0.04), so grays never move. **Neutrals EQ** holds `temperature` and `tint`, along OKLab brightness from black to white (the Curves step's line), tinting grays toward amber (65 degrees) or blue, magenta (330) or green, up to 0.06 chroma, fading out as chroma reaches 0.1. Values read as sRGB; a color pushed past sRGB is clipped. Each a step with a tab per curve (option A), a wide editor, the photo's colors behind each curve (rx-develop's `spread`) and a pipette that puts a point where a color picked on the photo sits (rx-develop's `place`). |
 | Channel mixer | photoRx `channelmixer` | Red, green and blue each made from a mix of all three, in linear light: nine shares, -150 to 150 percent, named by what is made and what goes in (`blue_green`), a tab per channel made. `grays`: `keep` (the default) makes up what a channel's shares lack of 100 with the pixel's own brightness (Rec. 709), so grays never move; `free` runs the shares alone. A color pushed past range is eased toward a gray of its own brightness, not clipped per channel. |
+| Gray Mix | photoRx `graymix` | A color photo into gray. A pixel's light (Rec. 709 weights, linear) times 2 to the power of 2.5 x the curve `colors` at its hue (round OKLCh, wrapping, as Hue EQ's) x a weight for its chroma: x (3 - x^2) / 2 with x = (c - 0.002) / 0.15, at most 1, so grays never move. Seven dots that stay put (27, 62, 102, 142, 195, 253, 312 degrees). Untouched it still turns the photo gray, the one tool whose defaults change a picture. The filter and film keys (`lib/grays.ts`) only move the dots, to places worked out from Kodak's Wratten tables and the films' published sensitivities; IR is an imitation. |
+| Print | photoRx `print` | A black and white print's contrast. A curve `zones` across eleven zones, 0 (black) to X (paper white), equal steps of CIE lightness, so V is middle gray (18% of the light): up or down moves a zone by at most 2. The dots stay put (15.6). Whole areas move together, on Zone EQ's edge-aware map (`zones::area_map`) measured in lightness, reach 0.033 of the long side, edge 0.07. Then `grade`, the paper's contrast, 0 to 5, 2 no change: how much harder each is comes from the ISO R ranges Ilford publishes for Multigrade IV RC (160, 130, 110, 90, 60, 40 for 0 to 5), even in the logarithm between. Above 2 a power S-curve about V, black and white kept; below 2 every tone drawn toward V, so black turns gray. Red, green and blue move by one factor: hue is kept and a gray stays gray. At grade alone each pixel is its own. |
+| Toning | photoRx `toning` | A color for the shadows and one for the highlights: `shadow_hue`, `shadow_strength`, `highlight_hue`, `highlight_strength` (degrees round OKLCh; 100 is a chroma of 0.1), added in OKLab with its lightness kept. They cross by smoothstep along CIE lightness, moved by `balance` (-100 to 100, 0.4 of the range each way), and fade out below lightness 0.16 and above 0.86, so black and white stay clean. `paper` (`white`, `warm`, `cream`) multiplies linear light by the paper's color, b* 4 and 9 in CIE Lab. Each pixel is its own. The toner keys (`lib/toners.ts`) only set the four color sliders; their little prints repeat the engine's sums, and tests on both sides hold the same values. |
 | Vibrance | photoRx `vibrance` | D-67: `vibrance` and `saturation`, -100 to 100, in OKLab, lightness and hue kept. **Saturation** multiplies every color's chroma by 1 + s (twice at 100, none at -100). **Vibrance** multiplies it by 1 + v x (1 - c / 0.2)^2 (up to twice for a near-gray, nothing from chroma 0.2), and, for plus, holds skin hues back (centered on OKLCh 60 degrees, 30 either side, smoothstep; 40% of the boost kept at the middle). A color pushed past range (below 0, or above 1 on a finished picture; before rx-raw's tone curve only below 0) is eased back along its own chroma (bisection) rather than clipped per channel, so hue holds. The Raw bar's Vibrance and Saturation are the same engine. |
 | Dehaze | photoRx `dehaze` | D-67: `amount`, -100 to 100, the dark channel prior (He, Sun and Tang 2009), in linear light. Measured on a grid of the whole picture, at most 600 px on the long side (block means): the dark channel is each cell's lowest channel, eroded over a square of 0.02 of the long side; the haze's color is the mean of the top 0.1% of it; the haze map is 0.95 x the dark channel of the grid over that color, refined by a guided filter (reach 0.05 of the long side, edge 0.03) guided by brightness over the haze's color. Each pixel reads the filter's coefficients bilinearly from the grid and applies them to its own brightness, so the map follows edges at any size and previews, zoomed patches and exports agree. Plus: `(I - A) / max(1 - amount x haze, 0.1) + A`. Minus: a veil toward the haze's color, 0.2 to 0.6 of the way by the haze map, times the amount. The Raw bar's Dehaze is the same engine, its grid taken from the sensor through white balance, highlights and the color matrix. About 0.05 s on a preview. |
 | Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.06 s on a 2048 px preview and 0.7 s on 24 MP with every size moved (16 threads). |
@@ -862,8 +865,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - **Zoomed in, only the part on screen runs** (`edit::part`), with the same
   pixels as the whole render there. A step says how far past the part it
   reads: not at all, a margin, or wherever a copy or the frame takes it from.
-  Masks and blending groups are drawn for the part too. Only Zone EQ, Dehaze
-  and glitchRx's glitch steps need the whole photo; the steps up to the last
+  Masks and blending groups are drawn for the part too. Only Zone EQ, Print's
+  zones, Dehaze and glitchRx's glitch steps need the whole photo; the steps up to the last
   of those run on it once, and that picture is kept. The part after each
   slow step is kept as well (`edit::parts`, 192 MB at most), so a slider
   reruns only what is below it.
@@ -944,8 +947,9 @@ its next step (`edit::stop`), and the steps already run stay kept.
   curves with channel tabs and histogram, HSL's color dots; the tabs keep
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
-  remove), the add tab at the edge (its tools by what they are for: Light, Color,
-  EQ, Fix and Effects, a display matter: `palette.ts`), and on a phone the steps as a bottom
+  remove), the add tab at the edge (its tools by what they are for: Black &
+  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; on a gray photo without
+  the color tools, below), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1036,6 +1040,22 @@ its next step (`edit::stop`), and the steps already run stay kept.
   slides on the photo and lets go to pick; under a mouse the lens stays beside
   the pointer and a click picks. Two fingers still zoom, and pick nothing. By
   keyboard: arrows, Shift for ten, Enter, Escape.
+- **A gray photo hides the color tools** from the add list (White balance,
+  Vibrance, HSL, Color balance, Channel mixer, Hue EQ, Neutrals EQ, Gray Mix;
+  `lib/gray.ts`). "Show color tools", the last key of the list, brings them back
+  until the next photo; steps already in the edit always show and run. Gray is
+  measured on the photo itself (`GET /api/photos/{id}/gray`, `rx_develop::is_gray`):
+  99 in 100 places of a copy about 256 px across have an OKLab chroma of 0.016 or
+  less. A raw is color, whatever its embedded preview shows. A photo also counts as
+  gray while a step leaves it so: Gray Mix, or Vibrance's or HSL's saturation at
+  -100, at full opacity and unmasked.
+- **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
+  dots have fixed places across and go up and down only. A tap beside one sends
+  the nearest there, a double tap puts one back, and within 5 of no change a dot
+  settles on it. The setting is ordinary curve text, and a curve with other dots
+  is read where these are. Its pipette works by dragging: press the photo, and
+  the nearest dot to that spot follows the finger up and down, one entry in the
+  history for each drag, until the pipette is put away.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

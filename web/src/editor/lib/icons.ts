@@ -77,6 +77,11 @@ import Scan from '@lucide/svelte/icons/scan';
 import Bandage from '@lucide/svelte/icons/bandage';
 import Puzzle from '@lucide/svelte/icons/puzzle';
 import Wrench from '@lucide/svelte/icons/wrench';
+// 0.19.0's black and white tools and their group, provisional.
+import Film from '@lucide/svelte/icons/film';
+import FlaskConical from '@lucide/svelte/icons/flask-conical';
+import SwatchBook from '@lucide/svelte/icons/swatch-book';
+import Stamp from '@lucide/svelte/icons/stamp';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 export type IconComponent = typeof Mountain;
@@ -172,6 +177,11 @@ const ICONS: Record<string, IconComponent> = {
   lens: Scan,
   retouch: Bandage,
   collage: Puzzle,
+  // 0.19.0, provisional, from the options page: a stamp for Print, a flask
+  // for the toning bath, a swatch book for Gray Mix.
+  graymix: SwatchBook,
+  print: Stamp,
+  toning: FlaskConical,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */
@@ -202,6 +212,8 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   color: Palette,
   fix: Wrench,
   effects: WandSparkles,
+  // Provisional: a strip of film.
+  bw: Film,
 };
 
 /** The effect group's icon; groups added later fall back to sparkles. */

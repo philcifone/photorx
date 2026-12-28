@@ -55,6 +55,9 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("detaileq", "Detail EQ", "light"),
     ("dehaze", "Dehaze", "light"),
     ("zoneeq", "Zone EQ", "light"),
+    ("graymix", "Gray Mix", "color"),
+    ("print", "Print", "light"),
+    ("toning", "Toning", "color"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
     ("hueeq", "Hue EQ", "color"),
@@ -405,9 +408,14 @@ fn spot_in(recipe: &Recipe, w: usize, h: usize, (x, y): (f64, f64)) -> Result<(u
     Ok((px as usize, py as usize))
 }
 
-/// Zone EQ's map (D-67) for step `index`, which must be a Zone EQ step:
-/// where each pixel of the whole photo sits across its zones, 0 to 1, as
-/// the step itself measures it.
+/// Whether a step works by zones, and so has a map of them.
+pub fn has_zones(effect: &str) -> bool {
+    matches!(effect, "zoneeq" | "print")
+}
+
+/// The map of zones for step `index`, which must be a Zone EQ (D-67) or a
+/// Print: where each pixel of the whole photo sits across its zones, 0 to
+/// 1, as the step itself measures it.
 pub fn zone_map(
     recipe: &Recipe,
     index: usize,
@@ -417,16 +425,20 @@ pub fn zone_map(
     let step = recipe
         .steps
         .get(index)
-        .filter(|s| s.effect == "zoneeq")
-        .ok_or_else(|| anyhow::anyhow!("step {} is not a Zone EQ", index + 1))?;
+        .filter(|s| has_zones(&s.effect))
+        .ok_or_else(|| anyhow::anyhow!("step {} has no zones", index + 1))?;
     let input = whole_input(recipe, index, pic, photo_long)?;
     let (w, h) = (input.width() as usize, input.height() as usize);
-    let map = rx_develop::zone_map(input.as_raw(), w, h, &steps::tool_settings(step))
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let map = if step.effect == "print" {
+        rx_develop::print_map(input.as_raw(), w, h)
+    } else {
+        rx_develop::zone_map(input.as_raw(), w, h, &steps::tool_settings(step))
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+    };
     Ok((w, h, map))
 }
 
-/// Where a spot on the picture as shown sits across Zone EQ's zones, in
+/// Where a spot on the picture as shown sits across the step's zones, in
 /// its curve's units (0 to 255), for the pipette.
 pub fn zone_at(
     recipe: &Recipe,
@@ -441,7 +453,7 @@ pub fn zone_at(
 }
 
 /// How much of the photo sits in each of `bins` places across the zones:
-/// the photo's own zones, drawn behind Zone EQ's curve.
+/// the photo's own zones, drawn behind the step's curve.
 pub fn zone_spread(map: &[f32], bins: usize) -> Vec<u32> {
     let mut counts = vec![0u32; bins];
     for &z in map {
@@ -450,7 +462,7 @@ pub fn zone_spread(map: &[f32], bins: usize) -> Vec<u32> {
     counts
 }
 
-/// Zone EQ's map as it lies on the stage's picture, a gray PNG (black for
+/// The step's map as it lies on the stage's picture, a gray PNG (black for
 /// the deepest zone, white for white), the frame and crop applied as Show
 /// clipped's are (`clip_view`).
 pub fn zone_png(
@@ -1607,7 +1619,12 @@ mod tests {
         let png = zone_png(&r, 0, &pic, None).unwrap();
         let shown = image::load_from_memory(&png).unwrap();
         assert_eq!((shown.width(), shown.height()), (30, 20));
-        // Not a Zone EQ: refused.
+        // Print's own zones, by lightness: gray 40 is in I, gray 200 in VIII.
+        let mut print = r.clone();
+        print.steps[0].effect = "print".into();
+        let zone = |x: f64| zone_at(&print, 0, &pic, None, (x, 0.5)).unwrap() / 25.5;
+        assert!((zone(1.0 / 6.0) - 1.6).abs() < 0.3 && (zone(5.0 / 6.0) - 8.1).abs() < 0.3);
+        // No step with zones: refused.
         assert!(zone_map(&recipe_of(&dto(r#"{"steps": []}"#)).unwrap(), 0, &pic, None).is_err());
     }
 

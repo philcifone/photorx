@@ -20,25 +20,29 @@ use std::fmt;
 mod detail;
 mod finish;
 pub mod geometry;
+mod graymix;
 mod haze;
 mod hue;
 mod lens;
 mod light;
 mod local;
 mod mixer;
+mod print;
 mod retouch;
 mod sample;
 pub mod tone;
+mod toning;
 pub mod upright;
 mod vibrance;
 mod zones;
 
 pub use finish::{Grain, Vignette};
 pub use haze::{GRID_LONG as HAZE_GRID_LONG, Haze};
-pub use hue::{Place, place, spread};
+pub use hue::{Place, is_gray, lightness, place, spread};
 pub use lens::{Lens, LensProfile};
 pub use local::{FINEST as DETAIL_FINEST, SPAN_DOUBLINGS as DETAIL_DOUBLINGS};
 pub use mixer::Mixer;
+pub use print::print_map;
 pub use retouch::{
     MAX_POINTS as MAX_STROKE_POINTS, MAX_RADIUS as MAX_SPOT_RADIUS, Retouch, Spot, find_source,
     find_stroke_source, read_spots, write_spots,
@@ -133,6 +137,9 @@ pub enum Across {
     /// Zones of light (D-67, Zone EQ): stops under white, from 8 under
     /// (`ZONE_STOPS`) to white, evenly.
     Zones,
+    /// Lightness (Print): Ansel Adams' eleven zones, 0 (black) to X (paper
+    /// white), evenly, in tenths of CIE lightness.
+    Lightness,
     /// The size of detail (D-67, Detail EQ): the largest at the left,
     /// `DETAIL_DOUBLINGS` doublings down to `DETAIL_FINEST` of the long side.
     Detail,
@@ -155,6 +162,9 @@ pub static TOOLS: &[&ToolInfo] = &[
     &haze::DEHAZE,
     &local::DETAIL_EQ,
     &zones::ZONE_EQ,
+    &graymix::GRAY_MIX,
+    &print::PRINT,
+    &toning::TONING,
     &detail::SHARPEN,
     &finish::VIGNETTE,
     &finish::GRAIN,
@@ -231,6 +241,12 @@ pub enum Prepared {
     Hue(Box<hue::HueCurves>),
     /// Zone EQ (D-67): a gain per zone, the map's reach.
     Zones(Box<zones::ZoneEq>),
+    /// Gray Mix: a color photo into gray, by its colors.
+    GrayMix(Box<graymix::GrayMix>),
+    /// Print: the paper's grade, and each zone lighter or darker.
+    Print(Box<print::Print>),
+    /// Toning: a color for the shadows, one for the highlights, the paper's.
+    Toning(toning::Toning),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
     /// Lighting (D-78): highlights, shadows, white and black point.
@@ -278,6 +294,9 @@ impl Prepared {
             Prepared::Dehaze { amount } => haze::apply(rgb, width, height, *amount),
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
+            Prepared::Print(p) => p.apply(rgb, width, height),
+            Prepared::Toning(t) => t.apply(rgb),
+            Prepared::GrayMix(m) => m.apply(rgb),
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             Prepared::Lighting(l) => l.apply(rgb),
@@ -304,6 +323,8 @@ impl Prepared {
             | Prepared::Vibrance(_)
             | Prepared::Hue(_)
             | Prepared::Mixer(_)
+            | Prepared::Toning(_)
+            | Prepared::GrayMix(_)
             | Prepared::Lighting(_) => Reach::Pixel,
             // Each pixel from itself and where it sits in the whole
             // picture, which `apply_part` is told (0.14.0, slice 4).
@@ -315,9 +336,12 @@ impl Prepared {
                 color,
             } => Reach::Margin(detail::reach(scale, *amount, *radius, *noise, *color)),
             Prepared::DetailEq(d) => Reach::Margin(d.reach(full.0.max(full.1))),
+            // The grade alone is each pixel's own; the zones need the map.
+            Prepared::Print(p) if p.is_pixelwise() => Reach::Pixel,
             // Where a pixel sits changes what they do: the whole picture.
             Prepared::Dehaze { .. }
             | Prepared::Zones(_)
+            | Prepared::Print(_)
             | Prepared::Warp(_)
             | Prepared::Lens(_)
             | Prepared::Retouch(_) => Reach::Whole,
@@ -378,6 +402,10 @@ impl Prepared {
             Prepared::Dehaze { amount } => *amount == 0.0,
             Prepared::Hue(h) => h.is_identity(),
             Prepared::Zones(z) => z.is_identity(),
+            Prepared::Print(p) => p.is_identity(),
+            Prepared::Toning(t) => t.is_identity(),
+            // Untouched, it still turns a photo gray.
+            Prepared::GrayMix(_) => false,
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Lighting(l) => l.is_identity(),
@@ -573,6 +601,9 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "channelmixer" => mixer::mixer(&v, choices(tool, given)?[0] == 0),
         "dehaze" => haze::dehaze(v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
+        "graymix" => graymix::gray_mix(&curves(tool, given)?[0]),
+        "print" => print::print(&curves(tool, given)?[0], v[0]),
+        "toning" => toning::toning(&v, tool.choices[0].choices[choices(tool, given)?[0]]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
         "vignette" => finish::vignette(v[0], v[1], v[2], v[3]),
@@ -638,9 +669,10 @@ mod tests {
                     p.name
                 );
             }
-            // At its defaults, a tool changes nothing.
+            // At its defaults, a tool changes nothing; Gray Mix is added to
+            // turn a photo gray, and does.
             assert!(
-                prepare(t.id, &BTreeMap::new()).unwrap().is_identity(),
+                t.id == "graymix" || prepare(t.id, &BTreeMap::new()).unwrap().is_identity(),
                 "{}",
                 t.id
             );
@@ -667,6 +699,19 @@ mod tests {
                 &[("zones", "0:128/90:200/255:128"), ("size", "20")],
             ),
             ("neutralseq", &[("temperature", "0:90/255:180")]),
+            ("graymix", &[("colors", "19:200/179:40")]),
+            (
+                "print",
+                &[("zones", "0:128/77:200/255:128"), ("grade", "3.5")],
+            ),
+            (
+                "toning",
+                &[
+                    ("shadow_strength", "50"),
+                    ("highlight_strength", "30"),
+                    ("paper", "warm"),
+                ],
+            ),
             (
                 "hueeq",
                 &[
@@ -748,6 +793,10 @@ mod tests {
             ("hueeq", &[("saturation", "0:128/60:200/255:128")]),
             ("channelmixer", &[("blue_green", "40"), ("grays", "free")]),
             ("neutralseq", &[("tint", "0:160/255:100")]),
+            // The zones need the whole picture; the grade alone does not.
+            ("print", &[("grade", "4.5")]),
+            ("graymix", &[("colors", "19:200/179:40")]),
+            ("toning", &[("shadow_strength", "60"), ("balance", "-30")]),
             // Slice 4: where the pixel sits matters to these two.
             (
                 "vignette",

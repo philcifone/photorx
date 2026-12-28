@@ -9,6 +9,10 @@
   // beside the pointer as it moves, and a click takes it. By keyboard, the
   // arrows move the point, Enter takes it. Escape puts the pipette away, and so
   // does its own key.
+  //
+  // With `drag` (Print, Gray Mix) it does not pick and go: a press finds the
+  // dot for the spot, and dragging up or down moves that dot, for as long as
+  // the pipette is out. Nothing is magnified, so the change shows.
   import { onMount } from 'svelte';
   import Magnifier from 'rx-ui/Magnifier.svelte';
   import { app } from '../lib/app.svelte';
@@ -19,6 +23,7 @@
     stage,
     label,
     onpick,
+    drag,
     oncancel,
     cursor = $bindable('crosshair'),
   }: {
@@ -29,6 +34,8 @@
     label: string;
     /** The spot, in shares of the picture shown. */
     onpick: (x: number, y: number) => void;
+    /** Drag from a spot instead: what to do, and what the spot is called. */
+    drag?: { start: (x: number, y: number) => void; by: (up: number) => void; end: () => void; said: string };
     oncancel: () => void;
     cursor?: string;
   } = $props();
@@ -50,25 +57,44 @@
     x: Math.min(rect.x + rect.w - 0.5, Math.max(rect.x + 0.5, p.x)),
     y: Math.min(rect.y + rect.h - 0.5, Math.max(rect.y + 0.5, p.y)),
   });
+  const share = (p: { x: number; y: number }): [number, number] => [(p.x - rect.x) / rect.w, (p.y - rect.y) / rect.h];
   function take() {
-    if (at) onpick((at.x - rect.x) / rect.w, (at.y - rect.y) / rect.h);
+    if (at && !drag) onpick(...share(at));
+    else if (at) {
+      drag!.start(...share(at));
+      drag!.end();
+    }
   }
+
+  $effect(() => {
+    cursor = drag ? 'ns-resize' : 'crosshair';
+  });
+  /** Where a drag began, on the page. */
+  let from = 0;
 
   export function down(e: PointerEvent) {
     held = true;
     look(e);
+    from = e.clientY;
+    if (drag && at) drag.start(...share(at));
   }
   export function move(e: PointerEvent) {
+    if (drag) {
+      if (held) drag.by(from - e.clientY);
+      return;
+    }
     look(e);
   }
   export function up(e: PointerEvent) {
     if (!held) return;
     held = false;
+    if (drag) return drag.end();
     look(e);
     take();
   }
   /** A second finger came down, to zoom: nothing is picked. */
   export function cancel() {
+    if (held) drag?.end();
     held = false;
     at = null;
   }
@@ -107,7 +133,13 @@
   aria-valuenow={at ? Math.round((100 * (at.x - rect.x)) / rect.w) : 0}
   aria-valuetext={spoken}
 >
+  {#if drag}
+    {#if at && drag.said}
+      <b class="spot" style:left="{at.x}px" style:top="{at.y}px"><span>{drag.said}</span></b>
+    {/if}
+  {:else}
   <Magnifier {at} {stage} {beside} from={root?.parentElement} times={TIMES} pixels rev={[app.imageUrl, app.patch]} />
+  {/if}
 </div>
 
 <style>
@@ -116,5 +148,30 @@
     inset: 0;
     outline: none;
     pointer-events: none;
+  }
+
+  /* The spot a drag started from: a ring, and its name above the finger. */
+  .spot {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+  }
+
+  .spot span {
+    position: absolute;
+    left: 50%;
+    bottom: 34px;
+    transform: translateX(-50%);
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: rgb(0 0 0 / 0.72);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
   }
 </style>

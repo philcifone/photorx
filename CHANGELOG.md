@@ -8,6 +8,24 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Gray Mix**, a new step that turns a color photo gray and sets how light each
+  color comes out: a curve with seven dots, a pipette to drag a color from the
+  photo, and keys for colored filters, orthochromatic film and an imitation of
+  infrared.
+- **Print**, a new step for black and white: the paper's grade, from soft (0) to
+  hard (5), and a curve of the eleven zones from black to paper white, whose dots
+  go up and down. Its pipette works on the photo: press a part and drag up or
+  down to lighten or darken that zone.
+- **Toning**, a new step: a color for the shadows and one for the highlights, the
+  balance between them, and a white, warm or cream paper. Selenium, Sepia,
+  Platinum and Cyanotype are keys that show your photo in each and move the
+  sliders for you.
+- On a black and white photo the color tools stay out of the tool list. **Show
+  color tools**, at its end, brings them back.
+- **Black & White**, a group of its own at the top of the tool list.
+
 ### Known issues
 
 - Linux desktop app: another program on the same computer could stop photoRx
