@@ -10,6 +10,13 @@ const LABELS: Record<string, Record<string, string>> = {
   sharpen: { color_noise: 'Color noise' },
   // Lens (0.13.0): the seam each slider closes, as you see it on an edge.
   lens: { red_cyan: 'Red/cyan fringe', blue_yellow: 'Blue/yellow fringe' },
+  // Toning: each color's hue goes by where the color is.
+  toning: {
+    shadow_hue: 'Shadows',
+    shadow_strength: 'Strength',
+    highlight_hue: 'Highlights',
+    highlight_strength: 'Strength',
+  },
 };
 
 /** The card label for `setting` of tool `effect`, if it has one of its own. */

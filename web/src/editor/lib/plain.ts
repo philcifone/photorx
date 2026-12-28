@@ -21,6 +21,7 @@ const KEEPS: Record<string, string[]> = {
   hsl: ['lighten'],
   channelmixer: ['grays'],
   vignette: ['midpoint', 'roundness'],
+  toning: ['balance'],
 };
 
 /** Steps with no More info. Sharpen keeps its: it says to zoom in to judge it. */

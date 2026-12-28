@@ -303,7 +303,7 @@ pub(crate) fn lookup_along(t: &[f32], at: f32) -> f32 {
 }
 
 /// 0 at 0, 1 from 1 up, smooth between.
-fn smoothstep(t: f32) -> f32 {
+pub(crate) fn smoothstep(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

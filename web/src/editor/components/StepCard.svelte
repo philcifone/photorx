@@ -27,6 +27,7 @@
   import { tabbedNames } from '../lib/tabs';
   import HueCurvesField from './HueCurvesField.svelte';
   import ZoneEqField from './ZoneEqField.svelte';
+  import ToningField from './ToningField.svelte';
   import PrintField from './PrintField.svelte';
   import DetailEqField from './DetailEqField.svelte';
   import BlendSection from './BlendSection.svelte';
@@ -142,9 +143,13 @@
             <CollageCard host={app} id={step.uid} disabled={!!app.cropping || !!app.rawing} />
           {/if}
           {#if info.tabs}<TabbedFields {step} {info} />{/if}
+          {#if step.effect === 'toning'}
+            <ToningField uid={step.uid} specs={own} params={step.params} />
+          {:else}
           {#each fields as spec (spec.name)}
             <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
           {/each}
+          {/if}
           {#if printCurve}
             <PrintField uid={step.uid} spec={printCurve} params={step.params} />
           {/if}

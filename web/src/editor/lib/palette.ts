@@ -96,6 +96,7 @@ const SHELF: Record<string, Shelf> = {
   vignette: 'effects',
   // Black and white's; Grain serves color photos as well.
   print: 'bw',
+  toning: 'bw',
   grain: 'bw',
   invert: 'effects',
   collage: 'effects',

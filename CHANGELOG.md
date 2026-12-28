@@ -14,6 +14,10 @@ version always opens in a later one.
   hard (5), and a curve of the eleven zones from black to paper white, whose dots
   go up and down. Its pipette works on the photo: press a part and drag up or
   down to lighten or darken that zone.
+- **Toning**, a new step: a color for the shadows and one for the highlights, the
+  balance between them, and a white, warm or cream paper. Selenium, Sepia,
+  Platinum and Cyanotype are keys that show your photo in each and move the
+  sliders for you.
 - **Black & White**, a group of its own at the top of the tool list. Grain is in
   it now, from Effects.
 

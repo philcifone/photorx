@@ -30,6 +30,7 @@ mod print;
 mod retouch;
 mod sample;
 pub mod tone;
+mod toning;
 pub mod upright;
 mod vibrance;
 mod zones;
@@ -161,6 +162,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &local::DETAIL_EQ,
     &zones::ZONE_EQ,
     &print::PRINT,
+    &toning::TONING,
     &detail::SHARPEN,
     &finish::VIGNETTE,
     &finish::GRAIN,
@@ -239,6 +241,8 @@ pub enum Prepared {
     Zones(Box<zones::ZoneEq>),
     /// Print: the paper's grade, and each zone lighter or darker.
     Print(Box<print::Print>),
+    /// Toning: a color for the shadows, one for the highlights, the paper's.
+    Toning(toning::Toning),
     /// Straighten and perspective: a turn and tilts, which keep the size.
     Warp(geometry::Warp),
     /// Lighting (D-78): highlights, shadows, white and black point.
@@ -287,6 +291,7 @@ impl Prepared {
             Prepared::Hue(h) => h.apply(rgb),
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Print(p) => p.apply(rgb, width, height),
+            Prepared::Toning(t) => t.apply(rgb),
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             Prepared::Lighting(l) => l.apply(rgb),
@@ -313,6 +318,7 @@ impl Prepared {
             | Prepared::Vibrance(_)
             | Prepared::Hue(_)
             | Prepared::Mixer(_)
+            | Prepared::Toning(_)
             | Prepared::Lighting(_) => Reach::Pixel,
             // Each pixel from itself and where it sits in the whole
             // picture, which `apply_part` is told (0.14.0, slice 4).
@@ -391,6 +397,7 @@ impl Prepared {
             Prepared::Hue(h) => h.is_identity(),
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Print(p) => p.is_identity(),
+            Prepared::Toning(t) => t.is_identity(),
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Lighting(l) => l.is_identity(),
@@ -587,6 +594,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "dehaze" => haze::dehaze(v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
         "print" => print::print(&curves(tool, given)?[0], v[0]),
+        "toning" => toning::toning(&v, tool.choices[0].choices[choices(tool, given)?[0]]),
         "straighten" => geometry::straighten(v[0]),
         "perspective" => geometry::perspective(v[0], v[1]),
         "vignette" => finish::vignette(v[0], v[1], v[2], v[3]),
@@ -686,6 +694,14 @@ mod tests {
                 &[("zones", "0:128/77:200/255:128"), ("grade", "3.5")],
             ),
             (
+                "toning",
+                &[
+                    ("shadow_strength", "50"),
+                    ("highlight_strength", "30"),
+                    ("paper", "warm"),
+                ],
+            ),
+            (
                 "hueeq",
                 &[
                     ("saturation", "0:128/60:200/255:128"),
@@ -768,6 +784,7 @@ mod tests {
             ("neutralseq", &[("tint", "0:160/255:100")]),
             // The zones need the whole picture; the grade alone does not.
             ("print", &[("grade", "4.5")]),
+            ("toning", &[("shadow_strength", "60"), ("balance", "-30")]),
             // Slice 4: where the pixel sits matters to these two.
             (
                 "vignette",

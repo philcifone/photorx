@@ -56,6 +56,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("dehaze", "Dehaze", "light"),
     ("zoneeq", "Zone EQ", "light"),
     ("print", "Print", "light"),
+    ("toning", "Toning", "color"),
     ("whitebalance", "White balance", "color"),
     ("hsl", "HSL", "color"),
     ("hueeq", "Hue EQ", "color"),

@@ -32,6 +32,10 @@ back. A project can keep the smushed steps, or leave them out.
   lighten that zone, down to darken it. Or take the pipette, press a part of
   the photo and drag up or down. Each region moves as one, so its texture
   stays.
+- **Toning**: a color for the shadows and one for the highlights, each with
+  its strength, and **Balance** for where they meet. Black and white stay
+  clean. **Paper** tints the sheet itself. The small prints at the bottom
+  are toners: a tap moves the sliders, and you carry on from there.
 - **Grain**: film-like grain, strongest in the midtones. Amount, size and
   roughness; the same grain in the preview and the export.
 
