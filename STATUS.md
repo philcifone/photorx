@@ -39,6 +39,10 @@ Updated 2026-12-27.
 
 ## Waiting on Phil
 
+- **Toning's starting look:** pick one (`docs/options/toning-start/`).
+- **Toners by eye:** selenium, platinum and cyanotype against real prints.
+- **Icons, for now:** film (Black & White), a stamp (Print), a flask (Toning), a
+  swatch book (Gray Mix), an eye (Show color tools).
 - **The Channel mixer's icon:** a blender for now.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
@@ -72,13 +76,13 @@ and merges then.
   `v0.12.1` pinned. Not tried: a mask's name with an iPhone's keyboard up, and the
   New token key.
 
-Black and white, now in 0.19.0, is on the branch `bw-options` (worktree
-`~/coding/photoraxia-bw`): a brief and two rounds of an options page, both
-picked. Not built.
+- **Phase 3: black and white**, on `0.19.0-phase-3`, green, not merged: Print,
+  Toning, Gray Mix, and the color tools hidden on a gray photo. Left: Toning's
+  starting look, after Phil's pick. Not tried: Safari and a real phone.
 
 ## Next up
 
-- **0.19.0, phase 3:** black and white, picked and ready to build.
+- **0.19.0, phase 4:** color (ROADMAP).
 
 Later, no order:
 

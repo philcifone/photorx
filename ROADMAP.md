@@ -19,8 +19,9 @@ with its brief and options round.
 - ✓ **Phase 1: import and small tools.** Merged.
 - ✓ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. Merged. With it, the
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
-- ○ **Phase 3: [black and white](#black-and-white).** Picked, and ready to build;
-  the brief, with the picks, is on the branch `bw-options`.
+- ○ **Phase 3: [black and white](#black-and-white).** Built, on its branch, but for
+  Toning's starting look, which waits for a pick. Brief:
+  `docs/briefs/black-and-white.md`.
 - ○ **Phase 4: color.** [Film looks](#film-looks), and
   [HSL ranges](#hsl-ranges).
 - ○ **Phase 5: finishing.** Import a folder already on the disk, the way a card
@@ -64,15 +65,16 @@ must work really well on **scanned black and white film** (scanRx's
 Brief and options round first, tried on Phil's own scans.
 
 - ○ **The toning you start from is yours** (Phil, 2026-12-27): the look a new
-  Toning step opens with can be picked, saved, and overwritten.
+  Toning step opens with can be picked, saved, and overwritten. Options:
+  `docs/options/toning-start/`.
 - **A scan is already gray**, so Conversion does nothing for it. Tone and
   toning carry the film side, and get the most care.
-- ○ **Tone by zone:** the Zone System (zones 0 to X) and paper grade (0 to
+- ✓ **Tone by zone** (Print): the Zone System (zones 0 to X) and paper grade (0 to
   5), in a darkroom's words. Reuse Zone EQ's engine and Curves where they
   fit rather than build a second one.
-- ○ **Toning:** split toning for shadows and highlights, with darkroom
+- ✓ **Toning:** split toning for shadows and highlights, with darkroom
   presets (selenium, sepia, platinum, cyanotype) and a paper base tint.
-- ○ **Conversion**, for color photos: a mixer (how bright each color
+- ✓ **Conversion** (Gray Mix), for color photos: a mixer (how bright each color
   becomes in gray) with presets: lens filters (red, orange, yellow, green,
   blue), film responses (panchromatic, orthochromatic, infrared-like;
   could follow Ilford's and Kodak's published spectral sensitivity
@@ -83,7 +85,7 @@ Brief and options round first, tried on Phil's own scans.
 
 #### The tool list on a gray picture
 
-○ Phil's idea: tools that cannot help a gray picture get out of the way,
+✓ Phil's idea: tools that cannot help a gray picture get out of the way,
 so the list does not grow cluttered. Not a second view: the same list,
 filtered.
 

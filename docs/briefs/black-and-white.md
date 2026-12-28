@@ -1,9 +1,9 @@
-# Brief: black and white (0.18.0, part 3)
+# Brief: black and white (0.19.0, phase 3)
 
 Size: big feature. Options: round two is
 `docs/options/black-and-white-2/index.html` (serve `docs/options`, open
 `/black-and-white-2/`), seven questions, picked below; round one is
-`docs/options/black-and-white/`. What is planned: ROADMAP, "Part 3". This holds
+`docs/options/black-and-white/`. What is planned: ROADMAP, "Black and white". This holds
 the problem, the limits, and what the engine needs.
 
 **Problem.** A black and white photo has only its tones, and photoRx has no
@@ -49,14 +49,14 @@ can show it.
 2. **The colors:** the same curve, with seven dots.
 3. **Filters and toners:** keys below, which only move the dots or sliders above
    them, so nothing is hidden behind a preset.
-4. **What else is on Print:** less.
+4. **What else is on Print:** less: the grade and the zones.
 5. **Three steps,** not one.
 6. **Color tools on a gray photo:** hidden.
 7. **The names:** plain.
 
 And Toning's starting look is the user's: pick it, save the present one as it, or
-overwrite it. Where that is kept (a setting, or a saved look the step starts
-from) is to be drawn before it is built.
+overwrite it. Where that is kept is drawn in
+`docs/options/toning-start/index.html`, to be picked before it is built.
 
 ## The states
 
@@ -79,8 +79,6 @@ from) is to be drawn before it is built.
   higher is steeper and lower flatter, in halves. Zones first, then grade.
 - **Dots that stay put** are `CurveField` with its points locked across; the
   setting is the same curve text (`IN:OUT/...`), so the renderer reads any curve.
-- **Print's order:** exposure (linear light), blacks and whites, zones, grade. The
-  zones are read after the first two, so a dot means what is on the screen.
 - **Color into gray** is one curve round OKLCh's hues, in stops, scaled by chroma,
   so grays never move. A filter or film (its shares of linear red, green and blue)
   only works out where the dots go. Infrared can only be imitated.
@@ -89,10 +87,25 @@ from) is to be drawn before it is built.
   faded out at pure black and paper white; the paper's tint multiplies.
 - All live in `rx-develop`, 16 bits in and out, so glitchRx can have them.
 
-## Before building
+## Measured before building
 
-- The page's filters, films and toners are guesses by eye. Look up published
-  transmission curves (Wratten 8, 21, 25, 58, 47) and film sensitivities, and
-  check toners against real prints.
-- How gray is gray: measure Phil's scans and near-gray color photos.
-- Sharpen and noise reduction on real grain.
+- **Filters and films.** Kodak's Wratten tables (8, 21, 25, 58, 47) with Tri-X's
+  published sensitivity give filter factors near Kodak's own: 2.3 for 2 (8), 9.7
+  for 8 (25), 5.4 for 6 (47); 9.5 for 6 (58) is the worst. A yellow filter does
+  much less than the options page guessed. Ortho is Ilford Ortho Plus. Infrared is
+  past what a photo holds: an imitation. Sources: Kodak's Wratten booklet
+  (pacificrimcamera.com/rl/03844/03844.pdf), F-4017 for Tri-X, Ilford's data sheets.
+- **Toners.** Measured colors were found for sepia only (US patent 6,479,225).
+  Selenium, platinum and cyanotype are by eye, to be checked against real prints.
+  The page's platinum and cyanotype also lifted the blacks, which no slider showed:
+  dropped. Its warm and cream papers were about twice as yellow as that patent's
+  prints: softened.
+- **Paper grades** follow Ilford's exposure ranges for Multigrade IV RC.
+- **How gray is gray.** Gray scans kept as RGB reach an OKLab chroma of 0.013; the
+  palest color photos (fog) start at 0.024. The limit is 0.016. A strongly toned
+  scan counts as color.
+- **Sharpening real grain** (a 35 mm and a medium format scan). At the default
+  radius it mostly sharpens the grain: up 16 to 20%, edges 2 to 3%. Radius 2.5 with
+  noise at 30 is the other way round: edges up 16 to 21%, grain down a third or
+  more. Noise at 20 alone takes out about half the grain and leaves edges be.
+  Nothing in the step had to change.

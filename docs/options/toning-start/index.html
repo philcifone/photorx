@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Toning's starting look · photoRx options</title>
+<!-- Where the look a new Toning step opens with is kept (docs/briefs/black-and-white.md).
+     Working mock-ups: the toning sums are the app's (web/src/editor/lib/toners.ts).
+     Serve docs/options (for ../fonts):
+       python -m http.server 7995 --bind 0.0.0.0 -d docs/options
+     The photo: Ansel Adams, The Tetons and the Snake River, 1942 (National Archives, public domain). -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('photorx-toning-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}</script>
+<style>
+@font-face { font-family: 'Young Serif'; src: url(../fonts/YoungSerif-Regular.ttf); font-display: swap; }
+@font-face { font-family: 'Outfit'; src: url(../fonts/Outfit-Regular.ttf); font-weight: 100 900; font-display: swap; }
+:root { --bg:#f2e9d2; --card:#fbf7ec; --fill:rgb(60 56 54/.07); --strong:rgb(60 56 54/.16); --line:#ddd2b4; --fg:#3c3836; --dim:#7c6f64; --accent:#79740e; --on:#fbf7ec; --soft:rgb(121 116 14/.16); --danger:#9d0006; --stage:#c8c8c8; color-scheme:light }
+:root[data-theme=dark] { --bg:#1d2021; --card:#282828; --fill:rgb(235 219 178/.08); --strong:rgb(235 219 178/.16); --line:#3a3735; --fg:#ebdbb2; --dim:#a08f7e; --accent:#b8bb26; --on:#1d2021; --soft:rgb(184 187 38/.18); --danger:#fb4934; --stage:#2f2f2f; color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 Outfit,system-ui,sans-serif; padding:24px 16px 60px }
+main { max-width:1240px; margin:auto }
+h1,h2,h3 { font-family:'Young Serif',Georgia,serif; font-weight:400; margin:0 }
+h1 { font-size:1.6rem } h2 { font-size:1.2rem } h3 { font-size:1.05rem }
+.top { display:flex; justify-content:space-between; gap:16px; align-items:start }
+.lead { max-width:62ch; color:var(--dim); margin:.6em 0 1.6em }
+.opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:28px }
+.opt { min-width:0 } .opt>p { margin:.4em 0 .8em; color:var(--dim); min-height:5.8em }
+.opt b { color:var(--fg); font-weight:600 }
+.rec h2::after { content:'Recommended'; font:600 .75rem Outfit; margin-left:10px; color:var(--on); background:var(--accent); border-radius:99px; padding:3px 10px; vertical-align:3px }
+.phone { max-width:390px; border:1px solid var(--line); border-radius:22px; overflow:hidden; background:var(--bg) }
+.rec .phone { outline:3px solid var(--accent); outline-offset:3px }
+.stage { background:var(--stage); padding:10px } .stage canvas { display:block; width:100% }
+.card { margin:12px; padding:12px 14px 14px; background:var(--card); border-radius:14px; box-shadow:0 1px 3px rgb(0 0 0/.25) }
+.name { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); padding-bottom:9px; margin-bottom:6px }
+button { font:inherit; color:inherit; background:var(--fill); border:0; border-radius:9px; padding:8px 12px; cursor:pointer; min-height:36px }
+button:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+button:disabled { opacity:.45; cursor:default }
+button.text { background:none; color:var(--accent); padding:6px 4px; font-weight:600 }
+.go { background:var(--accent); color:var(--on); font-weight:600 }
+label.row { display:grid; grid-template-columns:5.4em 1fr 2.2em; gap:10px; align-items:center; min-height:34px; font-size:.86rem; color:var(--dim) }
+label.row output { text-align:right; color:var(--fg) }
+input[type=range] { width:100%; accent-color:var(--accent); margin:0 }
+input.hue { appearance:none; height:6px; border-radius:3px; background:linear-gradient(to right,oklch(.68 .12 0),oklch(.68 .12 60),oklch(.68 .12 120),oklch(.68 .12 180),oklch(.68 .12 240),oklch(.68 .12 300),oklch(.68 .12 360)) }
+input.hue::-webkit-slider-thumb { appearance:none; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgb(0 0 0/.4) }
+.prints { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; margin-top:10px }
+.prints button { padding:0; background:none; font-size:.68rem; color:var(--dim); min-width:0; min-height:0; line-height:1.3 }
+.prints canvas { display:block; width:100%; border-radius:7px; margin-bottom:4px }
+.prints .on { color:var(--fg) } .prints .on canvas,.prints .on .empty { outline:2px solid var(--accent); outline-offset:2px }
+.empty { display:grid; place-items:center; aspect-ratio:3/2; border:1.5px dashed var(--dim); border-radius:7px; margin-bottom:4px; font-size:1.1rem }
+.line { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; font-size:.85rem; min-height:36px; color:var(--dim) }
+.line .is { color:var(--fg) }
+.new { display:flex; gap:8px; margin:0 12px 14px } .new button { flex:1 }
+.set { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:.9rem } select { font:inherit; color:inherit; background:var(--fill); border:0; border-radius:9px; padding:8px; min-height:36px } option { background:var(--card) }
+.q { margin-top:36px; max-width:70ch } .q li { margin:.5em 0 }
+</style></head><body><main>
+<div class="top"><h1>Toning's starting look</h1><button id="theme">Light or dark</button></div>
+<p class="lead">Where is the look a new Toning step opens with? All three work: move the sliders, tap a toner, save, then press <b>Add a new step</b> to see what it opens with. Whichever you pick, the look is copied into the step when you add it, so changing it later never touches an edit you already made.</p>
+<div class="opts">
+<section class="opt" data-o="A"><h2>A. One line on the card</h2><p>Under the toners: <b>Start new steps like this</b>. Pressing it again on another look replaces it. The least to learn, but you only see your look by adding a step, and a changed step has no way back to it.</p></section>
+<section class="opt rec" data-o="B"><h2>B. A print of your own</h2><p>A sixth print, <b>Mine</b>, beside the toners. New steps open with it, and a tap brings it back at any time, on any photo. Saving over it asks first, in place. The prints get a little narrower: about 47 points each on a phone instead of 58.</p></section>
+<section class="opt" data-o="C"><h2>C. In Settings</h2><p>Settings gets <b>New Toning steps start with</b>: a toner, or the look you used last. The card stays as it is. But it is far from where you see the picture, and a look you made by hand is kept only until you make the next one.</p></section>
+</div>
+<div class="q"><h2>What I need from you</h2><ol>
+<li><b>A, B or C?</b> I would build B: it does all three things you asked for (pick, save, overwrite) with the prints already there.</li>
+<li><b>Does the look include Balance and Paper?</b> I would say yes: all six controls. Opacity and masks stay out.</li>
+<li><b>The name "Mine".</b> Yours to change.</li>
+<li><b>Where it is saved:</b> in the server's settings file, so the phone and the computer share it. That is a new entry in a saved format, so it gets its own commit, and an older photoRx must be able to ignore it.</li>
+</ol></div>
+</main>
+<script>
+const T=[['None',[30,0,70,0]],['Selenium',[345,19,20,6]],['Sepia',[46,54,62,35]],['Platinum',[62,20,80,15]],['Cyanotype',[254,74,236,32]]];
+const PAPER={White:[1,1,1],Warm:[1,.9591,.8969],Cream:[1,.9146,.7827]};
+const plain=()=>({s:[30,0,70,0],b:0,p:'White'}), copy=l=>({s:[...l.s],b:l.b,p:l.p}), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const sm=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+function toned(g,l){const v=g/255,y=v<=.04045?v/12.92:((v+.055)/1.055)**2.4,o=y>.008856452?1.16*Math.cbrt(y)-.16:9.032963*y,hi=sm(o+l.b*.004),f=sm(o/.16)*(1-sm((o-.86)/.14));
+ const c=(h,s)=>[s*.001*Math.cos(h*Math.PI/180),s*.001*Math.sin(h*Math.PI/180)],[S,H]=[c(l.s[0],l.s[1]),c(l.s[2],l.s[3])],[a,b]=[0,1].map(i=>f*(S[i]+(H[i]-S[i])*hi)),L=Math.cbrt(y),p=(L+.39633778*a+.21580376*b)**3,q=(L-.105561346*a-.06385417*b)**3,r=(L-.08948418*a-1.2914855*b)**3;
+ return [4.0767417*p-3.3077116*q+.23096994*r,-1.268438*p+2.6097574*q-.34131938*r,-.0041960863*p-.7034186*q+1.7076147*r].map((x,i)=>{x=Math.min(1,Math.max(0,x))*PAPER[l.p][i];return 255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)})}
+const img=new Image();
+function draw(cv,l,w,h){cv.width=w;cv.height=h;const c=cv.getContext('2d',{willReadFrequently:true}),k=Math.max(w/img.width,h/img.height);c.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k);const d=c.getImageData(0,0,w,h),t=Array.from({length:256},(_,g)=>toned(g,l));for(let i=0;i<d.data.length;i+=4){const o=t[d.data[i]];d.data[i]=o[0];d.data[i+1]=o[1];d.data[i+2]=o[2]}c.putImageData(d,0,0)}
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const n in a)n in e?e[n]=a[n]:e.setAttribute(n,a[n]);e.append(...k);return e};
+function option(sec){
+ const o=sec.dataset.o; let now=plain(), start=null, last=null, choice='None', n=1, ask=false, timer;
+ const stage=el('canvas',{role:'img',ariaLabel:'The photo, toned'}), card=el('div',{className:'card'}), extra=el('div');
+ const opens=()=>o==='C'?(choice==='The last one used'?last??plain():{...plain(),s:[...T.find(t=>t[0]===choice)[1]]}):start??plain();
+ const add=el('button',{textContent:'Add a new step',onclick(){if(o==='C')last=copy(now);now=copy(opens());n++;ask=false;build()}});
+ sec.append(el('div',{className:'phone'},el('div',{className:'stage'},stage),card,extra,el('div',{className:'new'},add)));
+ const paint=()=>draw(stage,now,480,346);
+ function save(){start=copy(now);ask=false;build()}
+ function foot(){
+  const f=el('div',{className:'line'});
+  if(o==='A'){ if(start&&same(start,now))f.append(el('span',{className:'is',textContent:'New steps start like this'}),el('button',{className:'text',textContent:'Start plain',onclick(){start=null;build()}}));
+   else f.append(el('span',{textContent:start?'New steps start with another look':'New steps start plain'}),el('button',{className:'text',textContent:'Start new steps like this',onclick:save})) }
+  if(o==='B'){ if(start&&same(start,now))f.append(el('span',{className:'is',textContent:'New steps open with Mine'}),el('button',{className:'text',textContent:'Clear Mine',onclick(){start=null;build()}}));
+   else if(ask)f.append(el('span',{className:'is',textContent:'Replace Mine with this look?'}),el('span',{},el('button',{className:'text',textContent:'Cancel',onclick(){ask=false;build()}}),el('button',{className:'go',textContent:'Replace',onclick:save})));
+   else f.append(el('span',{textContent:start?'':'New steps open plain'}),el('button',{className:'text',textContent:start?'Save over Mine':'Save as Mine',onclick(){if(!start)return save();ask=true;clearTimeout(timer);timer=setTimeout(()=>{if(ask){ask=false;build()}},5000);build()}})) }
+  return f }
+ function build(){
+  const rows=[['Shadows',0,360,'hue'],['Strength',1,100],['Highlights',2,360,'hue'],['Strength',3,100]].map(([name,i,max,c])=>slider(name,now.s[i],0,max,c,v=>now.s[i]=v));
+  rows.push(slider('Balance',now.b,-100,100,'',v=>now.b=v));
+  const paper=el('label',{className:'row'},'Paper'); const sel=el('select',{ariaLabel:'Paper',onchange(){now.p=sel.value;build()}},...Object.keys(PAPER).map(p=>el('option',{textContent:p,selected:p===now.p}))); paper.append(sel);
+  const prints=el('div',{className:'prints'});
+  const print=(name,l,on,go)=>{const c=el('canvas');draw(c,l,120,80);return el('button',{className:on?'on':'',ariaPressed:String(on),onclick:go},c,name)};
+  T.forEach(([name,s])=>prints.append(print(name,{s,b:0,p:now.p},same(s,now.s)||(name==='None'&&!now.s[1]&&!now.s[3]),()=>{now.s=[...s];ask=false;build()})));
+  if(o==='B')prints.append(start?print('Mine',start,same(start,now),()=>{now=copy(start);ask=false;build()}):el('button',{ariaLabel:'Save this look as Mine',onclick:save},el('span',{className:'empty',textContent:'+'}),'Mine'));
+  card.replaceChildren(el('div',{className:'name'},el('h3',{textContent:'Toning'}),el('span',{textContent:'step '+n,style:'color:var(--dim);font-size:.8rem'})),...rows,paper,prints,...(o==='C'?[]:[foot()]));
+  if(o==='C'){const s=el('select',{ariaLabel:'New Toning steps start with',onchange(){choice=s.value}},...[...T.map(t=>t[0]),'The last one used'].map(c=>el('option',{textContent:c,selected:c===choice})));extra.replaceChildren(el('div',{className:'card'},el('div',{className:'name'},el('h3',{textContent:'Settings'})),el('div',{className:'set'},'New Toning steps start with',s)))}
+  paint() }
+ function slider(name,v,min,max,c,set){const out=el('output',{textContent:v}),r=el('input',{type:'range',min,max,className:c||'',ariaLabel:name});r.value=v;r.oninput=()=>{set(+r.value);out.textContent=r.value;paint()};r.onchange=()=>build();return el('label',{className:'row'},name,r,out)}
+ build() }
+img.onload=()=>document.querySelectorAll('.opt').forEach(option); img.src='tetons.webp';
+theme.onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('photorx-toning-theme',t)}catch{}};
+</script></body></html>
