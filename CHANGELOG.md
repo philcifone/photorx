@@ -11,7 +11,7 @@ version always opens in a later one.
 ### Added
 
 - **Canvas**, a third tab on the crop screen: put the finished picture on a canvas with
-  a border, in inches or centimeters, by dragging its sides or picking a ratio or a paper
+  a border, in inches or centimeters, by dragging its sides, picking a ratio or typing the
   size. Lock the size and the export is made at just that many inches and dpi, shrunk to
   it but never enlarged. Add shapes and text around the photo or over it.
 - **Text**, a new step that writes on the photo: 22 fonts, a color, spacing, alignment,
