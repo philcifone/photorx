@@ -107,8 +107,11 @@
 
   // A long press (a finger held still on a cell) starts select mode
   // (D-51). A finger that moves first is scrolling, and the browser then
-  // cancels the pointer, which cancels the press.
-  const HOLD_MS = 450;
+  // cancels the pointer, which cancels the press. So does the page scrolling
+  // under it, however that began: an iPhone's scroll bar is dragged by holding
+  // it first, over the cells at the right edge, where no hold starts at all.
+  const HOLD_MS = 600;
+  const BAR = 30; // px
   const SLOP = 10; // px a finger may wander and still be holding
   let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
   let held = false;
@@ -133,16 +136,21 @@
       return;
     }
     if (!touched || !onhold) return;
+    if (box && e.clientX > box.getBoundingClientRect().right - BAR) return;
     holding = i;
     const timer = setTimeout(() => {
       hold = null;
       holding = null;
       held = true;
       navigator.vibrate?.(10);
+      // In select mode, keep the finger down and slide: the run it crosses is
+      // selected too (Google Photos' gesture), and the page does not scroll.
+      // The hold that starts select mode takes the one photo only.
+      const slides = selecting;
       onhold(i);
-      // Keep the finger down and slide: the run it crosses is selected
-      // too (Google Photos' gesture), and the page does not scroll.
-      if (onsweep) sweep = { from: i, to: i, x: 0, y: 0, add: true, on: true, touch: true };
+      if (!slides || !onsweep) return;
+      sweep = { from: i, to: i, x: 0, y: 0, add: true, on: true, touch: true };
+      onsweep(i, i, true, 'start');
     }, HOLD_MS);
     hold = { x: e.clientX, y: e.clientY, timer };
   }
@@ -159,8 +167,8 @@
 
   // --- sweeping: selecting a run by dragging across it (0.11.0) ---------
   //
-  // A mouse drag from one cell to another, or a finger held until select
-  // mode starts and then slid, selects every cell between where it began
+  // A mouse drag from one cell to another, or in select mode a finger held
+  // and then slid, selects every cell between where it began
   // and where it is, in the grid's order (a run, as Shift-click makes, not
   // a rectangle). Near the top or bottom edge the grid scrolls by itself,
   // faster the closer the pointer is. The cell under the pointer is found
@@ -403,6 +411,7 @@
     el.addEventListener('touchmove', touchSweep, { passive: false });
     el.addEventListener('touchend', touchSweepEnd, opts);
     el.addEventListener('touchcancel', touchSweepEnd, opts);
+    window.addEventListener('scroll', letGo, { passive: true, capture: true });
     return () => {
       el.removeEventListener('touchstart', touchstart);
       el.removeEventListener('touchmove', touchmove);
@@ -411,6 +420,7 @@
       el.removeEventListener('touchmove', touchSweep);
       el.removeEventListener('touchend', touchSweepEnd);
       el.removeEventListener('touchcancel', touchSweepEnd);
+      window.removeEventListener('scroll', letGo, { capture: true });
     };
   });
 

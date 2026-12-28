@@ -180,10 +180,10 @@
     {/each}
   </div>
 
-  <!-- Edited photos only: the grid badge's own icon. -->
+  <!-- Edited photos only: the grid badge's own icon, which glows while on. -->
   <button
-    class="key editedkey"
-    class:on={filter.edited}
+    class="raised glow editedkey"
+    class:lit={filter.edited}
     class:contradicted={stale.edited}
     aria-pressed={!!filter.edited}
     aria-label="Edited"
@@ -371,6 +371,7 @@
     place-items: center;
     flex: none;
     width: 40px;
+    height: 34px;
     padding: 0;
   }
   .sortkey {
