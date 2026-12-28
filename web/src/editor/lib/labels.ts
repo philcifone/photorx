@@ -16,3 +16,14 @@ const LABELS: Record<string, Record<string, string>> = {
 export function settingLabel(effect: string | undefined, setting: string): string | null {
   return (effect && LABELS[effect]?.[setting]) || null;
 }
+
+/** Settings whose slider moves in bigger steps than its numbers allow: a
+ *  paper's grades come in halves. Typed, any value goes. */
+const STEPS: Record<string, Record<string, number>> = {
+  print: { grade: 0.5 },
+};
+
+/** The step of the slider for `setting` of tool `effect`, if it has its own. */
+export function settingStep(effect: string | undefined, setting: string): number | null {
+  return (effect && STEPS[effect]?.[setting]) || null;
+}

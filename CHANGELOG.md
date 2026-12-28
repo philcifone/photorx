@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Added
+
+- **Print**, a new step for black and white: the paper's grade, from soft (0) to
+  hard (5), and a curve of the eleven zones from black to paper white, whose dots
+  go up and down. Its pipette works on the photo: press a part and drag up or
+  down to lighten or darken that zone.
+- **Black & White**, a group of its own at the top of the tool list. Grain is in
+  it now, from Effects.
+
 ### Known issues
 
 - Linux desktop app: another program on the same computer could stop photoRx

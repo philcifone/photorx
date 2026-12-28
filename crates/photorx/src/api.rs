@@ -2787,14 +2787,14 @@ struct NeutralRequest {
 /// The white balance that makes the clicked spot neutral grey. The spot is
 /// followed back through the crop and the frame to the photo's own pixels,
 /// where the raw's sensor data is read.
-/// What `zone_view` is asked: the edit and its Zone EQ step, from 0.
+/// What `zone_view` is asked: the edit and its Zone EQ or Print step, from 0.
 #[derive(Deserialize)]
 struct ZoneRequest {
     recipe: RecipeDto,
     step: usize,
 }
 
-/// Zone EQ's map (D-67, layout C's map key): a gray PNG at the preview's
+/// Zone EQ's or Print's map (D-67, layout C's map key): a gray PNG at the preview's
 /// size, black for the deepest zone and white for white, lying on the
 /// stage's picture (its frame and crop applied).
 async fn zone_view(
@@ -5503,7 +5503,7 @@ async fn color_at(
         let spot = (req.x, req.y);
         let rgb = crate::edit::color_at(&recipe, req.step, &pic, long, spot)?;
         let zone = match recipe.steps.get(req.step) {
-            Some(s) if s.effect == "zoneeq" => {
+            Some(s) if crate::edit::has_zones(&s.effect) => {
                 Some(crate::edit::zone_at(&recipe, req.step, &pic, long, spot)?)
             }
             _ => None,

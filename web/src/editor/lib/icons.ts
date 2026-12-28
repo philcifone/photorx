@@ -79,6 +79,7 @@ import Puzzle from '@lucide/svelte/icons/puzzle';
 import Wrench from '@lucide/svelte/icons/wrench';
 // 0.19.0's black and white tools and their group, provisional.
 import Film from '@lucide/svelte/icons/film';
+import Stamp from '@lucide/svelte/icons/stamp';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 export type IconComponent = typeof Mountain;
@@ -174,6 +175,8 @@ const ICONS: Record<string, IconComponent> = {
   lens: Scan,
   retouch: Bandage,
   collage: Puzzle,
+  // 0.19.0, provisional, from the options page: a stamp for Print.
+  print: Stamp,
 };
 
 /** The effect's icon; effects added later fall back to sparkles. */

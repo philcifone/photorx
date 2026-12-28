@@ -32,7 +32,7 @@ export interface ColorAt {
   brightness: number;
   color: number;
   gray: number;
-  /** For a Zone EQ step: where the spot sits across its zones, 0 to 255. */
+  /** For a Zone EQ or Print step: where the spot sits across its zones, 0 to 255. */
   zone?: number;
 }
 

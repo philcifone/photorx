@@ -27,6 +27,7 @@
   import { tabbedNames } from '../lib/tabs';
   import HueCurvesField from './HueCurvesField.svelte';
   import ZoneEqField from './ZoneEqField.svelte';
+  import PrintField from './PrintField.svelte';
   import DetailEqField from './DetailEqField.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
@@ -51,11 +52,13 @@
   const zoneCurve = $derived(own.find((p) => p.kind === 'zone-curve'));
   // And Detail EQ's (D-67, option B).
   const detailCurve = $derived(own.find((p) => p.kind === 'detail-curve'));
+  // Print's: eleven dots that stay put, grade first (0.19.0).
+  const printCurve = $derived(own.find((p) => p.kind === 'print-curve'));
   // Settings that apply in the step's current mode only (invert's channel
   // and threshold, D-84) hide in the others.
   const fields = $derived(
     own.filter((p) => !tabbed?.has(p.name)).filter(
-      (p) => !isCurveOfHue(p) && p.kind !== 'zone-curve' && p.kind !== 'detail-curve' && paramShown(info!, p.name, step.params),
+      (p) => !isCurveOfHue(p) && p.kind !== 'zone-curve' && p.kind !== 'print-curve' && p.kind !== 'detail-curve' && paramShown(info!, p.name, step.params),
     ),
   );
   /** The notes for the values picked (invert: its mode's), for More info. */
@@ -142,6 +145,9 @@
           {#each fields as spec (spec.name)}
             <ParamField uid={step.uid} {spec} value={step.params[spec.name]} />
           {/each}
+          {#if printCurve}
+            <PrintField uid={step.uid} spec={printCurve} params={step.params} />
+          {/if}
           {#if hueCurves.length}
             <HueCurvesField uid={step.uid} specs={hueCurves} params={step.params} />
           {/if}

@@ -112,6 +112,21 @@ fn zone_of([r, g, b]: [f32; 3]) -> f32 {
 /// The smoothed map of a picture (see the module comment), with the
 /// linear light it was measured on.
 fn map_of<S: Sample>(rgb: &[S], w: usize, h: usize, reach: f64) -> (Vec<f32>, Vec<[f32; 3]>) {
+    area_map(rgb, w, h, reach, EDGE, zone_of)
+}
+
+/// A map of the picture's areas, for any scale of brightness (Zone EQ's
+/// stops, Print's lightness): each pixel `measure`d from its linear light,
+/// then smoothed over `reach` of the long side, borders of `edge` or more
+/// kept. With the linear light it was measured on.
+pub(crate) fn area_map<S: Sample>(
+    rgb: &[S],
+    w: usize,
+    h: usize,
+    reach: f64,
+    edge: f32,
+    measure: impl Fn([f32; 3]) -> f32 + Sync,
+) -> (Vec<f32>, Vec<[f32; 3]>) {
     let linear: Vec<f32> = (0..=S::MAX)
         .map(|i| to_linear(i as f64 / S::MAX as f64) as f32)
         .collect();
@@ -125,14 +140,14 @@ fn map_of<S: Sample>(rgb: &[S], w: usize, h: usize, reach: f64) -> (Vec<f32>, Ve
             ];
         }
     });
-    let mut zones = vec![0.0f32; w * h];
-    crate::rows(&mut zones, w, |y, row| {
+    let mut map = vec![0.0f32; w * h];
+    crate::rows(&mut map, w, |y, row| {
         for (o, &p) in row.iter_mut().zip(&lin[y * w..]) {
-            *o = zone_of(p);
+            *o = measure(p);
         }
     });
     let radius = (reach * w.max(h) as f64).max(1.0);
-    (base_layer(&zones, w, h, radius, EDGE), lin)
+    (base_layer(&map, w, h, radius, edge), lin)
 }
 
 /// The map of an 8-bit picture with a Zone EQ step's settings, 0 to 1

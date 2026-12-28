@@ -66,7 +66,7 @@ side.
 - **Keywords, titles, captions and notes**, one photo at a time or for a
   selection.
 - **Edit** as a list of steps: exposure, white balance, levels, curves,
-  HSL, vibrance, dehaze, Zone EQ, Detail EQ, Hue EQ, Neutrals EQ,
+  HSL, vibrance, dehaze, Print, Zone EQ, Detail EQ, Hue EQ, Neutrals EQ,
   a channel mixer, Collage, sharpening and more, with masks, crop, quarter
   turns, straighten and perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
   bits, and scanRx's film frames (`.snrx`) open by their positive. Edits live in

@@ -24,6 +24,17 @@ back. A project can keep the smushed steps, or leave them out.
 
 ## The tools
 
+**Black & White**
+
+- **Print**: a print's two controls. **Grade** is the paper's contrast, from
+  0 (soft) to 5 (hard); 2 changes nothing. Under it, the eleven zones from
+  black (0) to paper white (X), with V as middle gray: drag a dot up to
+  lighten that zone, down to darken it. Or take the pipette, press a part of
+  the photo and drag up or down. Each region moves as one, so its texture
+  stays.
+- **Grain**: film-like grain, strongest in the midtones. Amount, size and
+  roughness; the same grain in the preview and the export.
+
 **Light**
 
 - **Exposure**: brighter or darker, in stops.
@@ -85,8 +96,6 @@ A dot on a tab means that tab changes something.
 
 - **Vignette**: darken the corners to draw the eye in, or lighten them.
   Midpoint, roundness and feather shape it; it follows your crop.
-- **Grain**: film-like grain, strongest in the midtones. Amount, size and
-  roughness; the same grain in the preview and the export.
 - **Invert**: a negative, and six other ways to turn colors over.
 - **Collage**: cut pieces out of the photo with the mask tools and place
   copies of them: move, size, turn or flip each one, and drag their tiles
