@@ -20,6 +20,7 @@ use std::fmt;
 mod detail;
 mod finish;
 pub mod geometry;
+mod graymix;
 mod haze;
 mod hue;
 mod lens;
@@ -161,6 +162,7 @@ pub static TOOLS: &[&ToolInfo] = &[
     &haze::DEHAZE,
     &local::DETAIL_EQ,
     &zones::ZONE_EQ,
+    &graymix::GRAY_MIX,
     &print::PRINT,
     &toning::TONING,
     &detail::SHARPEN,
@@ -239,6 +241,8 @@ pub enum Prepared {
     Hue(Box<hue::HueCurves>),
     /// Zone EQ (D-67): a gain per zone, the map's reach.
     Zones(Box<zones::ZoneEq>),
+    /// Gray Mix: a color photo into gray, by its colors.
+    GrayMix(Box<graymix::GrayMix>),
     /// Print: the paper's grade, and each zone lighter or darker.
     Print(Box<print::Print>),
     /// Toning: a color for the shadows, one for the highlights, the paper's.
@@ -292,6 +296,7 @@ impl Prepared {
             Prepared::Zones(z) => z.apply(rgb, width, height),
             Prepared::Print(p) => p.apply(rgb, width, height),
             Prepared::Toning(t) => t.apply(rgb),
+            Prepared::GrayMix(m) => m.apply(rgb),
             Prepared::Warp(w) => w.apply(rgb, width, height),
             Prepared::Vignette(v) => v.apply(rgb, width, height),
             Prepared::Lighting(l) => l.apply(rgb),
@@ -319,6 +324,7 @@ impl Prepared {
             | Prepared::Hue(_)
             | Prepared::Mixer(_)
             | Prepared::Toning(_)
+            | Prepared::GrayMix(_)
             | Prepared::Lighting(_) => Reach::Pixel,
             // Each pixel from itself and where it sits in the whole
             // picture, which `apply_part` is told (0.14.0, slice 4).
@@ -398,6 +404,8 @@ impl Prepared {
             Prepared::Zones(z) => z.is_identity(),
             Prepared::Print(p) => p.is_identity(),
             Prepared::Toning(t) => t.is_identity(),
+            // Untouched, it still turns a photo gray.
+            Prepared::GrayMix(_) => false,
             Prepared::Warp(w) => w.is_identity(),
             Prepared::Vignette(v) => v.is_identity(),
             Prepared::Lighting(l) => l.is_identity(),
@@ -593,6 +601,7 @@ pub fn prepare(id: &str, given: &BTreeMap<String, String>) -> Result<Prepared, E
         "channelmixer" => mixer::mixer(&v, choices(tool, given)?[0] == 0),
         "dehaze" => haze::dehaze(v[0]),
         "zoneeq" => zones::zone_eq(&curves(tool, given)?[0], v[0]),
+        "graymix" => graymix::gray_mix(&curves(tool, given)?[0]),
         "print" => print::print(&curves(tool, given)?[0], v[0]),
         "toning" => toning::toning(&v, tool.choices[0].choices[choices(tool, given)?[0]]),
         "straighten" => geometry::straighten(v[0]),
@@ -660,9 +669,10 @@ mod tests {
                     p.name
                 );
             }
-            // At its defaults, a tool changes nothing.
+            // At its defaults, a tool changes nothing; Gray Mix is added to
+            // turn a photo gray, and does.
             assert!(
-                prepare(t.id, &BTreeMap::new()).unwrap().is_identity(),
+                t.id == "graymix" || prepare(t.id, &BTreeMap::new()).unwrap().is_identity(),
                 "{}",
                 t.id
             );
@@ -689,6 +699,7 @@ mod tests {
                 &[("zones", "0:128/90:200/255:128"), ("size", "20")],
             ),
             ("neutralseq", &[("temperature", "0:90/255:180")]),
+            ("graymix", &[("colors", "19:200/179:40")]),
             (
                 "print",
                 &[("zones", "0:128/77:200/255:128"), ("grade", "3.5")],
@@ -784,6 +795,7 @@ mod tests {
             ("neutralseq", &[("tint", "0:160/255:100")]),
             // The zones need the whole picture; the grade alone does not.
             ("print", &[("grade", "4.5")]),
+            ("graymix", &[("colors", "19:200/179:40")]),
             ("toning", &[("shadow_strength", "60"), ("balance", "-30")]),
             // Slice 4: where the pixel sits matters to these two.
             (

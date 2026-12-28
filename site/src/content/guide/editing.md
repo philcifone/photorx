@@ -26,6 +26,10 @@ back. A project can keep the smushed steps, or leave them out.
 
 **Black & White**
 
+- **Gray Mix**: turns a color photo gray, and you say how light each color
+  comes out: up for lighter, down for darker, or take the pipette, press a
+  color on the photo and drag. The keys are colored filters and films, and
+  only move the dots: red darkens a blue sky, green lightens leaves.
 - **Print**: a print's two controls. **Grade** is the paper's contrast, from
   0 (soft) to 5 (hard); 2 changes nothing. Under it, the eleven zones from
   black (0) to paper white (X), with V as middle gray: drag a dot up to

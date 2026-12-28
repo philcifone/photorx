@@ -95,6 +95,7 @@ const SHELF: Record<string, Shelf> = {
   dehaze: 'fix',
   vignette: 'effects',
   // Black and white's; Grain serves color photos as well.
+  graymix: 'bw',
   print: 'bw',
   toning: 'bw',
   grain: 'bw',

@@ -28,6 +28,7 @@
   import HueCurvesField from './HueCurvesField.svelte';
   import ZoneEqField from './ZoneEqField.svelte';
   import ToningField from './ToningField.svelte';
+  import GrayMixField from './GrayMixField.svelte';
   import PrintField from './PrintField.svelte';
   import DetailEqField from './DetailEqField.svelte';
   import BlendSection from './BlendSection.svelte';
@@ -153,7 +154,9 @@
           {#if printCurve}
             <PrintField uid={step.uid} spec={printCurve} params={step.params} />
           {/if}
-          {#if hueCurves.length}
+          {#if step.effect === 'graymix'}
+            <GrayMixField uid={step.uid} spec={hueCurves[0]} params={step.params} />
+          {:else if hueCurves.length}
             <HueCurvesField uid={step.uid} specs={hueCurves} params={step.params} />
           {/if}
           <!-- What the effect does and how its settings play (2026-11-27):

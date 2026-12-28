@@ -287,7 +287,7 @@ impl HueCurves {
 }
 
 /// A table round the circle at a fractional place, between its entries.
-fn lookup(t: &[f32], at: f32) -> f32 {
+pub(crate) fn lookup(t: &[f32], at: f32) -> f32 {
     let i = at.floor();
     let f = at - i;
     let i = (i as usize) % t.len();

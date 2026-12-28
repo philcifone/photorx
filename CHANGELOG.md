@@ -10,6 +10,10 @@ version always opens in a later one.
 
 ### Added
 
+- **Gray Mix**, a new step that turns a color photo gray and sets how light each
+  color comes out: a curve with seven dots, a pipette to drag a color from the
+  photo, and keys for colored filters, orthochromatic film and an imitation of
+  infrared.
 - **Print**, a new step for black and white: the paper's grade, from soft (0) to
   hard (5), and a curve of the eleven zones from black to paper white, whose dots
   go up and down. Its pipette works on the photo: press a part and drag up or
