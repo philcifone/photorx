@@ -86,11 +86,10 @@ and merges then.
 
 ## Next up
 
-- **Phase 7, finishing** (ROADMAP): new words for "No import" in the README (its
-  introduction) and on the site (`index.astro`, `glossary.md`), Phil's pick; then the
-  release branch.
-- **To see on the iPhone:** the grid's scroll bar over the filter rows and the grid's
-  lines, in a folder with subfolders too. Chromium never showed the fault.
+- **Release 0.19.0:** the branch `release-0.19.0` is ready but for one pin.
+  `just release-check` wants `glitchrx-core` from a glitchRx release, and it is
+  `core-v0.13.0-alpha.1`: release glitchRx 0.13.0 with text and canvas, then pin
+  `v0.13.0` here, run the gate, and go on at step 5 of the runbook.
 
 Later, no order:
 

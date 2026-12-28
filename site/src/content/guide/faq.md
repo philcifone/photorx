@@ -4,14 +4,18 @@
 
 No. Library files are opened read-only, and nothing in the library is ever
 renamed, moved or deleted, sidecars included. Decisions and edits live in
-photoRx's own data folder. The only files it ever writes are new exports,
-in the folder you choose, and it never overwrites one.
+photoRx's own data folder. The only files it adds are photos you import from
+a card and new exports, each in the folder you choose, and neither ever
+overwrites a photo.
 
 ## Do I have to import my photos?
 
-No. photoRx reads your folders as they are, and follows them: new, moved
-and deleted photos show up by themselves. A moved or renamed photo keeps
-its decisions.
+Photos already in the library folder, or copied into it by any other
+program, are indexed automatically: new, moved and deleted ones show up by
+themselves. A moved or renamed photo keeps its decisions.
+
+Photos on a camera's card can be imported: photoRx copies them into the
+library. See [Import from a card](/docs/first-cull/#import-from-a-card).
 
 ## Does it need the internet?
 

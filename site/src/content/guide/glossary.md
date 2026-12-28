@@ -25,10 +25,13 @@ camera, lens and date.
 **Highlight.** The one photo in the grid the keys act on, with a green
 ring.
 
+**Import.** Copying new photos from a camera's card into a folder of the
+library.
+
 **Keyword.** A tag on a photo, with levels if you like: `places/lisbon`.
 
-**Library.** The folder of photos photoRx shows. It is read as it is on
-disk, with no import, and never changed.
+**Library.** The folder of photos photoRx shows. Its index follows the
+folders on the disk, and the files in them are never changed.
 
 **Loupe.** One photo filling the screen.
 

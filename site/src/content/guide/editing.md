@@ -41,8 +41,9 @@ back. A project can keep the smushed steps, or leave them out.
   clean. **Paper** tints the sheet itself. The small prints at the bottom
   are toners: a tap moves the sliders, and you carry on from there.
 
-On a black and white photo the list leaves out the color tools. **Show color
-tools**, its last key, brings them back.
+Below the step that made a photo black and white, a color tool has nothing left
+to change. Its card has a key for that, **Move above b&w step**: there it changes
+how light each color comes out.
 
 **Light**
 
@@ -112,6 +113,21 @@ A dot on a tab means that tab changes something.
   copies of them: move, size, turn or flip each one, and drag their tiles
   to say which lies on top. The original stays where it is.
 
+**Text and shapes**
+
+- **Text**: words on the photo, in one of 22 fonts, with a color, spacing and
+  alignment. `**bold**`, `*italic*`, `#` headings and lists work. Drag it on the
+  photo to move it.
+- **Shape**: a rectangle or an ellipse, with a color or a gradient and a border.
+
+The steps after them change them like the rest of the photo.
+
+**Looks**
+
+Groups of ordinary steps to start from, shown on your own photo. Hold one to see
+it without adding it. The group's opacity is its strength. **Save as a look**, on
+any group, keeps it for other photos.
+
 ## Crop, straighten, perspective
 
 The crop key above the steps opens the crop screen: Free or a fixed shape
@@ -125,16 +141,28 @@ should be straight up or level (a steep line counts as vertical). photoRx
 sets the turn and both tilts to make them so; the sliders still fine-tune
 after, and Cancel puts it all back.
 
+## Canvas
+
+The crop screen's third tab puts the finished picture on a canvas with a border,
+in inches or centimeters: drag its sides, pick a ratio, or type the size. Locked,
+the export is made at that many inches and dpi, and never enlarged. Text and shapes
+can lie on it, over or under the photo. The list runs from the background to
+what lies on top; drag text or a shape into the photo to have its steps change it, or
+out of it to keep it clean.
+
 ## Masks
 
 Any step can apply to part of the photo only. Add a mask from its Toolbox:
 a brush, a pen path or a freehand loop, a gradient, an ellipse or a
-rectangle, a range of brightness or of color. The mask has a screen of its
+rectangle, a range of brightness or of color, or letters. The mask has a screen of its
 own, where its parts add to, take from or cross one another. Feather or
 grow each part's edge, or let **Refine** settle it onto the photo's own
 edges. **Paint in** places the step where you paint; **Paint out** keeps it
 away. The mask shows as a color over the photo, in black and white, or as
 the photo cut out on gray.
+
+Every mask is kept in **Masks**, above the steps, by name, so several steps can
+use the same one and a change to it shows in all of them.
 
 ## Zoom
 

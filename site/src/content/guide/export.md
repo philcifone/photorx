@@ -1,7 +1,7 @@
 # Export
 
-photoRx never changes your library. The only thing it ever writes is new
-files in the export folder you choose (in Settings), and it **never
+photoRx never changes a photo in your library. An export is always a new
+file in the export folder you choose (in Settings), and it **never
 overwrites** one: a file already there is skipped, and a different one with
 the same name is saved as `name-2.ext`.
 
@@ -65,6 +65,12 @@ In edit mode, the green Export tab saves the finished picture:
   linear DNG.
 - **A project** (`.phrx`): one file holding the original photo, every step
   and a preview, to open again in photoRx later.
+
+The format is one setting for every device. It is blank until you first pick one,
+so nothing is saved in a format you did not choose.
+
+A picture also has a **size**: full size, for the web, or a print (4x6, 5x7, 8x10 or
+your own) with its dpi. It fits inside that size; nothing is cropped or enlarged.
 
 Download it to the device you are on, or save it to a folder on the server.
 **Save over** writes a newer version onto a file photoRx exported itself,

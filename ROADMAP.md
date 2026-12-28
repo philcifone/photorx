@@ -10,169 +10,7 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.19.0: importing a card, one mask tool, black and white, and film looks
-
-The second big release, in phases. Each is one branch, `0.19.0-phase-N`, one
-commit per feature, merged when Phil says so. A phase with new screens starts
-with its brief and options round.
-
-- ✓ **Phase 1: import and small tools.** Merged.
-- ✓ **Phase 2: [one mask tool](#one-mask-tool)**, in glitchRx too. Merged. With it, the
-  Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
-- ✓ **Phase 3: [black and white](#black-and-white).** Merged. Brief:
-  `docs/briefs/black-and-white.md`.
-- ✓ **Phase 4: [film looks](#film-looks).** Merged.
-- ⏸ **Phase 5: [HSL ranges](#hsl-ranges).** Postponed, not in 0.19.0.
-- ✓ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. Merged. Brief:
-  `docs/briefs/text-and-canvas.md`.
-- ○ **Phase 7: finishing.** The website and README say "No import": new words. Then
-  the release.
-
-Not in this release: several photos in one window (with copying steps and masks
-between photos), and compare over a whole burst. Both are further down.
-
-### One mask tool
-
-✓ Phil, 2026-12-26; both apps. Brief: `docs/briefs/one-mask-tool.md`. Today a
-Collage's outlines go into Masks by themselves and a step's own mask only
-when saved, so the card turns up only on photos with a Collage or a saved mask.
-
-- **One mask mode**, whoever opens it: a step, a Collage, Canvas or the
-  Masks card. Every mask made goes into Masks, named after its step at first.
-- **Who asked decides where it goes**, never the name, which can change
-  before it is saved: a step's request applies the mask to that step, a
-  Collage's makes a cut, Canvas's or the card's only adds it to Masks.
-- **A card's mask tools stay** much as they are, and open that mode.
-- **Masks is a card, not a step**, above the Steps heading. Hidden until the
-  photo has a mask, or the Canvas mask key is pressed.
-- **Canvas:** the Raw toolbox takes 3 keys' width, not 4, and a mask key
-  (Lucide's `venetian-mask`, a glow key) goes to the right of Zoom.
-- **A duplicated step shares its mask**; changing it changes both. Renamed
-  from a step and saved, it is a new mask, for that step alone.
-- **A deleted step's mask stays** in Masks.
-- The format has it already (a step's part can be `shape = "mask"`), so this
-  is mostly the page. Old edits open as they were.
-- **Color and brightness parts** keep their switch in Masks, to read the picture
-  as it reaches the step.
-- **The confirm in place** (rx-ui's `ConfirmKeys`: the key turns into what it
-  would do for 5 seconds), on the mask screen's trash can since 0.18.0. Find
-  the other places for it, Cancel keys among them; Phil picks.
-
-### Black and white
-
-○ Phil, 2026-12-08 and 2026-12-22. A detailed black and white area, which
-must work really well on **scanned black and white film** (scanRx's
-`.snrx` positives and older scans), not only on color photos made gray.
-Brief and options round first, tried on Phil's own scans.
-
-- **A new Toning step has no tone.** Saving your own settings over a toner ("Save
-  as Sepia") is an idea for later, not planned.
-- **A scan is already gray**, so Conversion does nothing for it. Tone and
-  toning carry the film side, and get the most care.
-- ✓ **Tone by zone** (Print): the Zone System (zones 0 to X) and paper grade (0 to
-  5), in a darkroom's words. Reuse Zone EQ's engine and Curves where they
-  fit rather than build a second one.
-- ✓ **Toning:** split toning for shadows and highlights, with darkroom
-  presets (selenium, sepia, platinum, cyanotype) and a paper base tint.
-- ✓ **Conversion** (Gray Mix), for color photos: a mixer (how bright each color
-  becomes in gray) with presets: lens filters (red, orange, yellow, green,
-  blue), film responses (panchromatic, orthochromatic, infrared-like;
-  could follow Ilford's and Kodak's published spectral sensitivity
-  curves), and a manual per-hue mode.
-- Film grain exists already, under Effects; real film has its
-  own, so it is never added unasked. Check Sharpen and noise on scanned
-  grain.
-
-#### The tool list on a gray picture
-
-✓ Every tool stays in the list. A color tool below the step that took the color
-out, where it does nothing, has a key to move above it (SPEC 15).
-
-### HSL ranges
-
-⏸ Postponed: Hue EQ does the job without the artifact. The idea: tapping a color dot
-opens a hue strip with that color's range on it, to widen, narrow or move.
-
-What makes the artifact, on a 16-bit scan of grass with Greens and Cyans turned -77:
-
-- **The range's edge.** Greens fades in from 75 to 105 degrees, and grass sits at 90 to
-  105. Where a turn is larger than the fade (30 degrees), neighboring hues swap
-  places: 24% of the neighboring colors compared, seen as rims round leaves.
-- **HSL's own wheel.** With the edge moved off the grass the rims go, but the greens
-  spread 1.8 times as far apart (red, brown and green). In OKLCh, Hue EQ's wheel, they
-  stay together (1.1).
-- **Not** two dots meeting (seamless when their values match), low-color pixels, or JPEG.
-
-If it comes back: ranges measured and turned in OKLCh, in a new version of glitchRx's
-`hsl`, with older steps kept on today's arithmetic.
-
-### Film looks
-
-✓ Built. Presets that give similar pictures a similar
-result, as VSCO's do. Brief: `docs/briefs/film-looks.md`. Left for later: quick
-toggles (faded, warmer, grain), and renaming a look in place.
-
-- **Why a saved edit drifts from photo to photo:** it holds that photo's own
-  corrections (white balance, exposure, white and black point) along with the
-  look, and hue moves aimed at the colors that photo happened to have.
-- **So a look leaves correction out.** Correct the photo first, then apply the
-  look on top: tone curve, tint by brightness, broad and gentle color moves,
-  detail, grain, with one strength slider.
-- **Tested on a set,** not one picture: daylight, shade, tungsten, skin,
-  foliage, sky, high and low contrast.
-- **What Phil wants in the options round** (his words, sorted), shown on his own
-  photographs:
-  - **Retro ones most of all**, instant film and faded prints. He remembers a
-    "Polaroid 69 something" (probably 669 or 690) and an "S79" of VSCO's (not
-    identified), with a cool blue and orange look.
-  - **Many color ones:** film simulations, and plain everyday ones too.
-  - **By subject:** nature and outdoors, a little high key, warm, with warmer
-    greens; night, with rich shadows, punchier colors and some color balance.
-  - **One or two general black and white ones,** no more.
-  - **Not a wall of variants** (VSCO's ++ and --). One general preset, and perhaps
-    quick toggles for such variations: nice, not needed.
-- Joining a look's steps to an edit renumbers named masks and pieces
-  (`rx-ui`'s `joinLists`).
-
-### Text
-
-○ Phil, 2026-12-27; both apps. A step that puts words on the picture.
-
-- **Typed in the step's card.** On the picture, a drag only moves the text box.
-- **Markdown** in what is typed. The round settles how much of it: bold, italic,
-  headings and lists at least.
-- **Size, line spacing and justify,** with keys that show what they do. No other
-  effects yet.
-- **A handful of good open fonts:** classic, professional, graphic, creative, and
-  Phil's own. The contact sheet's ten are in the binary already, with the code
-  that draws them.
-- **Color** by the usual picker: hex, sliders, picked from the photo.
-- **The photo through the letters:** inverted inside them, or very dark. Proposed:
-  letters are a shape a mask can be made of, so any step, group or look works
-  through them, and the Text step is the same letters filled with a color. The
-  text is kept once and stays editable in both.
-- **To settle:** masks are `glitchrx-core`'s, so letters as a shape start there;
-  a project must look the same later, so a font it uses may not change under it.
-
-### Canvas
-
-○ Phil, 2026-12-27; both apps. A border round the photo, and shapes on it.
-
-- **On the crop screen:** Straighten, a single slider, moves into Crop, and Canvas
-  takes its tab, beside Perspective.
-- **The crop frame can go past the photo.** The size shows at all times as it
-  changes, "Y in x Z in, X dpi", in inches or centimeters, and can be typed.
-- **Background color** can be chosen.
-- **Shapes,** drawn with the mask tools, in a tray. Picked, one shows its usual
-  options and its color: fill, border, gradient.
-- **Below the photo too:** a switch hides the photo, to draw under it.
-- **More crop ratios,** for film: 3:2 (35mm, 6x9), 4:3 (6x4.5, 6x8), 7:6 (6x7), 2:1
-  (6x12), 17:6 (6x17), 65:24 (XPan), and 7:5 for prints. Crop has 1:1, 5:4 and 16:9.
-- **To settle:** steps work on the photo, before the crop, so what is on the border
-  is outside them. The round says what text and shapes there belong to, and
-  whether steps reach them.
-
-## 0.19.1: gradients and flips, from the tools already there
+## 0.20.0: gradients and flips, from the tools already there
 
 Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.
 
@@ -199,6 +37,11 @@ in glitchRx's `docs/roadmap.md`, 1.0.0.
 Open items that came up during a release and did not ship with it; the
 release's full plan is in `docs/archive/build-plans.md`.
 
+- ○ **More crop ratios** (from 0.19.0), for film: 3:2 (35mm, 6x9), 4:3 (6x4.5, 6x8), 7:6
+  (6x7), 2:1 (6x12), 17:6 (6x17) and 65:24 (XPan). Crop has 1:1, 5:4 and 16:9; Canvas
+  has 4:3, 3:2 and 7:5 too.
+- ○ **Looks** (from 0.19.0): quick toggles (faded, warmer, grain), and renaming a look
+  in place.
 - ○ **macOS: the desktop app built and tested on a real Mac** (from
   0.15.0; Phil, 2026-12-06: "like glitchrx has"), following glitchRx's
   `docs/macos.md`: a `docs/macos.md` of photoRx's own walked top to
@@ -384,6 +227,21 @@ side. Each needs a brief here when its turn comes.
 
 ## Postponed
 
+- ⏸ **HSL ranges** (from 0.19.0). Hue EQ does the job without the artifact. The idea: tapping a color dot
+  opens a hue strip with that color's range on it, to widen, narrow or move.
+
+  What makes the artifact, on a 16-bit scan of grass with Greens and Cyans turned -77:
+
+  - **The range's edge.** Greens fades in from 75 to 105 degrees, and grass sits at 90 to
+    105. Where a turn is larger than the fade (30 degrees), neighboring hues swap
+    places: 24% of the neighboring colors compared, seen as rims round leaves.
+  - **HSL's own wheel.** With the edge moved off the grass the rims go, but the greens
+    spread 1.8 times as far apart (red, brown and green). In OKLCh, Hue EQ's wheel, they
+    stay together (1.1).
+  - **Not** two dots meeting (seamless when their values match), low-color pixels, or JPEG.
+
+  If it comes back: ranges measured and turned in OKLCh, in a new version of glitchRx's
+  `hsl`, with older steps kept on today's arithmetic.
 - ⏸ **Import a folder already on the disk** (from 0.19.0, Phil, 2026-12-28: useful, not
   a priority): one outside the library, such as an old drive, through the card's window,
   which skips photos already here and checks each copy. A folder put into the library
