@@ -40,8 +40,6 @@ back. A project can keep the smushed steps, or leave them out.
   its strength, and **Balance** for where they meet. Black and white stay
   clean. **Paper** tints the sheet itself. The small prints at the bottom
   are toners: a tap moves the sliders, and you carry on from there.
-- **Grain**: film-like grain, strongest in the midtones. Amount, size and
-  roughness; the same grain in the preview and the export.
 
 On a black and white photo the list leaves out the color tools. **Show color
 tools**, its last key, brings them back.
@@ -107,6 +105,8 @@ A dot on a tab means that tab changes something.
 
 - **Vignette**: darken the corners to draw the eye in, or lighten them.
   Midpoint, roundness and feather shape it; it follows your crop.
+- **Grain**: film-like grain, strongest in the midtones. Amount, size and
+  roughness; the same grain in the preview and the export.
 - **Invert**: a negative, and six other ways to turn colors over.
 - **Collage**: cut pieces out of the photo with the mask tools and place
   copies of them: move, size, turn or flip each one, and drag their tiles

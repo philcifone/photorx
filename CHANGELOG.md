@@ -24,8 +24,7 @@ version always opens in a later one.
   sliders for you.
 - On a black and white photo the color tools stay out of the tool list. **Show
   color tools**, at its end, brings them back.
-- **Black & White**, a group of its own at the top of the tool list. Grain is in
-  it now, from Effects.
+- **Black & White**, a group of its own at the top of the tool list.
 
 ### Known issues
 

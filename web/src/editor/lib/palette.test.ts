@@ -64,12 +64,12 @@ describe('groupEffects', () => {
     };
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
-      ['Black & White', ['graymix', 'print', 'toning', 'grain']],
+      ['Black & White', ['graymix', 'print', 'toning']],
       ['Light', ['exposure', 'curves']],
       ['Color', ['whitebalance', 'vibrance', 'channelmixer']],
       ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],
       ['Fix', ['lens', 'retouch', 'sharpen', 'dehaze']],
-      ['Effects', ['vignette', 'invert', 'collage']],
+      ['Effects', ['vignette', 'grain', 'invert', 'collage']],
     ]);
     // Still photo tools: no encoding.
     expect(usesSamples({ ...fx('zoneeq'), group: 'light' })).toBe(false);
