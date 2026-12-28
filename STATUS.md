@@ -89,8 +89,8 @@ and merges then.
 - **Phase 7, finishing** (ROADMAP): new words for "No import" in the README (its
   introduction) and on the site (`index.astro`, `glossary.md`), Phil's pick; then the
   release branch.
-- **Open:** in a folder with subfolders the filter rows still cover the top of the
-  scroll bar, as the list above them scrolls away. Rows above the list would cure it.
+- **To see on the iPhone:** the grid's scroll bar over the filter rows and the grid's
+  lines, in a folder with subfolders too. Chromium never showed the fault.
 
 Later, no order:
 
