@@ -64,7 +64,6 @@ version always opens in a later one.
   on the photo without adding it. Looks stack, each with its own strength and
   mask: one on the sky, another on the rest.
 - **Save as a look**, on any group of steps, keeps it to put on other photos.
-
 - **A lens on the photo:** hold the zoom key for a round lens at 100%, and drag it over
   the photo.
 - **A brush for Retouch's Clone,** for hairs and wires, and a **Size** slider for its
