@@ -2,7 +2,7 @@
 
 Size: big feature. What is planned: ROADMAP, "Film looks". This holds the
 problem, the limits, what was found out, and how a look could work. The options
-page is `docs/options/film-looks/`; it waits on Phil's picks.
+page is `docs/options/film-looks/`.
 
 **Problem.** A saved edit put on another photo does not give the same result.
 There is nothing in photoRx that gives a set of photos one character in a tap.
@@ -41,15 +41,17 @@ edit, no: see "How a look goes in".
   SX-70 misremembered is the other. Not settled, and it need not be: the two are
   inspiration, not something to copy.
 
-## The looks proposed
+## The looks
 
-Fourteen, each only today's steps, as recipes in `docs/options/film-looks/looks.json`.
-The names are placeholders until Phil picks.
+Twenty, each only today's steps, as recipes in `docs/options/film-looks/looks.json`.
+The first fourteen stay; the general six are new and wait on Phil. The names
+stand until Phil changes them.
 
 | | Looks |
 |---|---|
 | Retro | Cold Print, Peel-Apart, Pool Water, Sun-Faded, Shoebox |
 | Film | One Hour, Slide Tray, Matinee |
+| General | Fresh Paint, White Wall, Late Light, Overcast, Quiet Color, Low Lamp |
 | Everyday | House Blend, Window Seat |
 | By subject | Trailhead (nature), After Hours (night) |
 | Black and white | Plain Gray, Hard Print |
@@ -59,6 +61,29 @@ The names are placeholders until Phil picks.
 - Every other look is by eye. Only Hard Print has grain.
 - Tried on Phil's fourteen photos: thirteen raws as photoRx develops them, with
   no correction, and one JPEG. After Hours is too strong on daylight photos.
+
+## How it works in the app
+
+- **Looks is a group in the add tab.** Its row shows this photo in each look, and
+  stays open while they are tried; each tap replaces the look before it.
+- **A look arrives as ordinary steps** in a group named after it, open in the edit
+  pane. Every step can be changed or removed; the group's opacity is the strength.
+- **Adding to photoRx's own** is adding a recipe to one list, no new code.
+- **Quick toggles** (faded, warmer, grain) are left for later.
+
+**Looks of the user's own** (proposed, waits on Phil):
+
+- **Save as a look** on any group's card, whether it began as a look or not.
+- They come first in the row, under Mine, and can be replaced (it asks), renamed
+  and removed. photoRx's own cannot; a changed one is saved under a new name.
+- A look holds its steps and strength. A mask on a step is left out, as it was
+  drawn for one photo. White balance and exposure are kept if they are in the
+  group, and the card says so.
+- One text file each in the data folder, a recipe as `.phrx` holds it. No database
+  change. glitchRx's preset store (`crates/glitchrx-serve`, `presets.rs`: list,
+  save, replace, delete, a preset with an unknown step listed with the reason) is
+  the one to bring over, rather than a second design.
+- Not decided: whether the app's backup should take them in (it should).
 
 ## What makes the character
 
@@ -124,7 +149,7 @@ colors.
 | Old looks | an edit holds its own numbers | every look ever shipped is kept, by version |
 | The stack | more rows, folded in the group | one row |
 
-Recommended: the group. A look changed in a later release never changes an edit
+Chosen: the group. A look changed in a later release never changes an edit
 already made. Its costs: a step is in one group only, so a look cannot sit
 inside another group, and strength stops at 100.
 

@@ -272,6 +272,188 @@
   ]
  },
  {
+  "id": "fresh-paint",
+  "name": "Fresh Paint",
+  "group": "general",
+  "says": "Clean, crisp and colorful",
+  "from": "No tint, no fade: contrast and color only.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/48:40/128:134/208:220/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "38",
+     "saturation": "6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/255:128",
+     "saturation": "0:128/44:122/101:128/179:134/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "white-wall",
+  "name": "White Wall",
+  "group": "general",
+  "says": "Bright and airy, whites stay white",
+  "from": "Lifts the middle and leaves white clean.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/48:70/128:164/208:232/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "10",
+     "saturation": "-6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:122/255:128",
+     "brightness": "0:134/44:138/101:134/179:138/255:134",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "late-light",
+  "name": "Late Light",
+  "group": "general",
+  "says": "Golden lights, clean shadows",
+  "from": "Warms the light parts and leaves the dark ones alone.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:2/48:46/128:134/208:216/255:254",
+     "red_points": "0:0/64:64/128:133/200:210/255:255",
+     "blue_points": "0:0/64:64/128:119/200:188/255:248"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "12",
+     "saturation": "0",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:130/72:122/101:114/179:126/255:130",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "overcast",
+  "name": "Overcast",
+  "group": "general",
+  "says": "Cool, soft and even",
+  "from": "A gray day: cooler, with quiet reds and yellows.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:8/48:52/128:132/208:206/255:249",
+     "red_points": "0:0/128:121/255:249",
+     "blue_points": "0:2/128:134/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "0",
+     "saturation": "-14",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "saturation": "0:120/44:122/72:104/101:108/179:128/255:120",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "quiet-color",
+  "name": "Quiet Color",
+  "group": "general",
+  "says": "Natural, with the color turned down",
+  "from": "Tones stay put; only the loud colors calm down.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/48:46/128:130/208:212/255:252"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-34",
+     "saturation": "-12",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "low-lamp",
+  "name": "Low Lamp",
+  "group": "general",
+  "says": "Dark and moody, warm where it is lit",
+  "from": "Turns the room down and keeps the lights.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/48:30/128:104/208:204/255:250",
+     "red_points": "0:0/64:62/128:131/255:255",
+     "blue_points": "0:4/64:66/128:122/255:240"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "8",
+     "saturation": "-10",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:116/255:128",
+     "saturation": "0:128/44:134/101:104/179:112/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
   "id": "trailhead",
   "name": "Trailhead",
   "group": "subject",

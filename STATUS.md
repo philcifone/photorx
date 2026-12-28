@@ -83,7 +83,8 @@ and merges then.
 
 - ▶ **Phase 4: color**, on `0.19.0-phase-4`. Film looks has its brief
   (`docs/briefs/film-looks.md`) and its options page (`docs/options/film-looks/`),
-  which waits on Phil's picks. No looks are built.
+  now in its second round: the fourteen looks, the add tab and steps in a group are
+  settled; six general looks and saving your own wait on Phil. No looks are built.
 
 ## Next up
 

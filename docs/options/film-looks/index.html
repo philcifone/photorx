@@ -57,14 +57,15 @@ dialog footer { padding:10px 12px calc(12px + env(safe-area-inset-bottom)); disp
 .plus { position:absolute; right:0; bottom:40px; width:44px; height:88px; border-radius:22px 0 0 22px; background:var(--accent); color:var(--on); font-size:1.6rem; padding:0; z-index:3 }
 .col { position:absolute; right:0; bottom:14px; z-index:2; width:104px; background:var(--card); border-radius:14px 0 0 14px; box-shadow:0 2px 14px rgb(0 0 0/.45); padding:8px; display:grid; gap:5px } .col button { font-size:.8rem; padding:4px; min-height:40px } .col .lit { background:var(--accent); color:var(--on) } .col button:disabled { opacity:.5; cursor:default }
 .row { position:absolute; left:0; right:104px; bottom:14px; z-index:1; background:var(--card); border-radius:14px 0 0 14px; box-shadow:0 2px 14px rgb(0 0 0/.45); padding:10px 8px 6px }
+.own { display:grid; grid-template-columns:minmax(0,376px) minmax(0,1fr); gap:32px; align-items:start; margin-top:18px } .own ul { padding-left:1.2em; max-width:62ch } .own li { margin:.55em 0 } .lab { flex:none; writing-mode:vertical-rl; transform:rotate(180deg); text-align:center; font-size:.7rem; color:var(--dim); height:56px }
 .choose { margin-top:14px; max-width:370px } .choose[aria-pressed=true] { background:var(--accent); color:var(--on) }
 table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem } td,th { text-align:left; vertical-align:top; padding:9px 12px 9px 0; border-bottom:1px solid var(--line) } th { font-weight:600 }
 .tog { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:20px; align-items:start; margin-top:14px } .tog .pic { border-radius:8px } .tk { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px } .tk [aria-pressed=true] { background:var(--accent); color:var(--on) }
 #missing { background:var(--soft); padding:10px 14px; border-radius:8px }
-@media (max-width:700px) { .pick { scrollbar-width:none } .line { grid-template-columns:1fr; gap:6px } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px } .mark { padding:6px } .mark button { font-size:.8rem } .text { padding:8px 9px 2px } .text p { font-size:.8rem } .note { padding:0 6px 8px } .opt>p { min-height:0 } .tog { grid-template-columns:1fr } .one .grid { grid-template-columns:1fr } td,th { padding-right:8px; font-size:.88rem } .group { flex-wrap:wrap; gap:0 12px } }
+@media (max-width:700px) { .pick { scrollbar-width:none } .line { grid-template-columns:1fr; gap:6px } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px } .mark { padding:6px } .mark button { font-size:.8rem } .text { padding:8px 9px 2px } .text p { font-size:.8rem } .note { padding:0 6px 8px } .opt>p { min-height:0 } .own { grid-template-columns:1fr } .one .grid { grid-template-columns:1fr } td,th { padding-right:8px; font-size:.88rem } .group { flex-wrap:wrap; gap:0 12px } }
 </style></head><body><main>
 <div class="top"><h1>Film looks</h1><button id="theme">Light or dark</button></div>
-<p>Fourteen looks on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
+<p><b>Round 2.</b> Your fourteen looks stay, and six general ones are new: they come first below. All twenty are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
 <p id="missing" hidden>The photographs are not here: they are Phil's, and this repository is public. The looks themselves are in looks.json.</p>
 
 <section><h2 style="margin-top:28px">1. The looks</h2>
@@ -72,22 +73,24 @@ table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem 
 <label class="str"><span>Strength</span><input type="range" id="s" min="0" max="100" value="100"><output id="so">100</output></label></div><div class="pick" id="pick"></div></div>
 <div id="view1"></div></section>
 
-<h2>2. Where looks are, and what goes into the edit</h2>
-<p>All three work: open them, tap a few looks, move the strength. The picture is the photo you last chose above.</p>
-<div class="opts" id="opts">
-<section class="opt" data-o="A"><h3>A. In the add tab, as steps</h3><p><b>Looks</b> is a group in the add tab, its row showing your photo in each look. The row stays open while you try them, and each tap replaces the last. The look goes in as a named group of ordinary steps, whose opacity is the strength: open it and change anything. Nothing new to learn, but looks are two taps away.</p></section>
-<section class="opt" data-o="B"><h3>B. A card of its own, as steps</h3><p>A <b>Looks</b> card above Steps, with the pictures and the strength on it. It puts in the same group of steps as A. The quickest for trying looks and seeing which one is on, but the card takes room above your steps on every photo, used or not.</p></section>
-<section class="opt" data-o="C"><h3>C. One Look step</h3><p>A single <b>Look</b> step, with the pictures and strength on its card. The tidiest list. But you cannot open it to change what it does, every look ever shipped has to be kept for old edits, and an older photoRx refuses an edit that uses it.</p></section>
-</div>
-<h2>3. Quick toggles: nice, not needed</h2>
-<p>Three switches that add a little to any look, in place of ++ and −− versions. Shown on Cold Print. With A or B each is one more step in the group. I would leave them out at first: strength and the steps themselves already do this.</p>
-<div class="tog"><button class="pic" id="tp" aria-label="Hold for Cold Print alone"></button><div><div class="tk" id="tk"><button data-t="f">Faded</button><button data-t="w">Warmer</button><button data-t="g">Grain</button></div><div class="tk" id="tph"><button data-n="2749">Container</button><button data-n="1130">Portrait</button></div><div class="seg" id="tq" style="max-width:340px"><button data-v="now">Build them</button><button data-v="later">Later</button><button data-v="no">No</button></div></div></div>
+<h2>2. In the add tab, and your own</h2>
+<p>This works: tap a look and its steps arrive in the edit pane, open, in a group named after it. In the app each step opens and changes as usual; here you can take one out and move the strength. Then <b>Save as a look</b> and it joins the row, under <b>Mine</b>.</p>
+<div class="own" id="opts"><section class="opt rec" data-o="A"><div class="phone"></div></section>
+<div><h3>How saving works</h3><ul>
+<li><b>Any group can be saved as a look</b>, not only one that began as a look. Group a few steps of your own, and that is a look too.</li>
+<li><b>Yours come first</b> in the row, under Mine. photoRx's own cannot be overwritten or removed; a changed one is saved under a new name.</li>
+<li><b>A name you already used</b> asks before it replaces.</li>
+<li><b>A look is copied into the photo.</b> Changing or removing it later never touches an edit you made with it.</li>
+<li><b>Masks stay behind:</b> they were drawn for one photo. White balance and exposure are saved if you put them in the group, and the card says so.</li>
+<li><b>Each is a small text file</b> in the data folder, so it can be backed up or given to someone.</li></ul></div></div>
+
+<h2>3. What is settled</h2>
+<table><tr><td>The looks</td><td>All fourteen stay</td></tr><tr><td>Where they are</td><td>The add tab</td></tr><tr><td>What goes in</td><td>Our ordinary steps, in a group you can change</td></tr><tr><td>Quick toggles</td><td>Not picked, so left for later</td></tr></table>
 
 <h2>4. What changes in saved edits</h2>
-<table><tr><th></th><th>A or B, steps in a group</th><th>C, one Look step</th></tr>
-<tr><td>Edits you have now</td><td>Render the same</td><td>Render the same</td></tr>
-<tr><td>The file format</td><td>No change: groups and all these steps are in it today</td><td>A new step, which older versions refuse</td></tr>
-<tr><td>A look improved later</td><td>Edits already made keep the numbers they were given</td><td>Each version of each look is kept for good</td></tr></table>
+<table><tr><td>Edits you have now</td><td>Render the same</td></tr>
+<tr><td>The file format</td><td>No change: groups and all these steps are in it today</td></tr>
+<tr><td>A look improved later</td><td>Edits already made keep the numbers they were given</td></tr></table>
 
 <h2>5. Names</h2>
 <p>These are only suggestions: under <b>Every photo</b>, each look has a box for your own name. None is a film or a company. Names like Polaroid, Portra, Velvia or Fuji are trademarks, and on a preset in a public app they can suggest a license or approval you do not have. A bare number such as 669 is less risky, but still points at the film.</p>
@@ -99,7 +102,7 @@ table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem 
 const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
 const LOOKS = await (await fetch('looks.json')).json();
 const PHOTOS = [[2749,'Container'],[1130,'Portrait'],[3075,'Yellow house'],[2334,'Night street'],[2894,'Forest trail'],[2880,'Into the sun'],[2399,'Roast pork shop'],[2501,'Late sun'],[2916,'Radio'],[1550,'Benches'],[2970,'Leaves'],[2961,'Dome'],[2903,'Lake'],[3107,'Birches']];
-const GROUPS = { retro:['Retro','instant film and faded prints'], film:['Film','the character of a kind of film'], everyday:['Everyday','plain and general'], subject:['By subject','nature, and night'], bw:['Black and white','two, and no more'] };
+const GROUPS = { general:['General','new: no film behind them'], retro:['Retro','instant film and faded prints'], film:['Film','the character of a kind of film'], everyday:['Everyday','plain and general'], subject:['By subject','nature, and night'], bw:['Black and white','two, and no more'] };
 const KEY = 'photorx-film-looks';
 let st = { view:'photo', photo:2749, look:'cold-print', s:100, marks:{}, notes:{}, names:{}, way:null, tog:null, all:'' };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch {}
@@ -148,43 +151,55 @@ function go(by) { if (st.view === 'photo') { const i = LOOKS.findIndex((l) => l.
 $('#b0').onclick = () => go(-1); $('#b1').onclick = () => go(1); $('#bx').onclick = () => big.close();
 big.addEventListener('keydown', (e) => { if (e.target.type === 'range') return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
 function hold(el) { const show = (on) => { const i = $$('img', el)[1]; if (i) i.style.opacity = on ? 0 : ''; }; el.addEventListener('pointerdown', () => show(true)); for (const t of ['pointerup','pointercancel','pointerleave']) el.addEventListener(t, () => show(false)); el.addEventListener('contextmenu', (e) => e.preventDefault()); }
-hold($('#bp')); hold($('#tp'));
+hold($('#bp'));
 
-// -- The three ways ------------------------------------------------------------
-const M = { A:{ open:false, k:null, s:100, more:false }, B:{ k:null, s:100, more:false }, C:{ k:null, s:100, on:false, open:false } };
-for (const o of $$('.opt')) { const p = document.createElement('div'); p.className = 'phone'; const c = document.createElement('button'); c.className = 'choose'; c.dataset.way = o.dataset.o; c.textContent = `Pick ${o.dataset.o}`; o.append(p, c); if (o.dataset.o === 'A') o.classList.add('rec'); }
-const prints = (w) => `<div class="prints">${LOOKS.map((l) => `<button data-a="look" data-w="${w}" data-k="${l.id}" aria-pressed="${M[w].k === l.id}"><img src="${src(st.photo, l.id)}" alt="" loading="lazy">${esc(nameOf(l))}</button>`).join('')}</div>`;
-const slide = (w) => `<label class="str"><span>Strength</span><input type="range" data-w="${w}" min="0" max="100" value="${M[w].s}" aria-label="Strength"><output>${M[w].s}</output></label>`;
-const steps = (l) => [...new Map(l.steps.map((s) => [s.effect, s])).keys()].map((e) => `<div class="c in">${{ curves:'Curves', hueeq:'Hue EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' }[e]}</div>`).join('');
-const group = (w) => { const m = M[w], l = LOOKS.find((x) => x.id === m.k); return l ? `<div class="c"><h4>${esc(nameOf(l))}<span><button data-a="more" data-w="${w}" aria-expanded="${m.more}">${m.more ? 'Fold' : 'Open'}</button> <button data-a="off" data-w="${w}">Remove</button></span></h4>${w === 'A' ? slide(w) : ''}${m.more ? steps(l) : ''}</div>` : '<p class="dim" style="font-size:.88rem;padding-left:4px">No steps yet.</p>'; };
-const tab = (w, items) => `<div class="col">${items.map((t) => `<button ${t === (w === 'A' ? 'Looks' : 'Color') ? `data-a="none" class="lit"` : 'disabled'}>${t}</button>`).join('')}<button data-a="shut" data-w="${w}">Close</button></div>`;
-function mock(w) {
-  const m = M[w], old = $(`[data-o=${w}] .phone`), keep = $('.prints', old)?.scrollLeft ?? 0; let h = `<div class="pic" style="--s:${m.s / 100}">${m.k ? two(st.photo, m.k) : `<img src="${src(st.photo,'orig')}" alt="">`}</div><div class="panel"><div class="c"><h4>Canvas</h4></div>`;
-  if (w === 'B') h += `<div class="c"><h4>Looks</h4>${prints('B')}${m.k ? slide('B') : ''}</div>`;
-  h += '<div class="c"><h4>Steps</h4></div>';
-  if (w === 'C') h += m.on ? `<div class="c"><h4>Look<button data-a="off" data-w="C">Remove</button></h4>${prints('C')}${m.k ? slide('C') : ''}</div>` : '<p class="dim" style="font-size:.88rem;padding-left:4px">No steps yet.</p>'; else h += group(w);
-  h += '</div>';
-  if (w !== 'B') h += m.open ? (w === 'A' ? `<div class="row">${prints('A')}</div>` + tab('A', ['Light','Color','B & W','Effects','Looks']) : `<div class="row"><button data-a="add" data-w="C" style="width:100%">Look</button></div>` + tab('C', ['Light','Color','B & W','Effects'])) : `<button class="plus" data-a="plus" data-w="${w}" aria-label="Add a step">+</button>`;
-  old.innerHTML = h; const p = $('.prints', old); if (p) p.scrollLeft = keep;
+// -- The add tab, and looks of your own (a mock: nothing is saved but in this browser's page) --
+const STEP = { curves:'Curves', hueeq:'Hue EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' };
+const M = { open:false, from:null, name:'', steps:[], s:100, saving:false, ask:false, said:'' };
+let mine = [];
+const tile = (k, name, from, on) => `<button data-a="look" data-k="${k}" aria-pressed="${on}"><img src="${src(st.photo, from)}" alt="" loading="lazy">${esc(name)}</button>`;
+const isNow = (id) => M.from === id;
+function group() {
+  if (!M.from) return '<p class="dim" style="font-size:.88rem;padding-left:4px">No steps yet.</p>';
+  return `<div class="c"><h4>${esc(M.name)}<button data-a="off">Remove</button></h4><label class="str"><span>Strength</span><input type="range" min="0" max="100" value="${M.s}" aria-label="Strength"><output>${M.s}</output></label>`
+    + M.steps.map((e, i) => `<div class="c in"><h4>${STEP[e]}<button data-a="step" data-i="${i}" aria-label="Remove ${STEP[e]}">Remove</button></h4></div>`).join('')
+    + (M.saving ? `<div style="margin-top:9px"><input type="text" id="nm" maxlength="40" aria-label="Name" value="${esc(M.typed ?? '')}" placeholder="Name"><div style="display:flex;gap:7px;margin-top:7px"><button data-a="save" class="go" style="flex:1">${M.ask ? 'Replace it' : 'Save'}</button><button data-a="cancel" style="flex:1">Cancel</button></div></div>` : '<button data-a="ask" style="width:100%;margin-top:9px">Save as a look</button>')
+    + `<p class="dim" role="status" style="margin:7px 0 0;font-size:.85rem">${esc(M.said)}</p></div>`;
 }
-function mocks() { for (const w of 'ABC') mock(w); pressed($$('.choose'), (b) => b.dataset.way === st.way); pressed($$('#tq button'), (b) => b.dataset.v === st.tog); }
-$('#opts').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const { a, w, k, way } = b.dataset; if (way) { st.way = st.way === way ? null : way; save(); return mocks(); } if (!a || a === 'none') return; const m = M[w];
-  if (a === 'plus') m.open = true; if (a === 'shut') m.open = false; if (a === 'look') m.k = k; if (a === 'more') m.more = !m.more; if (a === 'add') { m.on = true; m.open = false; m.k = 'cold-print'; } if (a === 'off') { m.k = null; m.on = false; m.s = 100; } mock(w); });
-$('#opts').addEventListener('input', (e) => { const w = e.target.dataset.w; if (!w) return; M[w].s = +e.target.value; e.target.nextElementSibling.value = e.target.value; $(`[data-o=${w}] .pic`).style.setProperty('--s', M[w].s / 100); });
-
-// -- Toggles -------------------------------------------------------------------
-const T = { on:new Set(), n:2749 };
-function tog() { const c = ['f','w','g'].filter((x) => T.on.has(x)).join(''); $('#tp').innerHTML = `<img src="${src(T.n,'cold-print')}" alt="Cold Print"><img src="${src(T.n, c ? 'cold-print+' + c : 'cold-print')}" alt="">`; pressed($$('#tk button'), (b) => T.on.has(b.dataset.t)); pressed($$('#tph button'), (b) => +b.dataset.n === T.n); }
-$('#tk').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; T.on.has(t) ? T.on.delete(t) : T.on.add(t); tog(); }; $('#tph').onclick = (e) => { if (e.target.dataset.n) { T.n = +e.target.dataset.n; tog(); } }; $('#tq').onclick = (e) => { const v = e.target.dataset.v; if (v) { st.tog = st.tog === v ? null : v; save(); mocks(); } };
+function mocks() {
+  const el = $('.phone'), keep = $('.prints', el)?.scrollLeft ?? 0, down = $('.panel', el)?.scrollTop ?? 0;
+  const pic = M.from ? (mine.find((m) => m.id === M.from)?.pic ?? M.from) : null;
+  el.innerHTML = `<div class="pic" style="--s:${M.s / 100}">${pic ? two(st.photo, pic) : `<img src="${src(st.photo,'orig')}" alt="">`}</div><div class="panel"${M.open ? ' style="padding-bottom:150px"' : M.saving ? '' : ' style="padding-bottom:140px"'}><div class="c"><h4>Canvas</h4></div><div class="c"><h4>Steps</h4></div>${group()}</div>`
+    + (M.open ? `<div class="row"><div class="prints">${mine.length ? '<span class="lab">Mine</span>' + mine.map((m) => tile(m.id, m.name, m.pic, isNow(m.id))).join('') : ''}${Object.entries(GROUPS).map(([g, [t]]) => `<span class="lab">${t}</span>` + LOOKS.filter((l) => l.group === g).map((l) => tile(l.id, nameOf(l), l.id, isNow(l.id))).join('')).join('')}</div></div><div class="col">${['Light','Color','EQ','Effects'].map((t) => `<button disabled>${t}</button>`).join('')}<button class="lit" data-a="none">Looks</button><button data-a="shut">Close</button></div>`
+      : M.saving ? '' : '<button class="plus" data-a="plus" aria-label="Add a step">+</button>');
+  const p = $('.prints', el); if (p) p.scrollLeft = keep; $('.panel', el).scrollTop = down;
+}
+$('#opts').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), a = b?.dataset.a; if (!a || a === 'none') return; M.said = '';
+  if (a === 'plus') M.open = true; if (a === 'shut') M.open = false;
+  if (a === 'look') { const l = mine.find((m) => m.id === b.dataset.k) ?? LOOKS.find((x) => x.id === b.dataset.k); const own = l.pic; Object.assign(M, { from:l.id, name:own ? l.name : nameOf(l), steps:own ? [...l.steps] : [...new Set(l.steps.map((s) => s.effect))], s:own ? l.s : 100, saving:false, ask:false }); }
+  if (a === 'off') Object.assign(M, { from:null, steps:[], s:100, saving:false });
+  if (a === 'step') { M.steps.splice(+b.dataset.i, 1); M.said = 'In the app the photo follows; this mock\'s picture does not.'; if (!M.steps.length) { M.from = null; M.s = 100; } }
+  if (a === 'ask') Object.assign(M, { open:false, saving:true, ask:false, typed:'' }); if (a === 'cancel') M.saving = false;
+  if (a === 'save') {
+    const name = $('#nm').value.trim(), same = (n) => n.toLowerCase() === name.toLowerCase(), had = mine.findIndex((m) => same(m.name)); M.typed = name;
+    if (!name) M.said = 'Give it a name first.';
+    else if (LOOKS.some((l) => same(nameOf(l)))) M.said = 'That is one of photoRx\'s own. Pick another name.';
+    else if (had >= 0 && !(M.ask && same(M.askFor))) { M.ask = true; M.askFor = name; M.said = `You have a look named ${mine[had].name}. Replace it?`; }
+    else { const pic = mine.find((m) => m.id === M.from)?.pic ?? M.from, l = { id:'mine-' + Date.now(), name, pic, steps:[...M.steps], s:M.s }; if (had >= 0) mine.splice(had, 1, l); else mine.unshift(l); Object.assign(M, { from:l.id, name, saving:false, ask:false, open:true, said:'Saved. It is first in the row.' }); }
+  }
+  mocks(); if (a === 'ask' || (a === 'save' && M.saving)) { const p = $('.panel'); p.scrollTop = p.scrollHeight; $('#nm').focus({ preventScroll:true }); } if (a === 'save' && M.open) $('.prints').scrollLeft = 0;
+});
+$('#opts').addEventListener('input', (e) => { if (e.target.type !== 'range') return; M.s = +e.target.value; e.target.nextElementSibling.value = M.s; $('.phone .pic').style.setProperty('--s', M.s / 100); });
 
 // -- Copying -------------------------------------------------------------------
 const marked = () => LOOKS.filter((l) => st.marks[l.id]).length;
 function count() { $('#count').textContent = `${marked()} of ${LOOKS.length} marked`; }
-function text() { const line = (l) => `- ${l.name}${st.names[l.id]?.trim() ? ` (call it: ${st.names[l.id].trim()})` : ''}${st.notes[l.id]?.trim() ? `: ${st.notes[l.id].trim()}` : ''}`; const by = (v) => LOOKS.filter((l) => (st.marks[l.id] ?? '') === v); const out = ['Film looks, my picks'];
-  for (const [v, t] of [['keep','Keep'],['change','Change'],['drop','Drop'],['','Not marked']]) if (by(v).length) out.push('', `${t}:`, ...by(v).map(line));
-  out.push('', `Where looks are: ${st.way ?? 'not picked'}`, `Quick toggles: ${st.tog ?? 'not picked'}`); if (st.all.trim()) out.push('', st.all.trim()); return out.join('\n'); }
+function text() { const line = (l) => `- ${l.name}${st.names[l.id]?.trim() ? ` (call it: ${st.names[l.id].trim()})` : ''}${st.notes[l.id]?.trim() ? `: ${st.notes[l.id].trim()}` : ''}`; const by = (v) => LOOKS.filter((l) => (st.marks[l.id] ?? '') === v); const out = ['Film looks, round 2'];
+  for (const [v, t] of [['keep','Keep'],['change','Change'],['drop','Drop'],['','Not marked (stays)']]) if (by(v).length) out.push('', `${t}:`, ...by(v).map(line));
+  out.push(''); if (st.all.trim()) out.push('', st.all.trim()); return out.join('\n'); }
 // The LAN page is plain http, where the clipboard API is missing.
 $('#copy').onclick = () => { const a = document.createElement('textarea'); a.value = text(); a.style.cssText = 'position:fixed;opacity:0;width:1px'; document.body.append(a); a.select(); a.setSelectionRange(0, 99999); const ok = document.execCommand('copy'); a.remove(); if (!ok) prompt('Copy this:', text()); $('#copy').textContent = ok ? 'Copied' : 'Copy my picks'; setTimeout(() => ($('#copy').textContent = 'Copy my picks'), 1500); };
 $('#theme').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('photorx-looks-theme', t); } catch {} };
-$('#all').value = st.all; draw(); strength(st.s); tog(); window.__text = text;
+$('#all').value = st.all; draw(); strength(st.s); window.__text = text;
 </script></body></html>
