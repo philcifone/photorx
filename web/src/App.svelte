@@ -2023,6 +2023,10 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    /* A layer of its own, so Safari's scroll bar lies over all that scrolls.
+       Without it, what has a z-index in here (the filter rows, the grid's
+       cells) is stacked with the page's layers, above the bar. */
+    isolation: isolate;
   }
   .note {
     padding: var(--pad);
