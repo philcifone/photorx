@@ -357,7 +357,7 @@ Views:
   the bar, or I opens it to the info panel (`ExifPanel`: title, caption,
   keywords and notes to edit, then the EXIF and file details); K opens it
   with the cursor in the keywords. Its line rides up as the drawer's front,
-  as the editor's does (15), but across the whole window; on a desktop the
+  as the editor's does (15); on a desktop the
   panel stands in columns.
   - It covers nothing once open. The loupe's photo and cull bar move up with
     it. It passes over the grid, which gives up the room when it arrives, and
@@ -973,20 +973,23 @@ its next step (`edit::stop`), and the steps already run stay kept.
   the file's size, and a raw's settings in a few words; the render time,
   exact (the sharp patch of the newest change) or approximate (the preview
   picture's); Saved or Saving; the version tag at the right end. A chevron
-  stands at the left end on a phone, and on a desktop where the steps' panel
-  begins, under what it opens. A phone keeps the name, format, file size, Saved and the chevron. A
+  stands at the left end. A phone keeps the name, format, file size, Saved and the chevron. A
   name too long is shortened in its middle: its last 14 characters always
   show. Messages take the facts' place, never the chevron's.
 - **The bar opens** by the chevron, a tap on it, or I, to the info panel
   (`ExifPanel`: title, caption, keywords and notes to edit,
   then the file's details), with the crop's size, the render time and the
   version added. Notes written there are the photo's notes. It is a drawer
-  whose front is the bar's own line: the line rides up over the steps with
+  whose front is the bar's own line: the line rides up with
   the name and the chevron, which flips on the way, and draws the details up
-  behind it. On a desktop the front is as wide as the steps, and the bar's
-  facts stay below. It takes exactly the steps' room, so the photo does not
-  move, and passes over the steps and the add tab, which stay as they were.
-  It has the bar's surface, square corners and no handle, so it does
+  behind it. On a phone it takes exactly the steps' room, so the photo does not
+  move, and passes over the steps and the add tab, which stay as they were. On a
+  desktop it is as wide as the window, the details in columns, and the photo and
+  the steps move up to stay clear of it, still in use; the add tab stays where it
+  is, underneath. Its line is dragged to set the height (two fifths of the room at
+  first; at least 116 px, and 240 left above it), or the grip takes the up and
+  down keys; the share is kept on the device, and dragged to the foot it closes.
+  It has the bar's surface and square corners, so it does
   not read as the steps' panel. It stays open from photo to photo. Escape closes it, and
   so do full view and cropping. On a phone it stands as tall as the expanded
   steps while a text field has the cursor, clear of the keyboard. photoRx

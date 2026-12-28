@@ -26,6 +26,12 @@ version always opens in a later one.
   color tools**, at its end, brings them back.
 - **Black & White**, a group of its own at the top of the tool list.
 
+### Changed
+
+- On a desktop, the editor's bottom bar opens across the whole window, its
+  chevron at the far left. The photo and the steps move up to make room, and
+  dragging the bar's line sets how tall it is.
+
 ### Known issues
 
 - Linux desktop app: another program on the same computer could stop photoRx

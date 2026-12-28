@@ -23,9 +23,11 @@
 
      The bottom bar opens (its chevron, a tap on it, or I) to the photo's
      details, with its title, caption, keywords and notes to edit: the
-     loupe's info panel. The bar's line rides up over the steps and draws the
-     details behind it, square and plain, so it never reads as the steps'
-     own panel.
+     loupe's info panel. The bar's line rides up and draws the details behind
+     it, square and plain, so it never reads as the steps' own panel. On a
+     phone it covers the steps. On a desktop it is as wide as the window, the
+     photo and the steps move up to stay clear of it, and dragging its line
+     sets its height, as in glitchRx.
 
      Keys: Escape back to the photos (or out of full view, or closes the bar); Left and Right,
      the previous and next photo; Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), undo
@@ -36,6 +38,7 @@
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { STEPS } from '../lib/panelwidth';
+  import { ABOVE, CLOSE_BELOW, MIN, savedShare, saveShare, shareOf } from '../lib/barheight';
   import Splitter from './Splitter.svelte';
   import { work } from '../lib/work.svelte';
   import { RAW_KINDS } from '../lib/filter';
@@ -121,6 +124,16 @@
       .catch(() => {}); // the bar does without
   });
 
+  // A phone's layout (the sheet), as the CSS below decides it.
+  const PHONE = '(max-width: 760px)';
+  let phone = $state(typeof matchMedia === 'function' && matchMedia(PHONE).matches);
+  $effect(() => {
+    const m = matchMedia(PHONE);
+    const on = () => (phone = m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  });
+
   // --- the opened bottom bar ------------------------------------------------
 
   let info = $state(false);
@@ -159,6 +172,67 @@
     };
   }
 
+  // RX-UI: the opened bar's height by hand, from glitchRx's App.svelte, on a desktop only.
+  //
+  // Its line is dragged up or down, or the arrow keys move it from the grip.
+  let share = $state(savedShare());
+  let drawerH = $state(0);
+  let sizing = $state<{ y: number; h: number; moved: boolean; want: number; was: number } | null>(null);
+
+  /** How far a desktop's opened bar stands over the closed one: the photo and
+   *  the steps end that much higher. A phone's lies over the steps. */
+  const barLift = $derived(info && !phone ? Math.max(0, drawerH - footH) : 0);
+
+  /** The room it may take: the steps' panel and the bar's own row. */
+  function barRoom(): number {
+    if (!sheetEl || !footEl) return 0;
+    return footEl.getBoundingClientRect().bottom - sheetEl.getBoundingClientRect().top;
+  }
+
+  function sizeDown(e: PointerEvent) {
+    if (phone || e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest('.dismiss')) return;
+    sizing = { y: e.clientY, h: drawerH, moved: false, want: drawerH, was: share };
+  }
+
+  // Heard on the whole window: a quick mouse is off the thin line at once,
+  // and capturing the pointer would take the chevron's clicks.
+  function sizeMove(e: PointerEvent) {
+    if (!sizing) return;
+    const by = sizing.y - e.clientY;
+    // A few pixels are still a tap, which closes it.
+    if (!sizing.moved) {
+      if (Math.abs(by) < 5) return;
+      sizing.moved = true;
+    }
+    sizing.want = sizing.h + by;
+    share = shareOf(sizing.want, barRoom());
+  }
+
+  function sizeUp(e: PointerEvent) {
+    const s = sizing;
+    sizing = null;
+    if (!s?.moved) return;
+    // The click that follows a drag is not a tap on the bar.
+    const stop = (c: Event) => c.stopPropagation();
+    window.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', stop, { capture: true }));
+    if (s.want < footH + CLOSE_BELOW && e.type === 'pointerup') {
+      // Dragged all the way down: closed, to open next time as it was.
+      share = s.was;
+      toggleInfo();
+    } else saveShare(share);
+  }
+
+  function sizeKey(e: KeyboardEvent) {
+    const step = e.shiftKey ? 96 : 24;
+    if (e.key === 'ArrowUp') share = shareOf(drawerH + step, barRoom());
+    else if (e.key === 'ArrowDown') share = shareOf(drawerH - step, barRoom());
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+    saveShare(share);
+  }
+
   // The photo filling the screen (full view, cropping) closes it.
   $effect(() => {
     if (full) {
@@ -194,15 +268,6 @@
   // view). The grabber and its rules are rx-ui's Handle; the rows are here.
 
   let sheetExpanded = $state(false);
-  // A phone's layout (the sheet), as the CSS below decides it.
-  const PHONE = '(max-width: 760px)';
-  let phone = $state(typeof matchMedia === 'function' && matchMedia(PHONE).matches);
-  $effect(() => {
-    const m = matchMedia(PHONE);
-    const on = () => (phone = m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  });
   // The histogram: under the photo on a phone, always; on a desktop on top of
   // the panel, where a chevron puts it away.
   const HISTOGRAM_KEY = 'photorx.histogramHidden';
@@ -433,20 +498,20 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onkey} {onkeyup} />
+<svelte:window onkeydowncapture={onkey} {onkeyup} onpointermove={sizeMove} onpointerup={sizeUp} onpointercancel={sizeUp} />
 
 <section
   class="editor"
   class:expanded={sheetExpanded || writing}
   class:full
   class:cropping={!!app.cropping}
-  class:grabbing={dragShare !== null || resizing}
+  class:grabbing={dragShare !== null || resizing || !!sizing?.moved}
   style:--panel-w={`${panelW}px`}
   style:grid-template-rows={dragRows}
   aria-label="Edit {photo.name}"
   bind:this={editorEl}
 >
-  <div class="stage">
+  <div class="stage" class:sizing={sizing?.moved} style:margin-bottom={barLift ? `${barLift}px` : undefined}>
     <div class="picture" bind:this={photoEl}>
       <!-- glitchRx's zoom and gestures (D-56), a margin in from the stage. -->
       <div class="zoom-area">
@@ -560,7 +625,8 @@
       />
     </div>
     <!-- Fades while the panel is down to its grabber. -->
-    <div class="sheet-body" inert={info}>
+    <!-- Shorter by a desktop's opened bar, so the list scrolls to its last step. -->
+    <div class="sheet-body" class:sizing={sizing?.moved} inert={info && phone} style:padding-bottom={barLift ? `${barLift}px` : undefined}>
       {#if !phone}
         <div class={['histogram-top', { away: histogramHidden }]}>
           {#if !histogramHidden}<div class="graph"><Histogram src={histogramOf} /></div>{/if}
@@ -631,16 +697,47 @@
 
   {#if info}
     <!-- The bar, opened: a drawer whose front is the bar's own line. -->
-    <div class="drawer" id="photo-details" bind:this={drawerEl} transition:drawer onintrostart={() => (drawn = true)} onoutroend={() => (drawn = false)}>
-      <div class="front">
+    <div
+      class="drawer"
+      id="photo-details"
+      bind:this={drawerEl}
+      bind:offsetHeight={drawerH}
+      transition:drawer
+      onintrostart={() => (drawn = true)}
+      onoutroend={() => (drawn = false)}
+      style:height={phone ? undefined : `${100 * share}%`}
+      style:min-height={phone ? undefined : `${MIN}px`}
+      style:max-height={phone ? undefined : `calc(100% - ${ABOVE}px)`}
+    >
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="front"
+        class:held={sizing?.moved}
+        title={phone ? undefined : 'Drag to make this taller or shorter'}
+        onpointerdown={sizeDown}
+        onmousedown={(e) => {
+          // Or Safari may start a drag of its own, and this one stops.
+          if (!phone) e.preventDefault();
+        }}
+      >
+        {#if !phone}
+          <!-- A focusable separator with a value is ARIA's resizable splitter. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+          <div
+            class="grip"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Height of the photo's details"
+            aria-valuenow={Math.round(100 * share)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            tabindex="0"
+            onkeydown={sizeKey}
+          ></div>
+        {/if}
         <BarLine open={info} ontoggle={toggleInfo} controls="photo-details">
-          {#if phone}
-            {@render lineFacts()}
-          {:else}
-            <!-- A desktop's bar is wider than the drawer: its facts stay. -->
-            <FileName name={photo.name} />
-            {@render versionTag()}
-          {/if}
+          {@render lineFacts()}
+          {@render versionTag()}
         </BarLine>
       </div>
       <div
@@ -664,25 +761,12 @@
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
        kept, and how long the last preview took; messages take its place.
-       On a phone the opened bar covers it. On a desktop its chevron stands
-       under the steps, whose place the opened bar takes. -->
-  <footer
-    class="status"
-    class:error={!!app.error}
-    class:open={info}
-    inert={info && phone}
-    bind:this={footEl}
-    bind:offsetHeight={footH}
-  >
-    {#if phone}
-      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined}>
-        {@render lineFacts()}
-      </BarLine>
-    {:else}
-      <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined} lead={lineFacts}>
-        {@render versionTag()}
-      </BarLine>
-    {/if}
+       The opened bar covers it. -->
+  <footer class="status" class:error={!!app.error} inert={info} bind:this={footEl} bind:offsetHeight={footH}>
+    <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined}>
+      {@render lineFacts()}
+      {@render versionTag()}
+    </BarLine>
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
@@ -732,6 +816,21 @@
     flex-direction: column;
     background: var(--stage);
     position: relative;
+    /* It makes room for a desktop's opened bar as the steps do (.sheet-body),
+       in the drawer's time and on its curve. */
+    transition: margin-bottom 0.375s cubic-bezier(0.37, 0, 0.63, 1);
+  }
+
+  /* Dragged taller or shorter, the bar leads. */
+  .stage.sizing,
+  .sheet-body.sizing {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stage,
+    .sheet-body {
+      transition: none;
+    }
   }
 
   /* The top bar's shadow falls on the stage, under the photo: photos are never
@@ -983,7 +1082,9 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    transition: opacity 0.25s var(--ease);
+    transition:
+      opacity 0.25s var(--ease),
+      padding-bottom 0.375s cubic-bezier(0.37, 0, 0.63, 1);
   }
 
   .steps {
@@ -1009,23 +1110,19 @@
     z-index: 2;
   }
 
-  /* A desktop's chevron has gone up with the drawer. */
-  .status.open :global(.opener),
-  .status.open .version {
-    visibility: hidden;
-  }
-
   .version {
     margin-left: auto;
   }
 
-  /* The opened bar: over the steps and the bar's own row, in the bar's
+  /* The opened bar: as wide as the window, over the bar's own row and the
+     lower part of what is above it (a phone: all of the steps), in the bar's
      surface with square corners, so it does not read as the steps' panel.
      The window's foot hides what has not risen yet. */
   .drawer {
     --lift: 1;
     grid-row: sheet-start / status-end;
-    grid-column: sheet;
+    grid-column: 1 / -1;
+    align-self: end;
     z-index: 51; /* the add tab is 50 */
     min-height: 0;
     display: flex;
@@ -1037,6 +1134,38 @@
   .front {
     --line-foot: 6px;
     flex: none;
+    position: relative;
+  }
+
+  /* In the line's own empty top edge, so it takes no room. */
+  .grip {
+    position: absolute;
+    top: 3px;
+    left: calc(50% - 16px);
+    width: 32px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--fg-dim);
+    opacity: 0.45;
+    transition: opacity 0.15s ease;
+  }
+  .held .grip,
+  .grip:focus-visible {
+    background: var(--accent);
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .front:hover .grip {
+      opacity: 1;
+    }
+  }
+  @media (min-width: 761px) {
+    .front {
+      cursor: row-resize;
+      touch-action: none; /* a finger moves the bar, not the page */
+      user-select: none;
+      -webkit-user-select: none;
+    }
   }
 
   .inside {
@@ -1046,6 +1175,8 @@
     overscroll-behavior: contain;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: var(--hairline);
+    /* Wide enough, the details stand in columns (ExifPanel). */
+    container: info / inline-size;
   }
 
   .err {
@@ -1156,6 +1287,7 @@
     /* Over the steps sheet's rounded top too. */
     .drawer {
       margin-top: calc(-1 * var(--radius-window));
+      align-self: stretch;
     }
 
     /* A bottom sheet: rounded top corners over the stage, with a grabber. */

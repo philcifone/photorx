@@ -116,9 +116,12 @@
     };
     const measure = () => {
       const r = el.getBoundingClientRect();
-      bottom = Math.max(0, window.innerHeight - r.bottom);
+      // The panel's own foot, which a desktop's opened bottom bar does not
+      // raise as it does the list's: the tab stays put, under the bar.
+      const foot = (el.closest('.sheet-body') ?? el).getBoundingClientRect().bottom;
+      bottom = Math.max(0, window.innerHeight - foot);
       left = phone.current ? 0 : Math.max(0, r.left);
-      place(r.height);
+      place(foot - r.top);
     };
     measure();
     const ro = new ResizeObserver(measure);
