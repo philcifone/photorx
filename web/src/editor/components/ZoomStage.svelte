@@ -30,6 +30,7 @@
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import CollageStage from 'rx-ui/CollageStage.svelte';
   import PaperLayer from 'rx-ui/PaperLayer.svelte';
+  import ThingLayer from 'rx-ui/ThingLayer.svelte';
   import ThingStage from 'rx-ui/ThingStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
@@ -546,7 +547,8 @@
       />
     {:else if app.thingStep && !app.comparing && !app.fullView && g && maskRect}
       {@const step = app.thingStep}
-      <ThingStage bind:this={words} it={step.it} rect={maskRect} onchange={(it, done) => app.setThing(step.uid, it, done)} ontap={([x, y]) => shownRect && app.pickThing([x - shownRect.x, y - shownRect.y], shownRect)} />
+      {#if app.heldStep?.uid === step.uid && shownRect}<ThingLayer it={step.it} on={maskRect} clip={shownRect} stage={g.box} opacity={app.heldStep.opacity} />{/if}
+      <ThingStage bind:this={words} it={step.it} rect={maskRect} onchange={(it, done) => app.setThing(step.uid, it, done)} onlift={(up) => app.holdThing(up ? step.uid : null)} ontap={([x, y]) => shownRect && app.pickThing([x - shownRect.x, y - shownRect.y], shownRect)} />
     {/if}
     {#if app.lens && app.shownGeometry && !app.standIn && !drawing && !app.placing}
       <!-- Away while the fingers have other work: a finger's own magnifier

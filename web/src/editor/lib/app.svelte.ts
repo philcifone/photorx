@@ -1443,9 +1443,10 @@ export class App {
 
   /** The stage lets a copy go once the pictures on it have it. */
   private settleHeld(): void {
-    if (this.held === null || this.lifted !== null || this.imageRevision < this.heldUntil) return;
+    if (this.imageRevision < this.heldUntil) return;
     if (this.zoomed && this.patch?.live && this.patch.rev < this.heldUntil) return;
-    this.held = null;
+    if (this.lifted === null) this.held = null;
+    if (this.aloft === null && !this.cropping) this.aloftShown = null;
   }
 
   /** The recipe with a look on it that is only being tried (`tryLook`). */
@@ -2684,6 +2685,7 @@ export class App {
       }
       r.steps[i] = step;
     }
+    this.withoutAloft(r);
     if (!this.unframed) return r;
     const { crop: _c, crop_result: _r, frame, ...whole } = r;
     return withTurns(whole, frame);
@@ -2724,7 +2726,51 @@ export class App {
     if (!step) return;
     const { kind, off: _off, ...rest } = it;
     Object.assign(step, { [kind]: rest });
-    this.changed(commit);
+    // In the air it is not in the picture: nothing to render.
+    if (this.aloft !== uid) this.changed(commit);
+    else if (commit) this.commit();
+  }
+
+  /** The text or shape a finger moves: the pictures are made without it. */
+  private aloft = $state<string | null>(null);
+  /** The same, until a picture on the stage has it again: the stage draws it. */
+  private aloftShown = $state<string | null>(null);
+
+  /** What the stage draws itself, over the photo. */
+  get heldStep(): { uid: string; opacity: number } | null {
+    const s = this.aloftShown === null ? undefined : this.step(this.aloftShown);
+    return s ? { uid: s.uid, opacity: this.opacity(s) } : null;
+  }
+
+  /**
+   * A finger starts to move a text or a shape on the photo, or lets it go. The
+   * picture is made once without it and once with it, and not for every move: the
+   * steps after it can take longer than a finger waits. One with a mask stays in the
+   * picture, as the stage cannot draw it so.
+   */
+  holdThing(uid: string | null): void {
+    if (!this.liftThing(uid)) return;
+    this.redraw();
+    this.heldUntil = this.revision;
+  }
+
+  private liftThing(uid: string | null): boolean {
+    if (uid === this.aloft || (uid !== null && (!this.step(uid) || this.step(uid)!.mask))) return false;
+    this.aloft = uid;
+    if (uid !== null) this.aloftShown = uid;
+    return true;
+  }
+
+  /** Nothing is in the air: another photo, another screen. */
+  private landThing(): void {
+    this.aloft = this.aloftShown = null;
+  }
+
+  /** `r` with the thing in the air not to be seen. */
+  private withoutAloft(r: RecipeDto): void {
+    if (this.aloft === null) return;
+    const i = this.recipe.steps.filter((s) => this.runs(s)).findIndex((s) => s.uid === this.aloft);
+    if (i >= 0 && r.steps[i]) r.steps[i] = { ...r.steps[i], params: { ...r.steps[i].params, [OPACITY_KEY]: '0' } };
   }
 
   /** The step last picked on the photo, for the list to bring its card up. */
@@ -4273,7 +4319,12 @@ export class App {
     const before = this.stepsKey;
     this.recipe.steps = stepsFrom(inside, this.layerSeen, (uid, effect) => ({ uid, effect, seed: randomSeed(), params: {}, enabled: true }));
     const changed = this.stepsKey !== before;
+    if (this.aloft !== null) return; // drawn by the stage; made again as it is let go
     if (changed || (done && this.cropStepsKey !== this.stepsKey)) this.layerQueue.request(() => this.renderLayers(done));
+  }
+
+  holdCropStep(uid: string | null): void {
+    if (this.liftThing(uid)) this.layerQueue.request(() => this.renderLayers(uid === null));
   }
 
   /** The finished picture as the crop screen has it; and once the finger is up, the
@@ -4282,7 +4333,9 @@ export class App {
     const doc = this.doc;
     const c = this.cropping;
     if (!doc || !c) return;
+    const aloft = this.aloft;
     const { crop: _c, crop_result: _r, ...rest } = this.dto();
+    this.withoutAloft(rest);
     const { x, y, w, h } = c.rect;
     const place = this.cropPlace;
     try {
@@ -4293,6 +4346,7 @@ export class App {
       const old = c.made?.url;
       c.made = { url, place };
       if (old) URL.revokeObjectURL(old);
+      if (aloft === null && this.aloft === null) this.aloftShown = null;
       if (done && this.cropStepsKey !== this.stepsKey) await this.renderCropping();
     } catch (e) {
       if (this.cropping === c) this.fail(e);
@@ -4430,6 +4484,7 @@ export class App {
     if (url && !keep) URL.revokeObjectURL(url);
     if (this.cropping?.made) URL.revokeObjectURL(this.cropping.made.url);
     this.cropping = null;
+    this.landThing();
   }
 
   /** The crop screen changed something: Cancel asks first. A frame set right by
