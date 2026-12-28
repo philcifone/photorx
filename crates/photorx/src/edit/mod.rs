@@ -18,6 +18,7 @@ pub mod frame;
 pub mod jobs;
 pub mod kept;
 pub mod lens;
+pub mod looks;
 pub mod part;
 pub mod parts;
 pub mod phrx;

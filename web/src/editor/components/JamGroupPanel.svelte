@@ -9,8 +9,10 @@
   import type { JamGroup, StepState } from '../lib/types';
   import { STEP } from '../lib/words';
   import StepCard from './StepCard.svelte';
+  import SaveLook from './SaveLook.svelte';
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
+  import { liftInto } from 'rx-ui/dragrows';
 
   let { group, steps }: { group: JamGroup; steps: { step: StepState; i: number }[] } = $props();
 
@@ -28,6 +30,7 @@
   onswitch={() => app.toggleGroupOff(group.id)}
   opacity={app.groupOpacity(group)}
   onungroup={() => app.ungroup(group.id)}
+  lift={liftInto({ kind: 'group', id: group.id }, () => app.startEditingSteps(), '.toggle, .mask-toggle')}
 >
   {#snippet badge()}
     <!-- The badge is the group mask's switch, as on a step's header. -->
@@ -36,7 +39,12 @@
     {/if}
   {/snippet}
   {#each steps as s (s.step.uid)}
-    <li><StepCard step={s.step} index={s.i} /></li>
+    <li data-uid={s.step.uid}><StepCard step={s.step} index={s.i} /></li>
   {/each}
-  {#snippet blend()}<BlendSection {group} />{/snippet}
+  {#snippet blend()}
+    <BlendSection {group} />
+  {/snippet}
+  {#snippet foot()}
+    <SaveLook {group} steps={steps.map((s) => s.step)} />
+  {/snippet}
 </GroupPanel>

@@ -28,16 +28,15 @@
   import { Spring, prefersReducedMotion } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
   import Plus from '@lucide/svelte/icons/plus';
-  import Eye from '@lucide/svelte/icons/eye';
-  import EyeOff from '@lucide/svelte/icons/eye-off';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { app } from '../lib/app.svelte';
   import { groupIconFor, iconFor } from '../lib/icons';
-  import { COLOR_TOOLS } from '../lib/gray';
   import { groupEffects } from '../lib/palette';
   import { TAB, TAB_FOOT, TAB_HEIGHT, clearsTop, crowdsTop, settlesOut, tabPath } from '../lib/edgetab';
   import { edgeTab } from '../lib/edgetab.svelte';
   import { hoverScroll } from 'rx-ui/hoverscroll';
+  import LooksRow from './LooksRow.svelte';
+  import type { Look } from '../lib/looks';
 
   let {
     anchor,
@@ -45,6 +44,7 @@
     under = false,
     top,
     onpick,
+    onlook,
   }: {
     /** The jam panel's area: the tab sits at its foot, on the right. */
     anchor: HTMLElement | undefined;
@@ -56,19 +56,15 @@
     /** photoRx: the cards above the steps, which the tab keeps clear of. */
     top?: HTMLElement;
     onpick: (effect: string) => void;
+    /** photoRx: a look tapped. */
+    onlook: (look: Look) => void;
   } = $props();
 
-  // photoRx: a black and white photo has no use for the color tools, so they
-  // stay out of the way until the key at the end of the groups.
-  const groups = $derived(
-    groupEffects(app.isGray && !app.colorTools ? app.effects.filter((e) => !COLOR_TOOLS.has(e.id)) : app.effects),
-  );
+  const groups = $derived(groupEffects(app.effects));
 
-  function toggleColorTools() {
-    app.colorTools = !app.colorTools;
-    // The open group may be gone, or its row another length.
-    picked = null;
-  }
+  /** photoRx: looks, last among the groups: groups of steps, not tools. */
+  const LOOKS = { id: 'looks', label: 'Looks', about: 'Ready-made groups of steps, and your own' };
+
   const hasJams = $derived(app.recipe.steps.length > 0);
   const phone = new MediaQuery('max-width: 760px');
   /** A mouse, or a trackpad: the tab comes out on hover. */
@@ -278,12 +274,21 @@
   /** The middle of the picked group's button, from the top of the screen. */
   let rowY = $state(0);
 
-  /** Lines the row up with the picked group's button. */
+  let col = $state<HTMLElement>();
+  let row = $state<HTMLElement>();
+  /** The column's corners (.col): a row meets its straight side, or a gap
+   *  shows where the side curves away. */
+  const CORNER = 22;
+
+  /** Lines the row up with the picked group's button, or as near as the
+   *  column's straight side lets a tall one (Looks). */
   function placeRow() {
     const b = picked ? groupButtons[picked] : undefined;
-    if (!b) return;
+    if (!b || !col) return;
     const r = b.getBoundingClientRect();
-    rowY = r.top + r.height / 2;
+    const c = col.getBoundingClientRect();
+    const half = (row?.offsetHeight ?? 0) / 2 + CORNER;
+    rowY = Math.max(c.top + half, Math.min(c.bottom - half, r.top + r.height / 2));
   }
 
   // Fades at the row's ends where it scrolls on (Phil, 2026-12-03): a
@@ -311,9 +316,15 @@
       // effect, by the button.
       tick().then(() => {
         if (strip) strip.scrollLeft = 0;
+        placeRow(); // its height is known now
         fades();
       });
     }
+  }
+
+  function pickLook(l: Look) {
+    onlook(l);
+    setOpen(false);
   }
 
   function pickEffect(id: string) {
@@ -412,6 +423,7 @@
     class:shown={edgeTab.shown}
     class:open={edgeTab.open}
     class:picked={picked !== null}
+    class:looking={picked === LOOKS.id}
     class:dragging={edgeTab.drag !== null}
     class:gentle={edgeTab.gentle}
     style:--reveal={edgeTab.drag ?? undefined}
@@ -431,12 +443,15 @@
     {#key listed}
       <nav
         class="row effects"
+        bind:this={row}
         style:--row-y="{rowY}px"
-        aria-label="{listedGroup?.label ?? ''} tools"
+        aria-label={listed === LOOKS.id ? LOOKS.label : `${listedGroup?.label ?? ''} tools`}
         inert={!edgeTab.open || picked === null}
       >
         <div class="strip" class:more-left={moreLeft} class:more-right={moreRight} bind:this={strip} onscroll={fades} {@attach hoverScroll}>
-          {#if listedGroup}
+          {#if listed === LOOKS.id}
+            <LooksRow shown={edgeTab.open && picked === LOOKS.id} onpick={pickLook} onlaid={fades} />
+          {:else if listedGroup}
             {#each listedGroup.effects as e (e.id)}
               {@const Icon = iconFor(e.id)}
               <button class="it" onclick={() => pickEffect(e.id)} title={e.summary} disabled={!app.config}>
@@ -449,8 +464,8 @@
       </nav>
     {/key}
 
-    <nav class="col groups" aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
-      {#each groups as g (g.id)}
+    <nav class="col groups" bind:this={col} aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
+      {#each [...groups, LOOKS] as g (g.id)}
         {@const Icon = groupIconFor(g.id)}
         <button
           class="it"
@@ -460,17 +475,11 @@
           title={g.about}
           onclick={() => pickGroup(g.id)}
         >
-          <Icon size={22} strokeWidth={1.75} />
+          <!-- The film has twice the lines of the rest, and looked brighter. -->
+          <Icon size={22} strokeWidth={g.id === 'bw' ? 1.25 : 1.75} />
           <span>{g.label}</span>
         </button>
       {/each}
-      {#if app.isGray}
-        {@const Icon = app.colorTools ? EyeOff : Eye}
-        <button class="it" onclick={toggleColorTools} title="This photo is black and white">
-          <Icon size={22} strokeWidth={1.75} />
-          <span>{app.colorTools ? 'Hide' : 'Show'} color tools</span>
-        </button>
-      {/if}
     </nav>
 
     <button
@@ -599,6 +608,11 @@
   .open .scrim {
     background: rgb(0 0 0 / 0.42);
     pointer-events: auto;
+  }
+
+  /* photoRx: a look is judged on the photo, so nothing dims it. */
+  .open.looking .scrim {
+    background: transparent;
   }
 
   /* -- The tab -------------------------------------------------------------- */
@@ -762,7 +776,7 @@
     overscroll-behavior: contain;
     scrollbar-width: none;
     padding: 6px;
-    border-radius: 22px;
+    border-radius: 22px; /* CORNER */
     background: color-mix(in srgb, var(--card) 86%, transparent);
     backdrop-filter: saturate(180%) blur(22px);
     box-shadow: var(--raised);
@@ -956,7 +970,7 @@
     padding-block: 8px 6px;
   }
 
-  /* A group's name of two words (Black & White) takes two lines. */
+  /* A group's name of two words takes two lines. */
   .groups .it span {
     white-space: normal;
     text-align: center;

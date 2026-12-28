@@ -5,6 +5,7 @@
 
 import { working } from '../../lib/work.svelte';
 import { delivery } from '../../lib/saved.svelte';
+import type { SavedLook } from './looks';
 import type { EffectInfo, ExportFormat, ExportOptions, LastSave, RecipeDto, RecipeState, RawWhite } from './types';
 
 /** Counts per level (256 each) of the picture as it reaches a step. */
@@ -102,13 +103,6 @@ export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState
     keepalive: new Blob([body]).size < KEEPALIVE_MAX,
   });
   if (!res.ok) throw new ApiError(res.status, (await res.text()) || `${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-/** photoRx: whether the photo itself is black and white. */
-export async function isGray(id: number): Promise<boolean> {
-  const res = await fetch(`/api/photos/${id}/gray`);
-  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
   return res.json();
 }
 
@@ -458,6 +452,40 @@ export async function saveOver(id: number, recipe: RecipeDto, job: string | unde
   const res = await postJson(`/api/photos/${id}/save-over`, { recipe, job, location });
   return (await json<{ saved: string[] }>(res)).saved;
 }
+
+/** The user's own looks (crates/photorx/src/edit/looks.rs). */
+export const getLooks = (): Promise<SavedLook[]> =>
+  fetch('/api/looks')
+    .then(check)
+    .then((r) => r.json());
+
+/** Save a look: as saved, or `taken` with the name it has when one is there
+ *  and `replace` was not said. */
+export async function saveLook(look: SavedLook, replace: boolean): Promise<{ saved: SavedLook } | { taken: true }> {
+  const { name, ...rest } = look;
+  const res = await fetch(`/api/looks/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...rest, replace }),
+  });
+  if (res.status === 409) return { taken: true };
+  return { saved: await (await check(res)).json() };
+}
+
+export const deleteLook = (name: string): Promise<Response> =>
+  fetch(`/api/looks/${encodeURIComponent(name)}`, { method: 'DELETE' }).then(check);
+
+/** The photo with a look on it, small, for the looks row. Not said on the
+ *  working line, as `preview` is: the photo is not waiting for it. */
+export const lookPicture = (id: number, recipe: RecipeDto, w: number, h: number, signal: AbortSignal): Promise<Blob> =>
+  fetch(`/api/photos/${id}/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipe, original: false, max_w: Math.round(w), max_h: Math.round(h) }),
+    signal,
+  })
+    .then(check)
+    .then((r) => r.blob());
 
 export async function recipeToToml(recipe: RecipeDto): Promise<string> {
   const res = await postJson('/api/recipe/to-toml', recipe);

@@ -1,0 +1,246 @@
+[
+  {
+    "id": "fresh-paint",
+    "name": "Fresh Paint",
+    "group": "general",
+    "about": "Clean, crisp and colorful",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:0/48:40/128:134/208:220/255:255"}},
+      {"effect": "vibrance", "params": {"vibrance": "38", "saturation": "6"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/255:128", "saturation": "0:128/44:122/101:128/179:134/255:128"}}
+    ]
+  },
+  {
+    "id": "white-wall",
+    "name": "White Wall",
+    "group": "general",
+    "about": "Bright and airy, whites stay white",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:4/48:70/128:164/208:232/255:255"}},
+      {"effect": "vibrance", "params": {"vibrance": "10", "saturation": "-6"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/101:122/255:128", "brightness": "0:134/44:138/101:134/179:138/255:134"}}
+    ]
+  },
+  {
+    "id": "late-light",
+    "name": "Late Light",
+    "group": "general",
+    "about": "Golden lights, clean shadows",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:2/48:46/128:134/208:216/255:254", "red_points": "0:0/64:64/128:133/200:210/255:255", "blue_points": "0:0/64:64/128:119/200:188/255:248"}},
+      {"effect": "vibrance", "params": {"vibrance": "12", "saturation": "0"}},
+      {"effect": "hueeq", "params": {"hue": "0:130/72:122/101:114/179:126/255:130"}}
+    ]
+  },
+  {
+    "id": "overcast",
+    "name": "Overcast",
+    "group": "general",
+    "about": "Cool, soft and even",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:8/48:52/128:132/208:206/255:249", "red_points": "0:0/128:121/255:249", "blue_points": "0:2/128:134/255:255"}},
+      {"effect": "vibrance", "params": {"vibrance": "0", "saturation": "-14"}},
+      {"effect": "hueeq", "params": {"saturation": "0:120/44:122/72:104/101:108/179:128/255:120"}}
+    ]
+  },
+  {
+    "id": "quiet-color",
+    "name": "Quiet Color",
+    "group": "general",
+    "about": "Natural, with the color turned down",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:4/48:46/128:130/208:212/255:252"}},
+      {"effect": "vibrance", "params": {"vibrance": "-34", "saturation": "-12"}}
+    ]
+  },
+  {
+    "id": "low-lamp",
+    "name": "Low Lamp",
+    "group": "general",
+    "about": "Dark and moody, warm where it is lit",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:0/48:30/128:104/208:204/255:250", "red_points": "0:0/64:62/128:131/255:255", "blue_points": "0:4/64:66/128:122/255:240"}},
+      {"effect": "vibrance", "params": {"vibrance": "8", "saturation": "-10"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/101:116/255:128", "saturation": "0:128/44:134/101:104/179:112/255:128"}}
+    ]
+  },
+  {
+    "id": "art-book",
+    "name": "Art Book",
+    "group": "general",
+    "about": "Crisp and clear: real blacks, paper whites, calm color",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:0/16:17/48:58/104:132/160:198/208:238/255:255", "red_points": "0:0/128:128/255:255", "blue_points": "0:1/128:127/255:250"}},
+      {"effect": "detaileq", "params": {"detail": "0:128/90:134/170:144/255:140"}},
+      {"effect": "vibrance", "params": {"vibrance": "-4", "saturation": "-6"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/72:128/101:138/138:134/179:128/255:128", "saturation": "0:128/72:118/101:112/179:134/255:128"}}
+    ]
+  },
+  {
+    "id": "pale-page",
+    "name": "Pale Page",
+    "group": "general",
+    "about": "Art Book, much lighter: open shadows, pale even tones",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:5/16:24/48:86/104:158/168:212/224:246/255:255"}},
+      {"effect": "detaileq", "params": {"detail": "0:128/90:132/170:140/255:136"}},
+      {"effect": "vibrance", "params": {"vibrance": "-12", "saturation": "-8"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/101:122/255:128", "brightness": "0:130/44:134/101:134/179:134/255:130"}}
+    ]
+  },
+  {
+    "id": "house-blend",
+    "name": "House Blend",
+    "group": "everyday",
+    "about": "A little contrast, a little warmth",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:4/48:42/128:132/208:216/255:253", "blue_points": "0:2/128:126/255:250"}},
+      {"effect": "vibrance", "params": {"vibrance": "14", "saturation": "0"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/101:122/255:128", "saturation": "0:128/101:118/255:128"}}
+    ]
+  },
+  {
+    "id": "window-seat",
+    "name": "Window Seat",
+    "group": "everyday",
+    "about": "Soft and bright, kind to skin",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:12/48:60/128:144/208:220/255:251", "red_points": "0:0/128:130/255:255", "blue_points": "0:4/128:126/255:248"}},
+      {"effect": "hueeq", "params": {"hue": "0:132/44:128/101:118/255:132", "saturation": "0:116/44:122/72:104/101:96/179:112/255:116", "brightness": "0:134/44:140/101:128/255:134"}}
+    ]
+  },
+  {
+    "id": "trailhead",
+    "name": "Trailhead",
+    "group": "subject",
+    "about": "High key, warm, greens toward gold",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:8/48:62/128:154/200:223/255:253", "red_points": "0:0/128:132/255:255", "blue_points": "0:2/128:121/255:246"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/44:128/72:116/101:88/138:112/179:124/255:128", "saturation": "0:128/44:134/72:128/101:122/179:128/255:128", "brightness": "0:128/101:142/179:126/255:128"}}
+    ]
+  },
+  {
+    "id": "after-hours",
+    "name": "After Hours",
+    "group": "subject",
+    "about": "Rich blacks, punchy lights, orange lamps calmed",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:0/32:22/96:92/160:178/255:255", "red_points": "0:0/64:58/128:125/255:254", "blue_points": "0:6/48:58/128:134/255:254"}},
+      {"effect": "vibrance", "params": {"vibrance": "24", "saturation": "4"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/50:118/72:112/101:134/179:124/255:128", "saturation": "0:142/44:122/72:104/101:140/179:150/255:142"}}
+    ]
+  },
+  {
+    "id": "cold-print",
+    "name": "Cold Print",
+    "group": "retro",
+    "about": "Blue-green shadows, warm skin and stone",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:20/40:48/128:134/210:216/255:248", "red_points": "0:0/50:36/128:127/200:207/255:255", "green_points": "0:4/64:66/128:128/255:252", "blue_points": "0:14/64:78/128:129/200:191/255:238"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/44:132/72:128/101:112/150:128/190:118/230:128/255:128", "saturation": "0:124/44:140/101:100/180:122/255:124"}}
+    ]
+  },
+  {
+    "id": "peel-apart",
+    "name": "Peel-Apart",
+    "group": "retro",
+    "about": "Indigo blacks, faded, cream whites",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:26/48:54/128:130/208:208/255:243", "red_points": "0:3/50:49/128:131/200:204/255:255", "green_points": "0:0/50:46/128:127/200:200/255:251", "blue_points": "0:18/50:62/128:130/200:192/255:236"}},
+      {"effect": "hueeq", "params": {"saturation": "0:128/44:128/72:112/101:98/180:116/255:128"}}
+    ]
+  },
+  {
+    "id": "pool-water",
+    "name": "Pool Water",
+    "group": "retro",
+    "about": "Pale turquoise and peach, bright and soft",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:30/64:86/128:154/200:218/255:250", "red_points": "0:0/64:54/128:122/200:206/255:255", "green_points": "0:6/128:131/255:252", "blue_points": "0:14/128:131/200:194/255:240"}},
+      {"effect": "hueeq", "params": {"hue": "0:140/44:134/101:128/179:92/220:110/255:140", "saturation": "0:120/44:128/101:92/179:118/255:120"}}
+    ]
+  },
+  {
+    "id": "sun-faded",
+    "name": "Sun-Faded",
+    "group": "retro",
+    "about": "A print left in a window: pink, yellowed, no real black",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:40/64:82/128:142/200:207/255:242", "red_points": "0:12/128:138/255:255", "green_points": "0:0/128:123/255:246", "blue_points": "0:4/128:118/200:180/255:218"}},
+      {"effect": "vibrance", "params": {"vibrance": "-10", "saturation": "-22"}}
+    ]
+  },
+  {
+    "id": "shoebox",
+    "name": "Shoebox",
+    "group": "retro",
+    "about": "Brown shadows, amber light, quiet color",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:22/48:50/128:132/208:214/255:246", "red_points": "0:10/64:72/128:137/200:209/255:255", "green_points": "0:4/64:64/128:127/255:250", "blue_points": "0:0/64:52/128:112/200:176/255:222"}},
+      {"effect": "hueeq", "params": {"hue": "0:134/44:132/101:104/179:112/255:134", "saturation": "0:124/44:128/101:96/179:80/255:124"}}
+    ]
+  },
+  {
+    "id": "one-hour",
+    "name": "One Hour",
+    "group": "film",
+    "about": "Green in the shadows, punchy reds, warm",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:8/40:36/128:134/200:212/255:252", "red_points": "0:0/64:58/128:131/200:208/255:255", "green_points": "0:4/64:67/128:130/255:253", "blue_points": "0:0/64:61/128:123/200:192/255:244"}},
+      {"effect": "hueeq", "params": {"hue": "0:132/19:134/101:118/179:120/255:132", "saturation": "0:142/19:150/72:136/101:118/179:134/255:142"}}
+    ]
+  },
+  {
+    "id": "slide-tray",
+    "name": "Slide Tray",
+    "group": "film",
+    "about": "Deep, clean and vivid",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:0/44:30/128:130/208:222/255:255", "blue_points": "0:4/128:129/255:253"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/72:122/101:122/179:128/255:128", "saturation": "0:140/44:136/101:146/179:160/255:140", "brightness": "0:128/101:120/179:104/255:128"}}
+    ]
+  },
+  {
+    "id": "matinee",
+    "name": "Matinee",
+    "group": "film",
+    "about": "Muted, soft shoulder, cool darks",
+    "steps": [
+      {"effect": "curves", "params": {"points": "0:14/48:42/128:124/200:196/255:238", "red_points": "0:0/64:58/128:128/200:204/255:255", "green_points": "0:4/128:129/255:252", "blue_points": "0:8/64:70/128:127/255:244"}},
+      {"effect": "vibrance", "params": {"vibrance": "0", "saturation": "-24"}},
+      {"effect": "hueeq", "params": {"hue": "0:128/44:128/101:140/179:112/255:128", "saturation": "0:128/44:134/101:104/179:116/255:128"}}
+    ]
+  },
+  {
+    "id": "plain-gray",
+    "name": "Plain Gray",
+    "group": "bw",
+    "about": "An even, open black and white",
+    "steps": [
+      {"effect": "graymix", "params": {"colors": "19:139/44:136/72:129/101:123/138:121/179:123/221:132"}},
+      {"effect": "print", "params": {"grade": "2.5"}}
+    ]
+  },
+  {
+    "id": "bright-print",
+    "name": "Bright Print",
+    "group": "bw",
+    "about": "Crisp and clear: real blacks, paper whites, bright middle",
+    "steps": [
+      {"effect": "graymix", "params": {"colors": "19:140/44:142/72:136/101:134/138:128/179:122/221:130"}},
+      {"effect": "curves", "params": {"points": "0:0/16:17/48:58/104:134/160:202/208:240/255:255"}},
+      {"effect": "detaileq", "params": {"detail": "0:128/90:134/170:146/255:142"}}
+    ]
+  },
+  {
+    "id": "hard-print",
+    "name": "Hard Print",
+    "group": "bw",
+    "about": "Dark skies, deep blacks, grain",
+    "steps": [
+      {"effect": "graymix", "params": {"colors": "19:172/44:162/72:134/101:112/138:84/179:88/221:146"}},
+      {"effect": "print", "params": {"grade": "3.5"}},
+      {"effect": "grain", "params": {"amount": "32", "size": "34", "roughness": "50"}}
+    ]
+  }
+]

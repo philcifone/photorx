@@ -21,9 +21,11 @@ with its brief and options round.
   Canvas row becomes a card, like Steps, where no Raw toolbox is beside it.
 - ✓ **Phase 3: [black and white](#black-and-white).** Merged. Brief:
   `docs/briefs/black-and-white.md`.
-- ○ **Phase 4: color.** [Film looks](#film-looks), and
-  [HSL ranges](#hsl-ranges).
-- ○ **Phase 5: finishing.** Import a folder already on the disk, the way a card
+- ✓ **Phase 4: [film looks](#film-looks).** Merged.
+- ○ **Phase 5: [HSL ranges](#hsl-ranges),** on its own branch.
+- ○ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. One brief and
+  one options round for both.
+- ○ **Phase 7: finishing.** Import a folder already on the disk, the way a card
   is; then the release. The website and README say "No import": new words.
 
 Not in this release: several photos in one window (with copying steps and masks
@@ -83,21 +85,8 @@ Brief and options round first, tried on Phil's own scans.
 
 #### The tool list on a gray picture
 
-✓ Phil's idea: tools that cannot help a gray picture get out of the way,
-so the list does not grow cluttered. Not a second view: the same list,
-filtered.
-
-- **Out of the way:** White balance, Vibrance, HSL, Color balance, Hue EQ,
-  Neutrals EQ, Conversion. The black and white group comes first. Light,
-  Detail EQ and Pixel stay.
-- **Hidden behind "Show all", or dimmed:** options round. Proposed:
-  hidden, since dimmed tools still clutter.
-- **Never locked:** steps already in an edit always show and run; only
-  adding is filtered.
-- **How it knows:** measured from the pixels with some tolerance (a gray
-  scan is often stored as RGB, sometimes with a slight cast); scanRx's
-  film type could settle it for `.snrx`. A color photo with a Conversion
-  step counts as gray after it. The user can override.
+✓ Every tool stays in the list. A color tool below the step that took the color
+out, where it does nothing, has a key to move above it (SPEC 15).
 
 ### HSL ranges
 
@@ -113,8 +102,9 @@ open as they were. Needs a brief and an options round.
 
 ### Film looks
 
-○ Presets that give similar pictures a similar result, as VSCO's do.
-Brief and options round first; the name is Phil's.
+✓ Built. Presets that give similar pictures a similar
+result, as VSCO's do. Brief: `docs/briefs/film-looks.md`. Left for later: quick
+toggles (faded, warmer, grain), and renaming a look in place.
 
 - **Why a saved edit drifts from photo to photo:** it holds that photo's own
   corrections (white balance, exposure, white and black point) along with the
@@ -137,6 +127,45 @@ Brief and options round first; the name is Phil's.
     quick toggles for such variations: nice, not needed.
 - Joining a look's steps to an edit renumbers named masks and pieces
   (`rx-ui`'s `joinLists`).
+
+### Text
+
+○ Phil, 2026-12-27; both apps. A step that puts words on the picture.
+
+- **Typed in the step's card.** On the picture, a drag only moves the text box.
+- **Markdown** in what is typed. The round settles how much of it: bold, italic,
+  headings and lists at least.
+- **Size, line spacing and justify,** with keys that show what they do. No other
+  effects yet.
+- **A handful of good open fonts:** classic, professional, graphic, creative, and
+  Phil's own. The contact sheet's ten are in the binary already, with the code
+  that draws them.
+- **Color** by the usual picker: hex, sliders, picked from the photo.
+- **The photo through the letters:** inverted inside them, or very dark. Proposed:
+  letters are a shape a mask can be made of, so any step, group or look works
+  through them, and the Text step is the same letters filled with a color. The
+  text is kept once and stays editable in both.
+- **To settle:** masks are `glitchrx-core`'s, so letters as a shape start there;
+  a project must look the same later, so a font it uses may not change under it.
+
+### Canvas
+
+○ Phil, 2026-12-27; both apps. A border round the photo, and shapes on it.
+
+- **On the crop screen:** Straighten, a single slider, moves into Crop, and Canvas
+  takes its tab, beside Perspective.
+- **The crop frame can go past the photo.** The size shows at all times as it
+  changes, "Y in x Z in, X dpi", in inches or centimeters, and can be typed.
+- **Background color** can be chosen.
+- **Shapes,** drawn with the mask tools, in a tray. Picked, one shows its usual
+  options and its color: fill, border, gradient.
+- **Below the photo too:** a switch hides the photo, to draw under it.
+- **More crop ratios,** for film: 3:2 (35mm, 6x9), 4:3 (6x4.5), 7:6 (6x7), 2:1
+  (6x12), 17:6 (6x17), 65:24 (XPan), and 7:5 for prints. Crop has 1:1, 5:4 and 16:9.
+- **To settle:** steps work on the photo, before the crop, so what is on the border
+  is outside them. The round says what text and shapes there belong to, and
+  whether steps reach them.
+- Overlaps the idea Print sizes, further down.
 
 ## 1.0.0: the file formats made official
 
@@ -179,6 +208,9 @@ release's full plan is in `docs/archive/build-plans.md`.
   not every file, as flags do; Phil, 2026-12-05: "fine for now, but that
   might be a revisit".
 - ○ **To bring to glitchRx** (photoRx says when to switch):
+  - **The group tray** (`rx-ui` 0.11.0): by itself with the pin. Holding a group's
+    header for Edit mode needs `lift` on `GroupPanel`, and `onstill` to select all
+    of a held group (photoRx `JamGroupPanel.svelte`, `StepEditList.svelte`).
   - **In glitchRx 0.11.1**, to stand where photoRx 0.17.0 does:
     - Zoom: load around the view, from `rx-ui` v0.1.0's `tiles`
       (`docs/briefs/zoom-prefetch.md`; photoRx `ZoomStage`, `web/src/lib/zoom.ts`).

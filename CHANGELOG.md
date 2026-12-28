@@ -22,9 +22,19 @@ version always opens in a later one.
   balance between them, and a white, warm or cream paper. Selenium, Sepia,
   Platinum and Cyanotype are keys that show your photo in each and move the
   sliders for you.
-- On a black and white photo the color tools stay out of the tool list. **Show
-  color tools**, at its end, brings them back.
-- **Black & White**, a group of its own at the top of the tool list.
+- A color tool below the step that made a photo black and white, where it does
+  nothing, has a key for it: **Move above b&w step**. Above, it changes how each
+  color comes out in gray.
+- A group is a tray its steps sit in, with its opacity and mask at the top. Hold its
+  header to select or move all of it, as you hold a step's.
+- **B&W**, a group of its own at the top of the tool list.
+- **Looks**: 23 ready-made looks, at the end of the tool list, with your photo
+  shown in each: retro and film ones, plain everyday ones, nature, night, and
+  three in black and white. A look goes in as ordinary steps in a group, so you can
+  change any of it, and the group's opacity is its strength. Hold a look to see it
+  on the photo without adding it. Looks stack, each with its own strength and
+  mask: one on the sky, another on the rest.
+- **Save as a look**, on any group of steps, keeps it to put on other photos.
 
 ### Changed
 

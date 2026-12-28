@@ -40,8 +40,8 @@ Updated 2026-12-27.
 ## Waiting on Phil
 
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
-- **Icons, for now:** film (Black & White), a stamp (Print), a flask (Toning), a
-  swatch book (Gray Mix), an eye (Show color tools).
+- **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
+  swatch book (Gray Mix), a row of pictures (Looks).
 - **The Channel mixer's icon:** a blender for now.
 - **On the phone, from the home-screen app:** the crop screen fills the
   screen, with the frame's top handles clear of the status bar and Crop clear
@@ -75,13 +75,19 @@ and merges then.
   `v0.12.1` pinned. Not tried: a mask's name with an iPhone's keyboard up, and the
   New token key.
 
-- ✓ **Phase 3: black and white.** Merged: Print, Toning, Gray Mix, and the color
-  tools hidden on a gray photo. Not tried: Safari and a real phone.
+- ✓ **Phase 3: black and white.** Merged: Print, Toning and
+  Gray Mix. Not tried: Safari and a real phone.
+
+- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
+  not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
+
+- ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
+  23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
 ## Next up
 
-- **0.19.0, phase 4:** color: film looks and HSL ranges, a brief and an options
-  round each (ROADMAP).
+- **Phase 5, HSL ranges**, on its own branch: a brief and an options round (ROADMAP).
+- **Phase 6, text and canvas**, in both apps: one brief and one options round.
 
 Later, no order:
 

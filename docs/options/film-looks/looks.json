@@ -1,0 +1,677 @@
+[
+ {
+  "id": "cold-print",
+  "name": "Cold Print",
+  "group": "retro",
+  "says": "Blue-green shadows, warm skin and stone",
+  "from": "The test you liked, a little cleaner in the whites.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:20/40:48/128:134/210:216/255:248",
+     "red_points": "0:0/50:36/128:127/200:207/255:255",
+     "green_points": "0:4/64:66/128:128/255:252",
+     "blue_points": "0:14/64:78/128:129/200:191/255:238"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/44:132/72:128/101:112/150:128/190:118/230:128/255:128",
+     "saturation": "0:124/44:140/101:100/180:122/255:124",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "peel-apart",
+  "name": "Peel-Apart",
+  "group": "retro",
+  "says": "Indigo blacks, faded, cream whites",
+  "from": "Half way between the 669 and 79 curves, at about half strength.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:26/48:54/128:130/208:208/255:243",
+     "red_points": "0:3/50:49/128:131/200:204/255:255",
+     "green_points": "0:0/50:46/128:127/200:200/255:251",
+     "blue_points": "0:18/50:62/128:130/200:192/255:236"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "saturation": "0:128/44:128/72:112/101:98/180:116/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "pool-water",
+  "name": "Pool Water",
+  "group": "retro",
+  "says": "Pale turquoise and peach, bright and soft",
+  "from": "An overexposed instant print. By eye.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:30/64:86/128:154/200:218/255:250",
+     "red_points": "0:0/64:54/128:122/200:206/255:255",
+     "green_points": "0:6/128:131/255:252",
+     "blue_points": "0:14/128:131/200:194/255:240"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:140/44:134/101:128/179:92/220:110/255:140",
+     "saturation": "0:120/44:128/101:92/179:118/255:120",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "sun-faded",
+  "name": "Sun-Faded",
+  "group": "retro",
+  "says": "A print left in a window: pink, yellowed, no real black",
+  "from": "Dye loss: cyan goes first, so reds stay. By eye.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:40/64:82/128:142/200:207/255:242",
+     "red_points": "0:12/128:138/255:255",
+     "green_points": "0:0/128:123/255:246",
+     "blue_points": "0:4/128:118/200:180/255:218"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-10",
+     "saturation": "-22",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "shoebox",
+  "name": "Shoebox",
+  "group": "retro",
+  "says": "Brown shadows, amber light, quiet color",
+  "from": "A 1970s family print. By eye.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:22/48:50/128:132/208:214/255:246",
+     "red_points": "0:10/64:72/128:137/200:209/255:255",
+     "green_points": "0:4/64:64/128:127/255:250",
+     "blue_points": "0:0/64:52/128:112/200:176/255:222"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:134/44:132/101:104/179:112/255:134",
+     "saturation": "0:124/44:128/101:96/179:80/255:124",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "one-hour",
+  "name": "One Hour",
+  "group": "film",
+  "says": "Green in the shadows, punchy reds, warm",
+  "from": "A 1990s drugstore print from color negative film. By eye.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:8/40:36/128:134/200:212/255:252",
+     "red_points": "0:0/64:58/128:131/200:208/255:255",
+     "green_points": "0:4/64:67/128:130/255:253",
+     "blue_points": "0:0/64:61/128:123/200:192/255:244"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:132/19:134/101:118/179:120/255:132",
+     "saturation": "0:142/19:150/72:136/101:118/179:134/255:142",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "slide-tray",
+  "name": "Slide Tray",
+  "group": "film",
+  "says": "Deep, clean and vivid",
+  "from": "Slide film: a steep curve and strong color.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/44:30/128:130/208:222/255:255",
+     "blue_points": "0:4/128:129/255:253"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/72:122/101:122/179:128/255:128",
+     "saturation": "0:140/44:136/101:146/179:160/255:140",
+     "brightness": "0:128/101:120/179:104/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "matinee",
+  "name": "Matinee",
+  "group": "film",
+  "says": "Muted, soft shoulder, cool darks",
+  "from": "A movie print: low color, gentle contrast.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:14/48:42/128:124/200:196/255:238",
+     "red_points": "0:0/64:58/128:128/200:204/255:255",
+     "green_points": "0:4/128:129/255:252",
+     "blue_points": "0:8/64:70/128:127/255:244"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "0",
+     "saturation": "-24",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/44:128/101:140/179:112/255:128",
+     "saturation": "0:128/44:134/101:104/179:116/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "house-blend",
+  "name": "House Blend",
+  "group": "everyday",
+  "says": "A little contrast, a little warmth",
+  "from": "The one to leave on.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/48:42/128:132/208:216/255:253",
+     "blue_points": "0:2/128:126/255:250"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "14",
+     "saturation": "0",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:122/255:128",
+     "saturation": "0:128/101:118/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "window-seat",
+  "name": "Window Seat",
+  "group": "everyday",
+  "says": "Soft and bright, kind to skin",
+  "from": "Lower contrast, open shadows, quiet greens.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:12/48:60/128:144/208:220/255:251",
+     "red_points": "0:0/128:130/255:255",
+     "blue_points": "0:4/128:126/255:248"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:132/44:128/101:118/255:132",
+     "saturation": "0:116/44:122/72:104/101:96/179:112/255:116",
+     "brightness": "0:134/44:140/101:128/255:134",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "fresh-paint",
+  "name": "Fresh Paint",
+  "group": "general",
+  "says": "Clean, crisp and colorful",
+  "from": "No tint, no fade: contrast and color only.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/48:40/128:134/208:220/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "38",
+     "saturation": "6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/255:128",
+     "saturation": "0:128/44:122/101:128/179:134/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "white-wall",
+  "name": "White Wall",
+  "group": "general",
+  "says": "Bright and airy, whites stay white",
+  "from": "Lifts the middle and leaves white clean.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/48:70/128:164/208:232/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "10",
+     "saturation": "-6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:122/255:128",
+     "brightness": "0:134/44:138/101:134/179:138/255:134",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "late-light",
+  "name": "Late Light",
+  "group": "general",
+  "says": "Golden lights, clean shadows",
+  "from": "Warms the light parts and leaves the dark ones alone.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:2/48:46/128:134/208:216/255:254",
+     "red_points": "0:0/64:64/128:133/200:210/255:255",
+     "blue_points": "0:0/64:64/128:119/200:188/255:248"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "12",
+     "saturation": "0",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:130/72:122/101:114/179:126/255:130",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "overcast",
+  "name": "Overcast",
+  "group": "general",
+  "says": "Cool, soft and even",
+  "from": "A gray day: cooler, with quiet reds and yellows.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:8/48:52/128:132/208:206/255:249",
+     "red_points": "0:0/128:121/255:249",
+     "blue_points": "0:2/128:134/255:255"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "0",
+     "saturation": "-14",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "saturation": "0:120/44:122/72:104/101:108/179:128/255:120",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "quiet-color",
+  "name": "Quiet Color",
+  "group": "general",
+  "says": "Natural, with the color turned down",
+  "from": "Tones stay put; only the loud colors calm down.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:4/48:46/128:130/208:212/255:252"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-34",
+     "saturation": "-12",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "low-lamp",
+  "name": "Low Lamp",
+  "group": "general",
+  "says": "Dark and moody, warm where it is lit",
+  "from": "Turns the room down and keeps the lights.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/48:30/128:104/208:204/255:250",
+     "red_points": "0:0/64:62/128:131/255:255",
+     "blue_points": "0:4/64:66/128:122/255:240"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "8",
+     "saturation": "-10",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:116/255:128",
+     "saturation": "0:128/44:134/101:104/179:112/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "art-book",
+  "name": "Art Book",
+  "group": "general",
+  "says": "Crisp and clear: real blacks, paper whites, calm color",
+  "from": "Upper tones pushed toward white, shadows dark but readable, texture brought out.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/16:17/48:58/104:132/160:198/208:238/255:255",
+     "red_points": "0:0/128:128/255:255",
+     "blue_points": "0:1/128:127/255:250"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:134/170:144/255:140",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-4",
+     "saturation": "-6",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/72:128/101:138/138:134/179:128/255:128",
+     "saturation": "0:128/72:118/101:112/179:134/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "pale-page",
+  "name": "Pale Page",
+  "group": "general",
+  "says": "Art Book, much lighter: open shadows, pale even tones",
+  "from": "Still near black to true white, with no gray fade.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:5/16:24/48:86/104:158/168:212/224:246/255:255"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:132/170:140/255:136",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "-12",
+     "saturation": "-8",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/101:122/255:128",
+     "brightness": "0:130/44:134/101:134/179:134/255:130",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "trailhead",
+  "name": "Trailhead",
+  "group": "subject",
+  "says": "High key, warm, greens toward gold",
+  "from": "Nature and outdoors.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:8/48:62/128:154/200:223/255:253",
+     "red_points": "0:0/128:132/255:255",
+     "blue_points": "0:2/128:121/255:246"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/44:128/72:116/101:88/138:112/179:124/255:128",
+     "saturation": "0:128/44:134/72:128/101:122/179:128/255:128",
+     "brightness": "0:128/101:142/179:126/255:128",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "after-hours",
+  "name": "After Hours",
+  "group": "subject",
+  "says": "Rich blacks, punchy lights, orange lamps calmed",
+  "from": "Night. Tints the dark blue and evens out street light.",
+  "steps": [
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/32:22/96:92/160:178/255:255",
+     "red_points": "0:0/64:58/128:125/255:254",
+     "blue_points": "0:6/48:58/128:134/255:254"
+    }
+   },
+   {
+    "effect": "vibrance",
+    "params": {
+     "vibrance": "24",
+     "saturation": "4",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "hueeq",
+    "params": {
+     "hue": "0:128/50:118/72:112/101:134/179:124/255:128",
+     "saturation": "0:142/44:122/72:104/101:140/179:150/255:142",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "plain-gray",
+  "name": "Plain Gray",
+  "group": "bw",
+  "says": "An even, open black and white",
+  "from": "Every photo, no surprises. A light yellow filter.",
+  "steps": [
+   {
+    "effect": "graymix",
+    "params": {
+     "colors": "19:139/44:136/72:129/101:123/138:121/179:123/221:132",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "print",
+    "params": {
+     "grade": "2.5",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "bright-print",
+  "name": "Bright Print",
+  "group": "bw",
+  "says": "Crisp and clear: real blacks, paper whites, bright middle",
+  "from": "Art Book in black and white. Skin and leaves a little lighter.",
+  "steps": [
+   {
+    "effect": "graymix",
+    "params": {
+     "colors": "19:140/44:142/72:136/101:134/138:128/179:122/221:130",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "curves",
+    "params": {
+     "points": "0:0/16:17/48:58/104:134/160:202/208:240/255:255"
+    }
+   },
+   {
+    "effect": "detaileq",
+    "params": {
+     "detail": "0:128/90:134/170:146/255:142",
+     "owner": "photorx"
+    }
+   }
+  ]
+ },
+ {
+  "id": "hard-print",
+  "name": "Hard Print",
+  "group": "bw",
+  "says": "Dark skies, deep blacks, grain",
+  "from": "A red filter on hard paper. The only look with grain.",
+  "steps": [
+   {
+    "effect": "graymix",
+    "params": {
+     "colors": "19:172/44:162/72:134/101:112/138:84/179:88/221:146",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "print",
+    "params": {
+     "grade": "3.5",
+     "owner": "photorx"
+    }
+   },
+   {
+    "effect": "grain",
+    "params": {
+     "amount": "32",
+     "size": "34",
+     "roughness": "50",
+     "owner": "photorx"
+    }
+   }
+  ]
+ }
+]

@@ -59,7 +59,8 @@ import type { Light } from 'rx-ui/maskdraw';
 import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
-import { leavesGray } from './gray';
+import { colorless } from './gray';
+import { asLook, forLook, withLook, type Look } from './looks';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
@@ -1441,6 +1442,20 @@ export class App {
     this.held = null;
   }
 
+  /** The recipe with a look on it that is only being tried (`tryLook`). */
+  private tried: RecipeState | null = null;
+
+  /**
+   * Show the photo with a look on, or as it is again (null). Nothing in the
+   * edit changes. It shows as a slider's changes do: small at once, sharp
+   * after.
+   */
+  tryLook(look: Look | null): void {
+    if (!look && !this.tried) return;
+    this.tried = look && this.doc ? withLook($state.snapshot(this.recipe) as RecipeState, look, this.lookSteps(look), newUid()) : null;
+    this.redraw();
+  }
+
   /** What the stage shows changed, and the recipe did not. */
   private redraw(): void {
     this.revision++;
@@ -2382,7 +2397,7 @@ export class App {
     this.rawWhite = null;
     this.recipe = emptyRecipe();
     this.opened = {};
-    this.grayPhoto = this.colorTools = false;
+    this.tried = null;
     this.setCuts([]);
     this.collapsed = {};
     this.editingSteps = false;
@@ -2415,18 +2430,24 @@ export class App {
     }
   }
 
-  /** The photo itself is black and white (the server measured it). */
-  private grayPhoto = $state(false);
-  /** The color tools asked for all the same, until the next photo. */
-  colorTools = $state(false);
-  /** Gray where a new step would go: the photo, or a step that made it so. */
-  isGray = $derived.by(
-    () => this.grayPhoto || [...(this.recipe.smush?.jams ?? []), ...this.recipe.steps].some((s) => this.runs(s) && leavesGray(s)),
-  );
+  /** The color tools with no color left to change, by uid, and the place in
+   *  the list where each would have some. */
+  private colorless = $derived.by(() => colorless(this.recipe, (s) => this.runs(s)));
 
-  private async askGray(id: number): Promise<void> {
-    const gray = await api.isGray(id).catch(() => false); // every tool, then
-    if (this.doc?.id === id) this.grayPhoto = gray;
+  /** Whether a step does nothing here, and would above the b&w step. */
+  belowGray(uid: string): boolean {
+    return this.colorless.has(uid);
+  }
+
+  /** Move a step to where the photo still has its colors. */
+  moveAboveGray(uid: string): void {
+    const to = this.colorless.get(uid);
+    const step = this.step(uid);
+    if (!step || to === undefined) return;
+    const rest = this.recipe.steps.filter((s) => s.uid !== uid);
+    rest.splice(to, 0, step); // above it in the list, so the place holds
+    this.recipe.steps = rest;
+    this.changed();
   }
 
   /** The open photo's saved edit is on its way. */
@@ -2438,7 +2459,6 @@ export class App {
       await new Promise((ok) => setTimeout(ok, OPEN_SETTLE_MS));
       if (!still()) return; // moved on meanwhile
     }
-    if (!photo.raw) void this.askGray(photo.id);
     // photoRx: a raw is not developed until a tool is touched (Phil,
     // 2026-12-06): until then the stage shows its preview picture, as the
     // photo view does, so moving through raws costs nothing. A JPEG
@@ -2637,6 +2657,7 @@ export class App {
    * through the frame is for later.
    */
   private stageDto(): RecipeDto {
+    if (this.tried) return this.dto(false, this.tried);
     const r = this.dto();
     // While its pieces are cut, a Collage's copies are out of the way; moving,
     // one in the air is drawn by the stage.
@@ -3168,12 +3189,61 @@ export class App {
     return mine.length === uids.length && mine.every((u) => uids.includes(u)) ? g : undefined;
   }
 
-  /** Name a group; blank keeps the one it has. */
+  /**
+   * Put a look on the photo, on top of what it has: its steps, folded, in an
+   * open group. Returns its first step, or null when there is nothing to do.
+   */
+  applyLook(look: Look): string | null {
+    if (!this.doc || look.error) return null;
+    const steps = this.lookSteps(look);
+    if (!steps.length) return null;
+    this.tried = null;
+    const next = withLook($state.snapshot(this.recipe) as RecipeState, look, steps, newUid());
+    this.recipe.steps = next.steps;
+    this.recipe.groups = next.groups;
+    this.opened = {};
+    this.changed();
+    return steps[0].uid;
+  }
+
+  /** A look's steps, new to this photo. */
+  private lookSteps(look: Look): StepState[] {
+    return look.steps
+      .filter((s) => this.effect(s.effect))
+      .map((s) => upgrade({ ...s, params: { ...s.params } }, this.effect(s.effect)))
+      .map((s) => ({ ...s, uid: newUid(), seed: randomSeed(), enabled: true }));
+  }
+
+  /**
+   * Save a group as one of the user's looks; the group takes its name.
+   * Returns the look, `taken` when there is one of that name and `replace`
+   * was not said, or throws with the reason.
+   */
+  async saveLook(id: string, name: string, replace: boolean): Promise<Look | 'taken'> {
+    const g = this.jamGroup(id);
+    if (!g) throw new Error('The group is gone');
+    const steps = forLook($state.snapshot(this.recipe.steps.filter((s) => s.group === id)) as StepState[]);
+    const res = await api.saveLook({ name: name.trim(), opacity: this.groupOpacity(g), steps }, replace);
+    if ('taken' in res) return 'taken';
+    const look = asLook(res.saved);
+    // It may have been ungrouped, or another photo opened, meanwhile.
+    const now = this.jamGroup(id);
+    if (now) {
+      now.name = look.name;
+      now.look = look.key;
+      this.changed();
+    }
+    return look;
+  }
+
+  /** Name a group; blank keeps the one it has. A look renamed is a group of
+   *  the user's from then on, no longer ringed in the row. */
   renameGroup(id: string, name: string): void {
     const g = this.jamGroup(id);
     const n = name.trim().slice(0, MAX_JAM_NAME);
     if (!g || !n || n === g.name) return;
     g.name = n;
+    delete g.look;
     this.changed();
   }
 
@@ -4732,7 +4802,7 @@ export class App {
     }
   }
 
-  private fail(e: unknown): void {
+  fail(e: unknown): void {
     this.working = null;
     this.error = e instanceof Error ? e.message : String(e);
   }

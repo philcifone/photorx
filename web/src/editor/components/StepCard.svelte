@@ -15,6 +15,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
   import { iconFor } from '../lib/icons';
   import { tip } from 'rx-ui/hold';
@@ -34,6 +35,7 @@
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
+  import StairsUp from './StairsUp.svelte';
   import { closeGap } from 'rx-ui/closegap';
   import { ticks } from '../lib/ticks';
   import { showsInfo } from '../lib/plain';
@@ -75,12 +77,22 @@
   // Open when first added, one card at a time. Not part of history; the app
   // keeps it, so it survives the cards being rebuilt (Edit mode).
   const open = $derived(!!app.opened[step.uid]);
+  /** photoRx: a color tool below the b&w step, where it does nothing. */
+  const stuck = $derived(app.belowGray(step.uid));
 
   let card: HTMLElement;
   /** Fold this card, or open it: the others fold, and it goes to the top. */
   function fold() {
     keepStill(card, () => app.toggleOpen(step.uid));
     if (open) toTop(card);
+  }
+
+  /** Up to where it has color to change, still in view. */
+  async function moveAbove() {
+    const list = card.closest('.stack');
+    app.moveAboveGray(step.uid);
+    await tick();
+    toTop(list?.querySelector(`[data-uid="${step.uid}"]`));
   }
 
   /** Delete this step, its card slipping away as the list closes its gap. */
@@ -124,6 +136,16 @@
       </button>
     </label>
   </header>
+
+  {#if stuck}
+    <!-- Never in the way: the step can stay here. -->
+    <div class="above">
+      <button class="raised glow lit" onclick={moveAbove} title="It has no color left to change here">
+        <StairsUp size={17} />
+        Move above b&w step
+      </button>
+    </div>
+  {/if}
 
   {#if open}
     <div class="body">
@@ -332,6 +354,20 @@
   .lit .led {
     background: var(--accent);
     box-shadow: 0 0 6px 1px var(--accent);
+  }
+
+  .above {
+    padding: 0 14px 12px;
+  }
+
+  .above button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 4px 12px;
+    font-size: 0.85rem;
+    font-weight: 400;
   }
 
   .body {

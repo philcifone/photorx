@@ -51,7 +51,8 @@ can show it.
    them, so nothing is hidden behind a preset.
 4. **What else is on Print:** less: the grade and the zones.
 5. **Three steps,** not one.
-6. **Color tools on a gray photo:** hidden.
+6. **Color tools on a gray photo:** shown; one with no color left to change has a
+   key to move above the step that took it out.
 7. **The names:** plain.
 
 A new Toning step has no tone. A starting look of the user's own was drawn
@@ -59,11 +60,7 @@ A new Toning step has no tone. A starting look of the user's own was drawn
 
 ## The states
 
-- A gray photo: no color-into-gray step on offer. If an edit has one, it shows
-  and does no harm.
 - A color photo turned gray by a step counts as gray after it.
-- A scan with a slight cast counts as gray; a color photo with little color
-  does not. "Show color tools" overrides both.
 - A mask on the toning alone; a toner over a part of the picture.
 - Phone: eleven dots in 330 points, 33 apart, each with a finger-sized handle; a
   swipe elsewhere in the box scrolls.

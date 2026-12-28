@@ -358,6 +358,9 @@ export interface JamGroup {
   /** 0..1; absent for 1. */
   opacity?: number;
   mask?: Mask;
+  /** The look it came from (looks.ts), to show in the row that it is on. Only
+   *  the editor's own list keeps it; a project has the name. */
+  look?: string;
 }
 
 /** Either kind of group a step can be in: one per step, one level only. */

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Film looks · photoRx options</title>
+<!-- The options round for film looks (docs/briefs/film-looks.md). looks.json holds each look
+     as ordinary photoRx steps. The pictures (img/PHOTO-LOOK.webp) are photoRx's own renders of
+     Phil's photographs, and are not in this repository: it is public. Without them the page
+     shows its words only. Strength mixes the look with the original, as a group's opacity does. -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('photorx-looks-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}</script>
+<style>
+@font-face { font-family:'Young Serif'; src:url(../fonts/YoungSerif-Regular.ttf); font-display:swap }
+@font-face { font-family:'Outfit'; src:url(../fonts/Outfit-Regular.ttf); font-weight:100 900; font-display:swap }
+:root { --bg:#f4efe0; --card:#fbf7ec; --fill:rgb(60 56 54/.07); --strong:rgb(60 56 54/.16); --line:#ddd3ba; --fg:#3c3836; --dim:#746558; --accent:#79740e; --on:#fbf7ec; --soft:rgb(121 116 14/.16); --danger:#9d0006; --stage:#c8c8c8; --stagefg:#1a1a1a; color-scheme:light }
+:root[data-theme=dark] { --bg:#1d2021; --card:#282828; --fill:rgb(235 219 178/.08); --strong:rgb(235 219 178/.16); --line:#3a3735; --fg:#ebdbb2; --dim:#a89984; --accent:#b8bb26; --on:#1d2021; --soft:rgb(184 187 38/.18); --danger:#fb4934; --stage:#2f2f2f; --stagefg:#d4d4d4; color-scheme:dark }
+* { box-sizing:border-box }
+html { scrollbar-color:var(--strong) transparent } html:has(dialog[open]) { overflow:hidden }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 Outfit,system-ui,sans-serif; padding:20px 16px 110px }
+main { max-width:1360px; margin:auto }
+h1,h2,h3 { font-family:'Young Serif',Georgia,serif; font-weight:400; margin:0; line-height:1.2 }
+h1 { font-size:1.7rem } h2 { font-size:1.35rem; margin-top:52px } h3 { font-size:1.08rem }
+p { max-width:68ch; margin:.5em 0 1em } .dim { color:var(--dim) } b { font-weight:600 }
+.top { display:flex; justify-content:space-between; align-items:start; gap:12px }
+button { font:inherit; color:inherit; background:var(--fill); border:0; border-radius:8px; padding:8px 12px; min-height:44px; cursor:pointer }
+button:focus-visible,input:focus-visible,textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+input[type=range] { width:100%; accent-color:var(--accent); margin:0; min-height:32px }
+input[type=text],textarea { font:inherit; font-size:16px; color:var(--fg); background:var(--fill); border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100% }
+.seg { display:flex; background:var(--fill); border-radius:9px; padding:3px } .seg button { flex:1; background:none; min-height:40px; padding:4px 10px; border-radius:7px; white-space:nowrap }
+.seg [aria-pressed=true] { background:var(--accent); color:var(--on) }
+/* The viewer's tools stay in reach while the pictures scroll. */
+.tools { position:sticky; top:0; z-index:5; background:var(--bg); padding:10px 0; border-bottom:1px solid var(--line); display:grid; gap:10px }
+.line { display:grid; grid-template-columns:minmax(0,340px) minmax(0,1fr); gap:20px; align-items:center }
+.str { display:grid; grid-template-columns:auto 1fr 3em; gap:10px; align-items:center } .str output { text-align:right; font-variant-numeric:tabular-nums }
+.pick { display:flex; gap:7px; overflow-x:auto; padding:3px; scrollbar-width:thin } .pick button { flex:none; padding:0; min-height:0; border-radius:7px; background:var(--stage); height:52px; aspect-ratio:3/2; overflow:hidden; opacity:.65 }
+.pick img { width:100%; height:100%; object-fit:cover; display:block } .pick [aria-pressed=true] { opacity:1; outline:3px solid var(--accent); outline-offset:-1px }
+.pick .word { height:44px; aspect-ratio:auto; padding:0 14px; opacity:1; background:var(--fill) } .pick .word[aria-pressed=true] { background:var(--accent); color:var(--on) }
+@media (min-width:701px) { .pick:has(.word) { flex-wrap:wrap } }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; margin-top:16px }
+.look { background:var(--card); border:2px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; min-width:0 }
+.look[data-m=keep] { border-color:var(--accent) } .look[data-m=change] { border-color:#d79921 } .look[data-m=drop] { opacity:.62 }
+.pic { position:relative; display:block; width:100%; padding:0; min-height:0; border-radius:0; background:var(--stage); aspect-ratio:3/2; overflow:hidden; touch-action:manipulation; -webkit-touch-callout:none }
+.pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none } .pic img+img { opacity:var(--s,1) }
+.text { padding:10px 12px 4px } .text p { margin:.25em 0 0; font-size:.88rem; color:var(--dim) }
+.group { grid-column:1/-1; margin:14px 0 -4px; display:flex; gap:12px; align-items:baseline } .group span { color:var(--dim); font-size:.9rem }
+.mark { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; padding:8px 10px 10px; margin-top:auto } .mark button { padding:4px 0; font-size:.88rem }
+.mark [data-v=keep][aria-pressed=true] { background:var(--accent); color:var(--on) } .mark [data-v=change][aria-pressed=true] { background:#d79921; color:#1d2021 } .mark [data-v=drop][aria-pressed=true] { background:var(--danger); color:var(--card) }
+.note { padding:0 10px 10px }
+.bar { position:fixed; inset:auto 0 0; z-index:9; background:var(--card); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:14px; align-items:center; justify-content:center }
+.go { background:var(--accent); color:var(--on); font-weight:600 }
+dialog { border:0; padding:0; width:100%; height:100dvh; max-width:none; max-height:none; background:var(--stage); color:var(--stagefg) } dialog::backdrop { background:var(--stage) }
+dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto } dialog .pic { aspect-ratio:auto; height:100% } dialog header { display:flex; justify-content:space-between; align-items:center; padding:calc(6px + env(safe-area-inset-top)) 12px 6px } dialog button { background:rgb(128 128 128/.22) } dialog .pic { background:var(--stage) }
+dialog footer { padding:10px 12px calc(12px + env(safe-area-inset-bottom)); display:grid; gap:8px; max-width:720px; width:100%; margin:auto } .nav { display:grid; grid-template-columns:52px 1fr 52px; gap:10px; align-items:center }
+.opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:30px; margin-top:18px } .opt { min-width:0; display:grid; grid-template-rows:auto auto auto auto; align-content:start } .opt>p { min-height:9.4em }
+.rec h3::after { content:'Recommended'; font:600 .75rem Outfit; margin-left:10px; color:var(--on); background:var(--accent); border-radius:99px; padding:3px 10px; vertical-align:3px }
+.phone { position:relative; width:100%; max-width:370px; height:640px; border:1px solid var(--line); border-radius:22px; overflow:hidden; background:var(--bg); display:flex; flex-direction:column } .rec .phone { outline:3px solid var(--accent); outline-offset:3px }
+.phone .pic { aspect-ratio:auto; height:230px; flex:none } .panel { flex:1; overflow:auto; padding:12px; min-height:0 } .c { background:var(--card); border-radius:8px; box-shadow:0 1px 3px rgb(0 0 0/.3); padding:10px 12px; margin-bottom:9px; font-size:.92rem } .c h4 { font:400 1.05rem 'Young Serif'; margin:0; display:flex; justify-content:space-between; align-items:center; gap:8px } .c h4 button { min-height:36px; padding:2px 10px; font:14px Outfit }
+.c.in { margin:8px 0 0; background:var(--fill); box-shadow:none; padding:8px 10px }
+.prints { display:flex; gap:7px; overflow-x:auto; padding:3px 3px 6px; scrollbar-width:none } .prints button { flex:none; width:82px; padding:0; min-height:0; background:none; font-size:.72rem; line-height:1.25 } .prints img { width:82px; height:56px; object-fit:cover; border-radius:6px; display:block; margin-bottom:3px } .prints [aria-pressed=true] img { outline:3px solid var(--accent); outline-offset:-1px }
+.plus { position:absolute; right:0; bottom:40px; width:44px; height:88px; border-radius:22px 0 0 22px; background:var(--accent); color:var(--on); font-size:1.6rem; padding:0; z-index:3 }
+.col { position:absolute; right:0; bottom:14px; z-index:2; width:104px; background:var(--card); border-radius:14px 0 0 14px; box-shadow:0 2px 14px rgb(0 0 0/.45); padding:8px; display:grid; gap:5px } .col button { font-size:.8rem; padding:4px; min-height:40px } .col .lit { background:var(--accent); color:var(--on) } .col button:disabled { opacity:.5; cursor:default }
+.row { position:absolute; left:0; right:104px; bottom:14px; z-index:1; background:var(--card); border-radius:14px 0 0 14px; box-shadow:0 2px 14px rgb(0 0 0/.45); padding:10px 8px 6px }
+.own { display:grid; grid-template-columns:minmax(0,376px) minmax(0,1fr); gap:32px; align-items:start; margin-top:18px } .own ul { padding-left:1.2em; max-width:62ch } .own li { margin:.55em 0 } .lab { flex:none; writing-mode:vertical-rl; transform:rotate(180deg); text-align:center; font-size:.7rem; color:var(--dim); height:56px }
+.choose { margin-top:14px; max-width:370px } .choose[aria-pressed=true] { background:var(--accent); color:var(--on) }
+table { border-collapse:collapse; width:100%; max-width:900px; font-size:.95rem } td,th { text-align:left; vertical-align:top; padding:9px 12px 9px 0; border-bottom:1px solid var(--line) } th { font-weight:600 }
+.tog { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:20px; align-items:start; margin-top:14px } .tog .pic { border-radius:8px } .tk { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px } .tk [aria-pressed=true] { background:var(--accent); color:var(--on) }
+#missing { background:var(--soft); padding:10px 14px; border-radius:8px }
+@media (max-width:700px) { .pick { scrollbar-width:none } .line { grid-template-columns:1fr; gap:6px } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px } .mark { padding:6px } .mark button { font-size:.8rem } .text { padding:8px 9px 2px } .text p { font-size:.8rem } .note { padding:0 6px 8px } .opt>p { min-height:0 } .own { grid-template-columns:1fr } .one .grid { grid-template-columns:1fr } td,th { padding-right:8px; font-size:.88rem } .group { flex-wrap:wrap; gap:0 12px } }
+</style></head><body><main>
+<div class="top"><h1>Film looks</h1><button id="theme">Light or dark</button></div>
+<p><b>Round 2.</b> Your fourteen looks and nine more: all twenty-three are shown on your fourteen photos, each made only from steps photoRx has today and rendered by photoRx. Tap a picture to see it large; there, press and hold for the original. Mark each look, then press <b>Copy my picks</b>.</p>
+<p id="missing" hidden>The photographs are not here: they are Phil's, and this repository is public. The looks themselves are in looks.json.</p>
+
+<section><h2 style="margin-top:28px">1. The looks</h2>
+<div class="tools"><div class="line"><div class="seg" id="view"><button data-v="photo">Every look</button><button data-v="look">Every photo</button></div>
+<label class="str"><span>Strength</span><input type="range" id="s" min="0" max="100" value="100"><output id="so">100</output></label></div><div class="pick" id="pick"></div></div>
+<div id="view1"></div></section>
+
+<h2>2. In the add tab, and your own</h2>
+<p>This works: tap a look and its steps arrive in the edit pane, open, in a group named after it. In the app each step opens and changes as usual; here you can take one out and move the strength. Then <b>Save as a look</b> and it joins the row, under <b>Mine</b>.</p>
+<div class="own" id="opts"><section class="opt rec" data-o="A"><div class="phone"></div></section>
+<div><h3>How saving works</h3><ul>
+<li><b>Any group can be saved as a look</b>, not only one that began as a look. Group a few steps of your own, and that is a look too.</li>
+<li><b>Yours come first</b> in the row, under Mine. photoRx's own cannot be overwritten or removed; a changed one is saved under a new name.</li>
+<li><b>A name you already used</b> asks before it replaces.</li>
+<li><b>A look is copied into the photo.</b> Changing or removing it later never touches an edit you made with it.</li>
+<li><b>Masks stay behind:</b> they were drawn for one photo. White balance and exposure are saved if you put them in the group, and the card says so.</li>
+<li><b>Each is a small text file</b> in the data folder, so it can be backed up or given to someone.</li></ul></div></div>
+
+<h2>3. What is settled</h2>
+<table><tr><td>The looks</td><td>All fourteen stay</td></tr><tr><td>Where they are</td><td>The add tab</td></tr><tr><td>What goes in</td><td>Our ordinary steps, in a group you can change</td></tr><tr><td>Quick toggles</td><td>Not picked, so left for later</td></tr></table>
+
+<h2>4. What changes in saved edits</h2>
+<table><tr><td>Edits you have now</td><td>Render the same</td></tr>
+<tr><td>The file format</td><td>No change: groups and all these steps are in it today</td></tr>
+<tr><td>A look improved later</td><td>Edits already made keep the numbers they were given</td></tr></table>
+
+<h2>5. Names</h2>
+<p>These are only suggestions: under <b>Every photo</b>, each look has a box for your own name. None is a film or a company. Names like Polaroid, Portra, Velvia or Fuji are trademarks, and on a preset in a public app they can suggest a license or approval you do not have. A bare number such as 669 is less risky, but still points at the film.</p>
+<h2>6. Anything else</h2><textarea id="all" rows="4" aria-label="Anything else" placeholder="Notes for me"></textarea>
+</main>
+<div class="bar"><span id="count" class="dim" aria-live="polite"></span><button class="go" id="copy">Copy my picks</button></div>
+<dialog id="big" aria-label="Large view"><header><b id="bn"></b><button id="bx">Close</button></header><button class="pic" id="bp" aria-label="Hold for the original"></button><footer><div class="nav"><button id="b0" aria-label="Previous">&#8249;</button><label class="str"><span>Strength</span><input type="range" id="bs" min="0" max="100"><output id="bo"></output></label><button id="b1" aria-label="Next">&#8250;</button></div><div class="mark" id="bm" style="padding:0"></div></footer></dialog>
+<script type="module">
+const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
+const LOOKS = await (await fetch('looks.json')).json();
+const PHOTOS = [[2749,'Container'],[1130,'Portrait'],[3075,'Yellow house'],[2334,'Night street'],[2894,'Forest trail'],[2880,'Into the sun'],[2399,'Roast pork shop'],[2501,'Late sun'],[2916,'Radio'],[1550,'Benches'],[2970,'Leaves'],[2961,'Dome'],[2903,'Lake'],[3107,'Birches']];
+const GROUPS = { general:['General','new: no film behind them'], retro:['Retro','instant film and faded prints'], film:['Film','the character of a kind of film'], everyday:['Everyday','plain and general'], subject:['By subject','nature, and night'], bw:['Black and white','plain, bright and hard'] };
+const KEY = 'photorx-film-looks';
+let st = { view:'photo', photo:2749, look:'cold-print', s:100, marks:{}, notes:{}, names:{}, way:null, tog:null, all:'' };
+try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} count(); };
+const src = (n, k) => `img/${n}-${encodeURIComponent(k)}.webp`;
+const nameOf = (l) => st.names[l.id]?.trim() || l.name;
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' })[c]);
+const two = (n, k, alt = '') => `<img src="${src(n,'orig')}" alt="${esc(alt)}" loading="lazy" draggable="false"><img src="${src(n,k)}" alt="" loading="lazy" draggable="false">`;
+const pressed = (els, on) => els.forEach((e) => e.setAttribute('aria-pressed', on(e)));
+addEventListener('error', (e) => { if (e.target.tagName === 'IMG') $('#missing').hidden = false; }, true);
+
+function strength(v) { st.s = +v; $('#s').value = $('#bs').value = v; $('#so').value = $('#bo').value = v; for (const e of [$('#view1'), $('#big')]) e.style.setProperty('--s', v / 100); }
+const marks = (id) => ['keep','change','drop'].map((v) => `<button data-v="${v}" data-id="${id}" aria-pressed="${st.marks[id] === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('');
+function lookCard(l) {
+  return `<article class="look" data-id="${l.id}" data-m="${st.marks[l.id] ?? ''}"><button class="pic" data-n="${st.photo}" data-k="${l.id}" aria-label="${esc(nameOf(l))}, large">${two(st.photo, l.id, l.name)}</button><div class="text"><h3>${esc(nameOf(l))}</h3><p>${l.says}</p></div><div class="mark">${marks(l.id)}</div>${st.marks[l.id] ? note(l) : ''}</article>`;
+}
+const note = (l) => `<div class="note"><input type="text" data-note="${l.id}" aria-label="Note on ${esc(l.name)}" placeholder="Note" value="${esc(st.notes[l.id] ?? '')}"></div>`;
+function draw() {
+  pressed($$('#view button'), (b) => b.dataset.v === st.view);
+  const byPhoto = st.view === 'photo';
+  $('#pick').innerHTML = byPhoto ? PHOTOS.map(([n, w]) => `<button data-n="${n}" title="${w}" aria-label="${w}" aria-pressed="${n === st.photo}"><img src="${src(n,'orig')}" alt=""></button>`).join('')
+    : LOOKS.map((l) => `<button class="word" data-k="${l.id}" aria-pressed="${l.id === st.look}">${esc(nameOf(l))}</button>`).join('');
+  if (byPhoto) $('#view1').innerHTML = '<div class="grid">' + Object.entries(GROUPS).map(([g, [t, w]]) => `<div class="group"><h3>${t}</h3><span>${w}</span></div>` + LOOKS.filter((l) => l.group === g).map(lookCard).join('')).join('') + '</div>';
+  else {
+    const l = LOOKS.find((x) => x.id === st.look), used = [...new Set(l.steps.map((s) => ({ curves:'Curves', hueeq:'Hue EQ', detaileq:'Detail EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' })[s.effect]))].join(', ');
+    $('#view1').innerHTML = `<div class="look" data-id="${l.id}" data-m="${st.marks[l.id] ?? ''}" style="margin-top:16px;max-width:720px"><div class="text"><h3>${esc(nameOf(l))}</h3><p>${l.says}. ${l.from} Made of: ${used}.</p></div><div class="note" style="padding-top:8px"><input type="text" data-name="${l.id}" aria-label="Your name for it" placeholder="Your name for it" value="${esc(st.names[l.id] ?? '')}"></div><div class="mark" style="padding-top:0">${marks(l.id)}</div>${note(l)}</div><div class="grid">` + PHOTOS.map(([n, w]) => `<div><button class="pic" style="border-radius:8px" data-n="${n}" data-k="${l.id}" aria-label="${w}, large">${two(n, l.id, w)}</button></div>`).join('') + '</div>';
+  }
+  mocks(); count();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (b.closest('#view')) { st.view = d.v; save(); draw(); }
+  else if (b.closest('#pick')) { const at = $('#pick').scrollLeft; if (d.n) st.photo = +d.n; else st.look = d.k; save(); draw(); $('#pick').scrollLeft = at; }
+  else if (b.closest('.mark')) { const id = d.id; st.marks[id] = st.marks[id] === d.v ? undefined : d.v; save(); mark(id); if (big.open) $('#bm').innerHTML = marks(id); }
+  else if (b.classList.contains('pic') && b.closest('#view1')) open(+d.n, d.k);
+});
+/** Only the marked card changes, so the page does not jump. */
+function mark(id) { const c = $(`#view1 .look[data-id="${id}"]`); if (!c) return; if (st.view === 'photo') { const t = document.createElement('div'); t.innerHTML = lookCard(LOOKS.find((l) => l.id === id)); c.dataset.m = st.marks[id] ?? ''; $('.mark', c).replaceWith($('.mark', t)); $('.note', c)?.remove(); const n = $('.note', t); if (n) c.append(n); } else { c.dataset.m = st.marks[id] ?? ''; $('.mark', c).innerHTML = marks(id); } }
+document.addEventListener('input', (e) => { const d = e.target.dataset ?? {}; if (d.note) st.notes[d.note] = e.target.value; else if (d.name) { st.names[d.name] = e.target.value; const l = LOOKS.find((x) => x.id === d.name); $('#view1 h3').textContent = nameOf(l); $(`#pick [data-k="${d.name}"]`).textContent = nameOf(l); } else if (e.target.id === 's' || e.target.id === 'bs') strength(e.target.value); else if (e.target.id === 'all') st.all = e.target.value; else return; save(); });
+
+// -- Large ---------------------------------------------------------------------
+const big = $('#big'); let at = null;
+function open(n, k) { at = { n, k }; const l = LOOKS.find((x) => x.id === k); $('#bn').textContent = `${nameOf(l)} · ${PHOTOS.find((p) => p[0] === n)[1]}`; $('#bp').innerHTML = two(n, k); $('#bm').innerHTML = marks(k); if (!big.open) big.showModal(); }
+/** The next look on this photo, or the next photo in this look. */
+function go(by) { if (st.view === 'photo') { const i = LOOKS.findIndex((l) => l.id === at.k); open(at.n, LOOKS[(i + by + LOOKS.length) % LOOKS.length].id); } else { const i = PHOTOS.findIndex((p) => p[0] === at.n); open(PHOTOS[(i + by + PHOTOS.length) % PHOTOS.length][0], at.k); } }
+$('#b0').onclick = () => go(-1); $('#b1').onclick = () => go(1); $('#bx').onclick = () => big.close();
+big.addEventListener('keydown', (e) => { if (e.target.type === 'range') return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+function hold(el) { const show = (on) => { const i = $$('img', el)[1]; if (i) i.style.opacity = on ? 0 : ''; }; el.addEventListener('pointerdown', () => show(true)); for (const t of ['pointerup','pointercancel','pointerleave']) el.addEventListener(t, () => show(false)); el.addEventListener('contextmenu', (e) => e.preventDefault()); }
+hold($('#bp'));
+
+// -- The add tab, and looks of your own (a mock: nothing is saved but in this browser's page) --
+const STEP = { curves:'Curves', hueeq:'Hue EQ', detaileq:'Detail EQ', vibrance:'Vibrance', graymix:'Gray Mix', print:'Print', grain:'Grain' };
+const M = { open:false, from:null, name:'', steps:[], s:100, saving:false, ask:false, said:'' };
+let mine = [];
+const tile = (k, name, from, on) => `<button data-a="look" data-k="${k}" aria-pressed="${on}"><img src="${src(st.photo, from)}" alt="" loading="lazy">${esc(name)}</button>`;
+const isNow = (id) => M.from === id;
+function group() {
+  if (!M.from) return '<p class="dim" style="font-size:.88rem;padding-left:4px">No steps yet.</p>';
+  return `<div class="c"><h4>${esc(M.name)}<button data-a="off">Remove</button></h4><label class="str"><span>Strength</span><input type="range" min="0" max="100" value="${M.s}" aria-label="Strength"><output>${M.s}</output></label>`
+    + M.steps.map((e, i) => `<div class="c in"><h4>${STEP[e]}<button data-a="step" data-i="${i}" aria-label="Remove ${STEP[e]}">Remove</button></h4></div>`).join('')
+    + (M.saving ? `<div style="margin-top:9px"><input type="text" id="nm" maxlength="40" aria-label="Name" value="${esc(M.typed ?? '')}" placeholder="Name"><div style="display:flex;gap:7px;margin-top:7px"><button data-a="save" class="go" style="flex:1">${M.ask ? 'Replace it' : 'Save'}</button><button data-a="cancel" style="flex:1">Cancel</button></div></div>` : '<button data-a="ask" style="width:100%;margin-top:9px">Save as a look</button>')
+    + `<p class="dim" role="status" style="margin:7px 0 0;font-size:.85rem">${esc(M.said)}</p></div>`;
+}
+function mocks() {
+  const el = $('.phone'), keep = $('.prints', el)?.scrollLeft ?? 0, down = $('.panel', el)?.scrollTop ?? 0;
+  const pic = M.from ? (mine.find((m) => m.id === M.from)?.pic ?? M.from) : null;
+  el.innerHTML = `<div class="pic" style="--s:${M.s / 100}">${pic ? two(st.photo, pic) : `<img src="${src(st.photo,'orig')}" alt="">`}</div><div class="panel"${M.open ? ' style="padding-bottom:150px"' : M.saving ? '' : ' style="padding-bottom:140px"'}><div class="c"><h4>Canvas</h4></div><div class="c"><h4>Steps</h4></div>${group()}</div>`
+    + (M.open ? `<div class="row"><div class="prints">${mine.length ? '<span class="lab">Mine</span>' + mine.map((m) => tile(m.id, m.name, m.pic, isNow(m.id))).join('') : ''}${Object.entries(GROUPS).map(([g, [t]]) => `<span class="lab">${t}</span>` + LOOKS.filter((l) => l.group === g).map((l) => tile(l.id, nameOf(l), l.id, isNow(l.id))).join('')).join('')}</div></div><div class="col">${['Light','Color','EQ','Effects'].map((t) => `<button disabled>${t}</button>`).join('')}<button class="lit" data-a="none">Looks</button><button data-a="shut">Close</button></div>`
+      : M.saving ? '' : '<button class="plus" data-a="plus" aria-label="Add a step">+</button>');
+  const p = $('.prints', el); if (p) p.scrollLeft = keep; $('.panel', el).scrollTop = down;
+}
+$('#opts').addEventListener('click', (e) => {
+  const b = e.target.closest('button'), a = b?.dataset.a; if (!a || a === 'none') return; M.said = '';
+  if (a === 'plus') M.open = true; if (a === 'shut') M.open = false;
+  if (a === 'look') { const l = mine.find((m) => m.id === b.dataset.k) ?? LOOKS.find((x) => x.id === b.dataset.k); const own = l.pic; Object.assign(M, { from:l.id, name:own ? l.name : nameOf(l), steps:own ? [...l.steps] : [...new Set(l.steps.map((s) => s.effect))], s:own ? l.s : 100, saving:false, ask:false }); }
+  if (a === 'off') Object.assign(M, { from:null, steps:[], s:100, saving:false });
+  if (a === 'step') { M.steps.splice(+b.dataset.i, 1); M.said = 'In the app the photo follows; this mock\'s picture does not.'; if (!M.steps.length) { M.from = null; M.s = 100; } }
+  if (a === 'ask') Object.assign(M, { open:false, saving:true, ask:false, typed:'' }); if (a === 'cancel') M.saving = false;
+  if (a === 'save') {
+    const name = $('#nm').value.trim(), same = (n) => n.toLowerCase() === name.toLowerCase(), had = mine.findIndex((m) => same(m.name)); M.typed = name;
+    if (!name) M.said = 'Give it a name first.';
+    else if (LOOKS.some((l) => same(nameOf(l)))) M.said = 'That is one of photoRx\'s own. Pick another name.';
+    else if (had >= 0 && !(M.ask && same(M.askFor))) { M.ask = true; M.askFor = name; M.said = `You have a look named ${mine[had].name}. Replace it?`; }
+    else { const pic = mine.find((m) => m.id === M.from)?.pic ?? M.from, l = { id:'mine-' + Date.now(), name, pic, steps:[...M.steps], s:M.s }; if (had >= 0) mine.splice(had, 1, l); else mine.unshift(l); Object.assign(M, { from:l.id, name, saving:false, ask:false, open:true, said:'Saved. It is first in the row.' }); }
+  }
+  mocks(); if (a === 'ask' || (a === 'save' && M.saving)) { const p = $('.panel'); p.scrollTop = p.scrollHeight; $('#nm').focus({ preventScroll:true }); } if (a === 'save' && M.open) $('.prints').scrollLeft = 0;
+});
+$('#opts').addEventListener('input', (e) => { if (e.target.type !== 'range') return; M.s = +e.target.value; e.target.nextElementSibling.value = M.s; $('.phone .pic').style.setProperty('--s', M.s / 100); });
+
+// -- Copying -------------------------------------------------------------------
+const marked = () => LOOKS.filter((l) => st.marks[l.id]).length;
+function count() { $('#count').textContent = `${marked()} of ${LOOKS.length} marked`; }
+function text() { const line = (l) => `- ${l.name}${st.names[l.id]?.trim() ? ` (call it: ${st.names[l.id].trim()})` : ''}${st.notes[l.id]?.trim() ? `: ${st.notes[l.id].trim()}` : ''}`; const by = (v) => LOOKS.filter((l) => (st.marks[l.id] ?? '') === v); const out = ['Film looks, round 2'];
+  for (const [v, t] of [['keep','Keep'],['change','Change'],['drop','Drop'],['','Not marked (stays)']]) if (by(v).length) out.push('', `${t}:`, ...by(v).map(line));
+  out.push(''); if (st.all.trim()) out.push('', st.all.trim()); return out.join('\n'); }
+// The LAN page is plain http, where the clipboard API is missing.
+$('#copy').onclick = () => { const a = document.createElement('textarea'); a.value = text(); a.style.cssText = 'position:fixed;opacity:0;width:1px'; document.body.append(a); a.select(); a.setSelectionRange(0, 99999); const ok = document.execCommand('copy'); a.remove(); if (!ok) prompt('Copy this:', text()); $('#copy').textContent = ok ? 'Copied' : 'Copy my picks'; setTimeout(() => ($('#copy').textContent = 'Copy my picks'), 1500); };
+$('#theme').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('photorx-looks-theme', t); } catch {} };
+$('#all').value = st.all; draw(); strength(st.s); window.__text = text;
+</script></body></html>

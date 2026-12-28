@@ -65,6 +65,7 @@ import BellRing from '@lucide/svelte/icons/bell-ring';
 // photoRx: its group icons (D-52, Phil, 2026-12-04) and its own tools'
 // icons (provisional until Phil picks). Palette is imported above, for HSL.
 import Sun from '@lucide/svelte/icons/sun';
+import GalleryHorizontalEnd from '@lucide/svelte/icons/gallery-horizontal-end';
 import Crop from '@lucide/svelte/icons/crop';
 import Thermometer from '@lucide/svelte/icons/thermometer';
 import Focus from '@lucide/svelte/icons/focus';
@@ -212,6 +213,7 @@ const GROUP_ICONS: Record<string, IconComponent> = {
   color: Palette,
   fix: Wrench,
   effects: WandSparkles,
+  looks: GalleryHorizontalEnd,
   // Provisional: a strip of film.
   bw: Film,
 };

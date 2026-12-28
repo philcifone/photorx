@@ -99,6 +99,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   config.toml          the chosen library, the known ones, settings (D-41)
   photorx.db           SQLite, WAL mode: every decision (the first library's)
   backups/photorx-YYYY-MM-DD.db         its daily copies (D-24)
+  looks/NAME.toml      the user's own looks, for every library (section 15)
   backups/before-schema-N.db            as it was before moving to schema N
   libraries/2/photorx.db                each later library's own database
   libraries/2/backups/                  and its backups
@@ -948,8 +949,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
   remove), the add tab at the edge (its tools by what they are for: Black &
-  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; on a gray photo without
-  the color tools, below), and on a phone the steps as a bottom
+  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`; then
+  Looks, below), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1043,15 +1044,19 @@ its next step (`edit::stop`), and the steps already run stay kept.
   slides on the photo and lets go to pick; under a mouse the lens stays beside
   the pointer and a click picks. Two fingers still zoom, and pick nothing. By
   keyboard: arrows, Shift for ten, Enter, Escape.
-- **A gray photo hides the color tools** from the add list (White balance,
-  Vibrance, HSL, Color balance, Channel mixer, Hue EQ, Neutrals EQ, Gray Mix;
-  `lib/gray.ts`). "Show color tools", the last key of the list, brings them back
-  until the next photo; steps already in the edit always show and run. Gray is
-  measured on the photo itself (`GET /api/photos/{id}/gray`, `rx_develop::is_gray`):
-  99 in 100 places of a copy about 256 px across have an OKLab chroma of 0.016 or
-  less. A raw is color, whatever its embedded preview shows. A photo also counts as
-  gray while a step leaves it so: Gray Mix, or Vibrance's or HSL's saturation at
-  -100, at full opacity and unmasked.
+- **Color tools on a black and white** (`lib/gray.ts`): White balance, Vibrance,
+  HSL, Channel mixer and Hue EQ change how each color comes out in gray only above
+  the step that takes the color out (Gray Mix, or Vibrance's or HSL's saturation at -100, at
+  full opacity and unmasked, in no group that is either). A new one goes in at
+  the end like any other, and no tool is hidden on a gray photo. A step may sit
+  anywhere; one that does nothing where it
+  is has a key on its card, "Move above b&w step", gone once it has moved. Which
+  ones do nothing is followed step by step: Vibrance, Hue EQ, HSL with its overall
+  Lightness at 0 and the Channel mixer on Keep grays, while a step above has left the
+  photo gray. Toning, a color channel's curve or any tint brings color back, and a
+  group at part strength or masked lets the color through. No key where there is no
+  simple place above: in another group, or below smushed steps, or on a photo that
+  is black and white to begin with.
 - **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
   dots have fixed places across and go up and down only. A tap beside one sends
   the nearest there, a double tap puts one back, and within 5 of no change a dot
@@ -1127,7 +1132,9 @@ next to original stays out: your photos' folders are written only when
 you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
 `/save-to`, `/suggest`, `GET /last-save`, `POST /save-over`; `GET /api/exports/{job}` and `POST .../cancel`;
 `/api/downloads` (links need no token: the 128-bit id is the secret);
-`/api/recipe/to-toml` and `/from-toml`.
+`/api/recipe/to-toml` and `/from-toml`;
+`GET /api/looks`, `PUT` (`{opacity, steps, replace}`, 409 when the name is taken)
+and `DELETE /api/looks/{name}`.
 
 **Project** (D-57): the sheet's Picture or Project switch, as glitchRx's.
 A project is a `.phrx` (15.5) and saves like a picture, by Download or
@@ -1174,17 +1181,40 @@ to the original, a raw is developed as today.
   mask and opacity. A group moves whole; a setlist's takes no step in and lets
   none out. Letting go is one undo step; Escape puts everything back, and no
   other key acts meanwhile.
-- **Holding a step's card** by its header 0.3 s opens Edit mode with that step
+- **Holding a step's card, or a group,** by its header 0.3 s opens Edit mode with that step
   already lifted, under the same finger. Let go without moving, it is selected.
 - **Groups**: glitchRx's `[[group]]` in the setlist; a step names its
   group by number (`group = 1`). A group has a name, an opacity and a
   mask, blending its steps as one with what came before; a group
   switched off leaves its steps out. Edit mode's Group and
-  Ungroup; the stack shows a group as a panel with its own opacity and mask.
+  Ungroup; the stack shows a group as a tray sunk in the list, its cards in it, and
+  its own opacity and mask on one line above them.
   The panel, that section and edit mode's bar are `rx-ui`'s, shared with
   glitchRx; the bar fits any panel from 288 px. The
   mask view and step pictures (`step`, or `group` in
   `POST /api/photos/{id}/mask`) see groups as the render does.
+- **Looks** (`looks.ts`): the add tab's last group. Its row shows the open photo
+  in each look, by kind, the user's own first, and nothing
+  dims the photo behind it. Held, a look shows on the photo until let go, small at
+  first and then sharp, and the edit is not touched; a tap adds it and closes the
+  add tab. A look goes in as ordinary steps in a group named after it,
+  after every other step; its strength is the group's opacity. Looks stack, each
+  with its own strength and mask, so two can go on two parts of a photo; the row's
+  pictures show each over what the photo has. Those on are ringed, until their
+  group is renamed. The editor's list marks the group (`look`); a `.phrx`, which
+  has only the name, is known by the names of photoRx's own. Nothing in a saved
+  edit is new: a look changed or removed later changes no photo.
+  - **photoRx's own** are `web/src/editor/lib/looks.json`: a new one is an entry
+    there, no code. None sets white balance, exposure, levels or dehaze, and only
+    Hard Print has grain (tests hold the first).
+  - **The user's**: *Save as a look* on any group's panel; the group takes the
+    look's name. Kept as a recipe in `<data>/looks/NAME.toml`, one group with its
+    opacity. Left out, and said so: masks, and steps made for one photo
+    (Retouch, Collage, Lens); steps switched off too. A name of photoRx's own is
+    refused; one of the user's asks before it is replaced (case does not tell
+    two names apart). The row's Edit key removes them. A file this version cannot
+    use is listed, disabled, with the reason. The daily database copies do not
+    hold them.
 - **Smush**: `[smush]` in the setlist (`picture`, `count`, and the kept
   steps as `[[smush.jam]]`, photoRx's among them). `POST
   /api/photos/{id}/smush` (`{recipe, through}`) renders the first

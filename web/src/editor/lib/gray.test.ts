@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLOR_TOOLS, leavesGray } from './gray';
+import { colorless, leavesGray } from './gray';
 import type { StepState } from './types';
 
 const step = (effect: string, params: Record<string, string> = {}, mask?: unknown) =>
@@ -20,7 +20,44 @@ describe('a photo that is gray', () => {
     expect(leavesGray(step('graymix', {}, { ops: [], off: true }))).toBe(true);
   });
 
-  it('keeps what works on light', () => {
-    for (const id of ['print', 'toning', 'grain', 'curves', 'zoneeq', 'invert']) expect(COLOR_TOOLS.has(id)).toBe(false);
+  describe('says which tools have no color left', () => {
+    const s = (uid: string, effect: string, params: Record<string, string> = {}, group?: string) =>
+      ({ ...step(effect, params), uid, ...(group ? { group } : {}) }) as StepState;
+    const says = (steps: StepState[], groups: object[] = [], jams?: StepState[]) =>
+      Object.fromEntries(
+        colorless({ steps, groups: groups as never, ...(jams ? { smush: { jams } as never } : {}) }, (x) => x.enabled),
+      );
+    const gray = s('g', 'graymix');
+
+    it('below the step that took it out, and nowhere else', () => {
+      expect(says([s('v', 'vibrance'), gray])).toEqual({});
+      expect(says([s('a', 'curves'), gray, s('p', 'print'), s('v', 'vibrance')])).toEqual({ v: 1 });
+      expect(says([{ ...gray, enabled: false }, s('v', 'vibrance')])).toEqual({});
+      expect(says([gray, { ...s('v', 'vibrance'), enabled: false }])).toEqual({});
+    });
+
+    it('not when the tool does something to grays, or color came back', () => {
+      for (const id of ['whitebalance', 'balance', 'neutralseq', 'toning']) expect(says([gray, s('x', id)])).toEqual({});
+      expect(says([gray, s('x', 'hsl', { lightness: '20' }), s('y', 'channelmixer', { grays: 'free' })])).toEqual({});
+      expect(says([gray, s('t', 'toning'), s('v', 'vibrance')])).toEqual({});
+      expect(says([gray, s('c', 'curves', { blue_points: '0:9/255:255' }), s('v', 'vibrance')])).toEqual({});
+    });
+
+    it('across groups, moving a step only where that is simple', () => {
+      const inG = [s('c', 'curves', {}, 'G'), { ...gray, group: 'G' }];
+      const G = { id: 'G', name: 'Plain Gray' };
+      expect(says([...inG, s('v', 'vibrance')], [G])).toEqual({ v: 0 });
+      expect(says([...inG, s('v', 'vibrance', {}, 'G')], [G])).toEqual({ v: 1 });
+      expect(says([...inG, s('v', 'vibrance', {}, 'H')], [G, { id: 'H', name: 'H' }])).toEqual({});
+      // Half a group lets the color through, below it but not inside.
+      const half = { ...G, opacity: 0.5 };
+      expect(says([...inG, s('v', 'vibrance')], [half])).toEqual({});
+      expect(says([...inG, s('v', 'vibrance', {}, 'G')], [half])).toEqual({ v: 1 });
+    });
+
+    it('nothing where there is no simple place for it: a second Gray Mix, smushed steps', () => {
+      expect(says([gray, s('h', 'graymix')])).toEqual({});
+      expect(says([s('v', 'vibrance')], [], [gray])).toEqual({});
+    });
   });
 });
