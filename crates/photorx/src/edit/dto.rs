@@ -177,6 +177,9 @@ pub struct StepDto {
     /// A text step's words (`Step::text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<glitchrx_core::text::Lettering>,
+    /// A shape step's shape (`Step::shape`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<glitchrx_core::shape::Drawn>,
     /// The group the step is in (`Step::group`): its place in `groups`,
     /// counted from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -246,6 +249,7 @@ impl RecipeDto {
                     pieces: s.pieces.clone(),
                     order: s.order.clone(),
                     text: s.text.clone(),
+                    shape: s.shape.clone(),
                     group: s.group,
                 };
                 step.upgrade(); // an older step keeps its picture (D-56)
@@ -345,6 +349,7 @@ impl StepDto {
             pieces: s.pieces.clone(),
             order: s.order.clone(),
             text: s.text.clone(),
+            shape: s.shape.clone(),
             group: s.group,
         }
     }

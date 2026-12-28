@@ -11,6 +11,7 @@
 // (brush sizes, spot radii, a rectangle's size) stay as they are.
 
 import { letters, type Text } from 'rx-ui/letters';
+import { turnFill, type Figure } from 'rx-ui/paper';
 import type { Colored, Crop, Frame, Lists, Mask, MaskOp, RecipeDto, RecipeState } from './types';
 import { readSpots, writeSpots } from './spots';
 
@@ -156,7 +157,11 @@ interface Placed {
   params: Record<string, string>;
   mask?: Mask;
   text?: Colored;
+  shape?: Figure;
 }
+
+/** A drawn shape after a quarter turn: it turns as a mask's does, its gradient too. */
+const turnFigure = (f: Figure, dir: TurnDir, size: Size): Figure => turnFill(turnOp(f as MaskOp, dir, size) as Figure, dir * 90);
 
 /** Clockwise quarter turns from `from` to `to`, 0 to 3. */
 export const turnsBetween = (from: number, to: number): number => (((to - from) % 4) + 4) % 4;
@@ -171,7 +176,7 @@ export const placeOf = (r: { crop?: object | null; frame?: object | null }): str
   JSON.stringify([r.crop ?? null, r.frame ?? null]);
 
 /** Steps after `n` quarter turns clockwise (or one `dir`) of a photo of `size`:
- *  their masks, their words and Retouch's spots move. */
+ *  their masks, words, shapes and Retouch's spots move. */
 export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, size: Size, n = 1): T[] {
   let out = steps;
   for (let i = 0; i < n; i++)
@@ -179,6 +184,7 @@ export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, size: Size
       ...s,
       ...(s.mask ? { mask: turnMask(s.mask, dir, turnSize(size, i)) } : {}),
       ...(s.text ? { text: turnText(s.text, dir, turnSize(size, i)) } : {}),
+      ...(s.shape ? { shape: turnFigure(s.shape, dir, turnSize(size, i)) } : {}),
       ...(s.effect === 'retouch' && s.params.spots ? { params: { ...s.params, spots: turnSpots(s.params.spots, dir) } } : {}),
     }));
   return out;

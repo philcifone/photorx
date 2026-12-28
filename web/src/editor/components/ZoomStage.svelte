@@ -29,7 +29,7 @@
   import MaskPainter from 'rx-ui/MaskPainter.svelte';
   import CollageStage from 'rx-ui/CollageStage.svelte';
   import PaperLayer from 'rx-ui/PaperLayer.svelte';
-  import TextStage from 'rx-ui/TextStage.svelte';
+  import ThingStage from 'rx-ui/ThingStage.svelte';
   import ClipMarks from './ClipMarks.svelte';
   import { clipping } from '../lib/clipping.svelte';
   import PickPainter from './PickPainter.svelte';
@@ -48,7 +48,7 @@
   // finger beside them pans, or holds for the original, and two zoom.
   let copies = $state<ReturnType<typeof CollageStage>>();
   // (0.19.0) So does an open text step's box.
-  let words = $state<ReturnType<typeof TextStage>>();
+  let words = $state<ReturnType<typeof ThingStage>>();
   const tool = $derived<Pick<ReturnType<typeof MaskPainter>, 'move' | 'up' | 'cancel' | 'leave'> | undefined>(copies ?? words ?? painter);
   // (0.19.0) Or the pipette, whatever else is open.
   const drawing = $derived(app.drawing || !!app.pipette);
@@ -98,9 +98,9 @@
   const paper = $derived(app.comparing ? undefined : app.stagePaper);
   // A text's card opened or closed on a tilted photo: the stage goes level for
   // it, and tilts again after.
-  let level = untrack(() => app.unframed && !!app.textStep);
+  let level = untrack(() => app.unframed && !!app.thingStep);
   $effect(() => {
-    const now = app.unframed && !!app.textStep;
+    const now = app.unframed && !!app.thingStep;
     if (now === level) return;
     level = now;
     untrack(() => app.restage());
@@ -491,7 +491,7 @@
         style:height="{rect.h}px"
       />
     {/if}
-    {#if paper && g}<PaperLayer {paper} photo={shownRect} stage={g.box} side="over" />{/if}
+    {#if paper && g}<PaperLayer {paper} photo={shownRect} stage={g.box} side="over" faded={app.canvasFaded} />{/if}
     {#if app.cutting && g && maskRect}
       <!-- Where the other pieces are; the fingers are the painter's. -->
       <CollageStage host={app} rect={maskRect} visible={rect} stage={g.box} hidden={app.comparing} />
@@ -540,9 +540,9 @@
         stage={g.box}
         hidden={app.comparing}
       />
-    {:else if app.textStep && !app.comparing && !app.fullView && g && maskRect}
-      {@const step = app.textStep}
-      <TextStage bind:this={words} text={step.text} rect={maskRect} onchange={(patch, done) => app.setText(step.uid, patch, done)} />
+    {:else if app.thingStep && !app.comparing && !app.fullView && g && maskRect}
+      {@const step = app.thingStep}
+      <ThingStage bind:this={words} it={step.it} rect={maskRect} onchange={(it, done) => app.setThing(step.uid, it, done)} />
     {/if}
     {#if app.lens && app.shownGeometry && !app.standIn && !drawing && !app.placing}
       <!-- Away while the fingers have other work: a finger's own magnifier

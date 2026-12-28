@@ -673,6 +673,7 @@ second glitchRx. The library is never written (section
 | Sharpen and noise | photoRx `sharpen` | A guided filter evens out specks of color, brightness kept (`color_noise`, since 0.19.0: an older photoRx refuses a step that uses it), another smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Collage | glitchRx's `collage` | Pieces of the photo, each cut out by an outline and drawn again as copies, which are moved, sized, turned or flipped; the original stays (below). |
 | Text | glitchRx's `text` | Words on the photo, with a color and an opacity (below). |
+| Shape | glitchRx's `shape` | A rectangle, an ellipse or a drawn loop on the photo, filled, with a border (below). |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Crop | glitchRx's `[crop]` | The part kept, as shares of the photo, framing the finished picture (`crop_result`, D-56). |
@@ -783,8 +784,8 @@ with its last copy or its step, unless a mask names it. Taken out in the card,
 its outline goes too when nothing else uses it; when the step is deleted, a
 drawn outline stays in `masks` (rx-ui's `lists`, which renumbers what is left).
 
-**Text and the canvas** are glitchRx's (its SPEC 8.8 has the format, the fonts
-and the canvas's sizes), drawn by glitchrx-core: the Text step, a mask's
+**Text and the canvas** are glitchRx's (its SPEC 8.8 has the format, the fonts,
+the canvas's sizes and its one list of layers), drawn by glitchrx-core: the Text and Shape steps, a mask's
 Letters, and the canvas the finished picture lies on (`[paper]`), set in the
 crop screen's third tab. What is photoRx's own:
 
@@ -795,7 +796,7 @@ crop screen's third tab. What is photoRx's own:
   meanwhile, as for a mask.
 - A quarter turn, in the crop screen or from the grid, leaves the canvas as it is
   and keeps words upright, their box's middle where the turn takes it.
-- Looks leave a Text step out, as they do Retouch, Collage and Lens; the canvas is
+- Looks leave a Text or Shape step out, as they do Retouch, Collage and Lens; the canvas is
   not part of one.
 - The canvas's unit is a setting, `paper_unit` (`in` or `cm`).
 - JPEG, PNG and TIFF exports say the canvas's dpi.

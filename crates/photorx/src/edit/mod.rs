@@ -74,6 +74,7 @@ pub const TOOLS: &[(&str, &str, &str)] = &[
     ("retouch", "Retouch", "pixel"),
     ("collage", "Collage", "pixel"),
     ("text", "Text", "pixel"),
+    ("shape", "Shape", "pixel"),
 ];
 
 /// glitchRx's invert has an eighth mode, `samples`, a glitch (the audio

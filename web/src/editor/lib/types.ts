@@ -150,7 +150,7 @@ export type { ListedMask, Lists, Piece } from 'rx-ui/lists';
 // So are texts, and the canvas a picture lies on.
 import type { Text } from 'rx-ui/letters';
 export type Colored = Text & { color: string };
-import type { Paper } from 'rx-ui/paper';
+import type { Figure, Paper } from 'rx-ui/paper';
 
 /** A step as sent to the server. Seeds are strings: they are full u64s. */
 export interface StepDto {
@@ -170,6 +170,8 @@ export interface StepDto {
   order?: [number, number][];
   /** A text step's words, how they are set, and their color. */
   text?: Colored;
+  /** A shape step's shape, its fill and its border. */
+  shape?: Figure;
 }
 
 /** One thing drawn on a pull step: a stroke or a pin (it has `from`). */

@@ -16,6 +16,11 @@ version always opens in a later one.
   it but never enlarged. Add shapes and text around the photo or over it.
 - **Text**, a new step that writes on the photo: 22 fonts, a color, spacing, alignment,
   and bold, italic, headings and lists by a little Markdown. Drag it on the photo.
+- **Shape**, a new step that draws a rectangle or an ellipse on the photo, with a color
+  or a gradient and a border.
+- One list of layers: the canvas's list shows the text and shapes in the photo too. Drag
+  one out of the photo to keep it whole and clean, or into it to have the steps after it
+  change it. It stays where it was.
 - **Letters**, a new mask shape: words as the mask for any step.
 - JPEG, PNG and TIFF exports of a picture on a canvas say its dpi, so a print program
   opens them at the right size.

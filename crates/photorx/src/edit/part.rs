@@ -47,6 +47,7 @@ use glitchrx_core::mask::{Area, Mask, MaskOp, Mode, Original, Pixels, Reads, Sha
 use glitchrx_core::paper::Laid;
 use glitchrx_core::params::Units;
 use glitchrx_core::raster::{Picture, Raster, to_8};
+use glitchrx_core::{shape, text};
 pub use rx_develop::Rect;
 use rx_develop::{Prepared, Reach};
 
@@ -94,7 +95,9 @@ fn need_of(run: &Run, full: (usize, usize)) -> Need {
                 }
             }
         }
-        Run::Tone { step, over } if step.info.id == glitchrx_core::text::ID => margin(masked(over)),
+        Run::Tone { step, over } if [text::ID, shape::ID].contains(&step.info.id) => {
+            margin(masked(over))
+        }
         Run::Tone { step, over } => {
             // One window over the whole picture.
             let units = Units::full(full.0, full.1);
@@ -760,7 +763,7 @@ offset = [0.1, 0.05]
         at = [0.3, 0.2]\nwidth = 0.6\n";
 
     #[test]
-    fn words_are_drawn_on_the_part_alone() {
+    fn words_and_shapes_are_drawn_on_the_part_alone() {
         let text = format!("[step.text]\n{WORDS}color = \"#ff8000\"\n");
         let r = read(format!(
             "{HEAD}{}{}{}{}{}",
@@ -769,6 +772,15 @@ offset = [0.1, 0.05]
             text,
             step("exposure", "exposure = 0.6\n"),
             masked(&format!("shape = \"text\"\n{WORDS}")),
+        ));
+        agrees_within(&r, (50, 30, 40, 50), None, 1);
+        // A shape, with a border and a gradient, over the part's edge.
+        let shape = "[step.shape]\nshape = \"ellipse\"\ncenter = [0.4, 0.4]\nsize = [0.3, 0.5]\n\
+                     fill = \"#ff8000\"\nfill_to = \"#102030\"\nline = 0.02\nline_color = \"#ffffff\"\n";
+        let r = read(format!(
+            "{HEAD}{}{shape}{}",
+            step("shape", "opacity = 0.7\n"),
+            step("exposure", "exposure = 0.6\n"),
         ));
         agrees_within(&r, (50, 30, 40, 50), None, 1);
         // Nothing typed yet: no step at all.

@@ -321,6 +321,7 @@ pub fn put(recipe: &mut Recipe, f: &Frame) {
             pieces: Vec::new(),
             order: Vec::new(),
             text: None,
+            shape: None,
             group: None,
         }
     };
@@ -363,6 +364,7 @@ fn put_turn(recipe: &mut Recipe, turns: u8, smush: Option<u8>) {
         pieces: Vec::new(),
         order: Vec::new(),
         text: None,
+        shape: None,
         group: None,
     });
 }

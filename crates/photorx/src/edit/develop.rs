@@ -192,6 +192,7 @@ pub fn put(recipe: &mut Recipe, d: &Develop) {
         pieces: Vec::new(),
         order: Vec::new(),
         text: None,
+        shape: None,
         group: None,
     });
 }

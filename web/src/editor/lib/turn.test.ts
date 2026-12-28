@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeOf, textsOf, turnEdit, turnFrame, turnLists, turnMask, turnPoint, turnRect, turnSize, turnSpots } from './turn';
+import { placeOf, textsOf, turnEdit, turnFrame, turnLists, turnMask, turnPoint, turnRect, turnSize, turnSpots, turnSteps } from './turn';
 import { readSpots, writeSpots } from './spots';
 import type { Lists, Mask } from './types';
 
@@ -173,4 +173,12 @@ describe('words', () => {
     expect(textsOf(edit).map((t) => t.words)).toEqual(['Up', 'Up']);
     expect(textsOf({ recipe: null, state: null })).toEqual([]);
   });
+});
+
+it('a drawn shape turns with the photo, its gradient too, and comes back', () => {
+  const shape = { shape: 'ellipse' as const, center: [0.3, 0.2] as [number, number], size: [0.4, 0.1] as [number, number], fill: '#d79921', fill_to: '#161616' };
+  const step = { uid: 'a', effect: 'shape', seed: '1', params: {}, enabled: true, shape };
+  const once = turnSteps([step], 1, { w: 3000, h: 2000 });
+  expect(once[0].shape).toEqual({ ...shape, center: [0.8, 0.3], size: [0.1, 0.4], turn: 90 });
+  expect(turnSteps(once, -1, { w: 2000, h: 3000 })[0].shape).toEqual(shape);
 });

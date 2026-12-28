@@ -84,8 +84,7 @@ and merges then.
 ## Next up
 
 - **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`): built,
-  and waits for Phil's pick on one list of layers (`docs/options/text-canvas/round3.html`):
-  branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
+  with one list of layers, and waits for Phil to try it: branch `text-canvas` in glitchRx and `rx-ui`, `0.19.0-phase-6`
   here. Not tried: Safari and a real phone. To land it, in this order:
   1. merge and tag `rx-ui` 0.12.0;
   2. glitchRx: pin that tag, merge, tag (`glitchrx-core`); a group's header held for

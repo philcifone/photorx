@@ -57,7 +57,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   // photoRx: what puts a photo right, and what adds to it. With them no
   // group holds more than five tools, so little of a row is out of sight.
   { id: 'fix', label: 'Fix', about: 'Lens corrections, retouching, sharpening and noise, haze' },
-  { id: 'effects', label: 'Effects', about: 'Vignette, grain, invert, collage, text' },
+  { id: 'effects', label: 'Effects', about: 'Vignette, grain, invert, collage, text, shape' },
   { id: 'pixel', label: 'Pixel', about: 'Whole pixels and whole rows, in two dimensions' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
@@ -101,6 +101,7 @@ const SHELF: Record<string, Shelf> = {
   invert: 'effects',
   collage: 'effects',
   text: 'effects',
+  shape: 'effects',
   speed: 'tempo',
   tempo: 'tempo',
   pitch: 'tempo',
@@ -134,7 +135,7 @@ const ORDER = [
   'whitebalance', 'vibrance', 'hsl', 'balance', 'channelmixer',
   'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
   'lens', 'retouch', 'sharpen', 'dehaze',
-  'vignette', 'grain', 'invert', 'collage', 'text',
+  'vignette', 'grain', 'invert', 'collage', 'text', 'shape',
   'graymix', 'print', 'toning',
 ];
 

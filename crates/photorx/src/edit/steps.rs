@@ -20,7 +20,7 @@ use glitchrx_core::Units;
 use glitchrx_core::group::Span;
 use glitchrx_core::mask::{Area, Lists, Mask, Original, Shape, composite_at};
 use glitchrx_core::recipe::{Cancel, Prepared, Recipe, Step};
-use glitchrx_core::text;
+use glitchrx_core::{shape, text};
 
 /// The key that marks a step as photoRx's, and its value.
 pub const OWNER_KEY: &str = "owner";
@@ -143,9 +143,17 @@ pub enum Run {
 }
 
 /// glitchRx's steps that change each pixel on its own, whatever its
-/// neighbours, and measure nothing of the picture, words drawn on it among them (checked against their
-/// sources at the pinned tag).
-const TONE: &[&str] = &["levels", "curves", "hsl", "balance", "invert", text::ID];
+/// neighbours, and measure nothing of the picture, words and shapes drawn on
+/// it among them (checked against their sources at the pinned tag).
+const TONE: &[&str] = &[
+    "levels",
+    "curves",
+    "hsl",
+    "balance",
+    "invert",
+    text::ID,
+    shape::ID,
+];
 
 impl Run {
     /// Run the step on raster bytes measured by `units`, blending it over
@@ -194,10 +202,15 @@ impl Run {
     ) -> Result<()> {
         match self {
             Run::Nothing => {}
-            // Words, in their place on the whole canvas.
+            // Words or a shape, in their place on the whole canvas.
             Run::Tone { step, .. } if step.info.id == text::ID => {
                 if let Some(t) = &step.text {
                     t.draw(bytes, &Area::part(full, (at.0, at.1, width, height)));
+                }
+            }
+            Run::Tone { step, .. } if step.info.id == shape::ID => {
+                if let Some(d) = &step.shape {
+                    d.draw(bytes, &Area::part(full, (at.0, at.1, width, height)));
                 }
             }
             // glitchRx's tone tools, whole-picture windows: the part is a
@@ -368,7 +381,7 @@ pub fn validate(recipe: &Recipe) -> Result<()> {
 /// mask are lifted out of it; one that works on 16-bit samples itself lays
 /// its result over its input just as [`Over`] does.
 fn of_core(mut step: Prepared) -> Run {
-    let wide = step.sixteen() || step.info.id == text::ID;
+    let wide = step.sixteen() || [text::ID, shape::ID].contains(&step.info.id);
     if !TONE.contains(&step.info.id) || !wide {
         return Run::Core(Box::new(step));
     }
