@@ -43,19 +43,30 @@ It is the one choice the saved format hangs on.
 ## Picked
 
 - **Canvas size:** the crop frame pulled out past the photo, or a size typed. It is a
-  mode, on only while it is being set: off, the frame cannot be moved. On, the photo
-  can also be dragged around on the paper and pinched.
+  mode: a Size key opens it, with only the numbers and ratios, an X to put the size back
+  and Set to keep it. Closed, the frame has no handles and cannot be moved. Open, the
+  photo can also be dragged around on the paper and pinched. With no border yet, it
+  starts open.
+- **The Size key** has an icon, not an LED: `.raised.glow.opens`, which glows once a size
+  is set. Beside it, the size in words. Proposed icon: Lucide `frame`.
 - **Tray:** a list with the photo as a row in it; a row above it is over the photo, below
   it under. The rows' switches are the app's LED keys.
-- **Text card:** the text, then fonts as tiles showing its first word, by category.
+- **Text card:** the text, then one row for the font. It shows cards of the categories;
+  one tapped gives its fonts in the same row, with a key to go back. A font's tile is its
+  name, set in the font, and nothing else: no sample words, as the photo shows them.
 - **The photo through the letters:** letters are a kind of mask part, for any step. The
   text card has a color only: no Invert or Darken.
 - **Markdown:** bold, italic, three headings, bulleted and numbered lists.
-- **Fonts:** all of round one's but IBM Plex Sans (it stays for the contact sheet), and
-  techy ones.
+- **Fonts,** by category (the names can still change):
 
-Open, in round two: how the size mode opens and closes, how the categories lie on the
-card and their names, and which techy fonts.
+| Category | Fonts |
+|---|---|
+| Serif | Young Serif, EB Garamond, Libre Baskerville, Source Serif, Fraunces |
+| Sans | Outfit, Inter, Work Sans |
+| Poster | Anton, Bebas Neue, Archivo Black, Abril Fatface, Monoton |
+| Hand | Permanent Marker, Caveat Brush |
+| Typed | Courier Prime, Special Elite |
+| Tech | Audiowide, VT323, Orbitron, Major Mono Display, Silkscreen |
 
 ## Assumed, unless Phil says otherwise
 
@@ -70,18 +81,46 @@ card and their names, and which techy fonts.
   export match.
 - **Loop, path and brush** shapes are what the mask tools draw; a gradient runs top to
   bottom, or along a line that can be turned.
+- **Bold and italic** use the font's own files. A font with none stays as it is: never a
+  smeared or slanted fake.
 - **An unknown letter** falls back to Inter, as nothing should print as a box.
 
-## Where the code goes
+## Build order
 
-- `glitchrx-core`: letters as a kind of mask part (masks are its), and the canvas in the setlist, since both apps save it. So glitchRx goes first,
-  with a tag for photoRx to pin.
-- `rx-ui`: the Canvas tab (in `CropScreen`), the tray, the text card.
-- The layout of text (Markdown to lines of letters) is one Rust module, used by the
-  step, the canvas and the mask part. photoRx's contact sheet has `rustybuzz` and
-  the fonts already (`crates/photorx/src/sheet/`).
-- The setlist gets a new version, and only an edit with a canvas is written in it, so
-  every other edit still opens in the last release.
+glitchRx first: masks, setlists and their rendering are `glitchrx-core`'s. Until its
+release is tagged, photoRx builds against the local copy with a Cargo `[patch]`, which
+is never committed.
+
+**In glitchRx, on a branch `text-canvas`:**
+
+1. **`glitchrx-core/src/text.rs`:** the Markdown above, broken into lines in a box, set
+   with `rustybuzz`, and given back as outlines. Positions are shares of the photo and
+   the size a share of its longer side, as masks' are, so any render size has the same
+   line breaks. f64 and basic operations only (its determinism rule). The font files and
+   their licenses move into the core, and photoRx's contact sheet reads them from there.
+2. **`mask::Shape::Text`:** a new kind of part, filled from those outlines. Counters (the
+   hole in an O) stay open and overlapping letters stay solid, so fill by nonzero
+   winding. It gets `Frame`, `Area`, feather, add and subtract as the other shapes do.
+3. **The Text step:** an effect that fills the same outlines with a color, at 8 and 16
+   bits, with its own effect version and golden hash.
+4. **`[canvas]` in the setlist, version 18:** four sides as shares of the finished
+   picture's longer side, a background color, dpi, and a list of items in order, the
+   photo one of them. An item is a shape (`mask::Shape`'s own) with a fill, gradient and
+   border, or a text. Drawn last: after every step, the crop, `crop_result` and
+   `scale_back`. `needed_version` gives 18 only to a setlist with a canvas or a text.
+5. **dpi** written into each exported format that can hold it.
+6. **`rx-ui`:** the Canvas tab in `CropScreen` (Straighten moves into Crop), the tray, the
+   text card with its font row, and Letters in `MaskAdd`.
+7. **glitchRx's screens and server** on those, then its release and tag.
+
+**Tests that must be there:** every old setlist in the test set renders byte for byte as
+before and is written back in its old version; a text breaks its lines the same at
+preview and full size; the masked part drawn for a zoomed `Area` equals the whole; a
+canvas with no border changes nothing; 8 and 16 bits agree.
+
+**Then in photoRx:** pin the tag; `edit/part.rs` (the zoomed render) and the thumbnails
+learn the canvas; the `.phrx` version and its migration; the contact sheet on the core's
+fonts; the screens from `rx-ui`.
 
 ## Fonts
 

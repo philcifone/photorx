@@ -85,8 +85,9 @@ and merges then.
 
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps: brief written, round one picked;
-  round two at `docs/options/text-canvas/round2.html`, waiting for Phil's picks.
+- **Phase 6, text and canvas**, in both apps: both options rounds
+  picked. glitchRx's engine is built first: `docs/briefs/text-and-canvas.md`, Build order.
+  photoRx waits for it.
 
 Later, no order:
 
