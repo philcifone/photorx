@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One list of layers · photoRx options</title>
+<!-- Text and canvas, round three: option A, one list for what is in the photo and what is
+     on the canvas. Styled and served as round two (round2.html). -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('photorx-tc-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}</script>
+<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/depth.css"><link rel="stylesheet" href="css/depth-photorx.css">
+<link rel="stylesheet" href="round2.css"><link rel="stylesheet" href="round3.css">
+</head><body><main>
+<h1>One list of layers</h1>
+<p>It starts as your test file does: the heading is in the photo, the rectangle is on the canvas over it. Drag rows by their dots, and drag things on the picture. The two steps in the photo change whatever is under them.</p>
+<div class="tools">
+  <div class="segmented" id="device" role="group" aria-label="Device"><button data-v="phone">Phone</button><button data-v="desk">Desktop</button></div>
+  <div class="segmented" id="theme" role="group" aria-label="Theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <div class="photos" id="photos" role="group" aria-label="Photo"></div>
+</div>
+<div id="mock"></div>
+<h2>Try these</h2>
+<div class="tries">
+  <button class="raised" data-try="start">Start again</button>
+  <button class="raised" data-try="over">Heading over the rectangle</button>
+  <button class="raised" data-try="half">Rectangle half out, on the canvas</button>
+  <button class="raised" data-try="cut">Rectangle half out, in the photo</button>
+  <button class="raised" data-try="both">Both halves: two copies</button>
+</div>
+<p id="what" aria-live="polite"></p>
+<p><a href="round2.html">Round two</a></p>
+</main>
+<script src="icons.js"></script><script src="draw.js"></script><script src="round3.js"></script>
+</body></html>
