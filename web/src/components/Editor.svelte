@@ -1100,6 +1100,15 @@
     display: none;
   }
 
+  /* The photo has the window: the panel's column closes, as glitchRx's. */
+  .editor.full {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+
+  .editor.full .sheet {
+    border-left: none;
+  }
+
   .editor.full .sheet-body {
     opacity: 0;
     pointer-events: none;
@@ -1216,6 +1225,7 @@
     }
 
     .editor.full {
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr) auto;
     }
 
