@@ -1885,7 +1885,7 @@ dependencies = [
 [[package]]
 name = "glitchrx-core"
 version = "0.12.1"
-source = "git+https://github.com/philcifone/glitchrx.git?tag=v0.12.1#6cdb04ce59e8cdb4cf2b6184bf3a472d8d42ae3b"
+source = "git+https://github.com/philcifone/glitchrx.git?tag=core-v0.13.0-alpha.1#cae7d18d19f040323675707c5fcae4d0ace8fc27"
 dependencies = [
  "avif-serialize",
  "blake3",
@@ -1898,6 +1898,7 @@ dependencies = [
  "ravif",
  "rayon",
  "rgb",
+ "rustybuzz",
  "serde",
  "symphonia",
  "thiserror 2.0.21",

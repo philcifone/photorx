@@ -147,6 +147,11 @@ export type { Mask, MaskCommon, MaskKind, MaskMode, MaskOp, NewShape, Start, Str
 // And the setlist's tables of named masks and pieces, which steps name by number.
 export type { ListedMask, Lists, Piece } from 'rx-ui/lists';
 
+// So are texts, and the canvas a picture lies on.
+import type { Text } from 'rx-ui/letters';
+export type Colored = Text & { color: string };
+import type { Figure, Paper } from 'rx-ui/paper';
+
 /** A step as sent to the server. Seeds are strings: they are full u64s. */
 export interface StepDto {
   effect: string;
@@ -163,6 +168,10 @@ export interface StepDto {
    *  last on top: a piece, and which of its copies (0.18.0). */
   pieces?: number[];
   order?: [number, number][];
+  /** A text step's words, how they are set, and their color. */
+  text?: Colored;
+  /** A shape step's shape, its fill and its border. */
+  shape?: Figure;
 }
 
 /** One thing drawn on a pull step: a stroke or a pin (it has `from`). */
@@ -207,6 +216,9 @@ export interface RecipeDto extends Lists {
   crop?: Crop;
   /** The crop frames the finished picture instead (D-69). */
   crop_result?: boolean;
+  /** The canvas the finished picture lies on: a border, a print size, shapes
+   *  and texts (`[paper]`; "canvas" is taken there). */
+  paper?: Paper;
   /** photoRx: the turn and tilts the crop screen sets (D-58), applied to
    *  the finished picture before the crop. Left out when level. */
   frame?: Frame;
@@ -387,6 +399,8 @@ export interface RecipeState extends Lists {
   crop?: Crop;
   crop_result?: boolean;
   frame?: Frame;
+  /** The canvas it lies on, as in RecipeDto. */
+  paper?: Paper;
   develop?: Develop;
   steps: StepState[];
   /**
@@ -451,6 +465,8 @@ export interface ExportOptions {
   lossless?: boolean;
   /** AVIF: 1 (slowest, smallest) to 10 (fastest). */
   speed?: number;
+  /** The size a picture prints at, for this file alone. */
+  print?: { inches: number; dpi: number };
   /** photoRx (D-87): include the photo's location with its camera info. */
   location?: boolean;
   /** A project file (.glrx: the original, the recipe and a preview) instead of the picture. */

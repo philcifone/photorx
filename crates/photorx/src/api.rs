@@ -16,6 +16,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
+use glitchrx_core::paper::Print;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Semaphore;
@@ -202,6 +203,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/photos/{id}/smush", post(smush))
         .route("/api/smush/{picture}", get(smush_held))
         .route("/api/effects", get(effects))
+        .route("/api/fonts", get(fonts))
+        .route("/api/letters", post(letters))
         .route("/api/photos/{id}/export", post(export_edit))
         .route("/api/photos/{id}/save-to", post(save_edit_to))
         .route("/api/photos/{id}/suggest", post(suggest_name))
@@ -2926,6 +2929,42 @@ async fn effects() -> Json<Vec<edto::EffectDto>> {
     Json(edto::effects())
 }
 
+/// The fonts for text, by kind, each with its name drawn in it (glitchRx's
+/// `/api/fonts`).
+async fn fonts() -> Json<serde_json::Value> {
+    let fonts = glitchrx_core::text::FONTS.iter().map(|f| {
+        let name = glitchrx_core::text::Text::label(f.name, f.id);
+        serde_json::json!({
+            "id": f.id, "name": f.name, "kind": f.kind,
+            "bold": f.has_bold(), "italic": f.has_italic(),
+            "sketch": name.sketch(),
+        })
+    });
+    Json(fonts.collect())
+}
+
+/// Texts as outlines, for the page to draw, each with the letters no font
+/// has (glitchRx's `/api/letters`).
+async fn letters(
+    Json(texts): Json<Vec<glitchrx_core::text::Text>>,
+) -> ApiResult<Json<serde_json::Value>> {
+    if texts.len() > glitchrx_core::paper::MAX_ITEMS {
+        return Err(bad("too many texts at once"));
+    }
+    tokio::task::spawn_blocking(move || {
+        let drawn = texts.iter().map(|t| {
+            t.validate()?;
+            let missing: String = t.missing().into_iter().collect();
+            Ok(serde_json::json!({ "sketch": t.sketch(), "missing": missing }))
+        });
+        drawn.collect::<Result<serde_json::Value, glitchrx_core::Error>>()
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map(Json)
+    .map_err(|e| bad(e.to_string()))
+}
+
 /// A photo's edit: the recipe that renders, and the editor's own list as
 /// it last sent it (nulls when the photo has none).
 #[derive(Serialize)]
@@ -3566,12 +3605,35 @@ fn part_patch(
     let full = crate::edit::frame::turned_size(photo, turns);
     let size = recipe.output_size(full.0, full.1);
     let rect = patch_rect(c, size.0 as u32, size.1 as u32);
-    let want = (
+    let mut want = (
         rect.0 as usize,
         rect.1 as usize,
         rect.2 as usize,
         rect.3 as usize,
     );
+    // On a canvas: the part of the picture that shows, then the canvas laid
+    // round it. One held to a print size shrinks the whole picture first.
+    let paper = match &recipe.paper {
+        Some(p) => {
+            let bare = recipe.bare_size(full.0, full.1);
+            let laid = p.printed(bare.0, bare.1);
+            if laid.photo != bare {
+                return Ok(None);
+            }
+            Some((p, laid, want))
+        }
+        None => None,
+    };
+    if let Some((p, laid, part)) = &paper {
+        let Some(shown) = part::on_paper(laid, *part) else {
+            // The border alone.
+            let done = Picture::Eight(p.draw_part::<u8>(laid, *part, None));
+            let img = shrink_patch(crate::edit::to_rgb8(done)?, max_w, max_h);
+            let icc = source.and_then(|s| s.1.clone()).map(Arc::new);
+            return Ok(Some((img, rect, (size.0 as u32, size.1 as u32), icc)));
+        };
+        want = shown;
+    }
     let mut runs = crate::edit::steps::prepare_for(recipe, full)?;
     let Some(mut plan) = part::plan(recipe, &runs, full, want) else {
         return Ok(None);
@@ -3659,7 +3721,19 @@ fn part_patch(
     };
     // A render given up on leaves the steps it ran.
     st.parts.put(&photo_key, keys, left);
-    let done = done?;
+    let mut done = done?;
+    if let Some((p, laid, part)) = &paper {
+        use glitchrx_core::paper::Photo;
+        let at = (want.0, want.1);
+        done = match &done {
+            Picture::Eight(r) => {
+                Picture::Eight(p.draw_part(laid, *part, Some(Photo { pixels: r, at })))
+            }
+            Picture::Sixteen(r) => {
+                Picture::Sixteen(p.draw_part(laid, *part, Some(Photo { pixels: r, at })))
+            }
+        };
+    }
     let img = shrink_patch(crate::edit::to_rgb8(done)?, max_w, max_h);
     let icc = source.and_then(|s| s.1.clone()).map(Arc::new);
     Ok(Some((img, rect, (size.0 as u32, size.1 as u32), icc)))
@@ -4218,6 +4292,9 @@ struct EditExport {
     /// export with its camera info. Off unless the sheet says so.
     #[serde(default)]
     location: bool,
+    /// The size a picture prints at, for this file alone.
+    #[serde(default)]
+    print: Option<Print>,
 }
 
 /// The answer to "DSCF0042-edit.tif already exists" (glitchRx's D-93).
@@ -4272,6 +4349,7 @@ fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiEr
 
 /// The edit at full size, encoded, carrying the photo's title, caption and
 /// keywords where the format can (`xmp.rs`, D-66; notes never go out).
+#[allow(clippy::too_many_arguments)]
 fn export_bytes(
     st: &AppState,
     id: i64,
@@ -4280,7 +4358,14 @@ fn export_bytes(
     settings: &glitchrx_core::EncodeSettings,
     job: Option<&crate::edit::jobs::Job>,
     location: bool,
+    print: Option<Print>,
 ) -> anyhow::Result<Vec<u8>> {
+    // A project holds the edit as it is.
+    let sized = match print {
+        Some(p) if format != crate::edit::save::Format::Phrx => Some(recipe.printed(p)?),
+        _ => None,
+    };
+    let recipe = sized.as_ref().unwrap_or(recipe);
     let bytes = encode_edit(st, id, recipe, format, settings, job, location)?;
     let (described, camera) = {
         let conn = st.db();
@@ -4366,6 +4451,7 @@ fn encode_edit(
         fits_a_project(&path, &kind)?;
     }
     let (pic, icc) = edit_full(st, id, &path, &kind, Some(recipe))?;
+    let size = crate::edit::frame::turned_size(pic.size(), crate::edit::frame::turns_of(recipe));
     let picture = crate::edit::render_picture(recipe, &pic, job, 1.0)?;
     drop(pic);
     if let Some(j) = job {
@@ -4374,12 +4460,18 @@ fn encode_edit(
     use glitchrx_core::raster::Picture;
     let bytes = match format.core() {
         // TIFF and PNG keep 16 bits from a 16-bit picture; the rest are 8.
-        Some(f) => match &picture {
-            Picture::Eight(r) => glitchrx_core::codec::encode_with(r, f, icc.as_deref(), settings)?,
-            Picture::Sixteen(r) => {
-                glitchrx_core::codec::encode_with(r, f, icc.as_deref(), settings)?
+        Some(f) => {
+            let icc = icc.as_deref();
+            let bytes = match &picture {
+                Picture::Eight(r) => glitchrx_core::codec::encode_with(r, f, icc, settings)?,
+                Picture::Sixteen(r) => glitchrx_core::codec::encode_with(r, f, icc, settings)?,
+            };
+            // A canvas says how large it prints.
+            match recipe.dpi(size.0, size.1) {
+                Some(dpi) => glitchrx_core::dpi::set(bytes, f, dpi),
+                None => bytes,
             }
-        },
+        }
         // A project (D-57): the original file (read only, as every library
         // file), the setlist, and the finished picture as its preview.
         // A project's own project (Save over, or a copy) carries the
@@ -4762,6 +4854,7 @@ async fn export_edit(
     let st2 = st.clone();
     let format = req.format;
     let location = req.location;
+    let print = req.print;
     tokio::task::spawn_blocking(move || -> Result<Json<Link>, ApiError> {
         let bytes = export_bytes(
             &st2,
@@ -4771,6 +4864,7 @@ async fn export_edit(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         // A conversion's name is not an edit's, so the next edit's export
@@ -4976,6 +5070,9 @@ struct EncodeRecord {
     /// before the switch, or a project photoRx did not write.
     #[serde(default)]
     location: Option<bool>,
+    /// The size it was made to print at, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    print: Option<Print>,
 }
 
 /// Why a save was not written: a name taken since it was checked (asked
@@ -5121,12 +5218,13 @@ async fn save_edit_to(
     let job = export.track(&st)?;
     let st2 = st.clone();
     let format = export.format;
-    let location = export.location;
+    let (location, print) = (export.location, export.print);
     let encode = EncodeRecord {
         quality: export.quality,
         lossless: export.lossless,
         speed: export.speed,
         location: Some(export.location),
+        print: export.print,
     };
     tokio::task::spawn_blocking(move || -> Result<Response, ApiError> {
         let bytes = export_bytes(
@@ -5137,6 +5235,7 @@ async fn save_edit_to(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = with_setlist.then(|| crate::edit::steps::write(&recipe));
@@ -5265,10 +5364,11 @@ async fn save_over(
         // always sends it); a client that does not, the last save's
         // choice; else off, the default everywhere (D-87).
         location: req.location.or(encode.location).unwrap_or(false),
+        print: encode.print,
     };
     let settings = export.settings()?;
     let job = export.track(&st)?;
-    let location = export.location;
+    let (location, print) = (export.location, export.print);
     let encode = EncodeRecord {
         location: Some(location),
         ..encode
@@ -5285,6 +5385,7 @@ async fn save_over(
             &settings,
             job.as_deref(),
             location,
+            print,
         )
         .map_err(|e| bad(format!("{e:#}")))?;
         let setlist = last
@@ -5652,8 +5753,9 @@ fn smush_picture(
 ) -> anyhow::Result<(String, Arc<Vec<u8>>)> {
     use crate::edit::smush::STORE;
     let (path, kind, _) = photo_file(st, id).map_err(|e| anyhow::anyhow!(e.1))?;
-    let top = crate::edit::smush::top_through(recipe, through)?;
-    let (pic, _) = edit_full(st, id, &path, &kind, Some(&top))?;
+    let (pic, _) = edit_full(st, id, &path, &kind, Some(recipe))?;
+    let size = crate::edit::frame::turned_size(pic.size(), crate::edit::frame::turns_of(recipe));
+    let top = crate::edit::smush::top_through(recipe, through, size)?;
     let picture = crate::edit::render_picture(&top, &pic, None, 1.0)?;
     drop(pic);
     let png = Arc::new(glitchrx_core::smush::encode(&picture)?);

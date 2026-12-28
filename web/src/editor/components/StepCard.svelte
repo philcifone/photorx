@@ -10,6 +10,8 @@
   // and the mask switch (masks come in 0.8.0). Steps, not jams, and the
   // tools' plain names.
   import CollageCard from 'rx-ui/CollageCard.svelte';
+  import ShapeCard from 'rx-ui/ShapeCard.svelte';
+  import TextCard from 'rx-ui/TextCard.svelte';
   import ShakeRow from 'rx-ui/ShakeRow.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -20,6 +22,7 @@
   import { iconFor } from '../lib/icons';
   import { tip } from 'rx-ui/hold';
   import { liftInto } from 'rx-ui/dragrows';
+  import { thingName } from 'rx-ui/layers';
   import { keepStill, toTop } from 'rx-ui/scroll';
   import { paramShown, shakes } from '../lib/palette';
   import type { StepState } from '../lib/types';
@@ -119,7 +122,7 @@
         <span class="label serif">{step.name}</span><span class="effect">{app.effectLabel(step)}</span>
       {:else}
         <!-- photoRx: the plain name, where glitchRx shows the id. -->
-        <span class="label serif">{app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
+        <span class="label serif">{thingName(step) ?? app.effectName(step.effect)}{#if app.stepNumber(step)}<span class="num">-{app.stepNumber(step)}</span>{/if}</span>
       {/if}
     </button>
     <!-- The badge is the mask's switch (glitchRx D-75). -->
@@ -164,6 +167,14 @@
           {/if}
           {#if step.effect === 'collage'}
             <CollageCard host={app} id={step.uid} disabled={!!app.cropping || !!app.rawing} />
+          {/if}
+          {#if step.text}
+            <!-- Its words, which can be moved on the photo too. -->
+            <TextCard text={step.text} color={step.text.color} onchange={(patch, done) => app.setText(step.uid, patch, done)} disabled={!!app.cropping || !!app.rawing} />
+          {/if}
+          {#if step.shape}
+            <!-- And its shape. -->
+            <ShapeCard shape={{ kind: 'shape', ...step.shape }} onchange={(it, done) => app.setThing(step.uid, it, done)} disabled={!!app.cropping || !!app.rawing} />
           {/if}
           {#if info.tabs}<TabbedFields {step} {info} />{/if}
           {#if step.effect === 'toning'}

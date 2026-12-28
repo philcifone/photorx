@@ -10,7 +10,9 @@
 // Pixel distances are kept, so lengths stored as shares of the long side
 // (brush sizes, spot radii, a rectangle's size) stay as they are.
 
-import type { Crop, Frame, Lists, Mask, MaskOp, RecipeDto, RecipeState } from './types';
+import { letters, type Text } from 'rx-ui/letters';
+import { turnFill, type Figure } from 'rx-ui/paper';
+import type { Colored, Crop, Frame, Lists, Mask, MaskOp, RecipeDto, RecipeState } from './types';
 import { readSpots, writeSpots } from './spots';
 
 /** Clockwise (1) or counterclockwise (-1). */
@@ -40,8 +42,19 @@ function turnFlat(points: number[], dir: TurnDir): number[] {
 
 const pair = (p: [number, number], dir: TurnDir) => turnPoint(p[0], p[1], dir);
 
+type Size = { w: number; h: number };
+
+/** Words stay upright: their box's middle goes where the turn takes it. `size`
+ *  is the photo's before the turn. */
+function turnText<T extends Text>(t: T, dir: TurnDir, { w, h }: Size): T {
+  const long = Math.max(w, h);
+  const half = [(t.width * long) / 2, ((letters.of(t)?.sketch.height ?? 1.2) * t.size * long) / 2];
+  const [x, y] = turnPoint(t.at[0] + half[0] / w, t.at[1] + half[1] / h, dir);
+  return { ...t, at: [r6(x - half[0] / h), r6(y - half[1] / w)] };
+}
+
 /** One mask component after a quarter turn. */
-function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
+function turnOp(op: MaskOp, dir: TurnDir, size: Size): MaskOp {
   switch (op.shape) {
     case 'brush':
       return { ...op, stroke: op.stroke.map((s) => ({ ...s, points: turnFlat(s.points, dir) })) };
@@ -58,6 +71,8 @@ function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
       return { ...op, points: op.points.map((p) => turnFlat(p, dir)) };
     case 'color':
       return op.color ? { ...op, color: op.color.map((c) => ({ ...c, at: pair(c.at, dir) })) } : op;
+    case 'text':
+      return turnText(op, dir, size);
     // The last two are turned where they are kept (turnLists).
     case 'brightness':
     case 'mask':
@@ -66,16 +81,16 @@ function turnOp(op: MaskOp, dir: TurnDir): MaskOp {
   }
 }
 
-/** A mask after a quarter turn. */
-export function turnMask(m: Mask, dir: TurnDir): Mask {
-  return m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir)) } : m;
+/** A mask after a quarter turn of a photo of `size`. */
+export function turnMask(m: Mask, dir: TurnDir, size: Size): Mask {
+  return m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir, size)) } : m;
 }
 
 /** The setlist's named masks and pieces after `n` quarter turns clockwise
  *  (or one `dir`). */
-export function turnLists(l: Lists, dir: TurnDir, n = 1): Lists {
-  const once = ({ masks, pieces }: Lists): Lists => ({
-    ...(masks ? { masks: masks.map((m) => (m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir)) } : m)) } : {}),
+export function turnLists(l: Lists, dir: TurnDir, size: Size, n = 1): Lists {
+  const once = ({ masks, pieces }: Lists, size: Size): Lists => ({
+    ...(masks ? { masks: masks.map((m) => (m.op ? { ...m, op: m.op.map((o) => turnOp(o, dir, size)) } : m)) } : {}),
     ...(pieces
       ? {
           pieces: pieces.map((p) => ({
@@ -97,7 +112,7 @@ export function turnLists(l: Lists, dir: TurnDir, n = 1): Lists {
       : {}),
   });
   let out: Lists = l;
-  for (let i = 0; i < n; i++) out = once(out);
+  for (let i = 0; i < n; i++) out = once(out, turnSize(size, i));
   return out;
 }
 
@@ -141,13 +156,18 @@ interface Placed {
   effect: string;
   params: Record<string, string>;
   mask?: Mask;
+  text?: Colored;
+  shape?: Figure;
 }
+
+/** A drawn shape after a quarter turn: it turns as a mask's does, its gradient too. */
+const turnFigure = (f: Figure, dir: TurnDir, size: Size): Figure => turnFill(turnOp(f as MaskOp, dir, size) as Figure, dir * 90);
 
 /** Clockwise quarter turns from `from` to `to`, 0 to 3. */
 export const turnsBetween = (from: number, to: number): number => (((to - from) % 4) + 4) % 4;
 
 /** A photo's size after `n` quarter turns. */
-export const turnSize = (s: { w: number; h: number }, n: number): { w: number; h: number } =>
+export const turnSize = (s: Size, n: number): Size =>
   n % 2 ? { w: s.h, h: s.w } : { w: s.w, h: s.h };
 
 /** How a recipe lays the photo in its picture: its crop and frame, as text
@@ -155,14 +175,16 @@ export const turnSize = (s: { w: number; h: number }, n: number): { w: number; h
 export const placeOf = (r: { crop?: object | null; frame?: object | null }): string =>
   JSON.stringify([r.crop ?? null, r.frame ?? null]);
 
-/** Steps after `n` quarter turns clockwise (or one `dir`): their masks
- *  and Retouch's spots move. */
-export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, n = 1): T[] {
+/** Steps after `n` quarter turns clockwise (or one `dir`) of a photo of `size`:
+ *  their masks, words, shapes and Retouch's spots move. */
+export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, size: Size, n = 1): T[] {
   let out = steps;
   for (let i = 0; i < n; i++)
     out = out.map((s) => ({
       ...s,
-      ...(s.mask ? { mask: turnMask(s.mask, dir) } : {}),
+      ...(s.mask ? { mask: turnMask(s.mask, dir, turnSize(size, i)) } : {}),
+      ...(s.text ? { text: turnText(s.text, dir, turnSize(size, i)) } : {}),
+      ...(s.shape ? { shape: turnFigure(s.shape, dir, turnSize(size, i)) } : {}),
       ...(s.effect === 'retouch' && s.params.spots ? { params: { ...s.params, spots: turnSpots(s.params.spots, dir) } } : {}),
     }));
   return out;
@@ -170,11 +192,11 @@ export function turnSteps<T extends Placed>(steps: T[], dir: TurnDir, n = 1): T[
 
 /** Groups after `n` quarter turns clockwise (or one `dir`): a blending
  *  group's mask moves, for the groups `which` says (all by default). */
-export function turnGroups<T extends object>(groups: T[], dir: TurnDir, n = 1, which: (g: T, i: number) => boolean = () => true): T[] {
+export function turnGroups<T extends object>(groups: T[], dir: TurnDir, size: Size, n = 1, which: (g: T, i: number) => boolean = () => true): T[] {
   return groups.map((g, i) => {
     if (!which(g, i) || !('mask' in g) || !g.mask) return g;
     let mask = g.mask as Mask;
-    for (let k = 0; k < n; k++) mask = turnMask(mask, dir);
+    for (let k = 0; k < n; k++) mask = turnMask(mask, dir, turnSize(size, k));
     return { ...g, mask };
   });
 }
@@ -202,6 +224,16 @@ export interface TurnableEdit {
   state: Partial<RecipeState> | null;
 }
 
+/** Every text on the photo in a saved edit: a turn needs their outlines. */
+export function textsOf({ recipe, state }: TurnableEdit): Text[] {
+  const inMask = (m: { op?: MaskOp[] } | undefined) => (m?.op ?? []).filter((o) => o.shape === 'text');
+  return [recipe, state].flatMap((r) =>
+    !r ? [] : [...(r.masks ?? []), ...(r.groups ?? []).map((g) => ('mask' in g ? g.mask : undefined)), ...(r.steps ?? []).map((s) => s.mask)]
+      .flatMap((m): Text[] => inMask(m))
+      .concat((r.steps ?? []).flatMap((s) => s.text ?? [])),
+  );
+}
+
 /**
  * A saved edit turned a quarter turn, as the crop screen's Turn would
  * leave it (the cull view's Turn key, Phil, 2026-12-19): the frame, the
@@ -209,9 +241,10 @@ export interface TurnableEdit {
  * editor's list alike. With no edit, an edit holding only the turn. A
  * smush keeps its picture and its steps as they were made: the frame
  * records the turn the picture was made at (turnFrameSmushed), and groups
- * of only smushed steps stay too.
+ * of only smushed steps stay too. `size` is the photo's, as the edit has it
+ * turned; only words need it.
  */
-export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): TurnableEdit {
+export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto, size: Size = { w: 1, h: 1 }): TurnableEdit {
   const r = e.recipe ?? blank;
   const crop = (c: Crop | undefined) => (c ? { crop: turnRect(c, dir) } : {});
   const frame = r.smush ? turnFrameSmushed(r.frame, dir) : turnFrame(r.frame, dir);
@@ -221,9 +254,9 @@ export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): Turna
     ...r,
     ...crop(r.crop),
     frame,
-    ...turnLists(r, dir),
-    steps: turnSteps(r.steps, dir),
-    ...(r.groups ? { groups: turnGroups(r.groups, dir, 1, (_, i) => !r.smush || below.has(i + 1)) } : {}),
+    ...turnLists(r, dir, size),
+    steps: turnSteps(r.steps, dir, size),
+    ...(r.groups ? { groups: turnGroups(r.groups, dir, size, 1, (_, i) => !r.smush || below.has(i + 1)) } : {}),
   };
   if (!frame) delete recipe.frame;
   const st = e.state;
@@ -232,9 +265,9 @@ export function turnEdit(e: TurnableEdit, dir: TurnDir, blank: RecipeDto): Turna
     ...st,
     ...crop(st.crop),
     frame,
-    ...turnLists(st, dir),
-    ...(st.steps ? { steps: turnSteps(st.steps, dir) } : {}),
-    ...(st.groups ? { groups: turnGroups(st.groups, dir, 1, (g) => !st.smush || ids.has(g.id)) } : {}),
+    ...turnLists(st, dir, size),
+    ...(st.steps ? { steps: turnSteps(st.steps, dir, size) } : {}),
+    ...(st.groups ? { groups: turnGroups(st.groups, dir, size, 1, (g) => !st.smush || ids.has(g.id)) } : {}),
   };
   if (state && !frame) delete state.frame;
   return { recipe, state };

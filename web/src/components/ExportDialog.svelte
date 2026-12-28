@@ -825,7 +825,7 @@
     box-shadow: none; /* the field is the box around it */
     padding: 0;
     font: inherit;
-    font-size: 1rem;
+    font-size: max(16px, 1rem); /* under 16 px, an iPhone zooms the page into it */
     color: var(--fg);
     outline: none;
   }

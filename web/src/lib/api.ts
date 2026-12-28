@@ -334,6 +334,8 @@ export interface Settings {
   bursts: boolean;
   /** What Export saves an edit as; null until chosen, and nothing saves then. */
   save_format: SaveFormat | null;
+  /** What the canvas's size is shown in. */
+  paper_unit: 'in' | 'cm';
   /** Where Import makes a shoot's folder, in the library; null for its top. */
   import_dir: string | null;
 }

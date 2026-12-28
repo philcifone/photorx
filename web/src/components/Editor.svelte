@@ -249,6 +249,8 @@
     const p = app.photoSize;
     const c = app.canvasSize;
     if (p && c && (c.w !== p.w || c.h !== p.h)) rows.push({ label: 'Cropped to', value: `${c.w} × ${c.h}` });
+    const o = app.outputSize;
+    if (app.recipe.paper && o) rows.push({ label: 'On its canvas', value: `${o.w} × ${o.h}` });
     if (app.renderMs !== null) rows.push({ label: 'Preview', value: `${app.renderMs} ms, ${app.exact ? 'exact' : 'approximate'}` });
     if (version && phone) rows.push({ label: 'Version', value: `photoRx ${version}` });
     return rows;
@@ -664,8 +666,8 @@
            that differs: glitchRx's StatusBar. -->
       {#if app.photoSize}
         {@const p = app.photoSize}
-        {@const c = app.canvasSize}
-        <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture after the crop' : undefined}>
+        {@const c = app.outputSize}
+        <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture as it is exported' : undefined}>
           {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
         </span>
       {/if}
@@ -1098,6 +1100,15 @@
     display: none;
   }
 
+  /* The photo has the window: the panel's column closes, as glitchRx's. */
+  .editor.full {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+
+  .editor.full .sheet {
+    border-left: none;
+  }
+
   .editor.full .sheet-body {
     opacity: 0;
     pointer-events: none;
@@ -1214,6 +1225,7 @@
     }
 
     .editor.full {
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr) auto;
     }
 

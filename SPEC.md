@@ -248,6 +248,7 @@ new mount point is a config change. Every decision change also bumps
 | `POST /api/keywords/of` | `{ids}`: the keywords on any of these photos (a selection), each with the ids that have it |
 | `GET /api/keywords/photos?path=` | the photos (on disk) with a keyword or one under it: the filter |
 | `GET /api/search?q=&folder=&below=` | the photos in a folder (or in it and below it) whose path, title, caption, notes, keywords, camera or lens match every word (D-68) |
+| `GET /api/fonts`, `POST /api/letters` | the fonts, each name drawn in it; texts as outlines, for the page to draw (section 15.2) |
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
 | `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76) |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
@@ -379,6 +380,9 @@ Views:
   and spots; a photo with no edit gets one holding only the turn. Undo
   puts each edit back exactly as it was, unless the photo was edited since
   the turn: that edit is kept, and undo says so. In a stack, the file Edit opens.
+- **Selecting by touch:** a finger held 0.6 seconds on a photo starts select mode with
+  that photo; there, held and slid, it adds the run it crosses. The page scrolling
+  ends a hold, and none starts in the right 30 px, an iPhone's scroll bar.
 - **Filter rows** (flag, colors, edited, stars, keyword) and the **Find** sheet
   (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
   burst counts if any of its files has one.
@@ -671,6 +675,8 @@ second glitchRx. The library is never written (section
 | Detail EQ | photoRx `detaileq` | Phil's "clarity" (D-67, option B, replacing the unshipped `localcontrast`): a curve `detail` across the size of detail, the largest at 0 (2^7 x `FINEST`, about a tenth of the long side) to the finest at 255 (`FINEST`, 0.0008 of it), evenly in doublings; 128 no change, the top 4 times the detail, the bottom none. The brightness is split by edge-avoiding à trous wavelets (5 x 5 B3 taps 2^j apart, each weighted `exp(-(difference / 0.05)^2)`), level j holding detail of 2^j to 2^(j+1) px; each level's gain is the curve's height at its size as a share of the long side (held past the ends), so previews match exports; levels past the curve's largest size or past the last moved are not computed. `midtones` (0 to 100) spares the darkest and brightest tones. The same change added to red, green and blue. About 0.06 s on a 2048 px preview and 0.7 s on 24 MP with every size moved (16 threads). |
 | Sharpen and noise | photoRx `sharpen` | A guided filter evens out specks of color, brightness kept (`color_noise`, since 0.19.0: an older photoRx refuses a step that uses it), another smooths grain while sparing edges (`noise`), then an unsharp mask on brightness brings out detail (`sharpen`, `radius`). Set together, since each works against the other. |
 | Collage | glitchRx's `collage` | Pieces of the photo, each cut out by an outline and drawn again as copies, which are moved, sized, turned or flipped; the original stays (below). |
+| Text | glitchRx's `text` | Words on the photo, with a color and an opacity (below). |
+| Shape | glitchRx's `shape` | A rectangle, an ellipse or a drawn loop on the photo, filled, with a border (below). |
 | Straighten | photoRx `straighten` | A turn (`angle`, degrees): a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Perspective | photoRx `perspective` | Tilts up or down (`vertical`) and sideways (`horizontal`), as if the camera had pointed differently: a homography, enlarged just enough to leave no empty corners, so the size stays (D-56). |
 | Crop | glitchRx's `[crop]` | The part kept, as shares of the photo, framing the finished picture (`crop_result`, D-56). |
@@ -781,6 +787,25 @@ with its last copy or its step, unless a mask names it. Taken out in the card,
 its outline goes too when nothing else uses it; when the step is deleted, a
 drawn outline stays in `masks` (rx-ui's `lists`, which renumbers what is left).
 
+**Text and the canvas** are glitchRx's (its SPEC 8.8 has the format, the fonts,
+the canvas's sizes and its one list of layers), drawn by glitchrx-core: the Text and Shape steps, a mask's
+Letters, and the canvas the finished picture lies on (`[paper]`), set in the
+crop screen's third tab. What is photoRx's own:
+
+- The canvas goes on last, after the tilts and the crop. Previews never have it:
+  the page draws it, and `RecipeDto` carries it only to be saved or exported. A
+  zoomed part asked for with a canvas has it. Thumbnails of edits have it.
+- An open Text card's words can be moved on the photo; a tilted photo shows level
+  meanwhile, as for a mask.
+- A quarter turn, in the crop screen or from the grid, leaves the canvas as it is
+  and keeps words upright, their box's middle where the turn takes it.
+- Looks leave a Text or Shape step out, as they do Retouch, Collage and Lens; the canvas is
+  not part of one.
+- The canvas's unit is a setting, `paper_unit` (`in` or `cm`).
+- JPEG, PNG and TIFF exports say the canvas's dpi.
+- An export's own size (`print`, glitchRx SPEC 8.8) goes for that file alone; the
+  `written` table records it, so Save over repeats it. A `.phrx` never has it.
+
 A preview, zoomed part or mask whose request is dropped stops rendering at
 its next step (`edit::stop`), and the steps already run stay kept.
 
@@ -889,7 +914,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
 - One setlist format for both apps (D-27): glitchRx's TOML (`format = "glitchrx-setlist"`, version 10 in glitchRx 0.4.2; it reads `[[step]]` and the older `[[jam]]` alike), with
   photoRx's steps among its steps. One that uses named masks, pieces or the
   mask parts that came with them is version 15, and one with a named mask that
-  reads the picture at its step is version 17; before 17, a named mask's Brightness
+  reads the picture at its step is version 17; one with a text or a canvas is
+  version 18. A `.phrx` keeps its own version: the setlist inside says what it needs. Before 17, a named mask's Brightness
   and Color parts are read as `original`. glitchRx writes them `[[jam]]` (and
   reads the older `[[step]]`); photoRx writes through glitchRx's own
   writer (`Recipe::to_toml`), so its files are exactly glitchRx's.
@@ -1212,7 +1238,7 @@ to the original, a raw is developed as today.
   - **The user's**: *Save as a look* on any group's panel; the group takes the
     look's name. Kept as a recipe in `<data>/looks/NAME.toml`, one group with its
     opacity. Left out, and said so: masks, and steps made for one photo
-    (Retouch, Collage, Lens); steps switched off too. A name of photoRx's own is
+    (Retouch, Collage, Text, Lens); steps switched off too. A name of photoRx's own is
     refused; one of the user's asks before it is replaced (case does not tell
     two names apart). The row's Edit key removes them. A file this version cannot
     use is listed, disabled, with the reason. The daily database copies do not

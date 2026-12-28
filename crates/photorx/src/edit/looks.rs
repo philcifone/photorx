@@ -24,7 +24,7 @@ pub const MAX_NAME: usize = 40;
 /// Steps made for one photo: spots placed on it, pieces cut from it, its
 /// lens. They are left out of a look, and so are masks. The page's
 /// `looks.ts` has the same list, to say so before saving.
-const ONE_PHOTO: [&str; 3] = ["retouch", "collage", "lens"];
+const ONE_PHOTO: [&str; 5] = ["retouch", "collage", "text", "shape", "lens"];
 
 /// A look as the page has it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

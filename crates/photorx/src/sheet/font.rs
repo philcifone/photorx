@@ -3,7 +3,7 @@
 //! reader has.
 //!
 //! The font files are the projects' own static TrueType files, unchanged
-//! (`crates/photorx/fonts`, each with its license). Three steps put a line
+//! (`glitchrx-core`'s, and `crates/photorx/fonts`, each with its license). Three steps put a line
 //! of text in the PDF:
 //!
 //! 1. **Shaping** (`rustybuzz`, a Rust port of HarfBuzz) turns the text into
@@ -98,23 +98,12 @@ impl Font {
 
     /// The font file, built into the program; None for Helvetica.
     pub fn data(self) -> Option<&'static [u8]> {
-        macro_rules! ttf {
-            ($f:literal) => {
-                Some(include_bytes!(concat!("../../fonts/", $f)) as &[u8])
-            };
-        }
         match self {
-            Font::YoungSerif => ttf!("YoungSerif-Regular.ttf"),
-            Font::Outfit => ttf!("Outfit-Regular.ttf"),
-            Font::SourceSerif4 => ttf!("SourceSerif4-Regular.ttf"),
-            Font::EbGaramond => ttf!("EBGaramond-Regular.ttf"),
-            Font::LibreBaskerville => ttf!("LibreBaskerville-Regular.ttf"),
-            Font::Fraunces => ttf!("Fraunces72pt-Regular.ttf"),
-            Font::WorkSans => ttf!("WorkSans-Regular.ttf"),
-            Font::Inter => ttf!("Inter-Regular.ttf"),
-            Font::IbmPlexSans => ttf!("IBMPlexSans-Regular.ttf"),
-            Font::CourierPrime => ttf!("CourierPrime-Regular.ttf"),
+            Font::IbmPlexSans => Some(include_bytes!("../../fonts/IBMPlexSans-Regular.ttf")),
             Font::Helvetica => None,
+            // The same fonts text is set in, under the same names but for one.
+            Font::SourceSerif4 => glitchrx_core::text::Font::find("source-serif").map(|f| f.data()),
+            _ => glitchrx_core::text::Font::find(self.id()).map(|f| f.data()),
         }
     }
 }

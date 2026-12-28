@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Text and canvas, round two · photoRx options</title>
+<!-- Round two of the text and canvas options. The keys, lights and wells are photoRx's
+     own stylesheets (css/ links to them; rx-ui's needs `npm install` in web/). Serve
+     docs/options, as for round one (index.html). -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('photorx-tc-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}</script>
+<link rel="stylesheet" href="css/app.css"><link rel="stylesheet" href="css/depth.css"><link rel="stylesheet" href="css/depth-photorx.css">
+<link rel="stylesheet" href="round2.css">
+</head><body><main>
+<h1>Text and canvas, round two</h1>
+<p>Your picks so far are built in: text in two places, the list of shapes, fonts as tiles, letters as a mask. The keys and lights are the app's own. Two questions, one set of fonts, and one thing to try.</p>
+<div class="tools">
+  <div class="segmented" id="device" role="group" aria-label="Device"><button data-v="phone">Phone</button><button data-v="desk">Desktop</button></div>
+  <div class="segmented" id="theme" role="group" aria-label="Theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <div class="photos" id="photos" role="group" aria-label="Photo"></div>
+</div>
+<div id="qs"></div>
+<p><a href="index.html">Round one</a></p>
+</main>
+<div class="foot"><span id="count" aria-live="polite"></span><button class="button primary" id="copy">Copy my picks</button></div>
+<script src="icons.js"></script><script src="draw.js"></script><script src="round2.js"></script>
+</body></html>

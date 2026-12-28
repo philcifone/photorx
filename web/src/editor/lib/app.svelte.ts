@@ -52,6 +52,10 @@ import {
   type ToolState,
 } from 'rx-ui/mask';
 import { recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
+import { letters, newText } from 'rx-ui/letters';
+import { insideOf, stepKey, stepsFrom, thingUnder, viewOf, type Inside, type Thing } from 'rx-ui/layers';
+import { fileSize, newFigure, noPaper, opened as openedPaper, paperShares, samePaper, tidied as tidyPaper, type Figure, type Paper } from 'rx-ui/paper';
+import { getSettings, updateSettings } from '../../lib/api';
 import type { CollageMode, PieceShown } from 'rx-ui/collagehost';
 import { addPiece, copyPieces, dropUnused, freeName, listedAs, listsOf, partsIn, pileOf, LISTS, saveMask, savedLists, unlinkMask, useOf, usedOnce, usersOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
 import { toggleSmooth } from 'rx-ui/shapes';
@@ -66,7 +70,7 @@ import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
 import { DEFAULT_FEATHER, DEFAULT_RADIUS, readSpots, tidy, writeSpots, type Spot } from './spots';
 import { placeOf, turnFrame, turnFrameSmushed, turnGroups, turnLists, turnRect, turnSize, turnSteps, turnsBetween, type TurnDir } from './turn';
-import type { AnyGroup, Channels, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, Start, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
+import type { AnyGroup, Channels, Colored, Crop, EffectInfo, ExportOptions, Frame, FrameSetting, LastSave, ListedMask, Lists, Mask, MaskKind, MaskOp, Piece, PresetGroup, RawSetting, RawWhite, RecipeDto, RecipeState, SmushDto, SmushState, Start, StepState, Stroke, GroupDto, JamGroup, WireStep } from './types';
 
 /** Recipe-wide encoding for new recipes, matching the CLI default. */
 export const DEFAULT_ENCODING = 'u8';
@@ -191,6 +195,8 @@ function fromSaved(saved: api.SavedEdit, effect: (id: string) => EffectInfo | un
     // The frame (D-58) is the server's to keep: an older edit's geometry
     // steps come back from it as a frame.
     ...(saved.recipe?.frame ? { frame: { ...saved.recipe.frame } } : {}),
+    // The canvas, likewise.
+    ...(saved.recipe?.paper ? { paper: saved.recipe.paper } : {}),
     // A raw's raw settings (D-60), likewise the server's. They always say
     // their version, which is the look: an edit that does not gets the one
     // the server says it was made with.
@@ -1437,9 +1443,10 @@ export class App {
 
   /** The stage lets a copy go once the pictures on it have it. */
   private settleHeld(): void {
-    if (this.held === null || this.lifted !== null || this.imageRevision < this.heldUntil) return;
+    if (this.imageRevision < this.heldUntil) return;
     if (this.zoomed && this.patch?.live && this.patch.rev < this.heldUntil) return;
-    this.held = null;
+    if (this.lifted === null) this.held = null;
+    if (this.aloft === null && !this.cropping) this.aloftShown = null;
   }
 
   /** The recipe with a look on it that is only being tried (`tryLook`). */
@@ -2165,7 +2172,7 @@ export class App {
    * left off for masking, or put back): start again at fit with a fresh
    * preview, and no patches from the other picture.
    */
-  private restage(): void {
+  restage(): void {
     this.view = FIT;
     this.dropPatches();
     this.originalKey = '';
@@ -2562,7 +2569,7 @@ export class App {
     // No steps and no crop: the photo goes back to its original.
     this.edit.hold({
       recipe: this.dto(true),
-      state: r.steps.length || r.smush || r.crop || r.frame || developSet(r.develop) ? stamped(r, (e) => this.effect(e)) : null,
+      state: r.steps.length || r.smush || r.crop || r.frame || r.paper || developSet(r.develop) ? stamped(r, (e) => this.effect(e)) : null,
     });
     this.saving = 'waiting';
     clearTimeout(this.saveTimer);
@@ -2580,16 +2587,19 @@ export class App {
   // -------------------------------------------------------------------------
   // The recipe
 
-  dto(names = false, from?: RecipeState): RecipeDto {
+  /** The setlist as the server gets it. `whole`: as it is kept and exported,
+   *  with its names and the canvas, which the page draws on the stage itself. */
+  dto(whole = false, from?: RecipeState): RecipeDto {
     const r = from ?? ($state.snapshot(this.recipe) as RecipeState);
     return {
       encoding: r.encoding,
       channels: r.channels,
       ...(r.crop ? { crop: r.crop, crop_result: true } : {}),
       ...(r.frame && Object.keys(r.frame).length ? { frame: r.frame } : {}),
+      ...(whole && r.paper ? { paper: r.paper } : {}),
       ...(r.develop && Object.keys(r.develop).length ? { develop: r.develop } : {}),
       ...listsOf(r),
-      ...this.wireGroups(r, names),
+      ...this.wireGroups(r, whole),
     };
   }
 
@@ -2610,7 +2620,7 @@ export class App {
     const number = new Map<string, number>();
     const wire = (list: StepState[]): WireStep[] => {
       const steps: WireStep[] = [];
-      for (const { effect, effect_version, seed, name, params, mask, pieces, order, enabled, group } of list) {
+      for (const { effect, effect_version, seed, name, params, mask, pieces, order, text, shape, enabled, group } of list) {
         const g = group ? mine.get(group) : undefined;
         if (!enabled || g?.off) continue;
         let n: number | undefined;
@@ -2634,6 +2644,8 @@ export class App {
           params,
           ...(mask ? { mask } : {}),
           ...(pieces?.length ? { pieces, ...(order ? { order } : {}) } : {}),
+          ...(text ? { text } : {}),
+          ...(shape ? { shape } : {}),
           ...(n ? { group: n } : {}),
         });
       }
@@ -2673,6 +2685,7 @@ export class App {
       }
       r.steps[i] = step;
     }
+    this.withoutAloft(r);
     if (!this.unframed) return r;
     const { crop: _c, crop_result: _r, frame, ...whole } = r;
     return withTurns(whole, frame);
@@ -2683,7 +2696,133 @@ export class App {
    *  photo the right way up (lib/turn.ts). */
   get unframed(): boolean {
     const f = this.recipe.frame;
-    return (!!this.masking || !!this.retouching || !!this.collage) && !!f && !!(f.angle || f.vertical || f.horizontal);
+    return (!!this.masking || !!this.retouching || !!this.collage || !!this.thingStep) && !!f && !!(f.angle || f.vertical || f.horizontal);
+  }
+
+  /** The canvas round the picture on the stage. Not on a level picture shown for
+   *  a tilted one: it was made for the other. */
+  get stagePaper(): Paper | undefined {
+    return this.unframed ? undefined : this.recipe.paper;
+  }
+
+  /** The text or the shape whose step's card is open, if it runs: it can be moved on
+   *  the photo. Not while something else has the fingers. */
+  get thingStep(): { uid: string; it: Thing } | undefined {
+    if (!this.doc || this.drawing || this.collage || this.cropping || this.rawing || this.pipette) return undefined;
+    const s = this.recipe.steps.find((s) => (s.text || s.shape) && !!this.opened[s.uid] && this.runs(s));
+    return s && { uid: s.uid, it: s.text ? { kind: 'text', ...s.text } : { kind: 'shape', ...s.shape! } };
+  }
+
+  setText(uid: string, patch: Partial<Colored>, commit = true): void {
+    const step = this.step(uid);
+    if (!step?.text) return;
+    step.text = { ...step.text, ...patch };
+    this.changed(commit);
+  }
+
+  /** A text or a shape, as its card or a finger on the photo has it now. */
+  setThing(uid: string, it: Thing, commit = true): void {
+    const step = this.step(uid);
+    if (!step) return;
+    const { kind, off: _off, ...rest } = it;
+    Object.assign(step, { [kind]: rest });
+    // In the air it is not in the picture: nothing to render.
+    if (this.aloft !== uid) this.changed(commit);
+    else if (commit) this.commit();
+  }
+
+  /** The text or shape a finger moves: the pictures are made without it. */
+  private aloft = $state<string | null>(null);
+  /** The same, until a picture on the stage has it again: the stage draws it. */
+  private aloftShown = $state<string | null>(null);
+
+  /** What the stage draws itself, over the photo. */
+  get heldStep(): { uid: string; opacity: number } | null {
+    const s = this.aloftShown === null ? undefined : this.step(this.aloftShown);
+    return s ? { uid: s.uid, opacity: this.opacity(s) } : null;
+  }
+
+  /**
+   * A finger starts to move a text or a shape on the photo, or lets it go. The
+   * picture is made once without it and once with it, and not for every move: the
+   * steps after it can take longer than a finger waits. One with a mask stays in the
+   * picture, as the stage cannot draw it so.
+   */
+  holdThing(uid: string | null): void {
+    if (!this.liftThing(uid)) return;
+    this.redraw();
+    this.heldUntil = this.revision;
+  }
+
+  private liftThing(uid: string | null): boolean {
+    if (uid === this.aloft || (uid !== null && (!this.step(uid) || this.step(uid)!.mask))) return false;
+    this.aloft = uid;
+    if (uid !== null) this.aloftShown = uid;
+    return true;
+  }
+
+  /** Nothing is in the air: another photo, another screen. */
+  private landThing(): void {
+    this.aloft = this.aloftShown = null;
+  }
+
+  /** `r` with the thing in the air not to be seen. */
+  private withoutAloft(r: RecipeDto): void {
+    if (this.aloft === null) return;
+    const i = this.recipe.steps.filter((s) => this.runs(s)).findIndex((s) => s.uid === this.aloft);
+    if (i >= 0 && r.steps[i]) r.steps[i] = { ...r.steps[i], params: { ...r.steps[i].params, [OPACITY_KEY]: '0' } };
+  }
+
+  /** The step last picked on the photo, for the list to bring its card up. */
+  pickedThing = $state.raw<{ uid: string } | null>(null);
+
+  /**
+   * A tap at `q` on the picture, which is `at` large on the stage: the text or shape
+   * there is in hand. In the photo its step's card opens; on the canvas, the Canvas
+   * tab with it. False when there is none.
+   */
+  pickThing(q: [number, number], at: { w: number; h: number }): boolean {
+    if (!this.doc || this.drawing || this.collage || this.cropping || this.rawing || this.pipette) return false;
+    const photo = this.photoSize;
+    if (!photo) return false;
+    const { w, h } = photo;
+    const paper = openedPaper($state.snapshot(this.stagePaper) as Paper | undefined);
+    const steps = insideOf(this.recipe.steps, (s) => this.runs(s), (s) => this.stepName(s));
+    const view = viewOf(photo, tiltMatrix(this.unframed ? LEVEL : this.cropTilt, w, h), cropRect(this.unframed ? undefined : this.recipe.crop, w, h), at);
+    // While something in the photo is in hand, what the canvas has over it is
+    // faint: it comes after everything in the photo.
+    const key = (this.canvasFaded ? thingUnder({ paper: openedPaper(undefined), steps }, view, q, at, 14) : null) ?? thingUnder({ paper, steps }, view, q, at, 14);
+    if (key === null) return false;
+    const step = this.recipe.steps.find((s) => stepKey(s.uid) === key);
+    if (!step) {
+      void this.startCrop(key);
+      return true;
+    }
+    this.stopEditingSteps();
+    if (step.group) delete this.collapsed[step.group];
+    if (!this.opened[step.uid]) this.openOnly(step.uid);
+    this.pickedThing = { uid: step.uid };
+    return true;
+  }
+
+  /** Something in the photo is being worked on, so what the canvas has over it
+   *  steps aside. */
+  get canvasFaded(): boolean {
+    return !!this.masking || !!this.drawing || !!this.collage || !!this.thingStep || !!this.retouching;
+  }
+
+  /** A shape in the middle of what the crop leaves of the photo. */
+  private freshShape(): Figure {
+    const { w, h } = this.cropSize ?? { w: 3, h: 2 };
+    const c = this.recipe.crop;
+    return newFigure(w, h, c ? { ...c } : undefined);
+  }
+
+  /** Words in the middle of what the crop leaves of the photo. */
+  private freshText(): Colored {
+    const { w, h } = this.cropSize ?? { w: 3, h: 2 };
+    const c = this.recipe.crop;
+    return { ...newText('Text', w, h, c ? { ...c } : undefined), color: '#ffffff' };
   }
 
   private snapshot(): string {
@@ -2810,7 +2949,7 @@ export class App {
   /** Add a step, its card open. Returns its uid. */
   addStep(effect: string): string {
     const uid = newUid();
-    const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true };
+    const step: StepState = { uid, effect, seed: randomSeed(), params: {}, enabled: true, ...(effect === 'text' ? { text: this.freshText() } : effect === 'shape' ? { shape: this.freshShape() } : {}) };
     // photoRx: lens corrections belong before every other step (0.13.0),
     // so the Lens step goes to the top; the rest go to the end.
     if (FIRST_STEPS.has(effect)) this.recipe.steps.unshift(step);
@@ -3536,11 +3675,23 @@ export class App {
     return placeOf(this.stageDto());
   }
 
+  /** The picture's canvas, in shares of a picture of `size`. */
+  private around(size: { w: number; h: number }): Rect | undefined {
+    const p = this.stagePaper;
+    return p && paperShares(p.border, size);
+  }
+
+  /** The exported file's size: the picture on its canvas, if it has one. */
+  get outputSize(): { w: number; h: number } | null {
+    const s = this.canvasSize;
+    return s && fileSize(this.recipe.paper, s);
+  }
+
   /** `geometry`, for the picture on screen now. */
   get shownGeometry(): Geometry | null {
     const c = this.photoSize && this.shownCanvas;
     if (!c || this.box.w <= 0 || this.box.h <= 0) return null;
-    return geometry(this.box, c, this.box.dpr);
+    return geometry(this.box, c, this.box.dpr, this.around(c));
   }
 
   /** How masks (shares of the whole photo) sit on the cropped canvas; null without a crop. */
@@ -3554,7 +3705,7 @@ export class App {
   get geometry(): Geometry | null {
     const c = this.canvasSize;
     if (!c || this.box.w <= 0 || this.box.h <= 0) return null;
-    return geometry(this.box, c, this.box.dpr);
+    return geometry(this.box, c, this.box.dpr, this.around(c));
   }
 
   get zoomed(): boolean {
@@ -3642,7 +3793,9 @@ export class App {
     const { crop, screen } = visible(this.view, g);
     const ratio = Math.min(this.box.dpr, 3);
     const side = (css: number) => Math.min(4096, Math.max(16, Math.round(css * ratio)));
-    if (!part || crop.w <= 0 || crop.h <= 0) return { crop, w: side(screen.w), h: side(screen.h) };
+    // Only the canvas's border is in sight, which the page draws.
+    if (crop.w <= 0 || crop.h <= 0) return null;
+    if (!part) return { crop, w: side(screen.w), h: side(screen.h) };
     return { crop: part, w: side((screen.w * part.w) / crop.w), h: side((screen.h * part.h) / crop.h) };
   }
 
@@ -3940,18 +4093,25 @@ export class App {
    */
   cropping = $state<{
     rect: Crop;
+    /** The canvas, as the screen has it. */
+    paper: Paper;
+    /** What it was opened for: something on the canvas (`pickThing`). */
+    open?: string;
     url: string | null;
     /** photoRx: the quarter turns `url` was made with (see `cropSpin`). */
     urlTurns: number;
     /** photoRx: opened over the cached picture, before any render. */
     onStored: boolean;
     before: string;
+    /** The finished picture with the shapes and texts moved on the Canvas tab,
+     *  and how it lies (`placeOf`). */
+    made: { url: string; place: string } | null;
   } | null>(null);
 
   /** photoRx: Crop was opened from the Raw toolbox, and goes back there. */
   private cropFromRaw = false;
 
-  async startCrop(): Promise<void> {
+  async startCrop(open?: string): Promise<void> {
     // photoRx: not before the saved edit is here: the crop screen works on
     // it, and Cancel goes back to it. On a slow connection that is a moment
     // after the photo opens; the tap still counts.
@@ -3969,11 +4129,18 @@ export class App {
     this.fullView = false;
     this.cropping = {
       rect: { ...(this.recipe.crop ?? { x: 0, y: 0, w: 1, h: 1 }) },
+      paper: openedPaper($state.snapshot(this.recipe.paper) as Paper | undefined),
+      open,
       url: null,
       urlTurns: this.recipe.frame?.turns ?? 0,
-      onStored: !this.imageUrl,
+      // The stored picture has its canvas in it: not what the frame lies on.
+      onStored: !this.imageUrl && !this.recipe.paper,
       before: this.snapshot(),
+      made: null,
     };
+    this.layerSeen.clear();
+    this.cropStepsKey = this.stepsKey;
+    void this.loadPaperUnit();
     try {
       await this.renderCropping();
     } catch (e) {
@@ -3995,6 +4162,7 @@ export class App {
     // Without the angle and tilts, but turned: the turn is which way up
     // the photo is, not a move of the picture (lib/turn.ts).
     const { crop: _c, crop_result: _r, frame, ...rest } = this.dto();
+    const steps = this.stepsKey;
     const ask = ++this.cropAsked;
     const late = () => this.cropping !== c || ask !== this.cropAsked;
     // The working line shows until the picture is here to change, not only
@@ -4018,6 +4186,7 @@ export class App {
     const old = c.url;
     c.url = url;
     c.urlTurns = frame?.turns ?? 0;
+    this.cropStepsKey = steps;
     if (old) URL.revokeObjectURL(old);
   }
 
@@ -4055,7 +4224,8 @@ export class App {
     const c = this.cropping;
     const s = this.stored;
     if (!c || !s) return null;
-    const { crop } = JSON.parse(c.before) as RecipeState;
+    const { crop, paper } = JSON.parse(c.before) as RecipeState;
+    if (paper) return null; // its shape is the canvas's
     const whole = { w: Math.round(s.w / (crop?.w ?? 1)), h: Math.round(s.h / (crop?.h ?? 1)) };
     return turnSize(whole, turnsBetween(c.urlTurns, this.recipe.frame?.turns ?? 0));
   }
@@ -4106,6 +4276,106 @@ export class App {
     this.setCropTilt(LEVEL);
     this.unturn();
     this.setCropRect({ x: 0, y: 0, w: 1, h: 1 });
+    this.setCropPaper(noPaper());
+  }
+
+  setCropPaper(p: Paper): void {
+    if (this.cropping) this.cropping.paper = p;
+  }
+
+  /** The picture the crop screen would leave: the one made there, or the stage's
+   *  until something in it changed. One a moment behind a finger will do. */
+  get paperPicture(): { url: string } | null {
+    const c = this.cropping;
+    if (!c) return null;
+    if (c.made) return c.made.place === this.cropPlace ? c.made : null;
+    if (!this.imageUrl || this.standIn || this.imageRevision !== this.revision) return null;
+    return this.cropMoved || this.imagePlace !== this.stagePlace ? null : { url: this.imageUrl };
+  }
+
+  /** The shapes and texts in the photo, on the crop screen's Canvas tab, among the
+   *  other steps. They change in the recipe at once, as the sliders do: Crop records
+   *  them, and Cancel puts them back. */
+  get cropSteps(): Inside[] {
+    return insideOf(this.recipe.steps, (s) => this.runs(s), (s) => this.stepName(s));
+  }
+
+  /** Every step there was since the screen opened: one taken out of the photo and
+   *  put back is what it was. */
+  private layerSeen = new Map<string, StepState>();
+  private layerQueue = new LatestOnly();
+  /** The steps the crop screen's own picture has. */
+  private cropStepsKey = '';
+  private get stepsKey(): string {
+    return JSON.stringify(this.recipe.steps);
+  }
+  private get cropPlace(): string {
+    return placeOf({ crop: this.cropping?.rect, frame: this.recipe.frame });
+  }
+
+  setCropSteps(inside: Inside[], done: boolean): void {
+    if (!this.cropping) return;
+    for (const s of $state.snapshot(this.recipe.steps) as StepState[]) this.layerSeen.set(s.uid, s);
+    const before = this.stepsKey;
+    this.recipe.steps = stepsFrom(inside, this.layerSeen, (uid, effect) => ({ uid, effect, seed: randomSeed(), params: {}, enabled: true }));
+    const changed = this.stepsKey !== before;
+    if (this.aloft !== null) return; // drawn by the stage; made again as it is let go
+    if (changed || (done && this.cropStepsKey !== this.stepsKey)) this.layerQueue.request(() => this.renderLayers(done));
+  }
+
+  holdCropStep(uid: string | null): void {
+    if (this.liftThing(uid)) this.layerQueue.request(() => this.renderLayers(uid === null));
+  }
+
+  /** The finished picture as the crop screen has it; and once the finger is up, the
+   *  one under its frame, for its other tabs. */
+  private async renderLayers(done: boolean): Promise<void> {
+    const doc = this.doc;
+    const c = this.cropping;
+    if (!doc || !c) return;
+    const aloft = this.aloft;
+    const { crop: _c, crop_result: _r, ...rest } = this.dto();
+    this.withoutAloft(rest);
+    const { x, y, w, h } = c.rect;
+    const place = this.cropPlace;
+    try {
+      const res = await api.preview(doc.id, { ...rest, ...(w < 1 || h < 1 ? { crop: { x, y, w, h }, crop_result: true } : {}) });
+      const url = URL.createObjectURL(res.blob);
+      await preload(url);
+      if (this.cropping !== c) return URL.revokeObjectURL(url);
+      const old = c.made?.url;
+      c.made = { url, place };
+      if (old) URL.revokeObjectURL(old);
+      if (aloft === null && this.aloft === null) this.aloftShown = null;
+      if (done && this.cropStepsKey !== this.stepsKey) await this.renderCropping();
+    } catch (e) {
+      if (this.cropping === c) this.fail(e);
+    }
+  }
+
+  /** The finished picture's size, with the crop as it is on the screen. */
+  get paperSize(): { w: number; h: number } | null {
+    const c = this.cropping;
+    const p = this.photoSize;
+    if (!c || !p) return null;
+    const { w, h } = cropRect(c.rect, p.w, p.h);
+    return { w, h };
+  }
+
+  /** Inches or centimeters, one of the server's settings. */
+  paperUnit = $state<'in' | 'cm'>('in');
+
+  private async loadPaperUnit(): Promise<void> {
+    try {
+      this.paperUnit = (await getSettings()).settings.paper_unit;
+    } catch {
+      // Inches will do.
+    }
+  }
+
+  setPaperUnit(u: 'in' | 'cm'): void {
+    this.paperUnit = u;
+    void updateSettings({ paper_unit: u }).catch((e) => this.fail(e));
   }
 
   /**
@@ -4124,10 +4394,10 @@ export class App {
   }
 
   /** photoRx: whether the crop screen changed anything: a crop, quarter
-   *  turns, the angle or a tilt. Its key is lit while it did. */
+   *  turns, the angle, a tilt or a canvas. Its key is lit while it did. */
   get cropChanged(): boolean {
-    const { crop, frame: f } = this.recipe;
-    return !!crop || !!(f?.turns || f?.angle || f?.vertical || f?.horizontal);
+    const { crop, frame: f, paper } = this.recipe;
+    return !!crop || !!paper || !!(f?.turns || f?.angle || f?.vertical || f?.horizontal);
   }
 
   /** Whether the photo can be turned: in the crop screen, smushed or not. */
@@ -4163,17 +4433,19 @@ export class App {
   /** One quarter turn of everything placed on the photo. */
   private quarter(dir: TurnDir): void {
     const c = this.cropping;
-    if (!c) return;
+    const size = this.photoSize ?? this.cropSize; // before it turns
+    if (!c || !size) return;
     const r = this.recipe;
     const frame = r.smush ? turnFrameSmushed(r.frame, dir) : turnFrame(r.frame, dir);
     if (frame) r.frame = frame;
     else delete r.frame;
     c.rect = turnRect(c.rect, dir);
-    r.steps = turnSteps(r.steps, dir);
-    Object.assign(r, turnLists(listsOf($state.snapshot(r) as RecipeState), dir));
+    r.steps = turnSteps($state.snapshot(r.steps) as StepState[], dir, size);
+    for (const s of turnSteps([...this.layerSeen.values()], dir, size)) this.layerSeen.set(s.uid, s);
+    Object.assign(r, turnLists(listsOf($state.snapshot(r) as RecipeState), dir, size));
     if (r.groups) {
       const below = new Set(r.steps.map((s) => s.group));
-      r.groups = turnGroups(r.groups, dir, 1, (g) => !r.smush || below.has(g.id));
+      r.groups = turnGroups($state.snapshot(r.groups) as AnyGroup[], dir, size, 1, (g) => !r.smush || below.has(g.id));
     }
   }
 
@@ -4195,8 +4467,9 @@ export class App {
     const n = turnsBetween(f.smush_turns, f.turns ?? 0);
     const jams = new Set(s.jams.map((j) => j.group));
     const below = new Set(r.steps.map((j) => j.group));
-    s.jams = turnSteps(s.jams, 1, n);
-    if (r.groups) r.groups = turnGroups(r.groups, 1, n, (g) => jams.has(g.id) && !below.has(g.id));
+    const size = this.sizeFor({ turns: f.smush_turns }) ?? { w: 1, h: 1 };
+    s.jams = turnSteps(s.jams, 1, size, n);
+    if (r.groups) r.groups = turnGroups(r.groups, 1, size, n, (g) => jams.has(g.id) && !below.has(g.id));
     delete f.smush_turns;
     if (!Object.keys(f).length) delete r.frame;
   }
@@ -4209,7 +4482,9 @@ export class App {
   private endCrop(keep = false): void {
     const url = this.cropping?.url;
     if (url && !keep) URL.revokeObjectURL(url);
+    if (this.cropping?.made) URL.revokeObjectURL(this.cropping.made.url);
     this.cropping = null;
+    this.landThing();
   }
 
   /** The crop screen changed something: Cancel asks first. A frame set right by
@@ -4217,9 +4492,14 @@ export class App {
   get cropDirty(): boolean {
     const c = this.cropping;
     if (!c) return false;
+    return this.cropMoved || !samePaper($state.snapshot(c.paper) as Paper, this.recipe.paper) || this.snapshot() !== c.before;
+  }
+
+  /** The frame is not where it was as the screen opened. */
+  private get cropMoved(): boolean {
+    const c = this.cropping!;
     const was = (JSON.parse(c.before) as RecipeState).crop ?? { x: 0, y: 0, w: 1, h: 1 };
-    const moved = (['x', 'y', 'w', 'h'] as const).some((k) => Math.abs(c.rect[k] - was[k]) > 0.002);
-    return moved || this.snapshot() !== c.before;
+    return (['x', 'y', 'w', 'h'] as const).some((k) => Math.abs(c.rect[k] - was[k]) > 0.002);
   }
 
   cancelCrop(): void {
@@ -4235,7 +4515,8 @@ export class App {
     if (this.cropFromRaw) this.startRaw();
   }
 
-  /** Apply the frame (the whole photo removes the crop). One undo step. */
+  /** Apply the frame (the whole photo removes the crop), the tilts and the
+   *  canvas. One undo step. */
   applyCrop(): void {
     const c = this.cropping;
     const size = this.cropSize;
@@ -4254,8 +4535,18 @@ export class App {
       delete this.recipe.crop;
       delete this.recipe.crop_result;
     }
+    const framed = this.snapshot() !== c.before;
+    const paper = tidyPaper($state.snapshot(c.paper) as Paper);
+    const papered = !samePaper(paper, this.recipe.paper);
+    if (paper && papered) this.recipe.paper = paper;
+    else if (papered) delete this.recipe.paper;
+    // The canvas alone: the picture on the stage stays right.
+    if (papered && !framed) {
+      if (standIn) URL.revokeObjectURL(standIn.url);
+      this.changed();
+    }
     // The frame and the sliders, one undo step; nothing if nothing changed.
-    if (this.snapshot() !== c.before) {
+    else if (framed) {
       this.changed();
       if (standIn) this.setStandIn({ ...standIn, rev: this.revision, place: this.stagePlace });
     } else {
@@ -4828,5 +5119,7 @@ async function preload(url: string): Promise<void> {
     // Show it anyway; the <img> will report its own failure.
   }
 }
+
+letters.from({ fonts: api.getFonts, draw: api.drawLetters });
 
 export const app = new App();

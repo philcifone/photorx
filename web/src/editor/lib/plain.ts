@@ -39,6 +39,8 @@ const NO_INFO = new Set([
   'grain',
   'retouch',
   'collage',
+  'text',
+  'shape',
 ]);
 
 /** Whether a step's setting shows its help line. */

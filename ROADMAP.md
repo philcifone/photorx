@@ -22,11 +22,11 @@ with its brief and options round.
 - ✓ **Phase 3: [black and white](#black-and-white).** Merged. Brief:
   `docs/briefs/black-and-white.md`.
 - ✓ **Phase 4: [film looks](#film-looks).** Merged.
-- ○ **Phase 5: [HSL ranges](#hsl-ranges),** on its own branch.
-- ○ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. One brief and
-  one options round for both.
-- ○ **Phase 7: finishing.** Import a folder already on the disk, the way a card
-  is; then the release. The website and README say "No import": new words.
+- ⏸ **Phase 5: [HSL ranges](#hsl-ranges).** Postponed, not in 0.19.0.
+- ✓ **Phase 6: [text](#text) and [canvas](#canvas),** in glitchRx too. Merged. Brief:
+  `docs/briefs/text-and-canvas.md`.
+- ○ **Phase 7: finishing.** The website and README say "No import": new words. Then
+  the release.
 
 Not in this release: several photos in one window (with copying steps and masks
 between photos), and compare over a whole burst. Both are further down.
@@ -90,15 +90,21 @@ out, where it does nothing, has a key to move above it (SPEC 15).
 
 ### HSL ranges
 
-○ Phil, 2026-12-27: choose the range of each color. The color dots reach a
-fixed width of hues, and two picked together can leave artifacts where they
-meet. Phil's idea: picking a dot opens a hue strip like the Color range
-mask's, with that color's range on it to widen, narrow or move. Several
-colors, several ranges (blue and orange give two); a range dragged into
-another joins it. In practice: a hue qualifier, each range with a soft falloff
-at both ends, and joined ranges counted once where they overlap. Find what
-makes the artifacts first. New in the step's saved settings: older edits must
-open as they were. Needs a brief and an options round.
+⏸ Postponed: Hue EQ does the job without the artifact. The idea: tapping a color dot
+opens a hue strip with that color's range on it, to widen, narrow or move.
+
+What makes the artifact, on a 16-bit scan of grass with Greens and Cyans turned -77:
+
+- **The range's edge.** Greens fades in from 75 to 105 degrees, and grass sits at 90 to
+  105. Where a turn is larger than the fade (30 degrees), neighboring hues swap
+  places: 24% of the neighboring colors compared, seen as rims round leaves.
+- **HSL's own wheel.** With the edge moved off the grass the rims go, but the greens
+  spread 1.8 times as far apart (red, brown and green). In OKLCh, Hue EQ's wheel, they
+  stay together (1.1).
+- **Not** two dots meeting (seamless when their values match), low-color pixels, or JPEG.
+
+If it comes back: ranges measured and turned in OKLCh, in a new version of glitchRx's
+`hsl`, with older steps kept on today's arithmetic.
 
 ### Film looks
 
@@ -165,7 +171,22 @@ toggles (faded, warmer, grain), and renaming a look in place.
 - **To settle:** steps work on the photo, before the crop, so what is on the border
   is outside them. The round says what text and shapes there belong to, and
   whether steps reach them.
-- Overlaps the idea Print sizes, further down.
+
+## 0.19.1: gradients and flips, from the tools already there
+
+Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.
+
+- ○ **A gradient wherever there is a color:** text and the canvas's background, as
+  shapes have it now. The fill part of `rx-ui`'s `ShapeCard` (none, color, gradient,
+  its far color and its turn) becomes a piece the three share; in the engine, `shape.rs`'s
+  gradient, which `text.rs`'s `paint` already takes.
+- ○ **Flip, left to right and top to bottom:** text, shapes, a gradient's direction, and
+  masks. The key and the arithmetic are Collage's, which has left to right only; top to
+  bottom is that and half a turn. A mask's drawn parts are mirrored where they lie;
+  parts that read the photo (color, brightness) have nothing to flip.
+- **To settle:** a mask flips about its own middle or the photo's; where the two keys go.
+- A gradient on text or the background, and flipped text, are saved in the setlist: a new
+  version of it, so a new `glitchrx-core` tag, then `rx-ui`, then both apps.
 
 ## 1.0.0: the file formats made official
 
@@ -363,17 +384,18 @@ side. Each needs a brief here when its turn comes.
 
 ## Postponed
 
+- ⏸ **Import a folder already on the disk** (from 0.19.0, Phil, 2026-12-28: useful, not
+  a priority): one outside the library, such as an old drive, through the card's window,
+  which skips photos already here and checks each copy. A folder put into the library
+  needs no import. `docs/briefs/card-import.md`, slice 5.
 - ⏸ **Smart collections**: saved filters. Phil's name for the button: "Save
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.
 
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
-  - **Print sizes** (Phil, 2026-12-05: 4x6, 5x7 and 8x10 are all he
-    prints): an export at the paper's size and resolution, the crop held
-    to the print's ratio (4:5 is a crop ratio already; 5:7 joins it; 4x6
-    is most cameras' own 3:2), a border if wanted, and optionally
-    converted to a paper profile (ICC) for the printer and paper used.
-    Printed from the phone or a desktop as any file is.
+  - **Print profiles:** a print-size export converted to a paper profile
+    (ICC) for the printer and paper used. The sizes themselves are built, with
+    text and canvas (0.19.0 phase 6).
   - **Printing straight to a network printer,** if the print-size export
     leaves a real gap. Needs a decision of its own: it is photoRx's first
     network call (SPEC 2 forbids runtime network calls today), and

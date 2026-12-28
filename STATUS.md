@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-27.
+Updated 2026-12-28.
 
 ## Released
 
@@ -54,8 +54,6 @@ Updated 2026-12-27.
   built from: add it to the paths in its `check.yml`, as here.
 - ScanRx still has its own copy of `depth.css`, without the wells: Phil has
   the prompt that moves it onto `rx-ui` 0.2.2.
-- photoRx's desktop crop keeps the panel's column, empty, where glitchRx
-  shrinks it to nothing: your call whether to match.
 
 ## Watching
 
@@ -83,10 +81,16 @@ and merges then.
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
   23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
+- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.12.0 and `glitchrx-core`
+  `core-v0.13.0-alpha.1` pinned. Not tried: Safari.
+
 ## Next up
 
-- **Phase 5, HSL ranges**, on its own branch: a brief and an options round (ROADMAP).
-- **Phase 6, text and canvas**, in both apps: one brief and one options round.
+- **Phase 7, finishing** (ROADMAP): new words for "No import" in the README (its
+  introduction) and on the site (`index.astro`, `glossary.md`), Phil's pick; then the
+  release branch.
+- **Open:** in a folder with subfolders the filter rows still cover the top of the
+  scroll bar, as the list above them scrolls away. Rows above the list would cure it.
 
 Later, no order:
 

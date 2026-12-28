@@ -1,0 +1,22 @@
+/* Round three: the Photo row holds rows of its own. */
+body { padding-bottom:40px }
+.fit { max-width:1248px; margin-top:16px }
+.dev.phone { max-width:393px }
+@media (max-width:860px) { .tools { position:static } .tools,#mock { scroll-margin-top:8px } }
+.tries { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0 }
+#what { min-height:3em }
+.item .name { font-size:1rem }
+.item.holder { padding-bottom:1px }
+.item.holder.into { outline:2.5px solid var(--accent) }
+.inside { margin:0 8px 8px 22px }
+.inside .item { margin-bottom:8px; --under:var(--card) }
+.inside .none { margin:0; padding:4px 2px 8px; color:var(--fg-dim); font-size:.88rem }
+/* Another step, between the things it is over and those it is under. */
+.steprow { display:flex; align-items:center; gap:9px; min-height:30px; margin:0 4px 8px; color:var(--fg-dim); font-size:.86rem }
+.steprow::before,.steprow::after { content:''; flex:1; border-top:var(--hairline) } .steprow::before { flex:0 0 12px }
+.steprow button { min-height:30px; padding:0; color:inherit; display:flex; gap:7px; align-items:center } .steprow.no button { text-decoration:line-through; opacity:.6 }
+.fold { min-width:40px; min-height:44px; padding:0; display:grid; place-items:center; color:var(--accent) } .fold svg { transition:rotate .15s } .fold[aria-expanded=true] svg { rotate:180deg }
+.count { color:var(--fg-dim); font-size:.85rem; font-family:var(--font) }
+.where { display:grid; gap:6px } .where p { margin:0; font-size:.84rem; color:var(--fg-dim) }
+.say { max-width:92%; white-space:normal; text-align:center; border-radius:14px }
+.phone .panel { max-height:520px }
