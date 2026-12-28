@@ -73,6 +73,7 @@ version always opens in a later one.
 
 ### Changed
 
+- The Steps heading glows slowly, its icon and its line together, while photoRx works.
 - **One mask tool.** Every mask is in **Masks**, above the steps, by name. Several
   steps can use the same one, and one screen makes them all. A mask's color and
   brightness parts can read the photo as it is at the step, or the original. Saved
