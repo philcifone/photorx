@@ -358,7 +358,7 @@ export interface JamGroup {
   /** 0..1; absent for 1. */
   opacity?: number;
   mask?: Mask;
-  /** The look it came from (looks.ts), so another look takes its place. Only
+  /** The look it came from (looks.ts), to show in the row that it is on. Only
    *  the editor's own list keeps it; a project has the name. */
   look?: string;
 }

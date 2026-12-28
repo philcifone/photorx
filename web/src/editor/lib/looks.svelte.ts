@@ -1,10 +1,9 @@
 // The looks row: the user's own looks, and a small picture of the open photo
 // in each look. The pictures are made while the row is on show, a couple at a
-// time so the photo itself never waits long, and kept until the steps under
-// the look change.
+// time so the photo itself never waits long, and kept until the steps change.
 import * as api from './api';
 import { app } from './app.svelte';
-import { OWN, SHELVES, asLook, keyOf, lookGroup, withLook, type Look } from './looks';
+import { OWN, SHELVES, asLook, looksOn, withLook, type Look } from './looks';
 import type { RecipeState } from './types';
 
 /** The pictures' box, in CSS pixels (LooksRow draws them this size). */
@@ -19,8 +18,8 @@ class Looks {
   private asked = new Set<string>();
   private stop: AbortController | null = null;
 
-  /** The look on the photo now. */
-  readonly on = $derived(keyOf(lookGroup(app.recipe)));
+  /** The looks on the photo now, by key. */
+  readonly on = $derived(looksOn(app.recipe));
 
   /** The row's parts. */
   readonly shelves = $derived.by(() => {
@@ -45,16 +44,12 @@ class Looks {
     await this.load();
   }
 
-  /** What the pictures are made from: the photo, and its steps but the look's. */
+  /** What the pictures are made from: the photo and its steps, which a look
+   *  would go on top of. */
   private base(): { id: number; recipe: RecipeState; key: string } | null {
     if (!app.doc) return null;
     const recipe = $state.snapshot(app.recipe) as RecipeState;
-    const had = lookGroup(recipe);
-    // Where the look sits and its mask matter; its own steps do not.
-    const at = had ? recipe.steps.findIndex((s) => s.group === had.id) : -1;
-    const bare = { ...recipe, steps: recipe.steps.filter((s) => !had || s.group !== had.id), groups: recipe.groups?.filter((g) => g.id !== had?.id) };
-    const end = at < 0 || at === bare.steps.length;
-    return { id: app.doc.id, recipe, key: JSON.stringify([app.doc.id, app.dto(false, bare), end ? null : at, had?.mask ?? null]) };
+    return { id: app.doc.id, recipe, key: JSON.stringify([app.doc.id, app.dto(false, recipe)]) };
   }
 
   /** Make the pictures still missing, in the row's order. */

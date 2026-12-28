@@ -62,40 +62,23 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 export const isOwnName = (name: string) => OWN.some((l) => same(l.name, name));
 
 /**
- * The group a look made, if the photo has one: marked when it was put on (and
- * no longer once renamed, which makes it the user's), or
- * named after one of photoRx's (a project opened again keeps only names).
+ * The looks a photo has on, by key: a group is marked when a look makes it
+ * (until it is renamed), or known by the name of one of photoRx's (a project
+ * opened again keeps only names).
  */
-export function lookGroup(r: Pick<RecipeState, 'groups'>): JamGroup | undefined {
-  const all = (r.groups ?? []).filter((g): g is JamGroup => !isPreset(g));
-  return all.find((g) => g.look) ?? all.find((g) => isOwnName(g.name));
+export function looksOn(r: Pick<RecipeState, 'groups'>): Set<string> {
+  const keys = (r.groups ?? []).filter((g): g is JamGroup => !isPreset(g)).map((g) => g.look ?? OWN.find((l) => same(l.name, g.name))?.key);
+  return new Set(keys.filter((k) => k !== undefined));
 }
 
-/** The look a photo's group came from, by its key. */
-export const keyOf = (g: JamGroup | undefined): string | undefined =>
-  g?.look ?? (g && OWN.find((l) => same(l.name, g.name))?.key);
-
-/**
- * The recipe with `look` on it: in the place of the look there is, keeping
- * that one's mask, or after every other step.
- */
+/** The recipe with `look` on it, after every other step: looks stack, each
+ *  with its own strength and mask. */
 export function withLook(r: RecipeState, look: Look, steps: StepState[], id: string): RecipeState {
-  const had = lookGroup(r);
-  const group: JamGroup = {
-    id,
-    name: look.name,
-    look: look.key,
-    ...(look.opacity < 1 ? { opacity: look.opacity } : {}),
-    ...(had?.mask ? { mask: had.mask } : {}),
-  };
-  const mine = steps.map((s) => ({ ...s, group: id }));
-  const at = had ? r.steps.findIndex((s) => s.group === had.id) : -1;
-  const rest = had ? r.steps.filter((s) => s.group !== had.id) : r.steps;
-  const cut = at < 0 ? rest.length : at;
+  const group: JamGroup = { id, name: look.name, look: look.key, ...(look.opacity < 1 ? { opacity: look.opacity } : {}) };
   return {
     ...r,
-    steps: [...rest.slice(0, cut), ...mine, ...rest.slice(cut)],
-    groups: [...(r.groups ?? []).filter((g) => g.id !== had?.id), group],
+    steps: [...r.steps, ...steps.map((s) => ({ ...s, group: id }))],
+    groups: [...(r.groups ?? []), group],
   };
 }
 

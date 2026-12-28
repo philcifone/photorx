@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OWN, SHELVES, asLook, caution, forLook, isOwnName, keyOf, lookGroup, withLook } from './looks';
+import { OWN, SHELVES, asLook, caution, forLook, isOwnName, looksOn, withLook } from './looks';
 import type { JamGroup, RecipeState, StepState } from './types';
 
 const step = (uid: string, effect = 'curves', more: Partial<StepState> = {}): StepState => ({ uid, effect, seed: '1', params: {}, enabled: true, ...more });
@@ -19,32 +19,24 @@ describe('looks', () => {
     expect(isOwnName(' cold print ')).toBe(true);
   });
 
-  it('goes after the other steps, then takes the last look’s place', () => {
+  it('goes after every other step, each its own group with its own strength and mask', () => {
     const a = withLook(recipe([step('a')]), mine('One', 0.5), [step('x'), step('y')], 'G');
     expect(order(a)).toBe('axy');
     expect(a.groups).toEqual([{ id: 'G', name: 'One', look: 'mine:One', opacity: 0.5 }]);
+    const mask = { op: [] };
+    (a.groups![0] as JamGroup).mask = mask;
     a.steps.push(step('b'));
     const b = withLook(a, OWN[0], [step('z')], 'H');
-    expect(order(b)).toBe('azb');
-    expect(b.groups).toEqual([{ id: 'H', name: OWN[0].name, look: OWN[0].key }]);
+    expect(order(b)).toBe('axybz');
+    expect(b.groups).toEqual([
+      { id: 'G', name: 'One', look: 'mine:One', opacity: 0.5, mask },
+      { id: 'H', name: OWN[0].name, look: OWN[0].key },
+    ]);
   });
 
-  it('keeps the mask the last look had, and leaves the user’s groups alone', () => {
-    const mask = { op: [] };
-    const groups: JamGroup[] = [
-      { id: 'U', name: 'Group 1' },
-      { id: 'G', name: 'One', look: 'mine:One', mask },
-    ];
-    const r = withLook(recipe([step('u', 'curves', { group: 'U' }), step('x', 'curves', { group: 'G' })], groups), OWN[1], [step('z')], 'H');
-    expect(order(r)).toBe('uz');
-    expect(r.groups?.map((g) => g.id)).toEqual(['U', 'H']);
-    expect((r.groups?.[1] as JamGroup).mask).toEqual(mask);
-  });
-
-  it('knows a look by its name when only that was kept', () => {
-    const r = recipe([], [{ id: 'G', name: OWN[2].name }]);
-    expect(keyOf(lookGroup(r))).toBe(OWN[2].key);
-    expect(lookGroup(recipe([], [{ id: 'G', name: 'Group 1' }]))).toBeUndefined();
+  it('knows which are on, by name when only that was kept', () => {
+    const groups: JamGroup[] = [{ id: 'G', name: OWN[2].name }, { id: 'H', name: 'One', look: 'mine:One' }, { id: 'I', name: 'Group 1' }];
+    expect([...looksOn({ groups })]).toEqual([OWN[2].key, 'mine:One']);
   });
 
   it('saves what runs and can go on another photo, and says what it leaves', () => {

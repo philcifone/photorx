@@ -69,9 +69,9 @@ stand until Phil changes them.
 ## How it works in the app
 
 - **Looks is a group in the add tab.** Its row shows this photo in each look. Held,
-  one shows on the photo itself; a tap adds it, in place of the look before it,
-  and closes the tab. Looks do not stack, but one renamed is the user's own group,
-  and stays.
+  one shows on the photo itself; a tap adds it on
+  top of what is there, and closes the tab. Looks stack, so two can be masked to
+  two parts of a photo.
 - **A look arrives as ordinary steps** in a group named after it, open in the edit
   pane. Every step can be changed or removed; the group's opacity is the strength.
 - **Adding to photoRx's own** is adding a recipe to one list, no new code.
@@ -170,8 +170,7 @@ number alone (669) is weaker as a mark, but still points at the film.
 ## The states
 
 - A gray photo or scan: color looks do little but tint it.
-- A look on a photo that has one: replaced, not stacked.
-- A look whose steps were changed by hand, then another chosen.
+- A look on a photo that has one: on top of it.
 - A look over a mask, a Collage or a smush; joining its steps renumbers named
   masks and pieces (`rx-ui`'s `joinLists`).
 - Phone: small pictures of each look on this photo, and how long they take.

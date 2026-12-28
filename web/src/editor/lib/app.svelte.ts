@@ -60,7 +60,7 @@ import type { Picture } from 'rx-ui/maskcolor';
 import { readAlpha, readPicture } from './alpha';
 import { curveWithPick, parseCurve, type HueCurve } from './curve';
 import { ABOVE_GRAY, colorless, grayAt } from './gray';
-import { asLook, forLook, keyOf, lookGroup, withLook, type Look } from './looks';
+import { asLook, forLook, withLook, type Look } from './looks';
 import { dotsOf, nearestDot, withDot, type DotScale } from './dots';
 import { COLOR_NOISE_FROM, developSet } from './develop';
 import { storageGet, storageSet } from './storage';
@@ -3196,15 +3196,11 @@ export class App {
   }
 
   /**
-   * Put a look on the photo, in place of the one it has: its steps, folded,
-   * in an open group. The look already on stays as it is, changes and all.
-   * Returns its first step, or null when there is nothing to do.
+   * Put a look on the photo, on top of what it has: its steps, folded, in an
+   * open group. Returns its first step, or null when there is nothing to do.
    */
   applyLook(look: Look): string | null {
-    const had = lookGroup(this.recipe);
-    if (!this.doc || look.error || keyOf(had) === look.key) return null;
-    // A mask or a setting being worked on in the old look goes with it.
-    if (had && (this.worksOn(had.id) || this.recipe.steps.some((s) => s.group === had.id && this.worksOn(s.uid)))) this.endWork();
+    if (!this.doc || look.error) return null;
     const steps = this.lookSteps(look);
     if (!steps.length) return null;
     this.tried = null;
@@ -3247,7 +3243,7 @@ export class App {
   }
 
   /** Name a group; blank keeps the one it has. A look renamed is a group of
-   *  the user's from then on: the next look goes in after it, not in its place. */
+   *  the user's from then on, no longer ringed in the row. */
   renameGroup(id: string, name: string): void {
     const g = this.jamGroup(id);
     const n = name.trim().slice(0, MAX_JAM_NAME);

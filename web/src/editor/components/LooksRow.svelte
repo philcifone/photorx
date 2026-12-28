@@ -1,6 +1,6 @@
 <script lang="ts">
   // The add tab's row of looks: the open photo in each, by kind, the user's
-  // own first. A tap puts one on in place of the last; the one on is ringed.
+  // own first. A tap adds one on top of what is there; those on are ringed.
   // Held, a look shows on the photo until let go, and nothing is added.
   // The strip runs right to left (EdgeTab), so the first is by the column.
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -51,7 +51,7 @@
   let removing = $state(false);
   let sure = $state<string | null>(null);
 
-  // Made again when what is under the look changes, once the row is on show.
+  // Made again when the steps change, once the row is on show.
   $effect(() => {
     if (!shown) return;
     void app.recipe;
@@ -91,8 +91,8 @@
   {#each s.looks as l (l.key)}
     <button
       class="look"
-      class:on={!removing && looks.on === l.key}
-      aria-pressed={!removing && looks.on === l.key}
+      class:on={!removing && looks.on.has(l.key)}
+      aria-pressed={!removing && looks.on.has(l.key)}
       aria-label={removing ? (sure === l.key ? `Remove ${l.name} for good` : `Remove ${l.name}`) : `${l.name}, ${s.label}`}
       title="{l.about}. Hold to see it on the photo"
       disabled={!app.config || (removing ? s.id !== 'mine' : !!l.error)}

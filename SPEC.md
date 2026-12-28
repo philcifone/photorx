@@ -1199,10 +1199,10 @@ to the original, a raw is developed as today.
   dims the photo behind it. Held, a look shows on the photo until let go, small at
   first and then sharp, and the edit is not touched; a tap adds it and closes the
   add tab. A look goes in as ordinary steps in a group named after it,
-  after every other step; its strength is the group's opacity. Another look
-  takes its place and keeps its mask; the one already on is left as it is,
-  changes and all. Renamed, the group is the user's and no longer a look, so the
-  next one goes in after it. The editor's list marks the group (`look`); a `.phrx`, which
+  after every other step; its strength is the group's opacity. Looks stack, each
+  with its own strength and mask, so two can go on two parts of a photo; the row's
+  pictures show each over what the photo has. Those on are ringed, until their
+  group is renamed. The editor's list marks the group (`look`); a `.phrx`, which
   has only the name, is known by the names of photoRx's own. Nothing in a saved
   edit is new: a look changed or removed later changes no photo.
   - **photoRx's own** are `web/src/editor/lib/looks.json`: a new one is an entry
