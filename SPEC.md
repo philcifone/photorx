@@ -944,8 +944,8 @@ its next step (`edit::stop`), and the steps already run stay kept.
   curves with channel tabs and histogram, HSL's color dots; the tabs keep
   their own settings, 15.11), list editing
   (hold a card: select several, drag to reorder, rename, duplicate,
-  remove), the add tab at the edge (its tools by what they are for: Light, Color,
-  EQ, Fix and Effects, a display matter: `palette.ts`), and on a phone the steps as a bottom
+  remove), the add tab at the edge (its tools by what they are for: Black &
+  White, Light, Color, EQ, Fix and Effects, a display matter: `palette.ts`), and on a phone the steps as a bottom
   sheet with a grabber. Undo and Redo sit in the top bar; the original
   shows while the photo, or \, is held. Steps of tools
   photoRx does not offer are left out of the list (each app edits only
@@ -1036,6 +1036,13 @@ its next step (`edit::stop`), and the steps already run stay kept.
   slides on the photo and lets go to pick; under a mouse the lens stays beside
   the pointer and a click picks. Two fingers still zoom, and pick nothing. By
   keyboard: arrows, Shift for ten, Enter, Escape.
+- **Dots that stay put** (`lib/dots.ts`, a mode of `CurveField`): a curve whose
+  dots have fixed places across and go up and down only. A tap beside one sends
+  the nearest there, a double tap puts one back, and within 5 of no change a dot
+  settles on it. The setting is ordinary curve text, and a curve with other dots
+  is read where these are. Its pipette works by dragging: press the photo, and
+  the nearest dot to that spot follows the finger up and down, one entry in the
+  history for each drag, until the pipette is put away.
 - **Moving between photos:** the arrows sit at the
   ends of the strip, off the photo; on a phone, a row under the photo with
   the arrows and the photo's place ("5 of 860").

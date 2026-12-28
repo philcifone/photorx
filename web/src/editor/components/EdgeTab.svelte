@@ -933,6 +933,12 @@
     padding-block: 8px 6px;
   }
 
+  /* A group's name of two words (Black & White) takes two lines. */
+  .groups .it span {
+    white-space: normal;
+    text-align: center;
+  }
+
   .picked .groups .it:not(.on) {
     opacity: 0.62;
   }

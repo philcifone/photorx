@@ -317,6 +317,15 @@ pub(crate) fn to_srgb(v: f32) -> f32 {
     }
 }
 
+/// CIE lightness, 0 to 1, of a brightness in linear light.
+pub fn lightness(y: f32) -> f32 {
+    if y > 0.008_856_452 {
+        1.16 * y.cbrt() - 0.16
+    } else {
+        9.032_963 * y
+    }
+}
+
 /// Linear sRGB to OKLab (Ottosson's matrices).
 pub(crate) fn oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
     let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();

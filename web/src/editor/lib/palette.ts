@@ -25,7 +25,7 @@
 import type { EffectGroup, EffectInfo } from './types';
 
 /** A group in the picker: the server's groups, and the picker's own. */
-export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves' | 'fix' | 'effects';
+export type Shelf = EffectGroup | 'distortion' | 'modulation' | 'eq' | 'tempo' | 'spectral' | 'curves' | 'fix' | 'effects' | 'bw';
 
 export interface Group {
   id: Shelf;
@@ -45,6 +45,8 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'spectral', label: 'Spectral', about: 'Taken apart into frequencies and rebuilt: gated, shifted, frozen, crossed' },
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
   // photoRx: its tool groups (D-52), set by the server's tool list.
+  // Black and white first: a gray photo shows few others.
+  { id: 'bw', label: 'Black & White', about: 'Black and white: film-like grain' },
   { id: 'light', label: 'Light', about: 'Exposure, lighting, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, vibrance, hue and saturation, color balance, the channel mixer' },
   // photoRx (Phil, 2026-12-05): its curves drawn across something other
@@ -55,7 +57,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   // photoRx: what puts a photo right, and what adds to it. With them no
   // group holds more than five tools, so little of a row is out of sight.
   { id: 'fix', label: 'Fix', about: 'Lens corrections, retouching, sharpening and noise, haze' },
-  { id: 'effects', label: 'Effects', about: 'Vignette, grain, invert, collage' },
+  { id: 'effects', label: 'Effects', about: 'Vignette, invert, collage' },
   { id: 'pixel', label: 'Pixel', about: 'Whole pixels and whole rows, in two dimensions' },
   { id: 'adjust', label: 'Photo', about: 'Photo tools: levels, curves, hue and saturation, color balance, invert' },
 ];
@@ -92,7 +94,8 @@ const SHELF: Record<string, Shelf> = {
   sharpen: 'fix',
   dehaze: 'fix',
   vignette: 'effects',
-  grain: 'effects',
+  // Black and white's; Grain serves color photos as well.
+  grain: 'bw',
   invert: 'effects',
   collage: 'effects',
   speed: 'tempo',
@@ -128,7 +131,8 @@ const ORDER = [
   'whitebalance', 'vibrance', 'hsl', 'balance', 'channelmixer',
   'zoneeq', 'detaileq', 'hueeq', 'neutralseq',
   'lens', 'retouch', 'sharpen', 'dehaze',
-  'vignette', 'grain', 'invert', 'collage',
+  'vignette', 'invert', 'collage',
+  'grain',
 ];
 
 /** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */
