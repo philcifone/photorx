@@ -274,12 +274,21 @@
   /** The middle of the picked group's button, from the top of the screen. */
   let rowY = $state(0);
 
-  /** Lines the row up with the picked group's button. */
+  let col = $state<HTMLElement>();
+  let row = $state<HTMLElement>();
+  /** The column's corners (.col): a row meets its straight side, or a gap
+   *  shows where the side curves away. */
+  const CORNER = 22;
+
+  /** Lines the row up with the picked group's button, or as near as the
+   *  column's straight side lets a tall one (Looks). */
   function placeRow() {
     const b = picked ? groupButtons[picked] : undefined;
-    if (!b) return;
+    if (!b || !col) return;
     const r = b.getBoundingClientRect();
-    rowY = r.top + r.height / 2;
+    const c = col.getBoundingClientRect();
+    const half = (row?.offsetHeight ?? 0) / 2 + CORNER;
+    rowY = Math.max(c.top + half, Math.min(c.bottom - half, r.top + r.height / 2));
   }
 
   // Fades at the row's ends where it scrolls on (Phil, 2026-12-03): a
@@ -307,6 +316,7 @@
       // effect, by the button.
       tick().then(() => {
         if (strip) strip.scrollLeft = 0;
+        placeRow(); // its height is known now
         fades();
       });
     }
@@ -433,6 +443,7 @@
     {#key listed}
       <nav
         class="row effects"
+        bind:this={row}
         style:--row-y="{rowY}px"
         aria-label={listed === LOOKS.id ? LOOKS.label : `${listedGroup?.label ?? ''} tools`}
         inert={!edgeTab.open || picked === null}
@@ -453,7 +464,7 @@
       </nav>
     {/key}
 
-    <nav class="col groups" aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
+    <nav class="col groups" bind:this={col} aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
       {#each [...groups, LOOKS] as g (g.id)}
         {@const Icon = groupIconFor(g.id)}
         <button
@@ -764,7 +775,7 @@
     overscroll-behavior: contain;
     scrollbar-width: none;
     padding: 6px;
-    border-radius: 22px;
+    border-radius: 22px; /* CORNER */
     background: color-mix(in srgb, var(--card) 86%, transparent);
     backdrop-filter: saturate(180%) blur(22px);
     box-shadow: var(--raised);
@@ -958,7 +969,7 @@
     padding-block: 8px 6px;
   }
 
-  /* A group's name of two words (Black & White) takes two lines. */
+  /* A group's name of two words takes two lines. */
   .groups .it span {
     white-space: normal;
     text-align: center;

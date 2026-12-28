@@ -40,7 +40,7 @@ Updated 2026-12-27.
 ## Waiting on Phil
 
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
-- **Icons, for now:** film (Black & White), a stamp (Print), a flask (Toning), a
+- **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
 - **The Channel mixer's icon:** a blender for now.
 - **On the phone, from the home-screen app:** the crop screen fills the

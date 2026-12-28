@@ -46,7 +46,7 @@ const GROUPS: { id: Shelf; label: string; about: string }[] = [
   { id: 'data', label: 'Data', about: 'The bytes as data: reversed, moved around, or made anew' },
   // photoRx: its tool groups (D-52), set by the server's tool list.
   // Black and white first: a gray photo shows few others.
-  { id: 'bw', label: 'Black & White', about: 'Black and white: contrast by paper grade and by zone, toning, color into gray' },
+  { id: 'bw', label: 'B&W', about: 'Black and white: contrast by paper grade and by zone, toning, color into gray' },
   { id: 'light', label: 'Light', about: 'Exposure, lighting, levels and curves' },
   { id: 'color', label: 'Color', about: 'White balance, vibrance, hue and saturation, color balance, the channel mixer' },
   // photoRx (Phil, 2026-12-05): its curves drawn across something other

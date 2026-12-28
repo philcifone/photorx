@@ -27,7 +27,7 @@ version always opens in a later one.
   below it has a key to go back above: **Move above b&w step**.
 - A group is a tray its steps sit in, with its opacity and mask at the top. Hold its
   header to select or move all of it, as you hold a step's.
-- **Black & White**, a group of its own at the top of the tool list.
+- **B&W**, a group of its own at the top of the tool list.
 - **Looks**: 23 ready-made looks, at the end of the tool list, with your photo
   shown in each: retro and film ones, plain everyday ones, nature, night, and
   three in black and white. A look goes in as ordinary steps in a group, so you can

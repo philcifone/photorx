@@ -38,7 +38,7 @@ export const SHELVES: { id: Shelf; label: string }[] = [
   { id: 'subject', label: 'Subject' },
   { id: 'retro', label: 'Retro' },
   { id: 'film', label: 'Film' },
-  { id: 'bw', label: 'B & W' },
+  { id: 'bw', label: 'B&W' },
 ];
 
 /** photoRx's own. The seed is only for the pictures in the row; a look put
