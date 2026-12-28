@@ -1,7 +1,8 @@
 # Brief: text and canvas (0.19.0, phase 6)
 
 Size: big feature, for both apps. What is planned: ROADMAP, "Text" and "Canvas".
-Options round: `docs/options/text-canvas/` (serve `docs/options`).
+Options rounds: `docs/options/text-canvas/`, `index.html` and `round2.html` (serve
+`docs/options`).
 
 **Problem.** Words and a border mean leaving photoRx for another program, on a
 flat copy that no longer follows the edit.
@@ -37,7 +38,24 @@ The order an edit runs in: turn and tilt, crop, steps, then the canvas.
 - **Who asked decides**, as with masks: text added from the tool list is a step, text
   added from the Canvas tab is on the canvas. One card and one editor for both.
 
-This is option A of question 1. It is the one choice the saved format hangs on.
+It is the one choice the saved format hangs on.
+
+## Picked
+
+- **Canvas size:** the crop frame pulled out past the photo, or a size typed. It is a
+  mode, on only while it is being set: off, the frame cannot be moved. On, the photo
+  can also be dragged around on the paper and pinched.
+- **Tray:** a list with the photo as a row in it; a row above it is over the photo, below
+  it under. The rows' switches are the app's LED keys.
+- **Text card:** the text, then fonts as tiles showing its first word, by category.
+- **The photo through the letters:** letters are a kind of mask part, for any step. The
+  text card has a color only: no Invert or Darken.
+- **Markdown:** bold, italic, three headings, bulleted and numbered lists.
+- **Fonts:** all of round one's but IBM Plex Sans (it stays for the contact sheet), and
+  techy ones.
+
+Open, in round two: how the size mode opens and closes, how the categories lie on the
+card and their names, and which techy fonts.
 
 ## Assumed, unless Phil says otherwise
 
@@ -45,7 +63,8 @@ This is option A of question 1. It is the one choice the saved format hangs on.
 - **Crop inside the photo** stays with Crop. Canvas only goes outward from it.
 - **Size:** the pixels are the photo's and never resampled by the canvas. Typing an
   inch size changes the canvas; typing the dpi changes only the inches. The dpi is
-  written into the exported file.
+  written into the exported file. A pinch on the photo keeps the paper's inches, so the
+  dpi changes. Shapes and text keep their place on the photo.
 - **Inches or centimeters** is kept on the server, as the save format is.
 - **Text wraps** at its box, and its size is a share of the photo, so a preview and an
   export match.
@@ -55,8 +74,7 @@ This is option A of question 1. It is the one choice the saved format hangs on.
 
 ## Where the code goes
 
-- `glitchrx-core`: letters as a kind of mask part, if question 5 has it (masks are
-  its), and the canvas in the setlist, since both apps save it. So glitchRx goes first,
+- `glitchrx-core`: letters as a kind of mask part (masks are its), and the canvas in the setlist, since both apps save it. So glitchRx goes first,
   with a tag for photoRx to pin.
 - `rx-ui`: the Canvas tab (in `CropScreen`), the tray, the text card.
 - The layout of text (Markdown to lines of letters) is one Rust module, used by the

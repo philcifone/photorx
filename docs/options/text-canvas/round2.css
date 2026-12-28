@@ -1,0 +1,65 @@
+/* Layout only: colors, keys, wells and lights are the app's (css/). */
+@font-face { font-family:'Young Serif'; src:url(../fonts/YoungSerif-Regular.ttf); font-display:swap }
+@font-face { font-family:'Outfit Variable'; src:url(../fonts/Outfit-Regular.ttf); font-display:swap }
+html,body { height:auto; overflow:visible }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 var(--font); padding:20px 16px 110px }
+main { max-width:1500px; margin:auto }
+h1,h2,h3 { font-family:var(--font-head); font-weight:400; margin:0; line-height:1.2 } h1 { font-size:1.7rem } h2 { font-size:1.35rem; margin-top:56px } h3 { font-size:1.1rem }
+p { max-width:70ch; margin:.5em 0 1em } a { color:var(--accent) }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; flex:none; display:block }
+.tools { position:sticky; top:0; z-index:9; background:var(--bg); padding:10px 0; border-bottom:var(--hairline); display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center }
+.photos { display:flex; gap:7px } .photos button { width:62px; height:42px; padding:0; border-radius:6px; overflow:hidden; opacity:.6 } .photos img { width:100%; height:100%; object-fit:cover; display:block } .photos [aria-pressed=true] { opacity:1; outline:3px solid var(--accent) }
+.opts { display:grid; gap:34px 26px; margin-top:16px; grid-template-columns:repeat(auto-fill,minmax(min(100%,393px),393px)) }
+[data-device=desk] .opts { grid-template-columns:minmax(0,1fr) }
+.opt { min-width:0 } .opt>p { margin:.35em 0 .8em; color:var(--fg-dim) }
+@media (min-width:860px) { [data-device=phone] .opt>p { min-height:7.3em } }
+.tag { font:600 .72rem var(--font); margin-left:8px; color:var(--accent-fg); background:var(--accent); border-radius:99px; padding:3px 10px; vertical-align:2px }
+.pick { margin-top:14px; min-height:44px }
+.note { display:block; width:100%; max-width:720px; margin-top:18px }
+input[type=text] { font-size:16px }
+.foot { position:fixed; inset:auto 0 0; z-index:10; --under:var(--card); background:var(--card); border-top:var(--hairline); padding:10px 16px calc(12px + env(safe-area-inset-bottom)); display:flex; gap:16px; align-items:center; justify-content:center }
+.foot .button { min-height:44px }
+
+/* ---- The mockups ---- */
+.fit { position:relative; overflow:hidden; padding:4px } .dev { transform-origin:0 0; overflow:hidden; background:var(--bg); border-radius:14px; box-shadow:0 0 0 1px var(--line),0 8px 26px rgb(0 0 0/.25); font-size:15px; display:grid }
+.rec .dev { box-shadow:0 0 0 3px var(--accent) }
+.dev.phone { height:800px; grid-template:minmax(0,1fr) auto/minmax(0,1fr) }
+.dev.desk { width:1240px; height:740px; grid-template:minmax(0,1fr) auto/minmax(0,1fr) 340px }
+.stage { position:relative; background:var(--stage); min-height:0; min-width:0; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none }
+.stage canvas { position:absolute; inset:0; width:100%; height:100% }
+.say { position:absolute; left:50%; bottom:10px; translate:-50% 0; background:rgb(20 20 20/.78); color:#eee; border-radius:99px; padding:4px 13px; font-size:13px; white-space:nowrap; pointer-events:none }
+.panel { --under:var(--card); background:var(--card); box-shadow:var(--raised); padding:10px 12px 12px; display:flex; flex-direction:column; gap:10px; min-width:0; min-height:0; position:relative }
+.phone .panel { max-height:500px } .panel>* { flex:none }
+.side { background:var(--bg); border-left:var(--hairline); padding:14px; overflow-y:auto; min-width:0; grid-area:1/2/3/3 } .side.rest { opacity:.4; pointer-events:none }
+.panel>.scroll { flex:0 1 auto; overflow-y:auto; min-height:0; margin:0 -12px; padding:10px 12px; --under:color-mix(in srgb,var(--track) var(--track-ink),var(--bg)); background:var(--under); box-shadow:inset 0 7px 8px -5px var(--lip-ink),inset 0 -7px 8px -5px var(--lip-ink); scrollbar-width:thin }
+.row { display:flex; align-items:center; gap:8px; min-width:0 } .grow { flex:1; min-width:0 }
+.dev .segmented { min-width:0 } .dev .segmented button { padding:4px 6px; font-size:.88rem; min-height:34px; display:grid; place-items:center }
+.slide { overflow-x:auto; scrollbar-width:none } .slide .segmented { width:max-content; min-width:100% } .slide .segmented button { flex:1 0 auto; padding:4px 12px }
+.lab { font-size:.76rem; letter-spacing:.06em; text-transform:uppercase; color:var(--fg-dim) }
+.raised { font:inherit; font-size:.9rem; color:var(--fg); display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; min-width:44px; padding:0 12px; border:0; background:none } .raised>svg.i { color:var(--accent) } .raised:disabled { opacity:.45 }
+.adds { margin-bottom:12px } .adds .raised { padding:0 }
+/* The step card's switch: a key on its side, with a light. */
+.hk { width:44px; height:26px; min-width:0; min-height:0; padding:0; display:grid; place-items:center; flex:none; margin:0 6px }
+.led { display:block; width:20px; height:4px; border-radius:2px; background:color-mix(in srgb,var(--fg) 24%,transparent); transition:background .1s,box-shadow .1s } .lit>.led { background:var(--accent); box-shadow:0 0 6px 1px var(--accent) }
+.sizeKey { gap:10px; min-height:44px } .sizeKey.wide { width:100%; justify-content:flex-start; padding:0 14px } .sizeKey b { font-weight:500 } .sizeKey .num { color:var(--fg-dim); font-variant-numeric:tabular-nums }
+.size { display:flex; align-items:center; gap:6px; font-size:.95rem } .size input { width:58px; text-align:center; padding:5px 2px } .size .unit { min-height:36px; min-width:32px; padding:0; color:var(--accent); font-weight:600 } .size :disabled { opacity:.55 }
+.bare { min-width:44px; min-height:44px; padding:0; display:inline-grid; place-items:center; color:var(--accent) } .bare.red { color:var(--danger) }
+.sl { display:grid; grid-template-columns:66px 1fr 42px; gap:12px; align-items:center; font-size:.85rem; min-height:36px } .sl span { color:var(--fg-dim) } .sl input { width:100% } .sl output { text-align:right; font-weight:500; font-variant-numeric:tabular-nums }
+.sw { display:flex; gap:8px; align-items:center; flex-wrap:wrap } .sw button { width:30px; height:30px; padding:0; border-radius:50%; box-shadow:inset 0 0 0 1px rgb(128 128 128/.55) } .sw button[aria-pressed=true] { box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent) } .sw input { width:34px; height:34px; padding:0; border:0; background:none }
+.item { --under:var(--card); background:var(--card); border-radius:var(--radius-lg); box-shadow:var(--raised-low); margin-bottom:10px } .item:last-child { margin-bottom:2px }
+.item .head { display:flex; align-items:center; gap:2px; min-height:46px; padding-left:2px } .item .name { flex:1; min-width:0; text-align:left; display:flex; justify-content:flex-start; gap:9px; align-items:center; min-height:44px; padding:0; font-family:var(--font-head); font-size:1.05rem } .item .name span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .item .name svg { color:var(--accent) }
+.item .grip { width:34px; min-height:44px; display:grid; place-items:center; color:var(--fg-dim); cursor:grab; touch-action:none } .item .grip.none { width:14px }
+.item.hid .name { opacity:.45 } .item.held { outline:2.5px solid var(--accent) }
+.body { padding:12px 14px 14px; display:grid; gap:10px; border-top:var(--hairline); min-width:0 }
+.dot { width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 0 1px rgb(128 128 128/.5); margin-right:16px }
+textarea { font:inherit; font-size:16px; color:var(--fg); border:0; border-radius:8px; padding:9px 11px; width:100%; resize:vertical; min-height:84px; line-height:1.4; background:color-mix(in srgb,var(--track) var(--track-ink),transparent); box-shadow:var(--field) }
+/* Fonts. The rows scroll, with room for the keys' sides inside what is clipped. */
+.faces { display:flex; gap:9px; overflow-x:auto; margin:0 -14px; padding:2px 14px 8px; scrollbar-width:none }
+.faces .raised { flex:none; width:112px; height:58px; display:grid; align-content:center; justify-items:center; gap:0; padding:0 6px } .faces b { font-weight:400; font-size:19px; line-height:1.2; white-space:nowrap; max-width:100px; overflow:hidden } .faces small { font-size:.7rem; color:var(--fg-dim); white-space:nowrap }
+.faces.cats .raised { width:auto; min-width:78px; height:40px; padding:0 13px } .faces.cats b { font-size:17px }
+.faces.cats.big .raised { width:98px; height:58px; padding:0 6px }
+.faces .raised.back { width:44px; min-width:44px; padding:0 } .back svg { rotate:90deg }
+.faces .on { --face:color-mix(in srgb,var(--accent) 22%,var(--key)) } .faces .on small { color:var(--accent) }
+.maskKeys { display:grid; grid-template-columns:repeat(6,1fr); gap:8px } .maskKeys .raised { min-width:0; padding:0 }
+.faceGrid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr)); margin-top:16px } .face { display:grid; justify-items:start; justify-content:stretch; gap:6px; padding:14px; text-align:left; --under:var(--bg) } .face b { font-weight:400; font-size:30px; line-height:1.15; overflow-wrap:anywhere } .face small { color:var(--fg-dim) } .face .top { display:flex; justify-content:space-between; align-items:center; width:100% }
+@media (prefers-reduced-motion:reduce) { * { transition:none!important } }

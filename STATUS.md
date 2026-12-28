@@ -85,8 +85,8 @@ and merges then.
 
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps: brief written, options round at
-  `docs/options/text-canvas/`, waiting for Phil's picks.
+- **Phase 6, text and canvas**, in both apps: brief written, round one picked;
+  round two at `docs/options/text-canvas/round2.html`, waiting for Phil's picks.
 
 Later, no order:
 
