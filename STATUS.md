@@ -85,9 +85,10 @@ and merges then.
 
 ## Next up
 
-- **Phase 6, text and canvas**, in both apps: both options rounds
-  picked. glitchRx's engine is built first: `docs/briefs/text-and-canvas.md`, Build order.
-  photoRx waits for it.
+- **Phase 6, text and canvas**, in both apps (`docs/briefs/text-and-canvas.md`, Build
+  order). Steps 1 to 7 are built in glitchRx and `rx-ui`, each on a branch
+  `text-canvas`, and wait for Phil's iPhone. photoRx's own part is next; it can start on
+  the branches, before their tags.
 
 Later, no order:
 

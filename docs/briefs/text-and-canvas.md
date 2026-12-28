@@ -79,9 +79,11 @@ It is the one choice the saved format hangs on.
 - **Size, locked** (asked for by Phil): the inches and the dpi hold, and the pixels
   follow, so a 4 x 6 at 300 dpi saves as 1200 x 1800. The photo is shrunk with a print
   filter and the text and shapes drawn at the new size. Never enlarged: a photo with too
-  few pixels keeps them and shows the dpi it gets. Proposed control: a lock key beside
-  the dpi; still Phil's to pick.
-- **Inches or centimeters** is kept on the server, as the save format is.
+  few pixels keeps them and shows the dpi it gets. The control is a lock key beside the
+  dpi: open to start with, closed by a paper size or by typed inches.
+- **Inches or centimeters** is kept as the save format is (glitchRx: in the browser).
+- **The page draws the canvas** and its text from outlines the server sends, so what is
+  dragged follows the finger and previews never carry it. Export draws it in the engine.
 - **Text wraps** at its box, and its size is a share of the photo, so a preview and an
   export match.
 - **Loop, path and brush** shapes are what the mask tools draw; a gradient runs top to
