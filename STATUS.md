@@ -8,6 +8,10 @@ Updated 2026-12-28.
 
 ## Released
 
+- **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
+  0.13.0: import from a card, black and white, film looks, one mask tool, text, shapes
+  and the canvas, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. What it holds is in
+  the CHANGELOG.
 - **0.18.0** (2026-12-27), tagged and pushed, GitHub Release up, alongside
   glitchRx 0.12.0. What it holds is in the CHANGELOG.
 - **0.17.1** (2026-12-22), tagged and pushed: the family's depth, one
@@ -32,7 +36,7 @@ Updated 2026-12-28.
   in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
   every format, off by default (D-87), the default peek (D-85), rail and
   held-step scroll fixes, the Mac icon.
-- **Your desktop (prod) runs 0.18.0**, installed with pacman from
+- **Your desktop (prod) runs 0.19.0**, installed with pacman from
   `~/aur/photorx`; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
@@ -47,11 +51,6 @@ Updated 2026-12-28.
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
 - **Deploy the site** with `just site-deploy`, once your web server is up.
-- **glitchRx's `rx-raw` and `rx-develop` pins** move to `v0.18.0`, now tagged,
-  in its 0.13.0: it is the first tag with the rawler memory fix
-  (`vendor/rawler`).
-- **glitchRx's CI** skips `CHANGELOG.md`, which its site's What's new page is
-  built from: add it to the paths in its `check.yml`, as here.
 - ScanRx still has its own copy of `depth.css`, without the wells: Phil has
   the prompt that moves it onto `rx-ui` 0.2.2.
 
@@ -64,32 +63,12 @@ Updated 2026-12-28.
 
 ## In progress
 
-**0.19.0** (ROADMAP), in phases: one branch each, `0.19.0-phase-N`, one commit
-per feature, so each can be reverted alone. Phil decides when a phase is over,
-and merges then.
-
-- ✓ **Phase 1: import and small tools.** Merged, with `rx-ui` 0.9.0 pinned.
-- ✓ **Phase 2: one mask tool.** Merged, with `rx-ui` 0.10.0 and `glitchrx-core`
-  `v0.12.1` pinned. Not tried: a mask's name with an iPhone's keyboard up, and the
-  New token key.
-
-- ✓ **Phase 3: black and white.** Merged: Print, Toning and
-  Gray Mix.
-
-- ✓ **The desktop editor's bottom bar** as glitchRx's. Merged. Not tried: with masks or Raw open.
-
-- ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
-  23 looks in the add tab, saving your own.
-
-- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.13.0 and `glitchrx-core`
-  `v0.13.0` pinned.
+- Nothing. Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
+  token key, and the desktop editor's opened bottom bar with masks or Raw open.
 
 ## Next up
 
-- **Release 0.19.0.** glitchRx `v0.13.0` is out and pinned here; the release is on local
-  `main`. Phil: push, the trial build, `just release-check`, tag `v0.19.0` (the runbook
-  below). Then in glitchRx: `rx-raw` and `rx-develop` from `raw-v0.19.0-alpha.1` to
-  `v0.19.0` on its `main`, the output the same.
+- **0.20.0** (ROADMAP): gradients and flips, from the tools already there.
 
 Later, no order:
 

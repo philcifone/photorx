@@ -74,7 +74,6 @@ release's full plan is in `docs/archive/build-plans.md`.
 - ○ **To bring to glitchRx** (photoRx says when to switch). Core tools only, and only
   what Phil asks for: the two apps are not meant to match. Its Source card and the
   groups of its add tab stay its own. What glitchRx 0.13.0 does not have yet:
-  - **The raw pins to `v0.19.0`**, from the alpha, once it is out: the output the same.
   - **Zoomed in, only the part on screen** (photoRx `edit/part.rs`), masks, groups and
     Collage included, and the parts kept between changes (`edit/parts.rs`): in
     glitchRx's own 0.14.0.
