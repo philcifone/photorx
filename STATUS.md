@@ -81,23 +81,15 @@ and merges then.
 - ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
   23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
-- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.12.0 and `glitchrx-core`
-  `core-v0.13.0-alpha.1` pinned. Not tried: Safari.
+- ✓ **Phase 6: text and canvas.** Merged, with `rx-ui` 0.13.0 and `glitchrx-core`
+  `v0.13.0` pinned. Not tried: Safari.
 
 ## Next up
 
-- **Release 0.19.0, with glitchRx 0.13.0.** The branch `release-0.19.0` is ready
-  (gate and `just package-check` passed) but for one pin. Each app needs the other's
-  crates, so the raw code goes out first, as a pre-release tag. `rx-raw` and
-  `rx-develop` depend on nothing in glitchRx. In this order:
-  1. here: tag `raw-v0.19.0-alpha.1` on `release-0.19.0` and push the tag alone (no
-     release is made: that needs a `v` tag);
-  2. glitchRx: all of its 0.13.0 (its STATUS), pinned to that tag; release `v0.13.0`;
-  3. here: pin `glitchrx-core` to `v0.13.0` in place of `core-v0.13.0-alpha.1`, set the
-     CHANGELOG's date, gate, `just package-check`, `just release-check`, merge, push,
-     trial build, tag `v0.19.0`;
-  4. glitchRx: move the raw pins to `v0.19.0` in its next release. If `rx-raw` and
-     `rx-develop` have not changed since the alpha, nothing looks different.
+- **Release 0.19.0.** glitchRx `v0.13.0` is out and pinned here; the release is on local
+  `main`. Phil: push, the trial build, `just release-check`, tag `v0.19.0` (the runbook
+  below). Then in glitchRx: `rx-raw` and `rx-develop` from `raw-v0.19.0-alpha.1` to
+  `v0.19.0` on its `main`, the output the same.
 
 Later, no order:
 
