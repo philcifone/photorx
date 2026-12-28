@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A group's panel · photoRx options</title>
+<!-- How a group looks in the list of steps. The markup is the app's own and app.css
+     is cut from its build. Serve docs/options (for ../fonts):
+       python -m http.server 7995 --bind 0.0.0.0 -d docs/options -->
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('photorx-group-theme') ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch {}</script>
+<link rel="stylesheet" href="app.css">
+<style>
+@font-face { font-family:'Young Serif'; src:url(../fonts/YoungSerif-Regular.ttf); font-display:swap }
+@font-face { font-family:'Outfit Variable'; src:url(../fonts/Outfit-Regular.ttf); font-weight:100 900; font-display:swap }
+html,body { height:auto; overflow:visible } body { padding:20px 16px 60px }
+main { max-width:1500px; margin:auto }
+h1 { font-size:1.5rem } h2 { font-size:1.15rem }
+.lead { max-width:64ch; color:var(--fg-dim); margin:.5em 0 1em }
+.bar { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 22px }
+.bar .segmented button { white-space:nowrap }
+.bar .segmented { display:flex; gap:4px; padding:5px; border-radius:8px }
+.opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:30px 24px }
+.opt { min-width:0; max-width:400px } .opt>p { color:var(--fg-dim); margin:.35em 0 .8em }
+@media (min-width:760px) { .opt>p { min-height:7em } }
+.rec h2::after { content:'Recommended'; font:600 .72rem var(--font); margin-left:10px; color:var(--accent-fg); background:var(--accent); border-radius:99px; padding:3px 10px; vertical-align:2px }
+.pane.editor { height:auto; border-radius:14px; padding:14px 24px 18px 16px } .rec .pane { outline:3px solid var(--accent); outline-offset:3px }
+.pane>ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:14px }
+
+/* ---- What the new ones share ---- */
+.new .panel { display:flex; flex-direction:column; border-radius:12px; padding:4px 8px 6px; transition:opacity .2s }
+.new .ghead, .new .ghead.open { margin:0; border:0; padding:2px 0 2px 4px }
+.new .hk { width:44px; height:26px }
+.new .blend { display:flex; flex-direction:row; align-items:center; gap:12px; border:0; padding:0 6px 10px }
+.new .blend .slider-row { flex:1; min-width:0 }
+.new .foot { display:flex; justify-content:space-between; padding:6px 0 2px }
+.new .foot .plain { font-size:.9rem }
+.new .inner { gap:10px }
+.new.low .blend { order:2; padding:10px 6px 2px } .new.low .foot { order:3 }
+.pane .folded { padding-bottom:4px } .pane .folded>[hidden] { display:none }
+
+/* A: a tray, sunk in the page */
+.tray .panel { --under:color-mix(in srgb, #000 var(--sink), var(--pane)); background:var(--under); box-shadow:var(--well) }
+.tray { --sink:30% } :root[data-theme=light] .tray { --sink:9% }
+.tray article { box-shadow:var(--raised) }
+
+/* B: a lighter plate, the steps in a recess cut in it */
+.plate .panel { --under:var(--deck); background:var(--under); box-shadow:var(--raised) }
+.plate .inner { --under:color-mix(in srgb, #000 var(--sink), var(--pane)); background:var(--under); box-shadow:var(--well); border-radius:10px; padding:8px }
+.plate { --sink:10% } :root[data-theme=light] .plate { --sink:6% }
+
+/* C: B, with a green lining */
+.lined .inner { --under:color-mix(in srgb, var(--accent) var(--dye), var(--pane)); }
+.lined { --dye:20% } :root[data-theme=light] .lined { --dye:24% }
+</style></head><body><main>
+<h1 class="serif">A group's panel</h1>
+<p class="lead">In all three new ones: the group's switch is a key with a light, as on the steps; Opacity and the mask share one line; Save as a look and Ungroup share another; and there is room at the bottom. Everything moves: fold it, switch it, drag the opacity.</p>
+<div class="bar">
+  <div class="segmented" id="where"><button data-v="top" class="on">Opacity on top</button><button data-v="low">Below the steps</button></div>
+  <div class="segmented" id="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+</div>
+<div class="opts" id="opts"></div>
+</main>
+<template id="now"><li class="panel svelte-1b350t9" aria-label="Group Plain Gray" style="--name-w: 45px; --value-w: calc(4ch + 0.5em);"><div class="ghead open svelte-1b350t9"><button class="name svelte-1b350t9" aria-expanded="true" title="Fold the group"><span class="chev svelte-1b350t9"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down lucide-icon" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></span> <span class="serif label svelte-1b350t9">Plain Gray</span> <span class="count svelte-1b350t9">2 steps</span></button>   <span class="grow svelte-1b350t9"></span> <label class="toggle svelte-1b350t9" title="Turn this group off"><input class="switch" type="checkbox"> <span class="visually-hidden">Group enabled</span></label></div> <ol class="inner svelte-1b350t9"><li data-uid="smy6pliln1"><article class="svelte-1ik2rt8"><header class="svelte-1ik2rt8"><span class="n svelte-1ik2rt8">2</span> <button class="name svelte-1ik2rt8" aria-expanded="false" title="Turns a color photo gray, and sets how light each color comes out."><span class="glyph svelte-1ik2rt8"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-swatch-book lucide-icon" aria-hidden="true"><path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"></path><path d="M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7"></path><path d="M 7 17h.01"></path><path d="m11 8 2.3-2.3a2.4 2.4 0 0 1 3.404.004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8"></path></svg></span> <span class="label serif svelte-1ik2rt8">Gray Mix</span></button>   <span class="grow svelte-1ik2rt8"></span> <label class="toggle svelte-1ik2rt8" title="Turn this step off"><button role="switch" aria-label="Enabled" class="raised hk svelte-1ik2rt8 lit" aria-checked="true"><i class="led svelte-1ik2rt8"></i></button></label></header>  </article></li><li data-uid="smy6pliln2"><article class="svelte-1ik2rt8"><header class="svelte-1ik2rt8"><span class="n svelte-1ik2rt8">3</span> <button class="name svelte-1ik2rt8" aria-expanded="false" title="Contrast by paper grade, and each zone lighter or darker."><span class="glyph svelte-1ik2rt8"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-stamp lucide-icon" aria-hidden="true"><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-6 0c0 2 1 2 1 3.5V13"></path><path d="M20 15.5a2.5 2.5 0 0 0-2.5-2.5h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1z"></path><path d="M5 22h14"></path></svg></span> <span class="label serif svelte-1ik2rt8">Print</span></button>   <span class="grow svelte-1ik2rt8"></span> <label class="toggle svelte-1ik2rt8" title="Turn this step off"><button role="switch" aria-label="Enabled" class="raised hk svelte-1ik2rt8 lit" aria-checked="true"><i class="led svelte-1ik2rt8"></i></button></label></header>  </article></li></ol> <div class="tools svelte-1b350t9"><section class="blend svelte-npf8r3" aria-label="Opacity and mask"><div class="slider-row svelte-lrik6b"><span class="name svelte-lrik6b"><span class="svelte-lrik6b">Opacity</span> </span> <span class="wrap svelte-hgs3v5"><input type="range" min="0" step="1" max="100" class="svelte-hgs3v5" aria-label="Opacity" aria-valuetext="100%" title="Double tap for the default" style="--pct: 100%; --lo: 50%; --hi: 100%;"> <span class="tick svelte-hgs3v5" aria-hidden="true" style="left: calc(100% - 11px);"></span></span> <span class="value rest svelte-lrik6b">100%</span></div>   <div class="row actions svelte-npf8r3"><button aria-label="Add mask" class="raised glow opens add-mask svelte-10phv5u" aria-expanded="false" title="Add mask: choose where this group shows"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus lucide-icon" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg> <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-venetian-mask lucide-icon" aria-hidden="true"><path d="M18 11c-1.5 0-2.5.5-3 2"></path><path d="M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z"></path><path d="M6 11c1.5 0 2.5.5 3 2"></path></svg></button> <span class="said dim svelte-npf8r3" aria-live="polite"></span> </div> </section> <div class="save svelte-hmmofa"><button class="plain svelte-hmmofa" title="Keep these steps, to put on other photos">Save as a look</button> <p role="status" class="svelte-hmmofa none"></p></div> <div class="gfoot svelte-1b350t9"><span class="grow svelte-1b350t9"></span> <button class="plain svelte-1b350t9" title="Keep the steps, drop the group">Ungroup</button></div></div></li></template>
+<script>
+const $ = (q, e = document) => e.querySelector(q), all = (q, e = document) => [...e.querySelectorAll(q)];
+const GRIP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">' + [5, 12, 19].flatMap((x) => [5, 12, 19].map((y) => `<circle cx="${x}" cy="${y}" r="1"/>`)).join('') + '</svg>';
+const OPTS = [
+  ['tray new', 'A. Tray', 'The whole group is sunk in the page and the steps sit in it. The quietest, and the least new. In dark it is close to the page’s own color.'],
+  ['plate new rec', 'B. Plate', 'A lighter gray plate, with a recess cut in it that holds the steps. The name, the opacity and the mask stand on the plate, so they read as the group’s and not as a step’s.'],
+  ['plate lined new', 'C. Plate, green lining', 'B, with the recess lined in green, like the felt in a tool case. Keeps your green, only where the steps are. More to look at with several groups.'],
+  ['now', 'Today', 'For comparison.'],
+];
+for (const [cls, name, about] of OPTS) {
+  const o = document.createElement('section'); o.className = 'opt ' + cls;
+  o.innerHTML = `<h2 class="serif">${name}</h2><p>${about}</p><div class="pane editor one-pane"><ol></ol></div>`;
+  const p = $('#now').content.firstElementChild.cloneNode(true), list = $('.pane ol', o);
+  const loose = $('article', p).cloneNode(true); // an ordinary step, after the group
+  $('.n', loose).textContent = '3'; $('.label', loose).textContent = 'Grain'; $('.glyph', loose).innerHTML = GRIP;
+  all('.n', p).forEach((n, i) => (n.textContent = i + 1));
+  $('.ghead .switch', p).checked = true;
+  if (o.classList.contains('new')) {
+    $('.ghead .toggle', p).replaceWith($('article .toggle', p).cloneNode(true));
+    const blend = $('.blend', p), row = $('.slider-row', p), mask = $('.add-mask', p), foot = document.createElement('div');
+    blend.replaceChildren(row, mask); foot.className = 'foot'; foot.append($('.save .plain', p), $('.gfoot .plain', p));
+    $('.tools', p).remove(); $('.ghead', p).after(blend); p.append(foot);
+  }
+  const li = document.createElement('li'); li.append(loose);
+  list.append(p, li); $('#opts').append(o);
+
+  // Fold, switch, slide.
+  $('.ghead .name', p).onclick = () => { const f = p.classList.toggle('folded'); [...p.children].slice(1).forEach((e) => (e.hidden = f)); $('.chev', p).style.rotate = f ? '-90deg' : ''; };
+  const sw = $('.ghead .switch', p); if (sw) sw.onchange = () => p.classList.toggle('off', !sw.checked);
+  all('.hk', o).forEach((k) => (k.onclick = () => { const on = k.classList.toggle('lit'); (k.closest('article') ?? p).classList.toggle('off', !on); }));
+  const r = $('input[type=range]', p); r.value = 100;
+  r.oninput = () => { r.style.setProperty('--pct', r.value + '%'); r.style.setProperty('--lo', Math.min(r.value, 50) + '%'); r.style.setProperty('--hi', Math.max(r.value, 50) + '%'); $('.value', p).textContent = r.value + '%'; $('.value', p).classList.toggle('rest', r.value === '100'); };
+}
+const pick = (box, v) => all('button', box).forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+$('#where').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; pick($('#where'), v); all('.new').forEach((o) => o.classList.toggle('low', v === 'low')); };
+const theme = (v) => { document.documentElement.dataset.theme = v; pick($('#theme'), v); };
+theme(document.documentElement.dataset.theme);
+$('#theme').onclick = (e) => { const v = e.target.dataset.v; if (!v) return; theme(v); try { localStorage.setItem('photorx-group-theme', v); } catch {} };
+document.addEventListener('touchstart', () => {}, { passive: true }); // iOS shows :active only then
+</script></body></html>
