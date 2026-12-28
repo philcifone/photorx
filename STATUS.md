@@ -81,15 +81,13 @@ and merges then.
 - ✓ **The desktop editor's bottom bar** as glitchRx's. Merged; Phil's 7979 is
   not rebuilt with it yet. Not tried: Safari, or with masks or Raw open.
 
-- ▶ **Phase 4: color**, on `0.19.0-phase-4`. **Film looks is built** (SPEC 15,
-  "Looks"): 23 looks in the add tab, and saving your own. Waits on Phil: a try on
-  his phone, and the names. Not tried: Safari and a real phone. A group's tray is
-  on `rx-ui`'s branch `group-tray`, linked by path here: before this merges, merge
-  and tag that (0.11.0), and pin the tag.
+- ✓ **Phase 4: film looks.** Merged, with `rx-ui` 0.11.0 pinned (a group's tray):
+  23 looks in the add tab, saving your own. Not tried: Safari and a real phone.
 
 ## Next up
 
-- **HSL ranges** (phase 4): a brief and an options round (ROADMAP).
+- **Phase 5, HSL ranges**, on its own branch: a brief and an options round (ROADMAP).
+- **Phase 6, text and canvas**, in both apps: one brief and one options round.
 
 Later, no order:
 
