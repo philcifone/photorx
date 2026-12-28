@@ -35,6 +35,7 @@
   import BlendSection from './BlendSection.svelte';
   import MaskToggle from 'rx-ui/MaskToggle.svelte';
   import MoreInfo from './MoreInfo.svelte';
+  import StairsUp from './StairsUp.svelte';
   import { closeGap } from 'rx-ui/closegap';
   import { ticks } from '../lib/ticks';
   import { showsInfo } from '../lib/plain';
@@ -76,8 +77,8 @@
   // Open when first added, one card at a time. Not part of history; the app
   // keeps it, so it survives the cards being rebuilt (Edit mode).
   const open = $derived(!!app.opened[step.uid]);
-  /** photoRx: a color tool with no color left to change says so. */
-  const gray = $derived(app.noColor(step.uid));
+  /** photoRx: a color tool below the b&w step, where it does nothing. */
+  const stuck = $derived(app.belowGray(step.uid));
 
   let card: HTMLElement;
   /** Fold this card, or open it: the others fold, and it goes to the top. */
@@ -136,15 +137,14 @@
     </label>
   </header>
 
-  {#if gray}
+  {#if stuck}
     <!-- Never in the way: the step can stay here. -->
-    <p class="gray">
-      <span>
-        {#if gray.by}No color left to change here: {gray.by} already took it out.
-        {:else}No color to change: this photo is black and white.{/if}
-      </span>
-      {#if gray.to !== undefined}<button class="plain" onclick={moveAbove}>Move above it</button>{/if}
-    </p>
+    <div class="above">
+      <button class="raised glow lit" onclick={moveAbove} title="It has no color left to change here">
+        <StairsUp size={17} />
+        Move above b&w step
+      </button>
+    </div>
   {/if}
 
   {#if open}
@@ -356,22 +356,18 @@
     box-shadow: 0 0 6px 1px var(--accent);
   }
 
-  /* In line with the name. */
-  .gray {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 8px;
-    margin: 0;
-    padding: 0 14px 8px calc(14px + 1.3rem);
-    font-size: 0.82rem;
-    line-height: 1.4;
-    color: var(--fg-dim);
+  .above {
+    padding: 0 14px 12px;
   }
 
-  .gray .plain {
+  .above button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 4px 12px;
     font-size: 0.85rem;
-    padding-inline: 0;
+    font-weight: 400;
   }
 
   .body {

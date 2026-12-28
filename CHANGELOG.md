@@ -23,8 +23,9 @@ version always opens in a later one.
   Platinum and Cyanotype are keys that show your photo in each and move the
   sliders for you.
 - A color tool added to a photo that a step made black and white goes in above
-  that step, where it changes how each color comes out in gray. A color tool with
-  no color left to change says so on its card, and can move above in one tap.
+  that step, where it changes how each color comes out in gray. One moved
+  below it has a key to go back above: **Move above b&w step**.
+- A group is a tray its steps sit in, with its opacity and mask at the top.
 - **Black & White**, a group of its own at the top of the tool list.
 - **Looks**: 23 ready-made looks, at the end of the tool list, with your photo
   shown in each: retro and film ones, plain everyday ones, nature, night, and

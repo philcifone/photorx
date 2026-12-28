@@ -83,7 +83,9 @@ and merges then.
 
 - ▶ **Phase 4: color**, on `0.19.0-phase-4`. **Film looks is built** (SPEC 15,
   "Looks"): 23 looks in the add tab, and saving your own. Waits on Phil: a try on
-  his phone, and the names. Not tried: Safari and a real phone.
+  his phone, and the names. Not tried: Safari and a real phone. A group's tray is
+  on `rx-ui`'s branch `group-tray`, linked by path here: before this merges, merge
+  and tag that (0.11.0), and pin the tag.
 
 ## Next up
 

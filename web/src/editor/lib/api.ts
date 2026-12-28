@@ -106,13 +106,6 @@ export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState
   return res.json();
 }
 
-/** photoRx: whether the photo itself is black and white. */
-export async function isGray(id: number): Promise<boolean> {
-  const res = await fetch(`/api/photos/${id}/gray`);
-  if (!res.ok) throw new ApiError(res.status, `${res.status} ${res.statusText}`);
-  return res.json();
-}
-
 /** photoRx: remove a photo's edit, back to the original (or a project's
  *  own steps): the one stamped `base`, as in `saveEdit`. */
 export async function deleteEdit(id: number, base: number | null): Promise<void> {

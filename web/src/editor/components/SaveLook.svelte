@@ -56,7 +56,7 @@
   }
 </script>
 
-<div class="save">
+<div class="save" class:naming>
   {#if naming}
     <form onsubmit={save}>
       <input
@@ -88,9 +88,15 @@
 </div>
 
 <style>
+  /* On Ungroup's line; a line of its own while it asks for a name. */
   .save {
-    border-top: var(--hairline);
-    padding: 2px 0;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .naming {
+    flex-basis: 100%;
+    padding: 0 6px;
   }
 
   .save > .plain {
@@ -103,6 +109,10 @@
 
   input {
     width: 100%;
+  }
+
+  .save:not(.naming) p {
+    padding-left: 12px;
   }
 
   p {

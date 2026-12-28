@@ -41,6 +41,8 @@
   {/each}
   {#snippet blend()}
     <BlendSection {group} />
+  {/snippet}
+  {#snippet foot()}
     <SaveLook {group} steps={steps.map((s) => s.step)} />
   {/snippet}
 </GroupPanel>

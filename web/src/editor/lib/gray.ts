@@ -62,32 +62,21 @@ function staysGray(s: StepState): boolean {
   return false;
 }
 
-/** Why a step has no color to change. */
-export interface Colorless {
-  /** What took it out; none when the photo never had any. */
-  by?: string;
-  /** Where in the list it would have some, when it can simply move there. */
-  to?: number;
-}
-
 /**
- * The running steps that do nothing because the photo is gray by the time
- * they get it. Follows the photo down the list: a step takes the color out, a
- * toner may bring some back, and a group that shows only partly lets through
- * the color it was given.
+ * The running steps that do nothing because a step above took the color out,
+ * and the place in the list, above it, where they would do something. Follows
+ * the photo down the list: a toner may bring some color back, and a group that
+ * shows only partly lets through the color it was given. Left out: those with
+ * no such place, or not a simple one (in a group of their own, below smushed
+ * steps, a second Gray Mix, which would only take the first one's place).
  */
-export function colorless(
-  r: Pick<RecipeState, 'steps' | 'groups' | 'smush'>,
-  runs: (s: StepState) => boolean,
-  photo: boolean,
-  nameOf: (s: StepState) => string,
-): Map<string, Colorless> {
-  type Gray = { step?: StepState } | null;
+export function colorless(r: Pick<RecipeState, 'steps' | 'groups' | 'smush'>, runs: (s: StepState) => boolean): Map<string, number> {
   const mine = new Map((r.groups ?? []).filter((g): g is JamGroup => !isPreset(g)).map((g) => [g.id, g]));
-  const out = new Map<string, Colorless>();
-  let gray: Gray = photo ? {} : null;
+  const out = new Map<string, number>();
+  /** The step that left the photo gray, while it is. */
+  let gray: StepState | null = null;
   let group: string | undefined;
-  let before: Gray = gray; // as it was where the group starts
+  let before: StepState | null = null; // as it was where the group starts
   for (const s of [...(r.smush?.jams ?? []), ...r.steps]) {
     if (s.group !== group) {
       const left = group ? mine.get(group) : undefined;
@@ -96,21 +85,13 @@ export function colorless(
       before = gray;
     }
     if (!runs(s)) continue;
-    if (gray && needsColor(s)) out.set(s.uid, why(s, gray.step));
-    if (!gray && leavesGray(s)) gray = { step: s };
+    if (gray && needsColor(s) && s.effect !== 'graymix' && (!s.group || s.group === gray.group)) {
+      const by: StepState = gray;
+      const at = r.steps.findIndex((x) => (s.group || !by.group ? x === by : x.group === by.group));
+      if (at >= 0) out.set(s.uid, at);
+    }
+    if (!gray && leavesGray(s)) gray = s;
     else if (gray && !leavesGray(s) && !staysGray(s)) gray = null;
   }
   return out;
-
-  function why(s: StepState, by?: StepState): Colorless {
-    if (!by) return {};
-    const together = s.group === by.group;
-    const g = !together && by.group ? mine.get(by.group) : undefined;
-    const said: Colorless = { by: g?.name ?? nameOf(by) };
-    const first = r.steps.findIndex((x) => (together || !by.group ? x === by : x.group === by.group));
-    // Not a second Gray Mix, which would only take the first one's place; not
-    // out of a group, which is the user's to undo; not above smushed steps.
-    if (s.effect !== 'graymix' && first >= 0 && (together || !s.group)) said.to = first;
-    return said;
-  }
 }
