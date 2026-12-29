@@ -711,13 +711,11 @@ impl<'a> Scanner<'a> {
             .conn
             .prepare_cached(&format!("SELECT path, mtime_ns FROM folders WHERE {which}"))?;
         let mut rows = q.query([scope.path()])?;
-        let mut folders = 0;
         while let Some(r) = rows.next()? {
             let (path, mtime_ns): (String, Option<i64>) = (r.get(0)?, r.get(1)?);
             if mtime_ns == Some(GONE) {
                 continue;
             }
-            folders += 1;
             if path != scope.path() {
                 let parent = self.known.entry(parent_of(&path).to_string()).or_default();
                 parent.children.push(path.clone());
@@ -726,6 +724,20 @@ impl<'a> Scanner<'a> {
         }
         for k in self.known.values_mut() {
             k.children.sort();
+        }
+        // Those the scan will come to: the index still has the folders below
+        // one that is gone or left out.
+        let mut folders = 0;
+        let mut next = vec![scope.path()];
+        while let Some(rel) = next.pop() {
+            let Some(k) = self.known.get(rel) else {
+                continue;
+            };
+            if !rel.is_empty() && self.hooks.skip(&self.root.join(rel)) {
+                continue;
+            }
+            folders += 1;
+            next.extend(k.children.iter().map(String::as_str));
         }
         self.hooks.known(folders);
         Ok(())
@@ -1852,6 +1864,47 @@ mod tests {
         f.age(1);
         let r = f.quick(&[Scope::all()]);
         assert_eq!((r.added, r.newly_missing, r.restored), (0, 0, 0));
+    }
+
+    /// Keeps what the scan says of how far it will go, and got.
+    struct Count {
+        known: u64,
+        folders: u64,
+        out: Option<PathBuf>,
+    }
+    impl Hooks for Count {
+        fn skip(&self, dir: &Path) -> bool {
+            self.out.as_deref() == Some(dir)
+        }
+        fn known(&mut self, folders: u64) {
+            self.known = folders;
+        }
+        fn committed(&mut self, folders: u64, _: u64) {
+            self.folders = folders;
+        }
+    }
+
+    #[test]
+    fn progress_counts_only_folders_the_scan_comes_to() {
+        let f = Fixture::settled("known");
+        let count = |out: Option<&str>| {
+            let out = out.map(|o| f.root.join(o));
+            let mut c = Count {
+                known: 0,
+                folders: 0,
+                out,
+            };
+            scan(&f.conn, &f.root, &[Scope::all()], Look::Quick, &mut c).unwrap();
+            (c.known, c.folders)
+        };
+        assert_eq!(count(None), (5, 5));
+        // Left out with the folder below it, the first time and after.
+        assert_eq!(count(Some("b")), (3, 3));
+        assert_eq!(count(Some("b")), (3, 3));
+        // Gone from the disk: known only once it was looked for.
+        fs::remove_dir_all(f.root.join("a")).unwrap();
+        count(Some("b"));
+        assert_eq!(count(Some("b")), (2, 2));
     }
 
     /// Stops a scan once it has looked at some folders.
