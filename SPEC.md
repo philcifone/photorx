@@ -250,7 +250,7 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/search?q=&folder=&below=` | the photos in a folder (or in it and below it) whose path, title, caption, notes, keywords, camera or lens match every word (D-68) |
 | `GET /api/fonts`, `POST /api/letters` | the fonts, each name drawn in it; texts as outlines, for the page to draw (section 15.2) |
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
-| `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76) |
+| `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
 | `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
@@ -600,7 +600,9 @@ photos a sheet.
   goes, or when the disk is full, keeps what is done, and can carry on until
   photoRx restarts. 1 GB is kept free.
 - **The folder** is `DATE_NAME` in the folder used last (the `import_dir`
-  setting, relative to the library). It may exist already. The date is the
+  setting, relative to the library). Change picks another inside the library,
+  wherever the library is; the folder browser shows only it, and the desktop
+  app's dialog opens there. It may exist already. The date is the
   day of the import, the first photo's, or none (the choice is remembered on
   the device), and can be typed over; either part may be empty, not both.
 - **Splits** give one import several folders: a table, `SPLITS` in

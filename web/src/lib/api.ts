@@ -537,9 +537,10 @@ export const thumbUrl = (p: { id: number; edited?: number | null }, tier: 'g' | 
 
 // --- choosing a folder on the server (as glitchRx) -------------------------
 
-/** The folders inside a folder under the server user's home. */
+/** The folders inside a folder the server lets the page open. */
 export interface DirListing {
-  /** Relative to home ('' is home itself), or in full in another place. */
+  /** Relative to home ('' is home itself), or in full in another place;
+   *  relative to the library when that is what is browsed. */
   path: string;
   parent: string | null;
   /** The top of the place it is in ('' for home). */
@@ -559,9 +560,11 @@ async function sendJson<T>(url: string, body: unknown): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const listDirs = (path: string) =>
-  getJson<DirListing>(`/api/dirs?path=${encodeURIComponent(path)}`);
-export const newDir = (path: string, name: string) => sendJson<DirListing>('/api/dirs', { path, name });
+/** `library`: browse the library alone, not home. */
+export const listDirs = (path: string, library = false) =>
+  getJson<DirListing>(`/api/dirs?path=${encodeURIComponent(path)}&library=${library}`);
+export const newDir = (path: string, name: string, library = false) =>
+  sendJson<DirListing>('/api/dirs', { path, name, library });
 
 // --- import (import.rs) ------------------------------------------------------
 
@@ -596,9 +599,9 @@ export interface CardPhotos {
   read: boolean;
   room: number | null;
   read_only: boolean;
-  /** Where the shoot's folder goes: in the library, and for the picker. */
+  /** Where the shoot's folder goes: in the library, and in full. */
   into: string;
-  into_place: string | null;
+  into_full: string;
 }
 
 export interface ImportProgress {

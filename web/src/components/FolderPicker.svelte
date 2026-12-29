@@ -3,7 +3,8 @@
      the folders in config's `browse` (D-76). Copied from glitchRx's
      FolderPicker.svelte (SPEC D-9), folders only. `pick` resolves with the
      chosen folder (relative to home, "" for home itself, or in full in
-     another place), or null if cancelled.
+     another place), or null if cancelled. `pickInLibrary` browses the
+     library alone, wherever it is, and gives a path relative to it.
 
      In the desktop app, `pick` opens the system's folder dialog instead,
      which goes anywhere, and resolves with the folder in full.
@@ -19,6 +20,8 @@
 
   let dialog: HTMLDialogElement;
   let title = $state('Choose a folder');
+  /** Browsing the library alone, not home and the other places. */
+  let library = $state(false);
   let listing = $state<DirListing | null>(null);
   let error = $state<string | null>(null);
   let resolve: ((path: string | null) => void) | null = null;
@@ -31,6 +34,18 @@
    *  system's dialog at `full`, the same folder in full, when known. */
   export function pick(heading: string, start: string | null, full?: string | null): Promise<string | null> {
     if (nativeFolders()) return pickFolderNatively(heading, full);
+    return open(heading, start, false);
+  }
+
+  /** The same for a folder in the library, starting at `start` (relative to
+   *  the library), or at `full` in the desktop app. */
+  export function pickInLibrary(heading: string, start: string, full: string): Promise<string | null> {
+    if (nativeFolders()) return pickFolderNatively(heading, full);
+    return open(heading, start, true);
+  }
+
+  function open(heading: string, start: string | null, inLibrary: boolean): Promise<string | null> {
+    library = inLibrary;
     title = heading;
     listing = null;
     error = null;
@@ -42,10 +57,10 @@
   async function go(path: string, fallBack = false) {
     newName = null;
     try {
-      listing = await listDirs(path);
+      listing = await listDirs(path, library);
       error = null;
     } catch (e) {
-      // A remembered folder that has gone: start from home instead.
+      // A remembered folder that has gone: start from the top instead.
       if (fallBack && path) return go('');
       error = e instanceof Error ? e.message : String(e);
     }
@@ -62,7 +77,7 @@
     e.preventDefault();
     if (!listing || !newName?.trim()) return;
     try {
-      listing = await newDir(listing.path, newName.trim());
+      listing = await newDir(listing.path, newName.trim(), library);
       newName = null;
     } catch (err) {
       newError = err instanceof Error ? err.message : String(err);
@@ -90,7 +105,11 @@
   /** The place shown: its name for the first crumb. */
   const place = $derived(listing?.places.find((p) => p.path === listing?.root));
   /** The folder as a person reads it. */
-  const shown = $derived(listing ? (listing.path.startsWith('/') ? listing.path : `~/${listing.path}`) : '');
+  const shown = $derived.by(() => {
+    if (!listing) return '';
+    if (library) return [place?.name, listing.path].filter(Boolean).join('/');
+    return listing.path.startsWith('/') ? listing.path : `~/${listing.path}`;
+  });
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="folder-title" onclose={() => finish(null)}>
