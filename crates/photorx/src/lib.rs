@@ -13,6 +13,8 @@
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
 //! - [`restart`]: starting again in place, after a library switch
+//! - [`share`]: one database for a library and those inside it
+//! - [`view`]: the open library's paths, in full and short
 //! - [`scan`]: walking the library into the index
 //! - [`watch`]: rescanning when the library changes
 //!
@@ -45,8 +47,10 @@ mod psd;
 mod restart;
 mod scan;
 mod settings;
+mod share;
 mod sheet;
 mod sound;
+mod view;
 mod watch;
 mod xmp;
 
@@ -100,6 +104,20 @@ enum Cmd {
     /// Print the library chosen in Settings (nothing if none is yet). The
     /// desktop app asks this to know whether to ask for one.
     Library(LibraryArgs),
+    /// Say which libraries are inside another, and what bringing their
+    /// flags, stars and edits into its database would do. photoRx does it
+    /// at its next start; this changes nothing.
+    Merge(MergeArgs),
+}
+
+#[derive(clap::Args)]
+struct MergeArgs {
+    /// The data folder. Default: $XDG_DATA_HOME/photorx.
+    #[arg(long)]
+    data: Option<PathBuf>,
+    /// Only say it (the only way there is).
+    #[arg(long, required = true)]
+    dry_run: bool,
 }
 
 #[derive(clap::Args)]
@@ -163,6 +181,7 @@ pub fn run() -> ExitCode {
         Cmd::Serve(args) => serve(args),
         Cmd::Backup(args) => backup_cmd(args),
         Cmd::Library(args) => library_cmd(args),
+        Cmd::Merge(args) => merge_cmd(args),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -189,6 +208,39 @@ fn library_cmd(args: LibraryArgs) -> Result<()> {
     Ok(())
 }
 
+fn merge_cmd(args: MergeArgs) -> Result<()> {
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    let found = if data.join(config::CONFIG_FILE).is_file() {
+        let (store, _) = config::Store::open(&data)?;
+        share::rehearse(&data, &store)?
+    } else {
+        Vec::new()
+    };
+    for (inner, outer, m) in &found {
+        println!(
+            "{} is inside {}. Its database would join the outer one's:",
+            inner.path.display(),
+            outer.path.display()
+        );
+        println!("  {} photos the outer one does not have", m.photos);
+        println!(
+            "  {} photos with a flag, stars, a label or a text",
+            m.marked
+        );
+        println!("  {} edits", m.edits);
+        println!("  {} photos marked in both: the later change wins", m.both);
+    }
+    if found.is_empty() {
+        println!("nothing to merge");
+    } else {
+        println!("Nothing was changed. photoRx does this when it next starts.");
+    }
+    Ok(())
+}
+
 fn backup_cmd(args: BackupArgs) -> Result<()> {
     let data = match args.data {
         Some(d) => d,
@@ -199,6 +251,9 @@ fn backup_cmd(args: BackupArgs) -> Result<()> {
     let (store, _) = config::Store::open(&data)?;
     let cfg = store.get();
     let mut homes: Vec<PathBuf> = cfg.libraries.iter().map(|l| data.join(&l.folder)).collect();
+    // Libraries inside one another share one.
+    homes.sort();
+    homes.dedup();
     if let Some(out) = args.out {
         let home = cfg
             .library
@@ -267,14 +322,35 @@ fn serve(args: ServeArgs) -> Result<()> {
     // Its own folder for its database and backups; registered on first
     // use, and remembered as the choice when given with --root and none
     // was chosen yet (a first start).
-    let folder = store.update(|c| -> Result<String, String> {
+    let entry = store.update(|c| -> Result<config::Library, String> {
         if c.library.is_none() {
             c.library = Some(library.clone());
         }
-        Ok(c.register(&library))
+        Ok(c.register(&library, &data, &|l, inside| {
+            share::left_out(&data, l, inside).unwrap_or(true)
+        }))
     });
-    let folder = folder.map_err(|e| anyhow::anyhow!(e))?;
-    let library_data = data.join(&folder);
+    let entry = entry.map_err(|e| anyhow::anyhow!(e))?;
+    // Libraries inside one another with a database each: into one (SPEC
+    // 3.6). If that fails they stay apart, as they were, until next time.
+    match share::settle(&data, &store) {
+        Ok(done) => {
+            for (l, m) in done {
+                tracing::info!(
+                    photos = m.photos,
+                    marked = m.marked,
+                    edits = m.edits,
+                    both = m.both,
+                    "{} now shares the database of the library it is in",
+                    l.path.display()
+                );
+            }
+        }
+        Err(e) => tracing::error!("libraries inside one another stay apart: {e:#}"),
+    }
+    let entry = store.get().find(&library).cloned().unwrap_or(entry);
+    let (top, view) = (entry.top(), entry.inside);
+    let library_data = data.join(&entry.folder);
     std::fs::create_dir_all(&library_data)
         .with_context(|| format!("creating {}", library_data.display()))?;
 
@@ -308,17 +384,14 @@ fn serve(args: ServeArgs) -> Result<()> {
     // library the page asks for it at once, and the first scan writes it
     // only with its first batch (a 404 after switching libraries, Phil,
     // 2026-12-06). The scan fills in the rest as before.
-    db::ensure_root_folder(&conn)?;
+    db::ensure_folder(&conn, &view)?;
     if created {
         // A 0.2 data folder: its settings were all in the database.
         store
             .update(|c| settings::adopt(&conn, c).map_err(|e| format!("{e:#}")))
             .map_err(|e| anyhow::anyhow!(e))?;
     }
-    let excluded = settings::load(&conn, &store.get())?
-        .excluded
-        .into_iter()
-        .collect();
+    let excluded = settings::excluded(&conn)?.into_iter().collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
@@ -326,7 +399,8 @@ fn serve(args: ServeArgs) -> Result<()> {
     // Where the folder browser may go (D-76): home and config's `browse`.
     let places = browse::Places::new(browse::home_dir(), &store.get().browse);
     let state = Arc::new(api::AppState {
-        library: library.clone(),
+        library: top,
+        view: view.clone(),
         data: data.clone(),
         library_data: library_data.clone(),
         config: store,
@@ -403,7 +477,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         watch::listen(state.clone(), events);
         // Quick: into the folders that changed while photoRx was off. (On a
         // new library, that is all of them.)
-        api::request_scan(&state, String::new(), scan::Look::Quick, api::Why::Start);
+        api::request_scan(&state, view, scan::Look::Quick, api::Why::Start);
         // The daily database backup (SPEC D-24): checked hourly, made once
         // a day while the setting is on. The first check waits a minute,
         // so startup's scan goes first.

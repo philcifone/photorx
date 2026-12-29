@@ -101,7 +101,9 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   backups/photorx-YYYY-MM-DD.db         its daily copies (D-24)
   looks/NAME.toml      the user's own looks, for every library (section 15)
   backups/before-schema-N.db            as it was before moving to schema N
-  libraries/2/photorx.db                each later library's own database
+  backups/before-shared-index.db        as it was before a merge (3.6)
+  config-before-shared-index.toml       and the config
+  libraries/2/photorx.db                each later library's own database (3.6)
   libraries/2/backups/                  and its backups
   cache/thumbs/ab/<fingerprint>-g.jpg    grid tier, 512 px long edge
   cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
@@ -227,6 +229,45 @@ files, the data folder and `@eaDir`-style system folders are skipped.
 - **Limits:** a pixel-count cap before decoding (decompression bombs, the same
   hole glitchRx's `docs/hosting.md` lists).
 
+### 3.6 Libraries inside a library
+
+A library inside another has no database of its own: it is a **view** of the
+outer one's, the paths under one folder. So there is one set of marks, whichever
+is open, and nothing to scan when the inner one is opened.
+
+- `config.toml` (version 2) gives each library the `folder` its database is in
+  and, for one inside another, `inside`: where it is in the outermost library.
+  `removed = true` is a library taken off the list whose database is kept.
+- The database, the scanner and `watch` use paths from the outermost library's
+  top folder. The page only ever sees paths from the top of the open one
+  (`view.rs` turns one into the other), with nothing above it: the folder tree,
+  search, scans, keywords and Import are the open library's own. Renaming or
+  deleting a keyword there leaves the photos outside it alone.
+- Loose `.phrx` projects belong to every view. Import compares a card with the
+  whole index.
+- Excluded folders are one list, on the index; an inner library shows and changes
+  its part. A folder that is or holds a library cannot be excluded. Import's
+  folder is each library's own (`import_dir:<inside>` in `settings`).
+- A folder the outer library excludes, or a hidden one, is not in its index: as a
+  library it gets a database of its own.
+- Taking a library off the list never deletes a database another one shares.
+
+**Merging** (`share.rs`). At every start, each library that lies inside another
+and still has its own database is merged into the outer one's:
+
+1. Copies of both databases and of `config.toml`. No copy, no merge.
+2. One transaction in the outer database, reading the inner one from its copy:
+   the photos it lacks (what was read from their files included), then the marks,
+   then a row in `merged`.
+3. `config.toml`, in one step; then the `merged` row goes.
+
+A mark beats a blank; where both have one the later change wins, for the flag,
+stars, label and each text on its own; of two edits, the later; keywords are added
+together. Stopped in 2, the next start does it again; between 2 and 3, only 3 is
+left. The inner database stays in its folder, unused. If a merge fails, the
+libraries stay apart and the log says why. `photorx merge --dry-run` says what
+would be done, trying it on copies.
+
 ## 4. Data model
 
 SQLite, `PRAGMA user_version` for the schema version, migrations in code.
@@ -245,7 +286,7 @@ photo_tags  (owner_id, photo_id, tag_id)
 collections (id, owner_id, name, filter_json, filter_version)
 ```
 
-Paths are stored relative to the library root, so moving the whole library to a
+Paths are stored relative to the top folder of the outermost library (3.6), so moving the whole library to a
 new mount point is a config change. Every decision change also bumps
 `updated_at`, which later lets exports be incremental.
 
@@ -268,7 +309,7 @@ new mount point is a config change. Every decision change also bumps
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
 | `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |
 | `GET /api/keywords` | every keyword with how many photos on disk have it (D-66) |
-| `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it everywhere; onto one that exists, a merge |
+| `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it on every photo of the open library; onto one that exists, a merge |
 | `POST /api/keywords/delete` | `{path}`: take a keyword and those under it off every photo |
 | `POST /api/keywords/of` | `{ids}`: the keywords on any of these photos (a selection), each with the ids that have it |
 | `GET /api/keywords/photos?path=` | the photos (on disk) with a keyword or one under it: the filter |
@@ -278,7 +319,7 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
-| `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
+| `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42); one that shares its database only leaves the list (3.6) |
 | `GET /api/cards` | the cameras' cards in this computer: found, ready or ejected, and how many new photos (section 9.1) |
 | `POST /api/cards/{id}/open`, `/eject` | mount a card read-only and read it; unmount it |
 | `GET /api/cards/{id}/photos`, `/thumb?path=` | what is on it, each new, here or deleted before; a small picture |

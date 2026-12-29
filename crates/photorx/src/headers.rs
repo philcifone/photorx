@@ -16,7 +16,7 @@ use anyhow::{Result, anyhow};
 use rusqlite::params;
 
 use crate::api::AppState;
-use crate::{db, keywords, media, meta, scan, sound};
+use crate::{db, keywords, media, meta, scan, sound, view};
 
 /// Photos per batch: big enough to keep the workers busy, small enough
 /// that the write lock is held only briefly.
@@ -39,6 +39,7 @@ pub fn run(st: &AppState) -> Result<u64> {
     pass(
         &st.db_file(),
         &st.library,
+        &st.view,
         st.header_workers,
         &st.headers_read,
         read_file,
@@ -49,6 +50,7 @@ pub fn run(st: &AppState) -> Result<u64> {
 fn pass(
     db_file: &Path,
     library: &Path,
+    view: &str,
     workers: usize,
     total: &AtomicU64,
     read: impl Fn(&Path, &str, bool) -> Read + Sync,
@@ -59,22 +61,34 @@ fn pass(
     // A connection of its own: when the scanner holds the write lock, this
     // pass waits for it without holding up the requests on `st.db`.
     let mut db = db::open(db_file)?;
+    // Only the open library's photos, if it is inside another (view.rs).
+    // Going up by id, the others are passed over once, not once a batch;
+    // from the start again at the end, for what a scan changed meanwhile.
+    let mut from = 0i64;
     loop {
         // The last field: whether the file's keywords are still to be read in.
         #[allow(clippy::type_complexity)]
         let batch: Vec<(i64, String, String, Option<Vec<u8>>, bool)> = {
-            let mut q = db.prepare_cached(
+            let mut q = db.prepare_cached(&format!(
                 "SELECT id, path, kind, fingerprint, keywords_read IS NULL FROM photos
-                 WHERE header_at IS NULL AND missing_since IS NULL LIMIT ?1",
-            )?;
-            q.query_map([BATCH as i64], |r| {
+                 WHERE header_at IS NULL AND missing_since IS NULL AND id > ?2
+                   AND (substr(path, 1, 1) = '/' OR {})
+                 ORDER BY id LIMIT ?1",
+                view::sql("path", "?3")
+            ))?;
+            q.query_map(params![BATCH as i64, from, view], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?
             .collect::<Result<_, _>>()?
         };
-        if batch.is_empty() {
-            break;
-        }
+        let Some(last) = batch.last() else {
+            if from == 0 {
+                break;
+            }
+            from = 0;
+            continue;
+        };
+        from = last.0;
 
         // Split the batch over the workers. Each result is (id, fingerprint,
         // meta, and the file's keywords if they were still to be read).
@@ -204,7 +218,7 @@ mod tests {
         };
         let total = AtomicU64::new(0);
         // One worker, so the bad file shares its thread with the others.
-        assert_eq!(pass(&file, &lib, 1, &total, read).unwrap(), 3);
+        assert_eq!(pass(&file, &lib, "", 1, &total, read).unwrap(), 3);
         // The others are read; the bad one is marked, its keywords not.
         let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
         assert_eq!(one("SELECT count(*) FROM photos WHERE make = 'Ok'"), 2);
@@ -216,7 +230,7 @@ mod tests {
             1
         );
         // Not tried again until a scan sees it change.
-        assert_eq!(pass(&file, &lib, 1, &total, read).unwrap(), 0);
+        assert_eq!(pass(&file, &lib, "", 1, &total, read).unwrap(), 0);
         assert_eq!(tries.load(Ordering::SeqCst), 1);
     }
 }

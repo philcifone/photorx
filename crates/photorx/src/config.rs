@@ -27,9 +27,13 @@
 //! Each library has a folder of its own for its database and backups
 //! (`folder`, relative to the data folder). The first library's is the
 //! data folder itself, so a data folder from 0.2 keeps its `photorx.db`
-//! where it is; nothing is moved. Two libraries never share a database:
-//! paths are stored relative to the library, so two libraries that both
-//! hold `2024/IMG_0001.JPG` would otherwise share that photo's decisions.
+//! where it is; nothing is moved.
+//!
+//! A library inside another shares the outer one's database (SPEC 3.6): the
+//! same `folder`, and `inside` says where it is below the top of it. Two
+//! libraries apart never share one: paths are stored relative to the top
+//! folder, so two that both hold `2024/IMG_0001.JPG` would otherwise share
+//! that photo's decisions.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -41,7 +45,9 @@ use serde::{Deserialize, Serialize};
 pub const CONFIG_FILE: &str = "config.toml";
 /// Bumped when the file's meaning changes; older files are read and
 /// brought forward, newer ones refused (SPEC 2: versioned formats).
-pub const VERSION: u32 = 1;
+///
+/// 2 (0.20.0): libraries that share a database (`inside`), and removed ones.
+pub const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -77,6 +83,37 @@ pub struct Library {
     /// Its database and backups, relative to the data folder ("" for the
     /// data folder itself).
     pub folder: String,
+    /// Where it is inside the library whose database that is, with `/`;
+    /// empty for a library with a database of its own.
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub inside: String,
+    /// Taken off the list; its database is kept, for when it comes back or
+    /// for the libraries inside it that share it.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub removed: bool,
+}
+
+impl Library {
+    /// The folder the paths in its database start from: its own, or the
+    /// outer library's.
+    pub fn top(&self) -> PathBuf {
+        let up = self.inside.split('/').filter(|p| !p.is_empty()).count();
+        self.path
+            .ancestors()
+            .nth(up)
+            .unwrap_or(&self.path)
+            .to_path_buf()
+    }
+
+    /// Where `path` is inside this library, as `inside` writes it; None if
+    /// it is not, or is the library itself.
+    pub fn holds(&self, path: &Path) -> Option<String> {
+        let rel = path.strip_prefix(&self.path).ok()?;
+        // Names that are not text cannot be written in the config, nor
+        // found in the index.
+        let parts: Option<Vec<&str>> = rel.components().map(|c| c.as_os_str().to_str()).collect();
+        Some(parts?.join("/")).filter(|p| !p.is_empty())
+    }
 }
 
 impl Config {
@@ -85,13 +122,43 @@ impl Config {
         self.libraries.iter().find(|l| l.path == path)
     }
 
-    /// The folder for `path`'s database, registering the library if it is
-    /// new: the data folder itself for the first, then `libraries/2`,
-    /// `libraries/3` and on. A number comes back only after its library
-    /// was deleted, which empties its folder.
-    pub fn register(&mut self, path: &Path) -> String {
-        if let Some(l) = self.find(path) {
-            return l.folder.clone();
+    /// The libraries on the list.
+    pub fn listed(&self) -> impl Iterator<Item = &Library> {
+        self.libraries.iter().filter(|l| !l.removed)
+    }
+
+    /// The library at `path`, registered if it is new, and back on the list
+    /// if it had been removed. Inside one that is known, it shares that
+    /// one's database, unless the folder is left out of it (`left_out`,
+    /// asked with the outer library and where the folder is in it). Else it
+    /// gets a database: in the data folder itself for the first, then in
+    /// `libraries/2`, `libraries/3` and on, never a folder that is there
+    /// already (a merged library's stays, share.rs).
+    pub fn register(
+        &mut self,
+        path: &Path,
+        data: &Path,
+        left_out: &dyn Fn(&Library, &str) -> bool,
+    ) -> Library {
+        if let Some(l) = self.libraries.iter_mut().find(|l| l.path == path) {
+            l.removed = false;
+            return l.clone();
+        }
+        let outer = self
+            .libraries
+            .iter()
+            .filter(|l| l.inside.is_empty())
+            .filter_map(|l| Some((l, l.holds(path)?)))
+            .find(|(l, inside)| !left_out(l, inside));
+        if let Some((outer, inside)) = outer {
+            let new = Library {
+                path: path.to_path_buf(),
+                folder: outer.folder.clone(),
+                inside,
+                removed: false,
+            };
+            self.libraries.push(new.clone());
+            return new;
         }
         let folder = if self.libraries.is_empty() {
             String::new()
@@ -103,13 +170,29 @@ impl Config {
                 .max()
                 .unwrap_or(1)
                 + 1;
-            format!("libraries/{next}")
+            (next..)
+                .map(|n| format!("libraries/{n}"))
+                .find(|f| !data.join(f).exists())
+                .expect("numbers do not run out")
         };
-        self.libraries.push(Library {
+        let new = Library {
             path: path.to_path_buf(),
-            folder: folder.clone(),
-        });
-        folder
+            folder,
+            inside: String::new(),
+            removed: false,
+        };
+        self.libraries.push(new.clone());
+        new
+    }
+
+    /// Take a library off the list. One inside another is only a name, and
+    /// goes; one with a database of its own stays known, removed.
+    pub fn remove(&mut self, path: &Path) {
+        self.libraries
+            .retain(|l| l.path != path || l.inside.is_empty());
+        for l in self.libraries.iter_mut().filter(|l| l.path == path) {
+            l.removed = true;
+        }
     }
 }
 
@@ -246,7 +329,8 @@ mod tests {
             .update(|c| -> Result<_, String> {
                 c.library = Some(a.into());
                 c.settings.insert("auto_advance".into(), true.into());
-                Ok((c.register(a), c.register(b), c.register(a)))
+                let mut add = |p| c.register(p, tmp.path(), &|_, _| false).folder;
+                Ok((add(a), add(b), add(a)))
             })
             .unwrap();
         assert_eq!(
@@ -271,6 +355,35 @@ mod tests {
             Store::open(tmp.path()).unwrap().0.get().library,
             Some(a.into())
         );
+    }
+
+    #[test]
+    fn a_library_inside_another_shares_its_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut c = Config::default();
+        let out = |l: &Library, inside: &str| l.path == Path::new("/photos") && inside == "out";
+        let add = |c: &mut Config, p: &str| c.register(Path::new(p), tmp.path(), &out);
+        add(&mut c, "/first");
+        let top = add(&mut c, "/photos");
+        assert_eq!((&top.folder[..], &top.inside[..]), ("libraries/2", ""));
+        let up = add(&mut c, "/photos/up/2024");
+        assert_eq!((&up.folder[..], &up.inside[..]), ("libraries/2", "up/2024"));
+        assert_eq!(up.top(), Path::new("/photos"));
+        assert_eq!(top.top(), Path::new("/photos"));
+        // A name that starts the same is not inside; nor is a folder left out.
+        assert_eq!(add(&mut c, "/photos-old").folder, "libraries/3");
+        std::fs::create_dir_all(tmp.path().join("libraries/4")).unwrap();
+        // Never a folder that is there: a merged library's old database.
+        assert_eq!(add(&mut c, "/photos/out").folder, "libraries/5");
+
+        // One inside goes; one with a database stays known, and comes back.
+        c.remove(Path::new("/photos/up/2024"));
+        c.remove(Path::new("/photos"));
+        assert!(c.find(Path::new("/photos/up/2024")).is_none());
+        assert!(c.find(Path::new("/photos")).unwrap().removed);
+        assert_eq!(c.listed().count(), 3);
+        assert_eq!(add(&mut c, "/photos/up").folder, "libraries/2");
+        assert!(!add(&mut c, "/photos").removed);
     }
 
     #[test]

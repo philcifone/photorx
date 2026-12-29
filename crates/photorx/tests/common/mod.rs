@@ -27,7 +27,14 @@ impl Server {
     /// Start on a free port, with `more` arguments, its stderr in
     /// `dir/stderr`; back once it answers. Programs in `dir/bin` stand in
     /// for the system's.
+    #[allow(dead_code)] // not every test program does
     pub fn start(dir: &Path, level: &str, more: &[&str]) -> Server {
+        Server::open(dir, Some(&dir.join("library")), level, more)
+    }
+
+    /// `start` with another folder as the library, or with the one chosen in
+    /// Settings.
+    pub fn open(dir: &Path, root: Option<&Path>, level: &str, more: &[&str]) -> Server {
         let free = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = free.local_addr().unwrap().port();
         drop(free);
@@ -36,8 +43,7 @@ impl Server {
         path.push(std::env::var_os("PATH").unwrap_or_default());
         let child = Command::new(env!("CARGO_BIN_EXE_photorx"))
             .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()])
-            .arg("--root")
-            .arg(dir.join("library"))
+            .args(root.map(|r| format!("--root={}", r.display())))
             .arg("--data")
             .arg(dir.join("data"))
             .args(more)
@@ -89,6 +95,7 @@ impl Server {
 }
 
 /// A library of one good photo and one that is not a photo at all.
+#[allow(dead_code)]
 pub fn library(dir: &Path) {
     std::fs::create_dir_all(dir.join("library")).unwrap();
     std::fs::create_dir_all(dir.join("data")).unwrap();

@@ -26,7 +26,7 @@ use crate::edit::looks::{self, Look, LookError};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
-use crate::{assets, browse, export, logs, scan, watch};
+use crate::{assets, browse, export, logs, scan, view, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -44,7 +44,13 @@ pub fn token_cookie(port: u16) -> String {
 
 /// Shared server state.
 pub struct AppState {
+    /// The folder the index's paths start from: the library that is open, or
+    /// the outermost one it is inside of (view.rs).
     pub library: PathBuf,
+    /// Where the open library is in that one, "" if it is that one. Paths
+    /// from and to the page are relative to it (`AppState::opened`); the
+    /// scanner's and the database's are relative to `library`.
+    pub view: String,
     /// The data folder: config, thumbnail cache, default exports.
     pub data: PathBuf,
     /// This library's own folder inside it (D-41): its database and
@@ -162,6 +168,21 @@ impl AppState {
         self.db.hold()
     }
 
+    /// The folder of the library that is open.
+    pub fn opened(&self) -> PathBuf {
+        if self.view.is_empty() {
+            self.library.clone()
+        } else {
+            self.library.join(&self.view)
+        }
+    }
+
+    /// An index path as the page has it. One from outside the library (a
+    /// loose project's, in full) stays as it is.
+    fn shown<'a>(&self, path: &'a str) -> &'a str {
+        view::short(&self.view, path).unwrap_or(path)
+    }
+
     /// This library's database file.
     pub fn db_file(&self) -> PathBuf {
         self.library_data.join(DB_FILE)
@@ -272,7 +293,7 @@ fn panicked(_: Box<dyn std::any::Any + Send>) -> Response {
 pub async fn daily_backup(st: Shared) {
     let on = {
         let db = st.db();
-        crate::settings::load(&db, &st.config.get())
+        crate::settings::load(&db, &st.config.get(), &st.view)
             .map(|s| s.backups)
             .unwrap_or(true)
     };
@@ -304,7 +325,7 @@ pub enum Why {
 /// A scan asked for as such.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
-    /// The folder to look at, with all below it; "" for the library.
+    /// The folder to look at, with all below it, as the index has it.
     folder: String,
     look: scan::Look,
     why: Why,
@@ -313,7 +334,7 @@ pub struct Ask {
 impl Ask {
     /// Whether doing this one does the other as well.
     fn covers(&self, other: &Ask) -> bool {
-        self.look >= other.look && (self.folder.is_empty() || self.folder == other.folder)
+        self.look >= other.look && view::within(&self.folder, &other.folder)
     }
 }
 
@@ -321,7 +342,7 @@ impl Ask {
 pub struct ScanNow {
     ask: Ask,
     started: Instant,
-    /// The folder being looked at, relative to the library.
+    /// The folder being looked at, as the page has it.
     current: String,
     folders: u64,
     /// How many folders the index has there: 0 the first time.
@@ -359,7 +380,7 @@ pub fn request_scan(st: &Shared, folder: String, look: scan::Look, why: Why) {
 pub fn request_changes(st: &Shared, changed: Vec<String>) {
     let (anywhere, changed): (Vec<_>, Vec<_>) = changed.into_iter().partition(|c| c.is_empty());
     if !anywhere.is_empty() {
-        request_scan(st, String::new(), scan::Look::Quick, Why::Missed);
+        request_scan(st, st.view.clone(), scan::Look::Quick, Why::Missed);
     }
     if changed.is_empty() {
         return;
@@ -419,7 +440,8 @@ impl scan::Hooks for ScanHooks<'_> {
         if self.shown
             && let Some(now) = self.st.scan_now.hold().as_mut()
         {
-            now.current = browse::relative(&self.st.library, dir);
+            let path = browse::relative(&self.st.library, dir);
+            now.current = self.st.shown(&path).to_string();
         }
     }
     fn known(&mut self, folders: u64) {
@@ -502,7 +524,9 @@ fn scan_and_tell(
         )
     });
     match result {
-        Some(Ok(r)) => {
+        Some(Ok(mut r)) => {
+            // All of the library that is open.
+            r.full = matches!(scopes, [scan::Scope::Tree(f)] if *f == st.view);
             let news = finished(st, r);
             // Dates and fingerprints, without waiting for a scan this one
             // interrupted.
@@ -671,7 +695,7 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
             return Ok(ix.clone());
         }
     }
-    let ix = Arc::new(folders::Index::build(&st.db_file(), key)?);
+    let ix = Arc::new(folders::Index::build(&st.db_file(), &st.view, key)?);
     *cached = Some(ix.clone());
     Ok(ix)
 }
@@ -801,7 +825,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
     let scan = st.scan_now.hold().as_ref().map(|n| Scanning {
         why: n.ask.why,
         look: n.ask.look,
-        folder: n.ask.folder.clone(),
+        folder: st.shown(&n.ask.folder).to_string(),
         current: n.current.clone(),
         folders: n.folders,
         known: n.known,
@@ -811,7 +835,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
     Ok(Json(Status {
         version: env!("CARGO_PKG_VERSION"),
         library: st
-            .library
+            .opened()
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Library".into()),
@@ -851,13 +875,13 @@ async fn rescan(State(st): State<Shared>, req: Option<Json<Rescan>>) -> ApiResul
         let last = st.last_scan.hold().as_ref().map(|(ended, _)| *ended);
         // None yet: the one photoRx starts with is still under way.
         if last.is_some_and(|ended| ended.elapsed() >= BACK_AFTER) {
-            request_scan(&st, String::new(), scan::Look::Quick, Why::Back);
+            request_scan(&st, st.view.clone(), scan::Look::Quick, Why::Back);
         }
         return Ok(StatusCode::ACCEPTED);
     }
     let folder = match req.folder {
         Some(id) => folder_path(&st, id)?,
-        None => String::new(),
+        None => st.view.clone(),
     };
     request_scan(&st, folder, req.look, Why::Asked);
     Ok(StatusCode::ACCEPTED)
@@ -886,7 +910,8 @@ async fn look_into(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<S
     Ok(StatusCode::ACCEPTED)
 }
 
-/// A folder's path in the library (not the one of loose projects).
+/// The index path of a folder in the library that is open (not the one of
+/// loose projects).
 fn folder_path(st: &AppState, id: i64) -> ApiResult<String> {
     st.db()
         .query_row(
@@ -895,6 +920,7 @@ fn folder_path(st: &AppState, id: i64) -> ApiResult<String> {
             |r| r.get(0),
         )
         .optional()?
+        .filter(|p: &String| view::within(&st.view, p))
         .ok_or_else(not_found)
 }
 
@@ -1169,7 +1195,7 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     let mut q = conn.prepare(&below_sql(order))?;
-    let mut rows = q.query(params![base, db::OWNER])?;
+    let mut rows = q.query(params![view::full(&st.view, &base), db::OWNER])?;
 
     let mut out = Vec::new();
     let mut named = std::collections::HashSet::new();
@@ -1405,17 +1431,17 @@ struct BackupsView {
 
 fn settings_view(st: &AppState, settings: crate::settings::Settings, window: bool) -> SettingsView {
     let dir = crate::backup::dir(&st.library_data);
+    let opened = st.opened();
     let library = LibraryView {
-        path: st.library.to_string_lossy().into_owned(),
-        name: folder_name(&st.library),
+        path: opened.to_string_lossy().into_owned(),
+        name: folder_name(&opened),
         pinned: st.pinned,
-        rel: st.places.hold_read().wire(&st.library),
+        rel: st.places.hold_read().wire(&opened),
         others: st
             .config
             .get()
-            .libraries
-            .iter()
-            .filter(|l| l.path != st.library)
+            .listed()
+            .filter(|l| l.path != opened)
             .map(|l| OtherLibrary {
                 path: l.path.to_string_lossy().into_owned(),
                 name: folder_name(&l.path),
@@ -1469,7 +1495,7 @@ async fn get_settings(
     State(st): State<Shared>,
     headers: HeaderMap,
 ) -> ApiResult<Json<SettingsView>> {
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1775,19 +1801,55 @@ async fn patch_settings(
         let clean = crate::settings::clean_excluded(&list).map_err(bad)?;
         patch.insert("excluded".into(), serde_json::json!(clean));
     }
-    let settings = {
+    let (settings, excluded) = {
         let mut db = st.db();
-        st.config
-            .update(|cfg| crate::settings::update(&mut db, cfg, &patch))
-            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?
+        if let Some(list) = patch.get("excluded") {
+            keep_libraries(&st, &crate::settings::excluded(&db)?, list)?;
+        }
+        let settings = st
+            .config
+            .update(|cfg| crate::settings::update(&mut db, cfg, &st.view, &patch))
+            .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e))?;
+        (settings, crate::settings::excluded(&db)?)
     };
     if patch.contains_key("excluded") {
-        apply_exclusions(&st, &settings.excluded);
+        apply_exclusions(&st, &excluded);
     }
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
-/// Put a new exclusion list into effect (D-38): rescan every folder that
+/// Refuse to exclude a folder that is a library, or has one in it: the two
+/// share the index, so its photos would go missing in both.
+fn keep_libraries(
+    st: &AppState,
+    before: &[String],
+    list: &serde_json::Value,
+) -> Result<(), ApiError> {
+    let list: Vec<String> = serde_json::from_value(list.clone()).unwrap_or_default();
+    let cfg = st.config.get();
+    for folder in list.iter().map(|f| view::full(&st.view, f)) {
+        if before.contains(&folder) {
+            continue;
+        }
+        let shared = |l: &&crate::config::Library| st.data.join(&l.folder) == st.library_data;
+        if let Some(l) = cfg
+            .listed()
+            .filter(shared)
+            .find(|l| !l.inside.is_empty() && view::within(&folder, &l.inside))
+        {
+            return Err(ApiError(
+                StatusCode::CONFLICT,
+                format!(
+                    "{} is a library too; remove it from the libraries first",
+                    folder_name(&l.path)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Put a new exclusion list into effect, the index's whole one (D-38): rescan every folder that
 /// joined or left it. A newly excluded folder is then not looked at, so its
 /// photos go missing (decisions kept); one included again is read again,
 /// and its photos come back as they were.
@@ -1857,7 +1919,7 @@ async fn switch_library(
         ));
     }
     let name = folder_name(&target);
-    if target == st.library {
+    if target == st.opened() {
         return Ok((
             StatusCode::OK,
             Json(serde_json::json!({ "restarting": false, "name": name, "path": target })),
@@ -1865,7 +1927,9 @@ async fn switch_library(
     }
     st.config
         .update(|c| -> Result<(), String> {
-            c.register(&target);
+            c.register(&target, &st.data, &|l, inside| {
+                crate::share::left_out(&st.data, l, inside).unwrap_or(true)
+            });
             c.library = Some(target.clone());
             Ok(())
         })
@@ -1901,7 +1965,7 @@ async fn delete_library(
     Json(req): Json<DeleteLibrary>,
 ) -> ApiResult<Json<SettingsView>> {
     let target = PathBuf::from(&req.known);
-    if target == st.library {
+    if target == st.opened() {
         return Err(ApiError(
             StatusCode::CONFLICT,
             "this library is in use; switch to another first".into(),
@@ -1910,6 +1974,24 @@ async fn delete_library(
     let Some(entry) = st.config.get().find(&target).cloned() else {
         return Err(bad("not a library photoRx knows"));
     };
+    // One inside another has no database of its own to delete, and one with
+    // libraries inside has theirs: only the name goes.
+    let cfg = st.config.get();
+    let shares = |l: &&crate::config::Library| l.path != target && l.folder == entry.folder;
+    if cfg.libraries.iter().any(|l| shares(&l)) {
+        st.config
+            .update(|c| -> Result<(), String> {
+                c.remove(&target);
+                if c.library.as_deref() == Some(target.as_path()) {
+                    c.library = Some(st.opened());
+                }
+                Ok(())
+            })
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        tracing::info!("removed the library {}; its index stays", target.display());
+        let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
+        return Ok(Json(settings_view(&st, settings, from_app(&st, &headers))));
+    }
     let home = st.data.join(&entry.folder);
     // Files first: if that fails, the library is still listed, to try again.
     let gone = tokio::task::spawn_blocking(move || crate::config::delete_library_files(&home))
@@ -1922,7 +2004,7 @@ async fn delete_library(
             // The choice for the next start (when this run is pinned to
             // another) falls back to the library in use.
             if c.library.as_deref() == Some(target.as_path()) {
-                c.library = Some(st.library.clone());
+                c.library = Some(st.opened());
             }
             Ok(())
         })
@@ -1931,7 +2013,7 @@ async fn delete_library(
         "deleted the library {} from photoRx ({gone} files; its photos untouched)",
         target.display()
     );
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1942,7 +2024,7 @@ async fn backup_now(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<J
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -1991,7 +2073,7 @@ async fn set_browse(
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     *st.places.hold_write() = browse::Places::new(st.home.clone(), &list);
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
 
@@ -2014,11 +2096,11 @@ fn places_for(st: &AppState, library: bool) -> ApiResult<browse::Places> {
     if !library {
         return Ok(st.places.hold_read().clone());
     }
-    let root = st
-        .library
+    let opened = st.opened();
+    let root = opened
         .canonicalize()
         .map_err(|e| bad(format!("the library: {e}")))?;
-    Ok(browse::Places::only(root, folder_name(&st.library)))
+    Ok(browse::Places::only(root, folder_name(&opened)))
 }
 
 /// The folders inside a folder in a place (home, one listed in config's
@@ -2121,7 +2203,7 @@ async fn start_export(
         ));
     }
 
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     let base = export_dir(&st, &settings);
     if settings.export_dir.is_none() {
         std::fs::create_dir_all(&base).map_err(|e| anyhow::anyhow!("{}: {e}", base.display()))?;
@@ -2198,7 +2280,8 @@ struct SidecarsDone {
     counts: crate::lists::SidecarCounts,
     /// Where they are (`<data>/xmp`).
     dir: String,
-    /// The library, where the `rsync` lines put them.
+    /// Where the `rsync` lines put them: the folder their paths start from,
+    /// the outer library's if the open one is inside another.
     library: String,
 }
 
@@ -2254,7 +2337,10 @@ async fn download_list(
     }
     let st2 = st.clone();
     let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
-        let photos = crate::lists::load(&st2.db(), &req.ids)?;
+        let mut photos = crate::lists::load(&st2.db(), &req.ids)?;
+        for p in &mut photos {
+            p.path = st2.shown(&p.path).to_string();
+        }
         Ok(match ext {
             "csv" => crate::lists::csv(&photos),
             _ => crate::lists::json(&photos, &crate::lists::utc_stamp(crate::scan::now_ms())),
@@ -2540,6 +2626,7 @@ async fn photo_detail(
         None
     };
     Ok(Json(PhotoDetail {
+        path: st.shown(&detail.path).to_string(),
         described,
         scan,
         depth,
@@ -2647,7 +2734,7 @@ async fn update_photos(
 /// Every keyword with how many photos have it.
 async fn list_keywords(State(st): State<Shared>) -> ApiResult<Json<Vec<db::KeywordCount>>> {
     let conn = st.db();
-    Ok(Json(db::keyword_counts(&conn)?))
+    Ok(Json(db::keyword_counts(&conn, &st.view)?))
 }
 
 #[derive(Deserialize)]
@@ -2708,7 +2795,8 @@ async fn search_photos(
     let path = ix.get(q.folder).ok_or_else(not_found)?.path.clone();
     let scope = crate::find::Scope {
         folder_id: q.folder,
-        folder_path: &path,
+        folder_path: &view::full(&st.view, &path),
+        view: &st.view,
         below: q.below,
     };
     let conn = st.db();
@@ -2743,7 +2831,7 @@ async fn rename_keyword(
         return Err(bad(format!("{from} cannot move under itself")));
     }
     let mut conn = st.db();
-    let changed = db::rename_keyword(&mut conn, &from, &to)?;
+    let changed = db::rename_keyword(&mut conn, &st.view, &from, &to)?;
     if changed == 0 {
         return Err(not_found());
     }
@@ -2762,7 +2850,7 @@ async fn delete_keyword(
 ) -> ApiResult<Json<KeywordsChanged>> {
     let path = crate::keywords::clean(&req.path).ok_or_else(|| bad("that is not a keyword"))?;
     let mut conn = st.db();
-    let changed = db::delete_keyword(&mut conn, &path)?;
+    let changed = db::delete_keyword(&mut conn, &st.view, &path)?;
     if changed == 0 {
         return Err(not_found());
     }
@@ -5004,7 +5092,7 @@ async fn save_download(
         .downloads
         .get(id)
         .ok_or_else(|| bad("the download has expired; export it again"))?;
-    let settings = crate::settings::load(&st.db(), &st.config.get())?;
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     let dir = downloads_dir(&st, &settings);
     let st2 = st.clone();
     let path = tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
@@ -5268,7 +5356,7 @@ fn save_folder(
     let dir = match folder {
         Some(rel) => chosen_folder(st, headers, rel)?,
         None => {
-            let settings = crate::settings::load(&st.db(), &st.config.get())?;
+            let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
             let d = export_dir(st, &settings);
             if settings.export_dir.is_none() {
                 std::fs::create_dir_all(&d).map_err(|e| anyhow::anyhow!("{}: {e}", d.display()))?;
@@ -6539,10 +6627,10 @@ struct CardPhotos {
 /// library and the folder, resolved.
 fn import_base(st: &AppState) -> ApiResult<(PathBuf, PathBuf)> {
     let library = st
-        .library
+        .opened()
         .canonicalize()
         .map_err(|e| bad(format!("the library: {e}")))?;
-    let last = crate::settings::load(&st.db(), &st.config.get())?.import_dir;
+    let last = crate::settings::load(&st.db(), &st.config.get(), &st.view)?.import_dir;
     let base = last
         .and_then(|d| library.join(d).canonicalize().ok())
         .filter(|d| d.is_dir() && d.starts_with(&library))
@@ -6564,7 +6652,7 @@ async fn card_photos(
         shots: c.shots.hold().clone(),
         total: c.total.load(Ordering::Relaxed),
         read,
-        room: crate::import::room(&st.library),
+        room: crate::import::room(&st.opened()),
         read_only: st.library_read_only,
     }))
 }
@@ -6746,7 +6834,7 @@ async fn start_import(
             return Err(bad(format!("{name} is not a folder in the library")));
         }
         places.push(crate::import::Place {
-            folder: browse::relative(&library, &dest),
+            folder: view::full(&st.view, &browse::relative(&library, &dest)),
             dest,
             files: f.files.into_iter().collect(),
         });
@@ -6755,7 +6843,7 @@ async fn start_import(
     if let serde_json::Value::Object(patch) = patch {
         let mut conn = st.db();
         st.config
-            .update(|cfg| crate::settings::update(&mut conn, cfg, &patch))
+            .update(|cfg| crate::settings::update(&mut conn, cfg, &st.view, &patch))
             .map_err(bad)?;
     }
     // Listed from the start, for the page to go to.
@@ -6868,7 +6956,7 @@ async fn import_progress(State(st): State<Shared>) -> ApiResult<Json<Option<Impo
 }
 
 fn import_now(st: &AppState, job: &crate::import::Job) -> ApiResult<ImportNow> {
-    let progress = job.progress();
+    let mut progress = job.progress();
     let folder_ids = {
         let db = st.db();
         let id = |f: &String| {
@@ -6877,6 +6965,9 @@ fn import_now(st: &AppState, job: &crate::import::Job) -> ApiResult<ImportNow> {
         };
         progress.folders.iter().map(id).collect::<Result<_, _>>()?
     };
+    for f in &mut progress.folders {
+        *f = st.shown(f).to_string();
+    }
     Ok(ImportNow {
         progress,
         folder_ids,

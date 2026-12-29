@@ -103,7 +103,11 @@ fn clean(s: Option<&str>) -> Option<&str> {
 /// below it ("" with `below` is the whole library).
 pub struct Scope<'a> {
     pub folder_id: i64,
+    /// In full, as the index has it.
     pub folder_path: &'a str,
+    /// The library that is open (view.rs): the names of the folders above
+    /// it are not searched.
+    pub view: &'a str,
     pub below: bool,
 }
 
@@ -137,7 +141,7 @@ pub fn search(conn: &Connection, owner: i64, scope: &Scope, terms: &Terms) -> Re
         text.clear();
         let path: String = r.get(1)?;
         let (make, model): (Option<String>, Option<String>) = (r.get(2)?, r.get(3)?);
-        text.push_str(&path);
+        text.push_str(crate::view::short(scope.view, &path).unwrap_or(&path));
         // The make and model as the file has them, and as named.
         for part in [
             make.clone(),
@@ -228,6 +232,7 @@ mod tests {
         let all = Scope {
             folder_id: 1,
             folder_path: "",
+            view: "",
             below: true,
         };
         let find = |scope: &Scope, q: &str| {
@@ -246,12 +251,14 @@ mod tests {
         let trips = Scope {
             folder_id: 2,
             folder_path: "trips",
+            view: "",
             below: false,
         };
         assert_eq!(find(&trips, "jpg"), [10]);
         let below = Scope {
             folder_id: 2,
             folder_path: "trips",
+            view: "",
             below: true,
         };
         assert_eq!(find(&below, "jpg"), [10, 11, 12]);

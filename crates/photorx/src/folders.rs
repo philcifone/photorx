@@ -20,13 +20,15 @@ use anyhow::Result;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
+use crate::view;
+
 pub const REBUILD_WHILE_SCANNING: Duration = Duration::from_secs(2);
 
 /// One folder, as the browser sees it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Folder {
     pub id: i64,
-    /// Relative to the library; "" is the root.
+    /// Relative to the library that is open; "" is its top.
     pub path: String,
     pub parent: Option<i64>,
     /// Photos directly in this folder.
@@ -50,28 +52,36 @@ pub struct Index {
 }
 
 impl Index {
-    /// Read the tree from the database at `db`.
-    pub fn build(db: &Path, key: (u64, u64)) -> Result<Index> {
+    /// Read the tree from the database at `db`: the folder `view` and all
+    /// below it (view.rs), "" for everything.
+    pub fn build(db: &Path, view: &str, key: (u64, u64)) -> Result<Index> {
         let conn = Connection::open_with_flags(
             db,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        Self::from_conn(&conn, key)
+        Self::from_conn(&conn, view, key)
     }
 
-    pub fn from_conn(conn: &Connection, key: (u64, u64)) -> Result<Index> {
+    pub fn from_conn(conn: &Connection, view: &str, key: (u64, u64)) -> Result<Index> {
         let mut folders: HashMap<i64, Folder> = HashMap::new();
         let mut root = None;
         {
             // Not the folder of projects opened from outside (D-86).
-            let mut q =
-                conn.prepare("SELECT id, path, parent_id FROM folders WHERE path <> '/'")?;
-            let mut rows = q.query([])?;
+            let mut q = conn.prepare(&format!(
+                "SELECT id, path, parent_id FROM folders WHERE path <> '/' AND {}",
+                view::sql("path", "?1")
+            ))?;
+            let mut rows = q.query([view])?;
             while let Some(r) = rows.next()? {
+                let path: String = r.get(1)?;
+                let Some(path) = view::short(view, &path) else {
+                    continue;
+                };
                 let f = Folder {
                     id: r.get(0)?,
-                    path: r.get(1)?,
-                    parent: r.get(2)?,
+                    path: path.to_string(),
+                    // What is above the library that is open is not its own.
+                    parent: if path.is_empty() { None } else { r.get(2)? },
                     count: 0,
                     total: 0,
                     subfolders: 0,
@@ -163,7 +173,7 @@ mod tests {
                  (6, 'c/gone.jpg', 'gone.jpg', 'jpeg', 1, 0, 0, 0, 5);",
         )
         .unwrap();
-        let ix = Index::from_conn(&conn, (0, 0)).unwrap();
+        let ix = Index::from_conn(&conn, "", (0, 0)).unwrap();
         let root = ix.root().unwrap();
         assert_eq!((root.total, root.count, root.subfolders), (3, 0, 1));
         let kids: Vec<_> = ix.children(1).iter().map(|f| f.path.clone()).collect();
@@ -171,5 +181,13 @@ mod tests {
         let a = ix.get(2).unwrap();
         assert_eq!((a.count, a.total, a.subfolders), (1, 3, 1));
         assert!(ix.children(4).is_empty());
+
+        // The library `a`, inside: its own tree, and nothing above it.
+        let ix = Index::from_conn(&conn, "a", (0, 0)).unwrap();
+        let root = ix.root().unwrap();
+        assert_eq!((root.id, &root.path[..], root.parent), (2, "", None));
+        assert_eq!((root.count, root.total), (1, 3));
+        assert_eq!(ix.children(2)[0].path, "b");
+        assert!(ix.get(1).is_none() && ix.get(6).is_none());
     }
 }

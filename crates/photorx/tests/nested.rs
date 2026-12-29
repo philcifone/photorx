@@ -1,0 +1,273 @@
+//! A library inside another library: one database, one set of marks (SPEC
+//! 3.6), asked of the real program.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use common::{Server, TOKEN};
+use serde_json::{Value, json};
+
+struct Nested {
+    tmp: tempfile::TempDir,
+}
+
+impl Nested {
+    /// `library` with `up` in it, which is to be a library too.
+    fn new() -> Nested {
+        let tmp = tempfile::tempdir().unwrap();
+        let n = Nested { tmp };
+        std::fs::create_dir_all(n.dir().join("data")).unwrap();
+        for (i, name) in ["top.png", "up/a.png", "up/deep/b.png", "else/c.png"]
+            .iter()
+            .enumerate()
+        {
+            let file = n.outer().join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            let img = image::RgbImage::from_pixel(64, 40 + i as u32, image::Rgb([90, 120, 60]));
+            img.save(file).unwrap();
+        }
+        n
+    }
+    fn dir(&self) -> PathBuf {
+        self.tmp.path().canonicalize().unwrap()
+    }
+    fn outer(&self) -> PathBuf {
+        self.dir().join("library")
+    }
+    fn inner(&self) -> PathBuf {
+        self.outer().join("up")
+    }
+    fn open(&self, root: &Path) -> Open {
+        let more = [format!("--token={TOKEN}")];
+        let s = Server::open(&self.dir(), Some(root), "info", &[&more[0]]);
+        let open = Open(s);
+        open.scanned();
+        open
+    }
+    fn stderr(&self) -> String {
+        std::fs::read_to_string(self.dir().join("stderr")).unwrap()
+    }
+}
+
+struct Open(Server);
+
+impl Open {
+    fn json(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+        let body = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let (code, text) = self.0.send(method, path, true, &body);
+        let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+        (code, serde_json::from_str(body).unwrap_or(body.into()))
+    }
+    fn get(&self, path: &str) -> Value {
+        let (code, v) = self.json("GET", path, Value::Null);
+        assert_eq!(code, 200, "{path}: {v}");
+        v
+    }
+    /// Until the scan it started with is over.
+    fn scanned(&self) {
+        self.until("the first scan", |s| {
+            let s = s.get("/api/status");
+            !s["last_scan"].is_null() && s["scanning"] == false
+        });
+    }
+    fn until(&self, what: &str, done: impl Fn(&Open) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(start.elapsed() < Duration::from_secs(20), "waiting: {what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    fn total(&self) -> i64 {
+        self.get("/api/status")["photos"].as_i64().unwrap()
+    }
+    /// The photos at the top of the open library, by name.
+    fn top(&self) -> Vec<Value> {
+        let id = &self.get("/api/folders")["folder"]["id"];
+        let v = self.get(&format!("/api/folders/{id}/photos"));
+        v.as_array().unwrap().clone()
+    }
+    fn mark(&self, id: &Value, change: Value) {
+        let mut change = change;
+        change["id"] = id.clone();
+        let (code, v) = self.json("PATCH", "/api/photos", json!([change]));
+        assert_eq!(code, 200, "{v}");
+    }
+}
+
+/// The library folder, as it was: nothing in it is ever changed.
+fn files(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let m = e.metadata().unwrap();
+        out.push((e.path(), m.len(), m.modified().unwrap()));
+        if m.is_dir() {
+            out.extend(files(&e.path()));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn an_outer_library_added_later_shares_the_inner_ones_marks() {
+    let n = Nested::new();
+    let before = files(&n.outer());
+    let s = n.open(&n.inner());
+    assert_eq!(s.total(), 2);
+    let a = s.top()[0].clone();
+    assert_eq!(a["name"], "a.png");
+    s.mark(
+        &a["id"],
+        json!({"flag": 1, "rating": 4, "keywords_add": ["lake"]}),
+    );
+    drop(s);
+
+    // The outer one: the inner's marks are there, and one made here...
+    let s = n.open(&n.outer());
+    assert_eq!(s.total(), 4);
+    let up = s.get("/api/folders")["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "up")
+        .cloned()
+        .unwrap();
+    let photos = s.get(&format!("/api/folders/{}/photos", up["id"]));
+    assert_eq!(
+        (&photos[0]["flag"], &photos[0]["rating"]),
+        (&json!(1), &json!(4))
+    );
+    s.mark(&photos[0]["id"], json!({"rating": 5}));
+    s.mark(
+        &s.top()[0]["id"],
+        json!({"flag": -1, "keywords_add": ["lake", "city"]}),
+    );
+    drop(s);
+
+    // ... is there in the inner one, which shows only its own.
+    let s = n.open(&n.inner());
+    let tree = s.get("/api/folders");
+    assert_eq!(
+        (&tree["folder"]["path"], &tree["folder"]["parent"]),
+        (&json!(""), &Value::Null)
+    );
+    assert_eq!(tree["children"][0]["path"], "deep");
+    assert_eq!(
+        (s.total(), &s.get("/api/status")["library"]),
+        (2, &json!("up"))
+    );
+    let a = &s.top()[0];
+    assert_eq!((&a["flag"], &a["rating"]), (&json!(1), &json!(5)));
+    assert_eq!(s.get(&format!("/api/photos/{}", a["id"]))["path"], "a.png");
+    let words = s.get("/api/keywords");
+    assert_eq!(words, json!([{"path": "lake", "count": 1}]));
+    // Nothing above it: neither by number nor by name.
+    let root = tree["folder"]["id"].as_i64().unwrap();
+    let find = |q: &str| s.get(&format!("/api/search?q={q}&folder={root}&below=true"));
+    assert_eq!(find("deep").as_array().unwrap().len(), 1);
+    assert_eq!(find("up"), json!([]));
+    let below =
+        s.0.send("GET", &format!("/api/folders/{root}/below"), true, "")
+            .1;
+    assert!(
+        below.contains("b.png") && !below.contains("top.png"),
+        "{below}"
+    );
+
+    // A keyword taken off here stays on the photos outside.
+    let (code, _) = s.json("POST", "/api/keywords/delete", json!({"path": "lake"}));
+    assert_eq!(code, 200);
+    assert_eq!(s.get("/api/keywords"), json!([]));
+    drop(s);
+    let s = n.open(&n.outer());
+    assert_eq!(
+        s.get("/api/keywords"),
+        json!([{"path": "city", "count": 1}, {"path": "lake", "count": 1}])
+    );
+    drop(s);
+    assert_eq!(files(&n.outer()), before);
+}
+
+#[test]
+fn removing_one_of_the_two_never_takes_the_shared_database() {
+    let n = Nested::new();
+    let s = n.open(&n.outer());
+    s.mark(&s.top()[0]["id"], json!({"flag": 1}));
+    drop(s);
+
+    // The outer one removed, from inside the inner one.
+    let s = n.open(&n.inner());
+    assert_eq!(s.total(), 2);
+    let known = |p: &Path| json!({"known": p.to_str().unwrap()});
+    let (code, v) = s.json("DELETE", "/api/library", known(&n.outer()));
+    assert_eq!(code, 200, "{v}");
+    assert_eq!(v["library"]["others"], json!([]));
+    assert_eq!((s.total(), s.top().len()), (2, 1));
+    drop(s);
+
+    // Added again, it has its marks.
+    let s = n.open(&n.outer());
+    assert_eq!((s.total(), &s.top()[0]["flag"]), (4, &json!(1)));
+    // And the inner one removed from the outer.
+    let (code, v) = s.json("DELETE", "/api/library", known(&n.inner()));
+    assert_eq!((code, &v["library"]["others"]), (200, &json!([])));
+    assert_eq!(s.top()[0]["flag"], 1);
+    drop(s);
+    let s = n.open(&n.outer());
+    assert_eq!((s.total(), &s.top()[0]["flag"]), (4, &json!(1)));
+}
+
+#[test]
+fn excluded_folders_are_one_list_and_never_a_library() {
+    let n = Nested::new();
+    drop(n.open(&n.outer()));
+    let s = n.open(&n.inner());
+    let (code, v) = s.json("PATCH", "/api/settings", json!({"excluded": ["deep"]}));
+    assert_eq!((code, &v["settings"]["excluded"]), (200, &json!(["deep"])));
+    s.until("deep to go", |s| s.total() == 1);
+    drop(s);
+
+    let s = n.open(&n.outer());
+    let list = |s: &Open| s.get("/api/settings")["settings"]["excluded"].clone();
+    assert_eq!((s.total(), list(&s)), (3, json!(["up/deep"])));
+    let ask = |l: Value| s.json("PATCH", "/api/settings", json!({ "excluded": l }));
+    let (code, why) = ask(json!(["up/deep", "up"]));
+    assert_eq!(code, 409, "{why}");
+    assert!(why.as_str().unwrap().contains("up is a library too"));
+    assert_eq!(ask(json!(["up/deep", "else"])).0, 200);
+    drop(s);
+
+    // The inner one sees its part, and taking it back leaves the rest.
+    let s = n.open(&n.inner());
+    assert_eq!(list(&s), json!(["deep"]));
+    assert_eq!(
+        s.json("PATCH", "/api/settings", json!({"excluded": []})).0,
+        200
+    );
+    s.until("deep to come back", |s| s.total() == 2);
+    drop(s);
+    let s = n.open(&n.outer());
+    assert_eq!((s.total(), list(&s)), (3, json!(["else"])));
+}
+
+/// A folder that scans pass over is no part of the outer index: its photos
+/// would go missing with the outer library's next scan.
+#[test]
+fn a_hidden_folder_keeps_a_database_of_its_own() {
+    let n = Nested::new();
+    let hidden = n.outer().join(".private");
+    std::fs::rename(n.outer().join("else"), &hidden).unwrap();
+    drop(n.open(&n.outer()));
+    assert_eq!(n.open(&hidden).total(), 1);
+    assert!(
+        n.dir().join("data/libraries/2/photorx.db").is_file(),
+        "{}",
+        n.stderr()
+    );
+}

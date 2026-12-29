@@ -192,7 +192,7 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
 
 /// Directories never worth descending into: hidden ones, and the
 /// thumbnail folders some NAS systems scatter around.
-fn skip_dir(name: &str) -> bool {
+pub fn skip_dir(name: &str) -> bool {
     name.starts_with('.') || name == "@eaDir" || name == "#recycle"
 }
 
@@ -1369,7 +1369,7 @@ mod tests {
                 r.get(0)
             })
             .unwrap();
-        let index = crate::folders::Index::from_conn(&f.conn, (0, 0)).unwrap();
+        let index = crate::folders::Index::from_conn(&f.conn, "", (0, 0)).unwrap();
         assert!(index.get(folder).is_none());
     }
 
@@ -1500,7 +1500,7 @@ mod tests {
         f.scan();
         // A new nested folder, and the old one gone.
         f.mkdir("sub/new/deeper");
-        f.write("sub/new/deeper/b.jpg", "photo b");
+        f.write("sub/new/deeper/b.jpg", "photo b, longer");
         fs::remove_dir_all(f.root.join("sub/old")).unwrap();
         let r = f.scan_part(&[Scope::Tree("sub/new".into()), Scope::Tree("sub/old".into())]);
         assert_eq!((r.added, r.newly_missing), (1, 1));
