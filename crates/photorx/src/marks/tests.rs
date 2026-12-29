@@ -117,7 +117,7 @@ fn everything_comes_back() {
     assert_eq!(marks.libraries[0].import_dir.as_deref(), Some("in"));
     let file = write(tmp.path(), &marks).unwrap();
     let name = file.file_name().unwrap().to_str().unwrap();
-    assert!(name.starts_with("photography-marks-20"), "{name}");
+    assert!(name.starts_with("photography-library-20"), "{name}");
     assert_eq!(read(&file).unwrap(), marks);
     // A second never takes the place of the first.
     assert_ne!(write(tmp.path(), &marks).unwrap(), file);

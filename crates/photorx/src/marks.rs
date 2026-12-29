@@ -267,7 +267,7 @@ pub fn write(data: &Path, marks: &Marks) -> Result<PathBuf> {
         "" => "library",
         l => l,
     };
-    let name = format!("{library}-marks-{}", crate::backup::today());
+    let name = format!("{library}-library-{}", crate::backup::today());
     let mut text = serde_json::to_vec_pretty(marks)?;
     text.push(b'\n');
     // A name of its own: an earlier file is never written over.

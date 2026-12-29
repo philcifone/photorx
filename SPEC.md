@@ -109,7 +109,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
   xmp/<mirror of the library tree>       sidecars, on demand (D-4)
   exports/                             default export target
-  forgotten/NAME-marks-YYYY-MM-DD.json  marks files (3.7)
+  forgotten/NAME-library-YYYY-MM-DD.json  marks files (3.7)
   no-library/                          the empty stand-in, while there is no library (3.8)
 ```
 
