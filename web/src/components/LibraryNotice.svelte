@@ -1,13 +1,32 @@
 <!-- What photoRx did with the library's marks by itself, said once, until OK
      (SPEC 3.4, 3.7): a folder has a new name, and everything went along; or a
-     marks file is being put back, and how that went. -->
+     marks file is being put back, and how that went. Before those: its drive
+     is not there (SPEC 3.9), for as long as that is so, or until OK. -->
 <script lang="ts">
-  import { FolderPen, Star } from '@lucide/svelte';
-  import { renamedRead, restoredRead, type Renamed, type Restoring } from '../lib/api';
+  import { FolderPen, Star, Unplug } from '@lucide/svelte';
+  import { renamedRead, restoredRead, type Away, type Renamed, type Restoring } from '../lib/api';
   import { newName } from '../lib/adding';
 
-  let { renamed, restoring, onread }: { renamed: Renamed[]; restoring: Restoring | null; onread: () => void } =
-    $props();
+  let {
+    away,
+    renamed,
+    restoring,
+    onread,
+    onmoved,
+  }: {
+    away: Away | null;
+    renamed: Renamed[];
+    restoring: Restoring | null;
+    onread: () => void;
+    /** The library's folder is somewhere else now. */
+    onmoved: (a: Away) => void;
+  } = $props();
+
+  /** Pressed OK on this; the next time it is said again. */
+  let heard = $state<Away['why'] | null>(null);
+  $effect(() => {
+    if (!away) heard = null;
+  });
 
   let listed = $state(false);
   const SHOWN = 3;
@@ -20,7 +39,20 @@
   }
 </script>
 
-{#if renamed.length}
+{#if away && away.why !== heard}
+  {@const a = away}
+  <div class="notice" role="status">
+    <span class="icon" aria-hidden="true"><Unplug size={20} strokeWidth={1.75} /></span>
+    <span class="text">
+      <span><b>{a.name}</b> is {a.why === 'silent' ? 'not answering' : 'not connected'}. Your stars and edits are safe.</span>
+      <span class="dim small">Check that its drive is plugged in, or that the NAS is on.</span>
+      {#if a.why !== 'silent' && !a.pinned}
+        <span class="small">Did you move it? <button class="link" onclick={() => onmoved(a)}>Find it</button></span>
+      {/if}
+    </span>
+    <button class="button" onclick={() => (heard = a.why)}>OK</button>
+  </div>
+{:else if renamed.length}
   <div class="notice" role="status">
     <span class="icon" aria-hidden="true"><FolderPen size={20} strokeWidth={1.75} /></span>
     <span class="text">

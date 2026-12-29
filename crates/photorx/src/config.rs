@@ -63,6 +63,10 @@ pub struct Config {
     /// page with only the token.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub browse: Vec<PathBuf>,
+    /// Do not offer the drives connected to the computer (drives.rs) in the
+    /// folder browser. Set as `browse` is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_drives: bool,
     /// The desktop app's server listens on the network, not only on this
     /// computer (0.15.0, D-83): Settings' Open to other devices, set only
     /// from the app's own window. Read by `photorx serve --desktop`.

@@ -25,7 +25,7 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
-- **0.20.0:** whether mounted drives (NAS, USB) show in the folder picker by themselves.
+- **0.20.0:** a look at branch `drives` (below), then the merge.
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -44,7 +44,9 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0** is merged into `main`, gate green, not pushed or released.
+- **0.20.0**, branch `drives`: connected drives in the folder browser, and a library whose
+  drive is not there. Tried with a mounted drive that was frozen; not with your real NAS off.
+- **0.20.0**, the rest, is merged into `main`, gate green, not pushed or released.
   Tried on the NFS share with 600 made-up photos, and the desktop
   app's first start on a hidden screen. Not tried: a rename made on the NAS or
   another computer, which photoRx sees at its next look, not at once.

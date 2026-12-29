@@ -22,6 +22,7 @@
     stopScan,
     type LastScan,
     type Renamed,
+    type Away,
     type Restoring,
     type Scan,
     updatePhoto,
@@ -113,6 +114,8 @@
   // What the status has to say about the library (LibraryNotice).
   let renamed = $state.raw<Renamed[]>([]);
   let restoring = $state.raw<Restoring | null>(null);
+  /** The library's drive is not there. */
+  let away = $state.raw<Away | null>(null);
   // Whether the folder list, and the open folder's photos, have arrived.
   // Until they have, an empty list means "not yet", not "none", so the
   // empty-folder message waits for them.
@@ -1506,6 +1509,8 @@
     photosFound = s.photos;
     renamed = s.renamed;
     restoring = s.restoring;
+    if (JSON.stringify(away) !== JSON.stringify(s.away)) away = s.away;
+    if (!away) addLibrary?.driveBack();
     // The tree changes with either counter; a folder's photos only with
     // `generation` (a scan writes each folder's photos together).
     const treeKey = `${s.generation}/${s.tree_generation}`;
@@ -1855,6 +1860,7 @@
         {#if shown.length}
           <Grid
             photos={shown}
+            away={away !== null}
             mismatchOf={(p) => (members ? mismatch(p, filter, judge) : null)}
             topInset={rowsApart ? 0 : filterHeight}
             above={subfolders.length ? subfoldersHeight : 0}
@@ -1981,7 +1987,7 @@
 <AddLibrary bind:this={addLibrary} onrestoring={pollSoon} />
 {#if libraries.opening}<Opening name={libraries.opening} />{/if}
 {#if editing === null && loupe === null && !compare}
-  <LibraryNotice {renamed} {restoring} onread={pollSoon} />
+  <LibraryNotice {away} {renamed} {restoring} onread={pollSoon} onmoved={(a) => void addLibrary?.lookFor(a)} />
 {/if}
 <SettingsDialog
   bind:this={settingsDialog}

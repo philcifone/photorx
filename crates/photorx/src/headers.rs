@@ -145,6 +145,13 @@ fn pass(
                 Ok(all)
             })?;
 
+        // Not read because the drive is gone: they are read once it is back.
+        if results.iter().any(|(_, fp, ..)| fp.is_none())
+            && crate::away::look(library, || true).is_some()
+        {
+            break;
+        }
+
         // A photo whose file cannot be read (or broke its reader) still gets header_at, so the
         // pass does not retry it forever; a rescan that sees the file
         // change clears it again.

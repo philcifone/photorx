@@ -80,18 +80,18 @@
     if (!view?.browse) return;
     const f = await pickFolderNatively('A folder other devices may browse');
     if (f === null || view.browse.folders.includes(f)) return;
-    await savePlaces([...view.browse.folders, f]);
+    await savePlaces([...view.browse.folders, f], view.browse.drives);
   }
 
   async function removePlace(f: string) {
     if (!view?.browse) return;
-    await savePlaces(view.browse.folders.filter((x) => x !== f));
+    await savePlaces(view.browse.folders.filter((x) => x !== f), view.browse.drives);
   }
 
-  async function savePlaces(folders: string[]) {
+  async function savePlaces(folders: string[], drives: boolean) {
     error = '';
     try {
-      view = await setBrowse(folders);
+      view = await setBrowse(folders, drives);
     } catch (e) {
       error = String(e);
     }
@@ -830,6 +830,18 @@
               <span class="dim small">Always</span>
             </span>
           </div>
+          <label class="row">
+            <span class="text">
+              <span>Connected drives</span>
+              <span class="dim small">NAS shares and USB disks</span>
+            </span>
+            <input
+              type="checkbox"
+              class="switch"
+              checked={view.browse.drives}
+              onchange={(e) => savePlaces(view?.browse?.folders ?? [], e.currentTarget.checked)}
+            />
+          </label>
           {#each view.browse.folders as f (f)}
             <div class="row">
               <span class="mono small path">{f}</span>
@@ -843,7 +855,7 @@
           </div>
         </section>
         <p class="dim small note">
-          The folders a phone or browser can open when choosing a library or an export folder. Here
+          Where a phone or browser can look when choosing a library or an export folder. Here
           in the app you can choose any folder; only this app (or config.toml) changes this list.
         </p>
       {/if}

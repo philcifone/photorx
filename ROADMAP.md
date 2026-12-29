@@ -26,6 +26,10 @@ options are in `docs/options/library/`.
 - A folder renamed on disk is followed without opening its photos, and its
   settings follow it.
 - Libraries in the pull-down menu (a key in the bar on a desktop), to switch.
+- Connected drives (NAS shares, USB disks) in the folder browser by themselves, for the
+  library and for exports, as is the open library.
+- A library whose drive is not there stays open: its stars and edits are there, nothing
+  is marked missing, and it goes on once the drive is back.
 
 ## 0.21.0: gradients and flips, from the tools already there
 

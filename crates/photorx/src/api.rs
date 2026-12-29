@@ -26,7 +26,9 @@ use crate::edit::looks::{self, Look, LookError};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
-use crate::{adding, assets, browse, export, logs, marks, moves, scan, view, watch};
+use crate::{
+    adding, assets, away, browse, drives, export, logs, marks, moves, reach, scan, view, watch,
+};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -112,8 +114,8 @@ pub struct AppState {
     pub tree_generation: AtomicU64,
     /// The server user's home folder.
     pub home: Option<PathBuf>,
-    /// Where the folder browser may go: home and config's `browse` (D-76).
-    pub places: std::sync::RwLock<browse::Places>,
+    /// Whether the library's drive is there (away.rs).
+    pub presence: away::Presence,
     /// The running or last export (one at a time).
     pub export: Mutex<Option<Arc<export::Job>>>,
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
@@ -493,6 +495,9 @@ impl scan::Hooks for ScanHooks<'_> {
     fn stopped(&self) -> bool {
         self.shown && self.st.scan_stop.load(Ordering::SeqCst)
     }
+    fn there(&self) -> bool {
+        away::check(self.st).is_none()
+    }
     fn waiting(&self) -> bool {
         self.shown && {
             let q = self.st.scans.hold();
@@ -540,6 +545,10 @@ fn scan_and_tell(
     look: scan::Look,
     shown: bool,
 ) -> bool {
+    // Without its drive every photo would seem to be missing.
+    if st.without.is_none() && away::check(st).is_some() {
+        return false;
+    }
     // The open library's folder is gone, but the one it was in is not: it may
     // be there under another name.
     let mut scopes = scopes.to_vec();
@@ -914,6 +923,8 @@ struct Status {
     scan: Option<Scanning>,
     last_scan: Option<LastScan>,
     photos: i64,
+    /// The library's folder is not there, or does not answer (away.rs).
+    away: Option<AwayView>,
     /// Folders found under another name, until the page says it was read.
     renamed: Vec<moves::Renamed>,
     /// Marks being put back, or how that went, until the page says it was read.
@@ -921,6 +932,17 @@ struct Status {
     /// See `AppState::generation` and `tree_generation`.
     generation: u64,
     tree_generation: u64,
+}
+
+/// The library's drive is not there.
+#[derive(Serialize)]
+struct AwayView {
+    why: away::Why,
+    /// The folder to look for, in full, and its name.
+    path: String,
+    name: String,
+    /// Given with --root: it cannot be looked for elsewhere here.
+    pinned: bool,
 }
 
 /// The scan under way.
@@ -988,6 +1010,12 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             ago: ended.elapsed().as_secs(),
         }),
         photos: ix.root().map_or(0, |r| r.total),
+        away: away::ask(&st).map(|why| AwayView {
+            why,
+            path: st.library.to_string_lossy().into_owned(),
+            name: folder_name(&st.library),
+            pinned: st.pinned,
+        }),
         renamed: st
             .renamed
             .hold()
@@ -1592,6 +1620,8 @@ struct ExportView {
 #[derive(Serialize)]
 struct BrowseView {
     folders: Vec<String>,
+    /// The drives connected to the computer are offered too.
+    drives: bool,
 }
 
 #[derive(Serialize)]
@@ -1608,11 +1638,15 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
     let dir = crate::backup::dir(&st.library_data);
     let opened = st.opened();
     let cfg = st.config.get();
+    let there = reach::folders(
+        cfg.libraries.iter().flat_map(|l| [l.path.clone(), l.top()]),
+        reach::BRIEF,
+    );
     let other = |l: &crate::config::Library| OtherLibrary {
         path: l.path.to_string_lossy().into_owned(),
         name: folder_name(&l.path),
-        missing: !l.path.is_dir(),
-        lost: !l.top().is_dir(),
+        missing: !there.contains(&l.path),
+        lost: !there.contains(&l.top()),
         inside: (!l.inside.is_empty()).then(|| folder_name(&l.top())),
         used_by: cfg
             .sharing(&l.folder, &l.path)
@@ -1625,12 +1659,13 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
         Some(Without { gone: None }) => ("none", PathBuf::new()),
         Some(Without { gone: Some(g) }) => ("gone", g.clone()),
     };
+    let places = places(st);
     let library = LibraryView {
         state,
         path: at.to_string_lossy().into_owned(),
         name: folder_name(&at),
         pinned: st.pinned,
-        rel: st.places.hold_read().wire(&at),
+        rel: places.wire(&at),
         others: cfg
             .listed()
             .filter(|l| l.path != opened)
@@ -1644,18 +1679,18 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
             .collect(),
     };
     let out = export_dir(st, &settings);
-    let places = st.places.hold_read();
+    let wire = |dir: &std::path::Path| places.wire(&reach::folder(dir, reach::BRIEF)?);
     let export = ExportView {
         dir: out.to_string_lossy().into_owned(),
         default: settings.export_dir.is_none(),
-        rel: out.canonicalize().ok().and_then(|p| places.wire(&p)),
+        rel: wire(&out),
         can_browse: places.any(),
     };
     let downloads = window.then(|| {
         let dir = downloads_dir(st, &settings);
         DownloadsView {
             default: settings.downloads_dir.is_none(),
-            rel: dir.canonicalize().ok().and_then(|p| places.wire(&p)),
+            rel: wire(&dir),
             dir: dir.to_string_lossy().into_owned(),
         }
     });
@@ -1667,8 +1702,8 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
             .iter()
             .map(|p| p.to_string_lossy().into_owned())
             .collect(),
+        drives: !cfg.hide_drives,
     });
-    drop(places);
     let serving = window.then(|| serving_view(st));
     SettingsView {
         export,
@@ -1691,6 +1726,17 @@ async fn get_settings(
 ) -> ApiResult<Json<SettingsView>> {
     let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
+}
+
+/// The export folder, without links, if it is there.
+fn export_folder_there(dir: &std::path::Path) -> Result<PathBuf, ApiError> {
+    reach::folder(dir, reach::PATIENT).ok_or_else(|| {
+        bad(format!(
+            "the export folder {} is not there. Check that its drive is connected, \
+             or choose another in Settings.",
+            dir.display()
+        ))
+    })
 }
 
 /// The export folder in effect: the setting, or `<data>/exports`.
@@ -1950,19 +1996,45 @@ fn from_app(st: &AppState, headers: &HeaderMap) -> bool {
 
 const DESKTOP_HEADER: &str = "x-photorx-desktop";
 
+/// Where the folder browser may go: home, config's `browse`, the open
+/// library, and the drives connected now, unless config hides them.
+fn places(st: &AppState) -> browse::Places {
+    let cfg = st.config.get();
+    let drives = if cfg.hide_drives {
+        Vec::new()
+    } else {
+        drives::connected(st.home.as_deref(), &st.data)
+    };
+    let library = st.without.is_none().then(|| st.opened());
+    browse::Places::new(st.home.clone(), &cfg.browse).with_drives(library, drives)
+}
+
+/// The answer when a drive gives none.
+fn silent(path: &str) -> ApiError {
+    ApiError(
+        StatusCode::GATEWAY_TIMEOUT,
+        format!("{path} is not answering. Check that its drive is connected."),
+    )
+}
+
 /// A folder chosen for a setting, the library or a save: from the folder
 /// browser, inside a place it may open; or, from the desktop app's own
 /// window, any folder in full (its system folder dialog goes anywhere the
 /// person at the computer can). Canonical, and a folder.
 fn chosen_folder(st: &AppState, headers: &HeaderMap, path: &str) -> Result<PathBuf, ApiError> {
-    let found = if path.starts_with('/') && from_app(st, headers) {
-        std::path::Path::new(path).canonicalize().ok()
-    } else {
-        st.places.hold_read().resolve(path)
-    };
-    found
-        .filter(|p| p.is_dir())
-        .ok_or_else(|| bad(format!("{path}: not a folder photoRx may open")))
+    let anywhere = path.starts_with('/') && from_app(st, headers);
+    let places = places(st);
+    let asked = path.to_owned();
+    reach::ask(std::path::Path::new(path), reach::PATIENT, move |p| {
+        let found = if anywhere {
+            p.canonicalize().ok()
+        } else {
+            places.resolve(&asked)
+        };
+        found.filter(|p| p.is_dir())
+    })
+    .ok_or_else(|| silent(path))?
+    .ok_or_else(|| bad(format!("{path}: not a folder photoRx may open")))
 }
 
 /// Change some settings: `{"auto_advance": true}`. `export_dir` and
@@ -2105,8 +2177,14 @@ async fn switch_library(
         (Some(rel), None) => chosen_folder(&st, &headers, &rel)?,
         (None, Some(full)) => {
             let p = PathBuf::from(full);
-            if st.config.get().find(&p).is_none() || !p.is_dir() {
+            if st.config.get().find(&p).is_none() {
                 return Err(bad("not a library photoRx knows"));
+            }
+            if reach::folder(&p, reach::PATIENT).is_none() {
+                let name = folder_name(&p);
+                return Err(bad(format!(
+                    "{name} is not there. Check that its drive is connected."
+                )));
             }
             p
         }
@@ -2208,6 +2286,7 @@ async fn moved_library(
     Json(req): Json<MovedLibrary>,
 ) -> ApiResult<Json<SettingsView>> {
     let window = from_app(&st, &headers);
+    let known = req.known.clone();
     let st2 = st.clone();
     tokio::task::spawn_blocking(move || -> ApiResult<()> {
         let to = chosen_folder(&st2, &headers, &req.path)?;
@@ -2224,8 +2303,8 @@ async fn moved_library(
     })
     .await
     .map_err(|e| anyhow::anyhow!(e))??;
-    // The one that should be open: open it.
-    if st.without.is_some() {
+    // The one that is open, or should be: open it.
+    if st.without.is_some() || st.library == std::path::Path::new(&known) {
         start_again(&st);
     }
     let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
@@ -2265,7 +2344,9 @@ async fn delete_library(
             // another) falls back to the library in use.
             if c.library.as_deref() == Some(target.as_path()) {
                 let open = (!in_use).then(|| st.opened());
-                let next = c.listed().find(|l| l.path.is_dir());
+                let next = c
+                    .listed()
+                    .find(|l| reach::folder(&l.path, reach::BRIEF).is_some());
                 c.library = open.or(next.map(|l| l.path.clone()));
             }
             Ok(())
@@ -2452,6 +2533,9 @@ async fn backup_now(State(st): State<Shared>, headers: HeaderMap) -> ApiResult<J
 struct BrowseList {
     /// Folders in full, beyond home.
     folders: Vec<String>,
+    /// Offer the connected drives too; as it was, if not said.
+    #[serde(default)]
+    drives: Option<bool>,
 }
 
 /// Change the folders beyond home that the folder browser may open
@@ -2489,10 +2573,12 @@ async fn set_browse(
     st.config
         .update(|cfg| -> Result<(), String> {
             cfg.browse = list.clone();
+            if let Some(show) = req.drives {
+                cfg.hide_drives = !show;
+            }
             Ok(())
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    *st.places.hold_write() = browse::Places::new(st.home.clone(), &list);
     let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }
@@ -2514,7 +2600,7 @@ struct DirQuery {
 /// everything in the library, so this opens nothing new to it.
 fn places_for(st: &AppState, library: bool) -> ApiResult<browse::Places> {
     if !library {
-        return Ok(st.places.hold_read().clone());
+        return Ok(places(st));
     }
     let opened = st.opened();
     let root = opened
@@ -2529,11 +2615,18 @@ async fn list_dirs(
     State(st): State<Shared>,
     Query(q): Query<DirQuery>,
 ) -> ApiResult<Json<browse::Listing>> {
-    tokio::task::spawn_blocking(move || places_for(&st, q.library).map(|p| p.list(&q.path)))
-        .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??
-        .map(Json)
-        .ok_or_else(not_found)
+    tokio::task::spawn_blocking(move || {
+        let places = places_for(&st, q.library)?;
+        let path = q.path.clone();
+        reach::ask(std::path::Path::new(&q.path), reach::PATIENT, move |_| {
+            places.list(&path)
+        })
+        .ok_or_else(|| silent(&q.path))
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??
+    .map(Json)
+    .ok_or_else(not_found)
 }
 
 #[derive(Deserialize)]
@@ -2552,16 +2645,35 @@ async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let places = places_for(&st, req.library)?;
     let name = req.name.trim().to_owned();
     if !browse::plain_name(&name) {
         return Err(bad(
             "a folder name, without slashes, not starting with a dot",
         ));
     }
-    let parent = places.resolve(&req.path).ok_or_else(not_found)?;
-    writable_target(&st, &parent.join(&name))?;
-    let dir = parent.join(&name);
+    tokio::task::spawn_blocking(move || {
+        let places = places_for(&st, req.library)?;
+        let at = req.path.clone();
+        reach::ask(std::path::Path::new(&req.path), reach::PATIENT, move |_| {
+            make_dir(&st, &places, &at, &name)
+        })
+        .ok_or_else(|| silent(&req.path))?
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map(Json)
+}
+
+/// Make the folder `name` in `path`, a folder in one of the places.
+fn make_dir(
+    st: &AppState,
+    places: &browse::Places,
+    path: &str,
+    name: &str,
+) -> ApiResult<browse::Listing> {
+    let parent = places.resolve(path).ok_or_else(not_found)?;
+    let dir = parent.join(name);
+    writable_target(st, &dir)?;
     std::fs::create_dir(&dir).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => {
             ApiError(StatusCode::CONFLICT, format!("{name} is already there"))
@@ -2570,7 +2682,7 @@ async fn new_dir(
             StatusCode::FORBIDDEN,
             format!(
                 "no permission to make a folder in {}",
-                shown_path(&st, &parent)
+                shown_path(st, &parent)
             ),
         ),
         _ => ApiError(
@@ -2581,7 +2693,6 @@ async fn new_dir(
     places
         .wire(&dir)
         .and_then(|p| places.list(&p))
-        .map(Json)
         .ok_or_else(not_found)
 }
 
@@ -2630,12 +2741,7 @@ async fn start_export(
     }
     // Checked before anything is made in it, in case the library moved
     // (a different --root) since the folder was chosen.
-    let base = base.canonicalize().map_err(|_| {
-        bad(format!(
-            "the export folder {} is gone; choose another in Settings",
-            base.display()
-        ))
-    })?;
+    let base = export_folder_there(&base)?;
     writable_target(&st, &base)?;
     let dest = if sub.is_empty() {
         base
@@ -3352,17 +3458,21 @@ fn cached_thumb(
     edit: Option<&str>,
 ) -> anyhow::Result<Vec<u8>> {
     let src = st.library.join(rel);
+    // Without the library's drive there is only what the cache has.
+    let away = st.presence.why().is_some() && !rel.starts_with('/');
     // Full size, when the file already holds a JPEG: sent as it is, and not
     // cached (it costs only a read, and the cache would hold a copy of
     // every photo ever zoomed). Not for an edited photo, which is rendered.
     if tier == Tier::Full
         && edit.is_none()
+        && !away
         && let Some(bytes) = media::full_as_is(&src, kind)?
     {
         return Ok(bytes);
     }
     let fp = match fp {
         Some(fp) => fp,
+        None if away => anyhow::bail!(not_connected(st)),
         None => {
             let fp = media::fingerprint(&src)?.to_vec();
             st.db().execute(
@@ -3393,6 +3503,9 @@ fn cached_thumb(
     ));
     if let Ok(bytes) = std::fs::read(&file) {
         return Ok(bytes);
+    }
+    if away {
+        anyhow::bail!(not_connected(st));
     }
     let bytes = match edit {
         None => media::render(&src, kind, tier)?,
@@ -5144,6 +5257,14 @@ impl EditExport {
     }
 }
 
+/// Why a photo's file cannot be read now.
+fn not_connected(st: &AppState) -> String {
+    format!(
+        "{} is not connected. Your stars and edits are safe.",
+        folder_name(&st.library)
+    )
+}
+
 /// A photo's file in the library and its name, if it is there.
 fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiError> {
     let row: Option<(String, String, String)> = st
@@ -5157,6 +5278,9 @@ fn photo_file(st: &AppState, id: i64) -> Result<(PathBuf, String, String), ApiEr
         .optional()?;
     let (rel, kind, name) =
         row.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "no such photo".into()))?;
+    if st.presence.why().is_some() && !rel.starts_with('/') {
+        return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, not_connected(st)));
+    }
     Ok((st.library.join(rel), kind, name))
 }
 
@@ -5781,17 +5905,9 @@ fn save_folder(
             if settings.export_dir.is_none() {
                 std::fs::create_dir_all(&d).map_err(|e| anyhow::anyhow!("{}: {e}", d.display()))?;
             }
-            d.canonicalize().map_err(|_| {
-                bad(format!(
-                    "the export folder {} is gone; choose another in Settings",
-                    d.display()
-                ))
-            })?
+            export_folder_there(&d)?
         }
     };
-    if !dir.is_dir() {
-        return Err(bad(format!("{} is not a folder", dir.display())));
-    }
     writable_target(st, &dir)?;
     Ok(dir)
 }
@@ -7046,10 +7162,16 @@ struct CardPhotos {
 /// The folder Import last used, or the library, if that has gone. The
 /// library and the folder, resolved.
 fn import_base(st: &AppState) -> ApiResult<(PathBuf, PathBuf)> {
-    let library = st
-        .opened()
-        .canonicalize()
-        .map_err(|e| bad(format!("the library: {e}")))?;
+    // Not into the empty folder its drive is connected at: the photos would
+    // land on the computer's own disk, out of sight once the drive is back.
+    let library = reach::folder(&st.opened(), reach::PATIENT)
+        .filter(|_| st.presence.why().is_none())
+        .ok_or_else(|| {
+            let name = folder_name(&st.library);
+            bad(format!(
+                "{name} is not there. Check that its drive is connected."
+            ))
+        })?;
     let last = crate::settings::load(&st.db(), &st.config.get(), &st.view)?.import_dir;
     let base = last
         .and_then(|d| library.join(d).canonicalize().ok())

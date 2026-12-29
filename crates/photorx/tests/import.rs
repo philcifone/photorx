@@ -55,9 +55,24 @@ fn a_library_outside_home_can_be_imported_into() {
     let (status, year) = get("/api/dirs?library=true&path=ALL%20UPLOADS/2026");
     assert_eq!(status, 200, "{year}");
     assert_eq!(get("/api/dirs?library=true&path=..").0, 404);
-    // Nor does this open the library to the other folder choices.
+    // For the other folder choices (an export into the library) it is a place
+    // beside home; what is around it is not.
     let full = real.canonicalize().unwrap();
-    assert_eq!(get(&format!("/api/dirs?path={}", full.display())).0, 404);
+    let dirs = |p: &std::path::Path| get(&format!("/api/dirs?path={}", p.display()));
+    let (status, there) = dirs(&full);
+    assert_eq!(status, 200, "{there}");
+    assert!(there.contains(r#""name":"Home""#), "{there}");
+    assert_eq!(dirs(full.parent().unwrap()).0, 404);
+    // A folder made in the library from there can take the exports.
+    let made = serde_json::json!({ "path": full, "name": "Exports" });
+    let (status, said) = post("/api/dirs", made);
+    assert_eq!(status, 200, "{said}");
+    let exports = serde_json::json!({ "export_dir": full.join("Exports") });
+    let (status, said) = s.send("PATCH", "/api/settings", true, &exports.to_string());
+    assert_eq!(status, 200, "{said}");
+    assert!(full.join("Exports").is_dir());
+    let (_, settings) = get("/api/settings");
+    assert!(settings.contains("library/Exports"), "{settings}");
     // New folder there.
     let made = serde_json::json!({ "path": "ALL UPLOADS", "name": "2027", "library": true });
     assert_eq!(post("/api/dirs", made).0, 200);

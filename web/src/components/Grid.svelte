@@ -20,6 +20,7 @@
   import { ThumbQueue } from '../lib/thumbqueue';
 
   let {
+    away,
     photos,
     scroller,
     current = null,
@@ -41,6 +42,8 @@
     onhold,
     onsweep,
   }: {
+    /** The library's drive is not there. */
+    away: boolean;
     photos: Photo[];
     /** The element that scrolls (the stage), whose scroll position we follow. */
     scroller: HTMLElement | undefined;
@@ -279,6 +282,10 @@
 
   // Photos whose thumbnail could not be made (unsupported or damaged).
   let failed = $state(new Set<number>());
+  // Those not made for want of the drive are asked for again once it is back.
+  $effect(() => {
+    if (!away) failed = new Set();
+  });
 
   // The label a photo wears, if its kind is switched on.
   const labelOf = $derived.by(() => {
