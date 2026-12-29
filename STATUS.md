@@ -8,6 +8,9 @@ Updated 2026-12-29.
 
 ## Released
 
+- **0.20.0** (2026-12-29), tagged and pushed: a library inside another shares its stars
+  and edits, a page for adding a library, the Libraries menu, connected drives in the
+  folder picker, and a library that stays open without its drive. Schema 8, config 2.
 - **0.19.2** (2026-12-29), tagged and pushed, GitHub Release up: quick scans, no
   scans by the clock, imports ahead of scans and listed as they land, the scan
   window behind the arrows, open cards compared again (SPEC 3.4, 9.1). Schema 7.
@@ -25,7 +28,7 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
-- **0.20.0:** your word to merge `release-0.20.0`, push and tag.
+- **0.20.0:** the desktop package (`docs/release.md`, "The desktop package").
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -44,14 +47,9 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0** is on branch `release-0.20.0`: CHANGELOG, README, site and version done. Left:
-  the merge, the push, the trial release build, the tag, then the desktop package.
-  Rehearsed on a copy of the desktop's own databases with the real NAS: the first start
-  took 2 seconds and lost nothing (122 photos with marks, 10 edits); with the share hidden
-  from photoRx the notice came, and it went on by itself.
-  Not tried: a NAS that stops answering (a frozen mounted drive was), the desktop app's
-  window with a drive gone, a Mac, and a rename made on the NAS or another computer,
-  which photoRx sees at its next look, not at once.
+- Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
+  desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
+  computer, which photoRx sees at its next look, not at once.
 - Not tried in 0.19.2: an import from your real card.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
