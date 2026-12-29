@@ -11,22 +11,19 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ## 0.20.0: a library inside a library shares its index
 
-A release of its own. Needs a short brief, approved by Phil, before it is built.
+A release of its own. Built from `docs/briefs/shared-index.md`; the page's
+options are in `docs/options/library/`.
 
 - A library in a folder of another (`photography/ALL UPLOADS` in `photography`)
   becomes a view of the top one's database: the photos whose path starts with
   that folder. Flags, stars, keywords and edits made in one show in the other,
   and opening it needs no first scan.
 - The databases there are today are merged once, after a backup of each.
-- To settle: a photo marked differently in both, settings each library has of
-  its own (excluded folders, Import's folder), and what adding the outer
-  library later does.
-- The real case: `photography` (`libraries/5`) holds two libraries,
-  `ALL UPLOADS` (`libraries/2`) and `analog` (`libraries/3`), and was itself added
-  last, so "the outer one later" is what happened.
-- What a merge carries: `decisions`, `edits`, `photo_keywords` and `written`, all keyed
-  by the photo's number in its own database, and the library's settings (`excluded`,
-  `import_dir`). Photos match by path under the outer folder.
+- A page for adding a library: choose the main folder, exclude before the first
+  scan, then make folders inside it libraries too.
+- Remove a library without losing its marks; forgetting them is a separate choice.
+- A folder renamed on disk is followed without opening its photos, and its
+  settings follow it.
 
 ## 0.21.0: gradients and flips, from the tools already there
 

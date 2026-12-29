@@ -1,9 +1,9 @@
 # Brief: a library inside a library shares its index (0.20.0)
 
-Size: big feature in the backend, almost nothing on screen. Hard to undo:
+Size: big feature: the backend, and a new page for adding a library. Hard to undo:
 it moves decisions between databases and changes `config.toml` and the
-schema. Not built; four questions wait for Phil (below, each with one
-option recommended).
+schema. Not built. How it works is settled below; the page for adding a
+library waits for Phil's picks (`docs/options/library/`).
 
 **Problem.** `ALL UPLOADS` and `analog` are folders of `photography`, and
 all three are libraries with a database each. A photo picked in one is
@@ -13,11 +13,14 @@ blank in the other, and photoRx reads the same files once per database.
 `photography` to find the picks among everything else.
 
 **Done looks like.** One set of marks, whichever library is open. Opening
-an inner library needs no first scan. Nothing marked today is lost.
+an inner library needs no first scan. Someone new adds their main folder,
+excludes what they don't want before the first scan, and learns that
+folders inside can be libraries too. A folder renamed on disk keeps
+everything photoRx knows about it.
 
 **Must keep.** Photos are never touched; old data folders open; libraries
-that are not inside one another stay separate. Out of scope: anything new
-to see beyond a changed sentence or two in Settings.
+that are not inside one another stay separate. Out of scope: photoRx
+renaming folders itself (it never changes the library).
 
 ## What is in the databases today
 
@@ -97,97 +100,88 @@ releases and any inner library added from now on.
 - Import compares a card with the whole shared index, so it also knows
   photos that are elsewhere in `photography`.
 
-## Questions
+## How it works
 
-### 1. A photo marked differently in both
+### Two databases that are there already
 
-- **A (recommended). The newest wins, and the other is set aside.** Flag,
-  stars, label and texts are taken one by one: a mark beats a blank, and
-  where both have one, the later change wins. Of two edits, the later one.
-  Keywords are added together. What lost is kept in a table, `set_aside`.
-  To get it back: `photorx set-aside` lists them, `photorx set-aside use 3`
-  swaps the two, so the swap can be undone too. No screen, since there are
-  no such photos today.
-- **B. The outer library always wins**, the inner is set aside. Easier to
-  predict, but an old mark can beat yesterday's.
-- **C. Ask for each photo.** The most control; a new screen for 0 photos.
+Only for data folders from before 0.20.0: a new one never has two databases
+for the same photo.
 
-The catch in A: a mark cleared in one library but not the other comes back,
-and so does a keyword removed in only one.
+- A photo marked in both: a mark beats a blank, and where both have one the
+  later change wins, flag, stars, label and texts each on their own. Of two
+  edits, the later. Keywords are added together.
+- Proposed, simpler than first agreed: what lost is not kept in a table with
+  commands of its own, since the backup below has it.
+- The merge runs at the first start of 0.20.0, as schema updates do.
+  `photorx merge --dry-run` says what it would do and changes nothing.
+  1. **Backups:** each database to its own `backups/before-shared-index.db`,
+     and `config.toml` beside itself; pruning never takes them. No copy, no
+     merge: photoRx starts with the libraries separate and says why.
+  2. **One transaction,** written only to the outer database, reading the
+     inner marks from the copies, and noting which libraries are in.
+  3. **`config.toml`** replaced in one step.
+- Stopped during 2, SQLite undoes it and the next start runs it again;
+  between 2 and 3, the note says only 3 is left.
+- Going back: stop, put back the outer copy and `config.toml`, install
+  0.19.2. Marks made since are not in the copies.
+- Rehearsed on copies: 0.3 s, 122 marked photos and 10 edits, none lost;
+  killed just before the end, it opened as it was and a second run finished.
 
-### 2. Settings each library has of its own
+### Settings
 
-Excluded folders:
+- Excluded folders are one list, on the shared index. Excluded in the outer
+  library is excluded in every library inside it. An inner library shows and
+  changes its own part. A folder that is a library cannot be excluded whole;
+  if one is already so at the merge, it keeps its own database.
+- Import's folder is each library's own.
 
-- **A (recommended). One list, on the shared index.** An inner library
-  shows and changes the part inside it. The merge adds the lists together.
-  Excluding a whole folder that is itself a library is refused; if that is
-  already so at the merge, that library keeps its own database.
-- **B. A list per library.** A folder could be hidden in one and shown in
-  the other, but it is then scanned anyway, and every query must filter.
+### Adding a library
 
-Import's folder:
+- One page, on the first start and from Settings: choose the folder, exclude,
+  add. Layout and words: the options page.
+- Nothing is scanned until Add. The page lists folders one level at a time as
+  they are opened (`GET /api/dirs` does this now), so it cannot say how many
+  photos are in them.
+- So the server must run with no library yet. Today it stops without one, and
+  the desktop app asks with the system's dialog and scans at once.
+- Adding a folder inside a library makes a view: nothing is scanned.
+- Adding the outer library later starts its index from the inner ones (128,478
+  photos in half a second on copies), then scans only the rest.
 
-- **A (recommended). One per library.** `photography` keeps
-  `ALL UPLOADS/2026`, `ALL UPLOADS` gets the same folder as `2026`, and
-  `analog` starts at its top until used.
-- **B. One for all,** the last used; often outside the library that is open.
+### Removing a library
 
-### 3. Adding the outer later, removing one
+- **Remove is soft, for any library, in any order:** it leaves the list, and
+  its index stays. Adding the folder again finds it. The outer one can go
+  while inner ones stay, since the index they share stays too.
+- **Forget** is a separate choice, off by default: it deletes the index and
+  its backups. Only for an outer library, and refused while a library inside
+  it is listed.
+- Today's Delete removes the library's database folder, which for an inner
+  library would now be the outer one's. A test guards this first.
 
-Adding the outer library after the inner ones:
+### A folder renamed on disk
 
-- **A (recommended). The new index starts from the inner ones.** Their
-  photos, headers and marks are copied in, then the scan reads only the
-  rest. Tried on copies: 128,478 photos in half a second, instead of up to
-  63 GB read again. It is the same routine as the merge, with one more step.
-- **B. Scan everything, then merge the marks.** Less code, all that reading.
-- **C. Keep them separate** until asked to join.
+Tried with 0.19.2 on a throwaway library: flags, stars, keywords and an edit
+all follow a renamed folder, with photoRx running or stopped. Three things are
+wrong today:
 
-Removing an inner library:
+1. **It opens every photo under the folder,** one after another, to check its
+   fingerprint: 56 ms each on the NFS share, so near two hours for `ALL
+   UPLOADS`, though one name changed.
+2. **It does so inside a write transaction** (read in `scan.rs`, not timed), so
+   saving a flag would fail for as long as it takes.
+3. **Settings do not follow:** an excluded folder under the renamed one came
+   back into the library. Import's folder and an inner library's path are kept
+   by name too, so they would be lost the same way.
 
-- **A (recommended). Only its name goes.** Its marks stay in
-  `photography`; adding it again brings it back at once. The Delete
-  question must say this, since today it says the marks go.
-- **B. Its marks go too,** from `photography` as well.
+So:
 
-Removing the outer library while inner ones remain:
-
-- **A (recommended). Refused,** naming the inner libraries to remove first.
-- **B. Split it:** each inner library gets its own database again, then the
-  outer one is deleted. More code, for something rare.
-
-### 4. How the merge runs
-
-- **A (recommended). By itself, at the first start of 0.20.0,** as schema
-  updates do, with the result in the log. Before that,
-  `photorx merge --dry-run` prints what it would do and changes nothing.
-- **B. A button in Settings.** Nothing moves until pressed, but both ways
-  of working must be kept going until then.
-- **C. Only the command.**
-
-Whichever starts it, the steps are the same:
-
-1. **Backups.** Each database to its own `backups/before-shared-index.db`,
-   and `config.toml` beside itself; the daily pruning never takes them. No
-   copy, no merge: photoRx starts with the libraries separate and says why.
-2. **One transaction,** written only to `photography`'s database. The inner
-   marks are read from the backup copies. The same transaction notes which
-   libraries are in.
-3. **`config.toml`** is replaced in one step, pointing the inner libraries
-   at the shared index.
-
-**If it stops halfway:** during 2, SQLite undoes all of it at the next
-opening and the merge runs again. Between 2 and 3, the note says the marks
-are in, so only 3 is done.
-
-**Going back:** stop photoRx, put back `photography`'s copy and
-`config.toml`, install 0.19.2. The inner databases stay where they are,
-untouched, until Phil deletes them (305 MB with their backups). Marks made
-after the merge are not in the copies, so going back is cheap in the first
-days and dearer later.
-
-**Rehearsed on copies:** the merge took 0.3 s and ended with 122 marked
-photos and 10 edits, none lost. Killed just before the end, the database
-opened as it was before, and a second run finished. Not rehearsed: two
-marks on one photo, since there are none; tests will make some.
+- A photo is taken as moved, unopened, when its name, size and modified time
+  match one missing photo and no other. In `ALL UPLOADS` that settles 99.4% of
+  photos; the copies left (766) all have the same contents as their twins.
+  Where several match, the fingerprint decides, as now.
+- Fingerprints are read before the transaction starts, by several workers.
+- When a folder's photos all moved to one new folder, what is kept by name
+  follows: excluded folders, Import's folder, the library's own entry.
+- A library whose top folder was renamed or moved shows "Folder not found"
+  with a key to find it. Paths are relative to it, so nothing is scanned anew.

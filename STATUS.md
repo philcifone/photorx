@@ -43,8 +43,9 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0:** the brief is written (`docs/briefs/shared-index.md`); its four
-  questions wait for Phil. Nothing is being built.
+- **0.20.0:** the backend is settled (`docs/briefs/shared-index.md`); the page for
+  adding a library waits for Phil's picks (`docs/options/library/`). Nothing is
+  being built.
 - Not tried in 0.19.2: an import from your real card.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
@@ -52,8 +53,8 @@ Updated 2026-12-29.
 
 ## Next up
 
-- **0.20.0** (ROADMAP): libraries inside a library share one index, once the brief
-  is answered.
+- **0.20.0** (ROADMAP): libraries inside a library share one index, once the page
+  is picked.
 - **0.21.0** (ROADMAP): gradients and flips, toward making cards; starts with a
   brainstorm with Phil.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
