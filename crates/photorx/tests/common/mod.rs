@@ -59,12 +59,17 @@ impl Server {
             .spawn()
             .unwrap();
         let server = Server { child, port };
+        server.up();
+        server
+    }
+
+    /// Until it answers.
+    pub fn up(&self) {
         let start = Instant::now();
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        while TcpStream::connect(("127.0.0.1", self.port)).is_err() {
             assert!(start.elapsed() < Duration::from_secs(30), "never answered");
             std::thread::sleep(Duration::from_millis(50));
         }
-        server
     }
 
     /// Send a request, signed in or not; its status and the whole answer as

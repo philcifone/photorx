@@ -26,7 +26,7 @@ use crate::edit::looks::{self, Look, LookError};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
-use crate::{assets, browse, export, logs, marks, moves, scan, view, watch};
+use crate::{adding, assets, browse, export, logs, marks, moves, scan, view, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -40,6 +40,12 @@ const OLD_TOKEN_COOKIE: &str = "photorx_token";
 /// The token cookie's name for a server on `port` (D-83).
 pub fn token_cookie(port: u16) -> String {
     format!("photorx_token_{port}")
+}
+
+/// Why no library is open.
+pub struct Without {
+    /// The chosen one's folder, which is not there; None: none was chosen.
+    pub gone: Option<PathBuf>,
 }
 
 /// Shared server state.
@@ -89,6 +95,8 @@ pub struct AppState {
     pub excluded: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Whether the library's mount is read-only (the second guard, SPEC 2.1).
     pub library_read_only: bool,
+    /// No library is open; an empty one stands in (SPEC 3.8).
+    pub without: Option<Without>,
     /// The header pass (headers.rs) is running.
     pub reading_headers: AtomicBool,
     /// Threads the header pass uses.
@@ -255,6 +263,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/settings", get(get_settings).patch(patch_settings))
         .route("/api/backup", post(backup_now))
         .route("/api/library", post(switch_library).delete(delete_library))
+        .route("/api/library/look", get(look_at_folder))
+        .route("/api/library/moved", post(moved_library))
         .route("/api/library/forget", post(forget_library))
         .route(
             "/api/marks",
@@ -1528,6 +1538,9 @@ struct DownloadsView {
 /// The library card (D-41).
 #[derive(Serialize)]
 struct LibraryView {
+    /// `open`; `none`: photoRx has no library yet; `gone`: the chosen one's
+    /// folder (`path`) is not there.
+    state: &'static str,
     /// The library in use, as a full path.
     path: String,
     name: String,
@@ -1548,6 +1561,9 @@ struct OtherLibrary {
     name: String,
     /// Its folder is gone (or unreachable).
     missing: bool,
+    /// So is the folder its index starts from: it can be looked for
+    /// elsewhere (`/api/library/moved`).
+    lost: bool,
     /// The library whose marks it shares, being inside it.
     inside: Option<String>,
     /// Those that share its marks and are on the list: it cannot be forgotten.
@@ -1596,6 +1612,7 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
         path: l.path.to_string_lossy().into_owned(),
         name: folder_name(&l.path),
         missing: !l.path.is_dir(),
+        lost: !l.top().is_dir(),
         inside: (!l.inside.is_empty()).then(|| folder_name(&l.top())),
         used_by: cfg
             .sharing(&l.folder, &l.path)
@@ -1603,11 +1620,17 @@ fn settings_view(st: &AppState, settings: crate::settings::Settings, window: boo
             .map(|l| folder_name(&l.path))
             .collect(),
     };
+    let (state, at) = match &st.without {
+        None => ("open", opened.clone()),
+        Some(Without { gone: None }) => ("none", PathBuf::new()),
+        Some(Without { gone: Some(g) }) => ("gone", g.clone()),
+    };
     let library = LibraryView {
-        path: opened.to_string_lossy().into_owned(),
-        name: folder_name(&opened),
+        state,
+        path: at.to_string_lossy().into_owned(),
+        name: folder_name(&at),
         pinned: st.pinned,
-        rel: st.places.hold_read().wire(&opened),
+        rel: st.places.hold_read().wire(&at),
         others: cfg
             .listed()
             .filter(|l| l.path != opened)
@@ -2045,6 +2068,15 @@ struct SwitchLibrary {
     /// Or one of the libraries photoRx knows, as its full path.
     #[serde(default)]
     known: Option<String>,
+    /// With `path`: the folders in it to leave out, and those to be
+    /// libraries too, from its top.
+    #[serde(default)]
+    excluded: Vec<String>,
+    #[serde(default)]
+    inside: Vec<String>,
+    /// With `path`: a marks file to put back.
+    #[serde(default)]
+    restore: Option<String>,
 }
 
 /// Switch to another library (D-41): remember it in `config.toml`, answer,
@@ -2068,6 +2100,7 @@ async fn switch_library(
             "an export is running; switch when it is done".into(),
         ));
     }
+    let adding = req.path.is_some();
     let target = match (req.path, req.known) {
         (Some(rel), None) => chosen_folder(&st, &headers, &rel)?,
         (None, Some(full)) => {
@@ -2091,17 +2124,35 @@ async fn switch_library(
             Json(serde_json::json!({ "restarting": false, "name": name, "path": target })),
         ));
     }
-    st.config
-        .update(|c| -> Result<(), String> {
-            c.register(&target, &st.data, &|l, inside| {
-                crate::share::left_out(&st.data, l, inside).unwrap_or(true)
-            });
-            c.library = Some(target.clone());
-            Ok(())
-        })
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    if adding && st.config.get().listed().all(|l| l.path != target) {
+        let choices = adding::Choices {
+            excluded: req.excluded,
+            inside: req.inside,
+            restore: req.restore,
+        };
+        let (st2, top) = (st.clone(), target.clone());
+        tokio::task::spawn_blocking(move || adding::add(&st2.config, &st2.data, &top, &choices))
+            .await
+            .map_err(|e| anyhow::anyhow!(e))?
+            .map_err(|e| bad(format!("{e:#}")))?;
+    } else {
+        st.config
+            .update(|c| -> Result<(), String> {
+                c.library = Some(target.clone());
+                Ok(())
+            })
+            .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    }
     tracing::info!("switching to the library {}", target.display());
-    // Answer first, then start again: the page waits for the new library.
+    start_again(&st);
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({ "restarting": true, "name": name, "path": target })),
+    ))
+}
+
+/// Answer first, then start again: the page waits for the new library.
+fn start_again(st: &AppState) {
     let token = st.token.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -2110,10 +2161,75 @@ async fn switch_library(
         // new one is chosen and opens at the next start.
         tracing::error!("could not restart ({e}); the new library opens at the next start");
     });
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(serde_json::json!({ "restarting": true, "name": name, "path": target })),
-    ))
+}
+
+#[derive(Deserialize)]
+struct LookQuery {
+    /// The folder to add, as the folder browser (or the desktop app's
+    /// dialog) gave it.
+    path: String,
+    /// The folder in it to list, from its top.
+    #[serde(default)]
+    at: String,
+}
+
+/// A folder that may become a library: the folders in it, and what photoRx
+/// knows of it from before.
+async fn look_at_folder(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Query(q): Query<LookQuery>,
+) -> ApiResult<Json<adding::Look>> {
+    tokio::task::spawn_blocking(move || {
+        let top = chosen_folder(&st, &headers, &q.path)?;
+        if top.starts_with(&st.data) {
+            return Err(bad("that is photoRx's own data folder"));
+        }
+        adding::look(&st.config.get(), &st.data, &top, &q.at)
+            .map(Json)
+            .map_err(|e| bad(format!("{e:#}")))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!(e))?
+}
+
+#[derive(Deserialize)]
+struct MovedLibrary {
+    /// A known library whose folder is not there.
+    known: String,
+    /// Where it is now (for one inside another, where that one is).
+    path: String,
+}
+
+/// A library's folder was moved: look for it there from now on.
+async fn moved_library(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<MovedLibrary>,
+) -> ApiResult<Json<SettingsView>> {
+    let window = from_app(&st, &headers);
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || -> ApiResult<()> {
+        let to = chosen_folder(&st2, &headers, &req.path)?;
+        if to.starts_with(&st2.data) {
+            return Err(bad("that is photoRx's own data folder"));
+        }
+        adding::moved(
+            &st2.config,
+            &st2.data,
+            std::path::Path::new(&req.known),
+            &to,
+        )
+        .map_err(|e| bad(format!("{e:#}")))
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!(e))??;
+    // The one that should be open: open it.
+    if st.without.is_some() {
+        start_again(&st);
+    }
+    let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
+    Ok(Json(settings_view(&st, settings, window)))
 }
 
 #[derive(Deserialize)]
@@ -2123,18 +2239,20 @@ struct DeleteLibrary {
 }
 
 /// Take a library off the list. Nothing of it goes: its index stays, for the
-/// libraries inside it and for when it is added again. Not the library in use
-/// (switch away first).
+/// libraries inside it and for when it is added again. Taking off the one in
+/// use starts photoRx again, with the first other that is there, or none.
 async fn delete_library(
     State(st): State<Shared>,
     headers: HeaderMap,
     Json(req): Json<DeleteLibrary>,
 ) -> ApiResult<Json<SettingsView>> {
     let target = PathBuf::from(&req.known);
-    if target == st.opened() {
+    let in_use = target == st.opened()
+        || st.without.is_some() && st.config.get().library.as_ref() == Some(&target);
+    if in_use && (st.pinned || exporting(&st) || st.import.busy()) {
         return Err(ApiError(
             StatusCode::CONFLICT,
-            "this library is in use; switch to another first".into(),
+            "this library is in use".into(),
         ));
     }
     if st.config.get().find(&target).is_none() {
@@ -2146,12 +2264,17 @@ async fn delete_library(
             // The choice for the next start (when this run is pinned to
             // another) falls back to the library in use.
             if c.library.as_deref() == Some(target.as_path()) {
-                c.library = Some(st.opened());
+                let open = (!in_use).then(|| st.opened());
+                let next = c.listed().find(|l| l.path.is_dir());
+                c.library = open.or(next.map(|l| l.path.clone()));
             }
             Ok(())
         })
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     tracing::info!("removed the library {} from the list", target.display());
+    if in_use {
+        start_again(&st);
+    }
     let settings = crate::settings::load(&st.db(), &st.config.get(), &st.view)?;
     Ok(Json(settings_view(&st, settings, from_app(&st, &headers))))
 }

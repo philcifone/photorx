@@ -46,6 +46,11 @@ impl Nested {
         open.scanned();
         open
     }
+    /// Without `--root`: the library chosen before, or none.
+    fn start(&self) -> Open {
+        let token = format!("--token={TOKEN}");
+        Open(Server::open(&self.dir(), None, "info", &[&token]))
+    }
     fn stderr(&self) -> String {
         std::fs::read_to_string(self.dir().join("stderr")).unwrap()
     }
@@ -79,9 +84,25 @@ impl Open {
     fn until(&self, what: &str, done: impl Fn(&Open) -> bool) {
         let start = Instant::now();
         while !done(self) {
-            assert!(start.elapsed() < Duration::from_secs(20), "waiting: {what}");
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "waiting: {what}: {}",
+                self.get("/api/status")
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+    /// Its answer to a change it starts again for, once it is back.
+    fn again(&self, method: &str, path: &str, body: Value) -> Value {
+        let (code, v) = self.json(method, path, body);
+        assert!(code < 300, "{path}: {v}");
+        std::thread::sleep(Duration::from_millis(500));
+        self.0.up();
+        self.scanned();
+        v
+    }
+    fn library(&self) -> Value {
+        self.get("/api/settings")["library"].clone()
     }
     fn total(&self) -> i64 {
         self.get("/api/status")["photos"].as_i64().unwrap()
@@ -415,4 +436,177 @@ fn a_forgotten_library_is_put_back_from_its_marks() {
     );
     assert_eq!(s.json("POST", "/api/restored/read", Value::Null).0, 204);
     assert_eq!(s.get("/api/status")["restoring"], Value::Null);
+}
+
+#[test]
+fn a_first_library_is_chosen_on_the_page() {
+    let n = Nested::new();
+    for d in ["else/deeper", "trash", ".hidden"] {
+        std::fs::create_dir_all(n.outer().join(d)).unwrap();
+    }
+    std::fs::copy(n.outer().join("top.png"), n.outer().join("trash/x.png")).unwrap();
+    let before = files(&n.outer());
+    let s = n.start();
+    s.scanned();
+    let l = s.library();
+    assert_eq!((&l["state"], &l["others"]), (&json!("none"), &json!([])));
+    assert_eq!(s.total(), 0);
+    assert!(!n.dir().join("data/photorx.db").exists());
+
+    // What is in it, a folder at a time.
+    let v = s.get("/api/library/look?path=library");
+    assert_eq!(
+        (&v["name"], &v["known"]),
+        (&json!("library"), &json!(false))
+    );
+    let dirs: Vec<_> = v["dirs"].as_array().unwrap().iter().collect();
+    let names: Vec<_> = dirs.iter().map(|d| (&d["path"], &d["more"])).collect();
+    let (yes, no) = (json!(true), json!(false));
+    assert_eq!(
+        names,
+        [
+            (&json!("else"), &yes),
+            (&json!("trash"), &no),
+            (&json!("up"), &yes)
+        ]
+    );
+    let v = s.get("/api/library/look?path=library&at=up");
+    assert_eq!(v["dirs"][0]["path"], "up/deep");
+    for no in ["path=library&at=..", "path=/etc", "path=data", "path=nope"] {
+        let (code, _) = s.json("GET", &format!("/api/library/look?{no}"), Value::Null);
+        assert_eq!(code, 400, "{no}");
+    }
+
+    // A library inside cannot be in a folder left out.
+    let bad = json!({"path": "library", "excluded": ["up"], "inside": ["up/deep"]});
+    assert_eq!(s.json("POST", "/api/library", bad).0, 400);
+    assert_eq!(s.library()["state"], "none");
+
+    let add = json!({"path": "library", "excluded": ["trash", "else"], "inside": ["up"]});
+    s.again("POST", "/api/library", add);
+    let l = s.library();
+    assert_eq!(
+        (&l["state"], &l["name"]),
+        (&json!("open"), &json!("library"))
+    );
+    assert_eq!(
+        (&l["others"][0]["name"], &l["others"][0]["inside"]),
+        (&json!("up"), &json!("library"))
+    );
+    assert_eq!(s.total(), 3);
+    assert_eq!(
+        s.get("/api/settings")["settings"]["excluded"],
+        json!(["else", "trash"])
+    );
+    assert!(!n.dir().join("data/no-library").exists());
+    assert_eq!(files(&n.outer()), before);
+
+    // One inside it shares its scan, so has nothing to choose.
+    let v = s.get("/api/library/look?path=library/up/deep");
+    assert_eq!(v["inside"], "library");
+    let v = s.get("/api/library/look?path=library");
+    assert_eq!(
+        (&v["known"], &v["dirs"][2]["library"]),
+        (&json!(true), &json!(true))
+    );
+    let (code, _) = s.json(
+        "POST",
+        "/api/library",
+        json!({"path": "library/up/deep", "excluded": ["x"]}),
+    );
+    assert_eq!(code, 400);
+
+    // The one in use is taken off: the next one opens, then none is left,
+    // and what was chosen is offered again.
+    let known = |p: PathBuf| json!({ "known": p });
+    s.again("DELETE", "/api/library", known(n.outer()));
+    assert_eq!((s.library()["name"].clone(), s.total()), (json!("up"), 2));
+    s.again("DELETE", "/api/library", known(n.inner()));
+    let l = s.library();
+    assert_eq!(
+        (&l["state"], &l["removed"][0]["name"]),
+        (&json!("none"), &json!("library"))
+    );
+    let v = s.get("/api/library/look?path=library");
+    assert_eq!(v["excluded"], json!(["else", "trash"]));
+}
+
+#[test]
+fn a_library_that_was_moved_is_found_again() {
+    let n = Nested::new();
+    let s = n.start();
+    s.again(
+        "POST",
+        "/api/library",
+        json!({"path": "library", "inside": ["up"]}),
+    );
+    s.mark(&s.top()[0]["id"], json!({"rating": 3}));
+    drop(s);
+    let now = n.dir().join("moved");
+    std::fs::rename(n.outer(), &now).unwrap();
+    std::fs::create_dir_all(n.dir().join("wrong")).unwrap();
+
+    let s = n.start();
+    let l = s.library();
+    assert_eq!(
+        (&l["state"], &l["name"]),
+        (&json!("gone"), &json!("library"))
+    );
+    assert_eq!(l["others"][0]["lost"], true);
+    let find = |p: &str| json!({"known": n.outer(), "path": p});
+    let (code, why) = s.json("POST", "/api/library/moved", find("wrong"));
+    assert_eq!(
+        (code, why),
+        (400, json!("none of library's photos are in wrong"))
+    );
+    s.again("POST", "/api/library/moved", find("moved"));
+    let l = s.library();
+    assert_eq!((&l["state"], &l["name"]), (&json!("open"), &json!("moved")));
+    assert_eq!(l["others"][0]["path"], json!(now.join("up")));
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (4, &json!(3)));
+    drop(s);
+
+    // A drive that is late: it opens by itself.
+    std::fs::rename(&now, n.outer()).unwrap();
+    let s = n.start();
+    assert_eq!(s.library()["state"], "gone");
+    std::fs::rename(n.outer(), &now).unwrap();
+    s.until("the drive", |s| {
+        s.0.up();
+        s.library()["state"] == "open"
+    });
+}
+
+#[test]
+fn a_marks_file_is_put_back_as_its_library_is_added_again() {
+    let n = Nested::new();
+    std::fs::create_dir_all(n.dir().join("other")).unwrap();
+    let s = n.start();
+    s.again(
+        "POST",
+        "/api/library",
+        json!({"path": "library", "excluded": ["else"], "inside": ["up"]}),
+    );
+    s.mark(&s.top()[0]["id"], json!({"rating": 3}));
+    s.again("POST", "/api/library", json!({"path": "other"}));
+    for p in [n.inner(), n.outer()] {
+        s.json("DELETE", "/api/library", json!({ "known": p }));
+    }
+    let (code, _) = s.json("POST", "/api/library/forget", json!({"known": n.outer()}));
+    assert_eq!(code, 200);
+    let v = s.get("/api/library/look?path=library");
+    let m = &v["marks"][0];
+    assert_eq!(
+        (&m["photos"], &m["excluded"]),
+        (&json!(1), &json!(["else"]))
+    );
+    s.again(
+        "POST",
+        "/api/library",
+        json!({"path": "library", "excluded": m["excluded"], "inside": m["libraries"], "restore": m["name"]}),
+    );
+    s.until("the marks", |s| {
+        s.get("/api/status")["restoring"]["missing"] == json!([])
+    });
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (3, &json!(3)));
 }

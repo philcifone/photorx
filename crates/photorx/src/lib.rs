@@ -10,6 +10,7 @@
 //! - [`headers`]: the background EXIF and fingerprint pass
 //! - [`logs`]: the log, and what never goes into it
 //! - [`psd`]: the flattened picture in Photoshop files
+//! - [`adding`]: adding a library, and finding one that was moved
 //! - [`marks`]: marks files, written when a library is forgotten
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
@@ -23,6 +24,7 @@
 //! A library with one public function, [`run`], so that the fuzz targets
 //! (`fuzz/`) can reach the file readers; `main.rs` is the program.
 
+mod adding;
 mod api;
 mod assets;
 mod backup;
@@ -289,45 +291,44 @@ fn backup_cmd(args: BackupArgs) -> Result<()> {
     Ok(())
 }
 
-fn serve(args: ServeArgs) -> Result<()> {
-    let data = match args.data {
-        Some(d) => d,
-        None => default_data_dir()?,
-    };
-    // The desktop app's server has no terminal to say things on, so it also
-    // keeps a file; one that systemd runs has the journal.
-    logs::init(args.desktop && std::env::var_os("JOURNAL_STREAM").is_none());
-    std::fs::create_dir_all(&data).with_context(|| format!("--data {}", data.display()))?;
-    let data = data.canonicalize()?;
-    let (store, created) = config::Store::open(&data)?;
+/// What a run of the server serves.
+struct Place {
+    /// The library, and where it is in the index: `top` and `view` as in
+    /// `api::AppState`.
+    library: PathBuf,
+    top: PathBuf,
+    view: String,
+    library_data: PathBuf,
+    without: Option<api::Without>,
+}
 
-    // The library: --root for this run (pinned), else the one chosen in
-    // Settings (D-41).
-    let pinned = args.root.is_some();
-    let (given, what) = match args.root {
-        Some(r) => (r, "--root"),
-        None => match store.get().library {
-            Some(l) => (l, "the library chosen in Settings"),
-            None => bail!(
-                "no library yet: start once with --root FOLDER; photoRx then \
-                 remembers it, and Settings can switch it"
-            ),
-        },
+/// The library: --root for this run (pinned), else the one chosen in Settings
+/// (D-41); or none, for the page to ask for one (SPEC 3.8).
+fn place(root: Option<PathBuf>, data: &Path, store: &config::Store) -> Result<Place> {
+    let (given, what) = match (root, store.get().library) {
+        (Some(r), _) => (r, "--root"),
+        (None, Some(l)) => (l, "the library chosen in Settings"),
+        (None, None) => return no_place(data, None),
     };
     // One inside another whose own folder is gone may only have a new name,
     // which the first scan finds (api.rs).
-    let renamed = store
-        .get()
-        .find(&given)
+    let known = store.get().find(&given).cloned();
+    let renamed = known
+        .as_ref()
         .is_some_and(|l| !l.inside.is_empty() && l.top().is_dir());
     let library = match given.canonicalize() {
         Err(_) if renamed => given,
-        found => found.with_context(|| format!("{what}, {}", given.display()))?,
+        Ok(l) if l.is_dir() => l,
+        // A drive that is not there yet, or a folder that was moved.
+        _ if what != "--root" => {
+            return no_place(data, Some(known.map_or(given, |l| l.top())));
+        }
+        found => {
+            let l = found.with_context(|| format!("{what}, {}", given.display()))?;
+            bail!("{what}, {}, is not a directory", l.display());
+        }
     };
-    if !library.is_dir() && !renamed {
-        bail!("{what}, {}, is not a directory", library.display());
-    }
-    if data == library || library.starts_with(&data) {
+    if data == library || library.starts_with(data) {
         bail!("the library must not be photoRx's data folder, or inside it");
     }
     // Its own folder for its database and backups; registered on first
@@ -337,14 +338,14 @@ fn serve(args: ServeArgs) -> Result<()> {
         if c.library.is_none() {
             c.library = Some(library.clone());
         }
-        Ok(c.register(&library, &data, &|l, inside| {
-            share::left_out(&data, l, inside).unwrap_or(true)
+        Ok(c.register(&library, data, &|l, inside| {
+            share::left_out(data, l, inside).unwrap_or(true)
         }))
     });
     let entry = entry.map_err(|e| anyhow::anyhow!(e))?;
     // Libraries inside one another with a database each: into one (SPEC
     // 3.6). If that fails they stay apart, as they were, until next time.
-    match share::settle(&data, &store) {
+    match share::settle(data, store) {
         Ok(done) => {
             for (l, m) in done {
                 tracing::info!(
@@ -360,10 +361,85 @@ fn serve(args: ServeArgs) -> Result<()> {
         Err(e) => tracing::error!("libraries inside one another stay apart: {e:#}"),
     }
     let entry = store.get().find(&library).cloned().unwrap_or(entry);
-    let (top, view) = (entry.top(), entry.inside);
     let library_data = data.join(&entry.folder);
     std::fs::create_dir_all(&library_data)
         .with_context(|| format!("creating {}", library_data.display()))?;
+    clear_stand_in(data);
+    Ok(Place {
+        library,
+        top: entry.top(),
+        view: entry.inside,
+        library_data,
+        without: None,
+    })
+}
+
+/// The stand-in library's folder in the data folder.
+const STAND_IN: &str = "no-library";
+
+/// Nothing to serve: an empty library of photoRx's own stands in, so that
+/// everything runs, and the page asks for a real one. `gone`: the chosen
+/// library's folder (the outer one's, for one inside another), not found.
+fn no_place(data: &Path, gone: Option<PathBuf>) -> Result<Place> {
+    clear_stand_in(data);
+    let library_data = data.join(STAND_IN);
+    let library = library_data.join("photos");
+    std::fs::create_dir_all(&library).with_context(|| format!("creating {}", library.display()))?;
+    match &gone {
+        Some(g) => tracing::warn!("the library {} is not there", g.display()),
+        None => tracing::info!("no library yet; the page asks for one"),
+    }
+    Ok(Place {
+        top: library.clone(),
+        library,
+        view: String::new(),
+        library_data,
+        without: Some(api::Without { gone }),
+    })
+}
+
+/// Take the stand-in away again. It never held anything.
+fn clear_stand_in(data: &Path) {
+    let home = data.join(STAND_IN);
+    let _ = config::delete_library_files(&home);
+    let _ = std::fs::remove_dir(home.join("photos"));
+    let _ = std::fs::remove_dir(home);
+}
+
+/// Start again once the library's folder is there: a network drive may be
+/// ready only after photoRx is.
+fn wait_for(gone: PathBuf, state: &Arc<api::AppState>) {
+    let token = state.token.clone();
+    std::thread::spawn(move || {
+        while !gone.is_dir() {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        tracing::info!("{} is there now; starting again with it", gone.display());
+        let e = restart::exec_self(token.as_deref());
+        tracing::error!("could not restart ({e}); it opens at the next start");
+    });
+}
+
+fn serve(args: ServeArgs) -> Result<()> {
+    let data = match args.data {
+        Some(d) => d,
+        None => default_data_dir()?,
+    };
+    // The desktop app's server has no terminal to say things on, so it also
+    // keeps a file; one that systemd runs has the journal.
+    logs::init(args.desktop && std::env::var_os("JOURNAL_STREAM").is_none());
+    std::fs::create_dir_all(&data).with_context(|| format!("--data {}", data.display()))?;
+    let data = data.canonicalize()?;
+    let (store, created) = config::Store::open(&data)?;
+
+    let pinned = args.root.is_some();
+    let Place {
+        library,
+        top,
+        view,
+        library_data,
+        without,
+    } = place(args.root, &data, &store)?;
 
     // The desktop app's server keeps its token and the app's key in the
     // data folder (D-83); otherwise the token is as given.
@@ -430,7 +506,9 @@ fn serve(args: ServeArgs) -> Result<()> {
         folder_index: Mutex::new(None),
         watch,
         excluded: std::sync::RwLock::new(excluded),
-        library_read_only: read_only_mount(&library).unwrap_or(false),
+        // Nothing goes into the stand-in.
+        library_read_only: without.is_some() || read_only_mount(&library).unwrap_or(false),
+        without,
         reading_headers: AtomicBool::new(false),
         // Header reading is mostly waiting on the disk; half the render
         // slots keeps it from crowding out thumbnails.
@@ -461,6 +539,9 @@ fn serve(args: ServeArgs) -> Result<()> {
     });
 
     watch_parent();
+    if let Some(gone) = state.without.as_ref().and_then(|w| w.gone.clone()) {
+        wait_for(gone, &state);
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -474,7 +555,7 @@ fn serve(args: ServeArgs) -> Result<()> {
             args.port,
             token.as_deref(),
             generated,
-            &library,
+            state.without.is_none().then_some(library.as_path()),
             &library_data,
         );
         tracing::info!(
@@ -558,7 +639,7 @@ fn announce(
     port: u16,
     token: Option<&str>,
     generated: bool,
-    library: &Path,
+    library: Option<&Path>,
     data: &Path,
 ) {
     let suffix = match token {
@@ -585,8 +666,12 @@ fn announce(
     } else {
         eprintln!("  open {}", url(host));
     }
-    eprintln!("  library: {}", library.display());
-    match read_only_mount(library) {
+    match library {
+        Some(l) => eprintln!("  library: {}", l.display()),
+        None => eprintln!("  no library yet: the page asks for one"),
+    }
+    match library.map_or(Some(true), read_only_mount) {
+        Some(true) if library.is_none() => {}
         Some(true) => eprintln!("  library mount: read-only (both guards on)"),
         Some(false) => eprintln!(
             "  note: the library's mount is writable. photoRx never changes its files, but in \

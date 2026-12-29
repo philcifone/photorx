@@ -110,6 +110,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   xmp/<mirror of the library tree>       sidecars, on demand (D-4)
   exports/                             default export target
   forgotten/NAME-marks-YYYY-MM-DD.json  marks files (3.7)
+  no-library/                          the empty stand-in, while there is no library (3.8)
 ```
 
 **Backups** (D-24): `VACUUM INTO` on a read-only connection, so a backup never
@@ -305,6 +306,26 @@ forgetting. It stays in `<data>/forgotten/`.
 - A file sent from a browser joins the others, without its `saved` lists: they
   are what lets photoRx write over a file (section 2).
 
+### 3.8 Adding a library, and having none
+
+The page for adding one (`AddLibrary.svelte`, `adding.rs`) lists the folders in
+the chosen folder, a level at a time, read from the disk. What is chosen goes into
+the new library's database before `config.toml` names it, and so before the first
+scan: folders to exclude, which are then never read; folders to be libraries too
+(3.6); a marks file to put back (3.7). A folder that is or holds a library cannot
+be excluded. One inside a known library has nothing to choose.
+
+- **No library:** `serve` without `--root` and with none chosen starts all the same,
+  on an empty stand-in, `<data>/no-library/`, removed at the next start with a real
+  one. `library.state` in the settings is `none`, and the page asks for a library.
+- **Folder not found:** the chosen library's folder is not there. The state is
+  `gone`. photoRx looks every 3 seconds and restarts with it once it is there.
+  `POST /api/library/moved` takes its new place: the paths in `config.toml` follow,
+  those of the libraries in it too, and those in `written`. Refused if none of 200
+  of its photos, picked at random, is there. With `--root`, a missing folder still
+  stops the start.
+- Removing the library in use restarts photoRx with another, or with none.
+
 ## 4. Data model
 
 SQLite, `PRAGMA user_version` for the schema version, migrations in code.
@@ -356,7 +377,9 @@ new mount point is a config change. Every decision change also bumps
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
 | `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
-| `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
+| `POST /api/library` | switch to a library (`{known}`), or add one (`{path}` from the folder browser, with `excluded`, `inside` and `restore`, 3.8), then restart in place (D-41) |
+| `GET /api/library/look?path=&at=` | a folder that may become a library: the folders in it, those that are libraries, its marks files |
+| `POST /api/library/moved` | `{known, path}`: a library's folder is somewhere else now |
 | `DELETE /api/library` | take a known library (`{known}`) off the list; its index stays (3.6) |
 | `POST /api/library/forget` | delete a removed library's index and backups, never its photos, after writing its marks file (3.7) |
 | `GET`, `PUT /api/marks`, `GET /api/marks/{name}` | the marks files; add one; download one |

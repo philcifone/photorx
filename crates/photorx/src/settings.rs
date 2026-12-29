@@ -267,6 +267,17 @@ pub fn set_excluded(conn: &Connection, all: &[String]) -> Result<(), String> {
     set(conn, "excluded", &serde_json::json!(all)).map_err(|e| e.to_string())
 }
 
+/// Import's folder for the library at `view`, unless it has one.
+pub fn keep_import_dir(conn: &Connection, view: &str, dir: Option<&str>) -> rusqlite::Result<()> {
+    if let Some(dir) = dir {
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)",
+            params![OWNER, import_key(view), serde_json::json!(dir).to_string()],
+        )?;
+    }
+    Ok(())
+}
+
 fn set(conn: &Connection, key: &str, value: &Value) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)

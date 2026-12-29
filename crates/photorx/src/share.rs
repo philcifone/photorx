@@ -88,18 +88,21 @@ pub fn left_out(data: &Path, outer: &Library, inside: &str) -> Result<bool> {
     if inside.split('/').any(crate::scan::skip_dir) {
         return Ok(true);
     }
-    let file = data.join(&outer.folder).join(DB_FILE);
+    let excluded = excluded_of(data, outer)?;
+    Ok(excluded.iter().any(|e| view::within(e, inside)))
+}
+
+/// The folders left out of a library that may not be open.
+pub fn excluded_of(data: &Path, library: &Library) -> Result<Vec<String>> {
+    let file = data.join(&library.folder).join(DB_FILE);
     if !file.is_file() {
-        return Ok(false);
+        return Ok(Vec::new());
     }
     let conn = Connection::open_with_flags(
         &file,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    Ok(settings::excluded(&conn)
-        .unwrap_or_default()
-        .iter()
-        .any(|e| view::within(e, inside)))
+    Ok(settings::excluded(&conn).unwrap_or_default())
 }
 
 /// Merge every library inside another that still has a database of its own.

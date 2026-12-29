@@ -16,12 +16,19 @@
     setKeepRunning,
     type KeepRunning,
   } from '../lib/desktop';
-  import { ChevronRight, Trash2 } from '@lucide/svelte';
+  import { ChevronRight } from '@lucide/svelte';
   import {
     backupNow,
-    deleteLibrary,
+    backWith,
+    forgetLibrary,
     getSettings,
-    switchLibrary,
+    listMarks,
+    marksUrl,
+    movedLibrary,
+    openLibrary,
+    removeLibrary,
+    restoreMarks,
+    uploadMarks,
     updateSettings,
     setBrowse,
     setOpen,
@@ -30,25 +37,35 @@
     waitForServer,
     KINDS,
     SAVE_FORMATS,
+    type KnownLibrary,
+    type MarksFile,
     type Settings,
     type SettingsView,
   } from '../lib/api';
+  import { delivery } from '../lib/saved.svelte';
   import { formatSize } from '../lib/exif';
   import { COLORS, type DoubleTap } from '../lib/cull';
-  import DeleteLibraryDialog from './DeleteLibraryDialog.svelte';
+  import RemoveLibraryDialog from './RemoveLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { app as editor } from '../editor/lib/app.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
-  let { onchange }: { onchange: (s: Settings) => void } = $props();
+  let {
+    onchange,
+    onadd,
+  }: {
+    onchange: (s: Settings) => void;
+    /** Open the page for adding a library, with these marks to put back. */
+    onadd: (library: SettingsView['library'], marks: MarksFile | null) => void;
+  } = $props();
 
   let dialog: HTMLDialogElement;
   let view = $state<SettingsView | null>(null);
   let error = $state('');
   let backingUp = $state(false);
   let picker = $state<FolderPicker>();
-  let deleter = $state<DeleteLibraryDialog>();
+  let remover = $state<RemoveLibraryDialog>();
 
   /** Choose the export folder in the folder browser (SPEC D-30). */
   async function chooseExportFolder() {
@@ -99,40 +116,82 @@
     const names = KINDS.filter((k) => on.includes(k.id)).map((k) => k.label);
     return names.length === 0 ? 'None' : names.length === KINDS.length ? 'All' : names.join(', ');
   }
-  const SWITCH_GIVE_UP_MS = 30_000;
 
-  async function chooseLibrary() {
-    if (!view || !picker) return;
-    const rel = await picker.pick('Library', view.library.rel, view.library.path);
-    if (rel !== null) await switchTo({ path: rel });
-  }
-
-  async function switchTo(to: { path: string } | { known: string }) {
+  async function switchTo(to: { known: string }) {
     error = '';
     try {
-      const r = await switchLibrary(to);
-      if (!r.restarting) return; // already the library in use
-      switching = r.name;
-      const until = Date.now() + SWITCH_GIVE_UP_MS;
-      await new Promise((ok) => setTimeout(ok, 600)); // let it stop first
-      while (Date.now() < until) {
-        try {
-          if ((await getSettings()).library.path === r.path) {
-            location.replace(location.pathname); // fresh, at the top
-            return;
-          }
-        } catch {
-          // Not answering yet: it is starting.
-        }
-        await new Promise((ok) => setTimeout(ok, 400));
-      }
-      switching = null;
-      error = 'photoRx did not come back with the new library. Check its log; it opens at the next start.';
+      await openLibrary(to, (name) => (switching = name));
     } catch (e) {
-      switching = null;
-      error = String(e);
+      error = message(e);
+    }
+    switching = null;
+  }
+
+  /** Remove or forget, once confirmed. Without the library in use, photoRx
+   *  starts again with another, or asks for one. */
+  async function removeOrForget(kind: 'remove' | 'forget', l: { path: string }) {
+    if (kind === 'forget') {
+      view = (await forgetLibrary(l.path)).settings;
+      marks = await listMarks();
+      return;
+    }
+    const inUse = l.path === view?.library.path;
+    const after = await removeLibrary(l.path);
+    if (inUse) await backWith((now) => now.path !== l.path);
+    view = after;
+    removedOpen = true;
+  }
+
+  /** The folder of a library that is not where it was. */
+  async function find(l: KnownLibrary) {
+    const f = await picker?.pick(`Where is ${l.name} now?`, null);
+    if (f == null) return;
+    error = '';
+    try {
+      view = await movedLibrary(l.path, f);
+    } catch (e) {
+      error = message(e);
     }
   }
+
+  // Marks files (SPEC 3.7), in the fold with the removed libraries.
+  let removedOpen = $state(false);
+  let marks = $state<MarksFile[]>([]);
+  let marksInput = $state<HTMLInputElement>();
+
+  /** Into the open library if they are of it or a folder in it; else their
+   *  own library is added again with them. */
+  async function restore(m: MarksFile) {
+    if (!view) return;
+    const here = view.library.path;
+    if (m.library !== here && !m.library.startsWith(`${here}/`)) {
+      dialog.close();
+      return onadd(view.library, m);
+    }
+    error = '';
+    try {
+      await restoreMarks(m.name);
+      dialog.close();
+      onchange(view.settings);
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  async function upload(e: Event & { currentTarget: HTMLInputElement }) {
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
+    if (!file) return;
+    error = '';
+    try {
+      await uploadMarks(file);
+      marks = await listMarks();
+    } catch (err) {
+      error = message(err);
+    }
+  }
+
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   // The desktop app's server switches (D-83): Keep running (the systemd
   // service) and Open to other devices, with the address, its QR code and
@@ -254,6 +313,10 @@
     getSettings()
       .then((v) => (view = v))
       .catch((e) => (error = String(e)));
+    removedOpen = false;
+    listMarks()
+      .then((m) => (marks = m))
+      .catch(() => (marks = []));
     keepRunning()
       .then((k) => (keep = k))
       .catch(() => (keep = null));
@@ -355,9 +418,11 @@
             <span>{view.library.name}</span>
             <span class="dim small mono">{view.library.path}</span>
           </span>
-          {#if !view.library.pinned && (view.export.can_browse || nativeFolders())}
-            <button class="action" onclick={chooseLibrary} disabled={switching !== null}
-              >Change</button
+          {#if !view.library.pinned}
+            <button
+              class="action"
+              onclick={() => view && remover?.show('remove', view.library)}
+              disabled={switching !== null}>Remove</button
             >
           {/if}
         </div>
@@ -365,30 +430,43 @@
           <div class="row">
             <span class="text">
               <span>{other.name}</span>
-              <span class="dim small mono">{other.path}</span>
+              {#if other.inside}
+                <span class="dim small">Inside {other.inside}</span>
+              {:else}
+                <span class="dim small mono">{other.path}</span>
+              {/if}
               {#if other.missing}
                 <span class="dim small">Folder not found</span>
               {/if}
             </span>
-            {#if !view.library.pinned && !other.missing}
-              <button
-                class="action"
-                onclick={() => switchTo({ known: other.path })}
-                disabled={switching !== null}>Switch</button
+            <span class="actions">
+              {#if other.lost && !other.inside}
+                <button class="action" onclick={() => find(other)} disabled={switching !== null}>Find</button>
+              {:else if !view.library.pinned && !other.missing}
+                <button
+                  class="action"
+                  onclick={() => switchTo({ known: other.path })}
+                  disabled={switching !== null}>Switch</button
+                >
+              {/if}
+              <button class="action" onclick={() => remover?.show('remove', other)} disabled={switching !== null}
+                >Remove</button
               >
-            {/if}
-            <!-- Delete (D-42): its database, never its photos; asks first. -->
-            <button
-              class="icon-btn flat delete"
-              onclick={() => deleter?.show(other)}
-              disabled={switching !== null}
-              title={`Delete ${other.name} from photoRx`}
-              aria-label={`Delete ${other.name} from photoRx`}
-            >
-              <Trash2 size={18} strokeWidth={1.75} />
-            </button>
+            </span>
           </div>
         {/each}
+        {#if !view.library.pinned && (view.export.can_browse || nativeFolders())}
+          <div class="row">
+            <button
+              class="action"
+              onclick={() => {
+                dialog.close();
+                if (view) onadd(view.library, null);
+              }}
+              disabled={switching !== null}>Add a library</button
+            >
+          </div>
+        {/if}
       </section>
       {#if switching}
         <p class="small note" role="status">Opening {switching}...</p>
@@ -398,9 +476,66 @@
         </p>
       {:else}
         <p class="dim small note">
-          Each library keeps its own flags, stars, labels and excluded folders. Switching restarts
-          photoRx, which takes a moment.
+          A library inside another shares its stars, edits and excluded folders. Switching restarts photoRx, which takes
+          a moment.
         </p>
+      {/if}
+
+      {#if view.library.removed.length || marks.length}
+        <section class="group">
+          <button class="row disclosure" aria-expanded={removedOpen} onclick={() => (removedOpen = !removedOpen)}>
+            <span>Removed libraries</span>
+            <ChevronRight class="chev" size={18} strokeWidth={1.75} />
+          </button>
+          {#if removedOpen}
+            {#each view.library.removed as l (l.path)}
+              <div class="row">
+                <span class="text">
+                  <span>{l.name}</span>
+                  <span class="dim small"
+                    >{l.used_by.length
+                      ? `${l.used_by.join(', ')} still ${l.used_by.length > 1 ? 'use' : 'uses'} its stars and edits`
+                      : 'Stars and edits kept'}</span
+                  >
+                </span>
+                <span class="actions">
+                  {#if !view.library.pinned && !l.missing}
+                    <button class="action" onclick={() => switchTo({ known: l.path })} disabled={switching !== null}
+                      >Put back</button
+                    >
+                  {/if}
+                  <button
+                    class="action forget"
+                    onclick={() => remover?.show('forget', l)}
+                    disabled={l.used_by.length > 0 || switching !== null}>Forget...</button
+                  >
+                </span>
+              </div>
+            {/each}
+            {#each marks as m (m.name)}
+              <div class="row">
+                <span class="text">
+                  <span class="mono small">{m.name}</span>
+                  <span class="dim small"
+                    >{m.photos.toLocaleString()} {m.photos === 1 ? 'photo' : 'photos'}, {m.edits.toLocaleString()}
+                    {m.edits === 1 ? 'edit' : 'edits'}</span
+                  >
+                </span>
+                <span class="actions">
+                  <button class="action" onclick={() => delivery.deliver({ url: marksUrl(m.name), name: m.name })}
+                    >Download</button
+                  >
+                  <button class="action" onclick={() => restore(m)} disabled={switching !== null}>Restore</button>
+                </span>
+              </div>
+            {/each}
+            <div class="row">
+              <span class="dim small">Have a marks file from before?</span>
+              <button class="action" onclick={() => marksInput?.click()}>Add it</button>
+            </div>
+          {/if}
+        </section>
+        <input bind:this={marksInput} type="file" accept=".json,application/json" onchange={upload} hidden />
       {/if}
 
       <h3 class="section-label">Culling</h3>
@@ -760,12 +895,7 @@
 </dialog>
 
 <FolderPicker bind:this={picker} />
-<DeleteLibraryDialog
-  bind:this={deleter}
-  onconfirm={async (l) => {
-    view = await deleteLibrary(l.path);
-  }}
-/>
+<RemoveLibraryDialog bind:this={remover} onconfirm={removeOrForget} />
 
 <style>
   .alert {
@@ -867,8 +997,7 @@
     font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
-  .icon-btn.delete {
-    flex: none;
+  .action.forget:not(:disabled) {
     color: var(--danger);
   }
   /* A row that opens the rows below it. */

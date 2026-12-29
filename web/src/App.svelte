@@ -21,6 +21,8 @@
     rescan,
     stopScan,
     type LastScan,
+    type Renamed,
+    type Restoring,
     type Scan,
     updatePhoto,
     updatePhotos,
@@ -83,6 +85,9 @@
   import PositionLine from './components/PositionLine.svelte';
   import WorkingLine from './components/WorkingLine.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import AddLibrary from './components/AddLibrary.svelte';
+  import FirstScan from './components/FirstScan.svelte';
+  import LibraryNotice from './components/LibraryNotice.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import SavedNotice from './components/SavedNotice.svelte';
   import { delivery } from './lib/saved.svelte';
@@ -100,6 +105,12 @@
   let scan = $state.raw<Scan | null>(null);
   let lastScan = $state.raw<LastScan | null>(null);
   const scanning = $derived(scan !== null);
+  /** A library's first scan: photos in it so far. */
+  let photosFound = $state(0);
+  const firstScan = $derived(scan !== null && scan.known === 0 && scan.folder === '');
+  // What the status has to say about the library (LibraryNotice).
+  let renamed = $state.raw<Renamed[]>([]);
+  let restoring = $state.raw<Restoring | null>(null);
   // Whether the folder list, and the open folder's photos, have arrived.
   // Until they have, an empty list means "not yet", not "none", so the
   // empty-folder message waits for them.
@@ -666,6 +677,7 @@
   // The grid's order (0.4.0): a setting, in Settings > Culling.
   const order: Order = $derived(settings.order);
   let settingsDialog = $state<SettingsDialog>();
+  let addLibrary = $state<AddLibrary>();
   let exportDialog = $state<ExportDialog>();
   let excludeDialog = $state<ExcludeDialog>();
   let keywordsSheet = $state<KeywordsSheet>();
@@ -1489,6 +1501,9 @@
     libraryName = s.library;
     scan = s.scan;
     lastScan = s.last_scan;
+    photosFound = s.photos;
+    renamed = s.renamed;
+    restoring = s.restoring;
     // The tree changes with either counter; a folder's photos only with
     // `generation` (a scan writes each folder's photos together).
     const treeKey = `${s.generation}/${s.tree_generation}`;
@@ -1605,6 +1620,8 @@
         settings = v.settings;
         // Run by the desktop app: photoRx saves downloads itself (D-74).
         delivery.desktop = v.downloads !== null;
+        // No library to show: ask for one.
+        if (v.library.state !== 'open') addLibrary?.show(v.library);
       })
       .catch(() => {
         /* defaults until the next load */
@@ -1770,6 +1787,7 @@
 
   <aside class="folders">
     <div class="list" bind:this={listEl}>
+    {#if firstScan}<FirstScan library={libraryName} photos={photosFound} />{/if}
     {#if root && (root.total > 0 || importing.cards.length)}
       <FolderTree
         {root}
@@ -1794,6 +1812,8 @@
           if (importing.running) importing.window = 'copy';
         }}
       />
+    {:else if firstScan}
+      <!-- The card says it. -->
     {:else if scanning}
       <p class="note">Scanning the library...</p>
     {:else if foldersLoaded}
@@ -1955,8 +1975,13 @@
 
 <svelte:window onkeydown={onGridKey} />
 
+<AddLibrary bind:this={addLibrary} />
+{#if editing === null && loupe === null && !compare}
+  <LibraryNotice {renamed} {restoring} onread={pollSoon} />
+{/if}
 <SettingsDialog
   bind:this={settingsDialog}
+  onadd={(library, marks) => addLibrary?.show(library, marks)}
   onchange={(s) => {
     const reorder = s.order !== settings.order;
     settings = s;
