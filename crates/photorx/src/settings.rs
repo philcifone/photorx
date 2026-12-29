@@ -19,7 +19,7 @@ use crate::db::OWNER;
 
 /// Settings kept with each library, in its database. The rest are in
 /// `config.toml`.
-const LIBRARY_KEYS: &[&str] = &["excluded"];
+const LIBRARY_KEYS: &[&str] = &["excluded", "import_dir"];
 
 fn library_key(k: &str) -> bool {
     LIBRARY_KEYS.contains(&k)
@@ -189,7 +189,9 @@ pub fn clean_excluded(paths: &[String]) -> Result<Vec<String>, String> {
 fn stored(conn: &Connection, cfg: &Config) -> Result<Vec<(String, Value)>> {
     let mut out = Vec::new();
     for (k, v) in &cfg.settings {
-        if !library_key(k)
+        // Import's folder was kept for all libraries at once before 0.19.2:
+        // that one serves until this library has its own.
+        if (!library_key(k) || k == "import_dir")
             && let Ok(v) = serde_json::to_value(v)
         {
             out.push((k.clone(), v));

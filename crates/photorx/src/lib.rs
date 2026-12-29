@@ -335,10 +335,9 @@ fn serve(args: ServeArgs) -> Result<()> {
         db: Mutex::new(conn),
         renders: Arc::new(tokio::sync::Semaphore::new(renders)),
         scans: Mutex::new(api::ScanQueue::default()),
-        scan_folders: AtomicU64::new(0),
-        scan_photos: AtomicU64::new(0),
+        scan_now: Mutex::new(None),
+        scan_stop: AtomicBool::new(false),
         last_scan: Mutex::new(None),
-        last_full: Mutex::new(None),
         folder_index: Mutex::new(None),
         watch,
         excluded: std::sync::RwLock::new(excluded),
@@ -402,7 +401,9 @@ fn serve(args: ServeArgs) -> Result<()> {
         // Answer at once; the first scan runs in the background, watching
         // each folder as it reads it, and the tree fills in as it goes.
         watch::listen(state.clone(), events);
-        api::request_full(&state);
+        // Quick: into the folders that changed while photoRx was off. (On a
+        // new library, that is all of them.)
+        api::request_scan(&state, String::new(), scan::Look::Quick, api::Why::Start);
         // The daily database backup (SPEC D-24): checked hourly, made once
         // a day while the setting is on. The first check waits a minute,
         // so startup's scan goes first.
@@ -413,17 +414,6 @@ fn serve(args: ServeArgs) -> Result<()> {
             loop {
                 every.tick().await;
                 api::daily_backup(daily.clone()).await;
-            }
-        });
-        // The safety-net full scan, when due (watch::safety_interval).
-        let periodic = state.clone();
-        tokio::spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-            loop {
-                every.tick().await;
-                if api::full_scan_due(&periodic) {
-                    api::request_full(&periodic);
-                }
             }
         });
         // With each caller's address, for a refused sign-in in the log.

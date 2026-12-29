@@ -8,10 +8,11 @@
 //! - Events are gathered until things go quiet, then only the folders they
 //!   touched are rescanned (`api::request_changes`): milliseconds, however
 //!   big the library.
-//! - A full scan now and then catches what inotify cannot see: changes on
+//! - A quick scan (scan.rs) catches what inotify cannot see: changes on
 //!   network filesystems, changes while photoRx was not running, folders
-//!   past the kernel's watch limit. How often depends on how long a full
-//!   scan takes (`safety_interval`).
+//!   past the kernel's watch limit. It runs when photoRx starts, when
+//!   someone comes back to it after a while, and when asked; never by the
+//!   clock, so a library nobody is looking at is left in peace.
 //!
 //! Reads are not changes. Making a thumbnail opens a library file, which
 //! inotify reports as an access event; counting those would make every
@@ -37,15 +38,6 @@ const SETTLE: Duration = Duration::from_millis(1500);
 /// coming (a long copy shows up in stages rather than only at the end).
 const MAX_WAIT: Duration = Duration::from_secs(10);
 
-/// How long after a full scan to run the next one. A small library is
-/// rescanned every 15 minutes, as before; a big one less often, so the
-/// safety net never keeps the disks busy more than about 5% of the time:
-/// 20 times as long as the last full scan took, up to once a day. (A scan
-/// of 30 minutes means the next one 10 hours later.)
-pub fn safety_interval(last_full: Duration) -> Duration {
-    (last_full * 20).clamp(Duration::from_secs(15 * 60), Duration::from_secs(24 * 3600))
-}
-
 /// Whether an event means the library changed (not just that it was read).
 fn is_change(kind: &EventKind, paths: &[PathBuf], data: &Path) -> bool {
     let relevant = !matches!(
@@ -62,20 +54,20 @@ pub type Events = mpsc::Receiver<notify::Result<notify::Event>>;
 pub struct Watch {
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     /// The kernel's limit on watches was reached; folders beyond it rely on
-    /// the safety-net scan.
+    /// quick scans.
     limit_hit: AtomicBool,
 }
 
 impl Watch {
     /// Set up watching, returning the watches and the events they will
     /// report (for `listen`). If inotify is not available, the watches do
-    /// nothing and the safety-net scan is all there is.
+    /// nothing and quick scans are all there is.
     pub fn new() -> (Watch, Events) {
         let (tx, rx) = mpsc::channel();
         let watcher = match notify::recommended_watcher(tx) {
             Ok(w) => Some(w),
             Err(e) => {
-                tracing::warn!("cannot watch for changes ({e}); relying on periodic scans");
+                tracing::warn!("cannot watch for changes ({e}); relying on quick scans");
                 None
             }
         };
@@ -100,7 +92,7 @@ impl Watch {
             self.limit_hit.store(true, Ordering::Relaxed);
             tracing::warn!(
                 "reached the kernel's limit on watched folders; changes in the \
-                 rest show up at the next periodic scan. Raise fs.inotify.max_user_watches \
+                 rest show up at the next quick scan. Raise fs.inotify.max_user_watches \
                  (on the host, for a container) to watch them all."
             );
         }
@@ -145,7 +137,7 @@ pub fn listen(st: Shared, events: Events) {
             }
         });
     if let Err(e) = spawned {
-        tracing::warn!("cannot watch for changes ({e}); relying on periodic scans");
+        tracing::warn!("cannot watch for changes ({e}); relying on quick scans");
     }
 }
 
@@ -166,6 +158,8 @@ fn gather(st: &Shared, ev: notify::Result<notify::Event>, out: &mut HashSet<Stri
             && let Some(rel) = rel.to_str()
             && !rel.is_empty()
             && !p.starts_with(&st.data)
+            // What an import copies is listed as it lands.
+            && !st.import.copying_into(rel)
         {
             out.insert(rel.to_string());
         }
@@ -196,13 +190,5 @@ mod tests {
             &ours,
             data
         ));
-    }
-
-    #[test]
-    fn big_libraries_are_rescanned_less_often() {
-        let min = |m: u64| Duration::from_secs(m * 60);
-        assert_eq!(safety_interval(Duration::from_millis(200)), min(15));
-        assert_eq!(safety_interval(min(30)), min(600));
-        assert_eq!(safety_interval(min(200)), min(24 * 60));
     }
 }

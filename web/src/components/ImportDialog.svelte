@@ -38,6 +38,11 @@
   let error = $state('');
 
   const p = $derived(importing.photos);
+  /** The card it came from, while that can still be ejected. */
+  const card = $derived.by(() => {
+    const id = importing.from ?? importing.open;
+    return importing.cards.some((c) => c.id === id && c.state === 'ready') ? id : null;
+  });
   const job = $derived(importing.job);
   const folder = $derived(folderName(date, name));
   const place = $derived.by(() => {
@@ -129,6 +134,12 @@
     } finally {
       busy = false;
     }
+  }
+
+  /** Start it, and go to where the photos come in. */
+  async function begin() {
+    const folder = await importing.start(into, folders);
+    if (folder !== null) onshow(folder);
   }
 
   async function change() {
@@ -301,7 +312,7 @@
       <button
         class="button primary"
         disabled={busy || unnamed || twice || !!short || (!files.length && !videos)}
-        onclick={() => run(() => importing.start(into, folders))}>Import</button
+        onclick={() => run(begin)}>Import</button
       >
     {:else if !job.finished}
       <ConfirmKeys title="Stop" choices={[{ name: 'Stop importing', title: 'What is copied stays; the rest can be carried on', act: () => run(importing.stop) }]}>
@@ -313,8 +324,8 @@
         {job.stopped ? 'Carry on' : 'Try again'}
       </button>
     {:else}
-      {#if importing.open}
-        <button class="button" disabled={busy} onclick={() => run(async () => { if (importing.open && (await importing.eject(importing.open))) close(); else error = importing.error; })}>Eject card</button>
+      {#if card}
+        <button class="button" disabled={busy} onclick={() => run(async () => { if (card && (await importing.eject(card))) close(); else error = importing.error; })}>Eject card</button>
       {/if}
       {#if job.folders.length === 1}
         <button class="button primary" disabled={!found(job)} onclick={() => show(0)}>Show photos</button>

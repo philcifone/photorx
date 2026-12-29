@@ -232,6 +232,9 @@ pub struct Card {
     /// Files found, before any was looked into.
     pub total: AtomicUsize,
     pub read: AtomicBool,
+    /// The fingerprints made so far, by path: what is on a card does not
+    /// change, and reading it is slow.
+    prints: Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl Card {
@@ -242,6 +245,7 @@ impl Card {
             shots: Mutex::new(Vec::new()),
             total: AtomicUsize::new(0),
             read: AtomicBool::new(false),
+            prints: Mutex::default(),
         }
     }
 
@@ -275,7 +279,7 @@ impl Card {
     pub fn again(&self, library: &BySize) -> Card {
         let mut shots = self.shots.hold().clone();
         for s in &mut shots {
-            s.known = known(&self.root.join(&s.path), s.size, library);
+            s.known = known(|| self.print(&s.path), s.size, library);
         }
         Card {
             drive: self.drive.clone(),
@@ -283,7 +287,19 @@ impl Card {
             total: AtomicUsize::new(shots.len()),
             shots: Mutex::new(shots),
             read: AtomicBool::new(true),
+            prints: Mutex::new(self.prints.hold().clone()),
         }
+    }
+
+    fn print(&self, path: &str) -> Option<Vec<u8>> {
+        if let Some(p) = self.prints.hold().get(path) {
+            return Some(p.clone());
+        }
+        let print = crate::media::fingerprint(&self.root.join(path))
+            .ok()?
+            .to_vec();
+        self.prints.hold().insert(path.to_owned(), print.clone());
+        Some(print)
     }
 
     /// An import is over: all it was given but what is left is in the library.
@@ -314,7 +330,7 @@ impl Card {
                 clock(t.map_or(0, |d| d.as_secs() as i64))
             });
         Some(Shot {
-            known: known(&abs, m.len(), library),
+            known: known(|| self.print(path), m.len(), library),
             path: path.to_owned(),
             name,
             size: m.len(),
@@ -353,18 +369,18 @@ fn list(root: &Path, rel: &str, depth: usize, out: &mut Vec<String>) {
 
 /// The test that follows a moved file: its size first, then its fingerprint,
 /// worked out only when a size matches.
-fn known(abs: &Path, size: u64, library: &BySize) -> Known {
+fn known(print: impl FnOnce() -> Option<Vec<u8>>, size: u64, library: &BySize) -> Known {
     let Some(same) = library.get(&size) else {
         return Known::New;
     };
-    let Ok(print) = crate::media::fingerprint(abs) else {
+    let Some(print) = print() else {
         return Known::New;
     };
     let mut before = false;
     for (path, theirs, there) in same {
         let equal = match theirs {
             Some(t) => t[..] == print[..],
-            None => *there && crate::media::fingerprint(path).is_ok_and(|t| t == print),
+            None => *there && crate::media::fingerprint(path).is_ok_and(|t| t[..] == print[..]),
         };
         if equal && *there {
             return Known::Here;
@@ -537,6 +553,9 @@ pub struct Job {
     pub bytes: AtomicU64,
     pub current: Mutex<String>,
     pub errors: Mutex<Vec<(String, String)>>,
+    /// In the library, whole and named, and not in its index yet: their
+    /// paths there.
+    pub landed: Mutex<Vec<String>>,
     /// Not copied yet: (path on the card, size).
     pub left: Mutex<Vec<(String, u64)>>,
     pub stopped: Mutex<Option<Stopped>>,
@@ -573,6 +592,7 @@ impl Job {
             bytes: AtomicU64::new(0),
             current: Mutex::default(),
             errors: Mutex::default(),
+            landed: Mutex::default(),
             left: Mutex::new(files),
             stopped: Mutex::new(None),
             cancel: AtomicBool::new(false),
@@ -674,7 +694,7 @@ impl Job {
             return Err(Failed::File("it has no folder to go to".into()));
         };
         let mut made = Vec::new();
-        let result = self.shot_into(root, &place.dest, group, &mut made);
+        let result = self.shot_into(root, place, group, &mut made);
         // What was not named goes: only our own hidden files, never shown.
         for (tmp, ..) in &made {
             let _ = fs::remove_file(tmp);
@@ -685,10 +705,12 @@ impl Job {
     fn shot_into(
         &self,
         root: &Path,
-        dest: &Path,
+        place: &Place,
         group: &[(String, u64)],
         made: &mut Vec<(PathBuf, String, blake3::Hash, u64)>,
     ) -> Result<(), Failed> {
+        let dest = &place.dest;
+        let landed = |name: String| self.landed.hold().push(format!("{}/{name}", place.folder));
         for (path, size) in group {
             let src = root.join(path);
             let name = path.rsplit('/').next().unwrap_or(path).to_owned();
@@ -740,6 +762,7 @@ impl Job {
                     if *size > 0 {
                         self.skipped.fetch_add(1, Ordering::Relaxed);
                     }
+                    landed(numbered(name, n));
                     continue;
                 }
                 // Taken since we looked, by another program: the next free
@@ -751,6 +774,7 @@ impl Job {
                 if *size > 0 {
                     self.copied.fetch_add(1, Ordering::Relaxed);
                 }
+                landed(numbered(name, k));
             }
             return Ok(());
         }
@@ -876,6 +900,18 @@ impl Default for Desk {
 }
 
 impl Desk {
+    /// Whether an import is copying into this folder, or into the one this
+    /// is in (a path in the library).
+    pub fn copying_into(&self, rel: &str) -> bool {
+        self.busy()
+            && self.job.hold().as_ref().is_some_and(|j| {
+                j.places.iter().any(|p| {
+                    rel.strip_prefix(&p.folder)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                })
+            })
+    }
+
     pub fn busy(&self) -> bool {
         self.job
             .hold()

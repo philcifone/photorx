@@ -18,7 +18,7 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Aperture, Check, Download, FolderDown, Moon, RefreshCw, Settings, Sun } from '@lucide/svelte';
+  import { Aperture, Check, Download, FolderDown, Moon, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
   import HangingTab from './HangingTab.svelte';
@@ -27,6 +27,8 @@
   import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
+  import ScanKey from './ScanKey.svelte';
+  import type { ComponentProps } from 'svelte';
 
   let {
     crumbs,
@@ -34,8 +36,7 @@
     count,
     total = null,
     away,
-    scanning,
-    onrescan,
+    scan,
     onsettings,
     action,
     version = '',
@@ -54,8 +55,8 @@
     total?: number | null;
     /** Somewhere else than the folder list. */
     away: boolean;
-    scanning: boolean;
-    onrescan: () => void;
+    /** The arrows, and the window they open (ScanKey). */
+    scan: Omit<ComponentProps<typeof ScanKey>, 'size'>;
     onsettings: () => void;
     /** The green tab: Edit, or in edit mode Export (D-49), or Done; at a
      *  card, Import. */
@@ -136,17 +137,8 @@
       {#if tools}
         {@render tools()}
       {:else}
-        <button
-          class="icon-btn flat"
-          class:spinning={scanning}
-          aria-label={scanning ? 'Scanning the library' : 'Rescan the library'}
-          title={scanning ? 'Scanning...' : 'Rescan the library'}
-          disabled={scanning}
-          onclick={onrescan}
-        >
-          <!-- Smaller on a phone, where it stands alone beside Edit. -->
-          <RefreshCw size={phone.current ? 17 : 20} strokeWidth={1.75} />
-        </button>
+        <!-- Smaller on a phone, where it stands alone beside Edit. -->
+        <ScanKey {...scan} size={phone.current ? 17 : 20} />
       {/if}
       {#if !phone.current}
         <button
@@ -355,14 +347,6 @@
     display: flex;
     align-items: center;
     gap: inherit;
-  }
-  .spinning :global(svg) {
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   /* ---- Phones ------------------------------------------------------ */
