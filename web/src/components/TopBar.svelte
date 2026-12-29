@@ -27,7 +27,9 @@
   import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
+  import LibraryKey from './LibraryKey.svelte';
   import ScanKey from './ScanKey.svelte';
+  import { libraries } from '../lib/libraries.svelte';
   import type { ComponentProps } from 'svelte';
 
   let {
@@ -141,6 +143,7 @@
         <ScanKey {...scan} size={phone.current ? 17 : 20} />
       {/if}
       {#if !phone.current}
+        {#if libraries.several}<LibraryKey />{/if}
         <button
           class="icon-btn flat"
           aria-label={dark ? 'Light theme' : 'Dark theme'}

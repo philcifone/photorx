@@ -5,10 +5,12 @@
      going; a tap does the same. Only the arrow at its end takes those: the
      name is the way home. -->
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
+  import { BookImage, ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import HangingTab from './HangingTab.svelte';
+  import LibraryMenu from './LibraryMenu.svelte';
+  import { libraries } from '../lib/libraries.svelte';
   import { hangingCurve } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
 
@@ -46,7 +48,12 @@
   const h = $derived(depth + safe * (1 - Math.min(1, pulled.current)));
   const curve = $derived(hangingCurve(h, Math.min(52, width - 24)));
 
+  /** The libraries, in a menu to the right of theirs in this one. */
+  let choosing = $state(false);
+
   function settle(to: boolean) {
+    if (to && !open) libraries.load();
+    if (!to) choosing = false;
     open = to;
     void pulled.set(to ? 1 : 0, prefersReducedMotion.current ? { duration: 0 } : undefined);
   }
@@ -92,6 +99,14 @@
     {#if away}
       <a class="line" href="#/" onclick={() => settle(false)}><Folders size={19} strokeWidth={1.75} /><span>All folders</span></a>
     {/if}
+    {#if libraries.several}
+      <div class="beside">
+        <button class="line" class:on={choosing} aria-expanded={choosing} onclick={() => (choosing = !choosing)}>
+          <BookImage size={19} strokeWidth={1.75} /><span>Libraries</span><ChevronRight size={16} strokeWidth={1.75} />
+        </button>
+        {#if choosing}<div class="fly"><LibraryMenu onpick={() => settle(false)} /></div>{/if}
+      </div>
+    {/if}
     <button class="line" onclick={() => setTheme(dark ? 'light' : 'dark')}>
       {#if dark}<Sun size={19} strokeWidth={1.75} />{:else}<Moon size={19} strokeWidth={1.75} />{/if}
       <span>{dark ? 'Light theme' : 'Dark theme'}</span>
@@ -131,6 +146,7 @@
 
 <style>
   .pull {
+    --menu: #1d2021;
     position: absolute;
     z-index: 2;
     top: 0;
@@ -198,7 +214,7 @@
     bottom: 100%;
     left: 0;
     padding: calc(var(--safe) + 8px) 0 2px env(safe-area-inset-left);
-    background: #1d2021;
+    background: var(--menu);
     color: #d5c4a1;
     border-bottom-right-radius: 14px;
     /* Its shadow falls to the right only: below hangs the tab. */
@@ -237,6 +253,32 @@
   .line :global(svg:first-child) {
     color: #b8bb26;
   }
+  /* Where there is no room beside the drawer it lies over its edge, as such
+     menus always have. */
+  .beside {
+    position: relative;
+  }
+  .fly {
+    --tick: #b8bb26;
+    --w: 170px; /* beside the drawer on a phone of 390 */
+    position: absolute;
+    z-index: 3; /* over the tab, which comes after it */
+    top: -4px;
+    left: min(100% - 6px, 100vw - var(--w) - 8px);
+    width: var(--w);
+    max-height: 60dvh;
+    overflow-y: auto;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    /* Dark in both themes, as the drawer: the dark theme's rim and grooves. */
+    --rims: inset 1px 1px 0 rgb(255 255 255 / 0.12), inset -1px -1px 0 rgb(0 0 0 / 0.27);
+    --track: rgb(0 0 0);
+    --track-ink: 16%;
+    --outline: 0.09;
+    --groove-shade: 0.34;
+    --groove-light: 0.055;
+  }
+  .line.on,
   .line:active {
     background: rgb(255 255 255 / 0.07);
   }

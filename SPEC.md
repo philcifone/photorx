@@ -101,12 +101,16 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   backups/photorx-YYYY-MM-DD.db         its daily copies (D-24)
   looks/NAME.toml      the user's own looks, for every library (section 15)
   backups/before-schema-N.db            as it was before moving to schema N
-  libraries/2/photorx.db                each later library's own database
+  backups/before-shared-index.db        as it was before a merge (3.6)
+  config-before-shared-index.toml       and the config
+  libraries/2/photorx.db                each later library's own database (3.6)
   libraries/2/backups/                  and its backups
   cache/thumbs/ab/<fingerprint>-g.jpg    grid tier, 512 px long edge
   cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
   xmp/<mirror of the library tree>       sidecars, on demand (D-4)
   exports/                             default export target
+  forgotten/NAME-library-YYYY-MM-DD.json  marks files (3.7)
+  no-library/                          the empty stand-in, while there is no library (3.8)
 ```
 
 **Backups** (D-24): `VACUUM INTO` on a read-only connection, so a backup never
@@ -132,6 +136,8 @@ Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size
 50 KB per grid thumbnail (5 GB at 100k photos), previews only for photos opened.
 
 ### 3.4 Scanner
+
+The page, the log and the guides call a scan **indexing**, since scanRx scans film.
 
 Built for 100k files on a ZFS pool, where reading every byte takes hours but
 listing every file takes seconds.
@@ -161,13 +167,26 @@ listing every file takes seconds.
    queue; the open folder goes next; the rest warms in the background at low
    priority. Full-size JPEGs must be read whole, so a full warm of a large
    library is an overnight job, and that is fine because it is never blocking.
-4. **Reconcile:** a path that vanished is marked `missing_since`. A new path
-   that matches a missing row takes over that row (a move), keeping its id and
-   decisions. The match is the same size, then the fingerprint when the old row
-   has one, otherwise the same modification time to the nanosecond (which
-   renames and `mv` keep). Until the header pass computes every fingerprint,
-   most rows only have the mtime to go on. A new path never takes over a row
-   whose file is still present (that is a duplicate).
+4. **Reconcile** (`moves.rs`): a path that vanished is marked `missing_since`. A
+   new path that matches a missing row takes over that row (a move), keeping its
+   id and decisions. The match, in this order:
+   - the name, size and modification time to the nanosecond (which renames and
+     `mv` keep) of one missing photo and no other: no file is opened;
+   - for copies, which share all three, the same place in a folder that moved;
+   - the same size and fingerprint. Fingerprints are read before the transaction
+     that marks and moves, 16 files at once, so saves never wait for the disk;
+   - the same size and time, for a row that never had a fingerprint.
+
+   A new path never takes over a row whose file is still present (that is a
+   duplicate). Photos in an excluded folder are not candidates while that folder
+   is there.
+
+   **A renamed folder.** When every photo of a folder that is gone is at the same
+   place in one new folder, what is kept by the folder's name follows, in the same
+   transaction: excluded folders, Import's folder, files photoRx wrote there; then
+   the libraries inside it in `config.toml`. The page says so once
+   (`status.renamed`, until `POST /api/renamed/read`). If it is the open library,
+   photoRx looks in the folder it was in, and starts again under the new name.
 
 **Watching:** inotify (the `notify` crate), one watch per directory, added as
 the scan first reads each folder, so the library is walked once and photoRx
@@ -227,6 +246,90 @@ files, the data folder and `@eaDir`-style system folders are skipped.
 - **Limits:** a pixel-count cap before decoding (decompression bombs, the same
   hole glitchRx's `docs/hosting.md` lists).
 
+### 3.6 Libraries inside a library
+
+A library inside another has no database of its own: it is a **view** of the
+outer one's, the paths under one folder. So there is one set of marks, whichever
+is open, and nothing to scan when the inner one is opened.
+
+- `config.toml` (version 2) gives each library the `folder` its database is in
+  and, for one inside another, `inside`: where it is in the outermost library.
+  `removed = true` is a library taken off the list whose database is kept.
+- The database, the scanner and `watch` use paths from the outermost library's
+  top folder. The page only ever sees paths from the top of the open one
+  (`view.rs` turns one into the other), with nothing above it: the folder tree,
+  search, scans, keywords and Import are the open library's own. Renaming or
+  deleting a keyword there leaves the photos outside it alone.
+- Loose `.phrx` projects belong to every view. Import compares a card with the
+  whole index.
+- Excluded folders are one list, on the index; an inner library shows and changes
+  its part. A folder that is or holds a library cannot be excluded. Import's
+  folder is each library's own (`import_dir:<inside>` in `settings`).
+- A folder the outer library excludes, or a hidden one, is not in its index: as a
+  library it gets a database of its own.
+- **Remove** takes a library off the list and deletes nothing; added again, it
+  has its index and marks. **Forget** (3.7) is for one that was removed.
+
+**Merging** (`share.rs`). At every start, each library that lies inside another
+and still has its own database is merged into the outer one's:
+
+1. Copies of both databases and of `config.toml`. No copy, no merge.
+2. One transaction in the outer database, reading the inner one from its copy:
+   the photos it lacks (what was read from their files included), then the marks,
+   then a row in `merged`.
+3. `config.toml`, in one step; then the `merged` row goes.
+
+A mark beats a blank; where both have one the later change wins, for the flag,
+stars, label and each text on its own; of two edits, the later; keywords are added
+together. Stopped in 2, the next start does it again; between 2 and 3, only 3 is
+left. The inner database stays in its folder, unused. If a merge fails, the
+libraries stay apart and the log says why. `photorx merge --dry-run` says what
+would be done, trying it on copies.
+
+### 3.7 Forgetting a library, and its marks file
+
+**Forget** deletes a removed library's index and backups. It is refused while a
+library that shares the index is on the list. A **marks file** is written first
+(`marks.rs`), counted against the database, read back and compared; no file, no
+forgetting. It stays in `<data>/forgotten/`.
+
+- JSON, `{"photorx_marks": 1, "library", "written", "excluded", "import_dir",
+  "libraries", "photos"}`. A photo has its `path`, `size` and `fingerprint`, then
+  what it has of `flag`, `stars`, `label`, `title`, `caption`, `notes`, `keywords`,
+  `edit` (setlist and editor state, as in the database), `saved` (files written
+  from it), and when each changed (Unix ms). A newer version is refused.
+- **Restore** puts one back into the open library. What is left to place waits in
+  `restoring.db` beside the index, across restarts: after each scan, photos with
+  the same path and size get their marks; after each header pass, those with the
+  same fingerprint. The rule is the merge's (3.6), so a newer mark stays. A photo
+  nobody has marked since gets exactly the keywords it had. Each photo is placed
+  once. When the library is scanned and read, `status.restoring.missing` names
+  what was not found, until `POST /api/restored/read`; the file stays.
+- A file sent from a browser joins the others, without its `saved` lists: they
+  are what lets photoRx write over a file (section 2).
+
+### 3.8 Adding a library, and having none
+
+The page for adding one (`AddLibrary.svelte`, `adding.rs`) lists the folders in
+the chosen folder, a level at a time, read from the disk. What is chosen goes into
+the new library's database before `config.toml` names it, and so before the first
+scan: folders to exclude, which are then never read; folders to be libraries too
+(3.6); a marks file to put back (3.7). A folder that is or holds a library cannot
+be excluded. One inside a known library has nothing to choose.
+
+- **No library:** `serve` without `--root` and with none chosen starts all the same,
+  on an empty stand-in, `<data>/no-library/`, removed at the next start with a real
+  one. `library.state` in the settings is `none`, and the page asks for a library.
+- **Folder not found:** the chosen library's folder is not there. The state is
+  `gone`. photoRx looks every 3 seconds and restarts with it once it is there.
+  `POST /api/library/moved` takes its new place: the paths in `config.toml` follow,
+  those of the libraries in it too, and those in `written`. Refused if none of 200
+  of its photos, picked at random, is there. With `--root`, a missing folder still
+  stops the start.
+- Removing the library in use restarts photoRx with another, or with none.
+- Before the page goes to another library, a waiting edit is saved, and until it
+  has gone nothing can be done on it: photo ids belong to one library.
+
 ## 4. Data model
 
 SQLite, `PRAGMA user_version` for the schema version, migrations in code.
@@ -245,7 +348,7 @@ photo_tags  (owner_id, photo_id, tag_id)
 collections (id, owner_id, name, filter_json, filter_version)
 ```
 
-Paths are stored relative to the library root, so moving the whole library to a
+Paths are stored relative to the top folder of the outermost library (3.6), so moving the whole library to a
 new mount point is a config change. Every decision change also bumps
 `updated_at`, which later lets exports be incremental.
 
@@ -264,11 +367,12 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/status` | the scan under way (why, how, where, how far), how the last one went, change counters |
 | `POST /api/rescan` | `{look, folder}`: `quick` (also with no body) or `full`; the library or one folder and all below it. `{back: true}`: only if it has been 15 minutes |
 | `POST /api/rescan/stop` | stop the scan and those waiting |
+| `POST /api/renamed/read` | the notice about renamed folders was read |
 | `POST /api/folders/{id}/look` | a folder was opened: look at its own photos |
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
 | `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |
 | `GET /api/keywords` | every keyword with how many photos on disk have it (D-66) |
-| `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it everywhere; onto one that exists, a merge |
+| `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it on every photo of the open library; onto one that exists, a merge |
 | `POST /api/keywords/delete` | `{path}`: take a keyword and those under it off every photo |
 | `POST /api/keywords/of` | `{ids}`: the keywords on any of these photos (a selection), each with the ids that have it |
 | `GET /api/keywords/photos?path=` | the photos (on disk) with a keyword or one under it: the filter |
@@ -277,8 +381,14 @@ new mount point is a config change. Every decision change also bumps
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
 | `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
-| `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
-| `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42) |
+| `POST /api/library` | switch to a library (`{known}`), or add one (`{path}` from the folder browser, with `excluded`, `inside` and `restore`, 3.8), then restart in place (D-41) |
+| `GET /api/library/look?path=&at=` | a folder that may become a library: the folders in it, those that are libraries, its marks files |
+| `POST /api/library/moved` | `{known, path}`: a library's folder is somewhere else now |
+| `DELETE /api/library` | take a known library (`{known}`) off the list; its index stays (3.6) |
+| `POST /api/library/forget` | delete a removed library's index and backups, never its photos, after writing its marks file (3.7) |
+| `GET`, `PUT /api/marks`, `GET /api/marks/{name}` | the marks files; add one; download one |
+| `POST /api/marks/restore` | `{name}`: put one back into the open library |
+| `POST /api/restored/read` | the notice about it was read |
 | `GET /api/cards` | the cameras' cards in this computer: found, ready or ejected, and how many new photos (section 9.1) |
 | `POST /api/cards/{id}/open`, `/eject` | mount a card read-only and read it; unmount it |
 | `GET /api/cards/{id}/photos`, `/thumb?path=` | what is on it, each new, here or deleted before; a small picture |

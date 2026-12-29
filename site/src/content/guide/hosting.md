@@ -92,7 +92,7 @@ older version always opens in a newer one.
 
 photoRx watches every folder for changes, and Linux limits how many folders
 one user can watch. Past the limit photoRx says so once and carries on;
-changes there show up when you open the folder, or at the next quick scan,
+changes there show up when you open the folder, or at the next quick index,
 instead of within seconds. So do changes another computer makes on a network
 share. To raise the limit:
 

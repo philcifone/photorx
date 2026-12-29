@@ -67,7 +67,7 @@ impl Watch {
         let watcher = match notify::recommended_watcher(tx) {
             Ok(w) => Some(w),
             Err(e) => {
-                tracing::warn!("cannot watch for changes ({e}); relying on quick scans");
+                tracing::warn!("cannot watch for changes ({e}); relying on quick indexing");
                 None
             }
         };
@@ -137,7 +137,7 @@ pub fn listen(st: Shared, events: Events) {
             }
         });
     if let Err(e) = spawned {
-        tracing::warn!("cannot watch for changes ({e}); relying on quick scans");
+        tracing::warn!("cannot watch for changes ({e}); relying on quick indexing");
     }
 }
 

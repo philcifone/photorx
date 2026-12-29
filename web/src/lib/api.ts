@@ -16,6 +16,26 @@ export interface Status {
   /** Goes up as a scan writes: the folder tree may have grown. */
   tree_generation: number;
   last_scan: LastScan | null;
+  /** Folders found under a new name, until `renamedRead`. */
+  renamed: Renamed[];
+  /** Marks being put back, or how it went, until `restoredRead`. */
+  restoring: Restoring | null;
+}
+
+export interface Renamed {
+  from: string;
+  to: string;
+  photos: number;
+}
+
+export interface Restoring {
+  /** The marks file. */
+  file: string;
+  /** Photos with marks in it, and those whose marks are back. */
+  photos: number;
+  found: number;
+  /** The rest, once it is over; null until then. */
+  missing: string[] | null;
 }
 
 /** Quick: only the folders whose time has changed. Full: every photo. */
@@ -408,11 +428,28 @@ export interface BackupFile {
   at: number;
 }
 
+/** A library photoRx knows, other than the open one. */
+export interface KnownLibrary {
+  path: string;
+  name: string;
+  /** Its folder is not there. */
+  missing: boolean;
+  /** It may be somewhere else (`movedLibrary`). */
+  lost: boolean;
+  /** The library it is inside, whose marks it shares. */
+  inside: string | null;
+  /** The libraries that still use its marks: it cannot be forgotten. */
+  used_by: string[];
+}
+
 /** GET /api/settings: the settings, and what the backups card shows. */
 export interface SettingsView {
   settings: Settings;
   /** The library card (D-41). */
   library: {
+    /** none: photoRx has no library yet; gone: the chosen one's folder
+     *  (`path`) is not there. */
+    state: 'open' | 'none' | 'gone';
     /** The library in use, as a full path. */
     path: string;
     name: string;
@@ -421,7 +458,9 @@ export interface SettingsView {
     /** The same folder relative to home, for the folder browser. */
     rel: string | null;
     /** Other libraries photoRx knows, to switch back to. */
-    others: { path: string; name: string; missing: boolean }[];
+    others: KnownLibrary[];
+    /** Taken off the list; their marks are kept. */
+    removed: KnownLibrary[];
   };
   backups: { dir: string; keep: number; files: BackupFile[] };
   export: {
@@ -524,12 +563,15 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
   return res.json();
 }
 
-/** Switch to another library (D-41): a folder from the folder browser
- *  (relative to home), or a known library by its full path. photoRx then
- *  starts again with it (`restarting`), at `path`. */
-export async function switchLibrary(
-  to: { path: string } | { known: string },
-): Promise<{ restarting: boolean; name: string; path: string }> {
+/** The library to open: a folder from the folder browser (relative to home,
+ *  or in full), with what was chosen in it, or a known one by its full path. */
+export type OpenLibrary =
+  | { path: string; excluded?: string[]; inside?: string[]; restore?: string | null }
+  | { known: string };
+
+/** Switch to a library (D-41), or add one. photoRx then starts again with it
+ *  (`restarting`), at `path`. */
+async function switchLibrary(to: OpenLibrary): Promise<{ restarting: boolean; name: string; path: string }> {
   const res = await fetch('/api/library', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -539,8 +581,70 @@ export async function switchLibrary(
   return res.json();
 }
 
-/** Delete a library's database and backups (D-42), never its photos. */
-export async function deleteLibrary(known: string): Promise<SettingsView> {
+const SWITCH_GIVE_UP_MS = 30_000;
+
+/** Load the page afresh, at the top (folder ids belong to one library), once
+ *  the server is back and `there` says it is as it should be. */
+export async function backWith(there: (l: SettingsView['library']) => boolean): Promise<void> {
+  const until = Date.now() + SWITCH_GIVE_UP_MS;
+  await new Promise((ok) => setTimeout(ok, 600)); // let it stop first
+  while (Date.now() < until) {
+    try {
+      if (there((await getSettings()).library)) return location.replace(location.pathname);
+    } catch {
+      // Not answering yet: it is starting.
+    }
+    await new Promise((ok) => setTimeout(ok, 400));
+  }
+  throw new Error('photoRx did not come back. Check its log; the change applies at the next start.');
+}
+
+/** Open a library, and the page with it. `opening` hears its name once
+ *  photoRx starts again; false: it is the one in use. */
+export async function openLibrary(to: OpenLibrary, opening: (name: string) => void = () => {}): Promise<boolean> {
+  const r = await switchLibrary(to);
+  if (!r.restarting) return false;
+  opening(r.name);
+  await backWith((l) => l.path === r.path);
+  return true;
+}
+
+/** A folder that may become a library, and the folders in it at `at`. */
+export interface LibraryLook {
+  name: string;
+  /** In full. */
+  path: string;
+  /** It is a library already. */
+  known: boolean;
+  /** The library it is inside, whose scan it would share. */
+  inside: string | null;
+  /** Left out before, when it was a library. */
+  excluded: string[];
+  /** Marks files of this folder, the newest first. */
+  marks: MarksFile[];
+  dirs: LookDir[];
+}
+
+export interface LookDir {
+  name: string;
+  /** From the top of the folder to add. */
+  path: string;
+  /** There are folders in it. */
+  more: boolean;
+  /** It is a library already, or one deeper in it is. */
+  library: boolean;
+  holds: boolean;
+}
+
+export const lookAtFolder = (path: string, at = '') =>
+  getJson<LibraryLook>(`/api/library/look?path=${encodeURIComponent(path)}&at=${encodeURIComponent(at)}`);
+
+/** The library `known` is at `path` now. */
+export const movedLibrary = (known: string, path: string) =>
+  sendJson<SettingsView>('/api/library/moved', { known, path });
+
+/** Take a library off the list; everything photoRx knows of it stays. */
+export async function removeLibrary(known: string): Promise<SettingsView> {
   const res = await fetch('/api/library', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
@@ -549,6 +653,44 @@ export async function deleteLibrary(known: string): Promise<SettingsView> {
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+/** A file with a library's flags, stars, labels, texts, keywords and edits. */
+export interface MarksFile {
+  name: string;
+  /** Its folder, in full. */
+  library: string;
+  written: string;
+  /** Photos with marks, and how many of those have an edit. */
+  photos: number;
+  edits: number;
+  excluded: string[];
+  /** The libraries inside it. */
+  libraries: string[];
+}
+
+/** Delete what photoRx knows of a removed library, after saving its marks in
+ *  a file. */
+export const forgetLibrary = (known: string) =>
+  sendJson<{ marks: MarksFile | null; settings: SettingsView }>('/api/library/forget', { known });
+
+export const listMarks = () => getJson<MarksFile[]>('/api/marks');
+export const marksUrl = (name: string) => `/api/marks/${encodeURIComponent(name)}`;
+
+/** A marks file from this device joins the others. */
+export async function uploadMarks(file: File): Promise<MarksFile> {
+  const res = await fetch('/api/marks', { method: 'PUT', body: file });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.json();
+}
+
+/** Put a marks file back into the open library; the status says how it goes. */
+export async function restoreMarks(name: string): Promise<void> {
+  const res = await postOnly('/api/marks/restore', { name });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+}
+
+export const renamedRead = () => postOnly('/api/renamed/read', {});
+export const restoredRead = () => postOnly('/api/restored/read', {});
 
 export async function backupNow(): Promise<SettingsView> {
   const res = await fetch('/api/backup', { method: 'POST' });

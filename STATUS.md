@@ -25,6 +25,7 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
+- **0.20.0:** say merge.
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -43,9 +44,10 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0:** the backend is settled (`docs/briefs/shared-index.md`); the page for
-  adding a library waits for Phil's picks (`docs/options/library/`). Nothing is
-  being built.
+- **0.20.0** is built on the branch `shared-index`, gate green, and waits for Phil
+  to say merge. Tried on the NFS share with 600 made-up photos, and the desktop
+  app's first start on a hidden screen. Not tried: a rename made on the NAS or
+  another computer, which photoRx sees at its next look, not at once.
 - Not tried in 0.19.2: an import from your real card.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
@@ -53,8 +55,6 @@ Updated 2026-12-29.
 
 ## Next up
 
-- **0.20.0** (ROADMAP): libraries inside a library share one index, once the page
-  is picked.
 - **0.21.0** (ROADMAP): gradients and flips, toward making cards; starts with a
   brainstorm with Phil.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").

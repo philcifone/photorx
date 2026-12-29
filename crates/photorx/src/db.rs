@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -156,6 +156,24 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE folders ADD COLUMN mtime_ns INTEGER;
     CREATE INDEX folders_by_parent ON folders(parent_id);
+    "#,
+    // 7 -> 8: libraries inside this one share this database (SPEC 3.6). A
+    // library merged into it, by the folder its own database is in, from the
+    // merge until config.toml says so (share.rs). The version is what keeps
+    // an older photoRx from opening a shared index as if an inner library
+    // were all of it.
+    r#"
+    CREATE TABLE merged (
+        folder    TEXT    PRIMARY KEY,
+        merged_at INTEGER NOT NULL
+    );
+    -- A photo's row goes when the photo is found under a new path, and SQLite
+    -- then looks for marks that point at it. Their keys start with the owner,
+    -- so without these it reads each table whole, for every photo of a
+    -- renamed folder: over a minute for 120,000.
+    CREATE INDEX decisions_by_photo ON decisions (photo_id);
+    CREATE INDEX edits_by_photo ON edits (photo_id);
+    CREATE INDEX photo_keywords_by_photo ON photo_keywords (photo_id);
     "#,
 ];
 
@@ -740,15 +758,18 @@ pub struct KeywordCount {
 }
 
 /// Every keyword, sorted without regard to case, with its count. A parent
-/// that no photo has itself (only its children) is not listed.
-pub fn keyword_counts(conn: &Connection) -> Result<Vec<KeywordCount>> {
-    let mut q = conn.prepare_cached(
-        "SELECT k.path, count(p.id) FROM keywords k
+/// that no photo has itself (only its children) is not listed. In a library
+/// inside another (`view`), only its own photos and their keywords.
+pub fn keyword_counts(conn: &Connection, view: &str) -> Result<Vec<KeywordCount>> {
+    let mut q = conn.prepare_cached(&format!(
+        "SELECT k.path, sum(p.missing_since IS NULL) FROM keywords k
          JOIN photo_keywords pk ON pk.keyword_id = k.id AND pk.owner_id = ?1
-         LEFT JOIN photos p ON p.id = pk.photo_id AND p.missing_since IS NULL
+         JOIN photos p ON p.id = pk.photo_id
+         WHERE {}
          GROUP BY k.id ORDER BY k.path COLLATE NOCASE",
-    )?;
-    let rows = q.query_map([OWNER], |r| {
+        crate::view::sql("p.path", "?2")
+    ))?;
+    let rows = q.query_map(params![OWNER, view], |r| {
         Ok(KeywordCount {
             path: r.get(0)?,
             count: r.get(1)?,
@@ -828,10 +849,19 @@ fn keyword_tree(conn: &Connection, path: &str) -> Result<Vec<(i64, String)>> {
 /// (`travel/balitmore` to `travel/baltimore`). Renaming onto a keyword
 /// that exists merges the two. Returns how many keywords changed; zero
 /// when there is no such keyword. Both names are already clean.
-pub fn rename_keyword(conn: &mut Connection, from: &str, to: &str) -> Result<usize> {
+///
+/// In a library inside another (`view`), only its own photos change: those
+/// outside it, which the page does not show, keep the old name.
+pub fn rename_keyword(conn: &mut Connection, view: &str, from: &str, to: &str) -> Result<usize> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let tree = keyword_tree(&tx, from)?;
+    let mut changed = 0;
     for (id, path) in &tree {
+        let (here, elsewhere) = keyword_used(&tx, view, *id)?;
+        if elsewhere && !here {
+            continue;
+        }
+        changed += 1;
         // The part below `from`, kept as it is.
         let rest = &path[from.len()..];
         let new = format!("{to}{rest}");
@@ -842,6 +872,22 @@ pub fn rename_keyword(conn: &mut Connection, from: &str, to: &str) -> Result<usi
                 |r| r.get(0),
             )
             .optional()?;
+        // Used outside the view too: that one stays, for the photos there.
+        // (A name changed only in its capitals is one keyword all the same.)
+        if elsewhere && !new.eq_ignore_ascii_case(path) {
+            let to = keyword_id(&tx, &new)?;
+            tx.execute(
+                &format!(
+                    "INSERT OR IGNORE INTO photo_keywords (owner_id, photo_id, keyword_id)
+                     SELECT owner_id, photo_id, ?3 FROM photo_keywords
+                     WHERE keyword_id = ?1 AND {}",
+                    in_view("?2")
+                ),
+                params![id, view, to],
+            )?;
+            take_keyword_off(&tx, view, *id)?;
+            continue;
+        }
         match target {
             // A merge: the photos move to the keyword that exists.
             Some(t) => {
@@ -862,20 +908,67 @@ pub fn rename_keyword(conn: &mut Connection, from: &str, to: &str) -> Result<usi
         }
     }
     tx.commit()?;
-    Ok(tree.len())
+    Ok(changed)
 }
 
-/// Take a keyword, and the keywords under it, off every photo. Returns how
-/// many keywords went.
-pub fn delete_keyword(conn: &mut Connection, path: &str) -> Result<usize> {
+/// SQL: whether `photo_id` is a photo of the open library, `param`.
+fn in_view(param: &str) -> String {
+    format!(
+        "photo_id IN (SELECT id FROM photos WHERE {})",
+        crate::view::sql("path", param)
+    )
+}
+
+/// Whether photos in the view have a keyword, and photos outside it.
+fn keyword_used(conn: &Connection, view: &str, id: i64) -> Result<(bool, bool)> {
+    if view.is_empty() {
+        return Ok((true, false));
+    }
+    let any = |not: &str| {
+        conn.query_row(
+            &format!(
+                "SELECT EXISTS (SELECT 1 FROM photo_keywords
+                                WHERE keyword_id = ?1 AND {not} {})",
+                in_view("?2")
+            ),
+            params![id, view],
+            |r| r.get(0),
+        )
+    };
+    Ok((any("")?, any("NOT")?))
+}
+
+/// Take one keyword off the view's photos.
+fn take_keyword_off(conn: &Connection, view: &str, id: i64) -> Result<()> {
+    conn.execute(
+        &format!(
+            "DELETE FROM photo_keywords WHERE keyword_id = ?1 AND {}",
+            in_view("?2")
+        ),
+        params![id, view],
+    )?;
+    Ok(())
+}
+
+/// Take a keyword, and the keywords under it, off every photo; in a library
+/// inside another (`view`), off its own. Returns how many keywords went.
+pub fn delete_keyword(conn: &mut Connection, view: &str, path: &str) -> Result<usize> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let tree = keyword_tree(&tx, path)?;
+    let mut gone = 0;
     for (id, _) in &tree {
+        let (here, elsewhere) = keyword_used(&tx, view, *id)?;
+        if elsewhere {
+            take_keyword_off(&tx, view, *id)?;
+            gone += usize::from(here);
+            continue;
+        }
         tx.execute("DELETE FROM photo_keywords WHERE keyword_id = ?1", [id])?;
         tx.execute("DELETE FROM keywords WHERE id = ?1", [id])?;
+        gone += 1;
     }
     tx.commit()?;
-    Ok(tree.len())
+    Ok(gone)
 }
 
 /// The folder row that holds projects opened from outside the library
@@ -1021,6 +1114,25 @@ pub fn ensure_root_folder(conn: &Connection) -> Result<()> {
          SELECT '', NULL, 0 WHERE NOT EXISTS (SELECT 1 FROM folders WHERE path = '')",
         [],
     )?;
+    Ok(())
+}
+
+/// A folder's row, and those of the folders above it, written if they are
+/// not there yet: a library inside this one may be opened before any scan
+/// has come to it. Their times stay unknown, so the next scan reads them.
+pub fn ensure_folder(conn: &Connection, path: &str) -> Result<()> {
+    ensure_root_folder(conn)?;
+    let mut above = String::new();
+    for name in path.split('/').filter(|p| !p.is_empty()) {
+        let here = crate::view::full(&above, name);
+        conn.execute(
+            "INSERT INTO folders (path, parent_id, last_seen)
+             SELECT ?1, (SELECT id FROM folders WHERE path = ?2), 0
+             WHERE NOT EXISTS (SELECT 1 FROM folders WHERE path = ?1)",
+            params![here, above],
+        )?;
+        above = here;
+    }
     Ok(())
 }
 
@@ -1243,7 +1355,7 @@ mod tests {
         add_keywords(&conn, 2, &words(&["baltimore", "x_y"])).unwrap();
         add_keywords(&conn, 3, &words(&["balitmorex", "xay"])).unwrap();
         assert_eq!(
-            rename_keyword(&mut conn, "Balitmore", "baltimore").unwrap(),
+            rename_keyword(&mut conn, "", "Balitmore", "baltimore").unwrap(),
             2
         );
         assert_eq!(
@@ -1254,13 +1366,13 @@ mod tests {
         // A keyword that only starts the same is not under it, and `_` is
         // not a wildcard.
         assert_eq!(keywords_of(&conn, 3), ["balitmorex", "xay"]);
-        assert_eq!(delete_keyword(&mut conn, "x_y").unwrap(), 1);
+        assert_eq!(delete_keyword(&mut conn, "", "x_y").unwrap(), 1);
         assert_eq!(keywords_of(&conn, 2), ["baltimore"]);
         assert_eq!(keywords_of(&conn, 3), ["balitmorex", "xay"]);
-        let counts = keyword_counts(&conn).unwrap();
+        let counts = keyword_counts(&conn, "").unwrap();
         let baltimore = counts.iter().find(|c| c.path == "baltimore").unwrap();
         assert_eq!(baltimore.count, 2);
-        assert_eq!(rename_keyword(&mut conn, "nothing", "else").unwrap(), 0);
+        assert_eq!(rename_keyword(&mut conn, "", "nothing", "else").unwrap(), 0);
     }
 
     #[test]
@@ -1271,7 +1383,7 @@ mod tests {
         conn.execute("UPDATE photos SET missing_since = 5 WHERE id = 2", [])
             .unwrap();
         assert_eq!(
-            keyword_counts(&conn).unwrap(),
+            keyword_counts(&conn, "").unwrap(),
             [KeywordCount {
                 path: "dc".into(),
                 count: 1
@@ -1323,6 +1435,7 @@ mod tests {
         "INSERT INTO keywords (id, path) VALUES (1, 'travel/dc');
          INSERT INTO photo_keywords (photo_id, keyword_id) VALUES (7, 1);",
         "UPDATE folders SET mtime_ns = 5;",
+        "INSERT INTO merged (folder, merged_at) VALUES ('libraries/2', 9);",
     ];
 
     /// The database as version `v` left it, rows and all.
@@ -1380,6 +1493,9 @@ mod tests {
             }
             if v >= 7 {
                 has("SELECT count(*) FROM folders WHERE mtime_ns = 5");
+            }
+            if v >= 8 {
+                has("SELECT count(*) FROM merged WHERE folder = 'libraries/2'");
             }
             // The copy: the database as it was; none when nothing changed.
             let copy = crate::backup::before_schema(&path, v + 1);

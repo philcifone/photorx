@@ -26,9 +26,9 @@ describe('the scan window', () => {
     expect(counted(scan({ known: 0, folders: 7 }))).toBe('7 folders so far');
   });
   it('is named for what it does', () => {
-    expect(heading(scan({ known: 0 }))).toBe('First scan');
-    expect(heading(scan({ look: 'full' }))).toBe('Full scan');
-    expect(heading(scan({ look: 'full', folder: 'ALL UPLOADS/2026' }))).toBe('Scanning 2026');
+    expect(heading(scan({ known: 0 }))).toBe('First index');
+    expect(heading(scan({ look: 'full' }))).toBe('Full index');
+    expect(heading(scan({ look: 'full', folder: 'ALL UPLOADS/2026' }))).toBe('Indexing 2026');
   });
   it('says how the last one went', () => {
     const last = { look: 'quick' as const, folders: 9, added: 0, stopped: false, seconds: 4, ago: 5 };

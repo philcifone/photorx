@@ -10,12 +10,13 @@
 //! later version reaches everyone who never touched it.
 
 use anyhow::Result;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::Config;
 use crate::db::OWNER;
+use crate::view;
 
 /// Settings kept with each library, in its database. The rest are in
 /// `config.toml`.
@@ -185,41 +186,115 @@ pub fn clean_excluded(paths: &[String]) -> Result<Vec<String>, String> {
     Ok(kept)
 }
 
-/// What is stored, from both homes, as JSON values by key.
-fn stored(conn: &Connection, cfg: &Config) -> Result<Vec<(String, Value)>> {
+/// What is stored, from both homes, as JSON values by key, for the library
+/// at `view` in the index: its folders are relative to it.
+fn stored(conn: &Connection, cfg: &Config, view: &str) -> Result<Vec<(String, Value)>> {
     let mut out = Vec::new();
     for (k, v) in &cfg.settings {
         // Import's folder was kept for all libraries at once before 0.19.2:
         // that one serves until this library has its own.
         if (!library_key(k) || k == "import_dir")
-            && let Ok(v) = serde_json::to_value(v)
+            && let Ok(mut v) = serde_json::to_value(v)
         {
+            // It was relative to the outer library, if this one is inside.
+            if k == "import_dir" && !view.is_empty() {
+                match v.as_str().and_then(|d| view::short(view, d)) {
+                    Some(d) => v = d.into(),
+                    None => continue,
+                }
+            }
             out.push((k.clone(), v));
         }
     }
+    let mine = import_key(view);
     let mut q = conn.prepare("SELECT key, value FROM settings WHERE owner_id = ?1")?;
     for row in q.query_map([OWNER], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
     })? {
-        let (key, value) = row?;
+        let (mut key, value) = row?;
+        // Import's folder is each library's own, relative to it.
+        if key == mine {
+            key = "import_dir".into();
+        } else if key == "import_dir" {
+            continue;
+        }
         // A value that no longer parses (a hand edit) is left out, so it
         // falls back to its default below.
         if library_key(&key)
-            && let Ok(v) = serde_json::from_str::<Value>(&value)
+            && let Ok(mut v) = serde_json::from_str::<Value>(&value)
         {
+            // One list for all who share the index; this library's part.
+            if key == "excluded"
+                && let Ok(all) = serde_json::from_value::<Vec<String>>(v.clone())
+            {
+                v = all
+                    .iter()
+                    .filter_map(|e| view::short(view, e))
+                    .filter(|e| !e.is_empty())
+                    .collect();
+            }
             out.push((key, v));
         }
     }
     Ok(out)
 }
 
-/// The settings, defaults filled in for anything not stored.
-pub fn load(conn: &Connection, cfg: &Config) -> Result<Settings> {
+/// The key Import's folder is kept under, for the library at `view` in the
+/// index.
+pub fn import_key(view: &str) -> String {
+    match view {
+        "" => "import_dir".into(),
+        v => format!("import_dir:{v}"),
+    }
+}
+
+/// Every excluded folder of the index, in full.
+pub fn excluded(conn: &Connection) -> Result<Vec<String>> {
+    let v: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE owner_id = ?1 AND key = 'excluded'",
+            [OWNER],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(v.and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+/// Replace them, tidied (`clean_excluded`).
+pub fn set_excluded(conn: &Connection, all: &[String]) -> Result<(), String> {
+    let all = clean_excluded(all)?;
+    set(conn, "excluded", &serde_json::json!(all)).map_err(|e| e.to_string())
+}
+
+/// Import's folder for the library at `view`, unless it has one.
+pub fn keep_import_dir(conn: &Connection, view: &str, dir: Option<&str>) -> rusqlite::Result<()> {
+    if let Some(dir) = dir {
+        conn.execute(
+            "INSERT OR IGNORE INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)",
+            params![OWNER, import_key(view), serde_json::json!(dir).to_string()],
+        )?;
+    }
+    Ok(())
+}
+
+fn set(conn: &Connection, key: &str, value: &Value) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)
+         ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value",
+        params![OWNER, key, value.to_string()],
+    )?;
+    Ok(())
+}
+
+/// The settings of the library at `view` in the index, defaults filled in
+/// for anything not stored.
+pub fn load(conn: &Connection, cfg: &Config, view: &str) -> Result<Settings> {
     let mut merged = match serde_json::to_value(Settings::default())? {
         Value::Object(m) => m,
         _ => Map::new(),
     };
-    for (key, v) in stored(conn, cfg)? {
+    for (key, v) in stored(conn, cfg, view)? {
         if !merged.contains_key(&key) {
             continue; // from a newer version, or retired: kept where it is
         }
@@ -242,9 +317,10 @@ pub fn load(conn: &Connection, cfg: &Config) -> Result<Settings> {
 pub fn update(
     conn: &mut Connection,
     cfg: &mut Config,
+    view: &str,
     patch: &Map<String, Value>,
 ) -> Result<Settings, String> {
-    let current = load(conn, cfg).map_err(|e| e.to_string())?;
+    let current = load(conn, cfg, view).map_err(|e| e.to_string())?;
     let mut merged = match serde_json::to_value(&current) {
         Ok(Value::Object(m)) => m,
         _ => return Err("settings are not an object".into()),
@@ -269,13 +345,14 @@ pub fn update(
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
     for k in patch.keys() {
-        if library_key(k) {
-            tx.execute(
-                "INSERT INTO settings (owner_id, key, value) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (owner_id, key) DO UPDATE SET value = excluded.value",
-                params![OWNER, k, merged[k].to_string()],
-            )
-            .map_err(|e| e.to_string())?;
+        if k == "excluded" {
+            // The rest of the index's list stays as it is.
+            let mut all = excluded(&tx).map_err(|e| e.to_string())?;
+            all.retain(|e| !view::within(view, e));
+            all.extend(next.excluded.iter().map(|e| view::full(view, e)));
+            set_excluded(&tx, &all)?;
+        } else if library_key(k) {
+            set(&tx, &import_key(view), &merged[k]).map_err(|e| e.to_string())?;
         } else {
             match toml::Value::try_from(&merged[k]) {
                 // null (the export folder's default) has no TOML form: the
@@ -347,30 +424,44 @@ mod tests {
     fn defaults_then_updates_each_in_its_home() {
         let mut c = open_in_memory().unwrap();
         let mut cfg = Config::default();
-        assert_eq!(load(&c, &cfg).unwrap(), Settings::default());
-        let s = update(&mut c, &mut cfg, &patch(json!({"auto_advance": true}))).unwrap();
+        assert_eq!(load(&c, &cfg, "").unwrap(), Settings::default());
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"auto_advance": true}))).unwrap();
         assert!(s.auto_advance && s.backups);
-        assert_eq!(load(&c, &cfg).unwrap(), s);
+        assert_eq!(load(&c, &cfg, "").unwrap(), s);
         // Only what was changed is stored, and in config.toml.
         assert_eq!(cfg.settings.len(), 1);
         assert_eq!(rows(&c), 0);
         // Excluded folders belong to the library: its database.
-        let s = update(&mut c, &mut cfg, &patch(json!({"excluded": ["a"]}))).unwrap();
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"excluded": ["a"]}))).unwrap();
         assert_eq!(s.excluded, vec!["a"]);
         assert_eq!((cfg.settings.len(), rows(&c)), (1, 1));
         // Another library (database) starts with none, same preferences.
         let other = open_in_memory().unwrap();
-        let s = load(&other, &cfg).unwrap();
+        let s = load(&other, &cfg, "").unwrap();
         assert!(s.auto_advance && s.excluded.is_empty());
         // null (the default export folder) removes the stored value.
         // Labels name known kinds only.
-        assert!(update(&mut c, &mut cfg, &patch(json!({"labels": ["glrx", "zip"]}))).is_err());
-        let s = update(&mut c, &mut cfg, &patch(json!({"labels": ["raf", "glrx"]}))).unwrap();
+        assert!(
+            update(
+                &mut c,
+                &mut cfg,
+                "",
+                &patch(json!({"labels": ["glrx", "zip"]}))
+            )
+            .is_err()
+        );
+        let s = update(
+            &mut c,
+            &mut cfg,
+            "",
+            &patch(json!({"labels": ["raf", "glrx"]})),
+        )
+        .unwrap();
         assert_eq!(s.labels, ["raf", "glrx"]);
 
-        update(&mut c, &mut cfg, &patch(json!({"export_dir": "/x"}))).unwrap();
+        update(&mut c, &mut cfg, "", &patch(json!({"export_dir": "/x"}))).unwrap();
         assert!(cfg.settings.contains_key("export_dir"));
-        let s = update(&mut c, &mut cfg, &patch(json!({"export_dir": null}))).unwrap();
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"export_dir": null}))).unwrap();
         assert_eq!(s.export_dir, None);
         assert!(!cfg.settings.contains_key("export_dir"));
     }
@@ -387,7 +478,7 @@ mod tests {
         let mut cfg = Config::default();
         adopt(&c, &mut cfg).unwrap();
         assert_eq!(cfg.settings.len(), 2);
-        let s = load(&c, &cfg).unwrap();
+        let s = load(&c, &cfg, "").unwrap();
         assert!(s.auto_advance);
         assert_eq!(s.double_tap, DoubleTap::Red);
         assert_eq!(s.excluded, vec!["iphone"]);
@@ -397,15 +488,15 @@ mod tests {
     fn the_save_format_is_blank_until_chosen() {
         let mut c = open_in_memory().unwrap();
         let mut cfg = Config::default();
-        assert_eq!(load(&c, &cfg).unwrap().save_format, None);
-        let s = update(&mut c, &mut cfg, &patch(json!({"save_format": "phrx"}))).unwrap();
+        assert_eq!(load(&c, &cfg, "").unwrap().save_format, None);
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"save_format": "phrx"}))).unwrap();
         assert_eq!(s.save_format, Some(SaveFormat::Phrx));
         // The user's, not the library's: in config.toml.
         assert_eq!((cfg.settings.len(), rows(&c)), (1, 0));
-        assert!(update(&mut c, &mut cfg, &patch(json!({"save_format": "gif"}))).is_err());
-        assert_eq!(load(&c, &cfg).unwrap(), s);
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"save_format": "gif"}))).is_err());
+        assert_eq!(load(&c, &cfg, "").unwrap(), s);
         // And blank again.
-        update(&mut c, &mut cfg, &patch(json!({"save_format": null}))).unwrap();
+        update(&mut c, &mut cfg, "", &patch(json!({"save_format": null}))).unwrap();
         assert!(cfg.settings.is_empty());
     }
 
@@ -413,31 +504,31 @@ mod tests {
     fn a_canvas_is_in_inches_until_told() {
         let mut c = open_in_memory().unwrap();
         let mut cfg = Config::default();
-        assert_eq!(load(&c, &cfg).unwrap().paper_unit, PaperUnit::In);
-        let s = update(&mut c, &mut cfg, &patch(json!({"paper_unit": "cm"}))).unwrap();
+        assert_eq!(load(&c, &cfg, "").unwrap().paper_unit, PaperUnit::In);
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"paper_unit": "cm"}))).unwrap();
         assert_eq!(s.paper_unit, PaperUnit::Cm);
-        assert!(update(&mut c, &mut cfg, &patch(json!({"paper_unit": "feet"}))).is_err());
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"paper_unit": "feet"}))).is_err());
     }
 
     #[test]
     fn double_tap_takes_only_known_actions() {
         let mut c = open_in_memory().unwrap();
         let mut cfg = Config::default();
-        assert_eq!(load(&c, &cfg).unwrap().double_tap, DoubleTap::Pick);
-        let s = update(&mut c, &mut cfg, &patch(json!({"double_tap": "star3"}))).unwrap();
+        assert_eq!(load(&c, &cfg, "").unwrap().double_tap, DoubleTap::Pick);
+        let s = update(&mut c, &mut cfg, "", &patch(json!({"double_tap": "star3"}))).unwrap();
         assert_eq!(s.double_tap, DoubleTap::Star3);
-        assert!(update(&mut c, &mut cfg, &patch(json!({"double_tap": "star6"}))).is_err());
-        assert!(update(&mut c, &mut cfg, &patch(json!({"double_tap": "Green"}))).is_err());
-        assert_eq!(load(&c, &cfg).unwrap().double_tap, DoubleTap::Star3);
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"double_tap": "star6"}))).is_err());
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"double_tap": "Green"}))).is_err());
+        assert_eq!(load(&c, &cfg, "").unwrap().double_tap, DoubleTap::Star3);
     }
 
     #[test]
     fn refuses_unknown_keys_and_wrong_types() {
         let mut c = open_in_memory().unwrap();
         let mut cfg = Config::default();
-        assert!(update(&mut c, &mut cfg, &patch(json!({"auto_advanc": true}))).is_err());
-        assert!(update(&mut c, &mut cfg, &patch(json!({"backups": "yes"}))).is_err());
-        assert_eq!(load(&c, &cfg).unwrap(), Settings::default());
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"auto_advanc": true}))).is_err());
+        assert!(update(&mut c, &mut cfg, "", &patch(json!({"backups": "yes"}))).is_err());
+        assert_eq!(load(&c, &cfg, "").unwrap(), Settings::default());
     }
 
     #[test]
@@ -452,7 +543,7 @@ mod tests {
         cfg.settings.insert("auto_advance".into(), true.into());
         // Wrong type: only that setting falls back.
         cfg.settings.insert("backups".into(), "yes".into());
-        let s = load(&c, &cfg).unwrap();
+        let s = load(&c, &cfg, "").unwrap();
         assert!(s.backups && s.auto_advance && s.excluded.is_empty());
     }
 }

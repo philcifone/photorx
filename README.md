@@ -159,7 +159,7 @@ photorx serve --root ~/Pictures
 ```
 
 Open `http://127.0.0.1:4242` in a browser. The folder tree fills in as the
-library is scanned; thumbnails are made as you scroll and kept for next
+library is indexed; thumbnails are made as you scroll and kept for next
 time. Choose a folder, open a photo, and cull.
 
 ## Keys and gestures
@@ -203,9 +203,10 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
 - **Reach it over your own network or a VPN** such as WireGuard. Do not
   forward the port to the internet.
 - **Folders:** `--root` is the library. photoRx remembers it: started
-  without `--root`, it opens the library used last, and Settings can switch
-  to another (each keeps its own decisions). With `--root`, the library is
-  fixed for that run. The folder pickers only reach folders inside the
+  without `--root`, it opens the library used last, or asks for one, and
+  Settings can add others and switch between them. A library in a folder of
+  another shares its stars and edits. With `--root`, the library is fixed for
+  that run. The folder pickers only reach folders inside the
   home folder of the user running the server.
 - **Data:** the database, thumbnail cache and backups live in
   `~/.local/share/photorx`, or wherever `--data` says. Any filesystem works.
@@ -217,7 +218,7 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   their own (Arch: 524,288). Each watch costs the kernel up to about 1 KB
   of memory. Past the limit photoRx says so once in its log and carries
   on: changes in the folders it could not watch show up when you
-  open the folder, or at the next quick scan, instead of within seconds.
+  open the folder, or at the next quick index, instead of within seconds.
   The same goes for a network share changed from another computer. To raise it (on the host, for a container):
 
   ```

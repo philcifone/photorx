@@ -19,8 +19,8 @@
 //! - The data folder is photoRx's usual one (`~/.local/share/photorx`), so
 //!   the app sees the same library and decisions as `photorx serve` run
 //!   without `--data`. `photorx-desktop --data DIR` uses another.
-//! - The first time, with no library chosen yet, the app asks for one with
-//!   the system's folder dialog.
+//! - The first time, with no library chosen yet, the page asks for one
+//!   (SPEC 3.8), and its folder keys open the system's folder dialog.
 //! - The child dies with the app: it is stopped when the app exits, and the
 //!   kernel stops it if the app is killed (`PR_SET_PDEATHSIG`). A joined
 //!   service keeps running.
@@ -367,30 +367,6 @@ fn data_arg() -> Option<OsString> {
     None
 }
 
-/// The library chosen in photoRx's settings, if any (`photorx library`).
-fn chosen_library(bin: &Path, data: Option<&OsString>) -> Result<Option<PathBuf>, String> {
-    let mut cmd = Command::new(bin);
-    cmd.arg("library");
-    if let Some(d) = data {
-        cmd.arg("--data").arg(d);
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", bin.display()))?;
-    if !out.status.success() {
-        // What it said, or at least that it failed and how.
-        let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        return Err(format!(
-            "{} library ({}){}{said}",
-            bin.display(),
-            out.status,
-            if said.is_empty() { "" } else { ":\n" }
-        ));
-    }
-    let line = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    Ok((!line.is_empty()).then(|| PathBuf::from(line)))
-}
-
 /// A free port on 127.0.0.1. Asked of the kernel and let go at once, for
 /// the server to take; the moment between is the one place two programs
 /// could want the same port, and then the server says so and stops.
@@ -408,13 +384,12 @@ fn token() -> std::io::Result<String> {
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Start `photorx serve --desktop` on `port`; `root` only the first time.
+/// Start `photorx serve --desktop` on `port`.
 /// The token and the key it reads from the data folder; where it listens
 /// (this computer, or the network) Settings says.
 fn start_server(
     bin: &Path,
     data: Option<&OsString>,
-    root: Option<&Path>,
     port: u16,
     server: &Server,
 ) -> Result<(), String> {
@@ -426,9 +401,6 @@ fn start_server(
         .stderr(Stdio::piped());
     if let Some(d) = data {
         cmd.arg("--data").arg(d);
-    }
-    if let Some(r) = root {
-        cmd.arg("--root").arg(r);
     }
     // SAFETY: prctl is async-signal-safe, and all this child does between
     // fork and exec. The kernel then stops the server if the app dies
@@ -675,22 +647,12 @@ fn fail(app: &AppHandle, message: String) {
 /// to end, the server would be stopped with it. And a server that stops
 /// on its own while the window is open is said, rather than leaving a
 /// window that no longer answers.
-fn serve_child(
-    app: AppHandle,
-    root: Option<PathBuf>,
-    port: u16,
-) -> std::sync::mpsc::Receiver<Result<(), String>> {
+fn serve_child(app: AppHandle, port: u16) -> std::sync::mpsc::Receiver<Result<(), String>> {
     let (tell, told) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let server = app.state::<Server>();
-        let ready = start_server(
-            &photorx_bin(),
-            data_arg().as_ref(),
-            root.as_deref(),
-            port,
-            &server,
-        )
-        .and_then(|()| wait_ready(port, &server));
+        let ready = start_server(&photorx_bin(), data_arg().as_ref(), port, &server)
+            .and_then(|()| wait_ready(port, &server));
         let failed = ready.is_err();
         if failed {
             server.stop();
@@ -741,10 +703,10 @@ fn wait_joined(session: &Session) -> Result<(), String> {
 
 /// Get the server going (with `root` the first time) and send the window
 /// to it, off the UI thread: the wait would freeze it.
-fn launch(app: AppHandle, root: Option<PathBuf>, session: Session, opened: Instant) {
+fn launch(app: AppHandle, session: Session, opened: Instant) {
     std::thread::spawn(move || {
         let ready = match session.source {
-            Source::Child => serve_child(app.clone(), root, session.port)
+            Source::Child => serve_child(app.clone(), session.port)
                 .recv()
                 .unwrap_or_else(|_| Err("photoRx stopped".into())),
             Source::Join => wait_joined(&session),
@@ -806,13 +768,13 @@ async fn set_keep_running(app: AppHandle, on: bool) -> Result<(), String> {
                 // The service did not take over: take it back out of login
                 // and serve from the app again, so the window keeps working.
                 let _ = service::disable();
-                let _ = serve_child(app.clone(), None, session.port).recv();
+                let _ = serve_child(app.clone(), session.port).recv();
                 return Err(e);
             }
             Ok(())
         } else {
             service::disable()?;
-            serve_child(app.clone(), None, session.port)
+            serve_child(app.clone(), session.port)
                 .recv()
                 .unwrap_or_else(|_| Err("photoRx stopped".into()))
         }
@@ -858,24 +820,7 @@ fn main() {
                 return Ok(());
             }
             let opened = Instant::now();
-            match chosen_library(&photorx_bin(), data_arg().as_ref()) {
-                Ok(Some(_)) => launch(handle, None, session, opened),
-                // The first time: ask where the photos are.
-                Ok(None) => {
-                    let h = handle.clone();
-                    handle
-                        .dialog()
-                        .file()
-                        .set_title("Choose your photo library (photoRx only reads it)")
-                        .pick_folder(
-                            move |folder| match folder.and_then(|f| f.into_path().ok()) {
-                                Some(root) => launch(h, Some(root), session, Instant::now()),
-                                None => h.exit(0),
-                            },
-                        );
-                }
-                Err(e) => fail_in_window(&handle, e),
-            }
+            launch(handle, session, opened);
             Ok(())
         })
         .build(tauri::generate_context!())

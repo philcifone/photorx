@@ -1,5 +1,6 @@
-// What the scan window says (ScanKey.svelte): why photoRx is scanning, how
-// far it is, and how the last one went.
+// What the index window says (ScanKey.svelte): why photoRx is indexing, how far
+// it is, and how the last one went. "Scan" stays in the code; the page never
+// says it, as scanning is what scanRx does to film.
 import type { LastScan, Scan } from './api';
 
 /** "12 s", "4 min", "1 h 23 min". */
@@ -19,7 +20,7 @@ const WHY: Record<Scan['why'], string> = {
 export const why = (s: Scan) => WHY[s.why];
 
 export const heading = (s: Scan) =>
-  s.known === 0 ? 'First scan' : s.folder ? `Scanning ${s.folder.split('/').at(-1)}` : s.look === 'full' ? 'Full scan' : 'Quick scan';
+  s.known === 0 ? 'First index' : s.folder ? `Indexing ${s.folder.split('/').at(-1)}` : s.look === 'full' ? 'Full index' : 'Quick index';
 
 /** How far it is, 0 to 1; null when nobody can say (the first time). A scan
  *  that finds new folders can pass the number known: it waits near the end. */

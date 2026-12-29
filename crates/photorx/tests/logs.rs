@@ -93,7 +93,7 @@ fn the_log_says_what_happened_and_never_a_secret() {
         assert!(found, "no line with {all:?} in:\n{log}");
     };
     line(&["INFO", "started", "version=", "library=", "token=true"]);
-    line(&["INFO", "scanned", "photos=2", "ms="]);
+    line(&["INFO", "indexed", "photos=2", "ms="]);
     line(&["WARN", "sign-in refused", "from=\"127.0.0.1\""]);
     line(&["DEBUG", "request", "path=/api/status", "status=200", "ms="]);
     line(&["WARN", "request", "status=415", "why="]);
