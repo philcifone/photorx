@@ -16,10 +16,25 @@ export interface Status {
   /** Goes up as a scan writes: the folder tree may have grown. */
   tree_generation: number;
   last_scan: LastScan | null;
+  /** The library's drive is not there; its index is open all the same. */
+  away: Away | null;
   /** Folders found under a new name, until `renamedRead`. */
   renamed: Renamed[];
   /** Marks being put back, or how it went, until `restoredRead`. */
   restoring: Restoring | null;
+}
+
+export interface Away {
+  /** missing: its folder is not there; empty: it is, without the drive;
+   *  silent: the drive does not answer. */
+  why: 'missing' | 'empty' | 'silent';
+  /** The folder, in full, and its name. */
+  path: string;
+  name: string;
+  /** The external drive it is on, where its path says so. */
+  drive: string | null;
+  /** Given with --root: it cannot be looked for elsewhere here. */
+  pinned: boolean;
 }
 
 export interface Renamed {
@@ -475,7 +490,7 @@ export interface SettingsView {
   /** The Downloads folder: in the desktop app only (D-74). */
   downloads: { dir: string; default: boolean; rel: string | null } | null;
   /** Desktop app only: folders beyond home other devices may browse (D-76). */
-  browse?: { folders: string[] };
+  browse?: { folders: string[]; drives: boolean };
   /** Desktop app only: how other devices reach this server (D-83). */
   serving?: ServingView;
 }
@@ -538,12 +553,13 @@ export async function waitForServer(giveUpMs = 30_000): Promise<boolean> {
   return false;
 }
 
-/** Desktop app only: set the folders beyond home other devices may browse. */
-export const setBrowse = (folders: string[]) =>
+/** Desktop app only: set the folders beyond home other devices may browse, and
+ *  whether the connected drives are among them. */
+export const setBrowse = (folders: string[], drives: boolean) =>
   fetch('/api/browse', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ folders }),
+    body: JSON.stringify({ folders, drives }),
   }).then(async (res) => {
     if (!res.ok) throw new Error((await res.text()) || res.statusText);
     return (await res.json()) as SettingsView;

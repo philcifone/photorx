@@ -4,7 +4,9 @@
 //! Browsing is confined to **places**: the server user's home folder, plus
 //! the folders listed as `browse` in `config.toml` (0.14.0 slice 5, D-76),
 //! which only someone at the server (or the desktop app's own window) can
-//! change. Paths from the browser use `/`: relative to home
+//! change; the drives connected to the computer (drives.rs), unless
+//! `hide_drives` is set there; and the open library, which the token reaches
+//! anyway. Paths from the browser use `/`: relative to home
 //! (`Pictures/2024`), or in full when they lie in another place
 //! (`/gamehenge/photography/2024`). They are resolved with `canonicalize`,
 //! which follows symlinks and removes `..`, and the result must still lie
@@ -48,6 +50,10 @@ pub struct Places {
     /// What the page calls it.
     home_name: String,
     pub extra: Vec<PathBuf>,
+    /// The open library and the connected drives, by the names they show
+    /// under. Their paths are taken as given: asking after one that does
+    /// not answer would hold up all the others.
+    pub drives: Vec<(String, PathBuf)>,
 }
 
 impl Places {
@@ -55,8 +61,7 @@ impl Places {
     pub fn new(home: Option<PathBuf>, listed: &[PathBuf]) -> Places {
         let mut extra: Vec<PathBuf> = Vec::new();
         for p in listed {
-            if let Ok(real) = p.canonicalize()
-                && real.is_dir()
+            if let Some(real) = crate::reach::folder(p, crate::reach::BRIEF)
                 && !extra.contains(&real)
                 && home.as_ref() != Some(&real)
             {
@@ -67,6 +72,7 @@ impl Places {
             home,
             home_name: "Home".into(),
             extra,
+            drives: Vec::new(),
         }
     }
 
@@ -77,12 +83,35 @@ impl Places {
             home: Some(root),
             home_name: name,
             extra: Vec::new(),
+            drives: Vec::new(),
         }
+    }
+
+    /// Add the open library (`library`, last seen there) and the connected
+    /// drives, those that are not places already.
+    pub fn with_drives(mut self, library: Option<PathBuf>, drives: Vec<PathBuf>) -> Places {
+        for d in library.into_iter().chain(drives) {
+            let known = self.home.as_ref().is_some_and(|h| d.starts_with(h))
+                || self.extra.contains(&d)
+                || self.drives.iter().any(|(_, p)| *p == d);
+            if !known {
+                let name = d.file_name().unwrap_or(d.as_os_str());
+                self.drives.push((name.to_string_lossy().into_owned(), d));
+            }
+        }
+        // Two of one name go by their paths.
+        let names: Vec<String> = self.drives.iter().map(|(n, _)| n.clone()).collect();
+        for (n, p) in &mut self.drives {
+            if names.iter().filter(|m| *m == n).count() > 1 {
+                *n = p.to_string_lossy().into_owned();
+            }
+        }
+        self
     }
 
     /// Any place to browse at all.
     pub fn any(&self) -> bool {
-        self.home.is_some() || !self.extra.is_empty()
+        self.home.is_some() || !self.extra.is_empty() || !self.drives.is_empty()
     }
 
     /// The place holding a canonical path: home when it is there (so paths
@@ -93,6 +122,7 @@ impl Places {
         }
         self.extra
             .iter()
+            .chain(self.drives.iter().map(|(_, p)| p))
             .filter(|r| real.starts_with(r))
             .max_by_key(|r| r.components().count())
             .map(|r| r.as_path())
@@ -164,6 +194,12 @@ impl Places {
             places.push(Entry {
                 name: r.to_string_lossy().into_owned(),
                 path: r.to_string_lossy().into_owned(),
+            });
+        }
+        for (name, p) in &self.drives {
+            places.push(Entry {
+                name: name.clone(),
+                path: p.to_string_lossy().into_owned(),
             });
         }
         Some(Listing {

@@ -18,16 +18,20 @@ examples use a user named `artist`; use your own.
 
 **1. Build it** (see the README's Install), for example in `~/photorx`.
 
-**2. Put your photos inside your home folder,** or mount them there, or
-list where they are in the data folder's `config.toml`:
+**2. Put your photos where photoRx can find them:** in your home folder, or on a
+drive connected to the computer (a NAS share, a USB disk). The folder browser, for
+choosing the library or the export folder from a page, shows both. photoRx does not
+connect a share itself: your computer does, usually from `/etc/fstab`.
 
-    browse = ["/gamehenge/photography"]
+For another folder, or to leave the drives out, edit the data folder's `config.toml`
+and restart photoRx:
 
-The folder browser (choosing the library or the export folder from a
-page) reaches the home folder of the user running photoRx and the folders
-listed there, and does not follow symlinks out of them. Only someone who
-can edit that file on the server, or the desktop app's own window, can
-widen it; a page with the token cannot. Restart photoRx after editing it.
+    browse = ["/srv/photography"]
+    hide_drives = true
+
+The folder browser does not follow symlinks out of these places. Only someone who can
+edit that file on the server, or the desktop app's own window, can change them; a page
+with the token cannot.
 For example:
 
     ~/media/photography     your library, mounted read-only
@@ -84,10 +88,10 @@ journalctl -u photorx -n 12      # the addresses it listens on (the token stays 
 
 `--root` fixes the library for the service, which suits a server with one
 library. To choose it in the browser instead, leave `--root` out: the first page
-asks for a folder, in the home folder of `User` or one listed as `browse` in
-`config.toml`. photoRx then opens the library chosen last, and a switch restarts
-it in place (systemd sees the same process). If the library's drive is late, it
-waits for it.
+asks for a folder, in the home folder of `User`, on a connected drive, or one
+listed as `browse` in `config.toml`. photoRx then opens the library chosen last, and a switch restarts
+it in place (systemd sees the same process). If the library's drive is late, or
+goes away, the index stays open and photoRx goes on once the drive is there.
 
 `MemoryMax` has systemd restart the service rather than let the machine run
 out of memory. photoRx itself uses little; the most it needs is while it

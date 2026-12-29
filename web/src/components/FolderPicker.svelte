@@ -12,7 +12,7 @@
      New folder makes one inside the folder shown and opens it; only when
      asked, the app never makes folders by itself. -->
 <script lang="ts">
-  import { FolderPlus } from '@lucide/svelte';
+  import { FolderPlus, HardDrive } from '@lucide/svelte';
   import DirList from './DirList.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { listDirs, newDir, type DirListing } from '../lib/api';
@@ -124,11 +124,14 @@
   </div>
   <div class="body scroll-well">
     {#if listing && listing.places.length > 1}
-      <!-- Home and the folders listed in config's browse (D-76). -->
-      <div class="segmented places" role="radiogroup" aria-label="Place">
-        {#each listing.places as p (p.path)}
-          <button role="radio" aria-checked={p.path === listing.root} class:on={p.path === listing.root} onclick={() => go(p.path)}>{p.name}</button>
-        {/each}
+      <!-- Home, the connected drives, and the folders in config's browse (D-76). -->
+      <div class="places">
+        <HardDrive size={20} strokeWidth={1.75} aria-hidden="true" />
+        <div class="segmented" role="radiogroup" aria-label="Drive">
+          {#each listing.places as p (p.path)}
+            <button role="radio" aria-checked={p.path === listing.root} class:on={p.path === listing.root} onclick={() => go(p.path)}>{p.name}</button>
+          {/each}
+        </div>
       </div>
     {/if}
     <nav class="crumbs" aria-label="Folder">
@@ -180,8 +183,18 @@
     max-height: calc(100dvh - 120px);
   }
   .places {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     margin-bottom: 8px;
-    max-width: 100%;
+  }
+  .places :global(svg) {
+    flex: none;
+    color: var(--fg-dim);
+  }
+  .places .segmented {
+    flex: 1;
+    min-width: 0;
     overflow-x: auto;
   }
   .crumbs {

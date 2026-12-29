@@ -149,6 +149,11 @@ pub trait Hooks {
     fn stopped(&self) -> bool {
         false
     }
+    /// The library is still there (asked before anything is marked missing):
+    /// a drive pulled out halfway loses no photos.
+    fn there(&self) -> bool {
+        true
+    }
     /// Changes elsewhere should be looked at now (asked every few folders).
     fn waiting(&self) -> bool {
         false
@@ -551,6 +556,9 @@ impl<'a> Scanner<'a> {
             }
         }
         self.flush()?;
+        if !self.report.stopped && !self.hooks.there() {
+            self.report.stopped = true;
+        }
         if !self.report.stopped {
             self.reconcile(scopes)?;
         }

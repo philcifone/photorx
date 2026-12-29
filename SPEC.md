@@ -320,15 +320,47 @@ be excluded. One inside a known library has nothing to choose.
 - **No library:** `serve` without `--root` and with none chosen starts all the same,
   on an empty stand-in, `<data>/no-library/`, removed at the next start with a real
   one. `library.state` in the settings is `none`, and the page asks for a library.
-- **Folder not found:** the chosen library's folder is not there. The state is
-  `gone`. photoRx looks every 3 seconds and restarts with it once it is there.
+- **Folder not found:** the chosen library's folder is not there, and it has no
+  index yet to open without it (3.9). The state is `gone`. photoRx looks every 3 seconds and restarts with it once it is there.
   `POST /api/library/moved` takes its new place: the paths in `config.toml` follow,
   those of the libraries in it too, and those in `written`. Refused if none of 200
   of its photos, picked at random, is there. With `--root`, a missing folder still
   stops the start.
+- **Places** (`browse.rs`, `drives.rs`): the folder browser opens home, the folders in
+  config's `browse`, the open library, and the drives connected to the computer:
+  network shares and disks of their own, from the kernel's list of mounts at each
+  request (`/Volumes` on a Mac). Never one mounted in a system folder, except under
+  `/run/media`, nor a camera card (removable, with a DCIM folder): Import has those, and
+  a card is only read. `hide_drives = true` in `config.toml`, or Connected drives in the
+  desktop app's Settings, leaves the drives out. photoRx connects no drive itself.
 - Removing the library in use restarts photoRx with another, or with none.
 - Before the page goes to another library, a waiting edit is saved, and until it
   has gone nothing can be done on it: photo ids belong to one library.
+
+### 3.9 A library whose drive is not there
+
+A USB disk pulled out, a NAS that is off (`away.rs`, `reach.rs`). The index is in the
+data folder, so it opens and stays open: the folders, the thumbnails made before,
+stars and edits all work. `away` in the status says why, and names the external drive
+where the folder's path does (under `/run/media`, `/media`, `/mnt` or `/Volumes`). The
+page says the same for all three, until OK or until the drive is there:
+
+| `why` | the library's folder |
+|---|---|
+| `missing` | is not there, or cannot be opened |
+| `empty` | is there with nothing in it, though the index has photos: where a drive is connected, without the drive |
+| `silent` | gave no answer in 10 seconds, as a network share does when its computer is off |
+
+- **Nothing is marked missing.** The folder is looked at before each scan, and again
+  before a scan marks anything, so a drive pulled out halfway loses nothing.
+- It is asked after every 5 seconds while a page is open. Once it is there, a quick scan
+  runs and all goes on, with no restart.
+- A photo that has to be read from its file answers 503 at once. An import is refused:
+  it would land in the empty folder.
+- `POST /api/library/moved` works meanwhile, for one that was moved (3.8).
+- **Nothing waits for a silent drive.** What may lie on another drive is asked on a
+  thread of its own, for 10 seconds at most (2 for what Settings shows beside other
+  things). While one question has no answer, no other is asked about that path.
 
 ## 4. Data model
 
@@ -364,7 +396,7 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/photos/{id}` | one photo: EXIF, decisions, title, caption, notes, keywords; with `?depth=true`, the bits per channel an edit runs at |
 | `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
 | `GET /api/original/{id}` | the original bytes (loupe at 100%) |
-| `GET /api/status` | the scan under way (why, how, where, how far), how the last one went, change counters |
+| `GET /api/status` | the scan under way (why, how, where, how far), how the last one went, whether the library's drive is there (3.9), change counters |
 | `POST /api/rescan` | `{look, folder}`: `quick` (also with no body) or `full`; the library or one folder and all below it. `{back: true}`: only if it has been 15 minutes |
 | `POST /api/rescan/stop` | stop the scan and those waiting |
 | `POST /api/renamed/read` | the notice about renamed folders was read |
@@ -379,8 +411,8 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/search?q=&folder=&below=` | the photos in a folder (or in it and below it) whose path, title, caption, notes, keywords, camera or lens match every word (D-68) |
 | `GET /api/fonts`, `POST /api/letters` | the fonts, each name drawn in it; texts as outlines, for the page to draw (section 15.2) |
 | `GET`, `PATCH /api/settings` | the settings, with the library, export and backup cards |
-| `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
-| `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
+| `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (3.8), or make one there (D-76); with `library`, in the library alone, paths relative to it |
+| `PUT /api/browse` | `{folders, drives}`: the folders beyond home the browser may open, and whether connected drives are offered; the desktop app's window only (D-76) |
 | `POST /api/library` | switch to a library (`{known}`), or add one (`{path}` from the folder browser, with `excluded`, `inside` and `restore`, 3.8), then restart in place (D-41) |
 | `GET /api/library/look?path=&at=` | a folder that may become a library: the folders in it, those that are libraries, its marks files |
 | `POST /api/library/moved` | `{known, path}`: a library's folder is somewhere else now |

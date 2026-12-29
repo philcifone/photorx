@@ -123,6 +123,10 @@ impl Open {
     fn library(&self) -> Value {
         self.get("/api/settings")["library"].clone()
     }
+    /// Why the library's folder is not there, or null.
+    fn away(&self) -> Value {
+        self.get("/api/status")["away"]["why"].clone()
+    }
     fn total(&self) -> i64 {
         self.get("/api/status")["photos"].as_i64().unwrap()
     }
@@ -565,12 +569,15 @@ fn a_library_that_was_moved_is_found_again() {
     std::fs::create_dir_all(n.dir().join("wrong")).unwrap();
 
     let s = n.start();
+    // Its index opens all the same, with every photo in it.
     let l = s.library();
     assert_eq!(
         (&l["state"], &l["name"]),
-        (&json!("gone"), &json!("library"))
+        (&json!("open"), &json!("library"))
     );
     assert_eq!(l["others"][0]["lost"], true);
+    s.until("the folder to be missed", |s| s.away() == "missing");
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (4, &json!(3)));
     let find = |p: &str| json!({"known": n.outer(), "path": p});
     let (code, why) = s.json("POST", "/api/library/moved", find("wrong"));
     assert_eq!(
@@ -584,14 +591,68 @@ fn a_library_that_was_moved_is_found_again() {
     assert_eq!((s.total(), &s.top()[0]["rating"]), (4, &json!(3)));
     drop(s);
 
-    // A drive that is late: it opens by itself.
+    // A drive that is late: all goes on by itself once it is there.
     std::fs::rename(&now, n.outer()).unwrap();
     let s = n.start();
-    assert_eq!(s.library()["state"], "gone");
-    let before = s.starts();
+    s.until("the drive to be missed", |s| s.away() == "missing");
     std::fs::rename(n.outer(), &now).unwrap();
-    s.restarted(before);
-    assert_eq!(s.library()["state"], "open");
+    s.until("the drive", |s| s.away().is_null());
+    s.scanned();
+    assert_eq!(
+        (s.library()["state"].clone(), s.total()),
+        (json!("open"), 4)
+    );
+}
+
+#[test]
+fn without_its_drive_a_library_keeps_every_photo() {
+    let n = Nested::new();
+    let s = n.start();
+    s.again("POST", "/api/library", json!({"path": "library"}));
+    let photo = s.top()[0].clone();
+    s.mark(&photo["id"], json!({"rating": 5}));
+    let total = s.total();
+
+    // Pulled out while photoRx runs: the folder it was connected at stays,
+    // empty.
+    let real = n.dir().join("elsewhere");
+    std::fs::rename(n.outer(), &real).unwrap();
+    std::fs::create_dir(n.outer()).unwrap();
+    s.until("the drive to be missed", |s| s.away() == "empty");
+    // Asked to look, it finds nothing gone.
+    assert_eq!(
+        s.json("POST", "/api/rescan", json!({"look": "full"})).0,
+        202
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(s.total(), total);
+    // A photo can still be judged; its file says why it does not open.
+    s.mark(&photo["id"], json!({"rating": 2}));
+    let (code, why) = s.json(
+        "GET",
+        &format!("/api/photos/{}/raw", photo["id"]),
+        Value::Null,
+    );
+    assert_eq!(code, 503, "{why}");
+    drop(s);
+
+    // The same when photoRx starts without it.
+    let s = n.start();
+    s.until("the drive to be missed", |s| s.away() == "empty");
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (total, &json!(2)));
+
+    // Back, with a photo more.
+    std::fs::remove_dir(n.outer()).unwrap();
+    std::fs::rename(&real, n.outer()).unwrap();
+    std::fs::copy(
+        n.outer().join(photo["name"].as_str().unwrap()),
+        n.outer().join("new.png"),
+    )
+    .unwrap();
+    s.until("the new photo", |s| {
+        s.away().is_null() && s.total() == total + 1
+    });
+    assert_eq!(s.library()["others"], json!([]));
 }
 
 #[test]

@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// The token the tests sign in with.
@@ -14,6 +15,21 @@ pub const TOKEN: &str = "tok-5ecret-5ecret-5ecret-5ecret-5ecret";
 pub struct Server {
     child: Child,
     pub port: u16,
+}
+
+/// A free port, never the same one twice: it is free again until its server
+/// has started, and a second test given it would talk to the wrong server.
+fn free_port() -> u16 {
+    static GIVEN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+    let mut given = GIVEN.lock().unwrap();
+    loop {
+        let free = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        if !given.contains(&port) {
+            given.push(port);
+            return port;
+        }
+    }
 }
 
 impl Drop for Server {
@@ -35,9 +51,7 @@ impl Server {
     /// `start` with another folder as the library, or with the one chosen in
     /// Settings.
     pub fn open(dir: &Path, root: Option<&Path>, level: &str, more: &[&str]) -> Server {
-        let free = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = free.local_addr().unwrap().port();
-        drop(free);
+        let port = free_port();
         let mut path = dir.join("bin").into_os_string();
         path.push(":");
         path.push(std::env::var_os("PATH").unwrap_or_default());

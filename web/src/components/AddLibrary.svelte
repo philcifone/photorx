@@ -11,6 +11,7 @@
   import {
     backWith,
     getSettings,
+    type Away,
     listMarks,
     lookAtFolder,
     movedLibrary,
@@ -49,7 +50,11 @@
   let busy = $state('');
   let error = $state('');
 
-  const must = $derived(known !== null && known.state !== 'open');
+  /** A library is open, and its drive is not there (LibraryNotice). */
+  let away = $state(false);
+  let finding = false;
+
+  const must = $derived(known !== null && known.state !== 'open' && !away);
   const gone = $derived(known?.state === 'gone' ? known : null);
   /** Its folders can be chosen from: not when another library's index has it. */
   const choosing = $derived(look !== null && look.inside === null);
@@ -71,6 +76,7 @@
    *  are of if it is there. */
   export function show(library: SettingsView['library'], file: MarksFile | null = null): void {
     known = library;
+    away = false;
     folder = '';
     look = null;
     marks = file;
@@ -84,6 +90,22 @@
       .catch(() => (files = []));
     if (!dialog.open) dialog.showModal();
     if (file) void take(file.library, true);
+  }
+
+  /** Say where the open library's folder is now: at once the folder browser,
+   *  and this page under it for how that goes. */
+  export async function lookFor(a: Away): Promise<void> {
+    const { library } = await getSettings();
+    show({ ...library, state: 'gone', path: a.path, name: a.name, rel: null });
+    away = finding = true;
+    await find();
+    finding = false;
+    if (!error) dialog.close();
+  }
+
+  /** Its drive is there again: nothing to look for. */
+  export function driveBack(): void {
+    if (away && !finding && !busy) dialog.close();
   }
 
   async function choose() {
@@ -171,7 +193,8 @@
     if (f == null) return;
     await run('Looking...', async () => {
       await movedLibrary(gone.path, f);
-      await backWith((l) => l.state === 'open');
+      const was = gone.path;
+      await backWith((l) => l.state === 'open' && l.path !== was && !l.path.startsWith(`${was}/`));
     });
   }
 
@@ -298,8 +321,8 @@
           <span><b>{gone.name}</b> is not where it was.</span>
           <span class="dim small mono">{gone.path}</span>
           <p>
-            If it is on a drive that is still starting, wait: photoRx opens it as soon as it is there. If you moved it,
-            say where it is now. Its stars and edits come along.
+            {#if away}Your stars and edits are safe.{/if} If it is on an external drive, ensure your disk is plugged in and mounted:
+            photoRx opens it as soon as it is there. If you moved it, say where it is now.
           </p>
           <div class="keys">
             <button class="button" onclick={choose} disabled={!!busy}>Add another</button>

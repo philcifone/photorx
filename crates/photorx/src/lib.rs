@@ -27,10 +27,12 @@
 mod adding;
 mod api;
 mod assets;
+mod away;
 mod backup;
 mod browse;
 mod config;
 mod db;
+mod drives;
 mod edit;
 mod exif_out;
 mod export;
@@ -50,6 +52,7 @@ mod meta;
 mod moves;
 mod notify;
 mod psd;
+mod reach;
 mod restart;
 mod scan;
 mod settings;
@@ -315,16 +318,25 @@ fn place(root: Option<PathBuf>, data: &Path, store: &config::Store) -> Result<Pl
     let known = store.get().find(&given).cloned();
     let renamed = known
         .as_ref()
-        .is_some_and(|l| !l.inside.is_empty() && l.top().is_dir());
-    let library = match given.canonicalize() {
-        Err(_) if renamed => given,
-        Ok(l) if l.is_dir() => l,
+        .is_some_and(|l| !l.inside.is_empty() && reach::folder(&l.top(), reach::PATIENT).is_some());
+    // Opened before: its index opens without its photos (away.rs).
+    let indexed = known
+        .as_ref()
+        .is_some_and(|l| data.join(&l.folder).join(db::DB_FILE).is_file());
+    // All of it asked in one go: a drive may answer once and then no more.
+    let found = reach::ask(&given, reach::PATIENT, |p| {
+        p.canonicalize().map(|l| (l.is_dir(), l))
+    });
+    let library = match found {
+        Some(Ok((true, l))) => l,
+        _ if renamed || (indexed && what != "--root") => given,
         // A drive that is not there yet, or a folder that was moved.
         _ if what != "--root" => {
             return no_place(data, Some(known.map_or(given, |l| l.top())));
         }
-        found => {
-            let l = found.with_context(|| format!("{what}, {}", given.display()))?;
+        None => bail!("{what}, {}, is not answering", given.display()),
+        Some(found) => {
+            let (_, l) = found.with_context(|| format!("{what}, {}", given.display()))?;
             bail!("{what}, {}, is not a directory", l.display());
         }
     };
@@ -485,8 +497,6 @@ fn serve(args: ServeArgs) -> Result<()> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let renders = threads.saturating_sub(2).max(2);
     let (watch, events) = watch::Watch::new();
-    // Where the folder browser may go (D-76): home and config's `browse`.
-    let places = browse::Places::new(browse::home_dir(), &store.get().browse);
     let state = Arc::new(api::AppState {
         library: top,
         view: view.clone(),
@@ -507,7 +517,10 @@ fn serve(args: ServeArgs) -> Result<()> {
         watch,
         excluded: std::sync::RwLock::new(excluded),
         // Nothing goes into the stand-in.
-        library_read_only: without.is_some() || read_only_mount(&library).unwrap_or(false),
+        library_read_only: without.is_some()
+            || reach::ask(&library, reach::PATIENT, read_only_mount)
+                .flatten()
+                .unwrap_or(false),
         without,
         reading_headers: AtomicBool::new(false),
         // Header reading is mostly waiting on the disk; half the render
@@ -517,7 +530,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         generation: AtomicU64::new(0),
         tree_generation: AtomicU64::new(0),
         home: browse::home_dir(),
-        places: std::sync::RwLock::new(places),
+        presence: Default::default(),
         export: Mutex::new(None),
         edit_exports: Default::default(),
         import: Default::default(),
@@ -670,7 +683,8 @@ fn announce(
         Some(l) => eprintln!("  library: {}", l.display()),
         None => eprintln!("  no library yet: the page asks for one"),
     }
-    match library.map_or(Some(true), read_only_mount) {
+    let mount = |l: &Path| reach::ask(l, reach::PATIENT, read_only_mount).flatten();
+    match library.map_or(Some(true), mount) {
         Some(true) if library.is_none() => {}
         Some(true) => eprintln!("  library mount: read-only (both guards on)"),
         Some(false) => eprintln!(
