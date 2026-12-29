@@ -58,6 +58,14 @@ of it is added here or put off; nothing below is decided.
   masks. The key and the arithmetic are Collage's, which has left to right only; top to
   bottom is that and half a turn. A mask's drawn parts are mirrored where they lie;
   parts that read the photo (color, brightness) have nothing to flip.
+- ○ **One card for short messages** (Phil, 2026-12-29): `BottomCard` slides up from the
+  bottom edge and back down by itself; 0.20.0 has it for "This folder is already in your
+  library", and its look (`.bottom-card`) for "Opening NAME". Go through the app for what
+  else belongs in it, so they are all alike, with a design tweak if it wants one:
+  the saved-file notice (`SavedNotice`), the library notices (`LibraryNotice`, which wait
+  for OK), and the red error lines in the windows (Settings, Export, Import, Exclude,
+  Keywords, Add and Remove a library). A message that needs an answer, or that says why
+  a form is refused, may have to stay.
 - **To settle:** a mask flips about its own middle or the photo's; where the two keys go.
 - A gradient on text or the background, and flipped text, are saved in the setlist: a new
   version of it, so a new `glitchrx-core` tag, then `rx-ui`, then both apps.
