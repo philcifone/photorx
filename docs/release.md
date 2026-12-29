@@ -42,7 +42,9 @@ On `release-X.Y.Z`, cut from `main`:
    ```
 
    Pushing the tag runs `.github/workflows/release.yml` (the GitHub
-   Release). If something is wrong after that, release X.Y.Z+1.
+   Release). If that run fails for a reason outside our code (a mirror or
+   GitHub down), the tag stays: `gh run rerun RUN-ID --failed` builds the
+   same commit again. If our code is wrong, release X.Y.Z+1.
 
 ## The desktop package (Phil)
 
