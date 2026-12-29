@@ -9,33 +9,8 @@ Updated 2026-12-28.
 ## Released
 
 - **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
-  0.13.0: import from a card, black and white, film looks, one mask tool, text, shapes
-  and the canvas, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. What it holds is in
-  the CHANGELOG.
-- **0.18.0** (2026-12-27), tagged and pushed, GitHub Release up, alongside
-  glitchRx 0.12.0. What it holds is in the CHANGELOG.
-- **0.17.1** (2026-12-22), tagged and pushed: the family's depth, one
-  folder list and window head, edit mode as glitchRx's (`rx-ui` 0.2.2),
-  scrolling areas as wells, the Raw toolbox's fixed header, no page reload
-  on a phone.
-- **0.17.0** (2026-12-19), tagged, pushed, GitHub Release up: opening scanRx's `.snrx`,
-  quarter turns (Crop, culling, smushed), tabs that keep their own
-  settings (glitchrx-core `v0.11.0`), the zoom prefetch (`rx-ui`
-  v0.1.0), the add tab on the desktop, the fixed top bar, the Toolbox
-  heading, the bottom bar as glitchRx's, the `systemctl` Status line.
-  The first `v0.17.0` tag's build failed (npm 12 refused the `rx-ui`
-  git pin); fixed (the tag's tarball and `web/.npmrc`), and the tag
-  moved to the fix (Phil, 2026-12-19).
-- **0.16.0** (2026-12-13), tagged and pushed: groups of steps and smush,
-  from glitchRx 0.10.0; projects with a smush are version 3.
-- **0.15.3** (2026-12-12), tagged and pushed, alongside glitchRx 0.10.0:
-  glitchrx-core `v0.10.0`, the export dialog's X, `.glrx` originals up
-  to 1 GB.
-- **0.15.2** (2026-12-09), tagged and pushed. Open a `.phrx` from the
-  desktop by double-click (D-86), Save over for any project, camera info
-  in JPEG, PNG, TIFF and DNG exports, one **Include location** switch for
-  every format, off by default (D-87), the default peek (D-85), rail and
-  held-step scroll fixes, the Mac icon.
+  0.13.0, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. This and every earlier
+  release: `CHANGELOG.md`.
 - **Your desktop (prod) runs 0.19.0**, installed with pacman from
   `~/aur/photorx`; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
@@ -51,8 +26,6 @@ Updated 2026-12-28.
   screen, with the frame's top handles clear of the status bar and Crop clear
   of the home bar; Draw lines in Perspective lands under the finger.
 - **Deploy the site** with `just site-deploy`, once your web server is up.
-- ScanRx still has its own copy of `depth.css`, without the wells: Phil has
-  the prompt that moves it onto `rx-ui` 0.2.2.
 
 ## Watching
 
@@ -69,10 +42,7 @@ Updated 2026-12-28.
 ## Next up
 
 - **0.20.0** (ROADMAP): gradients and flips, from the tools already there.
-
-Later, no order:
-
-- Linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
+- Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions
 

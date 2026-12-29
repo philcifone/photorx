@@ -1,10 +1,9 @@
 # Roadmap
 
-Where photoRx is going. Each coming version gets a section saying what
-goes in it, and that section is the plan it is built from. Once a version
-ships it leaves this file: what changed is in `CHANGELOG.md`, `SPEC.md` is
-updated to match, and the plan moves to `docs/archive/build-plans.md`
-(phase 0 to 0.15.0 are there). Each feature still goes through
+Where photoRx is going. Each coming version gets a section, the plan it is
+built from. Once it ships it leaves this file: `CHANGELOG.md` says what
+changed, `SPEC.md` is updated, and the plan moves to
+`docs/archive/build-plans.md`. Each feature still goes through
 `~/.claude/feature-design.md` (brief, options round, slices) when its turn
 comes.
 
@@ -77,7 +76,7 @@ release's full plan is in `docs/archive/build-plans.md`.
   - **Zoomed in, only the part on screen** (photoRx `edit/part.rs`), masks, groups and
     Collage included, and the parts kept between changes (`edit/parts.rs`): in
     glitchRx's own 0.14.0.
-  - **Shared styles into `rx-ui`**: the dropdown rule, `hold.ts`, the colors, fonts and
+  - **Shared styles into `rx-ui`**: the dropdown rule, the colors, fonts and
     base styles, then the add tab's `edgetab.ts` and the top bar, when each next changes.
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
@@ -88,27 +87,12 @@ Phil, 2026-12-05: the two apps grow parallel rather than opening each
 other's files (D-65).
 
 - ○ **The shared crates and UI package** (D-9): the server shell, token
-  auth, design tokens and the UI kit first; then the editor and masks,
+  auth, design tokens and the UI kit first; then the editor,
   copied today from glitchRx (D-50, D-64), so a fix lands in both.
-  How: CLAUDE.md, "The family" (three repos, crates and `rx-ui` pinned
-  to tags). `rx-ui` holds the zoom prefetch's tiles and, from 0.1.1,
-  `depth.css`.
-  - What could move to `rx-ui`: the web's `RX-UI:` comments (`just
-    shared` in `~/coding/scanrx`). The mask tools go in 0.18.0.
-  - Rust, not `rx-ui`: the server shell, token auth and embedded assets,
-    as a shared crate.
-- ▶ **Zoom: prefetch around the view** (Phil, 2026-12-19; shared,
-  photoRx builds it first). Built in photoRx 0.17.0 on `rx-ui` v0.1.0's
-  `tiles` (`docs/briefs/zoom-prefetch.md`); glitchRx's side left. Both apps render only the part of the photo
-  on screen when zoomed in (photoRx's `edit/part.rs` and `ZoomStage`,
-  glitchRx's `Preview` patch): the first zoom stays first, as sharp and
-  quick as it is now. New: the zoomed picture is cut into tiles, as maps
-  are; the tiles on screen render first, then the ones around them in the
-  background, at the lowest priority, nearest first, stopped by any edit
-  or a new zoom. Panning shows tiles already made and asks only for the
-  missing ones. How far out: about half a screen each side to start
-  (four times the pixels); the whole photo at 100% is a full render.
-  Then to glitchRx with its notes.
+  How: CLAUDE.md, "The family". What could move to `rx-ui`: the web's
+  `RX-UI:` comments (`just shared` in `~/coding/scanrx`). Rust, not
+  `rx-ui`: the server shell, token auth and embedded assets, as a shared
+  crate.
 - ○ **UI improvements made in one app go to the other**, noted in both
   CHANGELOGs as now.
 
@@ -128,9 +112,6 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ● **Opening `.snrx`**: shipped in 0.17.0.
-- ○ **Its folder picker** (glitchRx's, which scanRx reuses), for
-  Import to choose where the copies go.
 - ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
   setting by setting.** Nothing starts until he names one. (The keys
   themselves came with 0.17.1; the color labels' circles glow as the LEDs
@@ -180,14 +161,12 @@ side. Each needs a brief here when its turn comes.
 Phil, 2026-12-05: the photo-nerd gaps, held until testers say which
 matter.
 
-- ○ **Copy edits to many photos** (see "Copy and paste steps" below).
+- ○ **Copy edits to many photos**: copy and paste steps from one photo to
+  others (Lightroom's Copy Settings), an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Wider color**: export in Display P3 or a wider space, profile
   embedded.
 - ○ **Soft proofing** with a paper's profile (with the print work, postponed).
 - ○ **LUTs** (`.cube` files) as a step.
-- → **Vignette and grain, spot healing and lens corrections**: moved up
-  to 0.13.0 (Phil, 2026-12-05).
-- ● ~~A detail equalizer~~: built in 0.10.0 as Detail EQ.
 
 ## Later, in no set order
 
@@ -219,56 +198,19 @@ matter.
   project are each in memory at once.
 
 - ○ **Several photos in one window, in both apps** (Phil, 2026-12-09; a
-  big feature, kept in parity with glitchRx). Starts with a single-instance
-  plugin, so a second double-clicked file reaches the running app (D-86's
-  gap on Linux), and a tab for a second image in the one window. A
-  glitchRx effect already brainstormed needs a second image. Then, built
-  on it: copy a mask from one photo to another, copy a step (a jam) from
+  big feature, kept in parity with glitchRx). Starts with a tab for a second
+  image in the one window (a second double-clicked file already reaches the
+  running app). A glitchRx effect already brainstormed needs a second image.
+  Then, built on it: copy a mask from one photo to another, copy a step (a jam) from
   one to another, and placing a piece from one photo in another (within one
   photo: 0.18.0).
   Note only; a brief of its own when it comes.
-- ○ **A film scanning app, a sister to photoRx and glitchRx** (Phil,
-  2026-12-08; just a note, not for this repository). Epson Scan 2's Linux
-  frontend is poor to use; Phil's scanner is an Epson V600. The layer
-  below is open: SANE (`sane-backends`, `scanimage`, the `epson2` and
-  `epsonds` backends), plus Epson's published Epson Scan 2 source. Ideas:
-  a strip preview with frame detection, per-frame crops, multi-sampling,
-  raw 16-bit linear output, infrared dust removal if the V600's backend
-  exposes it (to check). Its files would land in a folder photoRx indexes.
-  Check first what the V600 supports under SANE. Negative inversion was
-  discussed and set aside (Phil: not convinced), density-based math and
-  roll settings included.
-- ● (0.15.0, D-82) **The editor's panel width, by hand, from glitchRx** (Phil,
-  2026-12-07: "make that sidebar bigger and smaller as needed"; glitchRx
-  D-103). On a desktop, the panel's left edge is a resizer (an ARIA
-  separator): drag, arrow keys (Shift for bigger steps, Home to reset),
-  double-click to reset; 320 to 760 px, always leaving the photo 360 px;
-  kept per device in localStorage. With it, glitchRx gives the rail's
-  column to the photo in Edit mode (`.rail-away` at `1fr var(--panel-w)
-  0px`) rather than to the panel, as photoRx's 0.14.0 does: Phil, "why
-  didn't I think of the picture getting bigger". To read: glitchRx's
-  `web/src/App.svelte` (the `.resizer` and `--panel-w`) and
-  `web/src/lib/panelwidth.ts`.
-- ● (checked 2026-12-07: no overlap; photoRx's editor is its own layer under the top bar, z-index 1 below the bar's 2) **Check: the rail over the Export tab** (glitchRx fix cff42df,
-  2026-12-07). glitchRx's effect rail is `z-index: 5` (its menu flies over
-  the panel), above the top bar's 2, so it hid the 4 px the Export tab
-  hangs below the bar; glitchRx lifted `.bar.top` to 6. photoRx's editor
-  rail (`editor/components/EffectRail.svelte`) is also 5: look for the
-  same overlap at the editor's top right.
-- ● (0.15.0, D-82) **Young Serif on the green tab** (Phil, 2026-12-07, glitchRx D-104:
-  "Anything in that green accent tab to young serif"). glitchRx sets
-  `--font-head` at weight 400 on the Export (or Done) tab's word
-  (`.end .label` in `TopBar.svelte`). photoRx should do the same in its
-  top bar. glitchRx's rail menu now names its effects in Young Serif, as
-  photoRx's already does; the group names stay in Outfit in both.
 - ○ **A beta server** for friends and testers, in its own container with nothing personal, for photoRx and glitchRx alike (Phil, 2026-12-01). Needs separate sessions first.
-- ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it), after release builds: Debian and Fedora packages (the AUR package and the Tauri app come first, in 0.14.0), and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
+- ○ **Packages for the suite** (Phil, 2026-12-01: when someone wants to install it): Debian and Fedora packages, and a container image for NAS users, each with its systemd unit or compose file; one for photoRx and glitchRx together. Linking libjpeg-turbo statically, as glitchRx plans for its macOS build, leaves a single file with nothing to install beside it. What already keeps this easy, and should stay so: one binary with the web app inside, data in one folder (`~/.local/share/photorx`, `--data`), settings by flag or environment, no network calls, and data folders from any older version opening in a newer one.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
-- ○ **Copy and paste steps** from one photo to others (Lightroom's Copy
-  Settings): an idea for later, not batch editing (Phil, 2026-12-04).
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
-- ○ More RAW formats (Nikon, Sony, DNG), full RAW decoding.
+- ○ More RAW formats (Nikon, Sony).
 - ○ **Painting masks through the turn and tilts** (D-64): only if using
   masks on straightened photos asks for it.
 - ○ **Correcting the capture date and adding a location** (film scans, a
