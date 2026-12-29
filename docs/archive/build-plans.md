@@ -1210,3 +1210,25 @@ toggles (faded, warmer, grain), and renaming a look in place.
 - **To settle:** steps work on the photo, before the crop, so what is on the border
   is outside them. The round says what text and shapes there belong to, and
   whether steps reach them.
+
+#### 0.20.0: a library inside a library shares its index ✓
+
+A release of its own. Built from `docs/briefs/shared-index.md`; the page's
+options are in `docs/options/library/`.
+
+- A library in a folder of another (`photography/ALL UPLOADS` in `photography`)
+  becomes a view of the top one's database: the photos whose path starts with
+  that folder. Flags, stars, keywords and edits made in one show in the other,
+  and opening it needs no first scan.
+- The databases there are today are merged once, after a backup of each.
+- A page for adding a library: choose the main folder, exclude before the first
+  scan, then make folders inside it libraries too.
+- Remove a library without losing its marks. Forgetting them is a separate choice,
+  out of the way, and leaves a marks file that restores everything.
+- A folder renamed on disk is followed without opening its photos, and its
+  settings follow it.
+- Libraries in the pull-down menu (a key in the bar on a desktop), to switch.
+- Connected drives (NAS shares, USB disks) in the folder browser by themselves, for the
+  library and for exports, as is the open library.
+- A library whose drive is not there stays open: its stars and edits are there, nothing
+  is marked missing, and it goes on once the drive is back.

@@ -8,6 +8,46 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
+A library in a folder of another one now shares its stars and edits. If you have such
+libraries, the first start brings their databases together. It copies each one first, into
+its `backups` folder, and changes no photo. An older photoRx will not open the data
+folder after that.
+
+### Added
+
+- **A library inside another library.** Make a folder of your main library a library of
+  its own, for a smaller place to work. Both have the same flags, stars, keywords and
+  edits, and it opens at once, with nothing to index.
+- **A page for adding a library,** also at the first start: choose your photography
+  folder, leave out the folders you don't want before anything is indexed, and pick those
+  inside it that are to be libraries too.
+- **A Libraries menu** to switch between them: in the pull-down tab on a phone, behind a
+  key in the bar on a computer.
+- **Connected drives in the folder picker:** network shares and USB disks show beside
+  Home, for a library and for exports, with nothing to set up. To leave them out, turn off
+  Connected drives in the desktop app's Settings, or set `hide_drives = true` in
+  `config.toml`.
+- **A library stays open without its drive.** When a disk is unplugged or a NAS is off,
+  photoRx says so, and you can go on sorting. Nothing is marked missing, and it carries on
+  by itself once the drive is back. If the library was moved, Find it takes its new place.
+- **Remove and forget a library.** Remove only takes it off the list; add the folder again
+  and all is as it was. Forget deletes what photoRx knows of it, and first writes
+  a file that can restore every star, keyword and edit.
+
+### Changed
+
+- **Renaming a folder on disk is quick to follow.** photoRx used to open every photo in it
+  again. Your stars and edits still follow, and now so do excluded folders, Import's
+  folder and libraries inside it.
+- photoRx starts without a library, or with one it can't find, and asks. It used to stop.
+- What was called a scan is called an index.
+
+### Fixed
+
+- A drive that does not answer no longer holds up the whole app.
+
 ## [0.19.2] - 2026-12-28
 
 The first start reads every folder once more; after that, starts are quick.
@@ -1307,7 +1347,9 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.19.1...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/philcifone/photorx/compare/v0.19.2...v0.20.0
+[0.19.2]: https://github.com/philcifone/photorx/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/philcifone/photorx/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/philcifone/photorx/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/philcifone/photorx/compare/v0.17.1...v0.18.0

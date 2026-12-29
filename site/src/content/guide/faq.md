@@ -17,6 +17,13 @@ themselves. A moved or renamed photo keeps its decisions.
 Photos on a camera's card can be imported: photoRx copies them into the
 library. See [Import from a card](/docs/first-cull/#import-from-a-card).
 
+## My drive is unplugged. Are my stars and edits gone?
+
+They are not on that drive, unless you put photoRx's own data folder there: photoRx
+keeps them on the computer it runs on, and copies them once a day. The library
+stays open, nothing is marked missing, and photoRx carries on once the drive is
+connected. If you moved the library to another place, press **Find it**.
+
 ## Does it need the internet?
 
 No. It makes no outgoing connections, ever. Fonts, icons and scripts are
