@@ -420,7 +420,7 @@ new mount point is a config change. Every decision change also bumps
 | `POST /api/library` | switch to a library (`{known}`), or add one (`{path}` from the folder browser, with `excluded`, `inside` and `restore`, 3.8), then restart in place (D-41) |
 | `GET /api/library/look?path=&at=` | a folder that may become a library: the folders in it, those that are libraries, its marks files |
 | `POST /api/library/moved` | `{known, path}`: a library's folder is somewhere else now |
-| `GET /api/library/kept` | how many photos have stars, texts, keywords or edits, once the index was read back and tested; null if it was not |
+| `GET /api/library/kept` | how many photos have flags, stars, labels, texts or edits (not keywords, mostly read from the files), once the index was read back and tested; null if it was not |
 | `DELETE /api/library` | take a known library (`{known}`) off the list; its index stays (3.6) |
 | `POST /api/library/forget` | delete a removed library's index and backups, never its photos, after writing its marks file (3.7) |
 | `GET`, `PUT /api/marks`, `GET /api/marks/{name}` | the marks files; add one; download one |

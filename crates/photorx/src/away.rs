@@ -121,7 +121,8 @@ pub fn ask(st: &Shared) -> Option<Why> {
 
 /// How many photos the index at `file` holds stars, texts or edits of: read
 /// from the disk again and tested by SQLite, not taken from what is open.
-/// Before a page says that they are kept, this has to have worked.
+/// Before a page says that they are kept, this has to have worked. Keywords
+/// are not counted: most were read from the photos, not given here.
 pub fn kept(file: &Path) -> anyhow::Result<i64> {
     let conn = Connection::open_with_flags(
         file,
@@ -134,8 +135,7 @@ pub fn kept(file: &Path) -> anyhow::Result<i64> {
              SELECT photo_id FROM decisions
              WHERE flag <> 0 OR rating <> 0 OR color IS NOT NULL
                 OR title IS NOT NULL OR caption IS NOT NULL OR notes IS NOT NULL
-             UNION SELECT photo_id FROM edits
-             UNION SELECT photo_id FROM photo_keywords)",
+             UNION SELECT photo_id FROM edits)",
         [],
         |r| r.get(0),
     )?)
