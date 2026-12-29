@@ -80,6 +80,14 @@ pub fn connected(_home: Option<&Path>, _data: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Without the camera cards among them (`cards`: where those are mounted).
+/// Import has them, and photoRx only ever reads a card, so it is no place
+/// for exports. A USB stick without a camera's DCIM folder is not a card.
+pub fn less_cards(mut drives: Vec<PathBuf>, cards: &[PathBuf]) -> Vec<PathBuf> {
+    drives.retain(|d| !cards.contains(d));
+    drives
+}
+
 /// The drives in `/proc/self/mountinfo`'s text. One mounted inside another
 /// is reached through that one, and is not listed itself.
 #[cfg(any(target_os = "linux", test))]
@@ -156,5 +164,7 @@ mod tests {
         );
         let want = ["/mnt/nas", "/mnt/nas2", "/run/media/me/My Disk", "/tank"];
         assert_eq!(found, want.map(PathBuf::from));
+        let left = less_cards(found, &["/run/media/me/My Disk".into()]);
+        assert_eq!(left, ["/mnt/nas", "/mnt/nas2", "/tank"].map(PathBuf::from));
     }
 }

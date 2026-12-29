@@ -2003,7 +2003,20 @@ fn places(st: &AppState) -> browse::Places {
     let drives = if cfg.hide_drives {
         Vec::new()
     } else {
-        drives::connected(st.home.as_deref(), &st.data)
+        let found = drives::connected(st.home.as_deref(), &st.data);
+        let cards = if found.is_empty() {
+            None
+        } else {
+            reach::ask(std::path::Path::new("camera cards"), reach::BRIEF, |_| {
+                crate::import::drives()
+            })
+        };
+        let cards: Vec<PathBuf> = cards
+            .into_iter()
+            .flatten()
+            .filter_map(|c| c.mount)
+            .collect();
+        drives::less_cards(found, &cards)
     };
     let library = st.without.is_none().then(|| st.opened());
     browse::Places::new(st.home.clone(), &cfg.browse).with_drives(library, drives)

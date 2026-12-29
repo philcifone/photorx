@@ -330,7 +330,8 @@ be excluded. One inside a known library has nothing to choose.
   config's `browse`, the open library, and the drives connected to the computer:
   network shares and disks of their own, from the kernel's list of mounts at each
   request (`/Volumes` on a Mac). Never one mounted in a system folder, except under
-  `/run/media`. `hide_drives = true` in `config.toml`, or Connected drives in the
+  `/run/media`, nor a camera card (removable, with a DCIM folder): Import has those, and
+  a card is only read. `hide_drives = true` in `config.toml`, or Connected drives in the
   desktop app's Settings, leaves the drives out. photoRx connects no drive itself.
 - Removing the library in use restarts photoRx with another, or with none.
 - Before the page goes to another library, a waiting edit is saved, and until it
