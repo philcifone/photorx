@@ -26,7 +26,7 @@ use crate::edit::looks::{self, Look, LookError};
 use crate::folders::{self, Folder};
 use crate::media::{self, Tier};
 use crate::sound::{self, Finally, Hold, HoldRw};
-use crate::{assets, browse, export, logs, scan, view, watch};
+use crate::{assets, browse, export, logs, moves, scan, view, watch};
 
 /// Bumped when thumbnails change; part of each cached file's name.
 const THUMB_VERSION: u32 = 2;
@@ -72,6 +72,9 @@ pub struct AppState {
     pub scan_now: Mutex<Option<ScanNow>>,
     /// Someone pressed Stop.
     pub scan_stop: AtomicBool,
+    /// Folders found under another name, for the page to say so once (SPEC
+    /// 3.4). Kept in the database too (`moves::untold`), in full.
+    pub renamed: Mutex<Vec<moves::Renamed>>,
     /// The last scan of the whole library, and when it ended.
     pub last_scan: Mutex<Option<(Instant, scan::Report)>>,
     /// The folder tree in memory (folders.rs).
@@ -199,6 +202,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
         .route("/api/rescan/stop", post(stop_scan))
+        .route("/api/renamed/read", post(renamed_read))
         .route("/api/folders/{id}/look", post(look_into))
         .route("/api/photos", patch(update_photos))
         .route("/api/keywords", get(list_keywords))
@@ -513,12 +517,21 @@ fn scan_and_tell(
     look: scan::Look,
     shown: bool,
 ) -> bool {
+    // The open library's folder is gone, but the one it was in is not: it may
+    // be there under another name.
+    let mut scopes = scopes.to_vec();
+    let whole = matches!(&scopes[..], [scan::Scope::Tree(f)] if *f == st.view);
+    if !st.view.is_empty() && !st.opened().is_dir() && st.library.is_dir() {
+        let above = st.view.rsplit_once('/').map_or("", |(a, _)| a);
+        scopes.push(scan::Scope::Tree(st.view.clone()));
+        scopes.push(scan::Scope::Folder(above.to_string()));
+    }
     // A panic ends this scan, not the ones queued after it.
     let result = sound::survive("scanning", || {
         scan::scan(
             conn,
             &st.library,
-            scopes,
+            &scopes,
             look,
             &mut ScanHooks { st, shown },
         )
@@ -526,7 +539,8 @@ fn scan_and_tell(
     match result {
         Some(Ok(mut r)) => {
             // All of the library that is open.
-            r.full = matches!(scopes, [scan::Scope::Tree(f)] if *f == st.view);
+            r.full = whole;
+            follow_renamed(st, conn, &r.renamed);
             let news = finished(st, r);
             // Dates and fingerprints, without waiting for a scan this one
             // interrupted.
@@ -539,6 +553,59 @@ fn scan_and_tell(
         }
         None => false,
     }
+}
+
+/// Folders have other names (moves.rs): the index has followed them; now the
+/// libraries among them do, and the folders left out.
+fn follow_renamed(st: &Shared, conn: &rusqlite::Connection, renamed: &[moves::Renamed]) {
+    if renamed.is_empty() {
+        return;
+    }
+    for r in renamed {
+        tracing::info!(photos = r.photos, "{} is now {}", r.from, r.to);
+    }
+    // The open library itself, if it is one of them: its new folder.
+    let now = moves::follow(renamed, &st.view).filter(|v| *v != st.view);
+    let told = st.config.update(|c| -> Result<(), String> {
+        let open = c.library.clone();
+        for l in &mut c.libraries {
+            if st.data.join(&l.folder) != st.library_data || l.inside.is_empty() {
+                continue;
+            }
+            if let Some(inside) = moves::follow(renamed, &l.inside) {
+                let path = st.library.join(&inside);
+                if open.as_ref() == Some(&l.path) {
+                    c.library = Some(path.clone());
+                }
+                l.path = path;
+                l.inside = inside;
+            }
+        }
+        Ok(())
+    });
+    if let Err(e) = told {
+        tracing::error!("the libraries keep their old names: {e}");
+    }
+    match crate::settings::excluded(conn) {
+        Ok(list) => apply_exclusions(st, &list),
+        Err(e) => tracing::error!("cannot read the excluded folders: {e:#}"),
+    }
+    st.renamed.hold().extend(renamed.iter().cloned());
+    // Every path here starts from the old name: start again from the new one.
+    // Not from under an export or an import; the next start is soon enough.
+    if now.is_some() && !st.pinned && !st.import.busy() && !exporting(st) {
+        tracing::info!("starting again in the folder's new name");
+        let e = crate::restart::exec_self(st.token.as_deref());
+        tracing::error!("could not restart ({e}); the new name opens at the next start");
+    }
+}
+
+/// Whether photos are being copied to the export folder.
+fn exporting(st: &AppState) -> bool {
+    st.export
+        .hold()
+        .as_ref()
+        .is_some_and(|j| !j.finished.load(Ordering::Relaxed))
 }
 
 /// Run queued scans until none are left.
@@ -781,6 +848,8 @@ struct Status {
     scan: Option<Scanning>,
     last_scan: Option<LastScan>,
     photos: i64,
+    /// Folders found under another name, until the page says it was read.
+    renamed: Vec<moves::Renamed>,
     /// See `AppState::generation` and `tree_generation`.
     generation: u64,
     tree_generation: u64,
@@ -851,6 +920,13 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             ago: ended.elapsed().as_secs(),
         }),
         photos: ix.root().map_or(0, |r| r.total),
+        renamed: st
+            .renamed
+            .hold()
+            .iter()
+            .filter(|r| view::within(&st.view, &r.to))
+            .cloned()
+            .collect(),
         generation: st.generation.load(Ordering::SeqCst),
         tree_generation: st.tree_generation.load(Ordering::SeqCst),
     }))
@@ -885,6 +961,13 @@ async fn rescan(State(st): State<Shared>, req: Option<Json<Rescan>>) -> ApiResul
     };
     request_scan(&st, folder, req.look, Why::Asked);
     Ok(StatusCode::ACCEPTED)
+}
+
+/// The notice about renamed folders was read.
+async fn renamed_read(State(st): State<Shared>) -> ApiResult<StatusCode> {
+    st.renamed.hold().clear();
+    moves::tell(&st.db(), &[])?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Stop the scan under way, and those waiting. What it found stays.
@@ -1891,12 +1974,7 @@ async fn switch_library(
                 .into(),
         ));
     }
-    if st
-        .export
-        .hold()
-        .as_ref()
-        .is_some_and(|j| !j.finished.load(Ordering::Relaxed))
-    {
+    if exporting(&st) {
         return Err(ApiError(
             StatusCode::CONFLICT,
             "an export is running; switch when it is done".into(),

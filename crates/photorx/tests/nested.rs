@@ -271,3 +271,80 @@ fn a_hidden_folder_keeps_a_database_of_its_own() {
         n.stderr()
     );
 }
+
+#[test]
+fn a_library_inside_follows_its_folder_when_that_is_renamed() {
+    let n = Nested::new();
+    drop(n.open(&n.outer()));
+    let s = n.open(&n.inner());
+    s.mark(&s.top()[0]["id"], json!({"flag": 1}));
+    s.json("PATCH", "/api/settings", json!({"excluded": ["deep"]}));
+    s.until("deep to go", |s| s.total() == 1);
+    drop(s);
+
+    let s = n.open(&n.outer());
+    let now = n.outer().join("up-2024");
+    std::fs::rename(n.inner(), &now).unwrap();
+    s.until("the rename to be seen", |s| {
+        s.get("/api/status")["renamed"] != json!([])
+    });
+    let said = json!([{"from": "up", "to": "up-2024", "photos": 2}]);
+    assert_eq!(s.get("/api/status")["renamed"], said);
+    assert_eq!(s.json("POST", "/api/renamed/read", Value::Null).0, 204);
+    assert_eq!(s.get("/api/status")["renamed"], json!([]));
+    let settings = s.get("/api/settings");
+    assert_eq!(
+        settings["library"]["others"][0]["path"],
+        now.to_str().unwrap()
+    );
+    assert_eq!(settings["settings"]["excluded"], json!(["up-2024/deep"]));
+    s.until("deep to go again", |s| s.total() == 3);
+    drop(s);
+
+    let s = n.open(&now);
+    assert_eq!((s.total(), &s.top()[0]["flag"]), (1, &json!(1)));
+}
+
+/// The library that is open, chosen in Settings, renamed under it; then again
+/// while photoRx is off.
+#[test]
+fn the_open_library_is_found_again_under_its_new_name() {
+    let n = Nested::new();
+    drop(n.open(&n.outer()));
+    let s = n.open(&n.outer());
+    s.mark(&s.top()[0]["id"], json!({"flag": -1}));
+    drop(s);
+    let config = n.dir().join("data/config.toml");
+    drop(n.open(&n.inner()));
+    let text = std::fs::read_to_string(&config).unwrap();
+    let chosen = |p: &Path| format!("library = {:?}", p.to_str().unwrap());
+    let text = text.replace(&chosen(&n.outer()), &chosen(&n.inner()));
+    std::fs::write(&config, text).unwrap();
+
+    let token = format!("--token={TOKEN}");
+    let start = || Open(Server::open(&n.dir(), None, "info", &[&token]));
+    let library = |s: &Open| {
+        // Starting again, it does not answer for a moment.
+        let ask = || s.get("/api/settings")["library"]["path"].clone();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).unwrap_or(Value::Null)
+    };
+    let s = start();
+    s.scanned();
+    s.mark(&s.top()[0]["id"], json!({"rating": 3}));
+    let (second, third) = (n.outer().join("up 2"), n.outer().join("up 3"));
+    std::fs::rename(n.inner(), &second).unwrap();
+    s.until("the new name", |s| library(s) == second.to_str().unwrap());
+    s.scanned();
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (2, &json!(3)));
+    let said = &s.get("/api/status")["renamed"];
+    assert_eq!(said[0], json!({"from": "up", "to": "up 2", "photos": 2}));
+    drop(s);
+
+    std::fs::rename(&second, &third).unwrap();
+    let s = start();
+    s.until("the newer name", |s| library(s) == third.to_str().unwrap());
+    s.scanned();
+    assert_eq!((s.total(), &s.top()[0]["rating"]), (2, &json!(3)));
+    drop(s);
+    assert_eq!(n.open(&n.outer()).total(), 4);
+}

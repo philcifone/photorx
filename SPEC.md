@@ -163,13 +163,26 @@ listing every file takes seconds.
    queue; the open folder goes next; the rest warms in the background at low
    priority. Full-size JPEGs must be read whole, so a full warm of a large
    library is an overnight job, and that is fine because it is never blocking.
-4. **Reconcile:** a path that vanished is marked `missing_since`. A new path
-   that matches a missing row takes over that row (a move), keeping its id and
-   decisions. The match is the same size, then the fingerprint when the old row
-   has one, otherwise the same modification time to the nanosecond (which
-   renames and `mv` keep). Until the header pass computes every fingerprint,
-   most rows only have the mtime to go on. A new path never takes over a row
-   whose file is still present (that is a duplicate).
+4. **Reconcile** (`moves.rs`): a path that vanished is marked `missing_since`. A
+   new path that matches a missing row takes over that row (a move), keeping its
+   id and decisions. The match, in this order:
+   - the name, size and modification time to the nanosecond (which renames and
+     `mv` keep) of one missing photo and no other: no file is opened;
+   - for copies, which share all three, the same place in a folder that moved;
+   - the same size and fingerprint. Fingerprints are read before the transaction
+     that marks and moves, 16 files at once, so saves never wait for the disk;
+   - the same size and time, for a row that never had a fingerprint.
+
+   A new path never takes over a row whose file is still present (that is a
+   duplicate). Photos in an excluded folder are not candidates while that folder
+   is there.
+
+   **A renamed folder.** When every photo of a folder that is gone is at the same
+   place in one new folder, what is kept by the folder's name follows, in the same
+   transaction: excluded folders, Import's folder, files photoRx wrote there; then
+   the libraries inside it in `config.toml`. The page says so once
+   (`status.renamed`, until `POST /api/renamed/read`). If it is the open library,
+   photoRx looks in the folder it was in, and starts again under the new name.
 
 **Watching:** inotify (the `notify` crate), one watch per directory, added as
 the scan first reads each folder, so the library is walked once and photoRx
@@ -305,6 +318,7 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/status` | the scan under way (why, how, where, how far), how the last one went, change counters |
 | `POST /api/rescan` | `{look, folder}`: `quick` (also with no body) or `full`; the library or one folder and all below it. `{back: true}`: only if it has been 15 minutes |
 | `POST /api/rescan/stop` | stop the scan and those waiting |
+| `POST /api/renamed/read` | the notice about renamed folders was read |
 | `POST /api/folders/{id}/look` | a folder was opened: look at its own photos |
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
 | `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |

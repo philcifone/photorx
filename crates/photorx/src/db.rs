@@ -167,6 +167,13 @@ const MIGRATIONS: &[&str] = &[
         folder    TEXT    PRIMARY KEY,
         merged_at INTEGER NOT NULL
     );
+    -- A photo's row goes when the photo is found under a new path, and SQLite
+    -- then looks for marks that point at it. Their keys start with the owner,
+    -- so without these it reads each table whole, for every photo of a
+    -- renamed folder: over a minute for 120,000.
+    CREATE INDEX decisions_by_photo ON decisions (photo_id);
+    CREATE INDEX edits_by_photo ON edits (photo_id);
+    CREATE INDEX photo_keywords_by_photo ON photo_keywords (photo_id);
     "#,
 ];
 

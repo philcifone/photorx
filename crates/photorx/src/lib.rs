@@ -12,6 +12,7 @@
 //! - [`psd`]: the flattened picture in Photoshop files
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
+//! - [`moves`]: photos and folders renamed on disk
 //! - [`restart`]: starting again in place, after a library switch
 //! - [`share`]: one database for a library and those inside it
 //! - [`view`]: the open library's paths, in full and short
@@ -42,6 +43,7 @@ mod lists;
 mod logs;
 mod media;
 mod meta;
+mod moves;
 mod notify;
 mod psd;
 mod restart;
@@ -310,10 +312,17 @@ fn serve(args: ServeArgs) -> Result<()> {
             ),
         },
     };
-    let library = given
-        .canonicalize()
-        .with_context(|| format!("{what}, {}", given.display()))?;
-    if !library.is_dir() {
+    // One inside another whose own folder is gone may only have a new name,
+    // which the first scan finds (api.rs).
+    let renamed = store
+        .get()
+        .find(&given)
+        .is_some_and(|l| !l.inside.is_empty() && l.top().is_dir());
+    let library = match given.canonicalize() {
+        Err(_) if renamed => given,
+        found => found.with_context(|| format!("{what}, {}", given.display()))?,
+    };
+    if !library.is_dir() && !renamed {
         bail!("{what}, {}, is not a directory", library.display());
     }
     if data == library || library.starts_with(&data) {
@@ -391,6 +400,7 @@ fn serve(args: ServeArgs) -> Result<()> {
             .update(|c| settings::adopt(&conn, c).map_err(|e| format!("{e:#}")))
             .map_err(|e| anyhow::anyhow!(e))?;
     }
+    let renames = moves::untold(&conn)?;
     let excluded = settings::excluded(&conn)?.into_iter().collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -411,6 +421,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         scans: Mutex::new(api::ScanQueue::default()),
         scan_now: Mutex::new(None),
         scan_stop: AtomicBool::new(false),
+        renamed: Mutex::new(renames),
         last_scan: Mutex::new(None),
         folder_index: Mutex::new(None),
         watch,

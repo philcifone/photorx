@@ -24,16 +24,17 @@
 //! The library is only ever read here: `read_dir` lists folders and
 //! `metadata` stats files. Nothing is opened for writing.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{keywords, media};
+use crate::{media, moves};
 
 /// Folders read from disk are written in a batch once they hold this many
 /// rows, or this much time has passed, whichever comes first.
@@ -100,6 +101,8 @@ pub struct Report {
     pub restored: u64,
     /// Paths skipped because they are not valid UTF-8.
     pub skipped: u64,
+    /// Folders found again whole under another name.
+    pub renamed: Vec<moves::Renamed>,
     pub millis: u64,
 }
 
@@ -372,6 +375,8 @@ struct Scanner<'a> {
     gone: Vec<(String, bool)>,
     /// Folders whose times may be kept once the above is written.
     later: Vec<(i64, Option<i64>)>,
+    /// Whether the folders left out are on the disk, as asked about.
+    out_there: RefCell<HashMap<PathBuf, bool>>,
 }
 
 /// A folder as the index has it.
@@ -516,6 +521,7 @@ impl<'a> Scanner<'a> {
             lost_in: Vec::new(),
             gone: Vec::new(),
             later: Vec::new(),
+            out_there: RefCell::default(),
         }
     }
 
@@ -557,7 +563,7 @@ impl<'a> Scanner<'a> {
             )? as u64;
         }
         // Those missing before and not now came back, or moved (counted
-        // apart, by `relink_moves`).
+        // apart, moves.rs).
         let still_missing = self.count_missing(scopes, self.stamp)?;
         self.report.restored = missing_before
             .saturating_sub(still_missing)
@@ -567,8 +573,96 @@ impl<'a> Scanner<'a> {
 
     /// Mark what was not found, and tell the moves from the losses: in one
     /// short transaction, once everything has been looked at.
+    ///
+    /// Telling them may take reading files, and nothing else can be saved
+    /// while a transaction is open. So if it does, what was marked is undone,
+    /// the files are read, and it is done again knowing them.
     fn reconcile(&mut self, scopes: &[Scope]) -> Result<()> {
-        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        let stamp = self.stamp;
+        let mut prints = moves::Prints::new();
+        let (lost, moved) = loop {
+            self.conn.execute_batch("BEGIN IMMEDIATE")?;
+            let lost = self.mark(scopes)?;
+            if lost == 0 && self.fresh == 0 {
+                break (lost, Vec::new());
+            }
+            let plan = moves::plan(self.conn, stamp, &prints, &|p| self.leaves_out(p))?;
+            if plan.unread.is_empty() {
+                break (lost, moves::apply(self.conn, self.root, stamp, plan)?);
+            }
+            self.conn.execute_batch("ROLLBACK")?;
+            if !self.read_prints(plan.unread, &mut prints)? {
+                self.report.stopped = true;
+                return Ok(());
+            }
+        };
+        self.report.moved = moved.len() as u64;
+        let gone: Vec<String> = self
+            .gone
+            .iter()
+            .filter(|(_, certain)| *certain)
+            .map(|(rel, _)| rel.clone())
+            .collect();
+        self.report.renamed = moves::renamed(self.conn, stamp, &gone, &moved)?;
+        moves::follow_names(self.conn, self.root, &self.report.renamed)?;
+        if lost > 0 {
+            self.report.newly_missing = self.conn.query_row(
+                "SELECT count(*) FROM photos WHERE missing_since = ?1",
+                [stamp],
+                |r| r.get::<_, i64>(0),
+            )? as u64;
+        }
+        self.conn.execute_batch("COMMIT")?;
+        Ok(())
+    }
+
+    /// Read the fingerprints of these files, several at a time, with the
+    /// database let go. False if the scan was stopped meanwhile.
+    fn read_prints(
+        &mut self,
+        files: Vec<(i64, String)>,
+        prints: &mut moves::Prints,
+    ) -> Result<bool> {
+        let root = self.root;
+        for some in files.chunks(CHUNK) {
+            if self.hooks.stopped() {
+                return Ok(false);
+            }
+            if self.hooks.waiting() {
+                self.hooks.changes(self.conn);
+            }
+            let read = at_once(some, |(id, rel)| {
+                let print = media::fingerprint(&root.join(rel)).ok();
+                (*id, print.map(|p| p.to_vec()))
+            });
+            prints.extend(read);
+        }
+        Ok(true)
+    }
+
+    /// Whether photos in this folder are missing only because the scan does
+    /// not look at them. Not if the folder left out is itself gone: then it
+    /// was renamed or moved, or a folder it is in was.
+    fn leaves_out(&self, rel: &str) -> bool {
+        let mut abs = self.root.to_path_buf();
+        for part in rel.split('/').filter(|p| !p.is_empty()) {
+            abs.push(part);
+            if skip_dir(part) || self.hooks.skip(&abs) {
+                if let Some(&there) = self.out_there.borrow().get(&abs) {
+                    return there;
+                }
+                let there = !matches!(fs::symlink_metadata(&abs),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+                self.out_there.borrow_mut().insert(abs, there);
+                return there;
+            }
+        }
+        false
+    }
+
+    /// Mark the photos that were not found missing, and keep the times that
+    /// waited for it. How many.
+    fn mark(&self, scopes: &[Scope]) -> Result<usize> {
         let stamp = self.stamp;
         let mut lost = 0;
         // A full look read every folder it could: anything else is lost.
@@ -613,18 +707,7 @@ impl<'a> Scanner<'a> {
         for (id, mtime_ns) in &self.later {
             self.keep_time(*id, *mtime_ns)?;
         }
-        if lost > 0 || self.fresh > 0 {
-            self.report.moved = relink_moves(self.conn, self.root, stamp, &|p| self.left_out(p))?;
-        }
-        if lost > 0 {
-            self.report.newly_missing = self.conn.query_row(
-                "SELECT count(*) FROM photos WHERE missing_since = ?1",
-                [stamp],
-                |r| r.get::<_, i64>(0),
-            )? as u64;
-        }
-        self.conn.execute_batch("COMMIT")?;
-        Ok(())
+        Ok(lost)
     }
 
     fn keep_time(&self, folder: i64, mtime_ns: Option<i64>) -> Result<()> {
@@ -672,9 +755,20 @@ impl<'a> Scanner<'a> {
         let listed = self.pending.iter().map(|l| l.photos.len() as u64).sum();
         self.flush()?;
         if self.fresh > 0 {
-            self.conn.execute_batch("BEGIN IMMEDIATE")?;
-            relink_moves(self.conn, self.root, self.stamp, &|p| self.left_out(p))?;
-            self.conn.execute_batch("COMMIT")?;
+            let mut prints = moves::Prints::new();
+            loop {
+                self.conn.execute_batch("BEGIN IMMEDIATE")?;
+                let plan = moves::plan(self.conn, self.stamp, &prints, &|p| self.leaves_out(p))?;
+                if plan.unread.is_empty() {
+                    moves::apply(self.conn, self.root, self.stamp, plan)?;
+                    self.conn.execute_batch("COMMIT")?;
+                    break;
+                }
+                self.conn.execute_batch("ROLLBACK")?;
+                if !self.read_prints(plan.unread, &mut prints)? {
+                    break;
+                }
+            }
         }
         Ok(listed)
     }
@@ -1009,203 +1103,10 @@ fn in_scope(scope: &Scope) -> &'static str {
     }
 }
 
-/// Reconcile (SPEC 3.4, step 4): a file that appeared in this scan and
-/// matches a photo that is missing is that photo, renamed or moved. The old
-/// row (its id, and so its decisions) takes the new path, and the row the
-/// scan just made for the new path is dropped.
-///
-/// The match: same size, then the fingerprint if the old row has one (only
-/// files that were ever shown have one), otherwise the same modification
-/// time to the nanosecond, which `mv` and renames keep. A file matching a
-/// photo that is still on disk is a duplicate and is left alone, since only
-/// missing rows are candidates.
-///
-/// Candidates are looked up in hash maps, so relinking a renamed folder of 200,000
-/// photos is as quick as one.
-///
-/// The file may have appeared before this scan: in one that was stopped (or
-/// died with the server) before it could tell that the old path was gone, or
-/// in a change looked at while this scan ran. So for a photo first found
-/// missing now, any row newer than the last sight of it will do, unless it
-/// has been judged or edited since: that one is a photo of its own by now.
-///
-/// Photos in folders the scan leaves out (`left_out`: an excluded folder,
-/// D-38) are missing only because they are not looked at; their files are
-/// still there, so they are never candidates.
-fn relink_moves(
-    conn: &Connection,
-    root: &Path,
-    stamp: i64,
-    left_out: &dyn Fn(&str) -> bool,
-) -> Result<u64> {
-    // When the photos that went missing in this scan were last seen.
-    let since: i64 = conn.query_row(
-        "SELECT coalesce(min(last_seen) + 1, ?1) FROM photos WHERE missing_since = ?1",
-        [stamp],
-        |r| r.get(0),
-    )?;
-    #[allow(clippy::type_complexity)]
-    let fresh: Vec<(
-        i64,
-        i64,
-        String,
-        String,
-        String,
-        i64,
-        i64,
-        i64,
-        Option<Vec<u8>>,
-    )> = conn
-        .prepare(
-            "SELECT p.id, p.folder_id, p.path, p.name, p.kind, p.size, p.mtime_ns, p.first_seen,
-                    p.fingerprint
-             FROM photos p
-             WHERE p.first_seen >= min(?1, ?2) AND p.missing_since IS NULL
-               AND substr(p.path, 1, 1) <> '/'
-               AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.photo_id = p.id)
-               AND NOT EXISTS (SELECT 1 FROM edits e WHERE e.photo_id = p.id)
-             ORDER BY p.id",
-        )?
-        .query_map([since, stamp], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-                r.get(8)?,
-            ))
-        })?
-        .collect::<Result<_, _>>()?;
-    if fresh.is_empty() {
-        return Ok(0);
-    }
-
-    // Missing photos, by size, then by fingerprint where they have one and
-    // by mtime where they do not. Each list is reversed, so popping takes
-    // the oldest row first.
-    // With each, the time from which a row can be its new path: anything
-    // since it was last seen, if it went missing now; else this scan's.
-    #[derive(Default)]
-    struct BySize {
-        by_fp: HashMap<Vec<u8>, Vec<(i64, i64)>>,
-        by_mtime: HashMap<i64, Vec<(i64, i64)>>,
-    }
-    /// The next of a list that `first_seen` can be the new path of.
-    fn take(list: Option<&mut Vec<(i64, i64)>>, first_seen: i64) -> Option<i64> {
-        let list = list?;
-        let i = list.iter().rposition(|&(_, from)| first_seen >= from)?;
-        Some(list.remove(i).0)
-    }
-    let mut missing: HashMap<i64, BySize> = HashMap::new();
-    {
-        let mut q = conn.prepare(
-            "SELECT p.id, p.size, p.mtime_ns, p.fingerprint, p.folder_id, f.path,
-                    CASE WHEN p.missing_since = ?1 THEN p.last_seen + 1 ELSE ?1 END
-             FROM photos p JOIN folders f ON f.id = p.folder_id
-             WHERE p.missing_since IS NOT NULL ORDER BY p.id DESC",
-        )?;
-        let mut rows = q.query([stamp])?;
-        // Whether each folder is left out, worked out once per folder.
-        let mut folder_left_out: HashMap<i64, bool> = HashMap::new();
-        while let Some(r) = rows.next()? {
-            let (id, size, mtime): (i64, i64, i64) = (r.get(0)?, r.get(1)?, r.get(2)?);
-            let folder: i64 = r.get(4)?;
-            let out = match folder_left_out.get(&folder) {
-                Some(&out) => out,
-                None => {
-                    let out = left_out(&r.get::<_, String>(5)?);
-                    folder_left_out.insert(folder, out);
-                    out
-                }
-            };
-            if out {
-                continue;
-            }
-            let from: i64 = r.get(6)?;
-            let entry = missing.entry(size).or_default();
-            match r.get::<_, Option<Vec<u8>>>(3)? {
-                Some(fp) => entry.by_fp.entry(fp).or_default().push((id, from)),
-                None => entry.by_mtime.entry(mtime).or_default().push((id, from)),
-            }
-        }
-    }
-    if missing.is_empty() {
-        return Ok(0);
-    }
-
-    let mut moved = 0;
-    for (new_id, folder_id, path, name, kind, size, mtime_ns, first_seen, fp) in fresh {
-        let Some(bucket) = missing.get_mut(&size) else {
-            continue;
-        };
-        // Making the fingerprint reads the file, so only when a candidate
-        // has one.
-        let mut old = None;
-        if !bucket.by_fp.is_empty()
-            && let Some(fp) = fp.or_else(|| {
-                media::fingerprint(&root.join(&path))
-                    .ok()
-                    .map(|f| f.to_vec())
-            })
-        {
-            old = take(bucket.by_fp.get_mut(fp.as_slice()), first_seen);
-        }
-        if old.is_none() {
-            old = take(bucket.by_mtime.get_mut(&mtime_ns), first_seen);
-        }
-        let Some(old) = old else { continue };
-        // The new row has no decisions yet, so dropping it loses nothing but
-        // keywords given to it since. It must go first: paths are unique.
-        keep_keywords(conn, new_id, old, &root.join(&path), &kind)?;
-        conn.execute("DELETE FROM photos WHERE id = ?1", [new_id])?;
-        conn.execute(
-            "UPDATE photos SET folder_id = ?2, path = ?3, name = ?4, kind = ?5,
-                    mtime_ns = ?6, last_seen = ?7, missing_since = NULL
-             WHERE id = ?1",
-            params![old, folder_id, path, name, kind, mtime_ns, stamp],
-        )?;
-        moved += 1;
-    }
-    Ok(moved)
-}
-
-/// Take the keywords off a row about to be dropped, giving `old` those that
-/// are not simply its file's: `old` has read those in already, and one
-/// removed since must not come back (D-66).
-fn keep_keywords(conn: &Connection, new: i64, old: i64, file: &Path, kind: &str) -> Result<()> {
-    let given: Vec<(i64, String)> = conn
-        .prepare_cached(
-            "SELECT k.id, k.path FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
-             WHERE pk.photo_id = ?1",
-        )?
-        .query_map([new], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<Result<_, _>>()?;
-    if given.is_empty() {
-        return Ok(());
-    }
-    let in_file = keywords::from_file(file, kind);
-    for (id, word) in given {
-        if !in_file.iter().any(|w| w.eq_ignore_ascii_case(&word)) {
-            conn.execute(
-                "INSERT OR IGNORE INTO photo_keywords (photo_id, keyword_id) VALUES (?1, ?2)",
-                [old, id],
-            )?;
-        }
-    }
-    conn.execute("DELETE FROM photo_keywords WHERE photo_id = ?1", [new])?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::db;
-    use std::fs;
-    use std::path::PathBuf;
     use walkdir::WalkDir;
 
     /// A scratch library and an in-memory index. Files hold text, not
@@ -1531,6 +1432,226 @@ mod tests {
         assert_eq!((r.moved, r.newly_missing), (2, 0));
         assert_eq!(f.id_of("sub/2024 trip/a.jpg"), Some(a));
         assert_eq!(f.flag(a), 1);
+    }
+
+    /// A renamed folder is known by its photos' names, sizes and times, no
+    /// file opened: here they could not be.
+    #[test]
+    fn a_renamed_folder_is_known_without_opening_a_photo() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut f = Fixture::new("rename-unopened");
+        f.mkdir("old/deep");
+        // The same photo twice, too: told apart by where it is in the folder.
+        let at = SystemTime::now() - Duration::from_secs(3600);
+        for rel in [
+            "old/a.jpg",
+            "old/deep/b.jpg",
+            "old/copy.jpg",
+            "old/deep/copy.jpg",
+        ] {
+            f.write(
+                rel,
+                if rel.ends_with("copy.jpg") {
+                    "copy"
+                } else {
+                    rel
+                },
+            );
+            let file = fs::File::open(f.root.join(rel)).unwrap();
+            file.set_modified(at).unwrap();
+        }
+        f.scan();
+        let copies = ["old/copy.jpg", "old/deep/copy.jpg"].map(|r| f.id_of(r).unwrap());
+        f.conn
+            .execute("UPDATE photos SET fingerprint = x'01'", [])
+            .unwrap();
+        let ids = ["old/a.jpg", "old/deep/b.jpg"].map(|r| f.id_of(r).unwrap());
+        for rel in [
+            "old/a.jpg",
+            "old/deep/b.jpg",
+            "old/copy.jpg",
+            "old/deep/copy.jpg",
+        ] {
+            let shut = fs::Permissions::from_mode(0o000);
+            fs::set_permissions(f.root.join(rel), shut).unwrap();
+        }
+        fs::rename(f.root.join("old"), f.root.join("new")).unwrap();
+        let r = f.scan();
+        assert_eq!((r.moved, r.newly_missing), (4, 0));
+        assert_eq!(
+            ["new/copy.jpg", "new/deep/copy.jpg"].map(|r| f.id_of(r).unwrap()),
+            copies
+        );
+        assert_eq!(
+            ["new/a.jpg", "new/deep/b.jpg"].map(|r| f.id_of(r).unwrap()),
+            ids
+        );
+        assert_eq!(
+            r.renamed,
+            [moves::Renamed {
+                from: "old".into(),
+                to: "new".into(),
+                photos: 4
+            }]
+        );
+    }
+
+    /// Two photos of the same name, size and time are told apart by their
+    /// contents, read with the database let go: a flag set meanwhile stays.
+    #[test]
+    fn look_alikes_are_told_apart_and_the_database_is_free_meanwhile() {
+        let mut f = Fixture::new("look-alikes");
+        let file = f.root.with_extension("db");
+        let _ = fs::remove_file(&file);
+        f.conn = db::open(&file).unwrap();
+        let at = SystemTime::now() - Duration::from_secs(3600);
+        for dir in ["old/one", "old/two"] {
+            f.mkdir(dir);
+            f.write(&format!("{dir}/x.jpg"), dir);
+            let x = fs::File::open(f.root.join(dir).join("x.jpg")).unwrap();
+            x.set_modified(at).unwrap();
+        }
+        f.write("other.jpg", "another photo");
+        f.scan();
+        let ids = ["old/one/x.jpg", "old/two/x.jpg"].map(|r| f.id_of(r).unwrap());
+        for (id, rel) in ids.iter().zip(["old/one/x.jpg", "old/two/x.jpg"]) {
+            let print = media::fingerprint(&f.root.join(rel)).unwrap();
+            f.conn
+                .execute(
+                    "UPDATE photos SET fingerprint = ?2 WHERE id = ?1",
+                    params![id, print],
+                )
+                .unwrap();
+        }
+        // Renamed so that the order they are found in is the other way round.
+        fs::rename(f.root.join("old"), f.root.join("new")).unwrap();
+        fs::rename(f.root.join("new/one"), f.root.join("new/z")).unwrap();
+
+        /// Saves a flag over a connection of its own whenever it is asked
+        /// if anything waits, as a request would.
+        struct Saves(PathBuf, i64, std::cell::Cell<u32>);
+        impl Hooks for Saves {
+            fn waiting(&self) -> bool {
+                let c = Connection::open(&self.0).unwrap();
+                c.busy_timeout(Duration::ZERO).unwrap();
+                c.execute(
+                    "INSERT INTO decisions (photo_id, flag, updated_at) VALUES (?1, 1, 1)
+                     ON CONFLICT DO UPDATE SET flag = 1",
+                    [self.1],
+                )
+                .unwrap();
+                self.2.set(self.2.get() + 1);
+                false
+            }
+        }
+        let other = f.id_of("other.jpg").unwrap();
+        let mut saves = Saves(file.clone(), other, Default::default());
+        std::thread::sleep(Duration::from_millis(2));
+        let r = scan(&f.conn, &f.root, &[Scope::all()], Look::Full, &mut saves).unwrap();
+        assert_eq!((r.moved, r.newly_missing), (2, 0));
+        assert_eq!(f.id_of("new/z/x.jpg"), Some(ids[0]));
+        assert_eq!(f.id_of("new/two/x.jpg"), Some(ids[1]));
+        assert_eq!(f.flag(other), 1);
+        // Not the same folder by another name: one in it changed its own.
+        assert!(r.renamed.is_empty());
+        for end in ["", "-wal", "-shm"] {
+            let _ = fs::remove_file(format!("{}{end}", file.display()));
+        }
+    }
+
+    #[test]
+    fn what_is_kept_by_a_folders_name_follows_it() {
+        let mut f = Fixture::new("names-follow");
+        f.mkdir("trip/thumbs");
+        f.mkdir("kept");
+        for rel in ["trip/a.jpg", "trip/thumbs/t.jpg", "kept/k.jpg", "sub/s.jpg"] {
+            f.write(rel, rel);
+        }
+        // Looked at once, then excluded.
+        f.scan();
+        let thumb = f.id_of("trip/thumbs/t.jpg").unwrap();
+        f.pick(thumb);
+        crate::settings::set_excluded(&f.conn, &["trip/thumbs".into(), "sub".into()]).unwrap();
+        for (key, dir) in [
+            ("import_dir", "trip"),
+            ("import_dir:trip", "in"),
+            ("import_dir:kept", ""),
+        ] {
+            f.conn
+                .execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)",
+                    [key, &format!("{dir:?}")],
+                )
+                .unwrap();
+        }
+        let wrote = |f: &Fixture, rel: &str| f.root.join(rel).to_string_lossy().into_owned();
+        f.conn
+            .execute(
+                "INSERT INTO written (path, photo_id, kind, size, mtime_ns, saved_at)
+                 VALUES (?1, ?2, 'tiff', 1, 1, 1)",
+                params![wrote(&f, "trip/a.tif"), thumb],
+            )
+            .unwrap();
+        struct Without(Vec<PathBuf>);
+        impl Hooks for Without {
+            fn skip(&self, dir: &Path) -> bool {
+                self.0.iter().any(|d| d == dir)
+            }
+        }
+        let mut hooks = Without(["trip/thumbs", "sub"].map(|d| f.root.join(d)).into());
+        let mut scan = |f: &Fixture| {
+            std::thread::sleep(Duration::from_millis(2));
+            scan(&f.conn, &f.root, &[Scope::all()], Look::Full, &mut hooks).unwrap()
+        };
+        assert_eq!(scan(&f).newly_missing, 2);
+
+        fs::rename(f.root.join("trip"), f.root.join("trip-2")).unwrap();
+        let r = scan(&f);
+        assert_eq!((r.renamed.len(), r.renamed[0].photos), (1, 2));
+        assert_eq!(
+            crate::settings::excluded(&f.conn).unwrap(),
+            ["sub", "trip-2/thumbs"]
+        );
+        // The photo in the excluded folder is the same one, flag and all.
+        assert_eq!(f.id_of("trip-2/thumbs/t.jpg"), Some(thumb));
+        let mut q = f
+            .conn
+            .prepare("SELECT key, value FROM settings WHERE key LIKE 'import%' ORDER BY key")
+            .unwrap();
+        let dirs: Vec<(String, String)> = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let dir = |k: &str, v: &str| (k.to_string(), v.to_string());
+        assert_eq!(
+            dirs,
+            [
+                dir("import_dir", "\"trip-2\""),
+                dir("import_dir:kept", "\"\""),
+                dir("import_dir:trip-2", "\"in\""),
+            ]
+        );
+        let path: String = f
+            .conn
+            .query_row("SELECT path FROM written", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(path, wrote(&f, "trip-2/a.tif"));
+    }
+
+    /// Photos put into a folder that was there are no rename of theirs.
+    #[test]
+    fn a_folder_emptied_into_another_is_not_renamed() {
+        let mut f = Fixture::new("emptied");
+        f.mkdir("inbox");
+        f.mkdir("2024");
+        f.write("inbox/a.jpg", "photo a");
+        f.write("2024/b.jpg", "photo b, before");
+        f.scan();
+        fs::rename(f.root.join("inbox/a.jpg"), f.root.join("2024/a.jpg")).unwrap();
+        fs::remove_dir(f.root.join("inbox")).unwrap();
+        let r = f.scan();
+        assert_eq!((r.moved, r.renamed.len()), (1, 0));
     }
 
     #[test]
