@@ -31,7 +31,8 @@
    *  folders' names by part. */
   let splitBy = $state<string | null>(null);
   let names = $state<Record<string, string>>({});
-  /** Chosen in the picker; null for the folder used last time. */
+  /** Chosen in the picker: relative to the library ('' is the library), or
+   *  in full from the desktop app's dialog; null for the one used last time. */
   let into = $state<string | null>(null);
   let busy = $state(false);
   let error = $state('');
@@ -39,7 +40,10 @@
   const p = $derived(importing.photos);
   const job = $derived(importing.job);
   const folder = $derived(folderName(date, name));
-  const place = $derived(into ?? (p?.into ? `${libraryName}/${p.into}` : libraryName));
+  const place = $derived.by(() => {
+    const to = into ?? p?.into ?? '';
+    return to.startsWith('/') ? to : [libraryName, to].filter(Boolean).join('/');
+  });
   const files = $derived(importing.chosen.flatMap((c) => c.files));
   const extra = $derived(videos ? importing.videos : []);
   /** The splits that would make more than one folder of this. */
@@ -128,7 +132,9 @@
   }
 
   async function change() {
-    const to = await picker?.pick('Import into', into ?? p?.into_place ?? null);
+    if (!p) return;
+    const full = into?.startsWith('/') ? into : p.into_full;
+    const to = await picker?.pickInLibrary('Import into', into ?? p.into, full);
     if (to != null) into = to;
   }
 

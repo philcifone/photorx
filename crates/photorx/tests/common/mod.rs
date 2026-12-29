@@ -25,11 +25,15 @@ impl Drop for Server {
 
 impl Server {
     /// Start on a free port, with `more` arguments, its stderr in
-    /// `dir/stderr`; back once it answers.
+    /// `dir/stderr`; back once it answers. Programs in `dir/bin` stand in
+    /// for the system's.
     pub fn start(dir: &Path, level: &str, more: &[&str]) -> Server {
         let free = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = free.local_addr().unwrap().port();
         drop(free);
+        let mut path = dir.join("bin").into_os_string();
+        path.push(":");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
         let child = Command::new(env!("CARGO_BIN_EXE_photorx"))
             .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()])
             .arg("--root")
@@ -39,6 +43,7 @@ impl Server {
             .args(more)
             .env("PHOTORX_LOG", level)
             .env("HOME", dir)
+            .env("PATH", path)
             .env("XDG_STATE_HOME", dir.join("state"))
             .env_remove("JOURNAL_STREAM")
             .env_remove("NOTIFY_SOCKET")

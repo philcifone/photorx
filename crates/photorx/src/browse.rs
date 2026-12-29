@@ -10,6 +10,9 @@
 //! which follows symlinks and removes `..`, and the result must still lie
 //! inside a (canonical) place. That one check covers `../../etc`, paths
 //! outside and symlinks pointing outside.
+//!
+//! Import's folder is chosen inside the library instead, wherever that is:
+//! [`Places::only`], with the library as its one place.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,10 +25,11 @@ pub struct Listing {
     pub path: String,
     /// The folder above, or `None` at the top of a place.
     pub parent: Option<String>,
-    /// The top of the place this folder is in (`""` for home).
+    /// The top of the place this folder is in (`""` for home, or for the
+    /// one place of [`Places::only`]).
     pub root: String,
     pub dirs: Vec<Entry>,
-    /// Every place, to jump between them: home first.
+    /// Every place, to jump between them: home first (or the one place).
     pub places: Vec<Entry>,
 }
 
@@ -39,7 +43,10 @@ pub struct Entry {
 /// canonical.
 #[derive(Debug, Clone, Default)]
 pub struct Places {
+    /// The place whose paths are relative: home, or the one of `only`.
     pub home: Option<PathBuf>,
+    /// What the page calls it.
+    home_name: String,
     pub extra: Vec<PathBuf>,
 }
 
@@ -56,7 +63,21 @@ impl Places {
                 extra.push(real);
             }
         }
-        Places { home, extra }
+        Places {
+            home,
+            home_name: "Home".into(),
+            extra,
+        }
+    }
+
+    /// One folder (canonical) and nothing else, neither home nor the
+    /// `browse` list. Paths are relative to it, `""` being itself.
+    pub fn only(root: PathBuf, name: String) -> Places {
+        Places {
+            home: Some(root),
+            home_name: name,
+            extra: Vec::new(),
+        }
     }
 
     /// Any place to browse at all.
@@ -135,7 +156,7 @@ impl Places {
         let mut places = Vec::new();
         if self.home.is_some() {
             places.push(Entry {
-                name: "Home".into(),
+                name: self.home_name.clone(),
                 path: String::new(),
             });
         }
@@ -245,6 +266,31 @@ mod tests {
         for bad in ["", ".hidden", "a/b", "..", " padded", "a\\b"] {
             assert!(!plain_name(bad), "{bad:?}");
         }
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn one_place_alone_leaves_home_out() {
+        let tmp = std::env::temp_dir().join(format!("photorx-only-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("photography/ALL UPLOADS/2026")).unwrap();
+        fs::create_dir_all(tmp.join("private")).unwrap();
+        let tmp = tmp.canonicalize().unwrap();
+        let places = Places::only(tmp.join("photography"), "photography".into());
+
+        let top = places.list("").unwrap();
+        assert_eq!((top.path.as_str(), top.root.as_str()), ("", ""));
+        assert_eq!(top.parent, None, "nothing above it");
+        assert_eq!(top.dirs[0].path, "ALL UPLOADS");
+        let names: Vec<_> = top.places.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["photography"], "no Home");
+
+        let year = places.list("ALL UPLOADS/2026").unwrap();
+        assert_eq!(year.parent.as_deref(), Some("ALL UPLOADS"));
+
+        assert!(places.resolve("../private").is_none());
+        let private = tmp.join("private").to_string_lossy().into_owned();
+        assert!(places.resolve(&private).is_none());
         fs::remove_dir_all(&tmp).unwrap();
     }
 

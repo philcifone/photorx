@@ -1716,18 +1716,34 @@ async fn set_browse(
 struct DirQuery {
     #[serde(default)]
     path: String,
+    /// Browse the library alone, paths relative to it (Import's folder).
+    #[serde(default)]
+    library: bool,
 }
 
-/// The folders inside a folder in a place (home, or one listed in
-/// config's `browse`).
+/// What the folder browser may open: home and config's `browse`; or, for
+/// Import, the library alone, wherever it is. The token already reaches
+/// everything in the library, so this opens nothing new to it.
+fn places_for(st: &AppState, library: bool) -> ApiResult<browse::Places> {
+    if !library {
+        return Ok(st.places.hold_read().clone());
+    }
+    let root = st
+        .library
+        .canonicalize()
+        .map_err(|e| bad(format!("the library: {e}")))?;
+    Ok(browse::Places::only(root, folder_name(&st.library)))
+}
+
+/// The folders inside a folder in a place (home, one listed in config's
+/// `browse`, or the library).
 async fn list_dirs(
     State(st): State<Shared>,
     Query(q): Query<DirQuery>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let places = st.places.hold_read().clone();
-    tokio::task::spawn_blocking(move || places.list(&q.path))
+    tokio::task::spawn_blocking(move || places_for(&st, q.library).map(|p| p.list(&q.path)))
         .await
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??
         .map(Json)
         .ok_or_else(not_found)
 }
@@ -1737,6 +1753,9 @@ struct NewDir {
     /// The folder to make it in, as the browser writes it.
     path: String,
     name: String,
+    /// As in `DirQuery`.
+    #[serde(default)]
+    library: bool,
 }
 
 /// Make one new, empty folder (only when asked), and list it. A taken name
@@ -1745,7 +1764,7 @@ async fn new_dir(
     State(st): State<Shared>,
     Json(req): Json<NewDir>,
 ) -> ApiResult<Json<browse::Listing>> {
-    let places = st.places.hold_read().clone();
+    let places = places_for(&st, req.library)?;
     let name = req.name.trim().to_owned();
     if !browse::plain_name(&name) {
         return Err(bad(
@@ -6223,9 +6242,9 @@ struct CardPhotos {
     room: Option<u64>,
     read_only: bool,
     /// Where the shoot's folder goes, as last time: its path in the library,
-    /// and as the folder browser calls it (none where that may not go).
+    /// and in full, where the desktop app's folder dialog opens.
     into: String,
-    into_place: Option<String>,
+    into_full: String,
 }
 
 /// The folder Import last used, or the library, if that has gone. The
@@ -6253,7 +6272,7 @@ async fn card_photos(
     let (library, base) = import_base(&st)?;
     Ok(Json(CardPhotos {
         into: browse::relative(&library, &base),
-        into_place: st.places.hold_read().wire(&base),
+        into_full: base.to_string_lossy().into_owned(),
         shots: c.shots.hold().clone(),
         total: c.total.load(Ordering::Relaxed),
         read,
@@ -6348,8 +6367,8 @@ struct ImportRequest {
     card: String,
     /// The new folders: one, or one for each month.
     folders: Vec<ImportFolder>,
-    /// The folder they go in, as the folder browser gives it; none
-    /// for the library itself.
+    /// The folder they go in: relative to the library, or in full from the
+    /// desktop app's folder dialog; none for the one used last.
     #[serde(default)]
     into: Option<String>,
 }
@@ -6377,7 +6396,11 @@ async fn start_import(
     let c = card(&st, &req.card)?;
     let (library, last) = import_base(&st)?;
     let into = match &req.into {
-        Some(rel) => chosen_folder(&st, &headers, rel)?,
+        // The desktop app's folder dialog.
+        Some(full) if full.starts_with('/') => chosen_folder(&st, &headers, full)?,
+        Some(rel) => browse::resolve(&library, rel)
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| bad(format!("{rel}: not a folder in the library")))?,
         None => last,
     };
     if !into.starts_with(&library) {
