@@ -91,6 +91,8 @@ release's full plan is in `docs/archive/build-plans.md`.
     glitchRx's own 0.14.0.
   - **Shared styles into `rx-ui`**: the dropdown rule, the colors, fonts and
     base styles, then the add tab's `edgetab.ts` and the top bar, when each next changes.
+  - **Its raw test files from photoRx's `fixtures-1` release** (the `fixtures` recipe
+    here), not raw.pixls.us, which held up photoRx 0.19.2 by being down.
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
 
