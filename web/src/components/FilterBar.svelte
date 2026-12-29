@@ -280,7 +280,7 @@
       title={exportWhat}
       aria-label={exportWhat}
     >
-      <Download size={17} strokeWidth={1.75} /><span>Export</span>
+      <Download size={17} strokeWidth={1.75} />
     </button>
   </span>
 </div>
@@ -428,27 +428,17 @@
   .size {
     width: 120px;
   }
+  /* The icon alone, as wide as the other icon keys: with its word it could
+     wrap to a row of its own. */
   .exportkey {
-    display: inline-flex;
-    align-items: center;
-    width: auto;
-    gap: 6px;
-    padding: 0 12px;
-    font-size: 0.9rem;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    padding: 0;
   }
   .exportkey:disabled {
     opacity: 0.45;
-  }
-  /* Narrow phones: the icon alone, so it stays on the stars' row. */
-  @media (max-width: 420px) {
-    .exportkey {
-      width: 40px;
-      padding: 0;
-      justify-content: center;
-    }
-    .exportkey span {
-      display: none;
-    }
   }
   @media not ((hover: hover) and (pointer: fine)) {
     .size {
