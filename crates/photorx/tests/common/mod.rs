@@ -17,11 +17,16 @@ pub struct Server {
     pub port: u16,
 }
 
-/// A free port, never the same one twice: it is free again until its server
-/// has started, and a second test given it would talk to the wrong server.
-fn free_port() -> u16 {
-    static GIVEN: Mutex<Vec<u16>> = Mutex::new(Vec::new());
-    let mut given = GIVEN.lock().unwrap();
+/// The ports given out so far. Held from picking one until its server runs:
+/// - A port is free again until its server has it. A second test given the
+///   same one would talk to the wrong server.
+/// - A program started meanwhile has, until it is running, a copy of every
+///   open socket, the one that tried the port too. `up` would take that for
+///   the server, and the next request would be refused.
+static PORTS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+
+/// A free port that is not among `given`, and is from now on.
+fn free_port(given: &mut Vec<u16>) -> u16 {
     loop {
         let free = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = free.local_addr().unwrap().port();
@@ -51,7 +56,9 @@ impl Server {
     /// `start` with another folder as the library, or with the one chosen in
     /// Settings.
     pub fn open(dir: &Path, root: Option<&Path>, level: &str, more: &[&str]) -> Server {
-        let port = free_port();
+        // A test that failed while it held them does not matter here.
+        let mut ports = PORTS.lock().unwrap_or_else(|e| e.into_inner());
+        let port = free_port(&mut ports);
         let mut path = dir.join("bin").into_os_string();
         path.push(":");
         path.push(std::env::var_os("PATH").unwrap_or_default());
@@ -72,6 +79,7 @@ impl Server {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
+        drop(ports);
         let server = Server { child, port };
         server.up();
         server
