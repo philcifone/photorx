@@ -36,9 +36,9 @@ Updated 2026-12-28.
 
 ## In progress
 
-- **0.19.1**, on `release-0.19.1` (the fix is `fix-import-folder`): Import's Change picks a
-  folder in a library outside home. Waiting on Phil to merge. Not tried: the desktop app's
-  real folder dialog opening in the library.
+- **0.19.1**, merged into `main`: Import's Change picks a folder in a library outside
+  home. Phil pushes, tags and installs it (`docs/release.md`). Not tried: the desktop
+  app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
   token key, and the desktop editor's opened bottom bar with masks or Raw open.
 
