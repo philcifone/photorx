@@ -4,17 +4,22 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-28.
+Updated 2026-12-29.
 
 ## Released
 
+- **0.19.2** (2026-12-29), tagged and pushed, GitHub Release up: quick scans, no
+  scans by the clock, imports ahead of scans and listed as they land, the scan
+  window behind the arrows, open cards compared again (SPEC 3.4, 9.1). Schema 7.
 - **0.19.1** (2026-12-28), tagged and pushed: Import's Change picks a folder in a
   library outside home.
 - **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
   0.13.0, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. This and every earlier
   release: `CHANGELOG.md`.
-- **Your desktop (prod) runs 0.19.1**, installed with pacman from
-  `~/aur/photorx`; the Keep running service runs it.
+- **Your desktop (prod) runs 0.19.2**, installed with pacman from
+  `~/aur/photorx`; the Keep running service runs it. Its first start updated the
+  photography database (the copy: `libraries/5/backups/before-schema-7.db`) and
+  read all 97,646 folders in 75 seconds.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
@@ -38,10 +43,8 @@ Updated 2026-12-28.
 
 ## In progress
 
-- **0.19.2**, merged into `main`: Phil pushes, tags and installs it
-  (`docs/release.md`). Quick scans, no scans by the clock, imports ahead of scans and listed as they land,
-  the scan window behind the arrows, open cards compared again (SPEC 3.4, 9.1).
-  Schema 7. The first start after the update reads every folder once.
+- Nothing is being built.
+- Not tried in 0.19.2: an import from your real card.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
   token key, and the desktop editor's opened bottom bar with masks or Raw open.

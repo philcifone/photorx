@@ -21,6 +21,12 @@ Needs a short brief, approved by Phil, before it is built.
 - To settle: a photo marked differently in both, settings each library has of
   its own (excluded folders, Import's folder), and what adding the outer
   library later does.
+- The real case: `photography` (`libraries/5`) holds two libraries,
+  `ALL UPLOADS` (`libraries/2`) and `analog` (`libraries/3`), and was itself added
+  last, so "the outer one later" is what happened.
+- What a merge carries: `decisions`, `edits`, `photo_keywords` and `written`, all keyed
+  by the photo's number in its own database, and the library's settings (`excluded`,
+  `import_dir`). Photos match by path under the outer folder.
 
 ## 0.20.0: gradients and flips, from the tools already there
 

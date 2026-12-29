@@ -12,7 +12,8 @@ the public domain (CC0); the copies used here are in this repository's
 | `IMG_20190918_164153.dng` | Google Pixel 3a | Bayer, a phone's DNG |
 
 The address and checksums are in the `fixtures` recipe of the justfile.
-Phil's own photos are never fixtures.
+Phil's own photos are used only when Phil picks them, one by one: a fixture is
+public, with everything its file records (the place it was taken included).
 
 To add or change one: upload it to a new release (`fixtures-2`, not "latest"),
 with all the files, and name that in the recipe. The old release stays, for the
