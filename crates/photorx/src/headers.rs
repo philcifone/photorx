@@ -46,6 +46,19 @@ pub fn run(st: &AppState) -> Result<u64> {
     )
 }
 
+/// Whether any photo of the open library still waits to be read.
+pub fn pending(conn: &rusqlite::Connection, view: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        &format!(
+            "SELECT EXISTS (SELECT 1 FROM photos WHERE header_at IS NULL
+                            AND missing_since IS NULL AND {})",
+            view::sql("path", "?1")
+        ),
+        [view],
+        |r| r.get(0),
+    )?)
+}
+
 /// The pass itself, with the reader named so a test can break it.
 fn pass(
     db_file: &Path,

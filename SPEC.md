@@ -109,6 +109,7 @@ docs/                 hosting, macOS, briefs, options pages, the archive
   cache/thumbs/ab/<fingerprint>-p.jpg    preview tier, 2048 px long edge
   xmp/<mirror of the library tree>       sidecars, on demand (D-4)
   exports/                             default export target
+  forgotten/NAME-marks-YYYY-MM-DD.json  marks files (3.7)
 ```
 
 **Backups** (D-24): `VACUUM INTO` on a read-only connection, so a backup never
@@ -263,7 +264,8 @@ is open, and nothing to scan when the inner one is opened.
   folder is each library's own (`import_dir:<inside>` in `settings`).
 - A folder the outer library excludes, or a hidden one, is not in its index: as a
   library it gets a database of its own.
-- Taking a library off the list never deletes a database another one shares.
+- **Remove** takes a library off the list and deletes nothing; added again, it
+  has its index and marks. **Forget** (3.7) is for one that was removed.
 
 **Merging** (`share.rs`). At every start, each library that lies inside another
 and still has its own database is merged into the outer one's:
@@ -280,6 +282,28 @@ together. Stopped in 2, the next start does it again; between 2 and 3, only 3 is
 left. The inner database stays in its folder, unused. If a merge fails, the
 libraries stay apart and the log says why. `photorx merge --dry-run` says what
 would be done, trying it on copies.
+
+### 3.7 Forgetting a library, and its marks file
+
+**Forget** deletes a removed library's index and backups. It is refused while a
+library that shares the index is on the list. A **marks file** is written first
+(`marks.rs`), counted against the database, read back and compared; no file, no
+forgetting. It stays in `<data>/forgotten/`.
+
+- JSON, `{"photorx_marks": 1, "library", "written", "excluded", "import_dir",
+  "libraries", "photos"}`. A photo has its `path`, `size` and `fingerprint`, then
+  what it has of `flag`, `stars`, `label`, `title`, `caption`, `notes`, `keywords`,
+  `edit` (setlist and editor state, as in the database), `saved` (files written
+  from it), and when each changed (Unix ms). A newer version is refused.
+- **Restore** puts one back into the open library. What is left to place waits in
+  `restoring.db` beside the index, across restarts: after each scan, photos with
+  the same path and size get their marks; after each header pass, those with the
+  same fingerprint. The rule is the merge's (3.6), so a newer mark stays. A photo
+  nobody has marked since gets exactly the keywords it had. Each photo is placed
+  once. When the library is scanned and read, `status.restoring.missing` names
+  what was not found, until `POST /api/restored/read`; the file stays.
+- A file sent from a browser joins the others, without its `saved` lists: they
+  are what lets photoRx write over a file (section 2).
 
 ## 4. Data model
 
@@ -333,7 +357,11 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/dirs?path=`, `POST /api/dirs` | list a folder in a place the folder browser may open (home, config's `browse`), or make one there (D-76); with `library`, in the library alone, paths relative to it |
 | `PUT /api/browse` | `{folders}`: the folders beyond home the browser may open; the desktop app's window only (D-76) |
 | `POST /api/library` | switch the library (`{path}` from the folder browser, or `{known}`), then restart in place (D-41) |
-| `DELETE /api/library` | delete a known library's database and backups (`{known}`), never its photos (D-42); one that shares its database only leaves the list (3.6) |
+| `DELETE /api/library` | take a known library (`{known}`) off the list; its index stays (3.6) |
+| `POST /api/library/forget` | delete a removed library's index and backups, never its photos, after writing its marks file (3.7) |
+| `GET`, `PUT /api/marks`, `GET /api/marks/{name}` | the marks files; add one; download one |
+| `POST /api/marks/restore` | `{name}`: put one back into the open library |
+| `POST /api/restored/read` | the notice about it was read |
 | `GET /api/cards` | the cameras' cards in this computer: found, ready or ejected, and how many new photos (section 9.1) |
 | `POST /api/cards/{id}/open`, `/eject` | mount a card read-only and read it; unmount it |
 | `GET /api/cards/{id}/photos`, `/thumb?path=` | what is on it, each new, here or deleted before; a small picture |

@@ -10,6 +10,7 @@
 //! - [`headers`]: the background EXIF and fingerprint pass
 //! - [`logs`]: the log, and what never goes into it
 //! - [`psd`]: the flattened picture in Photoshop files
+//! - [`marks`]: marks files, written when a library is forgotten
 //! - [`media`]: thumbnails, RAF and CR2 previews, fingerprints
 //! - [`meta`]: reading EXIF
 //! - [`moves`]: photos and folders renamed on disk
@@ -41,6 +42,7 @@ mod import;
 mod keywords;
 mod lists;
 mod logs;
+mod marks;
 mod media;
 mod meta;
 mod moves;
@@ -401,6 +403,7 @@ fn serve(args: ServeArgs) -> Result<()> {
             .map_err(|e| anyhow::anyhow!(e))?;
     }
     let renames = moves::untold(&conn)?;
+    let restored = marks::restored(&conn)?;
     let excluded = settings::excluded(&conn)?.into_iter().collect();
     // Leave a few cores for everything else on the machine.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -422,6 +425,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         scan_now: Mutex::new(None),
         scan_stop: AtomicBool::new(false),
         renamed: Mutex::new(renames),
+        restoring: Mutex::new(restored),
         last_scan: Mutex::new(None),
         folder_index: Mutex::new(None),
         watch,

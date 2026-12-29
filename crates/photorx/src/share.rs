@@ -241,7 +241,7 @@ impl Drop for Scratch {
 }
 
 /// `dir/NAME.EXT`, or `NAME-2.EXT` and so on: a file not there yet.
-fn free(dir: &Path, name: &str, ext: &str) -> PathBuf {
+pub fn free(dir: &Path, name: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{name}.{ext}"));
     if !first.exists() {
         return first;

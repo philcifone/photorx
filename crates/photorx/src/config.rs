@@ -185,6 +185,16 @@ impl Config {
         new
     }
 
+    /// The libraries that share a database, but for the one at `path`.
+    pub fn sharing<'a>(
+        &'a self,
+        folder: &'a str,
+        path: &'a Path,
+    ) -> impl Iterator<Item = &'a Library> {
+        self.listed()
+            .filter(move |l| l.folder == folder && l.path != path)
+    }
+
     /// Take a library off the list. One inside another is only a name, and
     /// goes; one with a database of its own stays known, removed.
     pub fn remove(&mut self, path: &Path) {
@@ -227,6 +237,19 @@ pub fn delete_library_files(home: &Path) -> Result<usize> {
     // And the copies made before schema changes.
     for version in 1..=crate::db::SCHEMA_VERSION {
         remove(crate::backup::before_schema(&db, version))?;
+    }
+    // And before a merge (share.rs), and marks half put back (marks.rs).
+    for e in std::fs::read_dir(&backups).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        if let Some(name) = name.to_str()
+            && name.starts_with("before-shared-index")
+            && name.ends_with(".db")
+        {
+            remove(e.path())?;
+        }
+    }
+    for name in ["restoring.db", "restoring.partial"] {
+        remove(home.join(name))?;
     }
     // Empty folders go too (remove_dir refuses a folder with anything in
     // it), but never the data folder itself: the first library's home.

@@ -348,3 +348,71 @@ fn the_open_library_is_found_again_under_its_new_name() {
     drop(s);
     assert_eq!(n.open(&n.outer()).total(), 4);
 }
+
+#[test]
+fn a_forgotten_library_is_put_back_from_its_marks() {
+    let n = Nested::new();
+    let elsewhere = n.dir().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    drop(n.open(&elsewhere)); // so that the library is not the first
+    let s = n.open(&n.outer());
+    s.mark(&s.top()[0]["id"], json!({"flag": 1, "notes": "Print it"}));
+    drop(s);
+    let s = n.open(&n.inner());
+    s.mark(
+        &s.top()[0]["id"],
+        json!({"rating": 5, "keywords_add": ["lake"]}),
+    );
+    s.until("the headers", |s| {
+        let id = &s.top()[0]["id"];
+        s.get(&format!("/api/photos/{id}"))["width"] == 64
+    });
+    drop(s);
+
+    let s = n.open(&elsewhere);
+    let known = |p: &Path| json!({"known": p.to_str().unwrap()});
+    let forget = |p: &Path| s.json("POST", "/api/library/forget", known(p));
+    let index = n.dir().join("data/libraries/2/photorx.db");
+    // Not before it is removed, nor while one inside uses it.
+    assert_eq!(forget(&n.outer()).0, 400);
+    let (_, v) = s.json("DELETE", "/api/library", known(&n.outer()));
+    assert_eq!(v["library"]["removed"][0]["used_by"], json!(["up"]));
+    let (code, why) = forget(&n.outer());
+    assert_eq!(
+        (code, why),
+        (409, json!("up still uses its stars and edits"))
+    );
+    s.json("DELETE", "/api/library", known(&n.inner()));
+    assert!(index.is_file());
+    let (code, v) = forget(&n.outer());
+    assert_eq!(code, 200, "{v}");
+    assert!(!index.exists());
+    let name = v["marks"]["name"].as_str().unwrap().to_string();
+    assert_eq!(
+        (&v["marks"]["photos"], &v["marks"]["libraries"]),
+        (&json!(2), &json!([]))
+    );
+    assert_eq!(v["settings"]["library"]["removed"], json!([]));
+    assert_eq!(s.get("/api/marks")[0]["name"], name.as_str());
+    let text = s.0.send("GET", &format!("/api/marks/{name}"), true, "").1;
+    assert!(text.contains("Print it") && text.contains("attachment"));
+    drop(s);
+
+    // Its folder renamed since, and added again: found by what is in them.
+    std::fs::rename(n.inner(), n.outer().join("renamed")).unwrap();
+    let s = n.open(&n.outer());
+    assert_eq!(s.top()[0]["flag"], 0);
+    let ask = json!({ "name": name });
+    assert_eq!(s.json("POST", "/api/marks/restore", ask).0, 202);
+    s.until("the marks", |s| {
+        s.get("/api/status")["restoring"]["missing"] == json!([])
+    });
+    assert_eq!(s.get("/api/status")["restoring"]["found"], 2);
+    assert_eq!(s.top()[0]["flag"], 1);
+    assert_eq!(
+        s.get("/api/keywords"),
+        json!([{"path": "lake", "count": 1}])
+    );
+    assert_eq!(s.json("POST", "/api/restored/read", Value::Null).0, 204);
+    assert_eq!(s.get("/api/status")["restoring"], Value::Null);
+}
