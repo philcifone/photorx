@@ -52,6 +52,10 @@ side.
   glitchRx projects (`.glrx`), shown as their finished picture.
 - **Follows the disk:** new, moved and deleted photos show up on their own.
   A moved or renamed photo keeps its decisions.
+- **Libraries inside libraries:** make a folder of your main library one of its
+  own, for a smaller place to work, with the same stars and edits in both.
+- **Works without the drive:** if a disk is unplugged or a NAS is off, the
+  library stays open to sort, and carries on once the drive is back.
 - **Imports from camera cards:** finds a card when you put it in the computer
   photoRx runs on, mounts it read-only when you open it, and marks the photos
   the library already has. The rest are copied to a folder you name, by date and
@@ -194,7 +198,8 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   each address.
 - **Use `--token`** whenever anything but this computer can reach it: there
   are no accounts, so anyone who can reach the port can use it, and through
-  it read folders in the server user's home folder and write exports.
+  it read folders in the server user's home folder and on connected drives,
+  and write exports.
   `--token` adds a generated secret to the printed URL; open that URL once
   per browser and a cookie keeps you signed in. To keep the same token
   across restarts, set your own in the `PHOTORX_TOKEN` environment variable
@@ -206,8 +211,10 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   without `--root`, it opens the library used last, or asks for one, and
   Settings can add others and switch between them. A library in a folder of
   another shares its stars and edits. With `--root`, the library is fixed for
-  that run. The folder pickers only reach folders inside the
-  home folder of the user running the server.
+  that run. The folder pickers reach the home
+  folder of the user running the server, the library, and connected drives
+  (network shares and USB disks); `hide_drives = true` in `config.toml` leaves
+  the drives out.
 - **Data:** the database, thumbnail cache and backups live in
   `~/.local/share/photorx`, or wherever `--data` says. Any filesystem works.
 - **Very large libraries:** photoRx watches every folder for changes, and

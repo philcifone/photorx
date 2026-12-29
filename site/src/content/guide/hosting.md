@@ -10,8 +10,8 @@ no outgoing connections, ever.
   forward its port to the internet.
 - **Use a token** whenever anything but the computer itself can reach it.
   There are no accounts: anyone who can reach the port can use it, and
-  through it read folders in the server user's home folder and write
-  exports.
+  through it read folders in the server user's home folder and on connected
+  drives, and write exports.
 - **Mount the library read-only** if you can. photoRx never changes a
   photo; a read-only mount is a second guard, and photoRx says at startup
   whether it has it.
@@ -65,9 +65,10 @@ journalctl -u photorx -n 12      # the addresses it listens on
 Then open `http://SERVER-ADDRESS:4242/?token=YOUR-TOKEN` once on each
 device, and choose the export folder in Settings.
 
-The export folder picker reaches only folders inside the home folder of
-the user running photoRx, so keep the library and the export folder there
-(or mount them there):
+The folder picker reaches the home folder of the user running photoRx, the
+library, and connected drives: network shares and disks of their own. To leave
+the drives out, put `hide_drives = true` in `config.toml` in the data folder. In
+a home folder, the two might be:
 
     ~/media/photography     the library, mounted read-only
     ~/media/photorx         where exports go, writable

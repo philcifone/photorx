@@ -358,6 +358,10 @@ page says the same for all three, until OK or until the drive is there:
 - A photo that has to be read from its file answers 503 at once. An import is refused:
   it would land in the empty folder.
 - `POST /api/library/moved` works meanwhile, for one that was moved (3.8).
+- **Nothing is called safe unseen.** The page behind Find it says how many photos have
+  stars, texts or edits only after `GET /api/library/kept` opened the index from the disk
+  again, SQLite's `quick_check` passed, and they were counted. Else it says nothing of
+  them, and a failed test goes to the log.
 - **Nothing waits for a silent drive.** What may lie on another drive is asked on a
   thread of its own, for 10 seconds at most (2 for what Settings shows beside other
   things). While one question has no answer, no other is asked about that path.
@@ -416,6 +420,7 @@ new mount point is a config change. Every decision change also bumps
 | `POST /api/library` | switch to a library (`{known}`), or add one (`{path}` from the folder browser, with `excluded`, `inside` and `restore`, 3.8), then restart in place (D-41) |
 | `GET /api/library/look?path=&at=` | a folder that may become a library: the folders in it, those that are libraries, its marks files |
 | `POST /api/library/moved` | `{known, path}`: a library's folder is somewhere else now |
+| `GET /api/library/kept` | how many photos have flags, stars, labels, texts or edits (not keywords, mostly read from the files), once the index was read back and tested; null if it was not |
 | `DELETE /api/library` | take a known library (`{known}`) off the list; its index stays (3.6) |
 | `POST /api/library/forget` | delete a removed library's index and backups, never its photos, after writing its marks file (3.7) |
 | `GET`, `PUT /api/marks`, `GET /api/marks/{name}` | the marks files; add one; download one |

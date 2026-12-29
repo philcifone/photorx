@@ -11,6 +11,7 @@
   import {
     backWith,
     getSettings,
+    keptMarks,
     type Away,
     listMarks,
     lookAtFolder,
@@ -53,6 +54,9 @@
   /** A library is open, and its drive is not there (LibraryNotice). */
   let away = $state(false);
   let finding = false;
+  /** How many photos have stars or edits, by a check made just now; nothing
+   *  is said of them without one. */
+  let kept = $state<number | null>(null);
 
   const must = $derived(known !== null && known.state !== 'open' && !away);
   const gone = $derived(known?.state === 'gone' ? known : null);
@@ -98,6 +102,8 @@
     const { library } = await getSettings();
     show({ ...library, state: 'gone', path: a.path, name: a.name, rel: null });
     away = finding = true;
+    kept = null;
+    keptMarks().then((n) => (kept = n), () => {});
     await find();
     finding = false;
     if (!error) dialog.close();
@@ -321,7 +327,11 @@
           <span><b>{gone.name}</b> is not where it was.</span>
           <span class="dim small mono">{gone.path}</span>
           <p>
-            {#if away}Your stars and edits are safe.{/if} If it is on an external drive, ensure your disk is plugged in and mounted:
+            {#if away && kept}
+              Just checked: photoRx still has your stars and edits, on {kept.toLocaleString()}
+              {kept === 1 ? 'photo' : 'photos'}.
+            {/if}
+            If it is on an external drive, ensure your disk is plugged in and mounted:
             photoRx opens it as soon as it is there. If you moved it, say where it is now.
           </p>
           <div class="keys">

@@ -11,6 +11,16 @@ gives every photo three kinds of decision, all independent of each other:
 None of them changes your photos. They live in photoRx's own database, and
 a reject is a mark, never a delete.
 
+## Add your library
+
+At the first start photoRx asks for your photography folder. Choose the main one,
+the folder all your photos are in, and leave out any folders you don't want before you
+press Add.
+
+Folders inside it can be libraries too, such as one for a client or for scans. They
+share the main library's stars and edits, so a photo you pick in one is picked in the
+other. Switch between them in the Libraries menu.
+
 ## Import from a card
 
 Put a camera's card in the computer photoRx runs on, and it appears at the top

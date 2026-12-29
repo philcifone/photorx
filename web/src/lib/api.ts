@@ -655,6 +655,10 @@ export interface LookDir {
 export const lookAtFolder = (path: string, at = '') =>
   getJson<LibraryLook>(`/api/library/look?path=${encodeURIComponent(path)}&at=${encodeURIComponent(at)}`);
 
+/** How many photos have stars, texts or edits, once the index they are in was
+ *  read back from the disk and tested; null if that did not work. */
+export const keptMarks = () => getJson<number | null>('/api/library/kept');
+
 /** The library `known` is at `path` now. */
 export const movedLibrary = (known: string, path: string) =>
   sendJson<SettingsView>('/api/library/moved', { known, path });
