@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -149,6 +149,13 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX photo_keywords_by_keyword ON photo_keywords (keyword_id);
     ALTER TABLE photos ADD COLUMN keywords_read INTEGER;
     UPDATE photos SET header_at = NULL WHERE missing_since IS NULL;
+    "#,
+    // 6 -> 7: each folder's modification time when it was last read, so a
+    // quick scan can pass over the ones that have not changed (SPEC 3.4).
+    // NULL: read it again. -1: it is not there.
+    r#"
+    ALTER TABLE folders ADD COLUMN mtime_ns INTEGER;
+    CREATE INDEX folders_by_parent ON folders(parent_id);
     "#,
 ];
 
@@ -1315,6 +1322,7 @@ mod tests {
            VALUES ('/x/a.tif', 7, 'tiff', 1, 2, 3);",
         "INSERT INTO keywords (id, path) VALUES (1, 'travel/dc');
          INSERT INTO photo_keywords (photo_id, keyword_id) VALUES (7, 1);",
+        "UPDATE folders SET mtime_ns = 5;",
     ];
 
     /// The database as version `v` left it, rows and all.
@@ -1369,6 +1377,9 @@ mod tests {
                     "SELECT count(*) FROM photo_keywords pk JOIN keywords k ON k.id = pk.keyword_id
                      WHERE pk.photo_id = 7 AND k.path = 'travel/dc'",
                 );
+            }
+            if v >= 7 {
+                has("SELECT count(*) FROM folders WHERE mtime_ns = 5");
             }
             // The copy: the database as it was; none when nothing changed.
             let copy = crate::backup::before_schema(&path, v + 1);

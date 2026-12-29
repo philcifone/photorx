@@ -143,7 +143,17 @@ listing every file takes seconds.
    transaction, so requests never wait on it. Each folder's photos are
    written together, so a folder that shows is complete. A scan can cover
    the whole library or part of it: one folder's files, or a folder and
-   everything below it.
+   everything below it. It looks at 16 folders at once, since over a
+   network each answer is waited for.
+   - **Quick:** a folder's modification time changes when something in it is
+     added, removed or renamed. Each folder keeps the time it had when last
+     read (`folders.mtime_ns`), and a quick scan reads only those whose time
+     differs. It does not see a photo written over in place.
+   - **Full:** reads every folder.
+   - The time is kept only once nothing about the folder is left to do. Not
+     while it changed in the last 3 seconds, or a photo in it in the last
+     minute; and if photos or subfolders were gone from it, only along with
+     step 4. So a scan that is stopped, or dies, never hides a loss.
 2. **Read headers** (worker pool): EXIF (date, camera, lens, exposure,
    orientation, dimensions) and the fingerprint. Only the first and last
    256 KiB of each file are read.
@@ -166,13 +176,25 @@ last change, at most 10 s after the first), and read-only events (access,
 atime) are ignored and do not extend the wait, or making a thumbnail would
 trigger a rescan. A burst rescans only what it touched: the folder of each
 changed file, and the whole of each folder created, renamed or removed
-(D-37). Requests made while a scan runs are queued and merged. A full scan
-at startup, and then a safety-net full scan at 20 times the last one's
-length (15 minutes to a day), catches what inotify misses: network
-filesystems, changes while photoRx was stopped, folders past
-`fs.inotify.max_user_watches` (the server says when it reaches the limit).
+(D-37). What inotify misses (network filesystems, changes while photoRx was
+stopped, folders past `fs.inotify.max_user_watches`; the server says when it
+reaches the limit) is found by looking at the right moment, never by the
+clock, so an idle photoRx leaves the disks alone:
+
+| When | Looked at |
+|---|---|
+| a new library | all of it, once |
+| photoRx starts, or someone is back at the page 15 minutes or more after the last scan | quick, the library |
+| a folder is opened | that folder's own photos |
+| an import | nothing: its photos are listed as they land (9.1) |
+| Quick scan, This folder, Full scan (the arrows) | as asked |
+
+One thread scans. What the watcher saw and folders just opened go ahead of a
+scan under way, which waits for them, and for an import. Stop ends the scan
+and those waiting: what it found stays, and nothing is marked missing. After
+a scan that found anything, open cards are compared with the library again.
 The GUI learns of changes by polling `GET /api/status` (every 5 s while the
-page is visible, every second during a scan). Its `generation` counter goes
+page is visible, every second during a scan or an import). Its `generation` counter goes
 up when a scan adds, moves or loses photos and when the header pass reads
 capture dates (reload the open folder); `tree_generation` goes up with each
 batch a scan writes (reload the tree).
@@ -210,7 +232,7 @@ files, the data folder and `@eaDir`-style system folders are skipped.
 SQLite, `PRAGMA user_version` for the schema version, migrations in code.
 
 ```sql
-folders     (id, path UNIQUE, parent_id)
+folders     (id, path UNIQUE, parent_id, mtime_ns)
 photos      (id, folder_id, path UNIQUE, size, mtime_ns, fingerprint,
              content_hash NULL, kind, width, height, orientation,
              taken_at, camera_make, camera_model, lens, iso, aperture,
@@ -239,7 +261,10 @@ new mount point is a config change. Every decision change also bumps
 | `GET /api/photos/{id}` | one photo: EXIF, decisions, title, caption, notes, keywords; with `?depth=true`, the bits per channel an edit runs at |
 | `GET /api/thumb/{id}?tier=g\|p` | thumbnail or preview (immutable, cached by fingerprint) |
 | `GET /api/original/{id}` | the original bytes (loupe at 100%) |
-| `GET /api/status` | scanning, progress (folders and photos found), change counters |
+| `GET /api/status` | the scan under way (why, how, where, how far), how the last one went, change counters |
+| `POST /api/rescan` | `{look, folder}`: `quick` (also with no body) or `full`; the library or one folder and all below it. `{back: true}`: only if it has been 15 minutes |
+| `POST /api/rescan/stop` | stop the scan and those waiting |
+| `POST /api/folders/{id}/look` | a folder was opened: look at its own photos |
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
 | `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |
 | `GET /api/keywords` | every keyword with how many photos on disk have it (D-66) |
@@ -590,7 +615,8 @@ photos a sheet.
 - **Any signed-in device** may see a card and import from it.
 - **Here already** is the relinking test: the same size, then the same
   fingerprint. A photo that was in the library and is gone says so, and is not
-  chosen.
+  chosen. An open card is compared again whenever the library changes; its
+  own files' fingerprints are kept while it is in.
 - **A copy:** read once, hashed (BLAKE3) as it is written under its hidden name,
   flushed, read back and hashed again; a mismatch gets one more try. A shot's
   files (RAW, JPEG, `.xmp`) are all checked before any is named, and share a
@@ -599,8 +625,13 @@ photos a sheet.
 - **One import at a time,** on the server. It stops when asked, when the card
   goes, or when the disk is full, keeps what is done, and can carry on until
   photoRx restarts. 1 GB is kept free.
+- **It goes ahead of any scan.** Its folders are in the index from the start,
+  and the page goes to the first one; each photo is listed within about a
+  second of being named, and one the library had and lost gets its decisions
+  back. How it went is said at the end, at once if something failed, else when
+  no photo is open.
 - **The folder** is `DATE_NAME` in the folder used last (the `import_dir`
-  setting, relative to the library). Change picks another inside the library,
+  setting, each library's own, relative to it). Change picks another inside the library,
   wherever the library is; the folder browser shows only it, and the desktop
   app's dialog opens there. It may exist already. The date is the
   day of the import, the first photo's, or none (the choice is remembered on

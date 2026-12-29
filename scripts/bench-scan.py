@@ -7,7 +7,7 @@ folder (never a real one), probes it every 100 ms with a request that reads the 
 reports: how soon it
 first answers, how long the first scan takes, the longest time it stops
 answering after that, and how big the folder list is. Then it asks for a
-rescan and measures the same while that runs.
+full rescan and measures the same while that runs.
 
     scripts/bench-scan.py [LIBRARY] [--limit SECONDS]
 
@@ -53,8 +53,8 @@ def patch(path, body):
         return None
 
 
-def post(path):
-    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method="POST", data=b"", headers={"Cookie": f"photorx_token={TOKEN}"})
+def post(path, body):
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method="POST", data=body.encode(), headers={"Content-Type": "application/json", "Cookie": f"photorx_token={TOKEN}"})
     try:
         urllib.request.urlopen(req, timeout=5).read()
     except Exception:
@@ -128,7 +128,7 @@ def main():
         status, size, took = get("/api/folders", timeout=60)
         print(f"  folder list (top)    {size / 1e3:.1f} KB in {took * 1000:.0f} ms")
 
-        post("/api/rescan")
+        post("/api/rescan", '{"look": "full"}')
         started = time.monotonic()
         _, gap, slowest, save = watch(log, 2, args.limit, started, answering=True)
         scan = [l.strip() for l in open(log) if "scanned " in l]

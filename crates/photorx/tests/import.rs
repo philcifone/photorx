@@ -92,9 +92,20 @@ fn a_library_outside_home_can_be_imported_into() {
     for bad in ["..", "missing", private.to_str().unwrap()] {
         assert_eq!(import(bad).0, 400, "{bad}");
     }
+    until("/api/cards", r#""new":1"#);
     let (status, said) = import("ALL UPLOADS/2026");
     assert_eq!(status, 200, "{said}");
+    // The new folder is listed at once, for the page to go to.
+    let said: serde_json::Value = {
+        let body = said.split_once("\r\n\r\n").unwrap().1;
+        serde_json::from_str(body).unwrap()
+    };
+    let folder = said["folder_ids"][0].as_i64().expect("listed at once");
     until("/api/import", r#""finished":true"#);
+    // By the time it is over, so is its photo; and the card has no more new.
+    let photos = get(&format!("/api/folders/{folder}/photos")).1;
+    assert!(photos.contains("NEW.png"), "{photos}");
+    until("/api/cards", r#""new":0"#);
     assert!(
         real.join("ALL UPLOADS/2026/2026-12-28_test/NEW.png")
             .is_file()
@@ -102,4 +113,41 @@ fn a_library_outside_home_can_be_imported_into() {
     // Remembered for the next one.
     let next = get("/api/cards/sdz1/photos").1;
     assert!(next.contains(r#""into":"ALL UPLOADS/2026""#), "{next}");
+}
+
+/// 0.19.1 compared a card with the library once, when it was opened: photos
+/// that came in another way, or before the library was scanned, stayed "new".
+#[test]
+fn an_open_card_is_compared_again_when_the_library_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    library(dir.path());
+    card(dir.path());
+    let s = Server::start(dir.path(), "", &[]);
+    let get = |path: &str| s.send("GET", path, true, "").1;
+    let post = |path: &str, body: &str| s.send("POST", path, true, body);
+    let until = |path: &str, what: &str| {
+        let start = Instant::now();
+        while !get(path).contains(what) {
+            let said = get(path);
+            assert!(start.elapsed() < Duration::from_secs(30), "{path}: {said}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    assert_eq!(post("/api/cards/sdz1/open", "{}").0, 204);
+    until("/api/cards", r#""new":1"#);
+    // Copied by hand, under another name.
+    let copy = dir.path().join("library/by hand.png");
+    std::fs::copy(dir.path().join("card/DCIM/100TEST/NEW.png"), &copy).unwrap();
+    assert_eq!(post("/api/rescan", "{}").0, 202);
+    until("/api/cards", r#""new":0"#);
+    // Deleted again: known, so still not new, but no longer here.
+    std::fs::remove_file(&copy).unwrap();
+    assert_eq!(post("/api/rescan", r#"{"look":"full"}"#).0, 202);
+    until("/api/cards/sdz1/photos", r#""known":"before""#);
+    // The scan's other calls.
+    assert_eq!(post("/api/rescan", r#"{"back":true}"#).0, 202);
+    assert_eq!(post("/api/rescan", r#"{"folder":999}"#).0, 404);
+    assert_eq!(post("/api/folders/1/look", "{}").0, 202);
+    assert_eq!(post("/api/rescan/stop", "{}").0, 204);
+    until("/api/status", r#""scanning":false"#);
 }

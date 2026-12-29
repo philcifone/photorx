@@ -15,8 +15,13 @@
     streamBelow,
     getSettings,
     getPhotos,
+    cameBack,
     getStatus,
+    lookInto,
     rescan,
+    stopScan,
+    type LastScan,
+    type Scan,
     updatePhoto,
     updatePhotos,
     keywordPhotos,
@@ -91,7 +96,10 @@
   let libraryName = $state('Library');
   /** The running server's version (from the status), for the editor's bottom bar. */
   let serverVersion = $state('');
-  let scanning = $state(false);
+  /** The scan under way, and how the last one went (ScanKey). */
+  let scan = $state.raw<Scan | null>(null);
+  let lastScan = $state.raw<LastScan | null>(null);
+  const scanning = $derived(scan !== null);
   // Whether the folder list, and the open folder's photos, have arrived.
   // Until they have, an empty list means "not yet", not "none", so the
   // empty-folder message waits for them.
@@ -922,6 +930,8 @@
             ]);
             if (seq !== loadSeq) return;
             showFolder(f, list, level);
+            // What is known shows at once; what changed in place follows.
+            if (level) lookInto(f).then(pollSoon, () => {});
           }
         } catch (e) {
           if (seq !== loadSeq || (e instanceof DOMException && e.name === 'AbortError')) return;
@@ -1477,7 +1487,8 @@
     const s = await getStatus();
     serverVersion = s.version;
     libraryName = s.library;
-    scanning = s.scanning;
+    scan = s.scan;
+    lastScan = s.last_scan;
     // The tree changes with either counter; a folder's photos only with
     // `generation` (a scan writes each folder's photos together).
     const treeKey = `${s.generation}/${s.tree_generation}`;
@@ -1537,6 +1548,18 @@
     }
   }
 
+  /** An import under way: "120 of 916". */
+  const copying = $derived(
+    importing.running && importing.job
+      ? `${(importing.job.copied + importing.job.skipped).toLocaleString()} of ${importing.job.total.toLocaleString()}`
+      : null,
+  );
+  // How an import went is said once it is over: at once if something went
+  // wrong; else when no photo is open to be covered by it.
+  $effect(() => {
+    if (importing.untold && (importing.trouble || (loupe === null && editing === null))) importing.tell();
+  });
+
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Leave a card's page once it is unmounted. */
   async function ejectOpen() {
@@ -1554,14 +1577,26 @@
         /* the server may be restarting; try again next time */
       })
       .finally(() => {
-        timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS);
+        timer = setTimeout(poll, pollIn());
       });
   }
+  /** Closely while something is coming in. */
+  const pollIn = () => (scanning || importing.running ? POLL_SCANNING_MS : POLL_MS);
+  /** Ask soon: something was just asked of the server. */
+  function pollSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(poll, 300);
+  }
 
-  async function startRescan() {
-    scanning = true;
-    await rescan();
-    setTimeout(poll, 300);
+  function startScan(what: 'quick' | 'here' | 'full') {
+    const asked = what === 'here' ? rescan('full', folderId) : rescan(what);
+    asked.then(pollSoon, () => {});
+  }
+
+  /** Back at the page: changes made elsewhere meanwhile are looked for, if
+   *  it has been a while (the server decides). */
+  function back() {
+    if (document.visibilityState === 'visible') cameBack().catch(() => {});
   }
 
   onMount(() => {
@@ -1580,7 +1615,10 @@
       // After the grid, so a project in the library opens where it is.
       .then(openLaunched)
       .catch((e) => (error = String(e)))
-      .finally(() => (timer = setTimeout(poll, scanning ? POLL_SCANNING_MS : POLL_MS)));
+      .finally(() => (timer = setTimeout(poll, pollIn())));
+    back();
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
     window.addEventListener('hashchange', applyHash);
     document.addEventListener('click', followLink);
     window.addEventListener('photorx-launch', openLaunched);
@@ -1608,6 +1646,8 @@
       window.removeEventListener('hashchange', applyHash);
       document.removeEventListener('click', followLink);
       document.removeEventListener('visibilitychange', poll);
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
     };
   });
 </script>
@@ -1663,8 +1703,15 @@
     total={members ? bursted.cells.length : null}
     away={importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
-    {scanning}
-    onrescan={startRescan}
+    scan={{
+      scan,
+      last: lastScan,
+      copying,
+      here: folderId !== null && folderId !== root?.id,
+      onscan: startScan,
+      onstop: () => stopScan().then(pollSoon, () => {}),
+      onimport: () => (importing.window = 'copy'),
+    }}
     onsettings={() => settingsDialog?.show()}
     action={editing !== null && (editApp.maskTarget || editApp.collage)
       ? { kind: 'done', enabled: true, title: 'Done (Enter)', run: endMask }
@@ -1741,7 +1788,7 @@
         onall={() => openAll()}
         cards={importing.cards}
         card={importing.open}
-        copying={importing.running && importing.job ? `${(importing.job.copied + importing.job.skipped).toLocaleString()} of ${importing.job.total.toLocaleString()}` : null}
+        {copying}
         oncard={(id) => {
           goTo(`#/card/${id}`);
           if (importing.running) importing.window = 'copy';

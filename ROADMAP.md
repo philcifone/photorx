@@ -9,6 +9,19 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
+## 0.20.0, first: a library inside a library shares its index
+
+Needs a short brief, approved by Phil, before it is built.
+
+- A library in a folder of another (`photography/ALL UPLOADS` in `photography`)
+  becomes a view of the top one's database: the photos whose path starts with
+  that folder. Flags, stars, keywords and edits made in one show in the other,
+  and opening it needs no first scan.
+- The databases there are today are merged once, after a backup of each.
+- To settle: a photo marked differently in both, settings each library has of
+  its own (excluded folders, Import's folder), and what adding the outer
+  library later does.
+
 ## 0.20.0: gradients and flips, from the tools already there
 
 Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.

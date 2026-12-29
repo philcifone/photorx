@@ -7,15 +7,46 @@ export interface Status {
   version: string;
   library: string;
   library_read_only: boolean;
+  /** The library, or a folder with all below it, is being scanned. */
   scanning: boolean;
-  /** While scanning: what it has found so far. */
-  progress: { folders: number; photos: number } | null;
+  scan: Scan | null;
   photos: number;
   /** Goes up when photos may have changed; reload the open folder. */
   generation: number;
   /** Goes up as a scan writes: the folder tree may have grown. */
   tree_generation: number;
-  last_scan: { folders: number; photos: number; millis: number } | null;
+  last_scan: LastScan | null;
+}
+
+/** Quick: only the folders whose time has changed. Full: every photo. */
+export type Look = 'quick' | 'full';
+
+/** The scan under way. */
+export interface Scan {
+  why: 'start' | 'back' | 'asked' | 'missed';
+  look: Look;
+  /** The folder scanned; '' for the library. */
+  folder: string;
+  /** Where it is. */
+  current: string;
+  /** Looked at so far, and how many the library is known to have (0 the
+   *  first time). */
+  folders: number;
+  known: number;
+  seconds: number;
+  /** It waits for an import to finish. */
+  paused: boolean;
+}
+
+/** The last scan of the whole library. */
+export interface LastScan {
+  look: Look;
+  folders: number;
+  added: number;
+  stopped: boolean;
+  /** How long it took, and how long ago it ended. */
+  seconds: number;
+  ago: number;
 }
 
 /** A folder, as the tree shows it. */
@@ -525,7 +556,16 @@ export async function backupNow(): Promise<SettingsView> {
   return res.json();
 }
 
-export const rescan = () => fetch('/api/rescan', { method: 'POST' });
+/** Scan the library, or one folder and all below it. */
+export const rescan = (look: Look, folder: number | null = null) => postOnly('/api/rescan', { look, folder });
+/** Someone is back at the page: the server looks again if it has been a while. */
+export const cameBack = () => postOnly('/api/rescan', { back: true });
+export const stopScan = () => postOnly('/api/rescan/stop', {});
+/** A folder was opened: look at its own photos for any changed in place. */
+export const lookInto = (folder: number) => postOnly(`/api/folders/${folder}/look`, {});
+
+const postOnly = (url: string, body: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** Thumbnail URL: 'g' for the grid (512 px), 'p' for the loupe (2048 px). */
 /** g: grid, p: the photo view, f: full size, for zoom (D-46). */

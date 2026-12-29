@@ -61,13 +61,13 @@ pub struct AppState {
     pub renders: Arc<Semaphore>,
     /// Scans asked for and not yet run, and whether the scan thread runs.
     pub scans: Mutex<ScanQueue>,
-    /// The running scan's totals so far (for progress).
-    pub scan_folders: AtomicU64,
-    pub scan_photos: AtomicU64,
-    pub last_scan: Mutex<Option<scan::Report>>,
-    /// When the last full scan ended, and how long it took (for the
-    /// safety-net schedule, `watch::safety_interval`).
-    pub last_full: Mutex<Option<(Instant, Duration)>>,
+    /// The scan under way that was asked for as such, for the page to show;
+    /// not the small ones changes and opened folders lead to.
+    pub scan_now: Mutex<Option<ScanNow>>,
+    /// Someone pressed Stop.
+    pub scan_stop: AtomicBool,
+    /// The last scan of the whole library, and when it ended.
+    pub last_scan: Mutex<Option<(Instant, scan::Report)>>,
     /// The folder tree in memory (folders.rs).
     pub folder_index: Mutex<Option<Arc<folders::Index>>>,
     /// The library's inotify watches.
@@ -177,6 +177,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/folders/{id}/below", get(photos_below))
         .route("/api/thumb/{id}/{tier}", get(thumb))
         .route("/api/rescan", post(rescan))
+        .route("/api/rescan/stop", post(stop_scan))
+        .route("/api/folders/{id}/look", post(look_into))
         .route("/api/photos", patch(update_photos))
         .route("/api/keywords", get(list_keywords))
         .route("/api/keywords/rename", post(rename_keyword))
@@ -285,35 +287,91 @@ pub async fn daily_backup(st: Shared) {
     }
 }
 
-/// Scans waiting to run. Requests made while a scan runs pile up here and
-/// run together after it, so no change is missed and none is scanned twice.
+/// Why a scan of the library runs, as the page says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Why {
+    /// photoRx started: anything may have changed while it was off.
+    Start,
+    /// Someone came back to photoRx after a while.
+    Back,
+    /// Someone pressed the key.
+    Asked,
+    /// More changed at once than the system could say.
+    Missed,
+}
+
+/// A scan asked for as such.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ask {
+    /// The folder to look at, with all below it; "" for the library.
+    folder: String,
+    look: scan::Look,
+    why: Why,
+}
+
+impl Ask {
+    /// Whether doing this one does the other as well.
+    fn covers(&self, other: &Ask) -> bool {
+        self.look >= other.look && (self.folder.is_empty() || self.folder == other.folder)
+    }
+}
+
+/// The scan the page shows.
+pub struct ScanNow {
+    ask: Ask,
+    started: Instant,
+    /// The folder being looked at, relative to the library.
+    current: String,
+    folders: u64,
+    /// How many folders the index has there: 0 the first time.
+    known: u64,
+}
+
+/// Scans waiting to run. Requests made while a scan runs pile up here.
 #[derive(Default)]
 pub struct ScanQueue {
     /// The scan thread is running.
     pub running: bool,
-    /// A full scan is wanted.
-    pub full: bool,
+    /// Scans of the library, or of a folder and all below it, in turn.
+    pub asked: std::collections::VecDeque<Ask>,
     /// Paths the watcher saw change (scan::resolve makes scopes of them).
+    /// These, and `opened`, go ahead of a scan under way.
     pub changed: Vec<String>,
+    /// Folders just opened on a page, their own photos to be looked at.
+    pub opened: Vec<String>,
 }
 
-/// Ask for a scan of the whole library.
-pub fn request_full(st: &Shared) {
+/// Ask for a scan of the library, or of a folder and all below it.
+pub fn request_scan(st: &Shared, folder: String, look: scan::Look, why: Why) {
+    let ask = Ask { folder, look, why };
     let mut q = st.scans.hold();
-    q.full = true;
+    if q.asked.iter().any(|a| a.covers(&ask)) {
+        return;
+    }
+    q.asked.retain(|a| !ask.covers(a));
+    q.asked.push_back(ask);
     run_scans(st, q);
 }
 
-/// Ask for a rescan of what changed at these paths (relative to the
-/// library; "" means everything).
+/// Ask for a look at what changed at these paths (relative to the library;
+/// "" means it could be anywhere).
 pub fn request_changes(st: &Shared, changed: Vec<String>) {
-    let mut q = st.scans.hold();
-    if changed.iter().any(|c| c.is_empty()) {
-        q.full = true;
+    let (anywhere, changed): (Vec<_>, Vec<_>) = changed.into_iter().partition(|c| c.is_empty());
+    if !anywhere.is_empty() {
+        request_scan(st, String::new(), scan::Look::Quick, Why::Missed);
     }
+    if changed.is_empty() {
+        return;
+    }
+    let mut q = st.scans.hold();
     q.changed.extend(changed);
     run_scans(st, q);
 }
+
+/// How long photoRx may have been left alone before coming back to it has
+/// the library looked at again.
+const BACK_AFTER: Duration = Duration::from_secs(15 * 60);
 
 /// Start the scan thread unless it is running. It runs on a thread of its
 /// own rather than tokio's blocking pool: on a big library a full scan
@@ -334,40 +392,139 @@ fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
     }
 }
 
-/// What the scan tells the rest of the server as it goes.
-struct ScanHooks<'a>(&'a AppState);
+/// What the scan tells the rest of the server as it goes, and asks it.
+struct ScanHooks<'a> {
+    st: &'a Shared,
+    /// A scan the page shows, which can be stopped and lets changes go
+    /// first; not one for those changes.
+    shown: bool,
+}
 
 impl scan::Hooks for ScanHooks<'_> {
     fn skip(&self, dir: &std::path::Path) -> bool {
         // The data folder may sit inside the library; never index it.
-        if dir == self.0.data {
+        if dir == self.st.data {
             return true;
         }
-        let excluded = self.0.excluded.hold_read();
+        let excluded = self.st.excluded.hold_read();
         !excluded.is_empty()
             && dir
-                .strip_prefix(&self.0.library)
+                .strip_prefix(&self.st.library)
                 .ok()
                 .and_then(|rel| rel.to_str())
                 .is_some_and(|rel| excluded.contains(rel))
     }
     fn entering(&mut self, dir: &std::path::Path) {
-        self.0.watch.add(dir);
+        self.st.watch.add(dir);
+        if self.shown
+            && let Some(now) = self.st.scan_now.hold().as_mut()
+        {
+            now.current = browse::relative(&self.st.library, dir);
+        }
     }
-    fn committed(&mut self, folders: u64, photos: u64) {
-        self.0.scan_folders.store(folders, Ordering::Relaxed);
-        self.0.scan_photos.store(photos, Ordering::Relaxed);
-        self.0.tree_generation.fetch_add(1, Ordering::SeqCst);
+    fn known(&mut self, folders: u64) {
+        if self.shown
+            && let Some(now) = self.st.scan_now.hold().as_mut()
+        {
+            now.known = folders;
+        }
+    }
+    fn committed(&mut self, folders: u64, _photos: u64) {
+        if self.shown
+            && let Some(now) = self.st.scan_now.hold().as_mut()
+        {
+            now.folders = folders;
+        }
+    }
+    fn wrote(&mut self) {
+        if self.shown {
+            self.st.tree_generation.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    fn stopped(&self) -> bool {
+        self.shown && self.st.scan_stop.load(Ordering::SeqCst)
+    }
+    fn waiting(&self) -> bool {
+        self.shown && {
+            let q = self.st.scans.hold();
+            !q.changed.is_empty() || !q.opened.is_empty() || self.st.import.busy()
+        }
+    }
+    /// What changed goes first; and while an import copies, the disk is its.
+    fn changes(&mut self, conn: &rusqlite::Connection) {
+        loop {
+            look_at_changes(self.st, conn);
+            if !self.st.import.busy() || self.stopped() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
     }
 }
 
-/// Run queued scans until none are left, then read headers.
+/// Scan what changed, and the folders just opened, if any wait. Whether
+/// anything was new, gone or moved.
+fn look_at_changes(st: &Shared, conn: &rusqlite::Connection) -> bool {
+    let (changed, opened) = {
+        let mut q = st.scans.hold();
+        (
+            std::mem::take(&mut q.changed),
+            std::mem::take(&mut q.opened),
+        )
+    };
+    if changed.is_empty() && opened.is_empty() {
+        return false;
+    }
+    let scopes = scan::resolve(conn, &st.library, &changed).map(|mut scopes| {
+        scopes.extend(opened.into_iter().map(scan::Scope::Folder));
+        scopes
+    });
+    scopes.is_ok_and(|s| scan_and_tell(st, conn, &s, scan::Look::Quick, false))
+}
+
+/// Scan, log it, and tell the pages. Whether anything was new, gone or
+/// moved.
+fn scan_and_tell(
+    st: &Shared,
+    conn: &rusqlite::Connection,
+    scopes: &[scan::Scope],
+    look: scan::Look,
+    shown: bool,
+) -> bool {
+    // A panic ends this scan, not the ones queued after it.
+    let result = sound::survive("scanning", || {
+        scan::scan(
+            conn,
+            &st.library,
+            scopes,
+            look,
+            &mut ScanHooks { st, shown },
+        )
+    });
+    match result {
+        Some(Ok(r)) => {
+            let news = finished(st, r);
+            // Dates and fingerprints, without waiting for a scan this one
+            // interrupted.
+            start_headers(st.clone());
+            news
+        }
+        Some(Err(e)) => {
+            tracing::error!("scan failed: {e:#}");
+            false
+        }
+        None => false,
+    }
+}
+
+/// Run queued scans until none are left.
 fn scan_thread(st: Shared) {
     // Should this thread die, the next change starts a new one. (Not
     // reset on the usual way out: by then it is off already, and another
     // thread may have turned it on again.)
     let _running = Finally(|| {
         if std::thread::panicking() {
+            *st.scan_now.hold() = None;
             st.scans.hold().running = false;
         }
     });
@@ -381,42 +538,48 @@ fn scan_thread(st: Shared) {
             return;
         }
     };
+    let mut news = false;
     loop {
-        let (full, changed) = {
+        news |= look_at_changes(&st, &conn);
+        let ask = {
             let mut q = st.scans.hold();
-            if !q.full && q.changed.is_empty() {
-                q.running = false;
+            let Some(ask) = q.asked.pop_front() else {
+                if !q.changed.is_empty() || !q.opened.is_empty() {
+                    continue;
+                }
                 // While a scan runs, the folder index is rebuilt at most
                 // every few seconds, so pages may hold a slightly old tree.
                 // One more change now, with the scan over, has them fetch
                 // the final one.
-                st.tree_generation.fetch_add(1, Ordering::SeqCst);
+                q.running = false;
+                if news {
+                    st.tree_generation.fetch_add(1, Ordering::SeqCst);
+                }
                 break;
-            }
-            (std::mem::take(&mut q.full), std::mem::take(&mut q.changed))
+            };
+            st.scan_stop.store(false, Ordering::SeqCst);
+            *st.scan_now.hold() = Some(ScanNow {
+                ask: ask.clone(),
+                started: Instant::now(),
+                current: String::new(),
+                folders: 0,
+                known: 0,
+            });
+            ask
         };
-        st.scan_folders.store(0, Ordering::Relaxed);
-        st.scan_photos.store(0, Ordering::Relaxed);
-        let scopes = if full {
-            Ok(vec![scan::Scope::all()])
-        } else {
-            scan::resolve(&conn, &st.library, &changed)
-        };
-        // A panic ends this scan, not the ones queued after it.
-        let result = sound::survive("scanning", || {
-            scopes.and_then(|s| scan::scan(&conn, &st.library, &s, &mut ScanHooks(&st)))
-        });
-        match result {
-            Some(Ok(r)) => finished(&st, r),
-            Some(Err(e)) => tracing::error!("scan failed: {e:#}"),
-            None => {}
-        }
+        // Its end is news to the pages, whatever it found.
+        news = true;
+        let scopes = [scan::Scope::Tree(ask.folder)];
+        scan_and_tell(&st, &conn, &scopes, ask.look, true);
+        *st.scan_now.hold() = None;
     }
-    start_headers(st.clone());
+    if news {
+        compare_cards(&st);
+    }
 }
 
-/// Log a scan and tell the pages about it.
-fn finished(st: &AppState, r: scan::Report) {
+/// Log a scan and tell the pages about it. Whether it changed anything.
+fn finished(st: &AppState, r: scan::Report) -> bool {
     let mut news = Vec::new();
     for (n, what) in [
         (r.added, "new"),
@@ -428,41 +591,67 @@ fn finished(st: &AppState, r: scan::Report) {
             news.push(format!("{n} {what}"));
         }
     }
-    let news = if news.is_empty() {
-        String::new()
-    } else {
+    let changed = !news.is_empty();
+    let news = if changed {
         format!(", {}", news.join(", "))
+    } else {
+        String::new()
     };
-    let mut last = st.last_scan.hold();
     if r.full {
         tracing::info!(
-            photos = r.photos,
+            look = ?r.look,
             folders = r.folders,
+            read = r.read,
+            photos = r.photos,
+            stopped = r.stopped,
             ms = r.millis,
             "scanned{news}"
         );
-        *st.last_full.hold() = Some((Instant::now(), Duration::from_millis(r.millis)));
-    } else if !news.is_empty() {
+    } else if changed {
         tracing::info!(folders = r.folders, ms = r.millis, "rescanned{news}");
     }
-    let changed =
-        r.added > 0 || r.restored > 0 || r.moved > 0 || r.newly_missing > 0 || last.is_none();
+    if r.full {
+        let first = st.last_scan.hold().replace((Instant::now(), r)).is_none();
+        if first {
+            st.generation.fetch_add(1, Ordering::SeqCst);
+        }
+    }
     if changed {
         st.generation.fetch_add(1, Ordering::SeqCst);
     }
-    if r.full || last.is_none() {
-        *last = Some(r);
-    }
+    changed
 }
 
-/// Whether the safety-net full scan is due (watch::safety_interval).
-pub fn full_scan_due(st: &AppState) -> bool {
-    if st.scans.hold().running {
-        return false;
+/// Compare the cards that are open with the library again, which has
+/// changed: what they hold may be in it now, or no longer.
+fn compare_cards(st: &AppState) {
+    // An import marks its own card, when it is over.
+    if st.import.busy() {
+        return;
     }
-    st.last_full
-        .hold()
-        .is_some_and(|(ended, took)| ended.elapsed() >= watch::safety_interval(took))
+    let open: Vec<_> = {
+        let cards = st.import.cards.hold();
+        let read = cards.iter().filter(|(_, c)| c.read.load(Ordering::Relaxed));
+        read.map(|(id, c)| (id.clone(), c.clone())).collect()
+    };
+    if open.is_empty() {
+        return;
+    }
+    let library = match photos_by_size(st) {
+        Ok(l) => l,
+        Err(e) => return tracing::warn!("cannot compare the card: {e:#}"),
+    };
+    for (id, card) in open {
+        let again = Arc::new(card.again(&library));
+        // Unless it was taken out, or opened anew, or an import from it
+        // began meanwhile.
+        if let Some(c) = st.import.cards.hold().get_mut(&id)
+            && Arc::ptr_eq(c, &card)
+            && !st.import.busy()
+        {
+            *c = again;
+        }
+    }
 }
 
 /// The folder tree in memory, rebuilt if it may be out of date (folders.rs).
@@ -474,7 +663,7 @@ fn folder_index(st: &AppState) -> anyhow::Result<Arc<folders::Index>> {
     // Held while rebuilding, so a burst of requests rebuilds once.
     let mut cached = st.folder_index.hold();
     if let Some(ix) = cached.as_ref() {
-        let scanning = st.scans.hold().running;
+        let scanning = st.scans.hold().running || st.import.busy();
         // One built before the top folder existed is never kept.
         let fresh =
             ix.key == key || (scanning && ix.built.elapsed() < folders::REBUILD_WHILE_SCANNING);
@@ -563,20 +752,43 @@ struct Status {
     library: String,
     /// The library is on a read-only mount (SPEC 2.1).
     library_read_only: bool,
+    /// The library, or a folder with all below it, is being scanned.
     scanning: bool,
-    /// While scanning: folders and photos found so far.
-    progress: Option<Progress>,
-    last_scan: Option<scan::Report>,
+    scan: Option<Scanning>,
+    last_scan: Option<LastScan>,
     photos: i64,
     /// See `AppState::generation` and `tree_generation`.
     generation: u64,
     tree_generation: u64,
 }
 
+/// The scan under way.
 #[derive(Serialize)]
-struct Progress {
+struct Scanning {
+    why: Why,
+    look: scan::Look,
+    /// The folder scanned; "" for the library.
+    folder: String,
+    /// Where it is, how many folders it has looked at, and how many the
+    /// index has there (0 the first time).
+    current: String,
     folders: u64,
-    photos: u64,
+    known: u64,
+    seconds: u64,
+    /// It waits for an import to finish.
+    paused: bool,
+}
+
+/// The last scan of the whole library.
+#[derive(Serialize)]
+struct LastScan {
+    look: scan::Look,
+    folders: u64,
+    added: u64,
+    stopped: bool,
+    /// How long it took, and how long ago it ended.
+    seconds: u64,
+    ago: u64,
 }
 
 async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
@@ -586,7 +798,16 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .await
             .map_err(|e| anyhow::anyhow!(e))??
     };
-    let scanning = st.scans.hold().running;
+    let scan = st.scan_now.hold().as_ref().map(|n| Scanning {
+        why: n.ask.why,
+        look: n.ask.look,
+        folder: n.ask.folder.clone(),
+        current: n.current.clone(),
+        folders: n.folders,
+        known: n.known,
+        seconds: n.started.elapsed().as_secs(),
+        paused: st.import.busy(),
+    });
     Ok(Json(Status {
         version: env!("CARGO_PKG_VERSION"),
         library: st
@@ -595,21 +816,86 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Library".into()),
         library_read_only: st.library_read_only,
-        scanning,
-        progress: scanning.then(|| Progress {
-            folders: st.scan_folders.load(Ordering::Relaxed),
-            photos: st.scan_photos.load(Ordering::Relaxed),
+        scanning: scan.is_some(),
+        scan,
+        last_scan: st.last_scan.hold().as_ref().map(|(ended, r)| LastScan {
+            look: r.look,
+            folders: r.folders,
+            added: r.added,
+            stopped: r.stopped,
+            seconds: r.millis / 1000,
+            ago: ended.elapsed().as_secs(),
         }),
-        last_scan: st.last_scan.hold().clone(),
         photos: ix.root().map_or(0, |r| r.total),
         generation: st.generation.load(Ordering::SeqCst),
         tree_generation: st.tree_generation.load(Ordering::SeqCst),
     }))
 }
 
-async fn rescan(State(st): State<Shared>) -> StatusCode {
-    request_full(&st);
-    StatusCode::ACCEPTED
+#[derive(Deserialize, Default)]
+struct Rescan {
+    #[serde(default)]
+    look: scan::Look,
+    /// This folder and all below it; the library without.
+    #[serde(default)]
+    folder: Option<i64>,
+    /// Nobody asked: someone came back to the page. Only after a while.
+    #[serde(default)]
+    back: bool,
+}
+
+/// Scan the library, or a folder and all below it.
+async fn rescan(State(st): State<Shared>, req: Option<Json<Rescan>>) -> ApiResult<StatusCode> {
+    let req = req.map(|Json(r)| r).unwrap_or_default();
+    if req.back {
+        let last = st.last_scan.hold().as_ref().map(|(ended, _)| *ended);
+        // None yet: the one photoRx starts with is still under way.
+        if last.is_some_and(|ended| ended.elapsed() >= BACK_AFTER) {
+            request_scan(&st, String::new(), scan::Look::Quick, Why::Back);
+        }
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let folder = match req.folder {
+        Some(id) => folder_path(&st, id)?,
+        None => String::new(),
+    };
+    request_scan(&st, folder, req.look, Why::Asked);
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Stop the scan under way, and those waiting. What it found stays.
+async fn stop_scan(State(st): State<Shared>) -> StatusCode {
+    let mut q = st.scans.hold();
+    q.asked.clear();
+    // Set with the queue held: the next scan to start clears it.
+    if st.scan_now.hold().is_some() {
+        st.scan_stop.store(true, Ordering::SeqCst);
+    }
+    StatusCode::NO_CONTENT
+}
+
+/// A folder was opened: look at its own photos, for any changed in place,
+/// which a quick scan does not see.
+async fn look_into(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    let path = folder_path(&st, id)?;
+    let mut q = st.scans.hold();
+    if !q.opened.contains(&path) {
+        q.opened.push(path);
+    }
+    run_scans(&st, q);
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// A folder's path in the library (not the one of loose projects).
+fn folder_path(st: &AppState, id: i64) -> ApiResult<String> {
+    st.db()
+        .query_row(
+            "SELECT path FROM folders WHERE id = ?1 AND substr(path, 1, 1) <> '/'",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(not_found)
 }
 
 /// A folder and its shown subfolders: one level of the tree.
@@ -6172,8 +6458,10 @@ async fn list_cards(State(st): State<Shared>) -> ApiResult<Json<Vec<CardRow>>> {
 }
 
 /// The library's photos by size, to tell which of a card's are here.
+/// Read on a connection of its own: a big library takes a moment, which the
+/// pages should not wait for.
 fn photos_by_size(st: &AppState) -> anyhow::Result<crate::import::BySize> {
-    let conn = st.db();
+    let conn = db::open(&st.db_file())?;
     let mut q =
         conn.prepare("SELECT size, path, fingerprint, missing_since IS NULL FROM photos")?;
     let mut out = crate::import::BySize::new();
@@ -6385,7 +6673,7 @@ async fn start_import(
     State(st): State<Shared>,
     headers: HeaderMap,
     Json(req): Json<ImportRequest>,
-) -> ApiResult<Json<crate::import::Progress>> {
+) -> ApiResult<Json<ImportNow>> {
     if st.library_read_only {
         return Err(bad("the library is mounted read-only on this computer"));
     }
@@ -6470,17 +6758,25 @@ async fn start_import(
             .update(|cfg| crate::settings::update(&mut conn, cfg, &patch))
             .map_err(bad)?;
     }
+    // Listed from the start, for the page to go to.
+    let folders: Vec<String> = places.iter().map(|p| p.folder.clone()).collect();
+    {
+        let db = st.db();
+        let hooks = &mut ScanHooks {
+            st: &st,
+            shown: false,
+        };
+        scan::land(&db, &st.library, &folders, &[], hooks)?;
+    }
+    *st.folder_index.hold() = None;
+    st.tree_generation.fetch_add(1, Ordering::SeqCst);
     let job = crate::import::Job::new(places, c.drive.size, files);
     run_import(&st, job, c.root.clone())
 }
 
-/// Start a job, unless one is running. When it ends, the folder is scanned as
-/// after any change on the disk.
-fn run_import(
-    st: &Shared,
-    job: crate::import::Job,
-    root: PathBuf,
-) -> ApiResult<Json<crate::import::Progress>> {
+/// Start a job, unless one is running. Its photos are listed as they come,
+/// while any scan waits; at its end the folders are read once more.
+fn run_import(st: &Shared, job: crate::import::Job, root: PathBuf) -> ApiResult<Json<ImportNow>> {
     let mut slot = st.import.job.hold();
     if slot
         .as_ref()
@@ -6499,9 +6795,19 @@ fn run_import(
         .name("photorx-import".into())
         .spawn(move || {
             // Over on any way out, or no other import could ever start.
-            let _over = crate::sound::Finally(|| run.finished.store(true, Ordering::Relaxed));
+            // And one more change with it over, or a page could be left with
+            // the folder tree as it was a moment before (`folder_index`).
+            let _over = crate::sound::Finally(|| {
+                run.finished.store(true, Ordering::Relaxed);
+                st2.tree_generation.fetch_add(1, Ordering::SeqCst);
+            });
             let given = run.left.hold().clone();
-            run.run(&root);
+            let copying = AtomicBool::new(true);
+            std::thread::scope(|s| {
+                s.spawn(|| list_landings(&st2, &run, &copying));
+                let _done = Finally(|| copying.store(false, Ordering::SeqCst));
+                run.run(&root);
+            });
             let card = st2
                 .import
                 .cards
@@ -6518,10 +6824,37 @@ fn run_import(
             job.finished.store(true, Ordering::Relaxed);
             anyhow::anyhow!("starting the import: {e}")
         })?;
-    Ok(Json(job.progress()))
+    Ok(Json(import_now(st, &job)?))
 }
 
-/// The import, and its folders' ids once the scanner has found them.
+/// List an import's photos as they land, every second, until it is over.
+fn list_landings(st: &Shared, job: &crate::import::Job, copying: &AtomicBool) {
+    let conn = match db::open(&st.db_file()) {
+        Ok(c) => c,
+        // The scan at the end finds them all the same.
+        Err(e) => return tracing::warn!("cannot list the photos as they land: {e:#}"),
+    };
+    loop {
+        let last = !copying.load(Ordering::SeqCst);
+        let files = std::mem::take(&mut *job.landed.hold());
+        if !files.is_empty() {
+            let hooks = &mut ScanHooks { st, shown: false };
+            match scan::land(&conn, &st.library, &[], &files, hooks) {
+                Ok(_) => {
+                    st.generation.fetch_add(1, Ordering::SeqCst);
+                    start_headers(st.clone());
+                }
+                Err(e) => tracing::warn!("cannot list what has landed: {e:#}"),
+            }
+        }
+        if last {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The import, and its folders' ids once they are in the index.
 #[derive(Serialize)]
 struct ImportNow {
     #[serde(flatten)]
@@ -6530,9 +6863,12 @@ struct ImportNow {
 }
 
 async fn import_progress(State(st): State<Shared>) -> ApiResult<Json<Option<ImportNow>>> {
-    let Some(progress) = st.import.job.hold().as_ref().map(|j| j.progress()) else {
-        return Ok(Json(None));
-    };
+    let job = st.import.job.hold().clone();
+    Ok(Json(job.map(|j| import_now(&st, &j)).transpose()?))
+}
+
+fn import_now(st: &AppState, job: &crate::import::Job) -> ApiResult<ImportNow> {
+    let progress = job.progress();
     let folder_ids = {
         let db = st.db();
         let id = |f: &String| {
@@ -6541,10 +6877,10 @@ async fn import_progress(State(st): State<Shared>) -> ApiResult<Json<Option<Impo
         };
         progress.folders.iter().map(id).collect::<Result<_, _>>()?
     };
-    Ok(Json(Some(ImportNow {
+    Ok(ImportNow {
         progress,
         folder_ids,
-    })))
+    })
 }
 
 async fn cancel_import(State(st): State<Shared>) -> StatusCode {
@@ -6556,7 +6892,7 @@ async fn cancel_import(State(st): State<Shared>) -> StatusCode {
 
 /// Carry on with what the last import did not get to. The card may have
 /// come back under another name: it is the one that holds those files.
-async fn import_again(State(st): State<Shared>) -> ApiResult<Json<crate::import::Progress>> {
+async fn import_again(State(st): State<Shared>) -> ApiResult<Json<ImportNow>> {
     let last = st.import.job.hold().clone();
     let last = last
         .filter(|j| j.finished.load(Ordering::Relaxed) && !j.left.hold().is_empty())

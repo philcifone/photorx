@@ -40,6 +40,11 @@ class Import {
   chosen = $derived(this.cells.filter((c) => this.has(c)));
   videos = $derived((this.photos?.shots ?? []).filter((s) => s.kind === null && s.known !== 'here'));
   running = $derived(!!this.job && !this.job.finished);
+  /** The card it came from, to eject from wherever the page is by then. */
+  from = $state<string | null>(null);
+  /** It ended with its window shut: how it went is still to be said. */
+  untold = $state(false);
+  trouble = $derived(!!this.job?.finished && (this.job.left > 0 || this.job.errors.length > 0));
 
   #seen = '';
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +62,9 @@ class Import {
   /** What is plugged in, and whether a copy runs: with the page's poll. */
   async look(): Promise<void> {
     const [cards, job] = await Promise.all([getCards(), getImport()]);
+    // What is new on the open card has changed: so has the library.
+    const count = (list: Card[]) => list.find((c) => c.id === this.open)?.new;
+    if (this.open && this.photos?.read && count(cards) !== count(this.cards)) this.#again(this.open);
     this.cards = cards;
     // One already over when the page opened is old news.
     if (job && (!job.finished || this.job)) this.#show(job);
@@ -100,10 +108,21 @@ class Import {
     }
   }
 
-  /** Copy what is chosen into these folders. Throws what went wrong. */
-  async start(into: string | null, folders: { name: string; files: string[] }[]): Promise<void> {
-    if (!this.open) return;
-    this.#show(await startImport({ card: this.open, into, folders }));
+  /** Copy what is chosen into these folders; the first one's id, where the
+   *  photos can be seen to come in. Throws what went wrong. */
+  async start(into: string | null, folders: { name: string; files: string[] }[]): Promise<number | null> {
+    if (!this.open) return null;
+    const job = await startImport({ card: this.open, into, folders });
+    this.from = this.open;
+    this.#show(job);
+    const first = job.folder_ids?.[0] ?? null;
+    this.window = first === null ? 'copy' : null;
+    return first;
+  }
+
+  /** Say how it went. */
+  tell(): void {
+    this.untold = false;
     this.window = 'copy';
   }
 
@@ -113,7 +132,21 @@ class Import {
 
   stop = () => cancelImport();
 
+  /** The open card's photos once more, compared with the library as it is. */
+  #again(id: string): void {
+    getCardPhotos(id)
+      .then((p) => {
+        if (this.open !== id) return;
+        this.photos = p;
+        // What came over is no longer chosen, or it would come twice.
+        const here = new Set(this.cells.filter((c) => c.here).map((c) => c.key));
+        this.touched = new Map([...this.touched].filter(([key]) => !here.has(key)));
+      })
+      .catch(() => {});
+  }
+
   #show(job: ImportProgress): void {
+    if (job.finished && this.running) this.untold = this.window === null;
     this.job = job;
     clearTimeout(this.#timer);
     // Followed closely until it is over and its folder has been found.
@@ -126,18 +159,7 @@ class Import {
     }
     // Over: the server knows which of the card's photos are here now.
     const over = job.finished ? `${job.folders}/${job.copied}/${job.left}` : '';
-    if (over && over !== this.#seen && this.open) {
-      const id = this.open;
-      getCardPhotos(id)
-        .then((p) => {
-          if (this.open !== id) return;
-          this.photos = p;
-          // What came over is no longer chosen, or it would come twice.
-          const here = new Set(this.cells.filter((c) => c.here).map((c) => c.key));
-          this.touched = new Map([...this.touched].filter(([key]) => !here.has(key)));
-        })
-        .catch(() => {});
-    }
+    if (over && over !== this.#seen && this.open) this.#again(this.open);
     this.#seen = over;
   }
 }
