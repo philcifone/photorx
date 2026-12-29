@@ -1,6 +1,6 @@
 <!-- The desktop bar's key for the Libraries menu. -->
 <script lang="ts">
-  import { Library } from '@lucide/svelte';
+  import { BookImage } from '@lucide/svelte';
   import LibraryMenu from './LibraryMenu.svelte';
   import { libraries } from '../lib/libraries.svelte';
 
@@ -31,7 +31,7 @@
       if (open) libraries.load();
     }}
   >
-    <Library size={20} strokeWidth={1.75} />
+    <BookImage size={20} strokeWidth={1.75} />
   </button>
   {#if open}<div class="pop"><LibraryMenu onpick={() => (open = false)} /></div>{/if}
 </div>
@@ -52,10 +52,7 @@
     max-width: 320px;
     max-height: 70dvh;
     overflow-y: auto;
-    padding: 4px 0;
-    border: var(--hairline);
     border-radius: var(--radius-lg);
-    background: var(--card);
     box-shadow: 0 10px 34px rgb(0 0 0 / 0.35);
   }
 </style>

@@ -4,7 +4,7 @@
      the screen: from Settings, and by itself while photoRx has no library
      (then it cannot be closed), or cannot find the one it had. -->
 <script lang="ts">
-  import { ChevronRight, Folder, FolderOpen, FolderX, Library } from '@lucide/svelte';
+  import { BookImage, ChevronRight, Folder, FolderOpen, FolderX } from '@lucide/svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import {
@@ -190,7 +190,7 @@
     {@const out = choices.excluded.has(d.path)}
     {@const under = covered(choices, d.path)}
     {@const lib = d.library || choices.libraries.has(d.path)}
-    {@const Icon = out || under ? FolderX : lib ? Library : Folder}
+    {@const Icon = out || under ? FolderX : lib ? BookImage : Folder}
     <li class="row" class:out={out || under} style:--depth={depth}>
       <span class="what">
         <button
@@ -332,7 +332,7 @@
           <section class="card">
             {#each known.others.filter((l) => !l.missing) as l (l.path)}
               <div class="chosen">
-                <span class="icon"><Library size={20} strokeWidth={1.75} /></span>
+                <span class="icon"><BookImage size={20} strokeWidth={1.75} /></span>
                 <span class="name"><span class="its">{l.name}</span><span class="dim small mono">{l.path}</span></span>
                 <button class="button" onclick={() => openKnown(l.path, l.name)} disabled={!!busy}>Open</button>
               </div>

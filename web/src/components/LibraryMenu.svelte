@@ -1,6 +1,7 @@
 <!-- The libraries, to go from one to another: in the phone's pull-down menu
      (PullTab), and behind a key in the bar on a desktop (LibraryKey). It
-     takes its colors from what it is in. -->
+     is a card of rows, as the folder list (.listcard, depth-photorx.css), in
+     the color of what it is in: --menu. -->
 <script lang="ts">
   import { Check } from '@lucide/svelte';
   import { libraries } from '../lib/libraries.svelte';
@@ -17,7 +18,7 @@
   }
 </script>
 
-<ul>
+<ul class="listcard">
   {#each libraries.listed as l (l.path)}
     <li>
       <button
@@ -34,10 +35,11 @@
 </ul>
 
 <style>
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .listcard {
+    --plate: var(--menu, var(--deck));
+  }
+  li {
+    box-shadow: var(--groove);
   }
   button {
     display: flex;
@@ -54,7 +56,8 @@
     opacity: 0.45;
   }
   button:not(:disabled):active {
-    background: rgb(128 128 128 / 0.18);
+    background: color-mix(in srgb, var(--track) var(--track-ink), var(--plate));
+    box-shadow: var(--pressed-in);
   }
   @media (hover: hover) {
     button:not(:disabled):hover {

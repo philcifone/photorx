@@ -5,7 +5,7 @@
      going; a tap does the same. Only the arrow at its end takes those: the
      name is the way home. -->
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Folders, Library, Moon, Settings, Sun } from '@lucide/svelte';
+  import { BookImage, ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import HangingTab from './HangingTab.svelte';
@@ -102,7 +102,7 @@
     {#if libraries.several}
       <div class="beside">
         <button class="line" class:on={choosing} aria-expanded={choosing} onclick={() => (choosing = !choosing)}>
-          <Library size={19} strokeWidth={1.75} /><span>Libraries</span><ChevronRight size={16} strokeWidth={1.75} />
+          <BookImage size={19} strokeWidth={1.75} /><span>Libraries</span><ChevronRight size={16} strokeWidth={1.75} />
         </button>
         {#if choosing}<div class="fly"><LibraryMenu onpick={() => settle(false)} /></div>{/if}
       </div>
@@ -146,6 +146,7 @@
 
 <style>
   .pull {
+    --menu: #1d2021;
     position: absolute;
     z-index: 2;
     top: 0;
@@ -213,7 +214,7 @@
     bottom: 100%;
     left: 0;
     padding: calc(var(--safe) + 8px) 0 2px env(safe-area-inset-left);
-    background: #1d2021;
+    background: var(--menu);
     color: #d5c4a1;
     border-bottom-right-radius: 14px;
     /* Its shadow falls to the right only: below hangs the tab. */
@@ -267,12 +268,15 @@
     width: var(--w);
     max-height: 60dvh;
     overflow-y: auto;
-    padding: 4px 0;
-    border-radius: 12px;
-    background: #282828;
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.1),
-      0 8px 24px rgb(0 0 0 / 0.5);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+    /* Dark in both themes, as the drawer: the dark theme's rim and grooves. */
+    --rims: inset 1px 1px 0 rgb(255 255 255 / 0.12), inset -1px -1px 0 rgb(0 0 0 / 0.27);
+    --track: rgb(0 0 0);
+    --track-ink: 16%;
+    --outline: 0.09;
+    --groove-shade: 0.34;
+    --groove-light: 0.055;
   }
   .line.on,
   .line:active {
