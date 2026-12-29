@@ -9,9 +9,9 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.20.0, first: a library inside a library shares its index
+## 0.20.0: a library inside a library shares its index
 
-Needs a short brief, approved by Phil, before it is built.
+A release of its own. Needs a short brief, approved by Phil, before it is built.
 
 - A library in a folder of another (`photography/ALL UPLOADS` in `photography`)
   becomes a view of the top one's database: the photos whose path starts with
@@ -28,9 +28,28 @@ Needs a short brief, approved by Phil, before it is built.
   by the photo's number in its own database, and the library's settings (`excluded`,
   `import_dir`). Photos match by path under the outer folder.
 
-## 0.20.0: gradients and flips, from the tools already there
+## 0.21.0: gradients and flips, from the tools already there
 
 Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.
+
+**The goal they work toward:** a nice postcard to send out, a birth announcement or
+a greeting card, made from a photo. There is no card maker: each tool does one job,
+is useful by itself, and a card is what they make together.
+
+**First, a brainstorm with Phil**, before the brief: make one real card (a birth
+announcement) with the tools as they are, and note where it gets hard. What comes out
+of it is added here or put off; nothing below is decided.
+
+- There already: the canvas (size in inches or cm, dpi, a border for each side, a
+  background color), text in 22 fonts, shapes with fills, gradients and borders, layers
+  in the photo or over the canvas, and Export's print size.
+- To talk about: more than one photo on a canvas (Collage has pieces of the one photo
+  only); lining things up (centers, edges, even gaps); a card's layout used again with
+  another photo; the common card sizes; room for a printer's trim (bleed); a back or an
+  inside; a PDF for a print shop.
+- For each: is it a tool that helps outside cards too? If not, leave it out.
+
+**Planned already:**
 
 - ○ **A gradient wherever there is a color:** text and the canvas's background, as
   shapes have it now. The fill part of `rx-ui`'s `ShapeCard` (none, color, gradient,

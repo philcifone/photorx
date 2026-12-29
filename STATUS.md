@@ -52,7 +52,9 @@ Updated 2026-12-29.
 ## Next up
 
 - **0.20.0** (ROADMAP): libraries inside a library share one index (a brief for Phil
-  first), and gradients and flips.
+  first).
+- **0.21.0** (ROADMAP): gradients and flips, toward making cards; starts with a
+  brainstorm with Phil.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions
