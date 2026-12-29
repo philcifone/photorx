@@ -25,7 +25,7 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
-- **0.20.0:** say merge.
+- **0.20.0:** whether mounted drives (NAS, USB) show in the folder picker by themselves.
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -44,8 +44,8 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0** is built on the branch `shared-index`, gate green, and waits for Phil
-  to say merge. Tried on the NFS share with 600 made-up photos, and the desktop
+- **0.20.0** is merged into `main`, gate green, not pushed or released.
+  Tried on the NFS share with 600 made-up photos, and the desktop
   app's first start on a hidden screen. Not tried: a rename made on the NAS or
   another computer, which photoRx sees at its next look, not at once.
 - Not tried in 0.19.2: an import from your real card.
