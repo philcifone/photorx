@@ -8,6 +8,30 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-28
+
+The first start reads every folder once more; after that, starts are quick.
+
+### Changed
+
+- **Scans are quick, and only when there is a reason.** photoRx used to read the whole
+  library at every start, and again by the clock. It now looks only into the folders that
+  changed: when it starts, when you come back after a while, and when you ask. A library
+  of 98,000 folders on a network share takes 14 seconds. A folder you open is
+  checked as you open it.
+- **The arrows say what is going on.** Tap them for what is being scanned, why and how
+  far it is, with Stop; and for a quick scan, a full one, or this folder alone.
+- **An import takes you to its new folder,** where the photos show up as they are copied.
+- Export in the filter bar is its icon alone, so it no longer wraps to a row of its own.
+
+### Fixed
+
+- Imported photos, and anything else new, no longer wait for a scan of the whole library
+  to end before they show. An import goes ahead of any scan.
+- A card's count of new photos follows the library, instead of staying as it was when the
+  card was opened.
+- Each library remembers its own import folder.
+
 ## [0.19.1] - 2026-12-28
 
 ### Fixed
