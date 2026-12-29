@@ -21,7 +21,8 @@ options are in `docs/options/library/`.
 - The databases there are today are merged once, after a backup of each.
 - A page for adding a library: choose the main folder, exclude before the first
   scan, then make folders inside it libraries too.
-- Remove a library without losing its marks; forgetting them is a separate choice.
+- Remove a library without losing its marks. Forgetting them is a separate choice,
+  out of the way, and leaves a marks file that restores everything.
 - A folder renamed on disk is followed without opening its photos, and its
   settings follow it.
 
@@ -253,6 +254,12 @@ matter.
 - ○ **Correcting the capture date and adding a location** (film scans, a
   camera with a wrong clock): overrides what the camera wrote, so it
   changes sorting and stacks; a brief of its own.
+- ○ **A copy of the marks and edits somewhere safe:** the marks file (0.20.0's
+  Forget writes one), saved by itself each day to a folder of the user's choosing,
+  such as a NAS. Daily backups already hold every edit, but on the same disk.
+  Instead of a sidecar per photo: those would go in the library, or sit beside the
+  database they are meant to outlive. To settle: on by default or not, how many
+  are kept.
 - ○ Duplicates, multi-user, a command-line tool,
   reading the rest of existing XMP sidecars (stars, title, caption) into the
   index; their keywords are read since 0.9.0.

@@ -100,13 +100,20 @@ const renamed = {
   B: (s) => grid(s.closed ? 'all-uploads' : 'ALL UPLOADS') + (s.closed ? '' : `<div class="veil"><div class="win"><div class="in"><h2>Was this folder renamed?</h2><p><b>ALL UPLOADS</b> is gone, and <b>all-uploads</b> holds the same 123,541 photos.</p><div class="keys">${key('No, a new folder', 'close')}${key('Yes, renamed', 'close', '', 'primary')}</div></div></div></div>`),
   C: () => grid('all-uploads'),
 };
-// ---- 7: removing ----
-const removing = (s) => `<div class="scroll"><h2>Settings</h2><h3 class="section-label">Library</h3><div class="card"><div class="row">${icon('library')}<span class="name"><span>Photography</span><span class="small muted mono">/mnt/photos/Photography</span></span></div><div class="row">${icon('library')}<span class="name"><span>uploads</span><span class="small muted">Inside Photography</span></span></div></div></div>
-  <div class="veil"><div class="win"><div class="in"><h2>Remove ${s.which === 'uploads' ? 'uploads' : 'Photography'}?</h2>
-  <div class="segmented"><button class="${s.which !== 'uploads' ? 'on' : ''}" data-act="which" data-arg="Photography">Photography</button><button class="${s.which === 'uploads' ? 'on' : ''}" data-act="which" data-arg="uploads">uploads</button></div>
-  <p>It leaves your list. Your photos stay where they are, and photoRx remembers its stars, flags and edits. Add the folder again and they're back.</p>
-  ${s.which === 'uploads' ? '<p class="muted small">Its photos stay in Photography too.</p>' : `<label class="switchrow"><span>Forget its stars, flags and edits<br><span class="small muted">${s.gone ? 'This cannot be undone' : 'Off: nothing is lost'}</span></span><input type="checkbox" class="switch" data-act="gone" ${s.gone ? 'checked' : ''}></label>`}
-  <div class="keys">${key('Cancel', 'none')}${key(s.gone && s.which !== 'uploads' ? 'Remove and forget' : 'Remove', 'none', '', s.gone && s.which !== 'uploads' ? 'danger' : 'primary')}</div></div></div></div>`;
+// ---- 7: removing, then forgetting ---- (Photography: in, removed, forgotten; uploads: in or gone)
+const removing = (s) => {
+  const top = s.top7 ?? 'in', up = s.up7 ?? 'in', w = s.win;
+  const lib = (name, sub) => `<div class="row">${icon('library')}<span class="name"><span>${name}</span><span class="small muted">${sub}</span></span>${key('Remove', 'win', name)}</div>`;
+  const listed = (top === 'in' ? lib('Photography', '/mnt/photos/Photography') : '') + (up === 'in' ? lib('uploads', top === 'in' ? 'Inside Photography' : '/mnt/photos/Photography/uploads') : '');
+  const win = (h, text, keys) => `<div class="veil"><div class="win"><div class="in"><h2>${h}</h2>${text}<div class="keys">${keys}</div></div></div></div>`;
+  return `<div class="scroll"><h2>Settings</h2><h3 class="section-label">Library</h3><div class="card">${listed || '<div class="row muted">No library yet</div>'}</div>
+    ${top === 'in' ? '' : `<button class="more" data-act="fold" aria-expanded="${!!s.fold}">${icon('chevron-down')}Removed libraries</button>`}
+    ${s.fold && top === 'removed' ? `<div class="card"><div class="row">${icon('folder')}<span class="name"><span>Photography</span><span class="small muted">${up === 'in' ? 'uploads still uses its stars and edits' : 'Stars and edits kept'}</span></span>${key('Put back', 'put')}</div><div class="row"><span class="name small muted">${up === 'in' ? 'Remove uploads too, to forget them' : 'Delete what photoRx knows about it'}</span><button class="button" data-act="win" data-arg="forget" ${up === 'in' ? 'disabled' : ''}>Forget...</button></div></div>` : ''}
+    ${s.fold && top === 'forgotten' ? `<div class="card"><div class="row">${icon('folder-x')}<span class="name"><span>Photography, forgotten</span><span class="small muted mono">photography-marks-2026-12-29.json</span></span></div><div class="row" style="justify-content:flex-end">${key('Download', 'none')}${key('Restore', 'put', '', 'primary')}</div></div>` : ''}
+    ${s.fold ? `<p class="small muted">Have a marks file from before? ${'<button class="more" data-act="none">Restore from a file</button>'}</p>` : ''}${top !== 'in' || up !== 'in' ? `<p>${key('Start over', 'back')}</p>` : ''}</div>
+    ${w === 'Photography' || w === 'uploads' ? win(`Remove ${w}?`, `<p>It leaves your list. Your photos stay where they are, and photoRx keeps its stars, flags and edits. Add the folder again and they're back.</p>`, key('Cancel', 'win') + key('Remove', 'gone', w, 'primary')) : ''}
+    ${w === 'forget' ? win('Forget Photography?', `<p>photoRx deletes its stars, flags, keywords and edits. Your photos are not touched.</p><p>First it saves them all in one small file. Give that file back to photoRx, and they return.</p>`, key('Cancel', 'win') + key('Forget', 'forget', '', 'danger')) : ''}`;
+};
 
 // ---- The questions ----
 const QS = [
@@ -134,8 +141,8 @@ const QS = [
     { id: 'A', rec: 1, title: 'Follow it, and say so', words: 'Nothing to do. One notice, so you know it noticed.', draw: renamed.A },
     { id: 'B', title: 'Ask first', words: 'You confirm each rename. Safe, but there is only one sensible answer, and twenty renames ask twenty times.', draw: renamed.B },
     { id: 'C', title: 'Follow it quietly', words: 'Only the log says so.', draw: renamed.C }] },
-  { title: '7. Removing a library', p: 'You left this one to me, so here is what I chose. Remove is a soft delete, for any library, in any order. Try both libraries, and the switch. Nothing to pick unless you disagree.', short: 1, opts: [
-    { id: 'OK', rec: 1, title: 'Remove, and remember', words: 'Forget is a separate switch, off by default. Forgetting Photography while uploads is still a library is refused, since they share it.', draw: removing }] },
+  { title: '7. Removing and forgetting', p: 'Your idea, built out. Remove never loses anything. Forget is out of the way, and leaves a file that brings it all back. Try it: remove both libraries, open Removed libraries, then Forget and Restore.', short: 1, opts: [
+    { id: 'OK', rec: 1, title: 'Remove, then Forget, four presses down', words: 'Forget is only in Removed libraries, which shows once you have removed one. The file stays with photoRx, and you can download it too.', draw: removing }] },
 ];
 
 // ---- The page itself ----
@@ -167,7 +174,8 @@ function mount(el, o) {
     open: (p) => (s.open.has(p) ? s.open.delete(p) : s.open.add(p)),
     lib: (p) => (s.libs.has(p) ? s.libs.delete(p) : s.libs.add(p)),
     more: () => (s.more = !s.more), step: (n) => (s.step = +n), top: () => { s.top = true; s.out.clear(); }, close: () => (s.closed = true),
-    which: (w) => (s.which = w), gone: () => (s.gone = !s.gone), add: () => (s.added = true), back: () => (s = fresh()), none: () => {},
+    win: (w) => (s.win = w), fold: () => (s.fold = !s.fold), forget: () => { s.top7 = 'forgotten'; s.win = ''; }, put: () => { s.top7 = 'in'; s.fold = false; },
+    gone: (w) => { w === 'uploads' ? (s.up7 = 'gone') : (s.top7 = 'removed'); s.win = ''; }, add: () => (s.added = true), back: () => (s = fresh()), none: () => {},
   };
   dev.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
