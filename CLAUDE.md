@@ -6,10 +6,11 @@ Rules for agents on Photoraxia, whose app and binary are **photoRx** (`photorx`)
 
 | File | Holds | Changes |
 |---|---|---|
-| `STATUS.md` | released, waiting on Phil, in progress, next up; release runbooks | end of every block of work |
+| `STATUS.md` | released, waiting on Phil, in progress, next up | end of every block of work |
 | `SPEC.md` | how photoRx behaves now: invariants, formats, schema, API | when behavior changes; no log, dates or names |
 | `ROADMAP.md` | coming releases (each the plan it is built from), items left from shipped ones, ideas | when plans change |
 | `CHANGELOG.md` | what each release changed, for users | on the release branch, once |
+| `docs/release.md` | the release steps, read only at a release | when the steps change |
 | `docs/hosting.md`, `docs/macos.md`, `docs/vault-sync.md` | hosting; the Mac build; the vault sync | when they change |
 | `docs/briefs/`, `docs/options/` | feature briefs and options rounds | while a feature is designed |
 | `VOCAB.md` | terms, for Phil | **only when Phil asks** |
@@ -39,7 +40,7 @@ The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look a
 - Public repo `github.com/philcifone/photorx`, GPL-3.0-or-later. **Never push, tag or deploy** unless Phil asks.
 - Commit small, once green, without asking. Conventional Commits. No AI attribution lines, whatever a tool's defaults say.
 - Merge only when Phil asks; until then a branch waits, green, with a short summary. `git merge --no-ff BRANCH -m "Merge branch 'BRANCH': what it did"`.
-- Releases: SemVer (before 1.0, a feature bumps the middle number, a fix the last). Few and big: finished branches gather on `main` under `[Unreleased]`, and a version goes out when Phil says, not per feature. Steps in STATUS.md's runbooks. Prod is the local pacman package built in `~/aur/photorx`. **Nothing is ever pushed to the AUR** (registration is closed); never suggest it.
+- Releases: SemVer (before 1.0, a feature bumps the middle number, a fix the last). Few and big: finished branches gather on `main` under `[Unreleased]`, and a version goes out when Phil says, not per feature. Steps: `docs/release.md`. Prod is the local pacman package built in `~/aur/photorx`. **Nothing is ever pushed to the AUR** (registration is closed); never suggest it.
 - At a release or the end of a block of work: update STATUS.md, then summarize briefly (built, gate, deviations, open questions, next step).
 
 ## The vault sync

@@ -297,7 +297,9 @@ Pages use a cursor, not offsets, so a 10,000-photo folder pages cheaply.
   Service-worker features need HTTPS; over plain LAN HTTP it still installs and
   runs standalone. The top bar is `position: fixed`: iOS draws a bar that is
   part of the layout blurred when a home-screen app starts.
-- **Production:** Arch LXC, systemd unit, env file, library bind-mounted
+- **Production:** the desktop's pacman package, its server run by the Keep
+  running user service (`photorx.service`).
+- **On a server:** a container, systemd unit, env file, library bind-mounted
   read-only, data folder on its own ZFS dataset (snapshot it). On bare metal the
   unit's `ReadOnlyPaths=` gives the same second guard without a container.
   Units are `Type=notify`: once listening, the server sends `READY=1` and
@@ -615,9 +617,7 @@ photos a sheet.
 There is no handoff (D-65): each app opens only its own files. A photo
 reaches glitchRx as an export from photoRx.
 
-Keeping the apps in step (D-9): shared crates for the server shell, codecs and
-recipes, and a shared Svelte package for the UI kit and tokens. Until then, a
-change to a copied piece is noted in both projects' CHANGELOGs.
+Keeping the apps in step (D-9): `CLAUDE.md`, "The family".
 
 ## 11. Plans and history
 

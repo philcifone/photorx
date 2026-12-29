@@ -217,4 +217,5 @@ matter.
   camera with a wrong clock): overrides what the camera wrote, so it
   changes sorting and stacks; a brief of its own.
 - ○ Duplicates, multi-user, a command-line tool,
-  reading existing XMP sidecars into the index.
+  reading the rest of existing XMP sidecars (stars, title, caption) into the
+  index; their keywords are read since 0.9.0.
