@@ -125,10 +125,8 @@ release's full plan is in `docs/archive/build-plans.md`.
     base styles, then the add tab's `edgetab.ts` and the top bar, when each next changes.
   - **Its raw test files from photoRx's `fixtures-1` release** (the `fixtures` recipe
     here), not raw.pixls.us, which held up photoRx 0.19.2 by being down.
-  - **Folders outside home, and mounted drives, in the folder picker** (Phil,
-    2026-12-29): glitchRx's `browse.rs` opens home alone. First photoRx's `browse` list
-    with Settings' Other devices (D-76), then drives found by themselves (NAS, USB),
-    once settled and built here.
+  - **Mounted drives (NAS, USB) in the folder picker by themselves** (Phil, 2026-12-29),
+    once settled and built here. It has the `browse` list and Settings' part already.
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
 
