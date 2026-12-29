@@ -83,9 +83,11 @@ journalctl -u photorx -n 12      # the addresses it listens on (the token stays 
 ```
 
 `--root` fixes the library for the service, which suits a server with one
-library. To choose it in Settings instead, start once with `--root`, then
-remove it from `ExecStart`: photoRx opens the library chosen last, and a
-switch restarts it in place (systemd sees the same process).
+library. To choose it in the browser instead, leave `--root` out: the first page
+asks for a folder, in the home folder of `User` or one listed as `browse` in
+`config.toml`. photoRx then opens the library chosen last, and a switch restarts
+it in place (systemd sees the same process). If the library's drive is late, it
+waits for it.
 
 `MemoryMax` has systemd restart the service rather than let the machine run
 out of memory. photoRx itself uses little; the most it needs is while it

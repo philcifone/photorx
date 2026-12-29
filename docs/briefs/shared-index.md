@@ -2,7 +2,8 @@
 
 Size: big. The backend, and a page for adding a library. Hard to undo: it moves
 marks between databases, and changes `config.toml`, the schema and adds a file
-format. Not built. The page waits for Phil's picks (`docs/options/library/`).
+format. Built on the branch `shared-index`. The page follows Phil's picks from
+`docs/options/library/`: 1 A, 2 C, 3 C, 4 C with 4 A's scan bar, 5 C, 6 A, 7.
 
 "Marks" here means flags, stars, labels, texts, keywords and edits.
 

@@ -9,7 +9,7 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.20.0: a library inside a library shares its index
+## ▶ 0.20.0: a library inside a library shares its index
 
 A release of its own. Built from `docs/briefs/shared-index.md`; the page's
 options are in `docs/options/library/`.
@@ -260,6 +260,12 @@ matter.
   Instead of a sidecar per photo: those would go in the library, or sit beside the
   database they are meant to outlive. To settle: on by default or not, how many
   are kept.
+- ○ **Renaming a folder from inside photoRx**, on the disk too (Phil, 2026-12-29).
+  Possible for folders, without ever replacing one that is there, and undoable. But
+  it breaks the first rule, that photoRx never changes the library: other apps lose
+  track of the folder, and it cannot work where the library is mounted read-only,
+  as `docs/hosting.md` advises. A rename made in a file manager is followed since
+  0.20.0. Phil's decision; off unless switched on, if it is built.
 - ○ Duplicates, multi-user, a command-line tool,
   reading the rest of existing XMP sidecars (stars, title, caption) into the
   index; their keywords are read since 0.9.0.
