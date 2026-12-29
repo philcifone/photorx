@@ -12,13 +12,13 @@
     getSettings,
     lookAtFolder,
     movedLibrary,
-    openLibrary,
     uploadMarks,
     type LibraryLook,
     type LookDir,
     type MarksFile,
     type SettingsView,
   } from '../lib/api';
+  import { libraries } from '../lib/libraries.svelte';
   import { covered, said, toggleExcluded, toggleLibrary, type Choices } from '../lib/adding';
 
   let dialog: HTMLDialogElement;
@@ -40,7 +40,7 @@
 
   const must = $derived(known !== null && known.state !== 'open');
   const gone = $derived(known?.state === 'gone' ? known : null);
-  /** Its folders can be chosen from: not when another library's scan has it. */
+  /** Its folders can be chosen from: not when another library's index has it. */
   const choosing = $derived(look !== null && !look.known && look.inside === null);
 
   // A late drive, or a library added on another device: photoRx opens it by
@@ -126,7 +126,7 @@
 
   const add = () =>
     run(`Adding ${look?.name}...`, () =>
-      openLibrary(
+      libraries.open(
         choosing
           ? {
               path: folder,
@@ -135,14 +135,13 @@
               restore: restore ? marks?.name : null,
             }
           : { path: folder, restore: restore && !look?.known ? marks?.name : null },
-        (name) => (busy = `Opening ${name}...`),
       ).then((other) => {
         if (!other) dialog.close(); // the one in use
       }),
     );
 
   const openKnown = (path: string, name: string) =>
-    run(`Opening ${name}...`, () => openLibrary({ known: path }));
+    run(`Opening ${name}...`, () => libraries.open({ known: path }));
 
   /** The library's folder was moved: say where to. */
   async function find() {
@@ -172,9 +171,18 @@
 
   const TIPS = [
     ['Start at the top', 'Add the one folder that holds all your photos.'],
-    ['Exclude the clutter', 'Old exports, thumbnails, app files. They are never scanned.'],
-    ['Split it later', 'Folders inside can be libraries too, with no second scan.'],
+    ['Exclude the clutter', 'Old exports, thumbnails, app files.'],
+    ['Split it up', 'Press Library to make a folder its own library too.'],
   ];
+  // The middle of each numeral's ink from its left edge and up from the line
+  // it stands on, in ems (measured): Young Serif's 3 hangs below the line, so
+  // centering their boxes leaves it low.
+  const INK = [
+    [0.195, 0.289],
+    [0.281, 0.266],
+    [0.258, 0.172],
+  ];
+  const SIZE = 17;
 </script>
 
 {#snippet rows(dirs: LookDir[], depth: number)}
@@ -265,7 +273,10 @@
         <ol class="tips">
           {#each TIPS as [title, text], i (title)}
             <li class="card">
-              <span class="num" aria-hidden="true">{i + 1}</span>
+                <svg class="num" viewBox="0 0 32 32" aria-hidden="true">
+                <circle cx="16" cy="16" r="15.25" />
+                <text x={16 - INK[i][0] * SIZE} y={16 + INK[i][1] * SIZE} font-size={SIZE}>{i + 1}</text>
+              </svg>
               <span class="tip"><b>{title}</b><span class="dim small">{text}</span></span>
             </li>
           {/each}
@@ -306,7 +317,7 @@
           <p class="say">It is a library already.</p>
         {:else if look?.inside}
           <p class="say">
-            It is inside {look.inside}, which photoRx has scanned. It opens at once, with the same stars and edits.
+            It is inside {look.inside}, which photoRx has indexed. It opens at once, with the same stars and edits.
           </p>
         {:else if look && levels.get('')?.length}
           <h3 class="section-label">What's in it</h3>
@@ -348,7 +359,7 @@
           <span class="dim small" role="status">{busy || (choosing ? said(choices) : '')}</span>
           {#if look}
             <button class="button primary" onclick={add} disabled={!!busy}
-              >{choosing ? 'Add and scan' : look.known ? 'Open' : 'Add'}</button
+              >{choosing ? 'Add and index' : look.known ? 'Open' : 'Add'}</button
             >
           {/if}
         </div>
@@ -423,14 +434,13 @@
     flex: none;
     width: 32px;
     height: 32px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    border: 1.5px solid var(--accent);
-    color: var(--accent);
+    fill: var(--accent);
     font-family: var(--font-head);
-    font-size: 1.05rem;
-    line-height: 1;
+  }
+  .num circle {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
   }
   .tip {
     display: flex;

@@ -5,10 +5,12 @@
      going; a tap does the same. Only the arrow at its end takes those: the
      name is the way home. -->
 <script lang="ts">
-  import { ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, Folders, Library, Moon, Settings, Sun } from '@lucide/svelte';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
   import HangingTab from './HangingTab.svelte';
+  import LibraryMenu from './LibraryMenu.svelte';
+  import { libraries } from '../lib/libraries.svelte';
   import { hangingCurve } from '../lib/edgetab';
   import { setTheme, theme } from '../lib/theme.svelte';
 
@@ -46,7 +48,12 @@
   const h = $derived(depth + safe * (1 - Math.min(1, pulled.current)));
   const curve = $derived(hangingCurve(h, Math.min(52, width - 24)));
 
+  /** The libraries, in a menu to the right of theirs in this one. */
+  let choosing = $state(false);
+
   function settle(to: boolean) {
+    if (to && !open) libraries.load();
+    if (!to) choosing = false;
     open = to;
     void pulled.set(to ? 1 : 0, prefersReducedMotion.current ? { duration: 0 } : undefined);
   }
@@ -91,6 +98,14 @@
   <nav class={['drawer', { shut: pulled.current <= 0 }]} bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
     {#if away}
       <a class="line" href="#/" onclick={() => settle(false)}><Folders size={19} strokeWidth={1.75} /><span>All folders</span></a>
+    {/if}
+    {#if libraries.several}
+      <div class="beside">
+        <button class="line" class:on={choosing} aria-expanded={choosing} onclick={() => (choosing = !choosing)}>
+          <Library size={19} strokeWidth={1.75} /><span>Libraries</span><ChevronRight size={16} strokeWidth={1.75} />
+        </button>
+        {#if choosing}<div class="fly"><LibraryMenu onpick={() => settle(false)} /></div>{/if}
+      </div>
     {/if}
     <button class="line" onclick={() => setTheme(dark ? 'light' : 'dark')}>
       {#if dark}<Sun size={19} strokeWidth={1.75} />{:else}<Moon size={19} strokeWidth={1.75} />{/if}
@@ -237,6 +252,29 @@
   .line :global(svg:first-child) {
     color: #b8bb26;
   }
+  /* Where there is no room beside the drawer it lies over its edge, as such
+     menus always have. */
+  .beside {
+    position: relative;
+  }
+  .fly {
+    --tick: #b8bb26;
+    --w: 170px; /* beside the drawer on a phone of 390 */
+    position: absolute;
+    z-index: 3; /* over the tab, which comes after it */
+    top: -4px;
+    left: min(100% - 6px, 100vw - var(--w) - 8px);
+    width: var(--w);
+    max-height: 60dvh;
+    overflow-y: auto;
+    padding: 4px 0;
+    border-radius: 12px;
+    background: #282828;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 8px 24px rgb(0 0 0 / 0.5);
+  }
+  .line.on,
   .line:active {
     background: rgb(255 255 255 / 0.07);
   }

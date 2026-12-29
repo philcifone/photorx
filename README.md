@@ -159,7 +159,7 @@ photorx serve --root ~/Pictures
 ```
 
 Open `http://127.0.0.1:4242` in a browser. The folder tree fills in as the
-library is scanned; thumbnails are made as you scroll and kept for next
+library is indexed; thumbnails are made as you scroll and kept for next
 time. Choose a folder, open a photo, and cull.
 
 ## Keys and gestures
@@ -218,7 +218,7 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   their own (Arch: 524,288). Each watch costs the kernel up to about 1 KB
   of memory. Past the limit photoRx says so once in its log and carries
   on: changes in the folders it could not watch show up when you
-  open the folder, or at the next quick scan, instead of within seconds.
+  open the folder, or at the next quick index, instead of within seconds.
   The same goes for a network share changed from another computer. To raise it (on the host, for a container):
 
   ```

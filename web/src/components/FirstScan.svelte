@@ -7,10 +7,10 @@
 
 <section class="card">
   <div class="line">
-    <b>Scanning {library}</b>
+    <b>Indexing {library}</b>
     <span class="dim small">{photos.toLocaleString()} {photos === 1 ? 'photo' : 'photos'}</span>
   </div>
-  <div class="bar" role="progressbar" aria-label={`Scanning ${library}`}><i></i></div>
+  <div class="bar" role="progressbar" aria-label={`Indexing ${library}`}><i></i></div>
 </section>
 
 <style>

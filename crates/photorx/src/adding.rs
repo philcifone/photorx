@@ -118,7 +118,7 @@ pub fn add(store: &Store, data: &Path, top: &Path, choices: &Choices) -> Result<
     let chosen = !excluded.is_empty() || !choices.inside.is_empty();
     if chosen && !entry.inside.is_empty() {
         bail!(
-            "it is inside {}, which is scanned already",
+            "it is inside {}, which is indexed already",
             name_of(&entry.top())
         );
     }

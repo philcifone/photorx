@@ -435,7 +435,7 @@ fn run_scans(st: &Shared, mut q: std::sync::MutexGuard<'_, ScanQueue>) {
         .name("photorx-scan".into())
         .spawn(move || scan_thread(st2));
     if let Err(e) = spawned {
-        tracing::error!("cannot start scanning: {e}");
+        tracing::error!("cannot start indexing: {e}");
         st.scans.hold().running = false;
     }
 }
@@ -571,7 +571,7 @@ fn scan_and_tell(
             news
         }
         Some(Err(e)) => {
-            tracing::error!("scan failed: {e:#}");
+            tracing::error!("indexing failed: {e:#}");
             false
         }
         None => false,
@@ -647,7 +647,7 @@ fn scan_thread(st: Shared) {
     let conn = match db::open(&st.db_file()) {
         Ok(c) => c,
         Err(e) => {
-            tracing::error!("cannot scan: {e:#}");
+            tracing::error!("cannot index: {e:#}");
             st.scans.hold().running = false;
             return;
         }
@@ -761,10 +761,10 @@ fn finished(st: &AppState, r: scan::Report) -> bool {
             photos = r.photos,
             stopped = r.stopped,
             ms = r.millis,
-            "scanned{news}"
+            "indexed{news}"
         );
     } else if changed {
-        tracing::info!(folders = r.folders, ms = r.millis, "rescanned{news}");
+        tracing::info!(folders = r.folders, ms = r.millis, "indexed again{news}");
     }
     if r.full {
         let first = st.last_scan.hold().replace((Instant::now(), r)).is_none();

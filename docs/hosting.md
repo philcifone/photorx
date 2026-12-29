@@ -94,11 +94,11 @@ out of memory. photoRx itself uses little; the most it needs is while it
 makes thumbnails, a few photos at a time.
 
 The log also says whether the library's mount is read-only ("both guards
-on") and how many photos the first scan found. photoRx answers from the
-start; on a large library the folder tree fills in while the first scan
+on") and how many photos the first index found. photoRx answers from the
+start; on a large library the folder tree fills in while the first index
 runs. A very large library may hit the kernel's limit on watched folders;
 photoRx then says so, and changes beyond the limit show up when their folder is
-opened, or at the next quick scan. Raise `fs.inotify.max_user_watches` to fix it (on the
+opened, or at the next quick index. Raise `fs.inotify.max_user_watches` to fix it (on the
 host, for a container).
 
 **5. Open it** at `http://SERVER-ADDRESS:4242/?token=YOUR-TOKEN` once on
@@ -217,7 +217,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now photorx
 journalctl -u photorx -n 12
 ```
 
-The first scan of the whole photography dataset reads every folder and,
+The first index of the whole photography dataset reads every folder and,
 in the background, every photo's capture date; thumbnails are made as you
 browse. Then open `http://CONTAINER-IP:4242/?token=...` once on each
 device, and in Settings set the export folder to `~/media/photorx`.

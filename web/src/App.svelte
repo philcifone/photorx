@@ -88,6 +88,8 @@
   import AddLibrary from './components/AddLibrary.svelte';
   import FirstScan from './components/FirstScan.svelte';
   import LibraryNotice from './components/LibraryNotice.svelte';
+  import Opening from './components/Opening.svelte';
+  import { libraries } from './lib/libraries.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
   import SavedNotice from './components/SavedNotice.svelte';
   import { delivery } from './lib/saved.svelte';
@@ -1620,6 +1622,7 @@
         settings = v.settings;
         // Run by the desktop app: photoRx saves downloads itself (D-74).
         delivery.desktop = v.downloads !== null;
+        libraries.take(v.library);
         // No library to show: ask for one.
         if (v.library.state !== 'open') addLibrary?.show(v.library);
       })
@@ -1815,7 +1818,7 @@
     {:else if firstScan}
       <!-- The card says it. -->
     {:else if scanning}
-      <p class="note">Scanning the library...</p>
+      <p class="note">Indexing the library...</p>
     {:else if foldersLoaded}
       <p class="note">No photos found.</p>
     {:else}
@@ -1895,7 +1898,7 @@
         {:else if subfolders.length}
           <p class="note">No loose photos in this folder.</p>
         {:else if scanning}
-          <p class="note">Scanning the library...</p>
+          <p class="note">Indexing the library...</p>
         {:else if photosLoading}
           <p class="note later">Loading...</p>
         {:else}
@@ -1976,6 +1979,7 @@
 <svelte:window onkeydown={onGridKey} />
 
 <AddLibrary bind:this={addLibrary} />
+{#if libraries.opening}<Opening name={libraries.opening} />{/if}
 {#if editing === null && loupe === null && !compare}
   <LibraryNotice {renamed} {restoring} onread={pollSoon} />
 {/if}

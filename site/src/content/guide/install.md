@@ -63,7 +63,7 @@ photorx serve --root ~/Pictures
 ```
 
 Open `http://127.0.0.1:4242`. The folder tree fills in as the library is
-scanned, and thumbnails are made as you scroll and kept for next time.
+indexed, and thumbnails are made as you scroll and kept for next time.
 
 To open it from a phone or another computer, listen on the network and
 add a token:

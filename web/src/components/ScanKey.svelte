@@ -35,7 +35,7 @@
   const busy = $derived(scan !== null || copying !== null);
   const part = $derived(scan && share(scan));
   const title = $derived(
-    copying ? `Importing, ${copying}` : scan ? `${heading(scan)}: ${counted(scan)}` : 'Scan the library',
+    copying ? `Importing, ${copying}` : scan ? `${heading(scan)}: ${counted(scan)}` : 'Index the library',
   );
 
   /** A press anywhere else closes it. */
@@ -56,7 +56,7 @@
     <RefreshCw {size} strokeWidth={1.75} />
   </button>
   {#if open}
-    <div class="pop" role="dialog" aria-label="Scanning">
+    <div class="pop" role="dialog" aria-label="Indexing">
       {#if copying}
         <div class="line">
           <span class="what">Importing</span>
@@ -78,11 +78,11 @@
         <p class="dim">{last ? lastly(last) : 'Not checked yet'}</p>
       {/if}
       <div class="keys">
-        <button class="button" title="Look for what was added, removed or renamed" onclick={() => onscan('quick')}>Quick scan</button>
+        <button class="button" title="Look for what was added, removed or renamed" onclick={() => onscan('quick')}>Quick index</button>
         {#if here}
           <button class="button" title="Read this folder and all below it again" onclick={() => onscan('here')}>This folder</button>
         {/if}
-        <button class="button" title="Read every folder again; slow on a big library" onclick={() => onscan('full')}>Full scan</button>
+        <button class="button" title="Read every folder again; slow on a big library" onclick={() => onscan('full')}>Full index</button>
       </div>
     </div>
   {/if}

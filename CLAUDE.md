@@ -73,6 +73,7 @@ A loose `.phrx` opens by double-click from anywhere, as `.glrx` does in glitchRx
 ## Style and design
 
 - No emojis in any file.
+- Anything a user reads says **index**, never scan: scanRx scans film.
 - Creative calls (names, layout, icons, wording) are Phil's: propose, recommend one, wait. New layouts get an options round (`~/.claude/feature-design.md`).
 - photoRx is its own thing: don't match Lightroom's or darktable's behavior; use an open standard where one fits.
 - The glitchRx "iOS app" look: grouped rounded cards, hairlines, translucent bars, iOS switches and segmented controls; tokens in `web/src/app.css`; the family top bar (`~/.claude/patterns/top-bar.md`).

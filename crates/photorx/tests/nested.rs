@@ -42,21 +42,25 @@ impl Nested {
     fn open(&self, root: &Path) -> Open {
         let more = [format!("--token={TOKEN}")];
         let s = Server::open(&self.dir(), Some(root), "info", &[&more[0]]);
-        let open = Open(s);
+        let open = Open(s, self.dir().join("stderr"));
         open.scanned();
         open
     }
     /// Without `--root`: the library chosen before, or none.
     fn start(&self) -> Open {
         let token = format!("--token={TOKEN}");
-        Open(Server::open(&self.dir(), None, "info", &[&token]))
+        Open(
+            Server::open(&self.dir(), None, "info", &[&token]),
+            self.dir().join("stderr"),
+        )
     }
     fn stderr(&self) -> String {
         std::fs::read_to_string(self.dir().join("stderr")).unwrap()
     }
 }
 
-struct Open(Server);
+/// The server, and the file its log goes to.
+struct Open(Server, PathBuf);
 
 impl Open {
     fn json(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
@@ -94,12 +98,27 @@ impl Open {
     }
     /// Its answer to a change it starts again for, once it is back.
     fn again(&self, method: &str, path: &str, body: Value) -> Value {
+        let before = self.starts();
         let (code, v) = self.json(method, path, body);
         assert!(code < 300, "{path}: {v}");
-        std::thread::sleep(Duration::from_millis(500));
+        self.restarted(before);
+        v
+    }
+    /// How often it started, by its log: a restart keeps the process.
+    fn starts(&self) -> usize {
+        let log = std::fs::read_to_string(&self.1).unwrap();
+        log.matches(" started ").count()
+    }
+    /// Until it started again, and scanned. Nothing is asked of it meanwhile:
+    /// the old one may still answer, or be gone in the middle of it.
+    fn restarted(&self, before: usize) {
+        let start = Instant::now();
+        while self.starts() == before {
+            assert!(start.elapsed() < Duration::from_secs(20), "no restart");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         self.0.up();
         self.scanned();
-        v
     }
     fn library(&self) -> Value {
         self.get("/api/settings")["library"].clone()
@@ -342,8 +361,7 @@ fn the_open_library_is_found_again_under_its_new_name() {
     let text = text.replace(&chosen(&n.outer()), &chosen(&n.inner()));
     std::fs::write(&config, text).unwrap();
 
-    let token = format!("--token={TOKEN}");
-    let start = || Open(Server::open(&n.dir(), None, "info", &[&token]));
+    let start = || n.start();
     let library = |s: &Open| {
         // Starting again, it does not answer for a moment.
         let ask = || s.get("/api/settings")["library"]["path"].clone();
@@ -570,11 +588,10 @@ fn a_library_that_was_moved_is_found_again() {
     std::fs::rename(&now, n.outer()).unwrap();
     let s = n.start();
     assert_eq!(s.library()["state"], "gone");
+    let before = s.starts();
     std::fs::rename(n.outer(), &now).unwrap();
-    s.until("the drive", |s| {
-        s.0.up();
-        s.library()["state"] == "open"
-    });
+    s.restarted(before);
+    assert_eq!(s.library()["state"], "open");
 }
 
 #[test]

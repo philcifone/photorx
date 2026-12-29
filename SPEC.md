@@ -137,6 +137,8 @@ Thumbnails are keyed by fingerprint, so a moved file keeps its cache. Rough size
 
 ### 3.4 Scanner
 
+The page, the log and the guides call a scan **indexing**, since scanRx scans film.
+
 Built for 100k files on a ZFS pool, where reading every byte takes hours but
 listing every file takes seconds.
 
@@ -325,6 +327,8 @@ be excluded. One inside a known library has nothing to choose.
   of its photos, picked at random, is there. With `--root`, a missing folder still
   stops the start.
 - Removing the library in use restarts photoRx with another, or with none.
+- Before the page goes to another library, a waiting edit is saved, and until it
+  has gone nothing can be done on it: photo ids belong to one library.
 
 ## 4. Data model
 

@@ -25,7 +25,6 @@
     listMarks,
     marksUrl,
     movedLibrary,
-    openLibrary,
     removeLibrary,
     restoreMarks,
     uploadMarks,
@@ -42,6 +41,7 @@
     type Settings,
     type SettingsView,
   } from '../lib/api';
+  import { libraries, savedFirst } from '../lib/libraries.svelte';
   import { delivery } from '../lib/saved.svelte';
   import { formatSize } from '../lib/exif';
   import { COLORS, type DoubleTap } from '../lib/cull';
@@ -104,10 +104,6 @@
     if (rel !== null) set('downloads_dir', rel);
   }
 
-  // Switching the library (D-41): photoRx starts again with it, so the
-  // page waits until the server answers with the new library, then loads
-  // afresh at the top (folder ids belong to one library).
-  let switching = $state<string | null>(null);
 
   // The file label switches, folded away until asked for.
   let labelsOpen = $state(false);
@@ -120,11 +116,10 @@
   async function switchTo(to: { known: string }) {
     error = '';
     try {
-      await openLibrary(to, (name) => (switching = name));
+      await libraries.open(to);
     } catch (e) {
       error = message(e);
     }
-    switching = null;
   }
 
   /** Remove or forget, once confirmed. Without the library in use, photoRx
@@ -136,9 +131,11 @@
       return;
     }
     const inUse = l.path === view?.library.path;
+    if (inUse) await savedFirst();
     const after = await removeLibrary(l.path);
     if (inUse) await backWith((now) => now.path !== l.path);
     view = after;
+    libraries.take(after.library);
     removedOpen = true;
   }
 
@@ -421,8 +418,7 @@
           {#if !view.library.pinned}
             <button
               class="action"
-              onclick={() => view && remover?.show('remove', view.library)}
-              disabled={switching !== null}>Remove</button
+              onclick={() => view && remover?.show('remove', view.library)}>Remove</button
             >
           {/if}
         </div>
@@ -441,15 +437,14 @@
             </span>
             <span class="actions">
               {#if other.lost && !other.inside}
-                <button class="action" onclick={() => find(other)} disabled={switching !== null}>Find</button>
+                <button class="action" onclick={() => find(other)}>Find</button>
               {:else if !view.library.pinned && !other.missing}
                 <button
                   class="action"
-                  onclick={() => switchTo({ known: other.path })}
-                  disabled={switching !== null}>Switch</button
+                  onclick={() => switchTo({ known: other.path })}>Switch</button
                 >
               {/if}
-              <button class="action" onclick={() => remover?.show('remove', other)} disabled={switching !== null}
+              <button class="action" onclick={() => remover?.show('remove', other)}
                 >Remove</button
               >
             </span>
@@ -462,15 +457,12 @@
               onclick={() => {
                 dialog.close();
                 if (view) onadd(view.library, null);
-              }}
-              disabled={switching !== null}>Add a library</button
+              }}>Add a library</button
             >
           </div>
         {/if}
       </section>
-      {#if switching}
-        <p class="small note" role="status">Opening {switching}...</p>
-      {:else if view.library.pinned}
+      {#if view.library.pinned}
         <p class="dim small note">
           Set with --root for this run. Start photoRx without it to switch libraries here.
         </p>
@@ -500,14 +492,14 @@
                 </span>
                 <span class="actions">
                   {#if !view.library.pinned && !l.missing}
-                    <button class="action" onclick={() => switchTo({ known: l.path })} disabled={switching !== null}
+                    <button class="action" onclick={() => switchTo({ known: l.path })}
                       >Put back</button
                     >
                   {/if}
                   <button
                     class="action forget"
                     onclick={() => remover?.show('forget', l)}
-                    disabled={l.used_by.length > 0 || switching !== null}>Forget...</button
+                    disabled={l.used_by.length > 0}>Forget...</button
                   >
                 </span>
               </div>
@@ -525,7 +517,7 @@
                   <button class="action" onclick={() => delivery.deliver({ url: marksUrl(m.name), name: m.name })}
                     >Download</button
                   >
-                  <button class="action" onclick={() => restore(m)} disabled={switching !== null}>Restore</button>
+                  <button class="action" onclick={() => restore(m)}>Restore</button>
                 </span>
               </div>
             {/each}
