@@ -95,8 +95,8 @@ The log also says whether the library's mount is read-only ("both guards
 on") and how many photos the first scan found. photoRx answers from the
 start; on a large library the folder tree fills in while the first scan
 runs. A very large library may hit the kernel's limit on watched folders;
-photoRx then says so, and changes beyond the limit show up at the next
-periodic full scan. Raise `fs.inotify.max_user_watches` to fix it (on the
+photoRx then says so, and changes beyond the limit show up when their folder is
+opened, or at the next quick scan. Raise `fs.inotify.max_user_watches` to fix it (on the
 host, for a container).
 
 **5. Open it** at `http://SERVER-ADDRESS:4242/?token=YOUR-TOKEN` once on

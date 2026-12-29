@@ -27,6 +27,9 @@ read-only and reads what is on it:
   the library is replaced, and nothing on the card is changed or deleted.
   Videos are not copied; photoRx says how many there are.
 
+Once it starts, photoRx takes you to the new folder, and the photos show up
+there as they are copied.
+
 If the card comes out or the disk fills up, what was copied is kept, and the
 import can carry on. Eject is in photoRx too.
 

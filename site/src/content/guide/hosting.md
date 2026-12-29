@@ -92,8 +92,9 @@ older version always opens in a newer one.
 
 photoRx watches every folder for changes, and Linux limits how many folders
 one user can watch. Past the limit photoRx says so once and carries on;
-changes there show up at the next full scan instead of within seconds. To
-raise it:
+changes there show up when you open the folder, or at the next quick scan,
+instead of within seconds. So do changes another computer makes on a network
+share. To raise the limit:
 
 ```sh
 echo fs.inotify.max_user_watches=1048576 | sudo tee /etc/sysctl.d/90-inotify.conf

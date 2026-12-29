@@ -38,8 +38,8 @@ Updated 2026-12-28.
 
 ## In progress
 
-- **0.19.2**, on the branch `fix-scan-waiting`, for Phil to try before it is merged:
-  quick scans, no scans by the clock, imports ahead of scans and listed as they land,
+- **0.19.2**, merged into `main`: Phil pushes, tags and installs it
+  (`docs/release.md`). Quick scans, no scans by the clock, imports ahead of scans and listed as they land,
   the scan window behind the arrows, open cards compared again (SPEC 3.4, 9.1).
   Schema 7. The first start after the update reads every folder once.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.

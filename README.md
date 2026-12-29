@@ -216,9 +216,9 @@ photorx serve --root ~/Pictures --host 0.0.0.0 --token           # from a phone 
   machine (8,192 on kernels older than 5.11); some distributions set
   their own (Arch: 524,288). Each watch costs the kernel up to about 1 KB
   of memory. Past the limit photoRx says so once in its log and carries
-  on: changes in the folders it could not watch show up at the next
-  periodic full scan, or when you press refresh, instead of within
-  seconds. To raise it (on the host, for a container):
+  on: changes in the folders it could not watch show up when you
+  open the folder, or at the next quick scan, instead of within seconds.
+  The same goes for a network share changed from another computer. To raise it (on the host, for a container):
 
   ```
   echo fs.inotify.max_user_watches=1048576 | sudo tee /etc/sysctl.d/90-inotify.conf
