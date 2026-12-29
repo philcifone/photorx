@@ -73,7 +73,7 @@ fi
 # which CI cannot fetch; the tarball is allowed by web/.npmrc
 # (allow-remote=root). The 0.17.0 release build failed on this.
 if grep -Eq '"rx-ui": "(github:|git)' web/package.json; then
-    echo "==> rx-ui: WARNING pinned as a git dependency; pin the tag's tarball (STATUS.md, the release runbook)"
+    echo "==> rx-ui: WARNING pinned as a git dependency; pin the tag's tarball (docs/release.md)"
 fi
 
 # The docs and showcase site, likewise when installed (`just site`).
