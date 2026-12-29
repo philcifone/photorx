@@ -8,10 +8,12 @@ Updated 2026-12-28.
 
 ## Released
 
+- **0.19.1** (2026-12-28), tagged and pushed: Import's Change picks a folder in a
+  library outside home.
 - **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
   0.13.0, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. This and every earlier
   release: `CHANGELOG.md`.
-- **Your desktop (prod) runs 0.19.0**, installed with pacman from
+- **Your desktop (prod) runs 0.19.1**, installed with pacman from
   `~/aur/photorx`; the Keep running service runs it.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
@@ -36,15 +38,18 @@ Updated 2026-12-28.
 
 ## In progress
 
-- **0.19.1**, merged into `main`: Import's Change picks a folder in a library outside
-  home. Phil pushes, tags and installs it (`docs/release.md`). Not tried: the desktop
-  app's real folder dialog opening in the library.
+- **0.19.2**, on the branch `fix-scan-waiting`, for Phil to try before it is merged:
+  quick scans, no scans by the clock, imports ahead of scans and listed as they land,
+  the scan window behind the arrows, open cards compared again (SPEC 3.4, 9.1).
+  Schema 7. The first start after the update reads every folder once.
+- Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
   token key, and the desktop editor's opened bottom bar with masks or Raw open.
 
 ## Next up
 
-- **0.20.0** (ROADMAP): gradients and flips, from the tools already there.
+- **0.20.0** (ROADMAP): libraries inside a library share one index (a brief for Phil
+  first), and gradients and flips.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions
