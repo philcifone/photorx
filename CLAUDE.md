@@ -15,7 +15,7 @@ Rules for agents on Photoraxia, whose app and binary are **photoRx** (`photorx`)
 | `VOCAB.md` | terms, for Phil | **only when Phil asks** |
 | `docs/archive/` | decision log (D-numbers, cited in code as "SPEC D-n"), old build plans | never; look up a D-number |
 
-The code is the source of truth; docs hold what it can't say. Search big docs (`grep -n`) and read only the section needed. One fact, one place; nothing in memory that a doc holds.
+To know where things stand, this file and `STATUS.md` are enough. Open anything else only by section (`grep -n` for the heading). The code is the source of truth; docs hold what it can't say.
 
 Precedence: this file, then `~/.claude/design.md`, then `~/.claude/CLAUDE.md`.
 
@@ -23,10 +23,10 @@ Precedence: this file, then `~/.claude/design.md`, then `~/.claude/CLAUDE.md`.
 
 The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look and practice (git, releases, gate, hosting docs).
 
-- photoRx copies glitchRx's server shell, token auth, embedded assets and design tokens. Read the original before changing a copy; note a change to a shared piece in both CHANGELOGs.
+- The server shell, token auth, embedded assets and design tokens are copies of glitchRx's. Read the original before changing a copy; note a change to a shared piece in both CHANGELOGs.
 - `glitchrx-core` is a git dependency pinned to a glitchRx tag; glitchRx takes `rx-develop` and `rx-raw` from a photoRx tag. Each app opens only its own projects (`.phrx` / `.glrx`), except that photoRx opens scanRx's `.snrx` to edit its positive (never writing one).
-- How the family shares code: three repos stay. Rust is shared by crates pinned to tags (`glitchrx-core`, `rx-develop`, `rx-raw`); the web side by one package, `rx-ui` (`~/coding/rx-ui`, `github.com/philcifone/rx-ui`), pinned to tags the same way and filled a piece at a time. A piece copied between the apps today moves into `rx-ui` or a shared crate only when it next changes in both. Before building something glitchRx already has, read its version and reuse it, or say why not.
-- A web piece copied from or into a sister app starts with a comment `RX-UI:` saying what it is; `just shared` in `~/coding/scanrx` lists them for all the apps. They are the only list of what could move to `rx-ui`: mark a new copy, and delete the comment with its copy.
+- Three repos stay. The Rust crates above are shared by tag; the web side by one package, `rx-ui` (`~/coding/rx-ui`, `github.com/philcifone/rx-ui`), pinned to tags too. A piece copied between the apps today moves into `rx-ui` or a shared crate only when it next changes in both. Before building something glitchRx already has, read its version and reuse it, or say why not.
+- A web piece copied from or into a sister app starts with a comment `RX-UI:` saying what it is; `just shared` in `~/coding/scanrx` lists them, the only list of what could move to `rx-ui`. Mark a new copy; delete the comment with its copy.
 - When glitchRx needs a change, tell Phil "switch to glitchRx now, and do X there", with the steps. Pending items: ROADMAP, "To bring to glitchRx".
 - Shared UI patterns: `~/.claude/patterns/`. glitchRx's server is often on 7878: don't touch it.
 
@@ -37,15 +37,18 @@ The sister app is **glitchRx**, at `~/coding/glitcharaxia`; one family in look a
 ## Git
 
 - Public repo `github.com/philcifone/photorx`, GPL-3.0-or-later. **Never push, tag or deploy** unless Phil asks.
-- Short topic branches from `main`, named for what they do. Small commits once green, without asking. Conventional Commits. No AI attribution lines, whatever a tool's defaults say.
+- Commit small, once green, without asking. Conventional Commits. No AI attribution lines, whatever a tool's defaults say.
 - Merge only when Phil asks; until then a branch waits, green, with a short summary. `git merge --no-ff BRANCH -m "Merge branch 'BRANCH': what it did"`.
 - Releases: SemVer (before 1.0, a feature bumps the middle number, a fix the last). Few and big: finished branches gather on `main` under `[Unreleased]`, and a version goes out when Phil says, not per feature. Steps in STATUS.md's runbooks. Prod is the local pacman package built in `~/aur/photorx`. **Nothing is ever pushed to the AUR** (registration is closed); never suggest it.
-- Before committing, check `git status` for doc edits you didn't make: Phil's, from the vault (below). Commit them alone as `docs: Phil's edits from the vault`.
 - At a release or the end of a block of work: update STATUS.md, then summarize briefly (built, gate, deviations, open questions, next step).
 
 ## The vault sync
 
-The docs are synced two-way with Phil's Obsidian vault by Unison (a systemd user timer, every minute): STATUS, README, CLAUDE, SPEC, ROADMAP, VOCAB, CHANGELOG, `pre-brief.md` and `docs/` (not `.html`). His edits land here as uncommitted changes. Backups of anything the sync replaces are in `~/.local/share/unison-backups/photorx/`. At the start of doc work, check it is running: `systemctl --user is-failed docs-sync.service` printing `failed` means a file changed on both sides and is not syncing (which, in `~/.local/state/docs-sync/problems`); tell Phil, or merge the two copies if he asks. The script, unit and timer are shared with glitchRx: don't change them from here. How it works, fixing a conflict, adding a project: `docs/vault-sync.md`.
+The docs, README and `pre-brief.md` included (not `.html`), sync two-way with Phil's Obsidian vault every minute, by a systemd user timer. How it works, backups, fixing a conflict, adding a project: `docs/vault-sync.md`.
+
+- Doc edits in `git status` that you didn't make are Phil's. Commit them alone, first, as `docs: Phil's edits from the vault`.
+- At the start of doc work, `systemctl --user is-failed docs-sync.service` printing `failed` means a file changed on both sides and is not syncing (which: `~/.local/state/docs-sync/problems`). Tell Phil, or merge the two copies if he asks.
+- The script, unit and timer are shared with glitchRx: don't change them from here.
 
 ## Invariants (tests enforce these; SPEC section 2)
 
@@ -61,14 +64,14 @@ A loose `.phrx` opens by double-click from anywhere, as `.glrx` does in glitchRx
 ## Dev servers
 
 - Dev library `~/Pictures` (about 2,400 files: JPEG, RAF, PNG, WebP, TIFF, some `.xmp`), read-only. Data folder `./data`.
-- **One server for Phil:** 7979 (`just serve`; the app's default is 4242), on 0.0.0.0 with the dev token, rebuilt on `main` after a merge, run from a copy of the build in the scratchpad so branch builds don't swap it. Check for a running one; give the LAN URL. Frontend dev server on 5174.
+- **One server for Phil:** 7979 (`just serve`; the app's default is 4242), on 0.0.0.0 with the dev token, rebuilt on `main` after a merge, run from a copy of the build in the scratchpad so branch builds don't swap it. Frontend dev server on 5174.
 - A branch server (7980+) only while Phil checks something, one at a time, then stopped. Use the dev token (`PHOTORX_TOKEN="$(cat data/token)"`): cookies are per host, so another token logs Phil out of 7979.
 - Tests that cull or change settings use a `VACUUM INTO` copy of `data/photorx.db` (symlinked `cache/`), never the live database.
 - `exiftool` and `vips` are for checking by hand; the binary must not depend on them.
 
 ## Style and design
 
-- No emojis in any file. Well-commented, conventional Rust and TypeScript.
+- No emojis in any file.
 - Creative calls (names, layout, icons, wording) are Phil's: propose, recommend one, wait. New layouts get an options round (`~/.claude/feature-design.md`).
 - photoRx is its own thing: don't match Lightroom's or darktable's behavior; use an open standard where one fits.
 - The glitchRx "iOS app" look: grouped rounded cards, hairlines, translucent bars, iOS switches and segmented controls; tokens in `web/src/app.css`; the family top bar (`~/.claude/patterns/top-bar.md`).
