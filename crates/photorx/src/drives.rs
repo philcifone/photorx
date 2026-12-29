@@ -88,6 +88,29 @@ pub fn less_cards(mut drives: Vec<PathBuf>, cards: &[PathBuf]) -> Vec<PathBuf> {
     drives
 }
 
+/// The external drive a folder is on, by the name a person knows it by; for
+/// one that is not connected, so read from the path alone. `None` where the
+/// path does not say, as for a folder in the home folder.
+pub fn name_of(path: &Path, home: Option<&Path>) -> Option<String> {
+    let user = home.and_then(Path::file_name);
+    // Where drives are connected, and whether in a folder for each person.
+    [
+        ("/run/media", true),
+        ("/media", true),
+        ("/mnt", false),
+        ("/Volumes", false),
+    ]
+    .iter()
+    .find_map(|(top, by_person)| {
+        let below = path.strip_prefix(top).ok()?;
+        let mut parts = below.iter().peekable();
+        if *by_person && parts.peek().copied() == user {
+            parts.next();
+        }
+        Some(parts.next()?.to_string_lossy().into_owned())
+    })
+}
+
 /// The drives in `/proc/self/mountinfo`'s text. One mounted inside another
 /// is reached through that one, and is not listed itself.
 #[cfg(any(target_os = "linux", test))]
@@ -140,6 +163,18 @@ fn plain(word: &[u8]) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_that_is_not_there_has_a_name() {
+        let name = |p: &str| name_of(Path::new(p), Some(Path::new("/home/me")));
+        assert_eq!(name("/mnt/nas/photos/2024").as_deref(), Some("nas"));
+        assert_eq!(name("/run/media/me/My Disk/a").as_deref(), Some("My Disk"));
+        assert_eq!(name("/media/me/USB").as_deref(), Some("USB"));
+        assert_eq!(name("/media/nas/photos").as_deref(), Some("nas"));
+        assert_eq!(name("/Volumes/Photos").as_deref(), Some("Photos"));
+        assert_eq!(name("/home/me/Pictures"), None);
+        assert_eq!(name("/mnt"), None);
+    }
 
     #[test]
     fn shares_and_disks_but_nothing_of_the_systems() {

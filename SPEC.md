@@ -341,7 +341,9 @@ be excluded. One inside a known library has nothing to choose.
 
 A USB disk pulled out, a NAS that is off (`away.rs`, `reach.rs`). The index is in the
 data folder, so it opens and stays open: the folders, the thumbnails made before,
-stars and edits all work. `away` in the status says why:
+stars and edits all work. `away` in the status says why, and names the external drive
+where the folder's path does (under `/run/media`, `/media`, `/mnt` or `/Volumes`). The
+page says the same for all three, until OK or until the drive is there:
 
 | `why` | the library's folder |
 |---|---|

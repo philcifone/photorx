@@ -31,6 +31,8 @@ export interface Away {
   /** The folder, in full, and its name. */
   path: string;
   name: string;
+  /** The external drive it is on, where its path says so. */
+  drive: string | null;
   /** Given with --root: it cannot be looked for elsewhere here. */
   pinned: boolean;
 }

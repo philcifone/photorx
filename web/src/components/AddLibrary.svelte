@@ -321,7 +321,7 @@
           <span><b>{gone.name}</b> is not where it was.</span>
           <span class="dim small mono">{gone.path}</span>
           <p>
-            {#if away}Your stars and edits are safe.{/if} If it is on a drive, check that it is plugged in, or that the NAS is on:
+            {#if away}Your stars and edits are safe.{/if} If it is on an external drive, ensure your disk is plugged in and mounted:
             photoRx opens it as soon as it is there. If you moved it, say where it is now.
           </p>
           <div class="keys">

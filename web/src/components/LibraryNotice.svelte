@@ -23,9 +23,9 @@
   } = $props();
 
   /** Pressed OK on this; the next time it is said again. */
-  let heard = $state<Away['why'] | null>(null);
+  let heard = $state(false);
   $effect(() => {
-    if (!away) heard = null;
+    if (!away) heard = false;
   });
 
   let listed = $state(false);
@@ -39,18 +39,18 @@
   }
 </script>
 
-{#if away && away.why !== heard}
+{#if away && !heard}
   {@const a = away}
   <div class="notice" role="status">
     <span class="icon" aria-hidden="true"><Unplug size={20} strokeWidth={1.75} /></span>
     <span class="text">
-      <span><b>{a.name}</b> is {a.why === 'silent' ? 'not answering' : 'not connected'}. Your stars and edits are safe.</span>
-      <span class="dim small">Check that its drive is plugged in, or that the NAS is on.</span>
-      {#if a.why !== 'silent' && !a.pinned}
+      <span>{a.drive ? 'External drive' : 'Library'} <b>{a.drive ?? a.name}</b> not found.</span>
+      <span class="dim small">Ensure your disk is plugged in and mounted.</span>
+      {#if !a.pinned}
         <span class="small">Did you move it? <button class="link" onclick={() => onmoved(a)}>Find it</button></span>
       {/if}
     </span>
-    <button class="button" onclick={() => (heard = a.why)}>OK</button>
+    <button class="button" onclick={() => (heard = true)}>OK</button>
   </div>
 {:else if renamed.length}
   <div class="notice" role="status">

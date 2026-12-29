@@ -941,6 +941,8 @@ struct AwayView {
     /// The folder to look for, in full, and its name.
     path: String,
     name: String,
+    /// The external drive it is on, where its path says so.
+    drive: Option<String>,
     /// Given with --root: it cannot be looked for elsewhere here.
     pinned: bool,
 }
@@ -1014,6 +1016,7 @@ async fn status(State(st): State<Shared>) -> ApiResult<Json<Status>> {
             why,
             path: st.library.to_string_lossy().into_owned(),
             name: folder_name(&st.library),
+            drive: drives::name_of(&st.library, st.home.as_deref()),
             pinned: st.pinned,
         }),
         renamed: st
@@ -5270,12 +5273,13 @@ impl EditExport {
     }
 }
 
-/// Why a photo's file cannot be read now.
+/// Why a photo's file cannot be read now, in the notice's words.
 fn not_connected(st: &AppState) -> String {
-    format!(
-        "{} is not connected. Your stars and edits are safe.",
-        folder_name(&st.library)
-    )
+    let what = match drives::name_of(&st.library, st.home.as_deref()) {
+        Some(drive) => format!("External drive {drive}"),
+        None => format!("Library {}", folder_name(&st.library)),
+    };
+    format!("{what} not found. Ensure your disk is plugged in and mounted.")
 }
 
 /// A photo's file in the library and its name, if it is there.

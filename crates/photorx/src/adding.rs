@@ -15,7 +15,7 @@ use serde::Serialize;
 use crate::config::{Config, Library, Store};
 use crate::db::{self, DB_FILE};
 use crate::scan::skip_dir;
-use crate::{marks, settings, share, view};
+use crate::{marks, reach, settings, share, view};
 
 /// A folder someone may add, or one inside it.
 #[derive(Debug, Serialize)]
@@ -187,7 +187,8 @@ pub fn moved(store: &Store, data: &Path, known: &Path, to: &Path) -> Result<()> 
         .find(known)
         .ok_or_else(|| anyhow!("not a library photoRx knows"))?;
     let from = l.top();
-    if from.is_dir() {
+    // A drive that does not answer counts as not there.
+    if reach::folder(&from, reach::PATIENT).is_some() {
         bail!("{} is still there", from.display());
     }
     if cfg.find(to).is_some() {
