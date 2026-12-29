@@ -8,6 +8,15 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-28
+
+### Fixed
+
+- **Import can go into any folder of the library, wherever the library is.** Change
+  opened your home folder, and a browser had no way from there to a library on another
+  disk or a network share. It now shows the library's own folders and nothing else, and
+  in the desktop app the folder dialog opens in the library.
+
 ## [0.19.0] - 2026-12-28
 
 ### Added
@@ -1274,7 +1283,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/philcifone/photorx/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/philcifone/photorx/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/philcifone/photorx/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/philcifone/photorx/compare/v0.17.0...v0.17.1
