@@ -626,6 +626,11 @@ fn without_its_drive_a_library_keeps_every_photo() {
     );
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(s.total(), total);
+    assert_eq!(
+        s.get("/api/library/kept"),
+        json!(1),
+        "read back and counted"
+    );
     // A photo can still be judged; its file says why it does not open.
     s.mark(&photo["id"], json!({"rating": 2}));
     let (code, why) = s.json(

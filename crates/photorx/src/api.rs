@@ -267,6 +267,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/library", post(switch_library).delete(delete_library))
         .route("/api/library/look", get(look_at_folder))
         .route("/api/library/moved", post(moved_library))
+        .route("/api/library/kept", get(kept_marks))
         .route("/api/library/forget", post(forget_library))
         .route(
             "/api/marks",
@@ -2255,6 +2256,21 @@ fn start_again(st: &AppState) {
         // new one is chosen and opens at the next start.
         tracing::error!("could not restart ({e}); the new library opens at the next start");
     });
+}
+
+/// How many photos have stars, texts or edits, once the index they are in
+/// was read back and tested (away.rs); null if it was not, or not in time.
+async fn kept_marks(State(st): State<Shared>) -> ApiResult<Json<Option<i64>>> {
+    let kept = tokio::task::spawn_blocking(move || {
+        let file = st.library_data.join(crate::db::DB_FILE);
+        reach::ask(&file, reach::PATIENT, away::kept)
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(Err(e)) = &kept {
+        tracing::error!("the library's index did not pass its test: {e:#}");
+    }
+    Ok(Json(kept.and_then(Result::ok)))
 }
 
 #[derive(Deserialize)]

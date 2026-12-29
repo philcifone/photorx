@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
 use crate::api::{self, Shared};
@@ -118,6 +119,28 @@ pub fn ask(st: &Shared) -> Option<Why> {
     st.presence.why()
 }
 
+/// How many photos the index at `file` holds stars, texts or edits of: read
+/// from the disk again and tested by SQLite, not taken from what is open.
+/// Before a page says that they are kept, this has to have worked.
+pub fn kept(file: &Path) -> anyhow::Result<i64> {
+    let conn = Connection::open_with_flags(
+        file,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let found: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    anyhow::ensure!(found == "ok", "{found}");
+    Ok(conn.query_row(
+        "SELECT count(*) FROM (
+             SELECT photo_id FROM decisions
+             WHERE flag <> 0 OR rating <> 0 OR color IS NOT NULL
+                OR title IS NOT NULL OR caption IS NOT NULL OR notes IS NOT NULL
+             UNION SELECT photo_id FROM edits
+             UNION SELECT photo_id FROM photo_keywords)",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 /// Whether the index has photos in the library. (A project opened from
 /// outside it is kept by its full path.)
 fn had_photos(st: &api::AppState) -> bool {
@@ -134,6 +157,36 @@ fn had_photos(st: &api::AppState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_are_kept_only_if_the_index_can_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("photorx.db");
+        assert!(kept(&file).is_err(), "no index");
+        assert!(!file.exists(), "and none is made by asking");
+
+        let conn = crate::db::open(&file).unwrap();
+        assert_eq!(kept(&file).unwrap(), 0);
+        conn.execute_batch(
+            "INSERT INTO folders (id, path, last_seen) VALUES (1, 'a', 1);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+             INSERT INTO photos (id, folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
+             SELECT i, 1, 'a/' || i, i, 'jpeg', 1, 1, 1, 1 FROM n;
+             INSERT INTO decisions (photo_id, rating, updated_at) VALUES (1, 5, 1), (2, 0, 1);
+             INSERT INTO edits (photo_id, setlist, updated_at) VALUES (1, '', 1), (3, '', 1);
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+        assert_eq!(kept(&file).unwrap(), 2);
+        drop(conn);
+
+        // Damaged halfway in: it still opens, and is not vouched for.
+        let mut bytes = std::fs::read(&file).unwrap();
+        let half = bytes.len() / 2;
+        bytes[half..half + 40_000].fill(0xAA);
+        std::fs::write(&file, bytes).unwrap();
+        assert!(kept(&file).is_err());
+    }
 
     #[test]
     fn a_folder_without_its_drive_is_told_from_an_empty_library() {
