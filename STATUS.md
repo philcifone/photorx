@@ -25,7 +25,7 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
-- **0.20.0:** a look at branch `drives` (below), then the merge.
+- **0.20.0:** your word to release it. Everything in it is built and on `main`.
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -44,12 +44,11 @@ Updated 2026-12-29.
 
 ## In progress
 
-- **0.20.0**, branch `drives`: connected drives in the folder browser, and a library whose
-  drive is not there. Tried with a mounted drive that was frozen; not with your real NAS off.
-- **0.20.0**, the rest, is merged into `main`, gate green, not pushed or released.
-  Tried on the NFS share with 600 made-up photos, and the desktop
-  app's first start on a hidden screen. Not tried: a rename made on the NAS or
-  another computer, which photoRx sees at its next look, not at once.
+- **0.20.0** is built and merged into `main`, gate green (445 tests), not pushed. Left: the
+  release itself (`docs/release.md`): CHANGELOG, README and site, version, package check.
+  Not tried: your real NAS switched off (a frozen mounted drive was), the desktop app's
+  window with a drive gone, a Mac, and a rename made on the NAS or another computer,
+  which photoRx sees at its next look, not at once.
 - Not tried in 0.19.2: an import from your real card.
 - Not tried in 0.19.1: the desktop app's real folder dialog opening in the library.
 - Not tried in 0.19.0: a mask's name with an iPhone's keyboard up, the New
