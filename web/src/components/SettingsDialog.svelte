@@ -522,8 +522,8 @@
               </div>
             {/each}
             <div class="row">
-              <span class="dim small">Have a marks file from before?</span>
-              <button class="action" onclick={() => marksInput?.click()}>Add it</button>
+              <span>From a saved file</span>
+              <button class="action" onclick={() => marksInput?.click()}>Choose</button>
             </div>
           {/if}
         </section>

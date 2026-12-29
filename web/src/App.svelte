@@ -1978,7 +1978,7 @@
 
 <svelte:window onkeydown={onGridKey} />
 
-<AddLibrary bind:this={addLibrary} />
+<AddLibrary bind:this={addLibrary} onrestoring={pollSoon} />
 {#if libraries.opening}<Opening name={libraries.opening} />{/if}
 {#if editing === null && loupe === null && !compare}
   <LibraryNotice {renamed} {restoring} onread={pollSoon} />

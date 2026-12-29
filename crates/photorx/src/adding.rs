@@ -191,7 +191,7 @@ pub fn moved(store: &Store, data: &Path, known: &Path, to: &Path) -> Result<()> 
         bail!("{} is still there", from.display());
     }
     if cfg.find(to).is_some() {
-        bail!("{} is a library already", name_of(to));
+        bail!("{} is already in your library", name_of(to));
     }
     let index = data.join(&l.folder).join(DB_FILE);
     if index.is_file() {

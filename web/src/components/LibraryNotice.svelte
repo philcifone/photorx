@@ -47,7 +47,7 @@
         <span>{photos(restoring.found)} got their stars and edits back.</span>
         {#if lost.length}
           <span class="dim small"
-            >{n(lost.length)} not found. Their marks are still in the file.
+            >{n(lost.length)} not found. Their stars and edits are still in the file.
             <button class="link" aria-expanded={listed} onclick={() => (listed = !listed)}
               >{listed ? 'Hide' : 'Which'}</button
             ></span

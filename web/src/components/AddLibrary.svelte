@@ -4,14 +4,17 @@
      the screen: from Settings, and by itself while photoRx has no library
      (then it cannot be closed), or cannot find the one it had. -->
 <script lang="ts">
-  import { BookImage, ChevronRight, Folder, FolderOpen, FolderX } from '@lucide/svelte';
+  import { BookImage, ChevronRight, FileClock, Folder, FolderOpen, FolderX } from '@lucide/svelte';
   import XMark from 'rx-ui/XMark.svelte';
+  import BottomCard from './BottomCard.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import {
     backWith,
     getSettings,
+    listMarks,
     lookAtFolder,
     movedLibrary,
+    restoreMarks,
     uploadMarks,
     type LibraryLook,
     type LookDir,
@@ -21,9 +24,13 @@
   import { libraries } from '../lib/libraries.svelte';
   import { covered, said, toggleExcluded, toggleLibrary, type Choices } from '../lib/adding';
 
+  /** Stars and edits are on their way back into the open library. */
+  let { onrestoring }: { onrestoring: () => void } = $props();
+
   let dialog: HTMLDialogElement;
   let picker = $state<FolderPicker>();
   let fileInput = $state<HTMLInputElement>();
+  let card = $state<BottomCard>();
   let known = $state<SettingsView['library'] | null>(null);
   /** The folder as the folder browser gave it, and what is in it. */
   let folder = $state('');
@@ -35,13 +42,17 @@
   /** A marks file to put back, and whether to. */
   let marks = $state<MarksFile | null>(null);
   let restore = $state(true);
+  /** The files forgotten libraries left, and whether these and the removed
+   *  libraries are listed. */
+  let files = $state<MarksFile[]>([]);
+  let listing = $state(false);
   let busy = $state('');
   let error = $state('');
 
   const must = $derived(known !== null && known.state !== 'open');
   const gone = $derived(known?.state === 'gone' ? known : null);
   /** Its folders can be chosen from: not when another library's index has it. */
-  const choosing = $derived(look !== null && !look.known && look.inside === null);
+  const choosing = $derived(look !== null && look.inside === null);
 
   // A late drive, or a library added on another device: photoRx opens it by
   // itself, and so does the page.
@@ -65,6 +76,12 @@
     marks = file;
     restore = true;
     busy = error = '';
+    listing = false;
+    card?.hide();
+    // Now, not at the press: a browser opens its file window only right at one.
+    listMarks()
+      .then((m) => (files = m))
+      .catch(() => (files = []));
     if (!dialog.open) dialog.showModal();
     if (file) void take(file.library, true);
   }
@@ -79,6 +96,10 @@
     error = '';
     try {
       const l = await lookAtFolder(path);
+      if (l.known) {
+        if (quietly) marks = null;
+        return void card?.say('This folder is already in your library.');
+      }
       folder = path;
       look = l;
       levels = new Map([['', l.dirs]]);
@@ -134,7 +155,7 @@
               inside: [...choices.libraries],
               restore: restore ? marks?.name : null,
             }
-          : { path: folder, restore: restore && !look?.known ? marks?.name : null },
+          : { path: folder, restore: restore ? marks?.name : null },
       ).then((other) => {
         if (!other) dialog.close(); // the one in use
       }),
@@ -158,12 +179,28 @@
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!file) return;
-    await run('Reading the file...', async () => {
-      marks = await uploadMarks(file);
-      restore = true;
-      if (!look) await take(marks.library, true);
-      else start();
-    });
+    await run('Reading the file...', async () => putBack(await uploadMarks(file)));
+  }
+
+  /** What to restore from: a list, or at once a file if there is nothing to
+   *  put in one. */
+  function offer() {
+    if (known?.removed.length || files.length) listing = true;
+    else fileInput?.click();
+  }
+
+  /** What a forgotten library left goes into the open library if it is of it
+   *  or of a folder in it; else its own library is added again with it. */
+  async function putBack(m: MarksFile) {
+    const here = known?.state === 'open' ? known.path : null;
+    if (here !== null && (m.library === here || m.library.startsWith(`${here}/`))) {
+      await restoreMarks(m.name);
+      onrestoring();
+      return dialog.close();
+    }
+    marks = m;
+    restore = true;
+    await take(m.library, true);
   }
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -205,7 +242,7 @@
           <span class="its">{d.name}</span>
           {#if out}<span class="dim small">Excluded</span>
           {:else if under}<span class="dim small">Excluded with its folder</span>
-          {:else if d.library}<span class="dim small">A library already</span>
+          {:else if d.library}<span class="dim small">Already a library</span>
           {:else if d.holds}<span class="dim small">Holds a library</span>
           {:else if lib}<span class="dim small">A library too</span>{/if}
         </span>
@@ -273,7 +310,7 @@
         <ol class="tips">
           {#each TIPS as [title, text], i (title)}
             <li class="card">
-                <svg class="num" viewBox="0 0 32 32" aria-hidden="true">
+              <svg class="num" viewBox="0 0 32 32" aria-hidden="true">
                 <circle cx="16" cy="16" r="15.25" />
                 <text x={16 - INK[i][0] * SIZE} y={16 + INK[i][1] * SIZE} font-size={SIZE}>{i + 1}</text>
               </svg>
@@ -299,7 +336,7 @@
           </div>
         </section>
 
-        {#if look && !look.known && marks}
+        {#if look && marks}
           <section class="card">
             <label class="chosen">
               <span class="name">
@@ -313,11 +350,9 @@
           </section>
         {/if}
 
-        {#if look?.known}
-          <p class="say">It is a library already.</p>
-        {:else if look?.inside}
+        {#if look?.inside}
           <p class="say">
-            It is inside {look.inside}, which photoRx has indexed. It opens at once, with the same stars and edits.
+            This folder is inside {look.inside}, so it opens at once, with the same stars and edits.
           </p>
         {:else if look && levels.get('')?.length}
           <h3 class="section-label">What's in it</h3>
@@ -339,12 +374,45 @@
             {/each}
           </section>
         {/if}
-        {#if !marks}
+        {#if !look && !marks && listing}
+          <h3 class="section-label">Removed libraries</h3>
+          <section class="card">
+            {#each known?.removed ?? [] as l (l.path)}
+              <div class="chosen">
+                <span class="icon"><BookImage size={20} strokeWidth={1.75} /></span>
+                <span class="name"
+                  ><span class="its">{l.name}</span><span class="dim small mono">{l.path}</span>
+                  {#if l.missing}<span class="dim small">Folder not found</span>{/if}</span
+                >
+                {#if !l.missing}
+                  <button class="button" onclick={() => openKnown(l.path, l.name)} disabled={!!busy}>Restore</button>
+                {/if}
+              </div>
+            {/each}
+            {#each files as m (m.name)}
+              <div class="chosen">
+                <span class="icon"><FileClock size={20} strokeWidth={1.75} /></span>
+                <span class="name"
+                  ><span class="its">{m.library.split('/').pop()}</span><span class="dim small"
+                    >{count(m.photos, 'photo')}, {count(m.edits, 'edit')}, saved {m.written.slice(0, 10)}</span
+                  ></span
+                >
+                <button class="button" onclick={() => run('Restoring...', () => putBack(m))} disabled={!!busy}
+                  >Restore</button
+                >
+              </div>
+            {/each}
+            <div class="chosen">
+              <span class="name">From a saved file</span>
+              <button class="button" onclick={() => fileInput?.click()} disabled={!!busy}>Choose</button>
+            </div>
+          </section>
+        {:else if !look && !marks}
           <p class="dim small say">
-            Have a marks file from before?
-            <button class="link" onclick={() => fileInput?.click()} disabled={!!busy}>Restore from it</button>
+            To restore a previously removed library
+            <button class="link" onclick={offer} disabled={!!busy}>Click Here</button>
           </p>
-        {:else if !look}
+        {:else if !look && marks}
           <p class="small say">Read {count(marks.photos, 'photo')}. Choose the folder they are in.</p>
         {/if}
       {/if}
@@ -359,7 +427,7 @@
           <span class="dim small" role="status">{busy || (choosing ? said(choices) : '')}</span>
           {#if look}
             <button class="button primary" onclick={add} disabled={!!busy}
-              >{choosing ? 'Add and index' : look.known ? 'Open' : 'Add'}</button
+              >{choosing ? 'Add and index' : 'Add'}</button
             >
           {/if}
         </div>
@@ -367,6 +435,7 @@
     </div>
   </div>
   <input bind:this={fileInput} type="file" accept=".json,application/json" onchange={upload} hidden />
+  <BottomCard bind:this={card} />
 </dialog>
 <FolderPicker bind:this={picker} />
 

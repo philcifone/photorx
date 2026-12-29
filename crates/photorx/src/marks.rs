@@ -288,8 +288,8 @@ pub fn write(data: &Path, marks: &Marks) -> Result<PathBuf> {
         other => {
             let _ = std::fs::remove_file(&file);
             match other {
-                Err(e) => Err(e.context("reading the marks file back")),
-                Ok(_) => bail!("the marks file did not read back as it was written"),
+                Err(e) => Err(e.context("reading the saved file back")),
+                Ok(_) => bail!("the saved file did not read back as it was written"),
             }
         }
     }
@@ -310,11 +310,12 @@ pub fn parse(text: &[u8]) -> Result<Marks> {
     struct Kind {
         photorx_marks: u32,
     }
-    let kind: Kind = serde_json::from_slice(text).context("not a photoRx marks file")?;
+    let kind: Kind =
+        serde_json::from_slice(text).context("not a file photoRx saved from a library")?;
     if kind.photorx_marks > VERSION {
-        bail!("this marks file was written by a newer photoRx; update photoRx");
+        bail!("this file was written by a newer photoRx; update photoRx");
     }
-    let mut marks: Marks = serde_json::from_slice(text).context("a damaged marks file")?;
+    let mut marks: Marks = serde_json::from_slice(text).context("a damaged file")?;
     marks.excluded = settings::clean_excluded(&marks.excluded).map_err(|e| anyhow::anyhow!(e))?;
     let sane = |p: &str| !p.split('/').any(|part| part == "..");
     if !marks
@@ -323,7 +324,7 @@ pub fn parse(text: &[u8]) -> Result<Marks> {
         .all(|p| !p.path.is_empty() && sane(&p.path))
         || !marks.libraries.iter().all(|l| sane(&l.path))
     {
-        bail!("a damaged marks file: a path in it leads outside the library");
+        bail!("a damaged file: a path in it leads outside the library");
     }
     Ok(marks)
 }
