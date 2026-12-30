@@ -13,6 +13,7 @@
   import ShapeCard from 'rx-ui/ShapeCard.svelte';
   import TextCard from 'rx-ui/TextCard.svelte';
   import ShakeRow from 'rx-ui/ShakeRow.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Copy from '@lucide/svelte/icons/copy';
@@ -132,11 +133,7 @@
     {#if opacity < 1}<span class="enc">{Math.round(opacity * 100)}%</span>{/if}
     <span class="grow"></span>
     <label class="toggle" title={step.enabled ? 'Turn this step off' : 'Turn this step on'}>
-      <!-- A hardware key lying on its side, the switch's own size: the LED is
-           lit while the step is on (~/.claude/patterns/keys.md). -->
-      <button class="raised hk" class:lit={step.enabled} role="switch" aria-checked={step.enabled} aria-label="Enabled" onclick={() => app.toggleStep(step.uid)}>
-        <i class="led"></i>
-      </button>
+      <SwitchKey on={step.enabled} label="Enabled" onclick={() => app.toggleStep(step.uid)} />
     </label>
   </header>
 
@@ -340,31 +337,6 @@
     padding: 0 6px;
     min-height: 36px;
     cursor: pointer;
-  }
-
-  .hk {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 26px;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-  }
-
-  .led {
-    width: 20px;
-    height: 4px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--fg) 24%, transparent);
-    transition:
-      background 0.1s,
-      box-shadow 0.1s;
-  }
-
-  .lit .led {
-    background: var(--accent);
-    box-shadow: 0 0 6px 1px var(--accent);
   }
 
   .above {
