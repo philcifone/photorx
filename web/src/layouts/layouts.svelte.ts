@@ -1,4 +1,4 @@
-// Layouts (SPEC 16): the photos being picked for one, and the one that is open.
+// Layouts (SPEC 16): all of them, and the one that is open.
 //
 // The page saves itself a moment after a change, over the one it read, as an
 // edit does; so nothing waits for a Save, and two devices never write over each
@@ -8,7 +8,8 @@ import { untrack } from 'svelte';
 import type { Photo } from '../lib/api';
 import * as api from './api';
 import type { Picture } from './draw';
-import { arranged, freshId, newPage, placedPhoto, unstretched, type Item, type Page, type PhotoItem } from './page';
+import type { Paper, Size } from 'rx-ui/paper';
+import { arranged, fitted, freshId, newPage, pageOf, placedPhoto, scaleOf, unstretched, type Item, type Page, type PhotoItem } from './page';
 
 const SAVE_MS = 500;
 const RETRY_MS = 4000;
@@ -17,27 +18,22 @@ const DPI_KEY = 'photorx.layoutDpi';
 /** Large enough for a phone's or a desktop's whole stage. */
 const PICTURE = 1600;
 
-/** A photo in the tray; one the layout already has stays there. */
-export type Picked = Pick<Photo, 'id' | 'name' | 'edited'> & { have?: true };
-
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 class Layouts {
   /** The shelf: every layout, the last changed first. */
   list = $state.raw<api.Listed[]>([]);
-  shelf = $state(false);
+  /** The sheet of layouts: all, or those `of` a photo. */
+  shelf = $state.raw<{ of: Photo | null } | null>(null);
 
-  // --- picking photos ---
+  // --- on the way to a page (the photos come from the strip: lib/strip.ts) ---
 
-  /** Taps in the grid pick photos. */
-  picking = $state(false);
-  /** Picked, from any folder. */
-  tray = $state.raw<Picked[]>([]);
-  /** They are for this layout, not a new one. */
-  adding = $state<number | null>(null);
-  readonly picked = $derived(new Set(this.tray.map((p) => p.id)));
-  /** Choosing a new page's size. */
-  sizing = $state(false);
+  /** Choosing the size of a new page for these. */
+  sizing = $state.raw<{ photos: Photo[]; layouts: number[] } | null>(null);
+  /** The strip's Layout tool adds to this one, not to a new one. */
+  adding = $state.raw<{ id: number; name: string } | null>(null);
+  /** The next one opened is opened to export it. */
+  exportNext = false;
 
   // --- the one that is open ---
 
@@ -56,6 +52,8 @@ class Layouts {
   arrived = $state(0);
 
   private pictures = new Map<string, { url: string; img: Picture; before?: HTMLImageElement }>();
+  /** How large each photo's finished picture is, in its own pixels. */
+  private sizes = $state.raw<ReadonlyMap<string, Size>>(new Map());
   private stamp = 0;
   private dirty = false;
   private saving: Promise<void> | null = null;
@@ -87,32 +85,37 @@ class Layouts {
 
   // ---------------------------------------------------------------------
 
-  pick(p: Photo): void {
-    if (this.tray.some((q) => q.id === p.id && q.have)) return;
-    this.tray = this.picked.has(p.id) ? this.tray.filter((q) => q.id !== p.id) : [...this.tray, p];
-  }
-  /** Pick for a new layout, from nothing, or for the one that is open. */
-  startPicking(more = false): void {
-    const l = more ? this.open : null;
-    this.shelf = false;
-    this.adding = l?.id ?? null;
-    this.tray = l ? this.slots.map((s) => ({ id: s.photo_id, name: s.name, edited: s.stamp, have: true })) : [];
-    this.picking = true;
-  }
-  stopPicking(): void {
-    this.picking = false;
-    this.sizing = false;
-    this.adding = null;
-    this.tray = [];
-  }
-
-  /** A new page with the picked photos in its strip: its id. */
-  async make(w: number, h: number, dpi: number): Promise<number | null> {
+  /**
+   * A new page with those photos in its strip: its id. A photo that is alone lies
+   * on it at once; with `fit` the page is that photo, one of its pixels to a dot.
+   */
+  async make(w: number, h: number, dpi: number, fit = false): Promise<number | null> {
+    const what = this.sizing;
+    if (!what) return null;
     this.error = '';
     try {
-      const made = await api.create(newPage(w, h, dpi), this.tray.map((p) => p.id));
+      const made = await api.create(newPage(w, h, dpi), what.photos.map((p) => p.id), what.layouts);
+      const [only] = made.photos;
+      if (made.photos.length === 1) {
+        const px = await api.sizeOf(made.id, only.slot);
+        const page = fit ? fitted(only.slot, px, dpi) : { ...made.page, items: [placedPhoto(only.slot, px.w / px.h, made.page)] };
+        await api.save(made.id, made.name, page, made.updated_at);
+      }
       this.dpi = dpi;
-      this.stopPicking();
+      this.sizing = null;
+      void this.refresh();
+      return made.id;
+    } catch (e) {
+      this.error = say(e);
+      return null;
+    }
+  }
+  /** A photo's canvas, from before layouts, as a layout of it: its id. */
+  async fromPaper(photo: number, paper: Paper): Promise<number | null> {
+    try {
+      const made = await api.create(newPage(5, 7, 300), [photo]);
+      const { slot } = made.photos[0];
+      await api.save(made.id, made.name, pageOf(paper, await api.sizeOf(made.id, slot), slot), made.updated_at);
       void this.refresh();
       return made.id;
     } catch (e) {
@@ -121,13 +124,43 @@ class Layouts {
     }
   }
 
+  /** Its photos' edits as the library has them now: they changed on its account. */
+  async catchUp(id: number): Promise<void> {
+    try {
+      for (const s of (await api.read(id)).photos) if (s.changed) await api.update(id, s.slot);
+    } catch {
+      // It says so itself, with a key to do it.
+    }
+  }
+
+  /** Give the layout they were picked for these photos and layouts: its id. */
+  async addTo(photos: number[], pages: number[]): Promise<number | null> {
+    const id = this.adding?.id ?? null;
+    this.adding = null;
+    if (id === null) return null;
+    let failed = '';
+    for (const what of [...photos.map((photo) => ({ photo })), ...pages.map((layout) => ({ layout }))]) {
+      try {
+        await api.add(id, what);
+      } catch (e) {
+        failed = say(e);
+      }
+    }
+    this.failed = failed;
+    return id;
+  }
+  /** What went wrong on the way to the page that opens next. */
+  private failed = '';
+
   /** Open the layout of the address, or leave the one that is open. */
   async go(id: number | null): Promise<void> {
     if (id === (this.open?.id ?? null) && !this.loading) return;
     await this.close();
     if (id === null) return;
     this.loading = true;
-    this.error = '';
+    this.adding = null;
+    this.error = this.failed;
+    this.failed = '';
     try {
       const l = await api.read(id);
       this.open = l;
@@ -136,6 +169,8 @@ class Layouts {
       this.slots = l.photos;
       this.stamp = l.updated_at;
       for (const s of l.photos) this.fetch(s);
+      this.exporting = this.exportNext;
+      this.exportNext = false;
     } catch (e) {
       this.error = say(e);
     } finally {
@@ -150,26 +185,11 @@ class Layouts {
     this.exporting = false;
     this.slots = [];
     this.pictures.clear();
+    this.sizes = new Map();
     this.past = this.future = [];
     this.held = null;
     this.way = -1;
     void this.refresh();
-  }
-
-  /** Give the picked photos to the layout they were picked for: its id. */
-  async addPicked(): Promise<number | null> {
-    const id = this.adding;
-    const more = this.tray.filter((p) => !p.have);
-    this.stopPicking();
-    if (id === null) return null;
-    for (const p of more) {
-      try {
-        await api.addPhoto(id, p.id);
-      } catch (e) {
-        this.error = say(e);
-      }
-    }
-    return id;
   }
 
   // ---------------------------------------------------------------------
@@ -183,6 +203,11 @@ class Layouts {
     if (old?.url === url) return;
     const now = { url, img: undefined as Picture, before: old?.img ?? old?.before };
     this.pictures.set(s.slot, now);
+    if (!s.missing)
+      void api.sizeOf(l.id, s.slot).then(
+        (px) => this.pictures.get(s.slot) === now && (this.sizes = new Map(this.sizes).set(s.slot, px)),
+        () => {}, // no scale is said
+      );
     if (s.missing) {
       now.img = null;
       this.arrived++;
@@ -220,6 +245,20 @@ class Layouts {
     const img = this.picture(slot);
     return img ? img.naturalWidth / img.naturalHeight : 1.5;
   };
+  /** How large a photo is printed: 1 is one of its pixels to a dot. */
+  scale = (it: PhotoItem): number | null => {
+    const px = this.sizes.get(it.slot);
+    return px ? scaleOf(it, this.page, px) : null;
+  };
+  /** The photo's places on the page, from the bottom up. */
+  copies = (slot: string): PhotoItem[] => this.page.items.filter((i) => i.kind === 'photo').filter((i) => i.slot === slot);
+  /** A tap on a photo of the strip: onto the page the first time, then from one
+   *  of its places to the next. */
+  tapped(slot: string): void {
+    const on = this.copies(slot);
+    if (!on.length) this.place(slot);
+    else this.sel = on[(on.findIndex((i) => i.id === this.sel) + 1) % on.length].id;
+  }
   slotOf = (slot: string) => this.slots.find((s) => s.slot === slot);
 
   // ---------------------------------------------------------------------

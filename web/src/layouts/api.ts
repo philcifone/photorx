@@ -12,11 +12,15 @@ export interface Listed {
   stamp: number;
   /** Pictures exported from it, by their id in the index. */
   exports: number[];
+  /** The photos on its page, through layouts placed on it too. */
+  photos: number[];
 }
-/** A photo of a layout: the library's, with the layout's own copy of its edit. */
+/** A photo of a layout: the library's, with the layout's own copy of its edit; or
+ *  another layout, as a picture. */
 export interface Slot {
   slot: string;
-  photo_id: number;
+  photo_id: number | null;
+  layout_id: number | null;
   name: string;
   missing: boolean;
   stamp: number;
@@ -55,11 +59,13 @@ async function ask<T>(path: string, method = 'GET', body?: unknown, keepalive = 
 }
 
 export const list = () => ask<Listed[]>('');
-export const create = (page: Page, photos: number[]) => ask<Layout>('', 'POST', { page, photos });
+export const create = (page: Page, photos: number[], layouts: number[] = []) => ask<Layout>('', 'POST', { page, photos, layouts });
 export const read = (id: number) => ask<Layout>(`/${id}`);
 export const save = (id: number, name: string, page: Page, base: number) => ask<{ updated_at: number }>(`/${id}`, 'PUT', { name, page, base }, true);
 export const remove = (id: number) => ask<void>(`/${id}`, 'DELETE');
-export const addPhoto = (id: number, photo: number) => ask<Slot>(`/${id}/photos`, 'POST', { photo });
+export const add = (id: number, what: { photo: number } | { layout: number }) => ask<Slot>(`/${id}/photos`, 'POST', what);
+/** How large a photo's finished picture is, in its own pixels. */
+export const sizeOf = (id: number, slot: string) => ask<{ w: number; h: number }>(`/${id}/photos/${slot}/size`);
 export const update = (id: number, slot: string) => ask<Slot>(`/${id}/photos/${slot}/update`, 'POST');
 export const exportAs = (id: number, as: Format, then: number[], beside: boolean) => ask<{ files: string[] }>(`/${id}/export`, 'POST', { as, then, beside });
 

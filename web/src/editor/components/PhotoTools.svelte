@@ -14,8 +14,10 @@
   // lens is out, which holding the key does (Lens.svelte). How far is
   // beside the heading, so the keys keep their size. The mask shows and hides
   // Masks, the photo's masks over the steps (rx-ui's MaskList), and is lit while
-  // they show.
+  // they show. Layout opens a page with this photo on it (web/src/layouts), and is
+  // lit when the photo is on one.
   import CropIcon from '@lucide/svelte/icons/crop';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import EaselMark from 'rx-ui/EaselMark.svelte';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
@@ -88,6 +90,18 @@
   >
     <VenetianMask size={18} strokeWidth={1.75} />
   </button>
+  {#if app.onlay && !app.onLayout}
+    <button
+      class="tool raised glow opens"
+      class:lit={app.layouts > 0}
+      onclick={() => app.onlay?.()}
+      disabled={busy || !app.doc}
+      title={app.layouts ? `Its layouts (${app.layouts}), and new ones` : 'Layout: put it on a page, with a border, words or other photos'}
+      aria-label="Layout"
+    >
+      <LayoutTemplate size={18} strokeWidth={1.75} />
+    </button>
+  {/if}
   </div>
 </section>
 </div>
@@ -117,18 +131,23 @@
     color: var(--accent);
   }
 
+  /* The keys in a well of their own, as the photos of the strip are. */
   .line {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
+    padding: 5px;
+    border-radius: 9px;
+    background: color-mix(in srgb, #000 calc(var(--well-floor) * 60%), var(--under, var(--bg)));
+    box-shadow: var(--well);
   }
 
   .tool {
     display: grid;
     place-items: center;
     flex: 1;
-    min-width: 40px;
-    min-height: 36px; /* as tall as the Raw toolbox's beside it */
+    min-width: 0;
+    min-height: 38px;
     padding: 0;
   }
 

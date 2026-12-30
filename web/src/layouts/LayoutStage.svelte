@@ -12,9 +12,9 @@
   import type { Pt } from 'rx-ui/shapes';
   import { drawPage, linesOf } from './draw';
   import { layouts } from './layouts.svelte';
-  import { boxFor, cutAlong, freshId, lands, middle, movedBy, pulledTo, slid, snap, turned, type Item, type PhotoItem } from './page';
+  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, pulledTo, slid, snap, turned, type Item, type PhotoItem } from './page';
 
-  export type Arm = 'rect' | 'ellipse' | 'loop' | 'cut' | null;
+  export type Arm = 'line' | 'rect' | 'ellipse' | 'loop' | 'cut' | null;
   let { arm = $bindable(null), cropping = $bindable(false), note = '' }: { arm?: Arm; cropping?: boolean; note?: string } = $props();
 
   let root: HTMLDivElement;
@@ -35,7 +35,7 @@
     return { x: sw / 2 + view.x - w / 2, y: sh / 2 + view.y - h / 2, w, h };
   });
   const box = $derived(item ? boxFor(item, at, linesOf(item)) : null);
-  const corner = (b: Rect, it: Item): Pt => turned(it.kind === 'text' ? [b.x + b.w, b.y + b.h / 2] : [b.x + b.w, b.y + b.h], middle(b), it.angle ?? 0);
+  const corner = (b: Rect, it: Item): Pt => turned(it.kind === 'text' || (it.kind === 'shape' && it.rule) ? [b.x + b.w, b.y + b.h / 2] : [b.x + b.w, b.y + b.h], middle(b), it.angle ?? 0);
   const onStem = (b: Rect, it: Item, y: number): Pt => turned([b.x + b.w / 2, y], middle(b), it.angle ?? 0);
   type Side = 'above' | 'below' | 'inside';
   const stemEnd = (b: Rect, side: Side) => (side === 'above' ? b.y - REACH : side === 'below' ? b.y + b.h + REACH : b.y + REACH);
@@ -52,6 +52,21 @@
     return (['above', 'below', 'inside'] as const).find(seen) ?? 'above';
   });
   const knob = (b: Rect, it: Item): Pt => onStem(b, it, stemEnd(b, side));
+
+  /** What the tag on the photo in hand says: how large it prints, and which of
+   *  its places on the page this is. */
+  const tag = $derived.by(() => {
+    if (!box || item?.kind !== 'photo' || arm || cropping) return null;
+    const scale = layouts.scale(item);
+    const on = layouts.copies(item.slot);
+    const which = on.length > 1 ? `${on.findIndex((i) => i.id === item.id) + 1} of ${on.length}` : '';
+    // At its upper left, or as near as the stage has room.
+    const c = middle(box);
+    const corners = ([[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]] as Pt[]).map((p) => turned(p, c, item.angle ?? 0));
+    const x = Math.min(...corners.map((p) => p[0])) + at.x + 6;
+    const y = Math.min(...corners.map((p) => p[1])) + at.y + 6;
+    return scale !== null || which ? { scale, which, x: Math.min(sw - 120, Math.max(6, x)), y: Math.min(sh - 34, Math.max(6, y)) } : null;
+  });
 
   let guides = $state.raw<{ x?: number; y?: number }>({});
   let line = $state.raw<Pt[]>([]);
@@ -196,7 +211,7 @@
       const on = drag.at;
       const more = (e.getCoalescedEvents?.() ?? [e]).map((ev) => onPage(place(ev), on));
       drag.moved = true;
-      line = arm === 'rect' || arm === 'ellipse' ? [line[0], more.at(-1) ?? line[0]] : [...line, ...more];
+      line = arm === 'rect' || arm === 'ellipse' || arm === 'line' ? [line[0], more.at(-1) ?? line[0]] : [...line, ...more];
       return;
     }
     const [dx, dy] = [p[0] - drag.start[0], p[1] - drag.start[1]];
@@ -272,6 +287,8 @@
     if (arm === 'cut') {
       const next = item?.kind === 'photo' ? cutAlong(item, line, on) : null;
       if (next) layouts.change(next);
+    } else if (arm === 'line') {
+      layouts.put(drawnLine(line[0], line[1], on));
     } else {
       const made = drawnShape(arm, line, on);
       if (made) {
@@ -355,6 +372,13 @@
       {/if}
     </g>
   </svg>
+  {#if tag}
+    <div class={['tag', { big: (tag.scale ?? 0) > OVER }]} style:left="{tag.x}px" style:top="{tag.y}px">
+      {#if tag.scale !== null}<span>{percent(tag.scale)}</span>{/if}
+      {#if tag.scale !== null && tag.which}<i></i>{/if}
+      {#if tag.which}<span>{tag.which}</span>{/if}
+    </div>
+  {/if}
   {#if label}<div class="say" role="status">{label}</div>{/if}
 </div>
 
@@ -422,6 +446,35 @@
   .drawn {
     stroke: var(--accent);
     stroke-width: 2.5;
+  }
+
+  .tag {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgb(0 0 0 / 0.68);
+    color: #fff;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .tag i {
+    width: 1px;
+    height: 11px;
+    background: currentColor;
+    opacity: 0.45;
+  }
+
+  .big {
+    background: #fabd2f;
+    color: #1d2021;
   }
 
   .say {

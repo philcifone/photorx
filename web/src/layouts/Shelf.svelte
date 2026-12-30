@@ -1,13 +1,16 @@
-<!-- Every layout, to open one or start another: a sheet from the Layouts key. -->
+<!-- Layouts, to open one or start another: a photo's, from its Layout key, or every
+     one, from the strip's. -->
 <script lang="ts">
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import XMark from 'rx-ui/XMark.svelte';
+  import { strip } from '../lib/strip.svelte';
   import { lower } from '../lib/rise';
-  import { thumbOf } from './api';
+  import { thumbOf, type Listed } from './api';
   import { layouts } from './layouts.svelte';
 
-  let { onopen, onnew }: { onopen: (id: number) => void; onnew: () => void } = $props();
+  let { list, onopen, onnew }: { list: Listed[]; onopen: (id: number) => void; onnew: () => void } = $props();
+  const of = $derived(layouts.shelf?.of);
   let dialog = $state<HTMLDialogElement>();
   /** Asked before it goes for good. */
   let sure = $state<number | null>(null);
@@ -22,18 +25,18 @@
   });
 </script>
 
-<dialog class="rises" bind:this={dialog} aria-labelledby="shelf-title" onclose={() => (layouts.shelf = false)} oncancel={(e) => (e.preventDefault(), (layouts.shelf = false))} onclick={(e) => e.target === dialog && (layouts.shelf = false)}>
+<dialog class="rises" bind:this={dialog} aria-labelledby="shelf-title" onclose={() => (layouts.shelf = null)} oncancel={(e) => (e.preventDefault(), (layouts.shelf = null))} onclick={(e) => e.target === dialog && (layouts.shelf = null)}>
   <div class="window-head closes">
-    <h2 id="shelf-title">Layouts</h2>
-    <button class="icon-btn flat" onclick={() => (layouts.shelf = false)} title="Close" aria-label="Close"><XMark /></button>
+    <h2 id="shelf-title">{of ? `Layouts of ${of.name}` : 'Layouts'}</h2>
+    <button class="icon-btn flat" onclick={() => (layouts.shelf = null)} title="Close" aria-label="Close"><XMark /></button>
   </div>
   <div class="pages">
     <button class="page" onclick={onnew}>
       <span class="spot blank"><Plus size={26} strokeWidth={1.75} /></span>
       <b>New</b>
-      <span class="dim">Pick photos</span>
+      <span class="dim">{of ? 'With this photo' : strip.list.length ? "The strip's photos" : 'Pick photos'}</span>
     </button>
-    {#each layouts.list as l (l.id)}
+    {#each list as l (l.id)}
       <div class="kept">
         <button class="page" onclick={() => onopen(l.id)}>
           <span class="spot"><img src={thumbOf(l)} alt="" style:aspect-ratio="{l.w} / {l.h}" style:width={l.w >= l.h ? '104px' : 'auto'} style:height={l.h > l.w ? '104px' : 'auto'} /></span>

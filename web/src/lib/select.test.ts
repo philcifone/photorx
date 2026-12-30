@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choose, keepShown, sweep, type Choose, exportsSelection } from './select';
+import { choose, keepShown, sweep, type Choose } from './select';
 
 const ids = [10, 11, 12, 13, 14];
 const tap: Choose = { touch: true, toggle: false, range: false };
@@ -80,18 +80,5 @@ describe('with the bottom bar open', () => {
     expect(choose(ids, new Set([10]), 0, 2, tap, false, true)).toEqual({ selected: new Set([12]), anchor: 2 });
     expect(choose(ids, new Set([12]), 2, 2, tap, false, true)).toEqual({ open: 2 });
     expect(choose(ids, new Set([10]), 0, 2, tap)).toEqual({ open: 2 });
-  });
-});
-
-describe('exportsSelection', () => {
-  it('takes several selected, in select mode or not', () => {
-    expect(exportsSelection(10, false)).toBe(true);
-    expect(exportsSelection(10, true)).toBe(true);
-    expect(exportsSelection(1, true)).toBe(true);
-  });
-
-  it('takes the whole view with nothing chosen, or only the ring of the last click', () => {
-    expect(exportsSelection(0, false)).toBe(false);
-    expect(exportsSelection(1, false)).toBe(false);
   });
 });

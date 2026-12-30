@@ -1,8 +1,10 @@
 <!-- Layouts (SPEC 16): one page of a fixed size, with whole photos, words and shapes
-     on it. The page on its stage, the layout's photos in a strip, and the list of
+     on it. The page on its stage, the layout's photos in a strip (a page on one that is
+     on it, green while it shows), and the list of
      what is on the page, as the Canvas tab has it: beside the stage on a desktop,
      under it on a phone. -->
 <script lang="ts">
+  import FileIcon from '@lucide/svelte/icons/file';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import '../editor/editor.css';
@@ -17,7 +19,6 @@
   let stage = $state<LayoutStage>();
   let arm = $state<Arm>(null);
   let cropping = $state(false);
-  const used = $derived(new Set(layouts.page.items.flatMap((i) => (i.kind === 'photo' ? [i.slot] : []))));
   const note = $derived(!layouts.page.items.length && layouts.slots.length ? 'Tap a photo below, or drag it here' : '');
 
   // --- the strip: a tap puts a photo on the page, a drag puts it where it is let go ---
@@ -87,19 +88,20 @@
       <PhotoWell>
         {#each layouts.slots as s (s.slot)}
           {const url = $derived(pictureUrl(layouts.open.id, s, 320))}
+          {const on = $derived(layouts.copies(s.slot))}
           <button
-            class={['th', { on: used.has(s.slot), cur: layouts.item?.kind === 'photo' && layouts.item.slot === s.slot }]}
+            class={['th', { cur: layouts.item?.kind === 'photo' && layouts.item.slot === s.slot }]}
             onpointerdown={(e) => take(e, s.slot, url)}
-            onclick={() => !dragged && layouts.place(s.slot)}
-            title="Put {s.name} on the page"
-            aria-label="Put {s.name} on the page"
+            onclick={() => !dragged && layouts.tapped(s.slot)}
+            title={on.length ? `${s.name}, on the page. Drag it there for one more` : `Put ${s.name} on the page`}
+            aria-label={on.length ? `${s.name}, on the page` : `Put ${s.name} on the page`}
           >
             {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
-            {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if used.has(s.slot)}<i class="led"></i>{/if}
+            {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
           </button>
         {/each}
         {#snippet end()}
-          <button class="raised glow lit go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={24} strokeWidth={1.75} /></button>
+          <button class="raised go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={24} strokeWidth={1.75} /></button>
         {/snippet}
       </PhotoWell>
     </div>
@@ -186,15 +188,27 @@
     outline-offset: 1px;
   }
 
-  .led {
+  /* On the page: its icon in green, or gray while it is hidden there. No glow. */
+  .onpage {
     position: absolute;
-    right: 4px;
-    bottom: 4px;
-    width: 13px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--accent);
-    box-shadow: 0 0 6px var(--accent);
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line);
+    color: var(--fg-dim);
+  }
+
+  .seen {
+    color: var(--accent);
+  }
+
+  .seen :global(svg) {
+    fill: color-mix(in srgb, var(--accent) 30%, transparent);
   }
 
   .chg {

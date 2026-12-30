@@ -6,7 +6,7 @@
 // code (rx-ui's paper.ts) with the page in the photo's place. Everything is
 // turned about the middle of its own upright box.
 
-import { boxOf, itemName, type Drawing, type Outline, type Rect, type Size, type Words } from 'rx-ui/paper';
+import { DPI, boxOf, itemName, paperRect, perInch, type Paper, type Drawing, type Outline, type Rect, type Size, type Words } from 'rx-ui/paper';
 import type { Text } from 'rx-ui/letters';
 import { loopPath, type Pt } from 'rx-ui/shapes';
 
@@ -41,7 +41,14 @@ export type PhotoItem = Base & {
   cut?: { shape: 'path'; points: number[][]; loop: true };
 };
 export type TextItem = Base & { kind: 'text'; color: Fill } & Text;
-export type ShapeItem = Base & { kind: 'shape'; fill?: Fill; line?: number; line_color?: Fill } & Outline;
+export type ShapeItem = Base & {
+  kind: 'shape';
+  fill?: Fill;
+  line?: number;
+  line_color?: Fill;
+  /** A straight line: a rectangle as long as it is and as thin, held by its end. */
+  rule?: true;
+} & Outline;
 export type Item = PhotoItem | TextItem | ShapeItem;
 
 export interface Page {
@@ -116,6 +123,7 @@ export function movedBy<T extends Item>(it: T, dx: number, dy: number, s: Size, 
 export function pulledTo<T extends Item>(it: T, p: Pt, s: Size, crop: boolean, lines?: number): T {
   const b = boxFor(it, s, lines);
   const [c, a] = [middle(b), it.angle ?? 0];
+  if (it.kind === 'shape' && it.rule) return ruled(it, turned([b.x, b.y + b.h / 2], c, a), p, s);
   const fixed = turned([b.x, b.y], c, a);
   const away = turned(p, fixed, -a);
   let [w, h] = [Math.max(8, away[0] - fixed[0]), Math.max(8, away[1] - fixed[1])];
@@ -138,6 +146,21 @@ export function pulledTo<T extends Item>(it: T, p: Pt, s: Size, crop: boolean, l
   const mid = turned([fixed[0] + w / 2, fixed[1] + h / 2], fixed, a);
   return setBox(next, { x: mid[0] - w / 2, y: mid[1] - h / 2, w, h }, s);
 }
+
+/** A line from `a` to `b`, level, upright or slanting by half where it nearly is. */
+function ruled<T extends Item>(it: T, a: Pt, b: Pt, s: Size): T {
+  const long = Math.max(s.w, s.h);
+  const raw = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  const near = Math.round(raw / 45) * 45;
+  const angle = Math.abs(raw - near) < 3 ? near : round(raw, 10);
+  const length = Math.max(8, Math.hypot(b[0] - a[0], b[1] - a[1]));
+  const end = turned([a[0] + length, a[1]], a, angle);
+  const thick = (it as unknown as { size: Pt }).size[1];
+  return { ...it, angle: angle || undefined, center: [round((a[0] + end[0]) / 2 / s.w), round((a[1] + end[1]) / 2 / s.h)], size: [round(length / long), thick] };
+}
+/** A line drawn on the page. */
+export const drawnLine = (a: Pt, b: Pt, s: Size): ShapeItem =>
+  ruled({ id: freshId(), kind: 'shape', shape: 'rect', rule: true, center: [0, 0], size: [0, 0.004], fill: '#161616' } as ShapeItem, a, b, s);
 
 /** The photo slid in its frame by `dx`, `dy` pixels on the page. */
 export function slid(it: PhotoItem, dx: number, dy: number, s: Size): PhotoItem {
@@ -186,7 +209,7 @@ export function lands(it: Item, p: Pt, s: Size, slack: number, lines?: number): 
   const [x, y] = turned(p, middle(b), -(it.angle ?? 0));
   const within = (m: number) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m;
   if (it.kind === 'shape' && !it.fill) return within(slack) && !within(-slack);
-  return within(slack / 3);
+  return within(it.kind === 'shape' && it.rule ? slack / 1.5 : slack / 3);
 }
 
 /** A line drawn round something on the page, as a cutout of the photo under it. */
@@ -211,6 +234,45 @@ export function placedPhoto(slot: string, ratio: number, page: Page, at?: Pt): P
   // Each a little further on, so none hides the last.
   const off = many ? ((many % 5) - 2) * 0.05 : 0;
   return { id: freshId(), kind: 'photo', slot, center: at ?? [round(0.5 + off), round(0.5 + off)], size: [round(w / long), round(w / ratio / long)] };
+}
+
+/** How large a photo is printed: 1 is one of its own pixels (`px`) to a dot. */
+export const scaleOf = (it: PhotoItem, page: Page, px: Size): number => (it.size[0] * Math.max(page.w, page.h) * page.dpi) / (px.w * whole(it)[2]);
+
+/** Above this a photo is said to be larger than its pixels: not for a rounding. */
+export const OVER = 1.005;
+export const percent = (scale: number): string => `${scale < 0.0995 ? (scale * 100).toFixed(1) : Math.round(scale * 100)}%`;
+
+/** The least change that makes both sides ones a page may have. */
+const allowed = (w: number, h: number) => (Math.max(w, h) > 60 ? 60 / Math.max(w, h) : Math.min(w, h) < 1 ? 1 / Math.min(w, h) : 1);
+
+/** A page that is one photo of `px` pixels, one of them to a dot. */
+export function fitted(slot: string, px: Size, dpi: number): Page {
+  const k = allowed(px.w / dpi, px.h / dpi) / dpi;
+  const long = Math.max(px.w, px.h);
+  const photo: PhotoItem = { id: freshId(), kind: 'photo', slot, center: [0.5, 0.5], size: [round(px.w / long), round(px.h / long)] };
+  return { ...newPage(round(px.w * k, 1000), round(px.h * k, 1000), dpi), items: [photo] };
+}
+
+/** An edit's canvas as a page: the photo of `px` pixels with its border, and what
+ *  lies on it. The canvas measures by the photo, a page by itself. */
+export function pageOf(paper: Paper, px: Size, slot: string): Page {
+  const all = paperRect(paper.border, { x: 0, y: 0, ...px });
+  const [photo, long] = [Math.max(px.w, px.h), Math.max(all.w, all.h)];
+  const length = (v: number) => round((v * photo) / long);
+  const place = (q: number[]) => q.map((v, i) => round(i % 2 ? (v * px.h - all.y) / all.h : (v * px.w - all.x) / all.w));
+  const items = (paper.item ?? [{ kind: 'photo' as const }]).map((it): Item => {
+    const id = freshId();
+    if (it.kind === 'photo') return { id, kind: 'photo', slot, center: place([0.5, 0.5]) as Pt, size: [round(px.w / long), round(px.h / long)] };
+    if (it.kind === 'text') return { ...it, id, at: place(it.at) as Pt, width: length(it.width), size: length(it.size) };
+    const { fill, fill_to, turn, line, ...rest } = it;
+    const paint = { ...(fill ? { fill: fill_to ? { from: fill, to: fill_to, ...(turn ? { turn } : {}) } : fill } : {}), ...(line ? { line: length(line) } : {}) };
+    if (rest.shape === 'path') return { ...rest, ...paint, id, points: rest.points.map(place) };
+    return { ...rest, ...paint, id, center: place(rest.center) as Pt, size: rest.size.map(length) as Pt };
+  });
+  const n = perInch(paper, px);
+  const k = allowed(all.w / n, all.h / n) / n;
+  return { ...newPage(round(all.w * k, 1000), round(all.h * k, 1000), clamp(Math.round(paper.dpi ?? DPI), 36, 1200)), fill: paper.color, items };
 }
 
 /**
@@ -293,7 +355,7 @@ export function arranged(p: Page, ratioOf: (slot: string) => number, turn: numbe
 }
 
 /** What the list calls it. */
-export const nameOf = (it: TextItem | ShapeItem): string => (it.kind === 'shape' && !it.fill && it.shape === 'rect' ? 'Border' : itemName(plain(it)));
+export const nameOf = (it: TextItem | ShapeItem): string => (it.kind === 'shape' && it.rule ? 'Line' : it.kind === 'shape' && !it.fill && it.shape === 'rect' ? 'Border' : itemName(plain(it)));
 
 /** The nearest line for a box to settle on, and how far it is: `[by, line]`. */
 export function snap(edges: number[], lines: number[], within: number): [number, number] | null {

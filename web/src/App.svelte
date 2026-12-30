@@ -54,7 +54,9 @@
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
-  import { choose, type Choose, exportsSelection, keepShown, sweep } from './lib/select';
+  import { choose, type Choose, keepShown, sweep } from './lib/select';
+  import { strip } from './lib/strip.svelte';
+  import type { Cell, Kept } from './lib/strip';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -80,7 +82,8 @@
   import { app as editApp } from './editor/lib/app.svelte';
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
-  import SelectBar from './components/SelectBar.svelte';
+  import FilmMark from './components/FilmMark.svelte';
+  import Strip from './components/Strip.svelte';
   import { Check, Columns2, LayoutTemplate } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
@@ -105,8 +108,7 @@
   import LayoutPage from './layouts/LayoutPage.svelte';
   import PageSize from './layouts/PageSize.svelte';
   import Shelf from './layouts/Shelf.svelte';
-  import Tray from './layouts/Tray.svelte';
-  import { editOf, pictureUrl } from './layouts/api';
+  import { editOf, pictureUrl, type Listed } from './layouts/api';
   import { layouts } from './layouts/layouts.svelte';
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
@@ -146,9 +148,10 @@
   let below = $state(false);
   let photos = $state<Photo[]>([]);
   let loupe = $state<number | null>(null); // index into shown
-  // The loupe over the selection only (select mode's View), or null for
-  // the whole grid. Kept only while the loupe shows one of its photos.
-  let loupeList = $state<Photo[] | null>(null);
+  // The photo view over the strip's photos (View), which may be in other
+  // folders than the open one: a list of its own, with no address.
+  let viewing = $state.raw<{ list: Kept[]; at: number } | null>(null);
+  const viewed = $derived(viewing?.list[viewing.at] ?? null);
   // Undo (D-32): what each change replaced, newest last. Cleared when the
   // folder changes. (Not called `history`: that is the browser's.)
   let undoStack = $state<UndoStep[]>([]);
@@ -193,9 +196,6 @@
   );
   const shown = $derived(
     members ? bursted.cells.filter((p) => stackFiles(p).some((f) => members!.has(f.id))) : bursted.cells,
-  );
-  const loupeIn = $derived(
-    loupeList && loupe !== null && shown[loupe] && loupeList.includes(shown[loupe]) ? loupeList : null,
   );
 
   /** A photo's files: a closed stack's all, otherwise itself. */
@@ -261,7 +261,7 @@
       openStacks = next;
     }
     if (at) cursor = cellOf(at);
-    selected = keepShown(selected, shownIds());
+    ring = keepShown(ring, shownIds());
   }
 
   /** The grid index of the cell showing `p`: itself, or the closed stack
@@ -283,9 +283,10 @@
 
   // --- layouts (SPEC section 16) ---------------------------------------------
   //
-  // The Layouts key opens the shelf; New makes the grid's taps pick photos, from
-  // any folder, for a page. The page has an address of its own (#/layout/<id>)
-  // over the folder it was opened from, which stays as it was under it.
+  // The strip's Layout tool, or a photo's Layout key in the editor, asks for a
+  // page's size and opens it with those photos. The page has an address of its
+  // own (#/layout/<id>) over the folder, or the editor, it was opened from, which
+  // stays as it was under it. In the grid a photo's layouts lie under it.
 
   /** The address says a layout is open. */
   let onLayout = $state(false);
@@ -293,41 +294,93 @@
   let gridHash = '#/';
   const layoutHash = (id: number) => `#/layout/${id}`;
 
-  function layoutsKey() {
-    if (layouts.picking) layouts.stopPicking();
-    else layouts.shelf = true;
+  /** The Layout tool: the strip's photos on a new page, or on the one they are
+   *  being picked for. With nothing on the strip, every layout there is. */
+  async function layStrip() {
+    const photos = strip.photos.map((e) => e.one);
+    const pages = strip.layouts.map((l) => l.id);
+    if (layouts.adding) {
+      const id = await layouts.addTo(photos.map((p) => p.id), pages);
+      if (id !== null) goTo(layoutHash(id));
+    } else if (!strip.list.length) layouts.shelf = { of: null };
+    else layouts.sizing = { photos, layouts: pages };
   }
-  function pickFor(more: boolean) {
-    layouts.startPicking(more);
-    clearSelection();
-    if (onLayout) goTo(gridHash);
+  /** More photos for the open layout: picked in the grid, on the strip. */
+  function pickMore() {
+    if (!layouts.open) return;
+    layouts.adding = { id: layouts.open.id, name: layouts.name };
+    const there = new Set(layouts.slots.flatMap((s) => (s.photo_id === null ? [] : [s.photo_id])));
+    const pages = new Set(layouts.slots.map((s) => s.layout_id));
+    strip.list = strip.list.filter((e) => (e.kind === 'photo' ? !there.has(e.one.id) : !pages.has(e.layout.id)));
+    strip.on = strip.tools = true;
+    editing = editList = viewing = compare = null;
+    goTo(gridHash);
   }
-  /** A tap on cell `i` while picking: a closed stack gives the file Edit opens. */
-  function pickCell(i: number) {
-    if (shown[i]) layouts.pick(toEdit(shown[i]));
+  function stopAdding() {
+    const id = layouts.adding?.id;
+    layouts.adding = null;
+    if (id !== undefined) goTo(layoutHash(id));
   }
-  const pickedCells = $derived(new Set(layouts.picking ? shown.filter((c) => filesOf(c).some((f) => layouts.picked.has(f.id))).map((c) => c.id) : []));
-  let pickBase: typeof layouts.tray = [];
-  function pickRun(from: number, to: number, _add: boolean, phase: 'start' | 'move' | 'end') {
-    if (phase === 'start') pickBase = layouts.tray;
-    const have = new Set(pickBase.map((p) => p.id));
-    const run = shown.slice(Math.min(from, to), Math.max(from, to) + 1).map(toEdit);
-    layouts.tray = [...pickBase, ...run.filter((p) => !have.has(p.id))];
+  /** The editor's Layout key: the photo's layouts, or none yet, a new one. */
+  async function layPhoto() {
+    const p = editing !== null ? editPhotos[editing] : undefined;
+    if (!p) return;
+    await editStore.flush();
+    // A canvas from before layouts becomes one, everything where it was.
+    const paper = editStore.paper;
+    if (paper) {
+      const id = await layouts.fromPaper(p.id, paper);
+      if (id === null) return delivery.say('Not made', layouts.error);
+      editStore.takePaper();
+      await editStore.flush();
+      await layouts.catchUp(id);
+      return goTo(layoutHash(id));
+    }
+    if (layoutsOn.has(p.id)) layouts.shelf = { of: p };
+    else layouts.sizing = { photos: [p], layouts: [] };
   }
-  async function pickingDone() {
-    if (layouts.adding === null) return void (layouts.sizing = true);
-    const id = await layouts.addPicked();
+  async function makeLayout(w: number, h: number, dpi: number, fit: boolean) {
+    const id = await layouts.make(w, h, dpi, fit);
     if (id !== null) goTo(layoutHash(id));
   }
-  function stopPicking() {
-    const id = layouts.adding;
-    layouts.stopPicking();
-    if (id !== null) goTo(layoutHash(id));
+
+  /** Which layouts each photo is on. */
+  const layoutsOn = $derived.by(() => {
+    const on = new Map<number, Listed[]>();
+    for (const l of layouts.list) for (const id of l.photos) on.set(id, [...(on.get(id) ?? []), l]);
+    return on;
+  });
+  /** The photos whose layouts are unfolded in the grid. */
+  let unfolded = $state.raw<ReadonlySet<number>>(new Set());
+  /** The layouts under a cell: those of any of its files. */
+  function layoutsUnder(p: Photo): { list: Listed[]; open: boolean } | null {
+    if (!layoutsOn.size) return null;
+    const files = filesOf(p);
+    const list = [...new Set(files.flatMap((f) => layoutsOn.get(f.id) ?? []))];
+    return list.length ? { list, open: files.some((f) => unfolded.has(f.id)) } : null;
   }
-  async function makeLayout(w: number, h: number, dpi: number) {
-    const id = await layouts.make(w, h, dpi);
-    if (id !== null) goTo(layoutHash(id));
+  function unfold(p: Photo) {
+    const ids = filesOf(p).map((f) => f.id);
+    const next = new Set(unfolded);
+    const open = ids.some((id) => next.has(id));
+    for (const id of ids) if (open) next.delete(id);
+      else next.add(id);
+    unfolded = next;
   }
+  /** A layout's own cell: opened, or with the strip out put on it as it is. */
+  function tapLayout(l: Listed) {
+    if (strip.on) strip.toggleLayout(l);
+    else goTo(layoutHash(l.id));
+  }
+  $effect(() => {
+    const now = layouts.list;
+    untrack(() => strip.meetLayouts(now));
+  });
+  $effect(() => {
+    const p = editing !== null ? editPhotos[editing] : undefined;
+    editStore.layouts = p ? (layoutsOn.get(p.id)?.length ?? 0) : 0;
+  });
+
   /** The layout the open photo was exported from, if it was. */
   const madeFrom = $derived(loupe !== null && shown[loupe] ? layouts.list.find((l) => l.exports.includes(shown[loupe!].id)) : undefined);
 
@@ -337,6 +390,8 @@
     const [l, s] = [layouts.open, layouts.slotOf(slot)];
     if (!l || !s) return;
     try {
+      if (s.layout_id !== null) return goTo(layoutHash(s.layout_id));
+      if (s.photo_id === null) return;
       const photo = await getPhoto(s.photo_id);
       if (!editable(photo)) return sayLeftOut([photo]);
       const at = editOf(l.id, slot);
@@ -366,6 +421,13 @@
   // under the top bar, whose green tab becomes Export and whose breadcrumbs
   // leave it.
 
+  /** View's Edit: the strip's photos, from the one in view. */
+  function editViewed() {
+    if (!viewed) return;
+    if (!editable(viewed.one)) return sayLeftOut([viewed.one]);
+    editThese(strip.photos, viewed.one);
+  }
+
   /** The editor, for the green tab's Export. */
   let editor = $state<Editor>();
 
@@ -390,10 +452,9 @@
    *  selected, and the strip of the open photo, stay on the same cells. */
   function keepCells() {
     const cells = new Map(shown.flatMap((c) => stackFiles(c).map((f) => [f.id, c] as const)));
-    selected = new Set([...selected].map((id) => cells.get(id)?.id ?? id));
-    if (loupeList) loupeList = loupeList.map((p) => cells.get(p.id) ?? p);
+    ring = new Set([...ring].map((id) => cells.get(id)?.id ?? id));
   }
-  const editPhotos = $derived((editList ?? shown).filter(editable).map(toEdit));
+  const editPhotos = $derived(editList ? editList.filter(editable) : shown.filter(editable).map(toEdit));
 
   /** Say which of these are glitchRx's to edit, if any are. */
   function sayLeftOut(list: Photo[]) {
@@ -406,27 +467,28 @@
     if (i === null || !shown[i]) return;
     if (!editable(shown[i])) return sayLeftOut([shown[i]]);
     if (loupe !== null) closePhoto();
-    compare = null;
+    viewing = compare = null;
     cursor = i;
     editList = null;
     editAs = editChoice();
     editing = editPhotos.indexOf(toEdit(shown[i]));
   }
 
-  /** Edit the selection: one photo with the grid in the strip, or several
-   *  as a strip of their own, starting from the one last chosen. */
+  /** Edit the selection: one photo with the grid in the strip, or the strip's
+   *  photos as a list of their own, starting from the one last chosen. */
   function editSelection() {
-    const chosen = shown.filter((p) => selected.has(p.id));
-    const list = chosen.filter(editable);
-    sayLeftOut(chosen);
-    if (list.length === 0) return;
-    if (list.length === 1) return openEdit(shown.indexOf(list[0]));
-    const from = cursor !== null ? list.indexOf(shown[cursor]) : -1;
+    if (!strip.on) return openEdit(shown.findIndex((p) => ring.has(p.id)));
+    if (!strip.photos.length && strip.layouts[0]) return goTo(layoutHash(strip.layouts[0].id));
+    sayLeftOut(strip.photos.map((e) => e.one));
+    editThese(strip.photos, cursor !== null ? shown[cursor] : null);
+  }
+  function editThese(from: Kept[], at: Photo | null) {
+    const list = from.filter((e) => editable(e.one));
+    if (!list.length) return;
     if (loupe !== null) closePhoto();
-    compare = null;
-    editList = list;
-    editAs = editChoice();
-    editing = Math.max(0, from);
+    viewing = compare = null;
+    editList = list.map((e) => e.one);
+    editing = Math.max(0, list.findIndex((e) => e.files.some((f) => f.id === at?.id)));
   }
 
   function closeEdit() {
@@ -435,9 +497,8 @@
     if (i !== null) {
       cursor = i;
       // Back in the grid on the photo last edited, unless several were.
-      if (byTouch() && !info) clearSelection();
-      else if (selected.size <= 1) selected = new Set([shown[i].id]);
-      else keepCells();
+      if (byTouch() && !info) clearRing();
+      else ring = new Set([shown[i].id]);
     }
     editing = null;
     editList = null;
@@ -469,19 +530,24 @@
 
   /** A saved edit: the photo's thumbnails change, here and in the grid. */
   function editSaved(id: number, edited: number | null) {
-    const p = photos.find((q) => q.id === id);
-    if (p) p.edited = edited;
+    for (const p of [photos.find((q) => q.id === id), strip.find(id)]) if (p) p.edited = edited;
   }
 
   /** The open photo beside the next one. */
   function compareNext() {
-    if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
+    if (viewing) compare = { list: viewing.list.map((e) => e.cell), start: viewing.at, fromGrid: false };
+    else if (loupe !== null) compare = { list: shown, start: loupe, fromGrid: false };
   }
 
   function closeCompare(kept: Photo) {
     const c = compare;
     compare = null;
     if (!c) return;
+    if (viewing) {
+      const at = viewing.list.findIndex((e) => e.cell.id === kept.id);
+      if (at >= 0) viewing = { ...viewing, at };
+      return;
+    }
     const i = cellOf(kept);
     if (c.fromGrid) cursor = i;
     else if (loupe !== null) movePhoto(i ?? loupe);
@@ -517,18 +583,37 @@
   // loupe leaves the highlight where you were.
   let cursor = $state<number | null>(null);
 
-  // The selection (D-51): photo ids of the grid's cells. A tap or click
-  // chooses (lib/select.ts); Edit and the culling keys act on it. The
-  // cursor above is its anchor: the one last chosen.
-  let selected = $state(new Set<number>());
+  // The selection (D-51). A long press, a second photo (Ctrl, Shift, a sweep) or
+  // the film key takes the strip out: what is selected is then what is on it, from
+  // any folder, a tap adds or takes out, and its tools act on it. Put away (Done,
+  // Escape) it keeps its photos. Without it there is only the `ring`: the photo
+  // last clicked, by its cell, which Edit and the culling keys act on. The cursor
+  // above is the anchor: the one last chosen.
+  let ring = $state.raw(new Set<number>());
+  const NONE: ReadonlySet<number> = new Set();
+  /** The cells with a file on the strip, whether it is out or not. */
+  const onStrip = $derived(strip.ids.size ? new Set(shown.filter((c) => filesOf(c).some((f) => strip.ids.has(f.id))).map((c) => c.id)) : NONE);
+  const selected = $derived(strip.on ? onStrip : ring);
   const shownIds = () => shown.map((p) => p.id);
+  const asCell = (p: Photo): Cell => ({ cell: p, files: filesOf(p), one: toEdit(p) });
 
-  // Select mode (D-51, Phil, 2026-12-04): on a phone a tap opens and a
-  // long press starts selecting; the bar along the bottom then acts on the
-  // selection. `touchUI`: the grid was last used by finger, so returning
-  // from the loupe or the editor leaves nothing selected (a ring there
-  // would look like select mode).
-  let selectMode = $state(false);
+  /** Select these cells of the grid. More than one takes the strip out. */
+  function select(next: ReadonlySet<number>) {
+    if (!strip.on && next.size <= 1) {
+      ring = new Set(next);
+      return;
+    }
+    const was = onStrip;
+    // What is on it from before it came out stays.
+    if (strip.on) strip.drop(shown.filter((c) => was.has(c.id) && !next.has(c.id)).flatMap(filesOf));
+    strip.add(shown.filter((c) => next.has(c.id) && !was.has(c.id)).map(asCell));
+    strip.on = true;
+    ring = new Set();
+  }
+
+  // On a phone a tap opens a photo and a long press starts selecting.
+  // `touchUI`: the grid was last used by finger, so returning from the loupe or
+  // the editor leaves no ring.
   let touchUI = false;
   /** A phone or tablet (a finger is the main pointer), or the grid last
    *  used by finger: coming back to the grid starts fresh (Phil,
@@ -540,12 +625,13 @@
   function onchoose(i: number, how: Choose) {
     touchUI = how.touch;
     shiftFrom = null;
-    const r = choose(shownIds(), selected, cursor, i, how, selectMode, info);
+    keyed = false;
+    const r = choose(shownIds(), selected, cursor, i, how, strip.on, info);
     if ('open' in r) {
       openPhoto(r.open);
       return;
     }
-    selected = r.selected;
+    select(r.selected);
     cursor = r.anchor ?? cursor;
   }
 
@@ -561,13 +647,13 @@
   let resizing = $state(false);
   let infoRoom = $state(0);
   let infoSettled = $state(0);
-  const infoShown = $derived(!onLayout && !layouts.picking && folderId !== null && shown.length > 0 && editing === null && !compare);
+  const infoShown = $derived(!onLayout && folderId !== null && shown.length > 0 && editing === null && !compare);
   const infoAt = $derived(loupe ?? cursor);
+  const infoPhoto = $derived(viewed ? viewed.cell : infoAt !== null ? (shown[infoAt] ?? null) : null);
   const infoNear = $derived.by(() => {
+    if (viewing) return [viewing.list[viewing.at + 1]?.cell.id, viewing.list[viewing.at - 1]?.cell.id].filter((n) => n !== undefined);
     if (infoAt === null) return [];
-    const list = loupeIn ?? shown;
-    const at = list.indexOf(shown[infoAt]);
-    return [list[at + 1]?.id, list[at - 1]?.id].filter((n) => n !== undefined);
+    return [shown[infoAt + 1]?.id, shown[infoAt - 1]?.id].filter((n) => n !== undefined);
   });
   function readInfo(): boolean {
     try {
@@ -584,23 +670,23 @@
     } catch {
       /* not remembered; fine */
     }
-    if (loupe !== null || selectMode) return;
+    if (loupe !== null || viewing || strip.on) return;
     // In the grid it needs a photo: the current one, or the first in view.
     if (info && infoAt === null) showInfoOf(Math.max(0, gridFirstVisible));
     // Closed on a phone: a clear grid again, where a tap opens.
-    else if (!info && byTouch()) clearSelection();
+    else if (!info && byTouch()) clearRing();
   }
 
   /** On a phone the ring is only the open bar's photo, not a selection to
    *  clear: the filter deck says nothing of it, or it would grow a row and
    *  push the grid down as the bar opens. */
-  const infoRing = $derived(info && selected.size === 1 && byTouch());
+  const infoRing = $derived(info && ring.size === 1 && byTouch());
 
   /** The grid's photo in the bar, wearing the ring. */
   function showInfoOf(i: number) {
     if (!shown[i]) return;
     cursor = i;
-    selected = new Set([shown[i].id]);
+    if (!strip.on) ring = new Set([shown[i].id]);
   }
 
   /** The bar, open, with the cursor in its keyword field (K). */
@@ -611,40 +697,40 @@
 
   /** Enter in an empty keyword field: the next photo, or the one before. */
   function infoStep(dir: 1 | -1) {
+    if (viewing) return viewTo(viewing.at + dir);
     if (infoAt === null) return;
     if (loupe === null) {
       showInfoOf(infoAt + dir);
       return;
     }
-    const list = loupeIn ?? shown;
-    const to = list[list.indexOf(shown[loupe]) + dir];
-    const i = to ? cellOf(to) : null;
-    if (i !== null) movePhoto(i);
+    if (shown[loupe + dir]) movePhoto(loupe + dir);
   }
 
-  /** A cell was held down: select mode, starting with it (or, already in
-   *  select mode, adding it, so a hold and slide adds a run, 0.11.0). */
+  /** A cell was held down: the strip comes out with it on it (or, already out,
+   *  it is added, so a hold and slide adds a run, 0.11.0). */
   function onhold(i: number) {
     touchUI = true;
-    const starting = !selectMode;
-    selected = selectMode ? new Set(selected).add(shown[i].id) : new Set([shown[i].id]);
-    selectMode = true;
+    keyed = false;
+    const starting = !strip.on;
+    strip.add([asCell(shown[i])]);
+    strip.on = true;
+    ring = new Set();
     cursor = i;
-    // The bottom bar closes: with the selection's own bar there too, it
-    // would leave about one row of photos to choose from.
+    // The bottom bar closes: with the strip there too, it would leave about
+    // one row of photos to choose from.
     if (starting && info) toggleInfo();
   }
 
   // Sweeping (0.11.0): a drag across the grid selects the run it covers,
-  // added to what was selected when it began (`sweepBase`), or in place
-  // of it for a plain mouse drag, as in Finder.
-  let sweepBase = new Set<number>();
+  // added to what is on the strip (`sweepBase`).
+  let sweepBase: ReadonlySet<number> = NONE;
   function onsweep(from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') {
     if (phase === 'start') {
-      sweepBase = add ? new Set(selected) : new Set();
+      sweepBase = new Set([...onStrip, ...(add ? ring : [])]);
       cursor = from;
+      keyed = false;
     }
-    selected = sweep(shownIds(), sweepBase, from, to);
+    select(sweep(shownIds(), sweepBase, from, to));
     if (phase === 'end') {
       cursor = to;
       shiftFrom = from;
@@ -654,23 +740,35 @@
   /** Every photo shown, selected (Ctrl+A, or Select all in select mode). */
   function selectAll() {
     if (!shown.length) return;
-    selected = new Set(shownIds());
+    strip.add(shown.map(asCell));
+    strip.on = true;
+    ring = new Set();
     if (cursor === null) cursor = 0;
   }
 
   // Shift with an arrow key grows the selection from where it began, as
   // in Finder: `shiftFrom` is that cell, kept while Shift-arrows go on.
   let shiftFrom: number | null = null;
+  let shiftBase: ReadonlySet<number> = NONE;
+  /** The arrow keys moved the cursor: with the strip out the grid draws it. */
+  let keyed = $state(false);
 
-  // Deselecting the last photo (or a filter hiding it) ends select mode.
-  $effect(() => {
-    if (selectMode && selected.size === 0) selectMode = false;
-  });
-
-  function clearSelection() {
-    selected = new Set();
-    selectMode = false;
+  function clearRing() {
+    ring = new Set();
     cursor = null;
+  }
+  /** The film key, Done and Escape: the strip out, or away with what is on it. */
+  function toggleStrip() {
+    if (strip.on) {
+      strip.hide();
+      layouts.adding = null;
+    } else {
+      // The photo with the ring is the first on it.
+      strip.add(shown.filter((p) => ring.has(p.id)).map(asCell));
+      strip.on = true;
+      if (info) toggleInfo();
+    }
+    clearRing();
   }
 
   // A click on the grid's empty space (between or below the photos)
@@ -684,8 +782,8 @@
     downOnEmpty = e.pointerType === 'mouse' && e.button === 0 && empty(e.target);
   }
   function stageClick(e: MouseEvent) {
-    if (downOnEmpty && empty(e.target) && !e.shiftKey && !e.metaKey && !e.ctrlKey && selected.size > 0) {
-      clearSelection();
+    if (downOnEmpty && empty(e.target) && !e.shiftKey && !e.metaKey && !e.ctrlKey && !strip.on && ring.size > 0) {
+      clearRing();
     }
     downOnEmpty = false;
   }
@@ -693,18 +791,27 @@
   /** What every selected photo shares, for the select bar's keys: a flag,
    *  rating or color shows lit only when all have it. */
   const sharedDecision = $derived.by((): Decision => {
-    const cells = shown.filter((p) => selected.has(p.id));
+    const cells = strip.photos.map((e) => e.cell);
     const [a] = cells;
     const all = <K extends keyof Decision>(k: K) => (a !== undefined && cells.every((c) => c[k] === a[k]) ? a[k] : null);
     return { flag: all('flag') ?? 0, rating: all('rating') ?? 0, color: all('color') };
   });
 
-  /** View the selection in the loupe, one by one, from the first. */
-  function viewSelection() {
-    const list = shown.filter((p) => selected.has(p.id));
-    if (!list.length) return;
-    loupeList = list;
-    void showLoupe(list[0]);
+  /** View the strip's photos one by one, from the first. */
+  function viewStrip() {
+    if (strip.photos.length) viewing = { list: strip.photos, at: 0 };
+    else if (strip.layouts[0]) goTo(layoutHash(strip.layouts[0].id));
+  }
+  function viewTo(at: number) {
+    clearTimeout(pendingTimer);
+    pendingTo = null;
+    if (viewing?.list[at]) viewing = { ...viewing, at };
+  }
+  function decideViewed(patch: DecisionPatch, advance: boolean) {
+    if (!viewing || !viewed) return;
+    const next = viewing.at + 1;
+    if ((advance || settings.auto_advance) && viewing.list[next]) moveSoon(next, patch);
+    void change(viewed.cell, viewed.files, patch);
   }
 
   // The grid's scroll position, 0 to 1, for the position line; null when
@@ -752,7 +859,7 @@
 
   /** Where the position line stops: at the top bar's green tab (TopBar). */
   let tabEdge = $state(0);
-  const position = $derived(shown.length < 2 || loupe !== null || onLayout ? null : scrolled);
+  const position = $derived(shown.length < 2 || loupe !== null || viewing || onLayout ? null : scrolled);
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
@@ -796,9 +903,9 @@
     }
   }
 
-  /** Select mode's Keywords: the sheet, for the selected photos. */
+  /** The strip's Keywords: the sheet, for its photos. */
   function keywordSelection() {
-    void keywordsSheet?.show(shown.filter((p) => selected.has(p.id)).map((p) => p.id));
+    if (strip.photos.length) void keywordsSheet?.show(strip.photos.map((e) => e.cell.id));
   }
 
   /** The sheet put a keyword on or took it off some photos: one undo step,
@@ -807,7 +914,7 @@
     forgetDetails(change.ids);
     const lead =
       (cursor !== null && change.ids.includes(shown[cursor]?.id) ? shown[cursor] : null) ??
-      photos.find((p) => p.id === change.ids[0]);
+      photoOf(change.ids[0]);
     if (!lead) return;
     const now = { flag: lead.flag, rating: lead.rating, color: lead.color };
     undoStack = remember(undoStack, { id: lead.id, before: now, keyword: change }, now);
@@ -827,25 +934,43 @@
     setTimeout(poll, 300);
   }
 
-  /** Whether Export takes only the selection (the toolbar's key and select
-   *  mode's alike). */
-  const onlySelected = $derived(exportsSelection(selected.size, selectMode));
+  /** Whether the toolbar's Export takes only what is on the strip. */
+  const onlySelected = $derived(strip.on && strip.photos.length > 0);
 
-  /** Export the selection, or the photos in view (SPEC D-30), into a
+  /** Export the strip's photos, or those in view (SPEC D-30), into a
    *  subfolder named after this folder unless changed. Photos that no longer
    *  match the filter are offered separately. */
   function openExport() {
     const name = folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName;
-    const cells = onlySelected ? shown.filter((p) => selected.has(p.id)) : shown;
+    if (onlySelected) {
+      return exportDialog?.show({
+        ids: strip.photos.flatMap((e) => e.files).map((p) => p.id),
+        stale: [],
+        cells: strip.photos.map((e) => e.cell.id),
+        staleCells: [],
+        subfolder: name,
+      });
+    }
+    const stale = members ? shown.filter((p) => mismatch(p, filter, judge)) : [];
     exportDialog?.show({
       // A stack exports all its files (D-25).
-      ids: cells.flatMap(filesOf).map((p) => p.id),
-      stale: members ? cells.filter((p) => mismatch(p, filter, judge)).flatMap(filesOf).map((p) => p.id) : [],
+      ids: shown.flatMap(filesOf).map((p) => p.id),
+      stale: stale.flatMap(filesOf).map((p) => p.id),
       // A contact sheet shows the cells: a stack once, by its cover.
-      cells: cells.map((p) => p.id),
-      staleCells: members ? cells.filter((p) => mismatch(p, filter, judge)).map((p) => p.id) : [],
+      cells: shown.map((p) => p.id),
+      staleCells: stale.map((p) => p.id),
       subfolder: name,
     });
+  }
+  /** The strip's Export. Layouts alone: theirs, as pages. */
+  function exportStrip() {
+    const [first] = strip.layouts;
+    if (first && !strip.photos.length) {
+      layouts.exportNext = true;
+      return goTo(layoutHash(first.id));
+    }
+    if (first) delivery.tell('Photos only', 'A layout is exported from its own page');
+    openExport();
   }
 
   const folder = $derived(current?.folder.id === folderId ? current.folder : null);
@@ -896,7 +1021,7 @@
   }
   const crumbs = $derived(
     onLayout
-    ? [{ label: folder?.path?.split('/').at(-1) || (allOpen || folderId !== null ? libraryName : 'Folders'), back: true }, { label: copyOpen ? copyOpen.photo.name : layouts.name || 'Layout' }]
+    ? [{ label: (editing !== null && editPhotos[editing]?.name) || folder?.path?.split('/').at(-1) || (allOpen || folderId !== null ? libraryName : 'Folders'), back: true }, { label: copyOpen ? copyOpen.photo.name : layouts.name || 'Layout' }]
     : importing.open !== null
     ? [{ label: 'Folders', href: '#/' }, { label: importing.card?.name ?? 'Card' }]
     : crumbsFor({
@@ -904,7 +1029,7 @@
       below,
       all: allOpen,
       library: libraryName,
-      photo: (editing !== null ? editPhotos[editing] : loupe !== null && shown[loupe] ? rawFirst(stackFiles(shown[loupe]))[0] : null) ?? null,
+      photo: (editing !== null ? editPhotos[editing] : viewed ? viewed.one : loupe !== null && shown[loupe] ? rawFirst(stackFiles(shown[loupe]))[0] : null) ?? null,
       idOf: (path) => known.get(path),
     }),
   );
@@ -913,6 +1038,7 @@
     if (copyOpen) return void closeCopy();
     if (onLayout) return goTo(gridHash);
     if (editing !== null) closeEdit();
+    else if (viewing) viewing = null;
     else closePhoto();
   }
 
@@ -976,11 +1102,12 @@
     compare = null;
     editing = null;
     editList = null;
-    cursor = null;
-    selected = new Set();
-    selectMode = false;
-    loupeList = null;
+    clearRing();
+    viewing = null;
+    strip.meet(photos);
     undoStack = [];
+    touched.clear();
+    unfolded = new Set();
     openStacks = new Set();
     openBursts = new Set();
     // A new folder starts unfiltered (Phil, 2026-12-01), unless its
@@ -1062,9 +1189,8 @@
     }
     if (p === null) {
       pushedPhoto = false;
-      loupeList = null;
       // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
-      if (loupe !== null && byTouch()) clearSelection();
+      if (loupe !== null && byTouch()) clearRing();
     }
     const i = p === null ? -1 : cellWith(p);
     loupe = i >= 0 ? i : null;
@@ -1091,6 +1217,7 @@
           return;
         }
         photos.push(...chunk);
+        strip.meet(photos);
         // Under a filter, new arrivals that match join it.
         if (members) {
           const keep = members;
@@ -1221,7 +1348,14 @@
   function flushMove() {
     if (pendingTo === null) return;
     const to = pendingTo;
-    movePhoto(to);
+    if (viewing) viewTo(to);
+    else movePhoto(to);
+  }
+  function moveSoon(to: number, patch: DecisionPatch) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pendingTo = to;
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
   }
 
   function movePhoto(i: number) {
@@ -1267,7 +1401,7 @@
     members = isActive(f) ? new Set(photos.filter((p) => matches(p, f, judge)).map((p) => p.id)) : null;
     const i = currentId === null ? -1 : cellWith(currentId);
     cursor = i >= 0 ? i : null;
-    selected = keepShown(selected, shownIds());
+    ring = keepShown(ring, shownIds());
     if (cursor === null) gridEl?.scrollTo(0, 0);
     if (updateAddress) history.replaceState(null, '', hashFor(null));
   }
@@ -1280,37 +1414,32 @@
    *  on by its own keys). */
   async function decide(i: number, patch: DecisionPatch, advance: boolean, auto = true) {
     const photo = shown[i];
-    // The next photo: in the grid's order, or the selection's in View.
-    const at = loupe !== null && loupeIn ? loupeIn.indexOf(photo) : -1;
-    const next = at >= 0 ? (loupeIn![at + 1] ? cellOf(loupeIn![at + 1]) : null) : i + 1 < shown.length ? i + 1 : null;
+    const next = i + 1 < shown.length ? i + 1 : null;
     // Shift advances once; auto-advance always does. In the loupe that
     // shows the next photo; in the grid it moves the highlight.
     if ((advance || (auto && settings.auto_advance)) && next !== null) {
-      if (loupe !== null) {
-        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        pendingTo = next;
-        clearTimeout(pendingTimer);
-        pendingTimer = setTimeout(flushMove, stampFor(patch) && !still ? HOLD_MS : 0);
-      } else {
+      if (loupe !== null) moveSoon(next, patch);
+      else {
         cursor = next;
-        if (!touchUI) selected = new Set([shown[next].id]);
+        if (!touchUI) ring = new Set([shown[next].id]);
       }
     }
     // A stack is decided as one: every file gets the change (D-22).
     await change(photo, filesOf(photo), patch);
   }
 
-  /** Decide every selected photo at once (D-51): one change, so one undo
-   *  takes it back. No confirmation: the photos stay selected and their
-   *  marks change at once, so a mistake shows. The anchor photo is the
-   *  one a toggle (a color pressed again) is judged by. */
-  function decideSelected(patch: DecisionPatch) {
-    const cells = shown.filter((p) => selected.has(p.id));
-    if (!cells.length) return;
-    const lead = cursor !== null && selected.has(shown[cursor]?.id) ? shown[cursor] : cells[0];
-    const files = [...new Map(cells.flatMap(filesOf).map((f) => [f.id, f])).values()];
-    return change(lead, files, patch);
+  /** Decide every photo on the strip at once (D-51): one change, so one undo
+   *  takes it back. No confirmation: they stay selected and their marks change
+   *  at once, so a mistake shows. */
+  function decideStrip(patch: DecisionPatch) {
+    if (!strip.photos.length) return;
+    return change(strip.photos[0].cell, strip.photos.flatMap((e) => e.files), patch);
   }
+
+  /** Photos changed since the folder was opened: undo may have to reach one
+   *  that is in another folder, and off the strip by now. */
+  const touched = new Map<number, Photo>();
+  const photoOf = (id: number): Photo | undefined => photos.find((p) => p.id === id) ?? strip.find(id) ?? touched.get(id);
 
   /** Decide a frame in compare: it may be folded into a closed burst, so
    *  not in the grid; its stack's files change with it. */
@@ -1324,7 +1453,10 @@
   async function change(photo: Photo, files: Photo[], patch: DecisionPatch) {
     const befores = files.map((f) => ({ id: f.id, before: { flag: f.flag, rating: f.rating, color: f.color } }));
     const before = befores.find((b) => b.id === photo.id)?.before ?? befores[0].before;
-    for (const f of files) Object.assign(f, patch);
+    for (const f of files) {
+      Object.assign(f, patch);
+      touched.set(f.id, f);
+    }
     const others = befores.filter((b) => b.id !== photo.id);
     const step: UndoStep = { id: photo.id, before, also: others.length ? others : undefined };
     undoStack = remember(undoStack, step, photo);
@@ -1348,9 +1480,9 @@
    *  saved into each photo's edit; one undo step puts every edit back.
    *  Turns wait for the one before, so two quick presses turn twice. */
   let turning: Promise<void> = Promise.resolve();
+  /** `chosen`: of a RAW and JPEG shot, the file Edit opens. */
   function turnPhotos(chosen: Photo[], dir: 1 | -1) {
-    // Of a RAW and JPEG shot, the file Edit opens.
-    const targets = chosen.filter(editable).map(toEdit);
+    const targets = chosen.filter(editable);
     sayLeftOut(chosen);
     if (!targets.length) return;
     const lead = targets[0];
@@ -1365,6 +1497,7 @@
           turned.forEach((t, k) => {
             if (t.status === 'fulfilled') {
               part[k].edited = t.value.edited;
+              touched.set(part[k].id, part[k]);
               done.push({ id: part[k].id, ...t.value });
             } else error = String(t.reason instanceof Error ? t.reason.message : t.reason);
           });
@@ -1380,10 +1513,7 @@
 
   /** Turn the selected photos (the select bar, and [ ] in the grid). */
   function turnSelected(dir: 1 | -1) {
-    turnPhotos(
-      shown.filter((p) => selected.has(p.id)),
-      dir,
-    );
+    turnPhotos(strip.on ? strip.photos.map((e) => e.one) : shown.filter((p) => ring.has(p.id)).map(toEdit), dir);
   }
 
   /** Undo the last change (D-32): go back to that photo (in the loupe it
@@ -1395,11 +1525,14 @@
     undoStack = undoStack.slice(0, -1);
     const target = photos.find((p) => p.id === step.id);
     const i = target ? cellOf(target) : null;
-    if (i !== null && compare === null) {
+    const seen = viewing ? viewing.list.findIndex((e) => e.files.some((f) => f.id === step.id)) : -1;
+    if (viewing) {
+      if (seen >= 0) viewTo(seen);
+    } else if (i !== null && compare === null) {
       if (loupe !== null) movePhoto(i);
       else {
         cursor = i;
-        if (selected.size <= 1 && !selectMode && !touchUI) selected = new Set([shown[i].id]);
+        if (!strip.on && !touchUI) ring = new Set([shown[i].id]);
       }
     }
     // A keyword put on or taken off a selection: the opposite, to just
@@ -1428,7 +1561,7 @@
           Promise.allSettled(
             edits.map(async (e) => {
               const stamp = await restoreEdit(e.id, e.before, e.edited);
-              const p = photos.find((q) => q.id === e.id);
+              const p = photoOf(e.id);
               if (p) p.edited = stamp;
             }),
           ),
@@ -1451,7 +1584,7 @@
     // The photo, and the other files of its stack if it was one; any may
     // have gone from the folder since.
     const all = [{ id: step.id, before: step.before }, ...(step.also ?? [])]
-      .map((c) => ({ ...c, photo: photos.find((p) => p.id === c.id) }))
+      .map((c) => ({ ...c, photo: photoOf(c.id) }))
       .filter((c): c is typeof c & { photo: Photo } => c.photo !== undefined);
     if (!all.length) return true; // nothing left to restore
     const now = all.map((c) => ({ flag: c.photo.flag, rating: c.photo.rating, color: c.photo.color }));
@@ -1481,10 +1614,9 @@
     // works on it), unless several were selected before.
     if (loupe !== null && shown[loupe]) {
       cursor = loupe;
-      if (byTouch() && !info) clearSelection();
-      else if (selected.size <= 1) selected = new Set([shown[loupe].id]);
+      if (byTouch() && !info) clearRing();
+      else if (!strip.on) ring = new Set([shown[loupe].id]);
     }
-    loupeList = null;
     if (pushedPhoto) history.back();
     else history.replaceState(null, '', hashFor(null));
     pushedPhoto = false;
@@ -1502,13 +1634,13 @@
     // A key another view already handled (Escape that closed the editor
     // reaches here once it has gone): not the grid's.
     if (e.defaultPrevented || onLayout) return;
-    if (layouts.picking) {
-      if (e.key === 'Escape' && !layouts.sizing && !document.querySelector('dialog[open]')) stopPicking();
+    if (layouts.sizing) {
+      if (e.key === 'Escape') layouts.sizing = null;
       return;
     }
     // / opens Find with the cursor in its field (0.11.0), even when the
     // filter shows nothing.
-    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && loupe === null && editing === null && photos.length) {
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && loupe === null && !viewing && editing === null && photos.length) {
       const t = e.target as HTMLElement | null;
       if (!document.querySelector('dialog[open]') && !t?.closest('input, textarea, select')) {
         e.preventDefault();
@@ -1516,7 +1648,13 @@
         return;
       }
     }
-    if (loupe !== null || editing !== null || folderId === null || !shown.length) return;
+    if (loupe !== null || viewing || editing !== null || folderId === null) return;
+    if (e.key === 'Escape' && strip.on && !document.querySelector('dialog[open]') && !(e.target as HTMLElement | null)?.closest('input, textarea, select')) {
+      if (strip.tools) strip.tools = false;
+      else toggleStrip();
+      return;
+    }
+    if (!shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
       const target = e.target as HTMLElement | null;
@@ -1545,18 +1683,19 @@
     if (moved !== null) {
       e.preventDefault();
       if (e.shiftKey && cursor !== null) {
-        shiftFrom ??= cursor;
-        selected = sweep(shownIds(), new Set(), shiftFrom, moved);
+        if (shiftFrom === null) [shiftFrom, shiftBase] = [cursor, new Set(onStrip)];
+        select(sweep(shownIds(), shiftBase, shiftFrom, moved));
       } else {
         shiftFrom = null;
-        selected = new Set([shown[moved].id]);
+        if (!strip.on) ring = new Set([shown[moved].id]);
       }
       cursor = moved;
+      keyed = true;
       return;
     }
     if (e.key === 'Escape') {
       if (info) toggleInfo();
-      else clearSelection();
+      else clearRing();
       return;
     }
     if (e.code === 'KeyI' || e.code === 'KeyK') {
@@ -1567,14 +1706,23 @@
       else infoKeywords();
       return;
     }
-    if (!selected.size || cursor === null) return;
-    const cull = keyAction(e.code, e.shiftKey, shown[cursor]);
+    // With the strip out Space puts the photo at the cursor on it, or takes it off.
+    if (strip.on && e.key === ' ' && cursor !== null && !t?.closest('button:not(.cell), a')) {
+      e.preventDefault();
+      t?.blur(); // the cell clicked before: its own Space opens it
+      const p = shown[cursor];
+      if (p) onStrip.has(p.id) ? strip.drop(filesOf(p)) : strip.add([asCell(p)]);
+      return;
+    }
+    const lead = strip.on ? strip.photos[0]?.cell : cursor !== null && ring.size ? shown[cursor] : undefined;
+    if (!lead) return;
+    const cull = keyAction(e.code, e.shiftKey, lead);
     if (cull) {
       e.preventDefault();
       if (e.repeat) return;
-      // One photo moves on (auto-advance, Shift); several stay selected.
-      if (selected.size === 1 && selected.has(shown[cursor].id)) decide(cursor, cull.patch, cull.advance);
-      else decideSelected(cull.patch);
+      // One photo moves on (auto-advance, Shift); the strip's stay selected.
+      if (strip.on) void decideStrip(cull.patch);
+      else if (cursor !== null) decide(cursor, cull.patch, cull.advance);
     } else if (e.code === 'KeyE' && !e.shiftKey) {
       e.preventDefault();
       if (!e.repeat) editSelection();
@@ -1584,7 +1732,7 @@
       if (!e.repeat) turnSelected(e.code === 'BracketRight' ? 1 : -1);
     } else if (e.key === 'Enter' || e.key === ' ') {
       // A focused button (Tab) handles its own Enter / Space.
-      if (t?.closest('button, a')) return;
+      if (t?.closest('button, a') || cursor === null) return;
       e.preventDefault();
       openPhoto(cursor);
     }
@@ -1658,7 +1806,8 @@
       members = new Set(fresh.filter((p) => keep.has(p.id) || matches(p, filter, judge)).map((p) => p.id));
     }
     photos = fresh;
-    selected = keepShown(selected, shownIds());
+    strip.meet(photos);
+    ring = keepShown(ring, shownIds());
     if (cursor !== null) {
       const i = cellWith(openId);
       cursor = i >= 0 ? i : shown.length ? Math.min(cursor, shown.length - 1) : null;
@@ -1680,7 +1829,7 @@
   // How an import went is said once it is over: at once if something went
   // wrong; else when no photo is open to be covered by it.
   $effect(() => {
-    if (importing.untold && (importing.trouble || (loupe === null && editing === null))) importing.tell();
+    if (importing.untold && (importing.trouble || (loupe === null && !viewing && editing === null))) importing.tell();
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1766,11 +1915,13 @@
     window.addEventListener('beforeunload', asks);
     // A save that fails after its photo was left has no editor to say so.
     editStore.ontrouble = (name, why) => delivery.say(name, why);
+    editStore.onlay = () => void layPhoto();
     return () => {
       document.removeEventListener('visibilitychange', leaving);
       window.removeEventListener('pagehide', leaving);
       window.removeEventListener('beforeunload', asks);
       editStore.ontrouble = null;
+      editStore.onlay = null;
       window.removeEventListener('photorx-launch', openLaunched);
       clearTimeout(timer);
       window.removeEventListener('hashchange', applyHash);
@@ -1782,15 +1933,15 @@
   });
 </script>
 
-<!-- Select mode's header (D-51): how many, and Done; the first row of
-     the filter deck, under the top bar. -->
+<!-- The header while the strip is out (D-51): how many, and Done; the first
+     row of the filter deck, under the top bar. -->
 {#snippet selectHead()}
   <div class="selecthead">
-    <button class="done" onclick={clearSelection} title="Done selecting (Escape)">
+    <button class="done" onclick={toggleStrip} title="Done selecting (Escape). The strip keeps them">
       <Check size={20} strokeWidth={1.75} /> Done
     </button>
-    <span class="count">{selected.size} selected</span>
-    {#if selected.size < shown.length}
+    <span class="count">{strip.list.length.toLocaleString()} selected</span>
+    {#if onStrip.size < shown.length}
       <button class="all" onclick={selectAll} title="Select every photo shown (Ctrl+A)">Select all</button>
     {/if}
   </div>
@@ -1811,11 +1962,11 @@
     onfind={() => findSheet?.show()}
     canExport={folderId !== null && shown.length > 0}
     onexport={openExport}
-    exportCount={onlySelected ? selected.size : 0}
-    selectedCount={selectMode || infoRing ? 0 : selected.size}
-    off={selectMode || !photos.length}
-    head={selectMode ? selectHead : undefined}
-    onclearselection={clearSelection}
+    exportCount={onlySelected ? strip.photos.length : 0}
+    selectedCount={strip.on || infoRing ? 0 : ring.size}
+    off={strip.tools || !photos.length}
+    head={strip.on ? selectHead : undefined}
+    onclearselection={clearRing}
   />
 {/snippet}
 
@@ -1864,6 +2015,14 @@
           title: importing.running ? 'The import under way' : 'Import the chosen photos',
           run: () => (importing.window = importing.running ? 'copy' : 'folder'),
         }
+      : viewed
+      ? {
+          kind: 'edit',
+          enabled: true,
+          off: !editable(viewed.one),
+          title: editable(viewed.one) ? 'Edit (E)' : 'Edited in glitchRx',
+          run: editViewed,
+        }
       : loupe !== null
       ? {
           kind: 'edit',
@@ -1875,24 +2034,25 @@
       : {
           kind: 'edit',
           // Off with nothing selected: you edit what you chose (D-51).
-          enabled: folderId !== null && selected.size > 0,
-          off: selected.size > 0 && !shown.some((p) => selected.has(p.id) && editable(p)),
-          title: !selected.size
-            ? 'Select a photo to edit'
-            : selected.size === 1
-              ? `Edit ${shown.filter((p) => selected.has(p.id)).map((p) => toEdit(p).name)[0] ?? 'the photo'} (E)`
-              : `Edit the ${selected.size} selected photos, one by one (E)`,
+          enabled: folderId !== null && (strip.on ? strip.list.length > 0 : ring.size > 0),
+          off: strip.on ? strip.photos.length > 0 && !strip.photos.some((e) => editable(e.one)) : ring.size > 0 && !shown.some((p) => ring.has(p.id) && editable(p)),
+          title: strip.on
+            ? strip.list.length ? "Edit the strip's photos, one by one (E)" : 'Select a photo to edit'
+            : ring.size ? `Edit ${shown.filter((p) => ring.has(p.id)).map((p) => toEdit(p).name)[0] ?? 'the photo'} (E)` : 'Select a photo to edit',
           run: editSelection,
         }}
-    extra={folderId !== null && importing.open === null ? layoutsKeyOf : undefined}
-    tools={copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null ? photoKeys : null}
-    over={loupe !== null && editing === null && !compare}
+    extra={folderId !== null && importing.open === null ? filmKey : undefined}
+    tools={copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
+    over={(loupe !== null || !!viewing) && editing === null && !compare}
     bind:tabEdge
   />
 
   {#snippet editKeys()}<EditKeys />{/snippet}
-  {#snippet layoutsKeyOf()}
-    <button class={['icon-btn', layouts.picking ? 'raised glow lit' : 'flat']} aria-pressed={layouts.picking} aria-label="Layouts" title="Layouts" onclick={layoutsKey}><LayoutTemplate size={20} strokeWidth={1.75} /></button>
+  {#snippet filmKey()}
+    <button class={['icon-btn raised glow film', { lit: strip.on }]} aria-pressed={strip.on} aria-label="The strip: select photos" title="The strip: select photos, from any folder" onclick={toggleStrip}>
+      <FilmMark size={20} strokeWidth={1.75} />
+      {#if !strip.on && strip.list.length}<b class="held">{strip.list.length > 99 ? '99+' : strip.list.length}</b>{/if}
+    </button>
   {/snippet}
   {#snippet layoutKeys()}<LayoutKeys />{/snippet}
   {#snippet photoKeys()}
@@ -1901,7 +2061,7 @@
     {/if}
     <button
       class="icon-btn flat"
-      disabled={loupe === null || (loupeIn ? loupeIn.indexOf(shown[loupe]) + 1 >= loupeIn.length : loupe + 1 >= shown.length)}
+      disabled={viewing ? viewing.at + 1 >= viewing.list.length : loupe === null || loupe + 1 >= shown.length}
       aria-label="Compare with the next (C)"
       title="Compare with the next (C)"
       onclick={compareNext}
@@ -1983,7 +2143,13 @@
             above={subfolders.length ? subfoldersHeight : 0}
             scroller={gridEl}
             current={cursor}
-            selected={layouts.picking ? pickedCells : selected}
+            {selected}
+            marked={strip.on && keyed}
+            under={layoutsUnder}
+            anyUnder={unfolded.size > 0}
+            onunder={unfold}
+            onlayout={tapLayout}
+            layoutsOn={strip.on ? strip.layoutIds : undefined}
             labels={settings.labels}
             {groupOf}
             ontoggle={toggleGroup}
@@ -1992,25 +2158,12 @@
             bind:columns={gridColumns}
             bind:firstVisible={gridFirstVisible}
             onopen={openPhoto}
-            onchoose={layouts.picking ? pickCell : onchoose}
-            onhold={layouts.picking ? pickCell : onhold}
-            onsweep={layouts.picking ? pickRun : onsweep}
-            selecting={selectMode || layouts.picking}
+            {onchoose}
+            {onhold}
+            {onsweep}
+            selecting={strip.on}
             {opening}
           />
-          {#if selectMode && editing === null && loupe === null && !compare}
-            <SelectBar
-              decision={sharedDecision}
-              ondecide={decideSelected}
-              canUndo={undoStack.length > 0}
-              onundo={undo}
-              onview={viewSelection}
-              onedit={editSelection}
-              onexport={openExport}
-              onkeywords={keywordSelection}
-              onturn={() => turnSelected(1)}
-            />
-          {/if}
         {:else if photos.length}
           <p class="note">
             No photos here match this filter.
@@ -2029,13 +2182,28 @@
         {/if}
       {/if}
     </div>
+    {#if strip.on && folderId !== null && importing.open === null}
+      <Strip
+        decision={sharedDecision}
+        ondecide={decideStrip}
+        canUndo={undoStack.length > 0}
+        onundo={undo}
+        onturn={() => turnSelected(1)}
+        onview={viewStrip}
+        onedit={editSelection}
+        onlayout={layStrip}
+        onexport={exportStrip}
+        onkeywords={keywordSelection}
+        onstopadding={stopAdding}
+      />
+    {/if}
   </main>
 </div>
 
 {#if copyOpen}
   <Editor bind:this={editor} photos={[copyOpen.photo]} index={0} onmove={() => {}} onclose={closeCopy} onsaved={() => {}} version={serverVersion} preview={copyOpen.preview} />
 {:else if onLayout}
-  <LayoutPage onadd={() => pickFor(true)} onedit={editSlot} onleave={leavePhoto} />
+  <LayoutPage onadd={pickMore} onedit={editSlot} onleave={leavePhoto} />
 {:else if editing !== null && editPhotos[editing]}
   <Editor
     bind:this={editor}
@@ -2055,16 +2223,37 @@
     canUndo={undoStack.length > 0}
     onundo={undo}
   />
+{:else if viewing && viewed}
+  <Loupe
+    oncompare={compareNext}
+    onedit={editViewed}
+    photos={viewing.list.map((e) => e.cell)}
+    index={viewing.at}
+    onmove={viewTo}
+    onclose={() => (viewing = null)}
+    ondecide={(patch, advance) => {
+      flushMove();
+      decideViewed(patch, advance);
+    }}
+    canUndo={undoStack.length > 0}
+    onundo={undo}
+    onturn={(dir) => {
+      flushMove();
+      if (viewed) turnPhotos([viewed.one], dir);
+    }}
+    doubleTap={settings.double_tap}
+    foot={infoRoom}
+    {info}
+    oninfo={toggleInfo}
+    onkeywords={infoKeywords}
+  />
 {:else if loupe !== null && shown[loupe]}
   <Loupe
     oncompare={compareNext}
     onedit={() => openEdit(loupe)}
-    photos={loupeIn ?? shown}
-    index={loupeIn ? loupeIn.indexOf(shown[loupe]) : loupe}
-    onmove={(j) => {
-      const i = loupeIn ? cellOf(loupeIn[j]) : j;
-      if (i !== null) movePhoto(i);
-    }}
+    photos={shown}
+    index={loupe}
+    onmove={movePhoto}
     onclose={closePhoto}
     ondecide={(patch, advance) => {
       flushMove(); // a press during the wait belongs to the next photo
@@ -2074,7 +2263,7 @@
     onundo={undo}
     onturn={(dir) => {
       flushMove();
-      if (loupe !== null && shown[loupe]) turnPhotos([shown[loupe]], dir);
+      if (loupe !== null && shown[loupe]) turnPhotos([toEdit(shown[loupe])], dir);
     }}
     doubleTap={settings.double_tap}
     foot={infoRoom}
@@ -2088,11 +2277,11 @@
 {#if infoShown}
   <InfoBar
     bind:this={infoBar}
-    photo={infoAt !== null ? (shown[infoAt] ?? null) : null}
-    files={infoAt !== null && shown[infoAt] ? stackFiles(shown[infoAt]) : []}
+    photo={infoPhoto}
+    files={viewed ? viewed.files : infoPhoto ? stackFiles(infoPhoto) : []}
     near={infoNear}
     onnext={infoStep}
-    marked={loupe !== null}
+    marked={loupe !== null || !!viewing}
     open={info}
     ontoggle={toggleInfo}
     bind:room={infoRoom}
@@ -2100,11 +2289,18 @@
   />
 {/if}
 
-{#if layouts.picking && !onLayout && loupe === null && editing === null}
-  <Tray ondone={pickingDone} onstop={stopPicking} />
-{/if}
-{#if layouts.sizing}<PageSize onmake={makeLayout} oncancel={() => (layouts.sizing = false)} />{/if}
-<Shelf onopen={(id) => ((layouts.shelf = false), goTo(layoutHash(id)))} onnew={() => pickFor(false)} />
+{#if layouts.sizing}<PageSize onmake={makeLayout} oncancel={() => (layouts.sizing = null)} onall={() => ((layouts.sizing = null), (layouts.shelf = { of: null }))} />{/if}
+<Shelf
+  list={layouts.shelf?.of ? (layoutsOn.get(layouts.shelf.of.id) ?? []) : layouts.list}
+  onopen={(id) => ((layouts.shelf = null), goTo(layoutHash(id)))}
+  onnew={() => {
+    const of = layouts.shelf?.of;
+    layouts.shelf = null;
+    if (of) layouts.sizing = { photos: [of], layouts: [] };
+    else if (strip.list.length) void layStrip();
+    else strip.on = true;
+  }}
+/>
 <ExportLayout onsaved={(files) => (delivery.tell(files.map((f) => f.split('/').at(-1)).join(', '), 'Saved in the layouts folder'), pollSoon())} />
 
 <PositionLine at={position} start={foldersW} end={crumbs.length ? 0 : tabEdge} />
@@ -2114,7 +2310,7 @@
 
 <AddLibrary bind:this={addLibrary} onrestoring={pollSoon} />
 {#if libraries.opening}<Opening name={libraries.opening} />{/if}
-{#if editing === null && loupe === null && !compare}
+{#if editing === null && loupe === null && !viewing && !compare}
   <LibraryNotice {away} {renamed} {restoring} onread={pollSoon} onmoved={(a) => void addLibrary?.lookFor(a)} />
 {/if}
 <SettingsDialog
@@ -2220,6 +2416,25 @@
     padding: 8px 4px;
     color: var(--accent);
     font-weight: 600;
+  }
+  /* The film key, and how many the strip holds while it is away. */
+  .film {
+    position: relative;
+  }
+  .held {
+    position: absolute;
+    right: -6px;
+    bottom: -5px;
+    min-width: 17px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--line);
+    color: var(--fg);
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 17px;
+    text-align: center;
   }
   .stage {
     grid-area: stage;

@@ -1,14 +1,27 @@
 <!-- What size a new layout's page is: sheets drawn to scale, or one's own. -->
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import FileCheck from '@lucide/svelte/icons/file-check';
   import Ruler from '@lucide/svelte/icons/ruler';
   import X from '@lucide/svelte/icons/x';
   import { tip } from 'rx-ui/hold';
+  import { thumbUrl } from '../lib/api';
   import { layouts } from './layouts.svelte';
   import { SIZES } from './page';
 
-  let { onmake, oncancel }: { onmake: (w: number, h: number, dpi: number) => void; oncancel: () => void } = $props();
+  let { onmake, oncancel, onall }: { onmake: (w: number, h: number, dpi: number, fit: boolean) => void; oncancel: () => void; onall: () => void } = $props();
+  /** One photo alone may have a page of its own size. */
+  const only = $derived(layouts.sizing?.photos.length === 1 && !layouts.sizing.layouts.length ? layouts.sizing.photos[0] : null);
+  let shape = $state(1.5);
+  let busy = $state(false);
+  $effect(() => {
+    if (layouts.error) busy = false;
+  });
+  function make(w: number, h: number, fit = false) {
+    busy = true;
+    onmake(w, h, dots, fit);
+  }
   let wide = $state(0);
   let land = $state(false);
   let custom = $state(false);
@@ -31,7 +44,7 @@
       <button class="icon-btn flat" onclick={() => (custom = false)} title="Back to the sheets" aria-label="Back to the sheets" {@attach tip}><ArrowLeft size={22} strokeWidth={1.75} /></button>
     {/if}
     <h2 id="size-title">{custom ? 'Custom size' : 'What size is the page?'}</h2>
-    <button class="icon-btn flat" onclick={oncancel} title="Back to picking" aria-label="Back to picking"><X size={20} strokeWidth={1.75} /></button>
+    <button class="icon-btn flat" onclick={oncancel} title="Not now (Escape)" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
   </div>
   <p class="dim">It can be changed later.</p>
 
@@ -51,8 +64,13 @@
       <button role="radio" aria-checked={land} class={{ on: land }} onclick={() => (land = true)}>Landscape</button>
     </div>
     <div class="papers">
+      {#if only}
+        <button class="paper" disabled={!dotsOk || busy} onclick={() => make(5, 7, true)} title="A page of the photo's own size, each of its pixels printed">
+          <span style:width="{(shape > 1 ? 10 : 10 * shape) * k}px" style:height="{(shape > 1 ? 10 / shape : 10) * k}px"><img src={thumbUrl(only, 'g')} alt="" onload={(e) => { const i = e.currentTarget as HTMLImageElement; shape = i.naturalWidth / i.naturalHeight; }} /></span><b>Fit the photo</b>
+        </button>
+      {/if}
       {#each sheets as [a, b] (`${a}x${b}`)}
-        <button class="paper" disabled={!dotsOk} onclick={() => onmake(a, b, dots)}><span style:width="{a * k}px" style:height="{b * k}px"></span><b>{a} x {b}</b></button>
+        <button class="paper" disabled={!dotsOk || busy} onclick={() => make(a, b)}><span style:width="{a * k}px" style:height="{b * k}px"></span><b>{a} x {b}</b></button>
       {/each}
       <button class="paper own" onclick={() => (custom = true)}><span style:width="{5 * k}px" style:height="{7 * k}px"><Ruler size={22} strokeWidth={1.75} /></span><b>Custom</b></button>
     </div>
@@ -62,18 +80,19 @@
     <label>DPI<input type="text" inputmode="numeric" bind:value={dpi} /></label>
     <span class="dim">300 for prints</span>
     {#if custom}
-      <button class="raised glow lit make" disabled={!ownOk || !dotsOk} onclick={() => onmake(own[0], own[1], dots)} title="Make the page" aria-label="Make the page" {@attach tip}><FileCheck size={22} strokeWidth={1.75} /></button>
+      <button class="raised glow lit make" disabled={!ownOk || !dotsOk} onclick={() => make(own[0], own[1])} title="Make the page" aria-label="Make the page" {@attach tip}><FileCheck size={22} strokeWidth={1.75} /></button>
     {/if}
   </div>
   {#if !dotsOk}<p class="bad" role="status">DPI is 36 to 1200.</p>{/if}
   {#if layouts.error}<p class="bad" role="status">{layouts.error}</p>{/if}
+  {#if layouts.list.length}<button class="raised all" onclick={onall}><LayoutTemplate size={18} strokeWidth={1.75} />Your layouts</button>{/if}
 </section>
 
 <style>
   .size {
     position: fixed;
     inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0;
-    z-index: 4;
+    z-index: 52; /* over the editor and its add tab, at 50 */
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -146,6 +165,21 @@
       0 1px 2px rgb(0 0 0 / 0.3),
       0 5px 14px rgb(0 0 0 / 0.28);
     transition: translate 0.12s;
+  }
+
+  .paper img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .all {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
   }
 
   .paper:hover > span {

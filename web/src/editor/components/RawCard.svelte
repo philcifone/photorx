@@ -96,7 +96,7 @@
         title="Raw toolbox: the sensor's white balance, tone, color, sharpening and noise"
         aria-label="Raw toolbox: {summary}"
       >
-        <Aperture size={18} strokeWidth={1.75} />
+        <Aperture size={22} strokeWidth={1.75} />
         <span class="what">{summary}</span>
       </button>
     {/if}
@@ -116,10 +116,10 @@
     width: 100%;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 4px 12px 4px 10px;
-    font-size: 0.9rem;
+    gap: 8px;
+    min-height: 48px; /* as tall as the Canvas keys' well */
+    padding: 4px 12px 4px 6px;
+    font-size: 1.05rem;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
   }

@@ -3,9 +3,9 @@
 // A finger and a mouse select differently, as on a phone and in Finder:
 //
 // - A tap opens a photo in the loupe. A long press starts select mode
-//   (Phil, 2026-12-04, as in Google Photos) with that photo selected; in
-//   select mode a tap selects or deselects, and deselecting the last photo
-//   ends it. Done (or Escape) ends it too.
+//   (as in Google Photos), which takes out the strip (lib/strip.ts) with that
+//   photo on it; a tap then selects or deselects. Done (or Escape) ends it, and
+//   the strip keeps what is on it.
 // - A click selects one photo; Ctrl (Cmd) click adds or removes one;
 //   Shift click adds the run from the last one clicked, and takes out a
 //   photo already selected (Phil, 2026-12-19); a plain click on
@@ -46,7 +46,7 @@ export function choose(
 ): Chosen {
   const id = ids[i];
   // Select mode: a tap or a plain click selects or deselects (Shift still
-  // adds a run). Empty afterwards means select mode is over.
+  // adds a run).
   if (selecting && !how.range) {
     const next = new Set(selected);
     if (!next.delete(id)) next.add(id);
@@ -94,9 +94,3 @@ export function sweep(ids: readonly number[], base: ReadonlySet<number>, a: numb
   for (let k = Math.max(0, lo); k <= Math.min(hi, ids.length - 1); k++) next.add(ids[k]);
   return next;
 }
-
-/** What an Export key takes: the selection in select mode, or with several
- *  selected; else everything shown. One photo alone is only where the
- *  keyboard is, as a click or an arrow key leaves it, not a choice to
- *  export just that. */
-export const exportsSelection = (count: number, selectMode: boolean): boolean => (selectMode ? count > 0 : count > 1);

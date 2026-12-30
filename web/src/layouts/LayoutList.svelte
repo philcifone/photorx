@@ -5,12 +5,15 @@
 <script lang="ts">
   import Aperture from '@lucide/svelte/icons/aperture';
   import Circle from '@lucide/svelte/icons/circle';
+  import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
   import FileIcon from '@lucide/svelte/icons/file';
   import FlipHorizontal2 from '@lucide/svelte/icons/flip-horizontal-2';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Minus from '@lucide/svelte/icons/minus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Ruler from '@lucide/svelte/icons/ruler';
   import Scissors from '@lucide/svelte/icons/scissors';
@@ -26,7 +29,7 @@
   import FillCard from './FillCard.svelte';
   import type { Arm } from './LayoutStage.svelte';
   import { layouts } from './layouts.svelte';
-  import { SIZES, clamp, freshId, nameOf, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
+  import { OVER, SIZES, clamp, freshId, nameOf, percent, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
   let { arm = $bindable(null), cropping = $bindable(false), onedit }: { arm?: Arm; cropping?: boolean; onedit: (slot: string) => void } = $props();
 
@@ -47,12 +50,15 @@
     void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   });
 
+  /** What the Add row draws with. Another is a line here, and what LayoutStage's
+   *  `drew` makes of it. */
   const SHAPES = [
     { id: 'rect', name: 'Rectangle', Icon: Square },
     { id: 'ellipse', name: 'Ellipse', Icon: Circle },
     { id: 'loop', name: 'Loop', Icon: Lasso },
+    { id: 'line', name: 'Line', Icon: Minus },
   ] as const;
-  const iconOf = (it: Item) => (it.kind === 'photo' ? ImageIcon : it.kind === 'text' ? Type : it.shape === 'rect' ? Square : it.shape === 'ellipse' ? Circle : Lasso);
+  const iconOf = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.layout_id ? LayoutTemplate : ImageIcon) : it.kind === 'text' ? Type : it.rule ? Minus : it.shape === 'rect' ? Square : it.shape === 'ellipse' ? Circle : Lasso);
   const called = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.name ?? 'Photo') : nameOf(it));
 
   function pick(id: string) {
@@ -97,6 +103,8 @@
     if (!line && !it.fill) return;
     layouts.change({ ...it, line: line || undefined, line_color: line ? (it.line_color ?? '#161616') : undefined }, false);
   }
+  /** Its printed size, as sides of the page. */
+  const inches = (it: PhotoItem) => it.size.map((v) => Number((v * Math.max(page.w, page.h)).toFixed(2))).join(' x ');
   const settle = () => layouts.set(layouts.page);
 
   /** A photo whole in its frame again: the frame grows back about its middle. */
@@ -172,10 +180,18 @@
     <button class="raised glow lit wide" onclick={() => layouts.update(it.slot)}><RefreshCw size={17} strokeWidth={1.75} />Update: its edit changed in the library</button>
   {/if}
   <div class="keys four">
-    <button class="raised" disabled={slot?.missing} onclick={() => onedit(it.slot)} title="Edit this layout's copy"><Aperture size={18} strokeWidth={1.75} />Edit</button>
+    <button class="raised" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"}><Aperture size={18} strokeWidth={1.75} />Edit</button>
     <button class={['raised glow', { lit: cropping }]} aria-pressed={cropping} onclick={() => (cropping = !cropping)}><Crop size={18} strokeWidth={1.75} />Crop</button>
     <button class={['raised glow', { lit: arm === 'cut' }]} aria-pressed={arm === 'cut'} onclick={() => (arm = arm === 'cut' ? null : 'cut')} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut out</button>
     <button class={['raised glow', { lit: it.flip }]} aria-pressed={!!it.flip} onclick={() => layouts.change({ ...it, flip: it.flip ? undefined : true })}><FlipHorizontal2 size={18} strokeWidth={1.75} />Flip</button>
+  </div>
+  {const scale = $derived(layouts.scale(it))}
+  <div>
+    <div class="fact"><span class="dim">Size</span><span>{inches(it)} in</span></div>
+    {#if scale !== null}
+      <div class="fact"><span class="dim">Scale</span><span class={{ over: scale > OVER }}>{percent(scale)}</span></div>
+      {#if scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
+    {/if}
   </div>
   {#if cropping}
     <SliderRow
@@ -195,6 +211,20 @@
       {#if it.cut}<button class="raised" onclick={() => layouts.change({ ...it, cut: undefined })}>Undo the cutout</button>{/if}
     </div>
   {/if}
+{/snippet}
+
+{#snippet lineCard(it: ShapeItem & { size: number[] })}
+  <SliderRow
+    name="Width"
+    pos={Math.round(Math.sqrt(it.size[1] / THICK) * SLIDER_STEPS)}
+    max={SLIDER_STEPS}
+    value={lineText(it.size[1])}
+    chars={4}
+    at={(p) => lineText(lineAt(p))}
+    oninput={(p) => layouts.change({ ...it, size: [it.size[0], Math.max(0.0005, lineAt(p))] } as ShapeItem, false)}
+    onchange={settle}
+  />
+  <FillCard fill={it.fill} label="The line's color" onchange={(f, done) => f && layouts.change({ ...it, fill: f }, done)} />
 {/snippet}
 
 {#snippet shapeCard(it: ShapeItem)}
@@ -270,10 +300,13 @@
     {const Icon = $derived(iconOf(it))}
     {const name = $derived(called(it))}
     {const mine = $derived(layouts.sel === it.id)}
+    {const on = $derived(it.kind === 'photo' ? layouts.copies(it.slot) : [])}
+    {const scale = $derived(it.kind === 'photo' ? layouts.scale(it) : null)}
     <div class={['item', { hid: it.off, held: held === it.id }]} data-row={it.id}>
       <div class="head">
         <span class="grip" onpointerdown={(e) => lift(e, it)} role="presentation" title="Drag up or down: the last is on top"><GripVertical size={18} strokeWidth={1.75} /></span>
-        <button class="name" onclick={() => pick(it.id)} aria-expanded={mine}><Icon size={18} strokeWidth={1.75} /><span>{name}</span></button>
+        <button class="name" onclick={() => pick(it.id)} aria-expanded={mine}><Icon size={18} strokeWidth={1.75} /><span>{name}</span>{#if on.length > 1}<em>{on.findIndex((i) => i.id === it.id) + 1} of {on.length}</em>{/if}</button>
+        {#if scale !== null}<span class={['facts', { over: scale > OVER }]}>{percent(scale)}</span>{/if}
         {#if it.kind === 'photo' && layouts.slotOf(it.slot)?.changed}<span class="new" title="Its edit changed in the library"><RefreshCw size={15} strokeWidth={2} /></span>{/if}
         <button class={['raised hk', { lit: !it.off }]} role="switch" aria-checked={!it.off} aria-label="Show {name}" title="Show it" onclick={() => layouts.change({ ...it, off: it.off ? undefined : true })}><i class="led"></i></button>
       </div>
@@ -284,12 +317,14 @@
           {:else if it.kind === 'text'}
             <TextCard text={it} onchange={(patch, done) => layouts.change({ ...it, ...patch, color: it.color }, done)} />
             <FillCard fill={it.color} label="The words' color" onchange={(f, done) => f && layouts.change({ ...it, color: f }, done)} />
+          {:else if it.rule && it.shape === 'rect'}
+            {@render lineCard(it)}
           {:else}
             {@render shapeCard(it)}
           {/if}
           {@render turn(it)}
           <div class="ends">
-            <button class="raised" onclick={() => layouts.another(it)}>Duplicate</button>
+            <button class="raised copy" onclick={() => layouts.another(it)} title="Duplicate (Ctrl+D)" aria-label="Duplicate {name}" {@attach tip}><Copy size={18} strokeWidth={1.75} /></button>
             <button class="icon danger" onclick={() => layouts.drop(it.id)} title="Delete" aria-label="Delete {name}" {@attach tip}><Trash2 size={18} strokeWidth={1.75} /></button>
           </div>
         </div>
@@ -432,9 +467,12 @@
     align-items: center;
   }
 
-  .ends .raised {
-    min-height: 36px;
-    padding: 0 14px;
+  .ends .copy {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 38px;
+    padding: 0;
   }
 
   .body {
@@ -450,6 +488,31 @@
     margin-right: 6px;
     color: var(--fg-dim);
     font-size: 0.88rem;
+  }
+
+  .name em {
+    flex: none;
+    color: var(--fg-dim);
+    font-family: var(--font);
+    font-size: 0.78rem;
+    font-style: normal;
+  }
+
+  .fact {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Printed larger than its pixels. */
+  .over {
+    color: #b57614;
+  }
+  :global([data-theme='dark']) .over {
+    color: #fabd2f;
   }
 
   .new {

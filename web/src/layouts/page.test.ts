@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, boxFor, cutAlong, lands, middle, newPage, placedPhoto, pulledTo, resizedPage, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, boxFor, cutAlong, drawnLine, fitted, lands, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, scaleOf, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -87,4 +87,40 @@ it('arranges photos whole, on the page and off each other, each press another wa
 it('settles on the nearest line within reach', () => {
   expect(snap([98, 150], [100, 155], 6)).toEqual([2, 100]);
   expect(snap([90], [100], 6)).toBeNull();
+});
+
+describe('a photo at its own size', () => {
+  it('is a page of its pixels, at 100%', () => {
+    const p = fitted('p1', { w: 6000, h: 4000 }, 300);
+    expect([p.w, p.h]).toEqual([20, 13.333]);
+    expect(scaleOf(p.items[0] as PhotoItem, p, { w: 6000, h: 4000 })).toBeCloseTo(1, 4);
+    expect(scaleOf(photo({ size: [0.5, 0.25], crop: [0, 0, 0.5, 1] }), { ...p, w: 10, h: 5 }, { w: 6000, h: 4000 })).toBeCloseTo(0.5, 4);
+  });
+  it('fits what a page may be', () => {
+    expect(fitted('p1', { w: 30000, h: 10000 }, 300).w).toBe(60);
+    expect(fitted('p1', { w: 600, h: 200 }, 300).h).toBe(1);
+  });
+});
+
+it('makes a page of an edit\'s canvas, everything where it was', () => {
+  const p = pageOf(
+    { border: [0.1, 0.1, 0.1, 0.3], color: '#f2ead6', item: [{ kind: 'photo' }, { kind: 'shape', shape: 'rect', center: [0.5, 0.5], size: [0.2, 0.1], fill: '#ff0000', fill_to: '#0000ff' }] },
+    { w: 3000, h: 2000 },
+    'p1',
+  );
+  expect([p.w, p.h, p.fill]).toEqual([12, 10.667, '#f2ead6']);
+  const [on, rect] = p.items.map((i) => boxFor(i, { w: 3600, h: 3200 }));
+  expect([on.x, on.y, on.w, on.h].map(Math.round)).toEqual([300, 300, 3000, 2000]);
+  expect([rect.x, rect.y, rect.w, rect.h].map(Math.round)).toEqual([1500, 1150, 600, 300]);
+  expect((p.items[1] as ShapeItem).fill).toEqual({ from: '#ff0000', to: '#0000ff' });
+});
+
+it('draws a line from end to end, and pulls its end alone', () => {
+  const it2 = drawnLine([100, 100], [300, 200], S);
+  const start = (i: ShapeItem) => { const b = boxFor(i, S); return turned([b.x, b.y + b.h / 2], middle(b), i.angle ?? 0); };
+  expect(start(it2).map(Math.round)).toEqual([100, 100]);
+  const next = pulledTo(it2, [100, 400], S, false);
+  expect(start(next).map(Math.round)).toEqual([100, 100]);
+  expect(next.angle).toBe(90);
+  expect(boxFor(next, S).w).toBeCloseTo(300, 0);
 });
