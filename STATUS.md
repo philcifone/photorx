@@ -29,12 +29,7 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0, second options round:** `docs/options/strip/` (port 7995, `/strip/`). Canvas and
-  Layouts become one tool, Layout; the strip takes select mode's place. Picked: 1A, 2 a
-  three-frame film icon, 3A, 4A, 5A, 6A. Left to say yes or no to: layouts' label in the
-  top left, Canvas keys in a well, a green page for the strip's check.
-- **`fix-stack-label`**, green: a RAW and its JPEG, unfolded, each wear their own format.
-- **0.21.0:** play with Layouts, the real thing, on port 7980 (branch `layouts`, over a
+- **0.21.0:** try the strip and the one Layout tool on port 7980 (branch `layouts`, over a
   copy of the database), and say what to change.
 
 ## Watching
@@ -46,10 +41,12 @@ Updated 2026-12-30.
 
 ## In progress
 
-- **Layouts**, branch `layouts`: works from picking to export. Left before a release:
-  the full mask tools for cutouts, saving the photos as `.phrx`, default DPI in
-  Settings, a warning when a photo prints too large, layouts carried by a library
-  merge and by Forget library, SPEC section 16, CHANGELOG.
+- **Layout and the strip**, branch `layouts`, green: built as picked in
+  `docs/options/strip/`. Left before a release: the full mask tools for cutouts, saving the
+  photos as `.phrx`, exporting at another size, default DPI in Settings, layouts carried by
+  a library merge and by Forget library, SPEC section 16, CHANGELOG. Not tried on a real phone.
+- **RAW and JPEG labels** (each file of an unfolded shot says its own format): merged into
+  `layouts`, ships with 0.21.0.
 - **The switch key** (0.21.0): one piece, `SwitchKey`, on the branch `switch-key` in `rx-ui` and
   one of the same name here, both green and drawn exactly as before. This one needs the
   next `rx-ui` tag, and its pin moved, before it merges.

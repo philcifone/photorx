@@ -2,7 +2,8 @@
 
 Size: big. A new view, a new table (schema 9), a new export. The mockup in
 `docs/options/layouts/` is how it should look and work: option A of each question, with
-the changes Phil asked for already in it.
+the changes Phil asked for already in it. After playing with it came a second round,
+`docs/options/strip/`: one tool, Layout, and the strip.
 
 **Problem.** A card or a page of photos has to be made inside one photo's edit. It
 takes one photo, the paper follows that photo's shape, and the photo then looks like a
@@ -15,8 +16,8 @@ announcement (5x7, one photo, words, a border) or a page of five (8x10).
 words and shapes, and export a PDF or a picture. No photo's own edit has changed. The
 layout opens again later, as it was left.
 
-**Must keep.** The grid, the photo view and the editor as they are; an edit's canvas,
-which still puts a border and words around one photo. Library files are never changed.
+**Must keep.** The grid, the photo view and the editor as they are, and a long press to
+select. Edits with a canvas from before still draw it. Library files are never changed.
 
 **Out of scope.** Collections (ROADMAP; the tray is made so they can use it). Gradient
 words, flipped masks, and flips or turned text in an edit. Tabs. Photos from two separate
@@ -28,6 +29,22 @@ which would have to open forever; one can come later.
 
 ## How it works
 
+- **One tool, Layout, in place of the Canvas tab.** A photo's border and words are a
+  layout's, and the photo stays clean. Two ways in: the Layout key among the editor's Canvas
+  keys, for one photo (its sizes begin with Fit the photo: a page of the photo's own
+  pixels), and the strip's Layout tool, for several. A canvas made before becomes a layout
+  when the Layout key is pressed.
+- **The strip is what selecting is.** A long press, a second photo (Ctrl, Shift, a drag) or
+  the film key takes it out; what is on it wears the ring and a check. It keeps photos from
+  any folder. Done puts it away with what is on it, Clear empties it. A key at its end opens
+  a drawer of tools, which has room for more.
+- **Layouts lie under their photos in the grid**, with a label of their own at the top left,
+  as a RAW and its JPEG have one at the top right. Both can be open. A layout can go on the
+  strip, and so on another layout, as a picture that follows it; never on itself.
+- **The page says how large a photo prints**: 100% is one of its pixels to a dot. Over that
+  it is yellow, with the DPI it really gets. "2 of 3" says which of its places this is.
+- **In the layout's strip** a page on a photo says it is on the page: green while it shows,
+  gray while it is hidden. A first tap adds it, later ones go from one place to the next.
 - **The page has a fixed size and the photos go onto it.** In an edit it is the other
   way round: the canvas is measured from the photo. A border in a layout lies inside
   the page, so a 5x7 stays a 5x7.
@@ -41,7 +58,7 @@ which would have to open forever; one can come later.
 - **One fill tool, for whatever has a color:** the background, words, a shape's inside and
   its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)
   and Middle (where it is). The background is a fill of the page, not a shape under it.
-- **A new layout starts with an empty strip**, whatever the last one held.
+- **A new layout starts with an empty page**; a photo that comes alone lies on it already.
 - **Page sizes** are sheets to scale, and Custom. Dots per inch is asked there, starting
   from a default in Settings (300).
 - **Arrange** lays the photos out in even rows; again for the next way.
@@ -52,7 +69,8 @@ which would have to open forever; one can come later.
   touch the edge continue past it.
 - **Export**: PDF, JPEG, PNG or TIFF, to `layouts/` in the export folder, made at first
   use. A plus adds other layouts as pages of the PDF (a front and a back).
-- **Found again in two places.** The Layouts key has every layout, to edit. The `layouts/`
+- **Found again** under its photos, and all of them from the strip's Layout tool while the
+  strip is empty. The `layouts/`
   folder is an ordinary folder: if the export folder is inside the library, the index finds
   the exported pictures, and they take stars, flags and labels like any photo. Edit layout
   on one opens its layout. The grid can't show a PDF, so exporting one can also save a JPEG
@@ -68,8 +86,8 @@ which would have to open forever; one can come later.
 ## Behind it
 
 - Table `layouts`: a row each, with its name, page size, background and a list from the
-  bottom up, and the path of each picture exported from it. A photo in the list has its number in the index (which follows moved
-  files), its steps, frame, cutout and place. Saved as edits are: at every change, and
+  bottom up, and the path of each picture exported from it. A photo in the list has its
+  number in the index (which follows moved files), or is another layout, its steps, frame, cutout and place. Saved as edits are: at every change, and
   replaced only by someone who has read it.
 - Forgetting a library must write its layouts into the marks file (a new version of it).
 - Photos can carry different color profiles, so each is converted to sRGB on the page
