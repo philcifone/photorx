@@ -1,8 +1,8 @@
-# Brief: Layouts, and one look for each kind of message (0.21.0)
+# Brief: Layouts (0.21.0)
 
-Size: big. A new view, a new table (schema 9), a new export. The options are in
-`docs/options/layouts/` and `docs/options/messages/`; nothing in the first is built
-until Phil has picked.
+Size: big. A new view, a new table (schema 9), a new export. The mockup in
+`docs/options/layouts/` is how it should look and work: option A of each question, with
+the changes Phil asked for already in it.
 
 **Problem.** A card or a page of photos has to be made inside one photo's edit. It
 takes one photo, the paper follows that photo's shape, and the photo then looks like a
@@ -18,9 +18,10 @@ layout opens again later, as it was left.
 **Must keep.** The grid, the photo view and the editor as they are; an edit's canvas,
 which still puts a border and words around one photo. Library files are never changed.
 
-**Out of scope.** Collections (ROADMAP; the tray is made so they can use it). Text with
-a gradient of its own, flipped masks, and flips or turned text in an edit. Tabs.
-Photos from two separate libraries on one page. Opening a layout on another computer.
+**Out of scope.** Collections (ROADMAP; the tray is made so they can use it). Gradient
+words, flipped masks, and flips or turned text in an edit. Tabs. Photos from two separate
+libraries on one page. Opening a layout on another computer. The app's messages (parked,
+ROADMAP).
 
 **Reversible?** The screens, yes. The table can change by migration. No new file format,
 which would have to open forever; one can come later.
@@ -37,9 +38,13 @@ which would have to open forever; one can come later.
   be there twice (two wallets).
 - **A photo arrives whole.** It can be cropped to a frame, or cut out with the mask
   tools. Photos, words and shapes can be turned; photos can be flipped.
-- **Background** is Shape's own fill card: a color, or a gradient with its far color and
-  direction. It is drawn as a rectangle the size of the page, under everything, which
-  the engine does already. An edit's Canvas tab gets the same card.
+- **One fill tool, for whatever has a color:** the background, words, a shape's inside and
+  its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)
+  and Middle (where it is). The background is a fill of the page, not a shape under it.
+- **A new layout starts with an empty strip**, whatever the last one held.
+- **Page sizes** are sheets to scale, and Custom. Dots per inch is asked there, starting
+  from a default in Settings (300).
+- **Arrange** lays the photos out in even rows; again for the next way.
 - **Changing the page's size** scales everything by one factor to fit and centers it.
   Nothing is stretched or cut; the room left over is background. Exporting at another
   size does the same, so an 8x10 exported as 5x7 is really 5x7.
@@ -47,6 +52,11 @@ which would have to open forever; one can come later.
   touch the edge continue past it.
 - **Export**: PDF, JPEG, PNG or TIFF, to `layouts/` in the export folder, made at first
   use. A plus adds other layouts as pages of the PDF (a front and a back).
+- **Found again in two places.** The Layouts key has every layout, to edit. The `layouts/`
+  folder is an ordinary folder: if the export folder is inside the library, the index finds
+  the exported pictures, and they take stars, flags and labels like any photo. Edit layout
+  on one opens its layout. The grid can't show a PDF, so exporting one can also save a JPEG
+  beside it (a switch, on).
 - **Save the photos as projects too**, a switch with its size: a `.phrx` of each photo in
   `layouts/NAME/`. If an original goes missing, the layout uses it. Not plain copies: a
   copy has its original's fingerprint, so if the original were deleted the index would
@@ -58,7 +68,7 @@ which would have to open forever; one can come later.
 ## Behind it
 
 - Table `layouts`: a row each, with its name, page size, background and a list from the
-  bottom up. A photo in the list has its number in the index (which follows moved
+  bottom up, and the path of each picture exported from it. A photo in the list has its number in the index (which follows moved
   files), its steps, frame, cutout and place. Saved as edits are: at every change, and
   replaced only by someone who has read it.
 - Forgetting a library must write its layouts into the marks file (a new version of it).
@@ -66,22 +76,13 @@ which would have to open forever; one can come later.
   (`moxcms`, already used).
 - The PDF grows from the contact sheet's writer (`sheet/`), which embeds JPEGs with
   their profile; scanRx's `pdf.rs` is the model for a page as large as its picture.
-- **glitchRx: nothing.** `Drawn::draw` and `Lettering::draw` draw on any pixels, and a
-  mask gives a cutout's edge. Turning words on a page is photoRx's.
-
-Letters with a gradient need no feature: a gradient Shape step with a Letters mask makes
-them today (tried in the engine).
-
-## Messages
-
-Six kinds, one template each: passing news, please wait, something you should know, a
-question, a refusal in a window, nothing to show. Today they have 28 looks between them.
-What the overview turned up, fixed along with the templates whatever is picked:
-
-- "Not saved" explains itself only in a tooltip, which a phone never shows.
-- Settings puts its error at the top, out of sight once scrolled.
-- A failed undo or save goes away by itself after 12 seconds.
-- The sign-in page says nothing when the token is wrong.
+- **glitchRx: nothing.** The engine's `Drawn::draw` and `Lettering::draw` draw words and
+  shapes in white on black, which photoRx uses as a stencil and pours the fill through.
+  Checked against the engine's own colors: within 1 of 255. A mask gives a cutout's edge.
+  Turning words on a page is photoRx's.
+- **The fill tool is a piece in `rx-ui`** (`FillCard`), taken out of `ShapeCard`, which then
+  uses it. Length and Middle, and gradients for words, stay off in an edit: a setlist cannot
+  hold them, and that would be glitchRx's change.
 
 ## States to draw
 
@@ -91,8 +92,7 @@ cannot read; a print too large for its pixels.
 
 ## Slices
 
-1. The switch key (`rx-ui`), and the message templates.
-2. The fill card for Background, in the Canvas tab too.
-3. The table, its API, and drawing a page. Tests: old data folders open, a moved photo
+1. The switch key and the fill tool (`rx-ui`).
+2. The table, its API, and drawing a page. Tests: old data folders open, a moved photo
    stays on its page, a page renders the same twice.
-4. The tray and the shelf. 5. The page. 6. Export, PDF, bleed, projects.
+3. The tray and the shelf. 4. The page. 5. Export, PDF, bleed, projects, Edit layout.

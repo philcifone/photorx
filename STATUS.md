@@ -29,16 +29,8 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0's options:** `docs/options/layouts/` (six picks) and `docs/options/messages/`
-  (six picks), served on port 7995.
-- **Toners by eye:** selenium, platinum and cyanotype against real prints.
-- **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
-  swatch book (Gray Mix), a row of pictures (Looks).
-- **The Channel mixer's icon:** a blender for now.
-- **On the phone, from the home-screen app:** the crop screen fills the
-  screen, with the frame's top handles clear of the status bar and Crop clear
-  of the home bar; Draw lines in Perspective lands under the finger.
-- **Deploy the site** with `just site-deploy`, once your web server is up.
+- **0.21.0:** his go to build Layouts, from the mockup with his changes in it
+  (`docs/options/layouts/`, served on port 7995).
 
 ## Watching
 
@@ -62,8 +54,8 @@ Updated 2026-12-30.
 
 ## Next up
 
-- **0.21.0** (ROADMAP): Layouts, a place to lay out several photos, and one template for
-  each kind of message. Brainstormed; brief: `docs/briefs/layouts.md`. Built after Phil's picks.
+- **0.21.0** (ROADMAP): Layouts, a place to lay out several photos. Picked; brief:
+  `docs/briefs/layouts.md`.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions

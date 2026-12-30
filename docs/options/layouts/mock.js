@@ -19,19 +19,24 @@ const SIZES = [[4, 6], [5, 7], [8, 8], [8, 10], [8.5, 11]];
 const FONTS = ['Young Serif', 'EB Garamond', 'Outfit Variable', 'Courier Prime'];
 const COLORS = ['#ffffff', '#f2ead6', '#161616', '#b23a2e', '#d79921', '#4f6b4a', '#3f6f8f'];
 let ids = 0;
+/** A fill is a color, or a gradient: two colors, its direction, how long the change takes (len, a share of
+ *  the thing) and where its middle is (mid). The one tool below makes it, for whatever takes a color. */
+const isGrad = (f) => !!f && typeof f === 'object';
+const css = (f) => (isGrad(f) ? `linear-gradient(${180 + f.turn}deg,${f.c[0]} ${f.mid - f.len / 2}%,${f.c[1]} ${f.mid + f.len / 2}%)` : f);
+const grad = (a, b, more) => ({ c: [a, b], turn: 0, len: 100, mid: 50, ...more });
 const photo = (p, x, y, w, h, more) => ({ id: ++ids, t: 'photo', p, x, y, w, h, z: 1, ox: 0, oy: 0, r: 0, ...more });
 const text = (words, x, y, w, size, more) => ({ id: ++ids, t: 'text', words, x, y, w, h: size * 1.25, size, font: 0, color: '#161616', r: 0, ...more });
 const shape = (x, y, w, h, more) => ({ id: ++ids, t: 'shape', x, y, w, h, r: 0, ...more });
 
 /** The two real pages of the brainstorm. */
 const CARDS = {
-  birth: () => ({ name: 'Birth announcement', W: 5, H: 7, bg: ['#fffdf6', '#ead9bd'], items: [
+  birth: () => ({ name: 'Birth announcement', W: 5, H: 7, bg: grad('#fffdf6', '#ead9bd'), items: [
     photo('DSCF8112', .35, .35, 4.3, 4.3, { ox: .2 }), shape(.2, .2, 4.6, 6.6, { line: '#b99a62' }),
     text('Wren Adair', .35, 4.85, 4.3, .62), text('October 3, 2026', .35, 5.65, 4.3, .24, { font: 1 }), text('7 lb 4 oz, 20 inches', .35, 5.98, 4.3, .24, { font: 1 })] }),
-  five: () => ({ name: 'North, 2022', W: 8, H: 10, bg: ['#ffffff'], items: [
+  five: () => ({ name: 'North, 2022', W: 8, H: 10, bg: '#ffffff', items: [
     photo('DSCF8212', .4, .4, 7.2, 4.6), photo('DSCF8129', .4, 5.15, 3.53, 2), photo('_MG_9476', 4.07, 5.15, 3.53, 2), photo('DSCF8171', .4, 7.3, 3.53, 2), photo('_MG_9480', 4.07, 7.3, 3.53, 2),
     text('Montana and Alberta, July', .4, 9.42, 7.2, .24, { font: 1 })] }),
-  wallets: () => ({ name: 'Two wallets', W: 4, H: 6, bg: ['#ffffff'], items: [photo('DSCF7604', .25, .4, 3.5, 2.5), photo('DSCF7604', .25, 3.1, 3.5, 2.5)] }),
+  wallets: () => ({ name: 'Two wallets', W: 4, H: 6, bg: '#ffffff', items: [photo('DSCF7604', .25, .4, 3.5, 2.5), photo('DSCF7604', .25, 3.1, 3.5, 2.5)] }),
 };
 
 /** A page drawn `k` pixels to the inch. `live` adds what can be taken hold of. */
@@ -49,11 +54,12 @@ function draw(L, k, live) {
     if (i.t === 'photo') {
       const a = i.cut ? CUT[i.p] : 1.5, s = Math.max(w / a, h) * i.z, iw = a * s, f = i.fx;
       inner = `<span class="win-in"><img src="${src(i.p, i.cut)}" alt="" draggable="false" style="width:${px(iw)};height:${px(s)};left:${px((w - iw) / 2 * (1 - i.ox))};top:${px((h - s) / 2 * (1 - i.oy))};transform:scaleX(${i.flip ? -1 : 1});${f ? `filter:brightness(${1 + f.b / 100}) saturate(${1 + f.s / 100})` : ''}"></span>`;
-    } else if (i.t === 'text') inner = `<span class="words" style="font:400 ${px(i.size)}/1.25 '${FONTS[i.font]}',serif;color:${i.color}">${esc(i.words) || '&nbsp;'}</span>`;
-    else inner = `<span class="shp" style="${i.fill ? `background:${i.fill2 ? `linear-gradient(${180 + (i.turn ?? 0)}deg,${i.fill},${i.fill2})` : i.fill};` : ''}${i.line ? `border:${px(.02)} solid ${i.line};` : ''}${i.round ? 'border-radius:50%' : ''}"></span>`;
+    } else if (i.t === 'text') inner = `<span class="words" style="font:400 ${px(i.size)}/1.25 '${FONTS[i.font]}',serif;${isGrad(i.color) ? `background:${css(i.color)};-webkit-background-clip:text;background-clip:text;color:transparent` : `color:${i.color}`}">${esc(i.words) || '&nbsp;'}</span>`;
+    else { const rad = i.round ? 'border-radius:50%;' : '';
+      inner = `${i.fill ? `<span class="shp" style="${rad}background:${css(i.fill)}"></span>` : ''}${i.line ? `<span class="shp rim" style="${rad}padding:${px(i.lw ?? .02)};background:${css(i.line)}"></span>` : ''}`; }
     return `<div class="it i-${i.t}" ${live ? `data-id="${i.id}"` : ''} style="${at}">${inner}</div>`;
   }).join('');
-  const back = L.bg[1] ? `linear-gradient(${180 + (L.turn ?? 0)}deg,${L.bg[0]},${L.bg[1]})` : L.bg[0];
+  const back = css(L.bg);
   const marks = L.bleed ? [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, c]) => `<i class="cm" style="left:${px(a * L.W + (a ? .16 : -.36))};top:${px(c * L.H)};width:${px(.2)};height:1px"></i><i class="cm" style="top:${px(c * L.H + (c ? .16 : -.36))};left:${px(a * L.W)};height:${px(.2)};width:1px"></i>`).join('') : '';
   return `<div class="pg" style="width:${px(L.W)};height:${px(L.H)}"><div class="sheetp" style="inset:${px(-b)};background:${back}"><div class="onp" style="left:${px(b)};top:${px(b)}">${out}</div></div>${marks}${L.bleed ? '<i class="cut"></i>' : ''}${live ? '<div class="over"></div>' : ''}</div>`;
 }
@@ -77,7 +83,7 @@ function arrangements(L) {
 /** Mount one mockup in `el` (a .fit). `o`: start, pick, size, work, arrange, find, changed, card, tray. */
 function mock(el, o) {
   const dev = $('.dev', el);
-  const fresh = () => ({ screen: o.start ?? 'grid', folder: '07 Montana', picking: !!o.picking, tray: [...(o.tray ?? [])], open: false, land: false, chosen: 1, sel: null, crop: false, panel: '', L: o.card ? CARDS[o.card]() : null, undo: [], arr: 0, changed: new Set(o.changed ?? []), saved: [CARDS.five(), CARDS.wallets()], exp: { keep: false, fmt: 'PDF', more: false }, say: '' });
+  const fresh = () => ({ screen: o.start ?? 'grid', folder: '07 Montana', picking: !!o.picking, tray: [...(o.tray ?? [])], open: false, land: false, dpi: 300, chosen: 1, sel: null, crop: false, panel: '', L: o.card ? CARDS[o.card]() : null, undo: [], arr: 0, changed: new Set(o.changed ?? []), saved: [{ ...CARDS.five(), out: true, stars: 4 }, CARDS.wallets()], beside: true, on: null, exp: { keep: false, fmt: 'PDF', more: false }, say: '' });
   let s = fresh(), timer;
   const strip = () => [...new Set([...s.tray, ...(s.L?.items.filter((i) => i.t === 'photo').map((i) => i.p) ?? [])])];
   const sel = () => s.L?.items.find((i) => i.id === s.sel);
@@ -90,7 +96,10 @@ function mock(el, o) {
   const b = (label, act, arg = '', cls = '') => `<button class="button ${cls}" data-act="${act}" data-arg="${arg}">${label}</button>`;
   const seg = (act, now, list) => `<div class="segmented">${list.map(([v, t]) => `<button class="${String(v) === String(now) ? 'on' : ''}" data-act="${act}" data-arg="${v}" aria-pressed="${String(v) === String(now)}">${t}</button>`).join('')}</div>`;
   const top = (mid, end, act, back) => `<div class="tb"><${back ? 'button' : 'span'} class="nm" ${back ? `data-act="${back}" aria-label="Back to the photos"` : ''}>${back ? icon('chevron-left') : ''}photoRx</${back ? 'button' : 'span'}><span class="mid">${mid}</span><button class="en" data-act="${act}">${end}</button></div>`;
-  const dir = (key, v) => `<label class="ln">Direction<input type="range" min="-180" max="180" value="${v ?? 0}" data-in="${key}"></label>`;
+  /** The fill tool: the same for the page, words, a shape and its border. `t` says whose fill it is. */
+  const fillTool = (t, f, none) => { const g = isGrad(f), sl = (n, key, min, max, v) => `<label class="ln">${n}<input type="range" min="${min}" max="${max}" value="${v}" data-in="fill" data-t="${t}" data-k="${key}"></label>`;
+    return `<div class="fillt">${seg('fk:' + t, !f ? 'n' : g ? 'g' : 'c', [...(none ? [['n', none]] : []), ['c', 'Color'], ['g', 'Gradient']])}${f ? swatches('f0:' + t, g ? f.c[0] : f) : ''}${g ? swatches('f1:' + t, f.c[1]) + sl('Direction', 'turn', -180, 180, f.turn) + sl('Length', 'len', 2, 200, f.len) + sl('Middle', 'mid', 0, 100, f.mid) : ''}</div>`; };
+  const getFill = (t) => (t === 'bg' ? s.L.bg : sel()?.[t]), setFill = (t, f) => (t === 'bg' ? (s.L.bg = f) : (sel()[t] = f));
   const swatches = (act, now) => `<div class="sw">${COLORS.map((c) => `<button data-act="${act}" data-arg="${c}" class="${c === now ? 'on' : ''}" style="--c:${c}" aria-label="Color ${c}"></button>`).join('')}</div>`;
 
   // ---- The grid, and what is picked ----
@@ -104,35 +113,38 @@ function mock(el, o) {
   const bar = () => `<div class="deck dk acts">${[['eye', 'View'], ['aperture', 'Edit'], ['download', 'Export'], ['tag', 'Keywords']].map(([i, t]) => `<button class="raised tk" data-act="asnow">${icon(i)}<span>${t}</span></button>`).join('')}<button class="raised tk glow lit" data-act="next" ${s.tray.length ? '' : 'disabled'}>${icon('layout-template')}<span>Layout</span></button></div>`;
   function grid() {
     const mode = s.picking || o.pick === 'select';
-    const cells = FOLDERS[s.folder].map((p) => `<button class="photo cell ${s.tray.includes(p) ? 'on' : ''}" data-act="tap" data-arg="${p}" aria-pressed="${s.tray.includes(p)}" aria-label="${p}"><img src="${src(p)}" alt="">${s.tray.includes(p) ? `<i class="tick">${icon('check')}</i>` : ''}</button>`).join('');
+    const inOut = s.folder === 'layouts', outs = s.saved.filter((L) => L.out), files = inOut ? outs : FOLDERS[s.folder];
+    const cells = inOut ? outs.map((L) => `<button class="cell lcell ${s.on === L.name ? 'on' : ''}" data-act="lay" data-arg="${esc(L.name)}" aria-label="${esc(L.name)}">${draw(L, 120 / Math.max(L.W, L.H))}<span class="small">${esc(L.name)}.jpg</span></button>`).join('') : FOLDERS[s.folder].map((p) => `<button class="photo cell ${s.tray.includes(p) ? 'on' : ''}" data-act="tap" data-arg="${p}" aria-pressed="${s.tray.includes(p)}" aria-label="${p}"><img src="${src(p)}" alt="">${s.tray.includes(p) ? `<i class="tick">${icon('check')}</i>` : ''}</button>`).join('');
     const layoutKey = o.pick === 'select' ? '' : `<button class="raised glow ${s.picking ? 'lit' : ''} lk" data-act="layouts" aria-label="Layouts" title="Layouts">${icon('layout-template')}</button>`;
-    return `${top(`${FOLDERS[s.folder].length} photos`, `${icon('aperture')}Edit`, 'asnow')}<div class="rowf">${layoutKey}<div class="fold">${Object.keys(FOLDERS).map((f) => `<button class="${f === s.folder ? 'on' : ''}" data-act="folder" data-arg="${f}">${icon(f === s.folder ? 'folder-open' : 'folder')}${f}</button>`).join('')}${o.find === 'folder' ? `<button class="${s.folder === 'x' ? 'on' : ''}" data-act="shelf">${icon('layout-template')}Layouts</button>` : ''}</div></div>
-      <div class="gridp">${cells}</div>${mode ? (o.pick === 'select' ? (s.tray.length ? bar() : '') : trayOf()) : ''}${s.panel === 'shelf' ? shelf() : ''}`;
+    return `${top(`${files.length} photo${files.length === 1 ? '' : 's'}`, `${icon('aperture')}Edit`, 'asnow')}<div class="rowf">${layoutKey}<div class="fold">${Object.keys(FOLDERS).map((f) => `<button class="${f === s.folder ? 'on' : ''}" data-act="folder" data-arg="${f}">${icon(f === s.folder ? 'folder-open' : 'folder')}${f}</button>`).join('')}${o.find === 'both' ? `<button class="${inOut ? 'on' : ''}" data-act="folder" data-arg="layouts">${icon(inOut ? 'folder-open' : 'folder')}layouts</button>` : ''}${o.find === 'folder' ? `<button class="${s.folder === 'x' ? 'on' : ''}" data-act="shelf">${icon('layout-template')}Layouts</button>` : ''}</div></div>
+      <div class="gridp">${cells}</div>${inOut && !mode && s.on ? layBar() : ''}${mode ? (o.pick === 'select' ? (s.tray.length ? bar() : '') : trayOf()) : ''}${s.panel === 'shelf' ? shelf() : ''}`;
   }
+  const layBar = () => { const L = s.saved.find((x) => x.name === s.on); return `<div class="deck dk acts">${[1, 2, 3, 4, 5].map((n) => `<button class="icon-btn flat str ${n <= (L.stars ?? 0) ? 'lit' : ''}" data-act="star" data-arg="${n}" aria-label="${n} stars">${icon('star')}</button>`).join('')}<button class="raised tk glow lit" data-act="reopen" data-arg="${s.saved.indexOf(L)}">${icon('layout-template')}<span>Edit layout</span></button></div>`; };
   const shelf = () => `<div class="veil" data-act="unpanel"><div class="sheetb" data-act="none"><div class="hd"><h2>Layouts</h2><button class="icon-btn flat" data-act="unpanel" aria-label="Close">${icon('x')}</button></div><div class="pages"><button class="pgk new" data-act="new"><span class="blank">${icon('plus')}</span><b>New</b><span class="small muted">Pick photos</span></button>${s.saved.map((L, i) => `<button class="pgk" data-act="reopen" data-arg="${i}"><span class="mini">${draw(L, 104 / Math.max(L.W, L.H))}</span><b>${L.name}</b><span class="small muted">${L.W} x ${L.H} in</span></button>`).join('')}</div></div></div>`;
 
   // ---- The page's size ----
   function size() {
     const kpx = desk() ? 21 : 12.5;
     const turn = ([w, h]) => (s.land ? [h, w] : [w, h]);
-    const body = o.size === 'fields'
-      ? `<div class="card form"><label>Width<input type="text" inputmode="decimal" value="${turn(SIZES[s.chosen])[0]}"></label><label>Height<input type="text" inputmode="decimal" value="${turn(SIZES[s.chosen])[1]}"></label><label>Unit<select><option>inches</option><option>cm</option></select></label><label>Dots per inch<input type="text" inputmode="numeric" value="300"></label></div><div class="chips">${SIZES.map((z, i) => `<button class="raised ${i === s.chosen ? 'on' : ''}" data-act="choose" data-arg="${i}">${z.join(' x ')}</button>`).join('')}</div><div class="end">${b('Make the page', 'make', s.chosen, 'primary')}</div>`
-      : `<div class="papers">${SIZES.map((z, i) => { const [w, h] = turn(z); return `<button class="paper" data-act="make" data-arg="${i}"><span style="width:${w * kpx}px;height:${h * kpx}px"></span><b>${w} x ${h}</b></button>`; }).join('')}<button class="paper own" data-act="own"><span style="width:${5 * kpx}px;height:${7 * kpx}px">${icon('ruler')}</span><b>Your own</b></button></div>`;
-    return `${top('', `${icon('x')}Cancel`, 'cancel')}<div class="body"><h2>What size is the page?</h2><p class="muted">It can be changed later. Inches, at 300 dots per inch.</p>${o.size === 'fields' ? '' : seg('land', s.land, [[false, 'Portrait'], [true, 'Landscape']])}${body}</div>`;
+    const body = o.size === 'fields' || s.custom
+      ? `<div class="card form"><label>Width<input type="text" inputmode="decimal" value="${turn(SIZES[s.chosen])[0]}"></label><label>Height<input type="text" inputmode="decimal" value="${turn(SIZES[s.chosen])[1]}"></label><label>Unit<select><option>inches</option><option>cm</option></select></label></div><div class="chips">${SIZES.map((z, i) => `<button class="raised ${i === s.chosen ? 'on' : ''}" data-act="choose" data-arg="${i}">${z.join(' x ')}</button>`).join('')}</div><div class="end">${s.custom ? b('Back to the sheets', 'own') : ''}${b('Make the page', 'makeown', '', 'primary')}</div>`
+      : `<div class="papers">${SIZES.map((z, i) => { const [w, h] = turn(z); return `<button class="paper" data-act="make" data-arg="${i}"><span style="width:${w * kpx}px;height:${h * kpx}px"></span><b>${w} x ${h}</b></button>`; }).join('')}<button class="paper own" data-act="own"><span style="width:${5 * kpx}px;height:${7 * kpx}px">${icon('ruler')}</span><b>Custom</b></button></div>`;
+    return `${top('', `${icon('x')}Cancel`, 'cancel')}<div class="body"><h2>What size is the page?</h2><p class="muted">It can be changed later.</p>${o.size === 'fields' || s.custom ? '' : seg('land', s.land, [[false, 'Portrait'], [true, 'Landscape']])}${body}<div class="card form"><label>Dots per inch<input type="text" inputmode="numeric" value="${s.dpi}" data-in="dpi" aria-label="Dots per inch"></label></div><p class="small muted">300 for prints. A new layout starts with the number in Settings.</p></div>`;
   }
 
   // ---- The page ----
   function tools() {
     const i = sel();
-    if (s.panel === 'bg') return `<div class="pan"><div class="ln">${seg('grad', !!s.L.bg[1], [[false, 'Color'], [true, 'Gradient']])}${b('Done', 'unpanel', '', 'primary')}</div>${swatches('bg0', s.L.bg[0])}${s.L.bg[1] ? swatches('bg1', s.L.bg[1]) + dir('bgturn', s.L.turn) : ''}</div>`;
+    if (s.panel === 'bg') return `<div class="pan"><div class="ln"><b>Background</b>${b('Done', 'unpanel', '', 'primary')}</div>${fillTool('bg', s.L.bg)}</div>`;
     if (s.panel === 'page') return `<div class="pan"><div class="ln"><div class="chips">${SIZES.map((z) => `<button class="raised ${z[0] === s.L.W && z[1] === s.L.H ? 'on' : ''}" data-act="resize" data-arg="${z}">${z.join(' x ')}</button>`).join('')}</div>${b('Done', 'unpanel', '', 'primary')}</div><label class="ln">Bleed and crop marks, for a print shop<input type="checkbox" class="switch" data-act="bleed" ${s.L.bleed ? 'checked' : ''}></label></div>`;
     if (s.panel === 'arr') return `<div class="pan"><div class="ln"><b>Arrange</b>${b('Done', 'unpanel', '', 'primary')}</div><div class="chips arrs">${arrangements(s.L).map((a, n) => `<button class="raised" data-act="useArr" data-arg="${n}" aria-label="Rows of ${a.rows.join(', ')}">${a.rows.map((c) => `<span>${'<i></i>'.repeat(c)}</span>`).join('')}</button>`).join('')}</div></div>`;
-    if (!i) return `<div class="tks">${k('type', 'Text', 'addText')}${k('shapes', 'Shape', 'addShape')}${k('palette', 'Background', 'panel', 'bg')}${o.arrange === 'key' ? k('sparkles', 'Arrange', 'arrange') : o.arrange === 'tiles' ? k('sparkles', 'Arrange', 'panel', 'arr') : ''}${k('ruler', 'Page', 'panel', 'page')}</div>`;
+    if (!i) return `<div class="tks">${k('type', 'Text', 'addText')}${k('shapes', 'Shape', 'addShape')}${k('palette', 'Background', 'panel', 'bg')}${o.arrange === 'key' ? k('layout-grid', 'Arrange', 'arrange') : o.arrange === 'tiles' ? k('layout-grid', 'Arrange', 'panel', 'arr') : ''}${k('ruler', 'Page', 'panel', 'page')}</div>`;
     const end = `${k('bring-to-front', 'To front', 'front')}${k('trash-2', 'Remove', 'remove', '', 'red')}`;
     if (i.t === 'photo' && s.crop) return `<div class="pan"><div class="ln"><span class="small">Drag the photo in its frame, or the corner to change the frame.</span>${b('Done', 'crop', '', 'primary')}</div><label class="ln">Zoom<input type="range" min="100" max="400" value="${i.z * 100}" data-in="zoom"></label></div>`;
     if (i.t === 'photo') return `<div class="tks">${s.changed.has(i.p) ? k('refresh-cw', 'Update', 'update', i.p, 'glow lit') : ''}${k('aperture', 'Edit', 'edit')}${k('crop', 'Crop', 'crop')}${k('scissors', i.cut ? 'Whole' : 'Cut out', 'cut')}${k('flip', 'Flip', 'flip')}${end}</div>`;
-    if (i.t === 'text') return `<div class="pan"><div class="ln"><input type="text" value="${esc(i.words)}" data-in="words" aria-label="Words">${b('Done', 'unsel', '', 'primary')}</div><div class="ln">${swatches('tcolor', i.color)}</div><div class="tks">${FONTS.map((f, n) => `<button class="raised fnt ${n === i.font ? 'on' : ''}" data-act="font" data-arg="${n}" style="font-family:'${f}'" aria-label="${f}">Ag</button>`).join('')}${end}</div></div>`;
-    return `<div class="pan"><div class="ln">${seg('round', !!i.round, [[false, 'Rectangle'], [true, 'Ellipse']])}${b('Done', 'unsel', '', 'primary')}</div>${seg('sfill', i.fill ? (i.fill2 ? 'g' : 'c') : 'n', [['n', 'No fill'], ['c', 'Color'], ['g', 'Gradient']])}${swatches('scolor', i.fill ?? i.line)}${i.fill2 ? swatches('scolor2', i.fill2) + dir('turn', i.turn) : ''}<div class="tks">${end}</div></div>`;
+    if (i.t === 'text') return `<div class="pan"><div class="ln"><input type="text" value="${esc(i.words)}" data-in="words" aria-label="Words">${b('Done', 'unsel', '', 'primary')}</div>${fillTool('color', i.color)}<div class="tks">${FONTS.map((f, n) => `<button class="raised fnt ${n === i.font ? 'on' : ''}" data-act="font" data-arg="${n}" style="font-family:'${f}'" aria-label="${f}">Ag</button>`).join('')}${end}</div></div>`;
+    const pt = s.part ?? 'fill'; // which of its two colors the tool is on
+    return `<div class="pan"><div class="ln">${seg('round', !!i.round, [[false, 'Rectangle'], [true, 'Ellipse']])}${b('Done', 'unsel', '', 'primary')}</div>${seg('part', pt, [['fill', 'Inside'], ['line', 'Border']])}${fillTool(pt, i[pt], 'None')}${pt === 'line' && i.line ? `<label class="ln">Width<input type="range" min="1" max="30" value="${(i.lw ?? .02) * 100}" data-in="lw"></label>` : ''}<div class="tks">${end}</div></div>`;
   }
   function stripOf() {
     const on = new Set(s.L.items.filter((i) => i.t === 'photo').map((i) => i.p));
@@ -144,7 +156,7 @@ function mock(el, o) {
     const upd = s.changed.size ? `<div class="chgbar"><span>${s.changed.size === 1 ? '1 photo has' : `${s.changed.size} photos have`} changed in the library</span>${b(s.changed.size === 1 ? 'Update' : 'Update all', 'updateAll')}</div>` : '';
     const head = top(`<button class="icon-btn flat" data-act="undo" aria-label="Undo" ${s.undo.length ? '' : 'disabled'}>${icon('undo-2')}</button><span class="ttl">${esc(s.L.name)}</span>`, `${icon('download')}Export`, 'export', 'leave');
     const stage = `<div class="stage" data-stage></div>`;
-    const tab = `<button class="atab" data-act="atab" aria-label="Add">${icon(s.open ? 'x' : 'plus')}</button>${s.open ? `<div class="deck acol">${k('images', 'Photos', 'panel', 'strip')}${k('type', 'Text', 'addText')}${k('shapes', 'Shape', 'addShape')}${k('palette', 'Background', 'panel', 'bg')}${o.arrange ? k('sparkles', 'Arrange', 'arrange') : ''}${k('ruler', 'Page', 'panel', 'page')}</div>` : ''}${sel() || s.panel ? `<div class="deck flo">${s.panel === 'strip' ? stripOf() : tools()}</div>` : ''}`;
+    const tab = `<button class="atab" data-act="atab" aria-label="Add">${icon(s.open ? 'x' : 'plus')}</button>${s.open ? `<div class="deck acol">${k('images', 'Photos', 'panel', 'strip')}${k('type', 'Text', 'addText')}${k('shapes', 'Shape', 'addShape')}${k('palette', 'Background', 'panel', 'bg')}${o.arrange ? k('layout-grid', 'Arrange', 'arrange') : ''}${k('ruler', 'Page', 'panel', 'page')}</div>` : ''}${sel() || s.panel ? `<div class="deck flo">${s.panel === 'strip' ? stripOf() : tools()}</div>` : ''}`;
     const low = o.work === 'list' ? `<div class="side">${stripOf()}${sel() ? `<div class="tks thin">${b(`${icon('plus')}Text`, 'addText')}${b(`${icon('plus')}Shape`, 'addShape')}</div>` : tools()}${s.panel ? '' : list()}</div>` : o.work === 'tab' ? '' : `<div class="side">${tools()}${stripOf()}</div>`;
     return `${head}${upd && o.upd !== 'ask' ? upd : ''}<div class="work ${o.work}">${stage}${o.work === 'tab' ? tab : ''}${low}</div>${s.panel === 'export' ? exporting() : ''}${o.upd === 'ask' && s.changed.size && !s.asked ? `<div class="veil mid"><div class="win"><h2>Update ${s.changed.size} photos?</h2><p>They were edited in the library since you made this layout.</p><div class="end">${b('Keep them', 'asked')}${b('Update', 'updateAll', '', 'primary')}</div></div></div>` : ''}`;
   }
@@ -153,6 +165,7 @@ function mock(el, o) {
     return `<div class="veil" data-act="unpanel"><div class="sheetb" data-act="none"><div class="hd"><h2>Export</h2><button class="icon-btn flat" data-act="unpanel" aria-label="Close">${icon('x')}</button></div>
       <div class="pages">${[s.L, ...(s.exp.more ? [s.saved[1]] : [])].map((L, i) => `<span class="pgk"><span class="mini">${draw(L, 104 / Math.max(L.W, L.H))}</span><span class="small muted">Page ${i + 1}</span></span>`).join('')}<button class="pgk new" data-act="morepage"><span class="blank">${icon(s.exp.more ? 'x' : 'plus')}</span><span class="small muted">${s.exp.more ? 'Take it out' : 'Add a layout'}</span></button></div>
       <div class="ln">${seg('fmt', s.exp.fmt, [['PDF', 'PDF'], ['JPEG', 'JPEG'], ['PNG', 'PNG'], ['TIFF', 'TIFF']])}</div>
+      ${s.exp.fmt === 'PDF' ? `<label class="ln"><span>A JPEG beside it<br><span class="small muted">So it shows among your photos, to star and mark. A PDF can't.</span></span><input type="checkbox" class="switch" data-act="beside" ${s.beside ? 'checked' : ''}></label>` : ''}
       <label class="ln"><span>Save the photos as projects too<br><span class="small muted">${n} .phrx file${n > 1 ? 's' : ''}, about ${n * 32} MB. If an original goes missing, the layout still has it.</span></span><input type="checkbox" class="switch" data-act="keepf" ${s.exp.keep ? 'checked' : ''}></label>
       <p class="small muted mono">exports/layouts/${esc(s.L.name)}${s.exp.keep ? '/' : '.' + s.exp.fmt.toLowerCase()}</p><div class="end">${b('Save', 'saved', '', 'primary')}</div></div></div>`;
   }
@@ -197,32 +210,35 @@ function mock(el, o) {
   const ACT = {
     none() {}, asnow: () => say('As today. Nothing changes here.'),
     folder: (f) => { s.folder = f; if (o.pick === 'select' && s.tray.length) { s.tray = []; say('Another folder: the selection starts again'); } },
-    layouts: () => { if (s.picking) s.picking = false; else if (o.find === 'shelf') s.panel = 'shelf'; else s.picking = true; },
-    shelf: () => (s.panel = 'shelf'), new: () => { s.panel = ''; s.picking = true; s.L = null; }, reopen: (i) => { s.panel = ''; s.L = structuredClone(s.saved[i]); s.screen = 'page'; s.undo = []; },
+    layouts: () => { if (s.picking) s.picking = false; else if (o.find !== 'folder') s.panel = 'shelf'; else s.picking = true; },
+    lay: (n) => { if (s.picking) return say('A layout can go on another layout, like any photo. Not in this mockup.'); s.on = s.on === n ? null : n; }, star: (n) => { const L = s.saved.find((x) => x.name === s.on); L.stars = L.stars === +n ? 0 : +n; },
+    beside: () => (s.beside = !s.beside),
+    shelf: () => (s.panel = 'shelf'), new: () => { s.panel = ''; s.picking = true; s.L = null; s.tray = []; }, reopen: (i) => { s.panel = ''; s.L = structuredClone(s.saved[i]); s.tray = []; s.screen = 'page'; s.undo = []; },
     stop: () => { s.picking = false; if (s.L) s.screen = 'page'; }, bag: () => (s.open = !s.open), unpanel: () => (s.panel = ''),
     tap: (p) => { if (!s.picking && o.pick !== 'select') return say('Opens the photo, as today. Press the Layouts key first.'); s.tray.includes(p) ? (s.tray = s.tray.filter((q) => q !== p)) : (s.tray.push(p), fly(p)); },
     drop: (p) => (s.tray = s.tray.filter((q) => q !== p)),
     next: () => { s.open = false; if (o.size === 'skip') ACT.make(1); else s.screen = 'size'; }, cancel: () => (s.screen = 'grid'),
-    land: (v) => (s.land = v === 'true'), choose: (i) => (s.chosen = +i), own: () => say('Opens two fields: width and height'),
-    make: (i) => { const [w, h] = SIZES[i]; s.L = { name: 'Untitled layout', W: s.land ? h : w, H: s.land ? w : h, bg: ['#ffffff'], items: [] }; s.screen = 'page'; s.undo = []; s.sel = null; if (o.place) { [...s.tray].forEach((p) => put(p)); arrange(0); s.undo = []; } },
-    topage: () => { s.screen = 'page'; s.picking = false; }, more: () => { s.tray = strip(); s.screen = 'grid'; s.picking = true; }, leave: () => { s.screen = 'grid'; s.picking = false; s.sel = null; s.panel = ''; s.tray = strip(); say('Saved by itself. The Layouts key finds it again.'); if (!s.saved.some((L) => L.name === s.L.name)) s.saved.unshift(structuredClone(s.L)); },
+    land: (v) => (s.land = v === 'true'), choose: (i) => (s.chosen = +i), own: () => (s.custom = !s.custom),
+    makeown: () => { const v = $$('.form input', dev).map((e) => parseFloat(e.value)); if (!(v[0] >= 1 && v[0] <= 60 && v[1] >= 1 && v[1] <= 60)) return say('A page is 1 to 60 inches each way'); ACT.make([v[0], v[1]]); },
+    make: (z) => { const [w, h] = Array.isArray(z) ? z : SIZES[z]; if (Array.isArray(z)) s.land = false; s.custom = false; s.L = { name: 'Untitled layout', W: s.land ? h : w, H: s.land ? w : h, bg: '#ffffff', items: [] }; s.screen = 'page'; s.undo = []; s.sel = null; if (o.place) { [...s.tray].forEach((p) => put(p)); arrange(0); s.undo = []; } },
+    topage: () => { s.screen = 'page'; s.picking = false; }, more: () => { s.tray = strip(); s.screen = 'grid'; s.picking = true; }, leave: () => { s.screen = 'grid'; s.picking = false; s.sel = null; s.panel = ''; s.tray = []; say('Saved by itself. The Layouts key finds it again.'); const at = s.saved.findIndex((L) => L.name === s.L.name), c = structuredClone(s.L); at < 0 ? s.saved.unshift(c) : (s.saved[at] = c); },
     undo: () => { if (s.undo.length) s.L = JSON.parse(s.undo.pop()); s.sel = null; s.crop = false; },
     panel: (p) => { s.panel = p; s.open = false; if (p !== 'strip') s.sel = null; }, atab: () => (s.open = !s.open), unsel: () => (s.sel = null),
     addText: () => { keep(); const i = text('Your words', s.L.W * .1, s.L.H * .45, s.L.W * .8, s.L.W * .08); s.L.items.push(i); s.sel = i.id; s.panel = ''; s.open = false; },
     addShape: () => { keep(); const i = shape(s.L.W * .2, s.L.H * .35, s.L.W * .6, s.L.W * .4, { fill: '#d79921' }); s.L.items.push(i); s.sel = i.id; s.panel = ''; s.open = false; },
     arrange: () => { arrange(s.arr++); s.open = false; }, useArr: (n) => arrange(+n),
-    grad: (v) => { keep(); s.L.bg = v === 'true' ? [s.L.bg[0], '#d79921'] : [s.L.bg[0]]; }, bg0: (c) => { keep(); s.L.bg[0] = c; }, bg1: (c) => { keep(); s.L.bg[1] = c; },
+    part: (v) => (s.part = v),
     bleed: () => { keep(); s.L.bleed = !s.L.bleed; },
     resize: (z) => { keep(); const [W, H] = z.split(',').map(Number), q = Math.min(W / s.L.W, H / s.L.H), dx = (W - s.L.W * q) / 2, dy = (H - s.L.H * q) / 2; s.L.items.forEach((i) => { i.x = i.x * q + dx; i.y = i.y * q + dy; i.w *= q; i.h *= q; if (i.size) i.size *= q; }); s.L.W = W; s.L.H = H; },
     front: () => { keep(); const i = sel(); s.L.items = [...s.L.items.filter((j) => j !== i), i]; }, remove: () => { keep(); s.L.items = s.L.items.filter((i) => i.id !== s.sel); s.sel = null; },
     flip: () => { keep(); sel().flip = !sel().flip; }, crop: () => { if (sel().cut) return say('A cutout has no frame to crop'); s.crop = !s.crop; if (s.crop) keep(); },
     cut: () => { const i = sel(); if (!CUT[i.p]) return say('Opens the mask tools. In this mockup only the maple leaves (Birch woods, first photo) have a cutout.'); keep(); i.cut = !i.cut; const c = i.x + i.w / 2; i.w = i.h * (i.cut ? CUT[i.p] : 1.5); i.x = c - i.w / 2; i.z = 1; i.ox = i.oy = 0; },
-    tcolor: (c) => { keep(); sel().color = c; }, font: (n) => { keep(); sel().font = +n; }, round: (v) => { keep(); sel().round = v === 'true'; }, scolor2: (c) => { keep(); sel().fill2 = c; },
-    scolor: (c) => { keep(); const i = sel(); i.fill ? (i.fill = c) : (i.line = c); }, sfill: (v) => { keep(); const i = sel(), c = i.fill ?? i.line ?? '#d79921'; i.line = v === 'n' ? c : undefined; i.fill = v === 'n' ? undefined : c; i.fill2 = v === 'g' ? '#b23a2e' : undefined; },
+    font: (n) => { keep(); sel().font = +n; }, round: (v) => { keep(); sel().round = v === 'true'; },
+
     off: (id) => { keep(); const i = s.L.items.find((j) => j.id === +id); i.off = !i.off; }, pickRow: (id) => { s.sel = s.sel === +id ? null : +id; s.crop = false; s.panel = ''; },
     edit: () => (s.screen = 'edit'), editdone: () => (s.screen = 'page'),
     update: (p) => { s.changed.delete(p); s.L.items.filter((i) => i.p === p).forEach((i) => (i.fx = { b: 8, s: 35 })); say('Updated from the library'); }, updateAll: () => [...s.changed].forEach(ACT.update), asked: () => (s.asked = true),
-    export: () => (s.panel = 'export'), morepage: () => (s.exp.more = !s.exp.more), fmt: (f) => (s.exp.fmt = f), keepf: () => (s.exp.keep = !s.exp.keep), saved: () => { s.panel = ''; say(`Saved to exports/layouts`); },
+    export: () => (s.panel = 'export'), morepage: () => (s.exp.more = !s.exp.more), fmt: (f) => (s.exp.fmt = f), keepf: () => (s.exp.keep = !s.exp.keep), saved: () => { s.panel = ''; s.L.out = s.exp.fmt !== 'PDF' || s.beside; const at = s.saved.findIndex((L) => L.name === s.L.name), c = structuredClone(s.L); at < 0 ? s.saved.unshift(c) : (s.saved[at] = { ...c, stars: s.saved[at].stars }); say(s.L.out ? 'Saved. It is in the layouts folder, with the photos' : 'Saved to the layouts folder'); },
   };
   /** A picked photo flies into the tray. */
   function fly(p) {
@@ -239,15 +255,26 @@ function mock(el, o) {
   dev.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]'); if (!a || a.disabled) return;
     if (a.dataset.act === 'unpanel' && a.classList.contains('veil') && e.target !== a) return;
-    ACT[a.dataset.act](a.dataset.arg); render();
+    const [act, t] = a.dataset.act.split(':'); // fk, f0, f1: the fill tool's keys, and whose fill
+    if (t) { keep(); const f = getFill(t), v = a.dataset.arg, one = isGrad(f) ? f.c[0] : f || '#d79921';
+      if (act === 'fk') setFill(t, v === 'n' ? undefined : v === 'c' ? one : isGrad(f) ? f : grad(one, one === '#b23a2e' ? '#d79921' : '#b23a2e'));
+      else if (act === 'f1') f.c = [f.c[0], v]; else if (isGrad(f)) f.c = [v, f.c[1]]; else setFill(t, v);
+      if (t !== 'bg' && !sel().fill && !sel().line && sel().t === 'shape') setFill(t === 'fill' ? 'line' : 'fill', '#161616'); // never nothing at all
+    } else ACT[act](a.dataset.arg);
+    render();
   });
   dev.addEventListener('input', (e) => {
-    const t = e.target, i = sel(); if (t.dataset.in === 'bgturn') { s.L.turn = +t.value; return paint(); } if (!t.dataset.in || !i) return;
-    if (t.dataset.in === 'turn') { i.turn = +t.value; paint(); }
+    const t = e.target, i = sel(); 
+    if (t.dataset.in === 'dpi') { s.dpi = t.value; return; }
+    if (t.dataset.in === 'fill') { if (!t.dataset.held) { keep(); t.dataset.held = 1; } getFill(t.dataset.t)[t.dataset.k] = +t.value; return paint(); }
+    if (!t.dataset.in || !i) return;
+    if (t.dataset.in === 'lw') { i.lw = t.value / 100; paint(); }
     if (t.dataset.in === 'zoom') { i.z = t.value / 100; paint(); }
     if (t.dataset.in === 'words') { i.words = t.value; paint(); }
     if (t.dataset.in === 'fx') { i.fx = { b: 0, s: 0, ...i.fx, [t.dataset.k]: +t.value }; $('.stage.ed img', dev).style.filter = `brightness(${1 + i.fx.b / 100}) saturate(${1 + i.fx.s / 100})`; }
   });
+
+  dev.addEventListener('change', (e) => { delete e.target.dataset.held; }); // one Undo for each slide
 
   // ---- Taking hold of things ----
   const follow = (move, end) => {

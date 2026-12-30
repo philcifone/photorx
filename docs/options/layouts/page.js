@@ -1,8 +1,8 @@
 // The questions, and the page around the mockups (mock.js).
-const base = { pick: 'tray', size: 'tiles', work: 'keys', arrange: 'key', find: 'shelf' };
+const base = { pick: 'tray', size: 'tiles', work: 'keys', arrange: 'key', find: 'both' };
 const five = ['DSCF8212', 'DSCF8129', '_MG_9476', 'DSCF8171', '_MG_9480'];
 const QS = [
-  { title: 'Play it through', p: 'My pick for every question, in one. Press the <b>Layouts</b> key at the left of the folders, then New. Pick photos from two folders, press the lit key, choose a size, and try Arrange, Crop, Text and Background. From the page, + goes back for more photos.', opts: [
+  { title: 'Play it through', p: 'Your picks and notes, in one. Press the <b>Layouts</b> key at the left of the folders, then New. Pick photos from two folders, press the lit key, choose a size, and try Arrange, Crop, Text and Background. Anything with a color now has the same tool: Color or Gradient, with Direction, Length and Middle. From the page, + goes back for more photos.', opts: [
     { id: 'OK', rec: 1, title: 'The whole thing', words: 'Your tray, your strip, your blank page.', set: {} }] },
   { title: '1. Picking photos', p: 'You press Layouts, and taps now collect photos. Change folders and see what happens to the ones you have.', short: 1, opts: [
     { id: 'A', rec: 1, title: 'A tray along the bottom', words: 'Your idea. Always in sight, and photos fly into it. It takes about 80 px of the grid while you pick.', set: { picking: 1, tray: ['DSCF8129'] } },
@@ -10,9 +10,9 @@ const QS = [
     { id: 'C', title: 'Select mode, as it is today', words: 'A Layout key on the bar you know, and nothing new to build. But another folder starts the selection again, which is what you wanted to avoid.', set: { pick: 'select', tray: ['DSCF8129'] } }] },
   { title: '2. The page\'s size', p: 'After the tray\'s key, before the page.', short: 1, opts: [
     { id: 'A', rec: 1, title: 'Sheets of paper, to scale', words: 'You see how large each is beside the others. One tap and you are on the page.', set: { start: 'size', tray: five } },
-    { id: 'B', title: 'Fields, as in Photoshop', words: 'Exact, and slower. In A the same fields are behind Your own.', set: { start: 'size', size: 'fields', tray: five } },
+    { id: 'B', title: 'Fields, as in Photoshop', words: 'Exact, and slower. In A the same fields are behind Custom.', set: { start: 'size', size: 'fields', tray: five } },
     { id: 'C', title: 'Don\'t ask', words: 'Straight to a page of the last size used, changed with the Page key. Fastest; the wrong size is easy to miss until you export.', set: { size: 'skip', picking: 1, tray: five.slice(0, 3) } }] },
-  { title: '3. The page itself', p: 'The birth announcement. Tap the photo, the words or the border: move, resize by the corner, turn by the round handle. Try Edit, Crop, and Page for bleed. <b>Background</b> is Shape\'s own fill card, and it would be the same in an edit\'s Canvas tab.', opts: [
+  { title: '3. The page itself', p: 'The birth announcement. Tap the photo, the words or the border: move, resize by the corner, turn by the round handle. Try Edit, Crop, and Page for bleed. <b>Background</b>, words, shapes and borders all take the one color tool, gradient included.', opts: [
     { id: 'A', rec: 1, title: 'Keys that follow what you tap', words: 'One row of keys, for the page or for the thing you tapped. The strip stays. What lies over what is changed with To front only.', set: { start: 'page', card: 'birth', tray: ['DSCF8150', '_MG_9956'] } },
     { id: 'B', title: 'The Canvas list', words: 'The list you know from the Canvas tab: a light to hide a thing, a grip to reorder. The clearest with many things; the page is much smaller on a phone.', set: { start: 'page', card: 'birth', work: 'list', tray: ['DSCF8150', '_MG_9956'] } },
     { id: 'C', title: 'All page, a green + tab', words: 'Your first sketch. The largest page. Everything is one press further away, and the strip covers the page when it is open.', set: { start: 'page', card: 'birth', work: 'tab', tray: ['DSCF8150', '_MG_9956'] } }] },
@@ -20,9 +20,9 @@ const QS = [
     { id: 'A', rec: 1, title: 'Arrange, and again for another', words: 'One key tidies the photos into rows with even gaps. Each press gives the next way. Words stay where they are.', set: { start: 'page', card: 'five' } },
     { id: 'B', title: 'Choose from small diagrams', words: 'The same arrangements, shown first. One more press, no surprises.', set: { start: 'page', card: 'five', arrange: 'tiles' } },
     { id: 'C', title: 'By hand only', words: 'Snapping and nothing else. The least to build; five even photos take a while.', set: { start: 'page', card: 'five', arrange: '' } }] },
-  { title: '5. Finding a layout again', p: 'It saves by itself, like an edit. Press the Layouts key (A), or look at the end of the folders (B).', short: 1, opts: [
-    { id: 'A', rec: 1, title: 'A shelf, on the Layouts key', words: 'New comes first, then your pages as they look. One key for everything about layouts.', set: { } },
-    { id: 'B', title: 'With the folders', words: 'Easy to find while browsing. But it looks like a folder on your disk, and it isn\'t one.', set: { find: 'folder' } }] },
+  { title: '5. Finding a layout again', p: 'It saves by itself, like an edit.', short: 1, opts: [
+    { id: 'A', rec: 1, title: 'Both: the key, and a folder', words: 'The Layouts key has every layout, to edit. The layouts folder, last in the row, has the exported ones as ordinary photos, to star and mark; Edit layout opens one.', set: { } },
+    { id: 'B', title: 'Only with the folders', words: 'Easy to find while browsing. But it looks like a folder on your disk, and it isn\'t one.', set: { find: 'folder' } }] },
   { title: '6. A photo changed in the library', p: 'You edited two of these photos after laying them out.', short: 1, opts: [
     { id: 'A', rec: 1, title: 'A mark, and a line that waits', words: 'Update all from the line, or tap one photo and press its Update key. Ignore it and nothing changes.', set: { start: 'page', card: 'five', changed: ['DSCF8212', 'DSCF8171'] } },
     { id: 'B', title: 'Ask when it opens', words: 'Can\'t be missed. It asks every time, and all or nothing.', set: { start: 'page', card: 'five', changed: ['DSCF8212', 'DSCF8171'], upd: 'ask' } }] },

@@ -12,24 +12,23 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 ## 0.21.0: Layouts
 
 Goal: a birth announcement, a greeting card or a page of several photos, made in a place
-of its own. How it works and why: `docs/briefs/layouts.md`. Nothing in the Layouts rows is
-built until Phil has picked from the options (`docs/options/layouts/`, `docs/options/messages/`).
+of its own. How it works and why: `docs/briefs/layouts.md`; how it looks:
+`docs/options/layouts/`.
 
 - ○ **Layouts:** a page of a fixed size, with photos from the whole library, words, shapes
   and a background. Kept in the database, exported to `layouts/` in the export folder.
 - ○ **The tray:** photos collected across folders. A piece of its own, for collections later.
-- ○ **Background, by Shape's fill card:** color or gradient, in Layouts and in an edit's
-  Canvas tab. The engine draws it already, as a shape under everything.
-- ○ **The app's messages, one template for each of six kinds.**
+- ○ **One fill tool** for whatever has a color on a layout: Color, or Gradient with
+  Direction, Length and Middle. Made from Shape's card, in `rx-ui`.
 - ○ **One switch key:** the lit on/off key of steps, groups and the canvas, written out
   three times here and in `rx-ui`, and once more in glitchRx's step card. One piece in
   `rx-ui`, looking as now.
 
-**Dropped:** gradient text as a feature (a gradient Shape step with a Letters mask does it),
+**Dropped:** gradient text in an edit (a gradient Shape step with a Letters mask does it),
 flipped masks, flips and turned text in an edit.
 
 **glitchRx is needed for nothing**, so there is no setlist version 19 and no glitchRx release.
-It can take the switch key and the Background card from `rx-ui` when it next moves its pin.
+It can take the switch key and the fill tool from `rx-ui` when it next moves its pin.
 One session changes `rx-ui` at a time.
 
 ## 1.0.0: the file formats made official
@@ -153,6 +152,17 @@ side. Each needs a brief here when its turn comes.
 - ⏸ **Smart collections**: saved filters. Phil's name for the button: "Save
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.
+
+- ⏸ **The app's messages, one template for each of six kinds** (today 28 looks).
+  Overview and options: `docs/options/messages/`. Parked by Phil, 2026-12-30, for another
+  look. His answers so far:
+  - Passing news: A, the floating card. It must not cover the bottom bar or its keys.
+  - Please wait: B, the line and then the floating card; not sure. The pill could cover the
+    photo. The desktop app's start screen is not part of this.
+  - The other four: not answered.
+  - To fix with it: "Not saved" explains itself only in a tooltip; Settings puts its error at
+    the top, out of sight once scrolled; a failed undo or save goes away after 12 seconds;
+    the sign-in page says nothing when the token is wrong.
 
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print profiles:** a print-size export converted to a paper profile
