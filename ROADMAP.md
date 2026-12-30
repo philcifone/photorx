@@ -24,8 +24,9 @@ of it is added here or put off; no idea in this list is decided.
 - There already: the canvas (size in inches or cm, dpi, a border for each side, a
   background color), text in 22 fonts, shapes with fills, gradients and borders, layers
   in the photo or over the canvas, and Export's print size.
-- To talk about: more than one photo on a canvas (Collage has pieces of the one photo
-  only); lining things up (centers, edges, even gaps); a card's layout used again with
+- **Several photos on one canvas** (Collage has pieces of the one photo only): the biggest
+  thing both apps want, so planned once, for both.
+- To talk about: lining things up (centers, edges, even gaps); a card's layout used again with
   another photo; the common card sizes; room for a printer's trim (bleed); a back or an
   inside; a PDF for a print shop.
 - For each: is it a tool that helps outside cards too? If not, leave it out.
@@ -40,14 +41,12 @@ of it is added here or put off; no idea in this list is decided.
   (color, brightness) have nothing to flip. Collage flips left to right only, and gets
   top to bottom from that and half a turn. Text cannot do the same: it has no angle in
   the setlist, so it needs a flip each way, or to be turned (useful on a card too).
-- ○ **One card for short messages** (Phil, 2026-12-29): `BottomCard` slides up from the
-  bottom edge and back down by itself; 0.20.0 has it for "This folder is already in your
-  library", and its look (`.bottom-card`) for "Opening NAME". Go through the app for what
-  else belongs in it, so they are all alike, with a design tweak if it wants one:
-  the saved-file notice (`SavedNotice`), the library notices (`LibraryNotice`, which wait
-  for OK), and the red error lines in the windows (Settings, Export, Import, Exclude,
-  Keywords, Add and Remove a library). A message that needs an answer, or that says why
-  a form is refused, may have to stay.
+- ○ **The app's messages, all alike** (Phil, 2026-12-29). First an overview page of every
+  one there is, each as it looks now, sorted by kind: passing news (`BottomCard`, "Opening
+  NAME", the saved-file notice), a notice that waits for OK (`LibraryNotice`), a question,
+  a form refused (the red lines in Settings, Export, Import, Exclude, Keywords, Add and
+  Remove a library). Then Phil picks a style for each kind, and each becomes one template
+  that every message of its kind uses.
 - ○ **One switch key:** the lit on/off key of steps, groups and the canvas is written
   out three times here and in `rx-ui`, and once more in glitchRx's step card. One piece
   in `rx-ui`, looking as now; 0.20.1 fixed a style that had leaked into all of them.
@@ -70,11 +69,10 @@ photoRx pins both.
 | The shared fill piece; the flip keys | `rx-ui` | waits for the options round |
 | What the brainstorm adds (several photos, bleed, PDF, card sizes) | mostly `glitchrx-core` | waits for the brainstorm |
 | Zoomed render and thumbnails with the new fills and flips | here: `edit/part.rs` | after the tag |
-| Short messages on a card | here only, unless glitchRx wants it | waits for the options round |
+| The app's messages, a template for each kind | here first; `rx-ui` if glitchRx wants them | waits for the options round |
 
-**Phil decides:** what glitchRx's next release holds. Its 0.14.0 is planned as something
-much bigger, and photoRx can only pin a released glitchRx. Recommended: a small glitchRx
-0.14.0 with this and nothing else, the present 0.14.0 plan moving to 0.15.0.
+**glitchRx's 0.14.0** is this work and nothing else. What its roadmap had there (speed,
+new looks, the rest) moves to a "maybe later" section, by a glitchRx session.
 
 ## 1.0.0: the file formats made official
 
