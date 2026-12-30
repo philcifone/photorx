@@ -70,7 +70,7 @@
         <first.Icon size={slim ? 21.5 : 18.5} strokeWidth={1.6} />{#if !slim}<span class="label">{first.name}</span>{/if}
       </button>
       <button class="handle" disabled={none} aria-expanded={pull.open} title="More to do with them" aria-label="More to do with them" onclick={(e) => e.detail === 0 && pull.settle(!pull.open)}>
-        <span class={['chevron', { up: pull.open }]}><ChevronDown size={15} strokeWidth={2} /></span>
+        <span class={['chevron', { up: pull.open }]}><ChevronDown size={18} strokeWidth={2} /></span>
       </button>
     </HangingTab>
   </div>
@@ -124,11 +124,11 @@
     font: inherit;
   }
 
-  /* What takes the finger is wider than what is seen, by as much at either end,
-     so that the two together stay in the middle. */
+  /* The two halves meet midway between the icon and the arrow, each a finger
+     wide, and take what is beyond them at either end. */
   .first {
     gap: 6px;
-    padding: 0 3px 0 14px;
+    padding: 0 12px 0 26px;
     margin-left: -14px;
   }
   /* A thin icon in the words' full black is too strong for its size. */
@@ -142,8 +142,8 @@
   }
 
   .handle {
-    padding: 0 14px 0 2px;
-    margin-right: -14px;
+    padding: 0 13px 0 12px;
+    margin-right: -2px; /* to the screen's edge */
   }
 
   :is(.first, .handle):focus-visible {

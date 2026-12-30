@@ -111,6 +111,8 @@
       {stale.count} no longer {stale.count === 1 ? 'matches' : 'match'} · Refresh
     </button>
   {/if}
+{/snippet}
+{#snippet clear()}
   {#if isActive(filter)}
     <button class="link" onclick={() => onchange(NO_FILTER)}>Clear</button>
   {/if}
@@ -190,7 +192,7 @@
   </button>
   </div>
 
-  <span class="end wide-only">{@render filterEnd()}</span>
+  <span class="end wide-only">{@render filterEnd()}{@render clear()}</span>
 </div>
 <div class="view" role="toolbar" aria-label="View">
   <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
@@ -250,10 +252,10 @@
     <Search size={17} strokeWidth={1.75} />
     {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
   </button>
+  <!-- On a phone here, where it moves nothing. -->
+  <span class="narrow-only clear">{@render clear()}</span>
   </div>
   <span class="end">
-    <!-- On a phone, the filter's Clear sits here, where there is room, so
-         the filter row stays one row. -->
     <span class="narrow-only">{@render filterEnd()}</span>
     <!-- Thumbnail size, at the row's right end (option B, Phil,
          2026-12-01). Desktops only: touch screens pinch the grid. -->
@@ -428,7 +430,7 @@
   .narrow-only {
     display: none;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 720px) {
     .wide-only {
       display: none;
     }
@@ -448,72 +450,82 @@
     color: var(--label-red);
     font-weight: 500;
   }
-  @media (max-width: 480px) {
+  /* One column (App.svelte): both rows fill the screen, on the same eleven
+     columns: 4 flags, 5 colors, 2 made here; the order's 2, 5 stars, and 4 for
+     the keyword and search. A group of n is n columns and the gaps between. */
+  @media (max-width: 720px) {
     .filter,
     .view {
-      gap: 8px 14px;
-      padding: 6px 8px;
+      --gap: 4px;
+      gap: 8px 10px;
+      padding: 6px 8px 12px;
     }
     .filter {
-      padding-top: 12px;
-    }
-    .view {
-      padding-bottom: 12px;
-    }
-    /* The first row in one line on any phone: its keys give way together. */
-    .filter {
-      flex-wrap: nowrap;
-      column-gap: 10px;
+      padding: 12px 8px 6px;
     }
     .flags,
     .colors,
-    .made {
-      flex: 0 1 auto;
+    .made,
+    .stars,
+    .words,
+    .view > .sortkey {
+      flex: var(--n) 1 calc((var(--n) - 1) * var(--gap));
       min-width: 0;
-      gap: 4px;
+      gap: var(--gap);
     }
-    .flags .key {
-      flex: none;
-      padding: 0 9px;
+    .made,
+    .view > .sortkey {
+      --n: 2;
     }
-    .flags .key.icon,
-    .editedkey {
-      flex: 0 1 32px;
-      width: 32px;
-      min-width: 0;
+    .flags,
+    .words {
+      --n: 4;
     }
-    .dot {
-      flex: 0 1 28px;
-      width: 28px;
-      min-width: 0;
-    }
-    /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
+    .colors,
     .stars {
-      gap: 3px;
+      --n: 5;
     }
+    .flags .key,
+    .flags .key.icon,
+    .editedkey,
+    .dot,
     .star {
-      width: 28px;
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
+      padding: 0;
     }
     .sortkey {
-      min-width: 0;
-      padding: 0 9px;
+      padding: 0;
     }
+    /* A keyword or a search takes what room its name needs of the two. */
     .kwkey {
-      padding: 0 7px;
+      flex: 1 1 auto;
+      justify-content: center;
+      max-width: none;
+      padding: 0 6px;
     }
-    .end,
-    .narrow-only {
-      gap: 8px;
+    .clear {
+      flex: none;
+      padding: 0 2px 0 5px;
+    }
+    .clear:not(:has(.link)) {
+      display: none;
+    }
+    /* On a line of its own, when there is something to say. */
+    .view > .end {
+      flex: 1 0 100%;
+      justify-content: flex-end;
+    }
+    .view > .end:not(:has(.link)) {
+      display: none;
     }
   }
-  /* A 375 px phone: closer still, so both rows stay one line. */
   @media (max-width: 389px) {
     .filter,
     .view {
-      column-gap: 9px;
-    }
-    .stars {
-      gap: 2px;
+      --gap: 3px;
+      column-gap: 8px;
     }
   }
 </style>

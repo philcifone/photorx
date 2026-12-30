@@ -1,19 +1,28 @@
-<!-- The trash can after the last photo on the strip: it takes them all off. A
-     faint icon lying in the well, red once there are enough to be worth it
-     (`ready`). The first tap slides its question out and lights it, the second does it, and
-     a tap anywhere else, or Escape, takes the question back. -->
+<!-- The trash can at the strip's end: it takes every photo off. It lies in the
+     well after the last one, and with more than fit it stays at the end and they
+     go by under it, as the + on scanRx's strip does. The first tap slides its
+     question out and lights it, the second does it; left alone for a few
+     seconds, or with a tap anywhere else or Escape, it takes the question back. -->
 <script lang="ts">
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import { fade } from 'svelte/transition';
 
-  let { ready, onremove, onopen = () => {} }: { ready: boolean; onremove: () => void; /** It grows: its end may be out of sight. */ onopen?: () => void } = $props();
+  let { onremove }: { onremove: () => void } = $props();
+
+  /** How long the question stands. */
+  const ASKS_MS = 3500;
   let asks = $state(false);
   let key: HTMLElement;
 
   function tap() {
     if (asks) return onremove();
     asks = true;
-    onopen();
   }
+  $effect(() => {
+    if (!asks) return;
+    const timer = setTimeout(() => (asks = false), ASKS_MS);
+    return () => clearTimeout(timer);
+  });
   function elsewhere(e: PointerEvent) {
     if (asks && !key.contains(e.target as Node)) asks = false;
   }
@@ -26,18 +35,24 @@
 
 <svelte:window onpointerdowncapture={elsewhere} onkeydowncapture={escape} />
 
-<button bind:this={key} class={{ asks, ready }} onclick={tap} aria-label={asks ? undefined : 'Remove all'} title={asks ? 'Take every photo off the strip' : 'Remove all'}>
+<button bind:this={key} class={{ asks }} in:fade={{ duration: 200 }} onclick={tap} aria-label={asks ? undefined : 'Remove all'} title={asks ? 'Take every photo off the strip' : 'Remove all'}>
   <Trash2 size={20} strokeWidth={1.75} />
   <span class="text" aria-hidden={!asks}><span>Remove all?</span></span>
 </button>
 
 <style>
   button {
+    position: sticky;
+    right: 0;
+    z-index: 1;
     flex: none;
     display: flex;
     align-items: center;
-    height: 46px;
-    padding: 0 10px;
+    align-self: stretch;
+    padding: 0 8px;
+    background: var(--under);
+    /* Over the row's own padding too, where photos would show. */
+    box-shadow: 0 0 0 6px var(--under);
     color: var(--key-ink);
     font-size: 0.92rem;
     white-space: nowrap;
@@ -45,16 +60,12 @@
 
   button > :global(svg) {
     flex: none;
-    opacity: 0.4;
+    color: color-mix(in srgb, var(--label-red) 85%, #000);
+    opacity: 0.85;
     transition:
       color 0.2s,
       opacity 0.2s,
       filter 0.2s;
-  }
-
-  .ready > :global(svg) {
-    color: color-mix(in srgb, var(--label-red) 85%, #000);
-    opacity: 0.85;
   }
 
   .asks {

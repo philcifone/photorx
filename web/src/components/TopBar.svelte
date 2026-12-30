@@ -103,7 +103,7 @@
   // icon in the middle, as far from the curve as from the other three sides.
   const slim = new MediaQuery('max-width: 599px');
   // With an arrow, or a count, beside the icon it is that much wider.
-  const beside = $derived('ways' in action ? 22 : action.kind === 'add' ? 44 + 9 * `${action.n || ''}`.length : 0);
+  const beside = $derived('ways' in action ? 42 : action.kind === 'add' ? 44 + 9 * `${action.n || ''}`.length : 0);
   const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) + beside : 0);
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
@@ -141,6 +141,8 @@
     <div class="keys">
       {#if tools && phone.current}
         <!-- Editing on a phone: the row under the photo says how many. -->
+      {:else if extra && phone.current}
+        <!-- No room beside the film key, whose own number it would be taken for. -->
       {:else if total !== null}
         <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
       {:else if count > 0}

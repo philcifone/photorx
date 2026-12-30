@@ -1,6 +1,6 @@
 <!-- The strip (SPEC 16): what is selected, from any folder, along the foot of
-     the grid. A tap on a photo takes it off, the trash can after the last one
-     takes them all; the arrow goes to them one by one, where they are culled,
+     the grid. A tap on a photo takes it off, the trash can, there
+     from the fourth on, takes them all; the arrow goes to them one by one, where they are culled,
      exported and given keywords. Edit and Layout are the green tab's. -->
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -21,6 +21,9 @@
 
   const TAB = 'M 0 32 C 12.6 32 10.4 0 23 0 L 37 0 C 49.6 0 47.4 32 60 32 Z';
 
+  /** From so many on, the trash can: fewer are as soon taken off one by one. */
+  const ENOUGH = 4;
+
   /** The most drawn: a whole library may be on it. */
   const MOST = 120;
   const drawn = $derived(strip.list.slice(-MOST));
@@ -33,9 +36,16 @@
   const still = () => prefersReducedMotion.current || Math.abs(strip.list.length - had) > FEW;
   /** Before its picture is here it is as wide as most. */
   const widthOf = (node: HTMLElement) => (node.querySelector('img')?.complete ? node.offsetWidth : 69);
+  // Several at once come one after another.
+  let arriving = 0;
+  function arrivalDelay() {
+    if (!arriving) setTimeout(() => (arriving = 0));
+    return arriving++ * 90;
+  }
   function arrive(node: HTMLElement) {
     const w = widthOf(node);
     return {
+      delay: still() ? 0 : arrivalDelay(),
       duration: still() ? 0 : 420,
       easing: quartOut,
       css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; transform: translateX(${u * 70}px); opacity: ${Math.min(1, t / 0.6)}`,
@@ -49,19 +59,16 @@
     };
   }
 
-  // The last one put on it comes into sight, the trash can after it does not:
-  // it is there for who goes to the end. Followed while the row grows.
-  let last = $state<HTMLElement>();
+  // The last one put on it comes into sight, followed while the row grows.
+  let foot = $state<HTMLElement>();
   let following = 0;
-  function follow(toEnd: boolean) {
+  function follow() {
     cancelAnimationFrame(following);
-    const row = last?.parentElement;
-    if (!row || !last) return;
+    const row = foot?.parentElement;
+    if (!row) return;
     const until = performance.now() + 700;
     const step = () => {
-      if (!last?.isConnected) return;
-      const to = Math.min(row.scrollWidth - row.clientWidth, toEnd ? 1e6 : last.offsetLeft - row.clientWidth + 9);
-      const by = to - row.scrollLeft;
+      const by = row.scrollWidth - row.clientWidth - row.scrollLeft;
       if (by > 0) row.scrollLeft += prefersReducedMotion.current ? by : Math.max(1, by * 0.25);
       if (performance.now() < until) following = requestAnimationFrame(step);
     };
@@ -70,7 +77,7 @@
   $effect(() => {
     const more = n > had;
     had = n;
-    if (more) void tick().then(() => follow(false));
+    if (more) void tick().then(follow);
     return () => cancelAnimationFrame(following);
   });
 </script>
@@ -110,11 +117,11 @@
         <span class="x"><X size={11} strokeWidth={2.5} /></span>
       </button>
     {/each}
-    <i bind:this={last}></i>
-    {#if n}<BinKey ready={n > 3} onremove={() => strip.clear()} onopen={() => follow(true)} />{:else}<span class="hint">Tap photos to add to film strip</span>{/if}
+    <i bind:this={foot}></i>
+    {#if n >= ENOUGH}<BinKey onremove={() => strip.clear()} />{:else if !n}<span class="hint">Tap photos to add to film strip</span>{/if}
     {#snippet end()}
       {#if !layouts.adding}
-        <button class="raised go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={24} strokeWidth={1.75} /></button>
+        <button class="key call go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={22} strokeWidth={2} /></button>
       {/if}
     {/snippet}
   </PhotoWell>
@@ -167,11 +174,6 @@
     position: relative;
   }
 
-  /* Photos coming in slide over the trash can. */
-  .th {
-    z-index: 1;
-  }
-
   .hint {
     flex: none;
     padding: 0 6px;
@@ -179,14 +181,6 @@
     font-size: 0.86rem;
     white-space: nowrap;
     opacity: 0.5;
-  }
-
-  .strip :global(.go) {
-    color: var(--accent);
-  }
-
-  .strip :global(.go:disabled) {
-    color: color-mix(in srgb, var(--fg) 45%, transparent);
   }
 
   .x {

@@ -71,8 +71,8 @@
     {/each}
     {#if rest > 0}<span class="more">{rest.toLocaleString()} more</span>{/if}
     {#snippet end()}
-      <button class={['raised glow all', { lit: many.size > 0 }]} aria-pressed={whole} onclick={onall} title={whole ? 'Mark none' : 'Mark them all'} aria-label={whole ? 'Mark none' : 'Mark them all'}>
-        {#if whole}<SquareCheck size={18} strokeWidth={1.75} />{:else if many.size}<SquareMinus size={18} strokeWidth={1.75} />{:else}<Square size={18} strokeWidth={1.75} />{/if}
+      <button class="key call go" aria-pressed={whole} onclick={onall} title={whole ? 'Mark none' : 'Mark them all'} aria-label={whole ? 'Mark none' : 'Mark them all'}>
+        {#if whole}<SquareCheck size={21} strokeWidth={2} />{:else if many.size}<SquareMinus size={21} strokeWidth={2} />{:else}<Square size={21} strokeWidth={2} />{/if}
       </button>
     {/snippet}
   </PhotoWell>
@@ -127,14 +127,5 @@
     color: var(--key-ink);
     font-size: 0.86rem;
     white-space: nowrap;
-  }
-
-  .all {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
   }
 </style>

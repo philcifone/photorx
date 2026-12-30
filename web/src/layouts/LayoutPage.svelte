@@ -103,7 +103,7 @@
           <span class="none">Add photos with +</span>
         {/each}
         {#snippet end()}
-          <button class="raised go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={24} strokeWidth={1.75} /></button>
+          <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
         {/snippet}
       </PhotoWell>
     </div>
