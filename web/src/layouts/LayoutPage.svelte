@@ -118,7 +118,8 @@
   .none {
     padding: 0 6px;
     color: var(--key-ink);
-    font-size: 0.9rem;
+    font-size: 0.86rem;
+    opacity: 0.5;
   }
 
   .layout {

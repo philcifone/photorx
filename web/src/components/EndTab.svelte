@@ -21,13 +21,16 @@
   import HangingTab from './HangingTab.svelte';
   import { Pull } from '../lib/pull.svelte';
 
-  let { ways, width, depth, safe, slim }: {
+  let { ways, width, depth, safe, inset, slim }: {
     /** The first is what the icon does. */
     ways: Way[];
     width: number;
     /** The tab's depth below the status bar, and the status bar's height. */
     depth: number;
     safe: number;
+    /** How far in the tab's curve comes, level with the words: they stand in the
+     *  middle of the rest. */
+    inset: number;
     /** A phone's: the icon without its word. */
     slim: boolean;
   } = $props();
@@ -56,7 +59,7 @@
   <div
     class={['tab end', { off: none || first.off }]}
     style:height="{h}px"
-    style:--cap-pad="{h - depth}px 0 4px {slim ? 16 : 22}px"
+    style:--cap-pad="{h - depth}px 0 4px {inset}px"
     onpointerdown={pull.onpointerdown}
     onpointermove={pull.onpointermove}
     onpointerup={pull.onpointerup}
@@ -64,10 +67,10 @@
   >
     <HangingTab id="tab-ways" w={width} {h} visible={depth} flip>
       <button class="first" disabled={!first.enabled} title={first.title} aria-label={first.name} onclick={() => (pull.settle(false), first.run())}>
-        <first.Icon size={slim ? 23 : 18.5} strokeWidth={1.8} />{#if !slim}<span class="label">{first.name}</span>{/if}
+        <first.Icon size={slim ? 21.5 : 18.5} strokeWidth={1.6} />{#if !slim}<span class="label">{first.name}</span>{/if}
       </button>
       <button class="handle" disabled={none} aria-expanded={pull.open} title="More to do with them" aria-label="More to do with them" onclick={(e) => e.detail === 0 && pull.settle(!pull.open)}>
-        <span class={['chevron', { up: pull.open }]}><ChevronDown size={16} strokeWidth={2} /></span>
+        <span class={['chevron', { up: pull.open }]}><ChevronDown size={15} strokeWidth={2} /></span>
       </button>
     </HangingTab>
   </div>
@@ -121,10 +124,16 @@
     font: inherit;
   }
 
+  /* What takes the finger is wider than what is seen, by as much at either end,
+     so that the two together stay in the middle. */
   .first {
     gap: 6px;
-    padding: 0 4px 0 12px;
-    margin-left: -12px;
+    padding: 0 3px 0 14px;
+    margin-left: -14px;
+  }
+  /* A thin icon in the words' full black is too strong for its size. */
+  .first > :global(svg) {
+    color: color-mix(in srgb, currentColor 84%, var(--tab-face));
   }
 
   .label {
@@ -132,9 +141,9 @@
     font-weight: 400;
   }
 
-  /* The arrow is small, and what takes the finger is not. */
   .handle {
-    padding: 0 14px 0 8px;
+    padding: 0 14px 0 2px;
+    margin-right: -14px;
   }
 
   :is(.first, .handle):focus-visible {

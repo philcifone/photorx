@@ -1,10 +1,11 @@
-<!-- The trash can after the last photo on the strip: it takes them all off.
-     The first tap slides its question out and lights it, the second does it, and
+<!-- The trash can after the last photo on the strip: it takes them all off. A
+     faint icon lying in the well, red once there are enough to be worth it
+     (`ready`). The first tap slides its question out and lights it, the second does it, and
      a tap anywhere else, or Escape, takes the question back. -->
 <script lang="ts">
   import Trash2 from '@lucide/svelte/icons/trash-2';
 
-  let { onremove, onopen = () => {} }: { onremove: () => void; /** It grows: its end may be out of sight. */ onopen?: () => void } = $props();
+  let { ready, onremove, onopen = () => {} }: { ready: boolean; onremove: () => void; /** It grows: its end may be out of sight. */ onopen?: () => void } = $props();
   let asks = $state(false);
   let key: HTMLElement;
 
@@ -25,7 +26,7 @@
 
 <svelte:window onpointerdowncapture={elsewhere} onkeydowncapture={escape} />
 
-<button bind:this={key} class={['raised', { asks }]} onclick={tap} aria-label={asks ? undefined : 'Remove all'} title={asks ? 'Take every photo off the strip' : 'Remove all'}>
+<button bind:this={key} class={{ asks, ready }} onclick={tap} aria-label={asks ? undefined : 'Remove all'} title={asks ? 'Take every photo off the strip' : 'Remove all'}>
   <Trash2 size={20} strokeWidth={1.75} />
   <span class="text" aria-hidden={!asks}><span>Remove all?</span></span>
 </button>
@@ -36,26 +37,34 @@
     display: flex;
     align-items: center;
     height: 46px;
-    padding: 0 12px;
-    color: #ece8e0;
+    padding: 0 10px;
+    color: var(--key-ink);
     font-size: 0.92rem;
     white-space: nowrap;
   }
 
   button > :global(svg) {
     flex: none;
-    color: var(--label-red);
-    transition: filter 0.2s;
+    opacity: 0.4;
+    transition:
+      color 0.2s,
+      opacity 0.2s,
+      filter 0.2s;
+  }
+
+  .ready > :global(svg) {
+    color: color-mix(in srgb, var(--label-red) 85%, #000);
+    opacity: 0.85;
+  }
+
+  .asks {
+    color: var(--fg);
   }
 
   .asks > :global(svg) {
+    color: var(--label-red);
+    opacity: 1;
     filter: drop-shadow(0 0 3px var(--label-red)) drop-shadow(0 0 8px var(--label-red));
-  }
-
-  /* Its light words need a dark key, in the light theme too. */
-  .asks {
-    --key: #3c3836;
-    --fill-strong: #4a4542; /* under a mouse */
   }
 
   /* As wide as its words once asked: a grid's row can grow from nothing. */

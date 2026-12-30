@@ -79,6 +79,18 @@
   // The stack as blocks: loose steps, and preset groups holding theirs.
   const blocks = $derived(blocksOf(app.recipe.steps, app.recipe.groups));
 
+
+  // The gap that runs through the heading's line at work goes in time with the
+  // working line, which may have begun before this was here.
+  $effect(() => {
+    if (!work.shown) return;
+    const next = requestAnimationFrame(() => {
+      const at = document.querySelector('.line.on .seg')?.getAnimations()[0]?.currentTime;
+      const [gap] = top?.querySelector('.line-shine')?.getAnimations() ?? [];
+      if (gap && typeof at === 'number') gap.currentTime = at % 1400;
+    });
+    return () => cancelAnimationFrame(next);
+  });
 </script>
 
 <!-- The list is a well (depth.css): its shade comes from the edges here, or

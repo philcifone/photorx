@@ -19,6 +19,8 @@
 
   let { onview, onleave }: { onview: () => void; /** Put it away. */ onleave: () => void } = $props();
 
+  const TAB = 'M 0 32 C 12.6 32 10.4 0 23 0 L 37 0 C 49.6 0 47.4 32 60 32 Z';
+
   /** The most drawn: a whole library may be on it. */
   const MOST = 120;
   const drawn = $derived(strip.list.slice(-MOST));
@@ -75,9 +77,27 @@
 
 <div class="strip">
   {#if !n && !layouts.adding}
-    <!-- The add tab's shape (editor/lib/edgetab.ts) on its side, small. -->
-    <button class="away" onclick={onleave} title="Stop selecting (Escape)" aria-label="Put the strip away">
-      <svg viewBox="0 0 60 32" aria-hidden="true"><path d="M 0 32 C 12.6 32 10.4 0 23 0 L 37 0 C 49.6 0 47.4 32 60 32 Z" /></svg>
+    <!-- The add tab's shape and shading (editor's EdgeTab) on its side, small:
+         it comes out from behind the strip. -->
+    <button class="tab away" onclick={onleave} title="Stop selecting (Escape)" aria-label="Put the strip away">
+      <svg viewBox="0 0 60 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="away-dome" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" class="up-top" />
+            <stop offset="0.5" class="no-light" />
+            <stop offset="0.5" class="no-shade" />
+            <stop offset="1" class="up-foot" />
+          </linearGradient>
+          <linearGradient id="away-lit" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="26">
+            <stop offset="0" class="lit-top" />
+            <stop offset="1" class="no-light" />
+          </linearGradient>
+          <clipPath id="away-clip"><path d={TAB} /></clipPath>
+        </defs>
+        <path class="face" d={TAB} />
+        <path fill="url(#away-dome)" d={TAB} />
+        <path fill="none" stroke="url(#away-lit)" stroke-width="2" clip-path="url(#away-clip)" d={TAB} />
+      </svg>
       <X size={18} strokeWidth={2.5} />
     </button>
   {/if}
@@ -91,7 +111,7 @@
       </button>
     {/each}
     <i bind:this={last}></i>
-    {#if n}<BinKey onremove={() => strip.clear()} onopen={() => follow(true)} />{:else}<span class="hint">Tap photos, in any folder</span>{/if}
+    {#if n}<BinKey ready={n > 3} onremove={() => strip.clear()} onopen={() => follow(true)} />{:else}<span class="hint">Tap photos to add to film strip</span>{/if}
     {#snippet end()}
       {#if !layouts.adding}
         <button class="raised go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={24} strokeWidth={1.75} /></button>
@@ -103,16 +123,21 @@
 <style>
   .strip {
     position: relative;
+    isolation: isolate;
     flex: none;
     color: var(--fg);
-    background: var(--deck);
     box-shadow: 0 -4px 14px rgb(0 0 0 / 0.25);
   }
 
   .away {
+    --light: var(--green-light);
+    --shade: var(--green-shade);
+    --curve: var(--scan-curve);
+    --lit: var(--scan-lit);
     position: absolute;
+    z-index: -1; /* behind the strip's own deck and its lit edge */
     left: 8px;
-    bottom: calc(100% - 1px);
+    bottom: calc(100% - 1.5px);
     display: grid;
     place-items: center;
     width: 60px;
@@ -132,6 +157,9 @@
   .away > svg:first-child {
     position: absolute;
     inset: 0;
+  }
+
+  .face {
     fill: var(--accent);
   }
 
@@ -139,11 +167,18 @@
     position: relative;
   }
 
+  /* Photos coming in slide over the trash can. */
+  .th {
+    z-index: 1;
+  }
+
   .hint {
     flex: none;
     padding: 0 6px;
     color: var(--key-ink);
-    font-size: 0.9rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+    opacity: 0.5;
   }
 
   .strip :global(.go) {

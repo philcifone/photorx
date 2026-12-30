@@ -26,7 +26,7 @@
   import EndTab, { type Way } from './EndTab.svelte';
   import HangingTab from './HangingTab.svelte';
   import PullTab from './PullTab.svelte';
-  import { hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
+  import { curveInset, hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
   import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
@@ -103,7 +103,7 @@
   // icon in the middle, as far from the curve as from the other three sides.
   const slim = new MediaQuery('max-width: 599px');
   // With an arrow, or a count, beside the icon it is that much wider.
-  const beside = $derived('ways' in action ? 26 : action.kind === 'add' ? 44 + 9 * `${action.n || ''}`.length : 0);
+  const beside = $derived('ways' in action ? 22 : action.kind === 'add' ? 44 + 9 * `${action.n || ''}`.length : 0);
   const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) + beside : 0);
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
@@ -177,7 +177,7 @@
   <!-- The main action, in the name tab's mirror image, green. -->
   <div class="spot" bind:clientWidth={endW} bind:clientHeight={tabH}>
     {#if 'ways' in action}
-      <EndTab ways={action.ways} width={endW} depth={DEPTH} safe={Math.max(0, tabH - DEPTH)} slim={slim.current} />
+      <EndTab ways={action.ways} width={endW} depth={DEPTH} safe={Math.max(0, tabH - DEPTH)} inset={curveInset(tabH, curve, tabH - DEPTH / 2)} slim={slim.current} />
     {:else}
       <button
         class={['tab end', { counts: action.kind === 'add' }]}

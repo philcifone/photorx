@@ -825,13 +825,15 @@
       inset 0 0 0 3px var(--accent),
       inset 0 0 0 4px rgb(255 255 255 / 0.85);
   }
-  /* Select mode (Phil, 2026-12-04): light gray, not the accent, which a
+  /* Select mode (Phil, 2026-12-04): gray, not the accent, which a
      green label would hide in; a color label set while selecting colors
      the ring, and leaving select mode leaves only the label's own bar. */
   .cell.selected.selecting {
     box-shadow:
-      inset 0 0 0 3px var(--ring, #e4e4e4),
-      inset 0 0 0 4px rgb(0 0 0 / 0.35);
+      inset 0 0 0 3px var(--ring, var(--pick-ring)),
+      inset 0 0 0 4px var(--pick-edge),
+      inset 0 3px 8px 2px var(--pick-well);
+    background: var(--pick-well);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);

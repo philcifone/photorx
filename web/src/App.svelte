@@ -2083,7 +2083,7 @@
   {#snippet filmKey()}
     {const n = $derived(viewing ? viewing.list.length : strip.list.length)}
     {const says = $derived(viewing ? (viewing.film ? 'Hide the strip' : 'Show the strip') : 'Bring back the strip')}
-    <button class={['icon-btn raised glow film', { lit: viewing?.film }]} aria-pressed={viewing ? viewing.film : undefined} aria-label="{says}: {n}" title={says} onclick={viewing ? toggleFilm : toggleStrip}>
+    <button class={['raised glow film', { lit: viewing?.film }]} aria-pressed={viewing ? viewing.film : undefined} aria-label="{says}: {n}" title={says} onclick={viewing ? toggleFilm : toggleStrip}>
       <FilmMark size={20} strokeWidth={1.75} /><b>{n.toLocaleString()}</b>
     </button>
   {/snippet}
@@ -2463,6 +2463,7 @@
     gap: 7px;
     width: auto;
     height: 34px;
+    min-height: 0;
     margin: 0 4px 0 8px;
     padding: 0 11px 0 9px;
   }
