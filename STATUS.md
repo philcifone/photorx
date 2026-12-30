@@ -29,6 +29,9 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
+- **0.21.0, second options round:** `docs/options/strip/` (port 7995, `/strip/`). Canvas and
+  Layouts become one tool, Layout, whose pages stack under their photos in the grid; the
+  strip takes select mode's place. No building until it is picked.
 - **0.21.0:** play with Layouts, the real thing, on port 7980 (branch `layouts`, over a
   copy of the database), and say what to change.
 
