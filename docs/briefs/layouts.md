@@ -37,9 +37,9 @@ which would have to open forever; one can come later.
 - **The strip is what selecting is.** A long press or a second photo (Ctrl, Shift, a drag)
   takes it out; what is on it wears the ring, in its label's color. It keeps photos from any
   folder. X puts it away with what is on it, and the film key, there while it holds any, brings
-  it back. None and All are about what is in view only. The trash can after the last photo
-  empties it, asking first.
-- **The grid is for looking and gathering; the next screen for culling.** The strip's arrow
+  it back. None and All are about what is in view only. The trash can, there from
+  the fourth photo, empties it: its question takes itself back after a few seconds.
+- **The grid is for looking and gathering; the next screen for culling.** The strip's green arrow
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
 - **The green tab is where to go with what is chosen:** its icon is Edit, its drawer Edit and
