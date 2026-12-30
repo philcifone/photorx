@@ -29,8 +29,8 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0:** his go to build Layouts, from the mockup with his changes in it
-  (`docs/options/layouts/`, served on port 7995).
+- **0.21.0:** play with Layouts, the real thing, on port 7980 (branch `layouts`, over a
+  copy of the database), and say what to change.
 
 ## Watching
 
@@ -41,6 +41,10 @@ Updated 2026-12-30.
 
 ## In progress
 
+- **Layouts**, branch `layouts`: works from picking to export. Left before a release:
+  the full mask tools for cutouts, saving the photos as `.phrx`, default DPI in
+  Settings, a warning when a photo prints too large, layouts carried by a library
+  merge and by Forget library, SPEC section 16, CHANGELOG.
 - **The switch key** (0.21.0): one piece, `SwitchKey`, on the branch `switch-key` in `rx-ui` and
   one of the same name here, both green and drawn exactly as before. This one needs the
   next `rx-ui` tag, and its pin moved, before it merges.
