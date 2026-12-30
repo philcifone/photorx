@@ -19,7 +19,7 @@ is useful by itself, and a card is what they make together.
 
 **First, a brainstorm with Phil**, before the brief: make one real card (a birth
 announcement) with the tools as they are, and note where it gets hard. What comes out
-of it is added here or put off; nothing below is decided.
+of it is added here or put off; no idea in this list is decided.
 
 - There already: the canvas (size in inches or cm, dpi, a border for each side, a
   background color), text in 22 fonts, shapes with fills, gradients and borders, layers
@@ -30,16 +30,16 @@ of it is added here or put off; nothing below is decided.
   inside; a PDF for a print shop.
 - For each: is it a tool that helps outside cards too? If not, leave it out.
 
-**Planned already:**
+**Planned already** (what each needs from glitchRx: "Between the two apps", below):
 
 - ○ **A gradient wherever there is a color:** text and the canvas's background, as
-  shapes have it now. The fill part of `rx-ui`'s `ShapeCard` (none, color, gradient,
-  its far color and its turn) becomes a piece the three share; in the engine, `shape.rs`'s
-  gradient, which `text.rs`'s `paint` already takes.
+  shapes have it now. On screen, the fill part of `rx-ui`'s `ShapeCard` (none, color,
+  gradient, its far color and its turn) becomes a piece the three share.
 - ○ **Flip, left to right and top to bottom:** text, shapes, a gradient's direction, and
-  masks. The key and the arithmetic are Collage's, which has left to right only; top to
-  bottom is that and half a turn. A mask's drawn parts are mirrored where they lie;
-  parts that read the photo (color, brightness) have nothing to flip.
+  masks. A mask's drawn parts are mirrored where they lie; parts that read the photo
+  (color, brightness) have nothing to flip. Collage flips left to right only, and gets
+  top to bottom from that and half a turn. Text cannot do the same: it has no angle in
+  the setlist, so it needs a flip each way, or to be turned (useful on a card too).
 - ○ **One card for short messages** (Phil, 2026-12-29): `BottomCard` slides up from the
   bottom edge and back down by itself; 0.20.0 has it for "This folder is already in your
   library", and its look (`.bottom-card`) for "Opening NAME". Go through the app for what
@@ -48,9 +48,33 @@ of it is added here or put off; nothing below is decided.
   for OK), and the red error lines in the windows (Settings, Export, Import, Exclude,
   Keywords, Add and Remove a library). A message that needs an answer, or that says why
   a form is refused, may have to stay.
-- **To settle:** a mask flips about its own middle or the photo's; where the two keys go.
-- A gradient on text or the background, and flipped text, are saved in the setlist: a new
-  version of it, so a new `glitchrx-core` tag, then `rx-ui`, then both apps.
+- ○ **One switch key:** the lit on/off key of steps, groups and the canvas is written
+  out three times here and in `rx-ui`, and once more in glitchRx's step card. One piece
+  in `rx-ui`, looking as now; 0.20.1 fixed a style that had leaked into all of them.
+- **To settle with Phil:** how a flip is saved, and whether text can be turned; a mask
+  flips about its own middle or the photo's; where the two keys go; whether a gradient on
+  text runs over the words or over their box.
+
+**The order:** the brainstorm, the brief, the options rounds, Phil's picks, then the
+build. Until he has picked, only what is marked "decided" below is built.
+
+**Between the two apps.** glitchRx's engine draws and saves all of this, so its release
+comes first: `glitchrx-core`, then `rx-ui`, then glitchRx's release and tag, then
+photoRx pins both.
+
+| Piece | Where | State |
+|---|---|---|
+| A gradient on text and on the canvas's background: optional `fill_to` and `turn`, as a shape has; setlist version 19 only for a setlist that uses it; old ones render byte for byte as before | `glitchrx-core`: `text.rs`, `paper.rs`, `recipe.rs` | decided |
+| The one switch key, looking as now | `rx-ui`, then both apps | decided |
+| Flips of text, shapes and masks; turned text | `glitchrx-core` | waits for "To settle" |
+| The shared fill piece; the flip keys | `rx-ui` | waits for the options round |
+| What the brainstorm adds (several photos, bleed, PDF, card sizes) | mostly `glitchrx-core` | waits for the brainstorm |
+| Zoomed render and thumbnails with the new fills and flips | here: `edit/part.rs` | after the tag |
+| Short messages on a card | here only, unless glitchRx wants it | waits for the options round |
+
+**Phil decides:** what glitchRx's next release holds. Its 0.14.0 is planned as something
+much bigger, and photoRx can only pin a released glitchRx. Recommended: a small glitchRx
+0.14.0 with this and nothing else, the present 0.14.0 plan moving to 0.15.0.
 
 ## 1.0.0: the file formats made official
 

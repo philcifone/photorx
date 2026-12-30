@@ -21,15 +21,14 @@ Updated 2026-12-29.
 - **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
   0.13.0, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. This and every earlier
   release: `CHANGELOG.md`.
-- **Your desktop (prod) runs 0.20.0**, installed with pacman from `~/aur/photorx`; the
-  Keep running service runs it. Its first start brought ALL UPLOADS and analog into the
+- **Your desktop (prod) runs 0.20.1**, installed with pacman from `~/aur/photorx`; the
+  Keep running service runs it. 0.20.0's first start brought ALL UPLOADS and analog into the
   photography library's database.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- **0.20.1:** the desktop package (`docs/release.md`, "The desktop package").
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -58,8 +57,9 @@ Updated 2026-12-29.
 
 ## Next up
 
-- **0.21.0** (ROADMAP): gradients and flips, toward making cards; starts with a
-  brainstorm with Phil.
+- **0.21.0** (ROADMAP): gradients and flips, toward making cards. Starts with a
+  brainstorm with Phil, then options rounds; before his picks, only the two pieces marked
+  "decided" are built. Its engine work is glitchRx's: ROADMAP, "Between the two apps".
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions
