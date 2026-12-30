@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-29.
+Updated 2026-12-30.
 
 ## Released
 
@@ -29,6 +29,8 @@ Updated 2026-12-29.
 
 ## Waiting on Phil
 
+- **0.21.0's options:** `docs/options/layouts/` (six picks) and `docs/options/messages/`
+  (six picks), served on port 7995.
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
@@ -57,9 +59,8 @@ Updated 2026-12-29.
 
 ## Next up
 
-- **0.21.0** (ROADMAP): gradients and flips, toward making cards. Starts with a
-  brainstorm with Phil, then options rounds; Layouts (several photos, photoRx only) is
-  the main idea to talk through. glitchRx is needed for little or nothing: ROADMAP.
+- **0.21.0** (ROADMAP): Layouts, a place to lay out several photos, and one template for
+  each kind of message. Brainstormed; brief: `docs/briefs/layouts.md`. Built after Phil's picks.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions

@@ -9,79 +9,28 @@ comes.
 
 Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
-## 0.21.0: gradients and flips, from the tools already there
+## 0.21.0: Layouts
 
-Phil, 2026-12-28. One tool for each, used everywhere it fits.
+Goal: a birth announcement, a greeting card or a page of several photos, made in a place
+of its own. How it works and why: `docs/briefs/layouts.md`. Nothing in the Layouts rows is
+built until Phil has picked from the options (`docs/options/layouts/`, `docs/options/messages/`).
 
-**The goal they work toward:** a nice postcard to send out, a birth announcement or
-a greeting card, made from a photo. There is no card maker: each tool does one job,
-is useful by itself, and a card is what they make together.
+- ○ **Layouts:** a page of a fixed size, with photos from the whole library, words, shapes
+  and a background. Kept in the database, exported to `layouts/` in the export folder.
+- ○ **The tray:** photos collected across folders. A piece of its own, for collections later.
+- ○ **Background, by Shape's fill card:** color or gradient, in Layouts and in an edit's
+  Canvas tab. The engine draws it already, as a shape under everything.
+- ○ **The app's messages, one template for each of six kinds.**
+- ○ **One switch key:** the lit on/off key of steps, groups and the canvas, written out
+  three times here and in `rx-ui`, and once more in glitchRx's step card. One piece in
+  `rx-ui`, looking as now.
 
-**First, a brainstorm with Phil**, before the brief: make one real card (a birth
-announcement) with the tools as they are, and note where it gets hard. What comes out
-of it is added here or put off; no idea in this list is decided.
+**Dropped:** gradient text as a feature (a gradient Shape step with a Letters mask does it),
+flipped masks, flips and turned text in an edit.
 
-- There already: the canvas (size in inches or cm, dpi, a border for each side, a
-  background color), text in 22 fonts, shapes with fills, gradients and borders, layers
-  in the photo or over the canvas, and Export's print size.
-- **Layouts** (Phil, 2026-12-29), photoRx only: a place of its own, opened from the grid, to
-  lay out several finished photos with text, shapes and borders. Not an editor, and the
-  only place that takes more than one photo; an edit's canvas keeps its one. No tabs. Phil's
-  sketch: a blank file in a "layouts" folder in the export folder (made at first use, or
-  set in Settings), and a key to add photos, perhaps on the accent tab.
-  - Proposed: each photo is rendered once, with its edit, and only that picture is
-    placed. No steps run in a layout, so five photos are five pictures to move.
-  - Proposed: what is saved is a layout that can be opened again (which photos, where, the
-    text and shapes); PNG, JPEG or the like is its export. A picture as the working file
-    could not be changed afterward.
-  - The engine needs nothing new for it: `glitchrx-core`'s `Drawn::draw` and
-    `Lettering::draw` already draw on any pixels. The photos are placed by photoRx.
-  - To decide: where a layout is saved and in what format (hard to undo); what happens when
-    a photo in it is edited again, moved or gone; where it opens from; crop within a frame.
-- To talk about: lining things up (centers, edges, even gaps); a card's layout used again with
-  another photo; the common card sizes; room for a printer's trim (bleed); a back or an
-  inside; a PDF for a print shop.
-- For each: is it a tool that helps outside cards too? If not, leave it out.
-
-**Planned already** (what glitchRx is needed for: below):
-
-- ○ **A gradient wherever there is a color:** text and the canvas's background, as
-  shapes have it now. On screen, the fill part of `rx-ui`'s `ShapeCard` (none, color,
-  gradient, its far color and its turn) becomes a piece the three share.
-- ○ **Flip, left to right and top to bottom:** text, shapes, a gradient's direction, and
-  masks. A mask's drawn parts are mirrored where they lie; parts that read the photo
-  (color, brightness) have nothing to flip. Collage flips left to right only, and gets
-  top to bottom from that and half a turn. Text cannot do the same: it has no angle in
-  the setlist, so it needs a flip each way, or to be turned (useful on a card too).
-- ○ **The app's messages, all alike** (Phil, 2026-12-29). First an overview page of every
-  one there is, each as it looks now, sorted by kind: passing news (`BottomCard`, "Opening
-  NAME", the saved-file notice), a notice that waits for OK (`LibraryNotice`), a question,
-  a form refused (the red lines in Settings, Export, Import, Exclude, Keywords, Add and
-  Remove a library). Then Phil picks a style for each kind, and each becomes one template
-  that every message of its kind uses.
-- ○ **One switch key:** the lit on/off key of steps, groups and the canvas is written
-  out three times here and in `rx-ui`, and once more in glitchRx's step card. One piece
-  in `rx-ui`, looking as now; 0.20.1 fixed a style that had leaked into all of them.
-- **To settle with Phil:** how a flip is saved, and whether text can be turned; a mask
-  flips about its own middle or the photo's; where the two keys go; whether a gradient on
-  text runs over the words or over their box.
-
-**The order:** the brainstorm, the brief, the options rounds, Phil's picks, then the
-build. Until he has picked, only the one switch key may be built.
-
-**What glitchRx is needed for.** As little as possible: nothing goes into it or its engine
-unless photoRx cannot do without. If the brainstorm drops all three rows, 0.21.0 needs no
-glitchRx release.
-
-| Piece | Why the engine | State |
-|---|---|---|
-| A gradient on text | it draws the letters' color | waits for the brainstorm |
-| A gradient on an edit's canvas background | the setlist holds the canvas (a layout's own background is photoRx's) | waits for the brainstorm |
-| Flips, and turned text, in an edit | the setlist holds text, shapes and masks | waits for the brainstorm |
-
-A setlist change means setlist version 19, only for a setlist that uses it, and old ones
-rendering byte for byte as before; then a glitchRx release, which photoRx pins. The controls
-for these, and the switch key, go in `rx-ui`: one session changes it at a time.
+**glitchRx is needed for nothing**, so there is no setlist version 19 and no glitchRx release.
+It can take the switch key and the Background card from `rx-ui` when it next moves its pin.
+One session changes `rx-ui` at a time.
 
 ## 1.0.0: the file formats made official
 

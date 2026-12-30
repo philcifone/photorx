@@ -1,0 +1,22 @@
+/* As the app draws them at 0.20.1: each rule is copied from the component it names. */
+/* LibraryNotice.svelte */
+.t-lib { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); width:min(480px,calc(100% - 24px)); display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:var(--radius-window); background:var(--card); --under:var(--card); color:var(--fg); box-shadow:var(--raised) }
+.t-lib .text { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; line-height:1.35; overflow-wrap:anywhere } .t-lib .icon,.t-sav .icon { flex:none; display:grid; color:var(--accent) } .t-lib .button { flex:none } .t-lib b { font-weight:600 }
+.t-lib .link { color:var(--accent); font-weight:600; padding:4px }
+/* SavedNotice.svelte */
+.t-sav { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); width:min(560px,calc(100% - 24px)); display:flex; align-items:center; gap:12px; padding:8px 6px 8px 14px; border-radius:var(--radius-window); background:var(--card); color:var(--fg); box-shadow:var(--raised) }
+.t-sav.failed .icon { color:var(--danger) } .t-sav .text { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.3 } .t-sav .name { font-family:var(--font-mono); font-weight:400; overflow-wrap:anywhere } .t-sav .action { flex:none; display:inline-flex; align-items:center; gap:6px; color:var(--accent); font-weight:600; padding:8px 6px } .t-sav .close { flex:none; min-width:36px; min-height:36px; color:var(--fg-dim) }
+.today .bottom-card { animation:none; width:min(520px,100%) }
+/* Editor.svelte: the pill, and the status line */
+.t-pill { background:var(--glass); backdrop-filter:saturate(180%) blur(16px); box-shadow:0 1px 2px rgb(0 0 0/.3),0 4px 16px rgb(0 0 0/.25); border-radius:999px; position:absolute; top:12px; left:50%; transform:translateX(-50%); padding:6px 14px; font-size:.9rem; white-space:nowrap; color:#fff; max-width:calc(100% - 24px); display:flex; align-items:center; gap:6px; overflow:hidden } .t-pill .track { position:absolute; left:0; right:0; bottom:0; height:2px } .t-pill .fill { display:block; width:45%; height:100%; background:var(--accent) }
+.t-pill .button { min-height:30px; padding:4px 10px } .t-pill.export { padding:3px 4px 5px 14px; min-height:38px } .t-pill .what { overflow:hidden; text-overflow:ellipsis }
+.t-status { position:absolute; inset:auto 0 0; background:var(--bar); --under:var(--card); padding:8px 14px; font-size:.86rem; display:flex; align-items:center; gap:10px; min-height:34px } .t-status .err,.t-err { color:var(--danger) } .t-status .ok { color:var(--accent) } .t-status .button { min-height:24px; padding:0 10px; margin-left:10px } .t-status .kept { margin-left:auto }
+/* WorkingLine.svelte */
+.t-line { position:absolute; top:0; left:0; right:0; height:2px; overflow:hidden } .t-line i { position:absolute; inset:0 auto 0 0; width:22%; background:var(--accent); animation:t-glide 1.4s cubic-bezier(.45,0,.55,1) infinite } @keyframes t-glide { from { transform:translateX(-100%) } to { transform:translateX(455%) } }
+/* The windows: RemoveLibraryDialog, ExcludeDialog; TakenDialog */
+.t-win { width:min(520px,100%); background:var(--card); --under:var(--card); border-radius:var(--radius-window); box-shadow:var(--raised); overflow:hidden } .t-win .body { padding:var(--pad); display:flex; flex-direction:column; gap:8px } .t-win p { margin:0; line-height:1.4 } .t-win.taken { width:min(380px,100%) } .t-win.taken .body { gap:12px } .t-win.taken h2 { font-size:1.25rem } .t-win .three { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px } .t-win .three .button { padding:6px 8px }
+.t-note { padding:var(--pad); margin:0; color:var(--stage-fg) } .t-note.soft { opacity:.7 } .t-note .link { margin-left:6px; color:var(--accent); font-weight:600 }
+.t-ask { display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:4px 10px; font-size:.85rem }
+/* loading/index.html, and the sign-in page (api.rs) */
+.t-load { background:#1d2021; color:#ebdbb2; text-align:center; padding:26px 16px; border-radius:8px } .t-load h2 { font-size:1.4rem } .t-load p { color:#a89984; margin:4px 0 0 } .t-load p.bad { color:#fb4934 }
+.today .small { font-size:.8rem } .today .mono { font-family:var(--font-mono); overflow-wrap:anywhere } .today progress { width:100%; height:8px; accent-color:var(--accent) }
