@@ -88,6 +88,10 @@ release's full plan is in `docs/archive/build-plans.md`.
     here), not raw.pixls.us, which held up photoRx 0.19.2 by being down.
   - **Mounted drives (NAS, USB) in the folder picker by themselves** (Phil, 2026-12-29),
     once settled and built here. It has the `browse` list and Settings' part already.
+  - **The file picker loads the thumbnails in view first** (Phil, 2026-12-30): far down a
+    big folder it waits for all those scrolled past. photoRx's fix is `ced29fa`:
+    `web/src/lib/thumbqueue.ts`, and on the server a render keeps its place when its
+    request is dropped. Its `OpenDialog.svelte` has the browser's `loading="lazy"`.
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
 

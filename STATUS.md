@@ -29,8 +29,9 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0:** try the strip and the one Layout tool on port 7980 (branch `layouts`, over a
-  copy of the database), and say what to change.
+- **0.21.0, third options round:** `docs/options/flow/` (port 7995, `/flow/`): the grid to
+  gather, the next screen to cull, the green tab to Edit and Layout. Seven picks. Nothing of
+  it is built; port 7980 (branch `layouts`, over a copy of the database) is as he tried it.
 
 ## Watching
 
