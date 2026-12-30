@@ -29,14 +29,10 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0, the strip, second look:** `docs/options/flow-2/` (port 7995, `/flow-2/`), seven
-  picks: marking several while culling, the green X tab, emptying the strip, its animation,
-  the Steps line at work, the last of the layouts card. Also: should the strip survive a
-  reload.
-- Picked from `docs/options/flow/`, all A, to build with those: the arrow, the green tab with
-  Edit and Layout, X with None and All (None: only the photos shown), the film key with its
-  number, two rows of eight in the dash, the layouts key beside the aperture with New layout in
-  the grid, no folder export key. Port 7980 (branch `layouts`) is still as he tried it.
+- **0.21.0, to try on 7980** (branch `layouts`): everything picked in `docs/options/flow/` and
+  `flow-2/`, built. Then: should the strip survive a reload (today it does not); the gray
+  outline is faint on the light theme's gray, now that the check mark is gone; is the page's
+  own card the right place for Delete this layout.
 
 ## Watching
 
@@ -48,7 +44,7 @@ Updated 2026-12-30.
 ## In progress
 
 - **Layout and the strip**, branch `layouts`, green: built as picked in
-  `docs/options/strip/`. Left before a release: the full mask tools for cutouts, saving the
+  `docs/options/strip/`, `flow/` and `flow-2/`. Left before a release: the full mask tools for cutouts, saving the
   photos as `.phrx`, exporting at another size, default DPI in Settings, layouts carried by
   a library merge and by Forget library, SPEC section 16, CHANGELOG. Not tried on a real phone.
 - **RAW and JPEG labels** (each file of an unfolded shot says its own format): merged into

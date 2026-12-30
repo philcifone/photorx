@@ -31,13 +31,19 @@ which would have to open forever; one can come later.
 
 - **One tool, Layout, in place of the Canvas tab.** A photo's border and words are a
   layout's, and the photo stays clean. Two ways in: the Layout key among the editor's Canvas
-  keys, for one photo (its sizes begin with Fit the photo: a page of the photo's own
-  pixels), and the strip's Layout tool, for several. A canvas made before becomes a layout
+  keys or in the green tab's drawer, for one photo (its sizes begin with Fit the photo: a page
+  of the photo's own pixels), and the same drawer for what is on the strip. A canvas made before becomes a layout
   when the Layout key is pressed.
-- **The strip is what selecting is.** A long press, a second photo (Ctrl, Shift, a drag) or
-  the film key takes it out; what is on it wears the ring and a check. It keeps photos from
-  any folder. Done puts it away with what is on it, Clear empties it. A key at its end opens
-  a drawer of tools, which has room for more.
+- **The strip is what selecting is.** A long press or a second photo (Ctrl, Shift, a drag)
+  takes it out; what is on it wears the ring, in its label's color. It keeps photos from any
+  folder. X puts it away with what is on it, and the film key, there while it holds any, brings
+  it back. None and All are about what is in view only. The trash can after the last photo
+  empties it, asking first.
+- **The grid is for looking and gathering; the next screen for culling.** The strip's arrow
+  goes through its photos one by one, with the strip under the photo. A hold marks several,
+  and the keys then work on those. Keywords and Export are among those keys.
+- **The green tab is where to go with what is chosen:** its icon is Edit, its drawer Edit and
+  Layout. While photos are picked for a layout it is Add.
 - **Layouts lie under their photos in the grid**, with a label of their own at the top left,
   as a RAW and its JPEG have one at the top right. Both can be open. A layout can go on the
   strip, and so on another layout, as a picture that follows it; never on itself.
@@ -69,9 +75,9 @@ which would have to open forever; one can come later.
   touch the edge continue past it.
 - **Export**: PDF, JPEG, PNG or TIFF, to `layouts/` in the export folder, made at first
   use. A plus adds other layouts as pages of the PDF (a front and a back).
-- **Found again** under its photos, and all of them from the strip's Layout tool while the
-  strip is empty. The `layouts/`
-  folder is an ordinary folder: if the export folder is inside the library, the index finds
+- **Found again** under its photos; with the filter's Layouts key, which shows them in the grid
+  after a blank one that starts another (those of the folder, or in All photos all); and in
+  the size page of a photo that is on some, before the sizes. The `layouts/` folder is an ordinary folder: if the export folder is inside the library, the index finds
   the exported pictures, and they take stars, flags and labels like any photo. Edit layout
   on one opens its layout. The grid can't show a PDF, so exporting one can also save a JPEG
   beside it (a switch, on).
