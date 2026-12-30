@@ -30,8 +30,10 @@ Updated 2026-12-30.
 ## Waiting on Phil
 
 - **0.21.0, second options round:** `docs/options/strip/` (port 7995, `/strip/`). Canvas and
-  Layouts become one tool, Layout, whose pages stack under their photos in the grid; the
-  strip takes select mode's place. No building until it is picked.
+  Layouts become one tool, Layout; the strip takes select mode's place. Picked: 1A, 2 a
+  three-frame film icon, 3A, 4A, 5A, 6A. Left to say yes or no to: layouts' label in the
+  top left, Canvas keys in a well, a green page for the strip's check.
+- **`fix-stack-label`**, green: a RAW and its JPEG, unfolded, each wear their own format.
 - **0.21.0:** play with Layouts, the real thing, on port 7980 (branch `layouts`, over a
   copy of the database), and say what to change.
 

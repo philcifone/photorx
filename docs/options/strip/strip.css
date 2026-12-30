@@ -34,3 +34,8 @@
 .papers small { color:var(--fg-dim); font-size:.74rem; margin-top:-5px } .fitp img { width:100%; height:100%; object-fit:cover; display:block }
 /* The icons, side by side. */
 .icq { display:flex; gap:22px; align-items:center; background:var(--card); --under:var(--card); border-radius:12px; padding:22px; box-shadow:var(--raised-low) } .icq .raised { width:44px; height:40px; display:grid; place-items:center } .icq .raised svg.i { width:20px; height:20px } .icq>svg.i { width:64px; height:64px; color:var(--accent) }
+/* Asked for after the first picks: layouts in the top left, Canvas in a well, a page for the check. */
+.kd.left { right:auto; left:0 } .sq.tall>img { position:absolute; inset:0 auto 0 50%; translate:-50% 0; width:66.7%; height:100%; aspect-ratio:auto }
+.gridg>* { min-width:0 }
+.ck.inwell { padding:5px; gap:5px; border-radius:9px; background:color-mix(in srgb,#000 calc(var(--well-floor)*60%),var(--bg)); box-shadow:var(--well) } .heads:has(.inwell) .rawk { min-height:48px }
+.nb.page { background:var(--card); color:var(--accent) } .nb.page svg.i { fill:color-mix(in srgb,var(--accent) 30%,transparent); stroke-width:2.4; width:13px; height:13px }
