@@ -8,6 +8,8 @@ Updated 2026-12-29.
 
 ## Released
 
+- **0.20.1** (2026-12-29), tagged and pushed: the light in the editor's switches is
+  centered again, and `zbus` and `zvariant` updated for two advisories. No schema change.
 - **0.20.0** (2026-12-29), tagged and pushed: a library inside another shares its stars
   and edits, a page for adding a library, the Libraries menu, connected drives in the
   folder picker, and a library that stays open without its drive. Schema 8, config 2.
@@ -19,16 +21,15 @@ Updated 2026-12-29.
 - **0.19.0** (2026-12-28), tagged and pushed, GitHub Release up, alongside glitchRx
   0.13.0, on `rx-ui` 0.13.0 and `glitchrx-core` `v0.13.0`. This and every earlier
   release: `CHANGELOG.md`.
-- **Your desktop (prod) runs 0.19.2**, installed with pacman from
-  `~/aur/photorx`; the Keep running service runs it. Its first start updated the
-  photography database (the copy: `libraries/5/backups/before-schema-7.db`) and
-  read all 97,646 folders in 75 seconds.
+- **Your desktop (prod) runs 0.20.0**, installed with pacman from `~/aur/photorx`; the
+  Keep running service runs it. Its first start brought ALL UPLOADS and analog into the
+  photography library's database.
   `.phrx` files open in photoRx from the file manager.
 - The old Arch LXC runs an older version and is retiring.
 
 ## Waiting on Phil
 
-- **0.20.0:** the desktop package (`docs/release.md`, "The desktop package").
+- **0.20.1:** the desktop package (`docs/release.md`, "The desktop package").
 - **Toners by eye:** selenium, platinum and cyanotype against real prints.
 - **Icons, for now:** film (B&W), a stamp (Print), a flask (Toning), a
   swatch book (Gray Mix), a row of pictures (Looks).
