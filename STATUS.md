@@ -49,6 +49,9 @@ Updated 2026-12-30.
 
 ## In progress
 
+- **The switch key** (0.21.0): one piece, `SwitchKey`, on the branch `switch-key` in `rx-ui` and
+  one of the same name here, both green and drawn exactly as before. This one needs the
+  next `rx-ui` tag, and its pin moved, before it merges.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
