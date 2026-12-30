@@ -661,8 +661,34 @@
     min-height: 0;
     padding-inline: 0;
   }
+  /* RX-UI: the hardware key, a copy of scanRx's (its app.css), here for the
+     accent's light only. A square cap with an LED bar (<i class="led">) above
+     its label: a setting that is on glows. Kept to this page: the editor's
+     switches are .hk too, with an LED of their own in the middle. */
   .hk {
     width: 58px;
+    padding-top: 8px;
+    color: var(--key-ink);
+    font-size: 0.78rem;
+    font-weight: 600;
+    user-select: none;
+  }
+  .led {
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 12px;
+    height: 3px;
+    margin-left: -6px;
+    border-radius: 2px;
+    background: rgb(0 0 0 / 0.22);
+    transition:
+      background 0.1s,
+      box-shadow 0.1s;
+  }
+  .hk.on .led {
+    background: var(--accent);
+    box-shadow: 0 0 6px 1px var(--accent);
   }
   .exclude {
     width: 84px;
