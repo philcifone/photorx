@@ -30,9 +30,7 @@ Updated 2026-12-30.
 ## Waiting on Phil
 
 - **0.21.0, to try on 7980** (branch `layouts`): everything picked in `docs/options/flow/` and
-  `flow-2/`, built. Then: should the strip survive a reload (today it does not); the gray
-  outline is faint on the light theme's gray, now that the check mark is gone; is the page's
-  own card the right place for Delete this layout.
+  `flow-2/`, with the first round of changes from trying it.
 
 ## Watching
 

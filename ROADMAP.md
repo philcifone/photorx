@@ -92,6 +92,9 @@ release's full plan is in `docs/archive/build-plans.md`.
     big folder it waits for all those scrolled past. photoRx's fix is `ced29fa`:
     `web/src/lib/thumbqueue.ts`, and on the server a render keeps its place when its
     request is dropped. Its `OpenDialog.svelte` has the browser's `loading="lazy"`.
+  - **The working line finishes its pass** (Phil, 2026-12-30), as the Steps heading's line
+    does, in place of fading wherever it is: `web/src/components/WorkingLine.svelte`. With it,
+    if wanted, the gap through the Steps line in time with it (`StepStack.svelte`).
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
 
@@ -199,7 +202,8 @@ matter.
   name in the database; the files stay where they are. Not Smart collections, which are
   saved filters (Postponed). A collection is the strip (0.21.0) kept under a name: Add to
   collection is one more line in the green tab's drawer, and opening one puts its photos
-  back on the strip.
+  back on the strip. Keeping photos past a reload is this, saved by hand: the strip itself
+  starts empty.
 - ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
   chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
