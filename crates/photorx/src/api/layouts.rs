@@ -1,0 +1,827 @@
+//! The layouts' part of the API (SPEC 16): the pages themselves, the photos on
+//! them with their own copies of the edits, and exporting.
+//!
+//! A layout's photo answers to the same requests for its edit as the photo
+//! itself does, so the editor works on either and need not know which.
+
+use std::collections::HashMap;
+
+use rusqlite::{Connection, params};
+
+use super::*;
+use crate::layout::{self, Page};
+
+/// Rendered pictures kept, the newest last, and all of their bytes.
+#[derive(Default)]
+pub struct Pictures(Vec<(String, Arc<Vec<u8>>)>);
+
+impl Pictures {
+    const MOST: usize = 96 << 20;
+
+    fn get(&self, key: &str) -> Option<Arc<Vec<u8>>> {
+        self.0
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, p)| p.clone())
+    }
+
+    fn put(&mut self, key: String, jpeg: Arc<Vec<u8>>) {
+        self.0.retain(|(k, _)| *k != key);
+        self.0.push((key, jpeg));
+        let mut bytes: usize = self.0.iter().map(|(_, p)| p.len()).sum();
+        while bytes > Self::MOST && self.0.len() > 1 {
+            bytes -= self.0.remove(0).1.len();
+        }
+    }
+}
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/layouts", get(list).post(create))
+        .route("/api/layouts/{id}", get(open).put(save).delete(remove))
+        .route("/api/layouts/{id}/thumb", get(thumb_of_page))
+        .route("/api/layouts/{id}/photos", post(add_photo))
+        .route("/api/layouts/{id}/photos/{slot}/update", post(update_photo))
+        .route("/api/layouts/{id}/photos/{slot}/picture", get(picture))
+        .route(
+            "/api/layouts/{id}/photos/{slot}/edit",
+            get(get_copy).put(put_copy).delete(delete_copy),
+        )
+        .route("/api/layouts/{id}/export", post(export))
+}
+
+/// The longest page kept.
+const MAX_PAGE: usize = 512 * 1024;
+
+/// A photo of a layout, as stored.
+#[derive(Clone)]
+struct Copy {
+    slot: String,
+    photo: i64,
+    setlist: Option<String>,
+    state: Option<String>,
+    at: Option<i64>,
+}
+
+/// One as the page has it.
+#[derive(Serialize)]
+struct CopyView {
+    slot: String,
+    photo_id: i64,
+    name: String,
+    /// The file is gone.
+    missing: bool,
+    /// Which edit the picture shows: a new one is a new address.
+    stamp: i64,
+    /// The photo's edit in the library is another than the one copied.
+    changed: bool,
+}
+
+#[derive(Serialize)]
+struct Opened {
+    id: i64,
+    name: String,
+    page: serde_json::Value,
+    updated_at: i64,
+    photos: Vec<CopyView>,
+}
+
+#[derive(Serialize)]
+struct Listed {
+    id: i64,
+    name: String,
+    w: f64,
+    h: f64,
+    updated_at: i64,
+    /// What the small picture shows, for its address.
+    stamp: i64,
+    /// Exported pictures in the index.
+    exports: Vec<i64>,
+}
+
+fn copies(conn: &Connection, id: i64) -> rusqlite::Result<Vec<Copy>> {
+    conn.prepare_cached(
+        "SELECT slot, photo_id, setlist, state, updated_at FROM layout_photos
+         WHERE layout_id = ?1 ORDER BY rowid",
+    )?
+    .query_map([id], |r| {
+        Ok(Copy {
+            slot: r.get(0)?,
+            photo: r.get(1)?,
+            setlist: r.get(2)?,
+            state: r.get(3)?,
+            at: r.get(4)?,
+        })
+    })?
+    .collect()
+}
+
+fn copy_of(st: &AppState, id: i64, slot: &str) -> ApiResult<Copy> {
+    copies(&st.db(), id)?
+        .into_iter()
+        .find(|c| c.slot == slot)
+        .ok_or_else(not_found)
+}
+
+fn views(conn: &Connection, id: i64) -> rusqlite::Result<Vec<CopyView>> {
+    conn.prepare_cached(
+        "SELECT l.slot, l.photo_id, p.name, p.missing_since IS NOT NULL,
+                coalesce(l.updated_at, 0), l.library_at IS NOT e.updated_at
+         FROM layout_photos l JOIN photos p ON p.id = l.photo_id
+         LEFT JOIN edits e ON e.photo_id = l.photo_id AND e.owner_id = 1
+         WHERE l.layout_id = ?1 ORDER BY l.rowid",
+    )?
+    .query_map([id], |r| {
+        Ok(CopyView {
+            slot: r.get(0)?,
+            photo_id: r.get(1)?,
+            name: r.get(2)?,
+            missing: r.get(3)?,
+            stamp: r.get(4)?,
+            changed: r.get(5)?,
+        })
+    })?
+    .collect()
+}
+
+/// A layout's name and page.
+fn page_of(conn: &Connection, id: i64) -> ApiResult<(String, String, i64)> {
+    conn.query_row(
+        "SELECT name, page, updated_at FROM layouts WHERE id = ?1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .optional()?
+    .ok_or_else(not_found)
+}
+
+fn checked(page: &serde_json::Value) -> ApiResult<String> {
+    let text = page.to_string();
+    if text.len() > MAX_PAGE {
+        return Err(bad("the layout is too long"));
+    }
+    Page::read(&text).map_err(|e| bad(format!("{e:#}")))?;
+    Ok(text)
+}
+
+/// A name with something in it, no longer than a file's may be.
+fn named(name: &str) -> String {
+    let name: String = name.trim().chars().take(80).collect();
+    if name.is_empty() {
+        "Untitled layout".into()
+    } else {
+        name
+    }
+}
+
+/// The layouts of the library that is open, the last changed first.
+async fn list(State(st): State<Shared>) -> ApiResult<Json<Vec<Listed>>> {
+    let conn = st.db();
+    let rows: Vec<(i64, String, String, i64, i64)> = conn
+        .prepare_cached(
+            "SELECT id, name, page, updated_at,
+                    max(updated_at, coalesce((SELECT max(p.updated_at) FROM layout_photos p
+                                              WHERE p.layout_id = layouts.id), 0))
+             FROM layouts WHERE ?1 = '' OR library = ?1
+             ORDER BY updated_at DESC",
+        )?
+        .query_map([&st.view], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    // Which photo of the index each exported file is.
+    let mut exports: HashMap<i64, Vec<i64>> = HashMap::new();
+    let files: Vec<(i64, String)> = conn
+        .prepare_cached("SELECT layout_id, path FROM layout_files")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut at = conn.prepare_cached("SELECT id FROM photos WHERE path = ?1")?;
+    for (id, path) in files {
+        let Ok(rel) = std::path::Path::new(&path).strip_prefix(&st.library) else {
+            continue;
+        };
+        if let Some(photo) = at
+            .query_row([rel.to_string_lossy()], |r| r.get(0))
+            .optional()?
+        {
+            exports.entry(id).or_default().push(photo);
+        }
+    }
+    let size = |page: &str| {
+        let v: serde_json::Value = serde_json::from_str(page).unwrap_or_default();
+        let side = |k: &str| v[k].as_f64().unwrap_or(1.0);
+        (side("w"), side("h"))
+    };
+    Ok(Json(
+        rows.into_iter()
+            .map(|(id, name, page, updated_at, stamp)| {
+                let (w, h) = size(&page);
+                Listed {
+                    id,
+                    name,
+                    w,
+                    h,
+                    updated_at,
+                    stamp,
+                    exports: exports.remove(&id).unwrap_or_default(),
+                }
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Deserialize)]
+struct Create {
+    #[serde(default)]
+    name: String,
+    page: serde_json::Value,
+    /// Photos for its strip, from the index.
+    #[serde(default)]
+    photos: Vec<i64>,
+}
+
+async fn create(State(st): State<Shared>, Json(req): Json<Create>) -> ApiResult<Json<Opened>> {
+    let page = checked(&req.page)?;
+    let now = scan::now_ms();
+    let id = {
+        let mut conn = st.db();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO layouts (library, name, page, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)",
+            params![st.view, named(&req.name), page, now],
+        )?;
+        let id = tx.last_insert_rowid();
+        for photo in &req.photos {
+            take(&tx, id, *photo, now)?;
+        }
+        tx.commit()?;
+        id
+    };
+    opened(&st, id)
+}
+
+fn opened(st: &AppState, id: i64) -> ApiResult<Json<Opened>> {
+    let conn = st.db();
+    let (name, page, updated_at) = page_of(&conn, id)?;
+    // What a newer photoRx made is not opened, and so not written over.
+    Page::read(&page).map_err(|e| bad(format!("{e:#}")))?;
+    Ok(Json(Opened {
+        id,
+        name,
+        page: serde_json::from_str(&page).map_err(anyhow::Error::from)?,
+        updated_at,
+        photos: views(&conn, id)?,
+    }))
+}
+
+async fn open(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Opened>> {
+    opened(&st, id)
+}
+
+/// Copy a photo and its edit into a layout: its new slot.
+fn take(conn: &Connection, layout: i64, photo: i64, now: i64) -> ApiResult<String> {
+    let known: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM photos WHERE id = ?1)",
+        [photo],
+        |r| r.get(0),
+    )?;
+    if !known {
+        return Err(not_found());
+    }
+    let edit = db::edit(conn, photo)?;
+    let slot = next_slot(conn, layout)?;
+    conn.execute(
+        "INSERT INTO layout_photos (layout_id, slot, photo_id, setlist, state, updated_at, library_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            layout,
+            slot,
+            photo,
+            edit.as_ref().map(|e| &e.setlist),
+            edit.as_ref().and_then(|e| e.state.as_ref()),
+            edit.as_ref().map(|_| now),
+            edit.as_ref().map(|e| e.updated_at),
+        ],
+    )?;
+    Ok(slot)
+}
+
+fn next_slot(conn: &Connection, layout: i64) -> rusqlite::Result<String> {
+    conn.query_row(
+        "SELECT 'p' || (coalesce(max(CAST(substr(slot, 2) AS INTEGER)), 0) + 1)
+         FROM layout_photos WHERE layout_id = ?1",
+        [layout],
+        |r| r.get(0),
+    )
+}
+
+#[derive(Deserialize)]
+struct Save {
+    name: String,
+    page: serde_json::Value,
+    /// The `updated_at` of the layout this replaces.
+    base: i64,
+}
+
+async fn save(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<Save>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let page = checked(&req.page)?;
+    let name = named(&req.name);
+    let conn = st.db();
+    let (old_name, old_page, at) = page_of(&conn, id)?;
+    // The same sent twice, its first answer lost, is fine.
+    if (old_name.as_str(), old_page.as_str()) == (name.as_str(), page.as_str()) {
+        return Ok(Json(serde_json::json!({ "updated_at": at })));
+    }
+    let now = scan::now_ms().max(at + 1);
+    let n = conn.execute(
+        "UPDATE layouts SET name = ?2, page = ?3, updated_at = ?4
+         WHERE id = ?1 AND updated_at = ?5",
+        params![id, name, page, now, req.base],
+    )?;
+    if n == 0 {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "this layout was changed somewhere else".into(),
+        ));
+    }
+    Ok(Json(serde_json::json!({ "updated_at": now })))
+}
+
+/// The layout goes; what was exported from it stays.
+async fn remove(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    match st.db().execute("DELETE FROM layouts WHERE id = ?1", [id])? {
+        0 => Err(not_found()),
+        _ => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
+#[derive(Deserialize)]
+struct AddPhoto {
+    /// A photo of the index, with its edit as it is now;
+    #[serde(default)]
+    photo: Option<i64>,
+    /// or another of this layout's, with its copy.
+    #[serde(default)]
+    like: Option<String>,
+}
+
+async fn add_photo(
+    State(st): State<Shared>,
+    Path(id): Path<i64>,
+    Json(req): Json<AddPhoto>,
+) -> ApiResult<Json<CopyView>> {
+    let conn = st.db();
+    page_of(&conn, id)?;
+    let slot = match (req.photo, req.like) {
+        (Some(photo), None) => take(&conn, id, photo, scan::now_ms())?,
+        (None, Some(like)) => {
+            let slot = next_slot(&conn, id)?;
+            let n = conn.execute(
+                "INSERT INTO layout_photos
+                 SELECT layout_id, ?3, photo_id, setlist, state, updated_at, library_at
+                 FROM layout_photos WHERE layout_id = ?1 AND slot = ?2",
+                params![id, like, slot],
+            )?;
+            if n == 0 {
+                return Err(not_found());
+            }
+            slot
+        }
+        _ => return Err(bad("which photo?")),
+    };
+    view_of(&conn, id, &slot)
+}
+
+fn view_of(conn: &Connection, id: i64, slot: &str) -> ApiResult<Json<CopyView>> {
+    views(conn, id)?
+        .into_iter()
+        .find(|v| v.slot == slot)
+        .map(Json)
+        .ok_or_else(not_found)
+}
+
+/// Take the photo's edit as it is in the library now.
+async fn update_photo(
+    State(st): State<Shared>,
+    Path((id, slot)): Path<(i64, String)>,
+) -> ApiResult<Json<CopyView>> {
+    let c = copy_of(&st, id, &slot)?;
+    let conn = st.db();
+    let edit = db::edit(&conn, c.photo)?;
+    let now = scan::now_ms().max(c.at.unwrap_or(0) + 1);
+    conn.execute(
+        "UPDATE layout_photos SET setlist = ?3, state = ?4, updated_at = ?5, library_at = ?6
+         WHERE layout_id = ?1 AND slot = ?2",
+        params![
+            id,
+            slot,
+            edit.as_ref().map(|e| &e.setlist),
+            edit.as_ref().and_then(|e| e.state.as_ref()),
+            now,
+            edit.as_ref().map(|e| e.updated_at),
+        ],
+    )?;
+    view_of(&conn, id, &slot)
+}
+
+// ---------------------------------------------------------------------------
+// The copy's edit, as a photo's own is read and saved
+
+async fn get_copy(
+    State(st): State<Shared>,
+    Path((id, slot)): Path<(i64, String)>,
+) -> ApiResult<Json<EditBody>> {
+    let c = copy_of(&st, id, &slot)?;
+    let recipe = match &c.setlist {
+        Some(s) => Some(crate::edit::dto_of(s)?),
+        None => project_steps(&st, c.photo)?,
+    };
+    Ok(Json(EditBody {
+        developing: developing(&st, c.photo, recipe.is_some()),
+        recipe,
+        state: c.state.and_then(|t| serde_json::from_str(&t).ok()),
+        updated_at: c.at,
+    }))
+}
+
+fn set_copy(
+    st: &AppState,
+    id: i64,
+    c: &Copy,
+    base: Option<i64>,
+    new: Option<(&str, Option<&str>)>,
+) -> ApiResult<Option<i64>> {
+    let old = c.setlist.as_deref().map(|s| (s, c.state.as_deref()));
+    if old == new {
+        return Ok(c.at);
+    }
+    let now = scan::now_ms().max(c.at.unwrap_or(0) + 1);
+    let n = st.db().execute(
+        "UPDATE layout_photos SET setlist = ?3, state = ?4, updated_at = ?5
+         WHERE layout_id = ?1 AND slot = ?2 AND updated_at IS ?6",
+        params![
+            id,
+            c.slot,
+            new.map(|n| n.0),
+            new.and_then(|n| n.1),
+            now,
+            base
+        ],
+    )?;
+    if n == 0 {
+        return edit_set(db::SetEdit::Changed);
+    }
+    Ok(Some(now))
+}
+
+async fn put_copy(
+    State(st): State<Shared>,
+    Path((id, slot)): Path<(i64, String)>,
+    Json(body): Json<SaveEdit>,
+) -> ApiResult<Json<EditBody>> {
+    let c = copy_of(&st, id, &slot)?;
+    let recipe = recipe_for(&st, c.photo, &body.recipe)?;
+    let setlist = crate::edit::steps::write(&recipe);
+    let state = body
+        .state
+        .as_ref()
+        .filter(|v| !v.is_null())
+        .map(|v| v.to_string());
+    if state.as_ref().is_some_and(|t| t.len() > MAX_STATE) {
+        return Err(bad("the edit is too long"));
+    }
+    let at = set_copy(&st, id, &c, body.base, Some((&setlist, state.as_deref())))?;
+    Ok(Json(EditBody {
+        recipe: Some(body.recipe),
+        state: body.state,
+        updated_at: at,
+        developing: developing(&st, c.photo, true),
+    }))
+}
+
+async fn delete_copy(
+    State(st): State<Shared>,
+    Path((id, slot)): Path<(i64, String)>,
+    Query(q): Query<EditBase>,
+) -> ApiResult<StatusCode> {
+    let c = copy_of(&st, id, &slot)?;
+    set_copy(&st, id, &c, q.base, None)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------
+// Pictures
+
+/// The recipe a copy renders with; None for a photo as it is. The canvas an
+/// edit lies on stays behind: here the photo lies on the page.
+fn recipe_of(st: &AppState, c: &Copy) -> ApiResult<Option<glitchrx_core::Recipe>> {
+    let dto = match &c.setlist {
+        Some(s) => crate::edit::dto_of(s)?,
+        None => match project_steps(st, c.photo)? {
+            Some(dto) => dto,
+            None => return Ok(None),
+        },
+    };
+    let mut recipe = recipe_for(st, c.photo, &dto)?;
+    recipe.paper = None;
+    Ok(Some(recipe))
+}
+
+/// Colors as sRGB's, so photos with different profiles can share a page.
+fn in_srgb(mut img: image::RgbImage, icc: Option<&[u8]>) -> anyhow::Result<image::RgbImage> {
+    let Some(icc) = icc else { return Ok(img) };
+    let say = |e: &dyn std::fmt::Display| anyhow::anyhow!("the photo's color profile: {e}");
+    let from = moxcms::ColorProfile::new_from_slice(icc).map_err(|e| say(&e))?;
+    let t = from
+        .create_transform_8bit(
+            moxcms::Layout::Rgb,
+            &moxcms::ColorProfile::new_srgb(),
+            moxcms::Layout::Rgb,
+            moxcms::TransformOptions::default(),
+        )
+        .map_err(|e| say(&e))?;
+    let input = img.as_raw().clone();
+    t.transform(&input, &mut img).map_err(|e| say(&e))?;
+    Ok(img)
+}
+
+/// A copy's picture, `long` pixels on its longer side or as large as the
+/// preview is, as a JPEG in sRGB.
+fn preview_of(st: &AppState, c: &Copy, long: u32) -> anyhow::Result<Arc<Vec<u8>>> {
+    let say = |e: ApiError| anyhow::anyhow!(e.1);
+    let (path, kind, _) = photo_file(st, c.photo).map_err(say)?;
+    let m = std::fs::metadata(&path)?;
+    let edit = crate::edit::hash(c.setlist.as_deref().unwrap_or(""));
+    let key = format!(
+        "{}|{}|{:?}|{edit}|{long}",
+        c.photo,
+        m.len(),
+        m.modified().ok()
+    );
+    if let Some(p) = st.layout_pictures.hold().get(&key) {
+        return Ok(p);
+    }
+    let (img, icc) = match recipe_of(st, c).map_err(say)? {
+        None => {
+            let _ = kind;
+            preview_base(st, c.photo)?
+        }
+        Some(r) => {
+            let (pic, icc) = edit_preview(st, c.photo, Some(&r))?;
+            let done = crate::edit::run_picture(&r, &pic, photo_long_edge(st, c.photo))?;
+            (crate::edit::to_rgb8(done)?, icc)
+        }
+    };
+    let img = in_srgb(fit_within(img, long, long), icc.as_deref())?;
+    let jpeg = Arc::new(media::encode(&img, None, Tier::Preview)?);
+    st.layout_pictures.hold().put(key, jpeg.clone());
+    Ok(jpeg)
+}
+
+/// A copy at full size, in sRGB.
+fn full_of(st: &AppState, c: &Copy) -> anyhow::Result<image::RgbImage> {
+    let say = |e: ApiError| anyhow::anyhow!(e.1);
+    let (path, kind, _) = photo_file(st, c.photo).map_err(say)?;
+    let recipe = recipe_of(st, c).map_err(say)?;
+    let (pic, icc) = match &recipe {
+        None => media::decode_picture(&path, &kind)?,
+        Some(r) => edit_full(st, c.photo, &path, &kind, Some(r))?,
+    };
+    let pic = match &recipe {
+        None => pic,
+        Some(r) => crate::edit::render_picture(r, &pic, None, 1.0)?,
+    };
+    in_srgb(crate::edit::to_rgb8(pic)?, icc.as_deref())
+}
+
+#[derive(Deserialize)]
+struct PictureQuery {
+    #[serde(default)]
+    long: Option<u32>,
+}
+
+const FOREVER: &str = "private, max-age=31536000, immutable";
+
+async fn picture(
+    State(st): State<Shared>,
+    Path((id, slot)): Path<(i64, String)>,
+    Query(q): Query<PictureQuery>,
+) -> ApiResult<Response> {
+    let c = copy_of(&st, id, &slot)?;
+    let long = q.long.unwrap_or(1600).clamp(64, Tier::Preview.long_edge());
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let jpeg = tokio::task::spawn_blocking(move || preview_of(&st2, &c, long))
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            // Its address has the edit's stamp in it.
+            (header::CACHE_CONTROL, FOREVER),
+        ],
+        jpeg.to_vec(),
+    )
+        .into_response())
+}
+
+/// The whole page, small, for the shelf.
+async fn thumb_of_page(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Response> {
+    let (page, copies) = {
+        let conn = st.db();
+        (page_of(&conn, id)?.1, copies(&conn, id)?)
+    };
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let st2 = st.clone();
+    let png = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+        let page = Page::read(&page)?;
+        let img = layout::small(&page, 480.0, &mut |slot, _| {
+            // One that is gone leaves its place, in gray.
+            Ok(copies
+                .iter()
+                .find(|c| c.slot == slot)
+                .and_then(|c| preview_of(&st2, c, 512).ok())
+                .and_then(|j| turbojpeg::decompress_image::<image::Rgb<u8>>(&j).ok()))
+        })?;
+        media::encode(&img, None, Tier::Preview)
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, FOREVER),
+        ],
+        png,
+    )
+        .into_response())
+}
+
+// ---------------------------------------------------------------------------
+// Export
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum As {
+    Pdf,
+    Jpeg,
+    Png,
+    Tiff,
+}
+
+#[derive(Deserialize)]
+struct Export {
+    #[serde(rename = "as")]
+    format: As,
+    /// More layouts, as the PDF's next pages.
+    #[serde(default)]
+    then: Vec<i64>,
+    /// A JPEG beside the PDF, which the grid can show.
+    #[serde(default)]
+    beside: bool,
+}
+
+#[derive(Serialize)]
+struct Exported {
+    /// The files, as the page shows them.
+    files: Vec<String>,
+}
+
+/// A page drawn in full. A photo that is not there is named, and nothing made.
+fn drawn(st: &AppState, id: i64) -> ApiResult<(String, Page, image::RgbImage)> {
+    let (name, page, copies, views) = {
+        let conn = st.db();
+        let (name, page, _) = page_of(&conn, id)?;
+        (name, page, copies(&conn, id)?, views(&conn, id)?)
+    };
+    let page = Page::read(&page).map_err(|e| bad(format!("{e:#}")))?;
+    let used: Vec<&str> = page.slots().collect();
+    let gone: Vec<&str> = views
+        .iter()
+        .filter(|v| v.missing && used.contains(&v.slot.as_str()))
+        .map(|v| v.name.as_str())
+        .collect();
+    if !gone.is_empty() {
+        return Err(bad(format!("{name} needs {}, not found", gone.join(", "))));
+    }
+    let img = layout::full(&page, &mut |slot, _| {
+        let c = copies
+            .iter()
+            .find(|c| c.slot == slot)
+            .ok_or_else(|| anyhow::anyhow!("a photo of this layout is not recorded"))?;
+        full_of(st, c).map(Some)
+    })
+    .map_err(|e| bad(format!("{e:#}")))?;
+    Ok((name, page, img))
+}
+
+/// Write one of a layout's files: over the one it wrote before, if that is
+/// unchanged since, so its stars stay with it; else under a free name.
+fn write_file(
+    st: &AppState,
+    layout: i64,
+    dir: &std::path::Path,
+    name: &str,
+    bytes: &[u8],
+) -> ApiResult<PathBuf> {
+    use crate::edit::save;
+    let wanted = dir.join(name);
+    let fail = |e: std::io::Error| bad(format!("{}: {e}", wanted.display()));
+    let known: Option<(i64, i64, i64)> = st
+        .db()
+        .query_row(
+            "SELECT layout_id, size, mtime_ns FROM layout_files WHERE path = ?1",
+            [wanted.to_string_lossy()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let ours = known.is_some_and(|(l, size, at)| {
+        l == layout && save::stamp(&wanted).is_ok_and(|s| s == (size, at))
+    });
+    let path = if ours {
+        save::replace(&wanted, bytes).map_err(fail)?;
+        wanted.clone()
+    } else {
+        let free = save::free_name(dir, name, false);
+        save::write_new(&free, bytes).map_err(fail)?;
+        free
+    };
+    let (size, at) = save::stamp(&path).map_err(fail)?;
+    st.db().execute(
+        "INSERT OR REPLACE INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![path.to_string_lossy(), layout, size, at, now_secs()],
+    )?;
+    Ok(path)
+}
+
+async fn export(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(req): Json<Export>,
+) -> ApiResult<Json<Exported>> {
+    use glitchrx_core::codec::Format;
+    if req.then.len() > 50 {
+        return Err(bad("a PDF of up to 51 pages"));
+    }
+    let dir = save_folder(&st, &headers, None)?.join("layouts");
+    let st2 = st.clone();
+    let _permit = st.renders.acquire().await.expect("semaphore never closes");
+    let files = tokio::task::spawn_blocking(move || -> ApiResult<Vec<PathBuf>> {
+        let encoded = |img: &image::RgbImage, page: &Page, f: Format| -> ApiResult<Vec<u8>> {
+            let r = glitchrx_core::raster::Raster::new(
+                img.width() as usize,
+                img.height() as usize,
+                img.as_raw().clone(),
+            );
+            let bytes = glitchrx_core::codec::encode(&r, f, None).map_err(anyhow::Error::from)?;
+            Ok(glitchrx_core::dpi::set(bytes, f, page.dpi))
+        };
+        // Everything is drawn before anything is written.
+        let (name, page, img) = drawn(&st2, id)?;
+        let stem = crate::edit::save::sanitize_name(&name);
+        let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+        match req.format {
+            As::Pdf => {
+                let mut pages = vec![(encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page)];
+                drop(img);
+                for next in &req.then {
+                    let (_, page, img) = drawn(&st2, *next)?;
+                    pages.push((encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page));
+                }
+                if req.beside {
+                    out.push((format!("{stem}.jpg"), pages[0].0.clone()));
+                }
+                let of: Vec<_> = pages.iter().map(|(j, s, p)| (j.clone(), *s, p)).collect();
+                out.insert(0, (format!("{stem}.pdf"), layout::pdf(&of)));
+            }
+            As::Jpeg => out.push((format!("{stem}.jpg"), encoded(&img, &page, Format::Jpeg)?)),
+            As::Png => out.push((format!("{stem}.png"), encoded(&img, &page, Format::Png)?)),
+            As::Tiff => out.push((format!("{stem}.tif"), encoded(&img, &page, Format::Tiff)?)),
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| bad(format!("{}: {e}", dir.display())))?;
+        out.iter()
+            .map(|(name, bytes)| write_file(&st2, id, &dir, name, bytes))
+            .collect()
+    })
+    .await
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??;
+    // Inside the library, they are in the grid at once.
+    if let Some(rel) = files[0]
+        .parent()
+        .and_then(|d| d.strip_prefix(&st.library).ok())
+    {
+        request_changes(&st, vec![rel.to_string_lossy().into_owned()]);
+    }
+    Ok(Json(Exported {
+        files: files.iter().map(|p| shown_path(&st, p)).collect(),
+    }))
+}

@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -174,6 +174,42 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX decisions_by_photo ON decisions (photo_id);
     CREATE INDEX edits_by_photo ON edits (photo_id);
     CREATE INDEX photo_keywords_by_photo ON photo_keywords (photo_id);
+    "#,
+    // 8 -> 9: layouts (SPEC 16). The page is one JSON text with a version of
+    // its own (layout.rs), so what a page can hold grows without a migration.
+    // Its photos have rows, for what the database must follow: which photo it
+    // is, and the layout's own copy of its edit.
+    r#"
+    CREATE TABLE layouts (
+        id         INTEGER PRIMARY KEY,
+        owner_id   INTEGER NOT NULL DEFAULT 1,
+        library    TEXT    NOT NULL DEFAULT '',  -- the folder open then ('': all)
+        name       TEXT    NOT NULL,
+        page       TEXT    NOT NULL,             -- JSON
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE layout_photos (
+        layout_id  INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE,
+        slot       TEXT    NOT NULL,             -- the page names it by this
+        photo_id   INTEGER NOT NULL REFERENCES photos(id),
+        setlist    TEXT,                         -- as in `edits`; NULL: no edit
+        state      TEXT,
+        updated_at INTEGER,                      -- this copy's stamp
+        library_at INTEGER,                      -- the stamp of the edit copied
+        PRIMARY KEY (layout_id, slot)
+    );
+    CREATE INDEX layout_photos_by_photo ON layout_photos (photo_id);
+    -- Pictures exported from a layout, as `written` is for edits: which layout
+    -- a picture opens, and which files an export may write over.
+    CREATE TABLE layout_files (
+        path       TEXT    PRIMARY KEY,
+        layout_id  INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE,
+        size       INTEGER NOT NULL,
+        mtime_ns   INTEGER NOT NULL,
+        saved_at   INTEGER NOT NULL
+    );
+    CREATE INDEX layout_files_by_layout ON layout_files (layout_id);
     "#,
 ];
 
@@ -1436,6 +1472,10 @@ mod tests {
          INSERT INTO photo_keywords (photo_id, keyword_id) VALUES (7, 1);",
         "UPDATE folders SET mtime_ns = 5;",
         "INSERT INTO merged (folder, merged_at) VALUES ('libraries/2', 9);",
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (3, 'Card', '{}', 1, 2);
+         INSERT INTO layout_photos (layout_id, slot, photo_id) VALUES (3, 'a', 7);
+         INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+           VALUES ('/x/card.jpg', 3, 1, 2, 3);",
     ];
 
     /// The database as version `v` left it, rows and all.

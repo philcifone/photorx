@@ -4,6 +4,8 @@
 //! behaviorally identical: a cookie, or `?token=` once, which sets the
 //! cookie and redirects to the clean URL.
 
+mod layouts;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -146,6 +148,8 @@ pub struct AppState {
     /// the next export to suggest (glitchRx's D-93). Kept while the server
     /// runs.
     pub edit_names: Mutex<std::collections::HashMap<i64, String>>,
+    /// Layouts' photos as last rendered for the page (api/layouts.rs).
+    pub layout_pictures: Mutex<layouts::Pictures>,
     /// Each photo's long edge at full size, as found (`photo_long_edge`).
     pub long_edges: Mutex<std::collections::HashMap<i64, u32>>,
     /// Full-resolution renders kept for the zoomed view's patches (glitchRx
@@ -255,6 +259,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/exports/{job}/cancel", post(cancel_edit_export))
         .route("/api/downloads", post(stash_download))
         .route("/api/downloads/{id}/{name}", get(fetch_download))
+        .merge(layouts::routes())
         .route("/api/looks", get(list_looks))
         .route(
             "/api/looks/{name}",

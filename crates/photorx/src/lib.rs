@@ -44,6 +44,7 @@ mod glrx;
 mod headers;
 mod import;
 mod keywords;
+mod layout;
 mod lists;
 mod logs;
 mod marks;
@@ -541,6 +542,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         cookie: api::token_cookie(args.port),
         saved: Default::default(),
         edit_names: Default::default(),
+        layout_pictures: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),
         prefixes: Default::default(),

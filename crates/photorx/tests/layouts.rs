@@ -1,0 +1,106 @@
+//! A layout over the API: made, saved over what was read, its photos edited on
+//! copies of their own, and exported beside the photos without touching one.
+
+mod common;
+
+use common::{Server, TOKEN, library};
+use serde_json::{Value, json};
+
+#[test]
+fn a_layout_is_made_saved_edited_and_exported() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    let ask = |method: &str, path: &str, body: Value| -> (u16, Value) {
+        let text = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let (status, said) = s.send(method, path, true, &text);
+        (
+            status,
+            said.split_once("\r\n\r\n")
+                .and_then(|(_, body)| serde_json::from_str(body).ok())
+                .unwrap_or(Value::Null),
+        )
+    };
+    let page = |items: Value| json!({ "v": 1, "w": 2, "h": 3, "dpi": 72, "fill": "#ffffff", "items": items });
+
+    // The first index runs behind the server's back: wait for a photo.
+    let start = std::time::Instant::now();
+    while ask("GET", "/api/photos/2/edit", Value::Null).0 == 404 && start.elapsed().as_secs() < 30 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let new = json!({ "page": page(json!([])), "photos": [1, 2] });
+    let (status, made) = ask("POST", "/api/layouts", new);
+    assert_eq!(status, 200, "{made}");
+    let at = format!("/api/layouts/{}", made["id"]);
+    // The library's other file is no photo at all.
+    let photos = made["photos"].as_array().unwrap();
+    let lake = photos.iter().find(|p| p["name"] == "lake.png").unwrap();
+    let slot = lake["slot"].as_str().unwrap().to_owned();
+
+    // Saved over what was read, and not over anything else.
+    let items = json!([
+        { "id": "a", "kind": "photo", "slot": slot, "center": [0.5, 0.5], "size": [0.5, 0.4] },
+        { "id": "b", "kind": "text", "color": { "from": "#ff0000", "to": "#0000ff" },
+          "words": "Hi", "font": "young-serif", "size": 0.1, "at": [0.1, 0.8], "width": 0.5 },
+    ]);
+    let save = |base: &Value| {
+        ask(
+            "PUT",
+            &at,
+            json!({ "name": "Card", "page": page(items.clone()), "base": base }),
+        )
+    };
+    let (status, saved) = save(&made["updated_at"]);
+    assert_eq!(status, 200, "{saved}");
+    // Not over an older one; the same sent again is no conflict.
+    let old = json!({ "name": "Other", "page": page(json!([])), "base": 1 });
+    assert_eq!(ask("PUT", &at, old).0, 409);
+    assert_eq!(save(&json!(1)).1, saved);
+
+    // Its photo is edited on a copy: the library's edit stays as it was.
+    let edit = json!({ "recipe": { "channels": 1, "steps": [], "crop": { "x": 0, "y": 0, "w": 0.25, "h": 1 } }, "state": { "steps": [] } });
+    let copy = format!("{at}/photos/{slot}/edit");
+    let (status, said) = ask("PUT", &copy, edit);
+    assert_eq!(status, 200, "{said}");
+    assert_eq!(
+        ask("GET", &copy, Value::Null).1["recipe"]["crop"]["w"],
+        0.25
+    );
+    assert!(
+        ask(
+            "GET",
+            &format!("/api/photos/{}/edit", lake["photo_id"]),
+            Value::Null
+        )
+        .1["updated_at"]
+            .is_null()
+    );
+
+    // Exported, and again over its own file.
+    let (status, first) = ask(
+        "POST",
+        &format!("{at}/export"),
+        json!({ "as": "pdf", "then": [], "beside": true }),
+    );
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["files"].as_array().unwrap().len(), 2);
+    let (_, again) = ask(
+        "POST",
+        &format!("{at}/export"),
+        json!({ "as": "pdf", "then": [], "beside": true }),
+    );
+    assert_eq!(first, again);
+
+    assert!(matches!(ask("DELETE", &at, Value::Null).0, 200 | 204));
+    assert_eq!(ask("GET", &at, Value::Null).0, 404);
+}

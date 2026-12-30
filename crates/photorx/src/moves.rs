@@ -331,6 +331,11 @@ pub fn apply(conn: &Connection, root: &Path, stamp: i64, plan: Plan) -> Result<V
         // The new row has no marks yet, so dropping it loses nothing but
         // keywords given to it since. It must go first: paths are unique.
         keep_keywords(conn, new.id, old, &root.join(&new.path), &new.kind)?;
+        // A layout may have taken it by its new row already.
+        conn.execute(
+            "UPDATE layout_photos SET photo_id = ?2 WHERE photo_id = ?1",
+            [new.id, old],
+        )?;
         drop_new.execute([new.id])?;
         keep.execute(params![
             old,
@@ -506,6 +511,16 @@ pub fn follow_names(conn: &Connection, root: &Path, renamed: &[Renamed]) -> Resu
             "UPDATE OR IGNORE written SET path = ?2 || substr(path, length(?1) + 1)
              WHERE path >= ?1 || '/' AND path < ?1 || '0'",
             params![from, to],
+        )?;
+        conn.execute(
+            "UPDATE OR IGNORE layout_files SET path = ?2 || substr(path, length(?1) + 1)
+             WHERE path >= ?1 || '/' AND path < ?1 || '0'",
+            params![from, to],
+        )?;
+        conn.execute(
+            "UPDATE layouts SET library = ?2 || substr(library, length(?1) + 1)
+             WHERE library = ?1 OR (library >= ?1 || '/' AND library < ?1 || '0')",
+            params![r.from, r.to],
         )?;
     }
     Ok(())
