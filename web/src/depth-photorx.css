@@ -95,33 +95,3 @@ input[type='date']:focus {
 .drag-over::after {
   border-radius: calc(var(--radius-lg) + 3px);
 }
-
-/* RX-UI: the hardware key, a copy of scanRx's (its app.css), here for the
-   accent's light only. A square cap with an LED bar (<i class="led">) above
-   its label: a setting that is on glows. */
-.hk {
-  min-width: 44px;
-  height: 44px;
-  padding: 8px 7px 0;
-  color: var(--key-ink);
-  font-size: 0.78rem;
-  font-weight: 600;
-  user-select: none;
-}
-.hk .led {
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 12px;
-  height: 3px;
-  margin-left: -6px;
-  border-radius: 2px;
-  background: rgb(0 0 0 / 0.22);
-  transition:
-    background 0.1s,
-    box-shadow 0.1s;
-}
-.hk.on .led {
-  background: var(--accent);
-  box-shadow: 0 0 6px 1px var(--accent);
-}
