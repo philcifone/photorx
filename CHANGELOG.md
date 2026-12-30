@@ -8,6 +8,18 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-29
+
+### Fixed
+
+- The light in the switches of steps, groups and the canvas is in the middle of its key
+  again. In 0.20.0 it sat up in a corner.
+
+### Security
+
+- The Linux desktop app takes the fixed `zbus` and `zvariant` for two advisories of
+  today: RUSTSEC-2026-0740 and RUSTSEC-2026-0741.
+
 ## [0.20.0] - 2026-12-29
 
 A library in a folder of another one now shares its stars and edits. If you have such
@@ -1347,7 +1359,8 @@ it.
 - **Access from any device** on your network or VPN, with a token; installs
   to a phone's home screen as an app.
 
-[Unreleased]: https://github.com/philcifone/photorx/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/philcifone/photorx/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/philcifone/photorx/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/philcifone/photorx/compare/v0.19.2...v0.20.0
 [0.19.2]: https://github.com/philcifone/photorx/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/philcifone/photorx/compare/v0.19.0...v0.19.1
