@@ -235,7 +235,7 @@
     const b = bursted.burstOf.get(p.id);
     if (b) return burstView(b);
     const s = stacked.stackOf.get(p.id);
-    return s ? stackView(s) : null;
+    return s ? stackView(s, p) : null;
   }
 
   /** Open or close a stack or burst in the grid, keeping the highlight on

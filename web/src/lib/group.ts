@@ -3,11 +3,13 @@
 // cover was tried and dropped, Phil, 2026-12-03.)
 
 import type { Burst } from './burst';
-import { formats, mixed, type Stack } from './stack';
+import type { Photo } from './api';
+import { extension, formats, mixed, type Stack } from './stack';
 
 export interface GroupView {
   key: string;
-  /** "RAF+JPG" for a stack, "×3" for a burst. */
+  /** "RAF+JPG" for a closed stack, "RAF" or "JPG" on each file of an open one,
+   *  "×3" for a burst. */
   label: string;
   open: boolean;
   /** A stack whose files disagree (bursts are never decided as one). */
@@ -16,11 +18,12 @@ export interface GroupView {
   title: string;
 }
 
-export function stackView(s: Stack): GroupView {
+/** `p` is the file whose cell it is. */
+export function stackView(s: Stack, p: Photo): GroupView {
   const odd = mixed(s);
   return {
     key: s.key,
-    label: formats(s),
+    label: s.open ? extension(p.name) : formats(s),
     open: s.open,
     mixed: odd,
     title:

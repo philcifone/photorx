@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Photo } from './api';
+import { stackView } from './group';
 import { baseName, editFile, formats, mixed, stack } from './stack';
 
 let next = 1;
@@ -78,6 +79,15 @@ describe('stack', () => {
     const open = stack([jpg, raf], new Set([key]));
     expect(open.cells).toEqual([jpg, raf]);
     expect(open.stackOf.get(raf.id)?.open).toBe(true);
+  });
+
+  it('labels a closed stack with its formats, and each file of an open one with its own', () => {
+    const jpg = ph('y.jpg', 'jpeg');
+    const raf = ph('y.raf', 'raf');
+    const shut = stack([jpg, raf], new Set()).stackOf.get(jpg.id)!;
+    expect(stackView(shut, jpg).label).toBe('RAF+JPG');
+    const open = { ...shut, open: true };
+    expect([jpg, raf].map((p) => stackView(open, p).label)).toEqual(['JPG', 'RAF']);
   });
 
   it('tells a mixed stack', () => {
