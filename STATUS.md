@@ -29,9 +29,14 @@ Updated 2026-12-30.
 
 ## Waiting on Phil
 
-- **0.21.0, third options round:** `docs/options/flow/` (port 7995, `/flow/`): the grid to
-  gather, the next screen to cull, the green tab to Edit and Layout. Seven picks. Nothing of
-  it is built; port 7980 (branch `layouts`, over a copy of the database) is as he tried it.
+- **0.21.0, the strip, second look:** `docs/options/flow-2/` (port 7995, `/flow-2/`), seven
+  picks: marking several while culling, the green X tab, emptying the strip, its animation,
+  the Steps line at work, the last of the layouts card. Also: should the strip survive a
+  reload.
+- Picked from `docs/options/flow/`, all A, to build with those: the arrow, the green tab with
+  Edit and Layout, X with None and All (None: only the photos shown), the film key with its
+  number, two rows of eight in the dash, the layouts key beside the aperture with New layout in
+  the grid, no folder export key. Port 7980 (branch `layouts`) is still as he tried it.
 
 ## Watching
 

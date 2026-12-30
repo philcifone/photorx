@@ -197,8 +197,9 @@ matter.
 
 - ○ **Collections**: photos picked by hand from any folder of the library, kept under a
   name in the database; the files stay where they are. Not Smart collections, which are
-  saved filters (Postponed). Built on the tray that Layouts brings (0.21.0): the tray is
-  made as a piece of its own, so a collection can fill it and other tools can use it.
+  saved filters (Postponed). A collection is the strip (0.21.0) kept under a name: Add to
+  collection is one more line in the green tab's drawer, and opening one puts its photos
+  back on the strip.
 - ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
   chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
