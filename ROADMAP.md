@@ -11,7 +11,7 @@ Legend: ✓ done, ▶ in progress, ○ planned, ⏸ postponed (kept, no date).
 
 ## 0.21.0: gradients and flips, from the tools already there
 
-Phil, 2026-12-28; both apps. One tool for each, used everywhere it fits.
+Phil, 2026-12-28. One tool for each, used everywhere it fits.
 
 **The goal they work toward:** a nice postcard to send out, a birth announcement or
 a greeting card, made from a photo. There is no card maker: each tool does one job,
@@ -24,14 +24,26 @@ of it is added here or put off; no idea in this list is decided.
 - There already: the canvas (size in inches or cm, dpi, a border for each side, a
   background color), text in 22 fonts, shapes with fills, gradients and borders, layers
   in the photo or over the canvas, and Export's print size.
-- **Several photos on one canvas** (Collage has pieces of the one photo only): the biggest
-  thing both apps want, so planned once, for both.
+- **Layouts** (Phil, 2026-12-29), photoRx only: a place of its own, opened from the grid, to
+  lay out several finished photos with text, shapes and borders. Not an editor, and the
+  only place that takes more than one photo; an edit's canvas keeps its one. No tabs. Phil's
+  sketch: a blank file in a "layouts" folder in the export folder (made at first use, or
+  set in Settings), and a key to add photos, perhaps on the accent tab.
+  - Proposed: each photo is rendered once, with its edit, and only that picture is
+    placed. No steps run in a layout, so five photos are five pictures to move.
+  - Proposed: what is saved is a layout that can be opened again (which photos, where, the
+    text and shapes); PNG, JPEG or the like is its export. A picture as the working file
+    could not be changed afterward.
+  - The engine needs nothing new for it: `glitchrx-core`'s `Drawn::draw` and
+    `Lettering::draw` already draw on any pixels. The photos are placed by photoRx.
+  - To decide: where a layout is saved and in what format (hard to undo); what happens when
+    a photo in it is edited again, moved or gone; where it opens from; crop within a frame.
 - To talk about: lining things up (centers, edges, even gaps); a card's layout used again with
   another photo; the common card sizes; room for a printer's trim (bleed); a back or an
   inside; a PDF for a print shop.
 - For each: is it a tool that helps outside cards too? If not, leave it out.
 
-**Planned already** (what each needs from glitchRx: "Between the two apps", below):
+**Planned already** (what glitchRx is needed for: below):
 
 - ○ **A gradient wherever there is a color:** text and the canvas's background, as
   shapes have it now. On screen, the fill part of `rx-ui`'s `ShapeCard` (none, color,
@@ -55,24 +67,21 @@ of it is added here or put off; no idea in this list is decided.
   text runs over the words or over their box.
 
 **The order:** the brainstorm, the brief, the options rounds, Phil's picks, then the
-build. Until he has picked, only what is marked "decided" below is built.
+build. Until he has picked, only the one switch key may be built.
 
-**Between the two apps.** glitchRx's engine draws and saves all of this, so its release
-comes first: `glitchrx-core`, then `rx-ui`, then glitchRx's release and tag, then
-photoRx pins both.
+**What glitchRx is needed for.** As little as possible: nothing goes into it or its engine
+unless photoRx cannot do without. If the brainstorm drops all three rows, 0.21.0 needs no
+glitchRx release.
 
-| Piece | Where | State |
+| Piece | Why the engine | State |
 |---|---|---|
-| A gradient on text and on the canvas's background: optional `fill_to` and `turn`, as a shape has; setlist version 19 only for a setlist that uses it; old ones render byte for byte as before | `glitchrx-core`: `text.rs`, `paper.rs`, `recipe.rs` | decided |
-| The one switch key, looking as now | `rx-ui`, then both apps | decided |
-| Flips of text, shapes and masks; turned text | `glitchrx-core` | waits for "To settle" |
-| The shared fill piece; the flip keys | `rx-ui` | waits for the options round |
-| What the brainstorm adds (several photos, bleed, PDF, card sizes) | mostly `glitchrx-core` | waits for the brainstorm |
-| Zoomed render and thumbnails with the new fills and flips | here: `edit/part.rs` | after the tag |
-| The app's messages, a template for each kind | here first; `rx-ui` if glitchRx wants them | waits for the options round |
+| A gradient on text | it draws the letters' color | waits for the brainstorm |
+| A gradient on an edit's canvas background | the setlist holds the canvas (a layout's own background is photoRx's) | waits for the brainstorm |
+| Flips, and turned text, in an edit | the setlist holds text, shapes and masks | waits for the brainstorm |
 
-**glitchRx's 0.14.0** is this work and nothing else. What its roadmap had there (speed,
-new looks, the rest) moves to a "maybe later" section, by a glitchRx session.
+A setlist change means setlist version 19, only for a setlist that uses it, and old ones
+rendering byte for byte as before; then a glitchRx release, which photoRx pins. The controls
+for these, and the switch key, go in `rx-ui`: one session changes it at a time.
 
 ## 1.0.0: the file formats made official
 

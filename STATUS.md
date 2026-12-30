@@ -58,8 +58,8 @@ Updated 2026-12-29.
 ## Next up
 
 - **0.21.0** (ROADMAP): gradients and flips, toward making cards. Starts with a
-  brainstorm with Phil, then options rounds; before his picks, only the two pieces marked
-  "decided" are built. Its engine work is glitchRx's: ROADMAP, "Between the two apps".
+  brainstorm with Phil, then options rounds; Layouts (several photos, photoRx only) is
+  the main idea to talk through. glitchRx is needed for little or nothing: ROADMAP.
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions
