@@ -8,8 +8,10 @@
 //   on another device, or never read here at all.
 // - A save that does not get through is kept and tried again, also after
 //   moving on to another photo.
+// - An edit is known by its address, not its photo: a layout has its own copy
+//   of a photo's edit, and the two never go to each other's place.
 
-import { deleteEdit, getEdit, saveEdit, type SavedEdit } from './api';
+import { deleteEdit, editUrl, getEdit, saveEdit, type SavedEdit } from './api';
 import type { RecipeDto, RecipeState } from './types';
 
 /** What is saved: the steps that render, and the editor's own list. */
@@ -21,19 +23,19 @@ export interface EditContent {
 /** The waits between tries, the last one repeated. */
 const RETRY_MS = [2000, 5000, 15_000];
 
-/** The last save asked for, per photo. */
-const tails = new Map<number, Promise<unknown>>();
+/** The last save asked for, per edit. */
+const tails = new Map<string, Promise<unknown>>();
 
-/** Run `go` once everything asked before it for this photo is done. */
-function inOrder<T>(id: number, go: () => Promise<T>): Promise<T> {
-  const mine = (tails.get(id) ?? Promise.resolve()).then(go);
+/** Run `go` once everything asked before it for this edit is done. */
+function inOrder<T>(at: string, go: () => Promise<T>): Promise<T> {
+  const mine = (tails.get(at) ?? Promise.resolve()).then(go);
   const done = mine.then(
     () => undefined,
     () => undefined,
   );
-  tails.set(id, done);
+  tails.set(at, done);
   void done.then(() => {
-    if (tails.get(id) === done) tails.delete(id);
+    if (tails.get(at) === done) tails.delete(at);
   });
   return mine;
 }
@@ -44,8 +46,8 @@ function inOrder<T>(id: number, go: () => Promise<T>): Promise<T> {
 const refused = (e: unknown): boolean => [400, 404, 409, 413, 422].includes((e as { status?: number }).status ?? 0);
 const conflict = (e: unknown): boolean => (e as { status?: number }).status === 409;
 
-/** Photos with changes the server does not have yet. */
-const unsaved = new Map<number, OpenEdit>();
+/** Edits with changes the server does not have yet. */
+const unsaved = new Map<string, OpenEdit>();
 
 /** Whether anything here is not on the server yet. */
 export const anyUnsaved = (): boolean => unsaved.size > 0;
@@ -73,6 +75,7 @@ export class OpenEdit {
 
   constructor(
     readonly id: number,
+    private at: string,
     private stamp: number | null,
     private events: SaveEvents,
   ) {}
@@ -86,13 +89,13 @@ export class OpenEdit {
   /** Take a change to save; `flush` sends it. */
   hold(content: EditContent): void {
     this.next = content;
-    unsaved.set(this.id, this);
+    unsaved.set(this.at, this);
   }
 
   /** Send what is held, now. */
   async flush(): Promise<void> {
     clearTimeout(this.timer);
-    if (this.held) await inOrder(this.id, () => this.send());
+    if (this.held) await inOrder(this.at, () => this.send());
   }
 
   private async send(): Promise<void> {
@@ -104,7 +107,7 @@ export class OpenEdit {
       }
       const { recipe, state } = this.sent!;
       try {
-        this.stamp = (await saveEdit(this.id, recipe, state, this.stamp)).updated_at;
+        this.stamp = (await saveEdit(this.at, recipe, state, this.stamp)).updated_at;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
         if (!refused(e)) {
@@ -118,7 +121,7 @@ export class OpenEdit {
         // change made elsewhere, nothing from here may go.
         if (!conflict(e) && this.next) continue;
         this.next = null;
-        unsaved.delete(this.id);
+        unsaved.delete(this.at);
         this.events.refused(this.id, why, conflict(e));
         return;
       }
@@ -126,43 +129,52 @@ export class OpenEdit {
       this.sent = null;
       this.tries = 0;
     }
-    unsaved.delete(this.id);
+    unsaved.delete(this.at);
     if (any) this.events.saved(this.id, this.stamp);
   }
 }
 
+/** A layout's copy of a photo's edit, while that is what the editor is on. */
+let copy: { id: number; at: string } | null = null;
+export const editCopy = (of: typeof copy) => void (copy = of);
+/** When every save asked for so far is through, or waits to be tried again. */
+export const settled = (at: string): Promise<unknown> => tails.get(at) ?? Promise.resolve();
+
 /** Open photo `id`'s edit: what it is, and the way to save changes to it.
  *  Changes still on their way are the edit, wherever the server is. */
 export async function openEdit(id: number, events: SaveEvents): Promise<{ saved: SavedEdit; edit: OpenEdit }> {
-  const waiting = unsaved.get(id);
+  const at = copy?.id === id ? copy.at : editUrl(id);
+  const waiting = unsaved.get(at);
   if (waiting?.held) return { saved: waiting.held, edit: waiting };
   // After any save under way, but nothing waits for it: a read that hangs
   // must not hold up the next.
-  await tails.get(id);
-  const saved = await getEdit(id);
-  return { saved, edit: new OpenEdit(id, saved.updated_at, events) };
+  await tails.get(at);
+  const saved = await getEdit(at);
+  return { saved, edit: new OpenEdit(id, at, saved.updated_at, events) };
 }
 
 /** Read a photo's edit and save what `change` makes of it, with nothing
  *  from here in between. Not tried again: whoever asked is told. */
 export async function changeEdit(id: number, change: (before: SavedEdit) => EditContent | Promise<EditContent>): Promise<{ before: SavedEdit; saved: SavedEdit }> {
-  await unsaved.get(id)?.flush();
-  if (unsaved.has(id)) throw new Error('its last changes are not saved yet; try again in a moment');
-  return inOrder(id, async () => {
-    const before = await getEdit(id);
+  const at = editUrl(id);
+  await unsaved.get(at)?.flush();
+  if (unsaved.has(at)) throw new Error('its last changes are not saved yet; try again in a moment');
+  return inOrder(at, async () => {
+    const before = await getEdit(at);
     const { recipe, state } = await change(before);
-    return { before, saved: await saveEdit(id, recipe, state, before.updated_at) };
+    return { before, saved: await saveEdit(at, recipe, state, before.updated_at) };
   });
 }
 
 /** Put a photo's edit back as `before` was, if it is still the one stamped
  *  `now`; its new stamp. */
 export function putBack(id: number, before: SavedEdit, now: number | null): Promise<number | null> {
-  return inOrder(id, async () => {
+  const at = editUrl(id);
+  return inOrder(at, async () => {
     if (before.updated_at === null || !before.recipe) {
-      await deleteEdit(id, now);
+      await deleteEdit(at, now);
       return null;
     }
-    return (await saveEdit(id, before.recipe, (before.state as RecipeState | null) ?? null, now)).updated_at;
+    return (await saveEdit(at, before.recipe, (before.state as RecipeState | null) ?? null, now)).updated_at;
   });
 }

@@ -77,6 +77,7 @@
     onclose,
     onsaved,
     version = '',
+    preview,
   }: {
     photos: Photo[];
     index: number;
@@ -87,6 +88,8 @@
     onsaved: (id: number, edited: number | null) => void;
     /** The running server's version, shown in the bottom bar as glitchRx does. */
     version?: string;
+    /** The picture to show first, when it is not the library's edit. */
+    preview?: string;
   } = $props();
 
   const photo = $derived(photos[index]);
@@ -107,7 +110,7 @@
     };
   });
   $effect(() => {
-    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: thumbUrl(photo, 'p'), small: thumbUrl(photo, 'g') });
+    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: preview ?? thumbUrl(photo, 'p'), small: preview ?? thumbUrl(photo, 'g') });
   });
 
   // The bottom bar's file facts (glitchRx's StatusBar): the format, depth,

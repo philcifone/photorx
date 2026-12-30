@@ -74,8 +74,11 @@ export const getEffects = (): Promise<EffectInfo[]> =>
     .then(check)
     .then((r) => r.json());
 
-export const getEdit = (id: number): Promise<SavedEdit> =>
-  fetch(`/api/photos/${id}/edit`)
+/** photoRx: where a photo's edit is. A layout's own copy of one is elsewhere. */
+export const editUrl = (id: number) => `/api/photos/${id}/edit`;
+
+export const getEdit = (at: string): Promise<SavedEdit> =>
+  fetch(at)
     .then(check)
     .then((r) => r.json());
 
@@ -95,14 +98,14 @@ export const rawNeutral = (id: number, recipe: RecipeDto, x: number, y: number):
 /** A browser sends at most 64 KB for a page that is going away. */
 const KEEPALIVE_MAX = 30_000;
 
-/** Save a photo's edit, over the one stamped `base` (its `updated_at` as
+/** Save the edit at `at` (`editUrl`), over the one stamped `base` (its `updated_at` as
  *  read; null for a photo that had none). The server refuses with a 409 if
  *  the edit is no longer that one, so an edit never seen is never replaced.
  *  An empty recipe with no list takes the photo back to its original. Call
  *  it through saves.ts, which keeps saves in order. */
-export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState | null, base: number | null): Promise<SavedEdit> {
+export async function saveEdit(at: string, recipe: RecipeDto, state: RecipeState | null, base: number | null): Promise<SavedEdit> {
   const body = JSON.stringify({ recipe, state, base });
-  const res = await fetch(`/api/photos/${id}/edit`, {
+  const res = await fetch(at, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body,
@@ -115,8 +118,8 @@ export async function saveEdit(id: number, recipe: RecipeDto, state: RecipeState
 
 /** photoRx: remove a photo's edit, back to the original (or a project's
  *  own steps): the one stamped `base`, as in `saveEdit`. */
-export async function deleteEdit(id: number, base: number | null): Promise<void> {
-  const res = await fetch(`/api/photos/${id}/edit${base === null ? '' : `?base=${base}`}`, { method: 'DELETE' });
+export async function deleteEdit(at: string, base: number | null): Promise<void> {
+  const res = await fetch(`${at}${base === null ? '' : `?base=${base}`}`, { method: 'DELETE' });
   if (!res.ok) throw new ApiError(res.status, (await res.text()) || `${res.status} ${res.statusText}`);
 }
 

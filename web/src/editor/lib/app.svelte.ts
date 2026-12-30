@@ -4276,11 +4276,14 @@ export class App {
     this.setCropTilt(LEVEL);
     this.unturn();
     this.setCropRect({ x: 0, y: 0, w: 1, h: 1 });
-    this.setCropPaper(noPaper());
+    if (this.cropping) this.cropping.paper = noPaper();
   }
 
-  setCropPaper(p: Paper): void {
-    if (this.cropping) this.cropping.paper = p;
+  /** photoRx: a layout's photo has the layout for its canvas, so the crop screen
+   *  has no Canvas tab there (it shows one only to a host with this). */
+  onLayout = false;
+  get setCropPaper(): ((p: Paper) => void) | undefined {
+    return this.onLayout ? undefined : (p) => this.cropping && (this.cropping.paper = p);
   }
 
   /** The picture the crop screen would leave: the one made there, or the stage's
