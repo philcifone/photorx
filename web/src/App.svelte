@@ -14,6 +14,7 @@
     getRootFolder,
     streamBelow,
     getSettings,
+    getPhoto,
     getPhotos,
     cameBack,
     getStatus,
@@ -48,7 +49,7 @@
   import { editable, leftOut } from './lib/theirs';
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
-  import { anyUnsaved } from './editor/lib/saves';
+  import { anyUnsaved, editCopy, settled } from './editor/lib/saves';
   import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
@@ -80,7 +81,7 @@
   import Subfolders from './components/Subfolders.svelte';
   import TopBar from './components/TopBar.svelte';
   import SelectBar from './components/SelectBar.svelte';
-  import { Check, Columns2 } from '@lucide/svelte';
+  import { Check, Columns2, LayoutTemplate } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -99,6 +100,14 @@
   import KeywordList from './components/KeywordList.svelte';
   import FindSheet from './components/FindSheet.svelte';
   import KeywordsSheet from './components/KeywordsSheet.svelte';
+  import ExportLayout from './layouts/ExportLayout.svelte';
+  import LayoutKeys from './layouts/LayoutKeys.svelte';
+  import LayoutPage from './layouts/LayoutPage.svelte';
+  import PageSize from './layouts/PageSize.svelte';
+  import Shelf from './layouts/Shelf.svelte';
+  import Tray from './layouts/Tray.svelte';
+  import { editOf, pictureUrl } from './layouts/api';
+  import { layouts } from './layouts/layouts.svelte';
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
   let libraryName = $state('Library');
@@ -271,6 +280,84 @@
   // Compare (D-46): over the photo view (C), or a closed burst's frames
   // (tapping its cell). `fromGrid`: closing goes back to the grid.
   let compare = $state<{ list: Photo[]; start: number; fromGrid: boolean } | null>(null);
+
+  // --- layouts (SPEC section 16) ---------------------------------------------
+  //
+  // The Layouts key opens the shelf; New makes the grid's taps pick photos, from
+  // any folder, for a page. The page has an address of its own (#/layout/<id>)
+  // over the folder it was opened from, which stays as it was under it.
+
+  /** The address says a layout is open. */
+  let onLayout = $state(false);
+  /** The grid's address, to go back to. */
+  let gridHash = '#/';
+  const layoutHash = (id: number) => `#/layout/${id}`;
+
+  function layoutsKey() {
+    if (layouts.picking) layouts.stopPicking();
+    else layouts.shelf = true;
+  }
+  function pickFor(more: boolean) {
+    layouts.startPicking(more);
+    clearSelection();
+    if (onLayout) goTo(gridHash);
+  }
+  /** A tap on cell `i` while picking: a closed stack gives the file Edit opens. */
+  function pickCell(i: number) {
+    if (shown[i]) layouts.pick(toEdit(shown[i]));
+  }
+  const pickedCells = $derived(new Set(layouts.picking ? shown.filter((c) => filesOf(c).some((f) => layouts.picked.has(f.id))).map((c) => c.id) : []));
+  let pickBase: typeof layouts.tray = [];
+  function pickRun(from: number, to: number, _add: boolean, phase: 'start' | 'move' | 'end') {
+    if (phase === 'start') pickBase = layouts.tray;
+    const have = new Set(pickBase.map((p) => p.id));
+    const run = shown.slice(Math.min(from, to), Math.max(from, to) + 1).map(toEdit);
+    layouts.tray = [...pickBase, ...run.filter((p) => !have.has(p.id))];
+  }
+  async function pickingDone() {
+    if (layouts.adding === null) return void (layouts.sizing = true);
+    const id = await layouts.addPicked();
+    if (id !== null) goTo(layoutHash(id));
+  }
+  function stopPicking() {
+    const id = layouts.adding;
+    layouts.stopPicking();
+    if (id !== null) goTo(layoutHash(id));
+  }
+  async function makeLayout(w: number, h: number, dpi: number) {
+    const id = await layouts.make(w, h, dpi);
+    if (id !== null) goTo(layoutHash(id));
+  }
+  /** The layout the open photo was exported from, if it was. */
+  const madeFrom = $derived(loupe !== null && shown[loupe] ? layouts.list.find((l) => l.exports.includes(shown[loupe!].id)) : undefined);
+
+  /** A layout's photo in the editor: the layout's own copy of its edit. */
+  let copyOpen = $state.raw<{ photo: Photo; at: string; preview: string } | null>(null);
+  async function editSlot(slot: string) {
+    const [l, s] = [layouts.open, layouts.slotOf(slot)];
+    if (!l || !s) return;
+    try {
+      const photo = await getPhoto(s.photo_id);
+      if (!editable(photo)) return sayLeftOut([photo]);
+      const at = editOf(l.id, slot);
+      editCopy({ id: photo.id, at });
+      editStore.onLayout = true;
+      copyOpen = { photo, at, preview: pictureUrl(l.id, s, 1600) };
+    } catch (e) {
+      delivery.say(s.name, e instanceof Error ? e.message : String(e));
+    }
+  }
+  async function closeCopy() {
+    const c = copyOpen;
+    if (!c) return;
+    await editStore.flush();
+    copyOpen = null;
+    await tick(); // the editor closes, with a last save of its own
+    await settled(c.at);
+    editCopy(null);
+    editStore.onLayout = false;
+    await layouts.edited();
+  }
 
   // --- edit mode (SPEC section 15, D-49) ------------------------------------
   //
@@ -474,7 +561,7 @@
   let resizing = $state(false);
   let infoRoom = $state(0);
   let infoSettled = $state(0);
-  const infoShown = $derived(folderId !== null && shown.length > 0 && editing === null && !compare);
+  const infoShown = $derived(!onLayout && !layouts.picking && folderId !== null && shown.length > 0 && editing === null && !compare);
   const infoAt = $derived(loupe ?? cursor);
   const infoNear = $derived.by(() => {
     if (infoAt === null) return [];
@@ -665,7 +752,7 @@
 
   /** Where the position line stops: at the top bar's green tab (TopBar). */
   let tabEdge = $state(0);
-  const position = $derived(shown.length < 2 || loupe !== null ? null : scrolled);
+  const position = $derived(shown.length < 2 || loupe !== null || onLayout ? null : scrolled);
   let gridColumns = $state(1);
   let gridFirstVisible = $state(0);
   let gridEl = $state<HTMLElement>();
@@ -808,7 +895,9 @@
     listEl?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }
   const crumbs = $derived(
-    importing.open !== null
+    onLayout
+    ? [{ label: folder?.path?.split('/').at(-1) || (allOpen || folderId !== null ? libraryName : 'Folders'), back: true }, { label: copyOpen ? copyOpen.photo.name : layouts.name || 'Layout' }]
+    : importing.open !== null
     ? [{ label: 'Folders', href: '#/' }, { label: importing.card?.name ?? 'Card' }]
     : crumbsFor({
       path: folder?.path ?? null,
@@ -821,6 +910,8 @@
   );
   /** The last crumb but one, at a photo: back to where it was opened. */
   function leavePhoto() {
+    if (copyOpen) return void closeCopy();
+    if (onLayout) return goTo(gridHash);
     if (editing !== null) closeEdit();
     else closePhoto();
   }
@@ -924,6 +1015,12 @@
   }
 
   async function applyHash() {
+    const page = location.hash.match(/^#\/layout\/(\d+)$/);
+    if (copyOpen) await closeCopy(); // Back, out of a layout's photo
+    onLayout = page !== null;
+    void layouts.go(page ? Number(page[1]) : null);
+    if (page) return;
+    gridHash = location.hash || '#/';
     // A camera's card, which is no folder of the library's.
     void importing.go(location.hash.match(/^#\/card\/([\w.-]+)$/)?.[1] ?? null);
     const { f, all, p, q } = parseHash();
@@ -1404,7 +1501,11 @@
   function onGridKey(e: KeyboardEvent) {
     // A key another view already handled (Escape that closed the editor
     // reaches here once it has gone): not the grid's.
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || onLayout) return;
+    if (layouts.picking) {
+      if (e.key === 'Escape' && !layouts.sizing && !document.querySelector('dialog[open]')) stopPicking();
+      return;
+    }
     // / opens Find with the cursor in its field (0.11.0), even when the
     // filter shows nothing.
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && loupe === null && editing === null && photos.length) {
@@ -1635,6 +1736,7 @@
         /* defaults until the next load */
       });
     importing.look().catch(() => {});
+    void layouts.refresh();
     refresh()
       .then(applyHash)
       // After the grid, so a project in the library opens where it is.
@@ -1651,7 +1753,10 @@
     // An edit's last change waits a moment before it is saved: not when the
     // page goes away (a phone may never come back to it), and a page that
     // still holds one the server does not have asks before it closes.
-    const leaving = () => void editStore.flush();
+    const leaving = () => {
+      void editStore.flush();
+      void layouts.flush();
+    };
     const asks = (e: BeforeUnloadEvent) => {
       leaving();
       if (anyUnsaved()) e.preventDefault();
@@ -1724,9 +1829,9 @@
   <TopBar
     {crumbs}
     onback={leavePhoto}
-    count={importing.open !== null ? importing.cells.length : shown.length}
-    total={members ? bursted.cells.length : null}
-    away={importing.open !== null || folderId !== null || editing !== null}
+    count={onLayout ? 0 : importing.open !== null ? importing.cells.length : shown.length}
+    total={onLayout ? null : members ? bursted.cells.length : null}
+    away={onLayout || importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
     scan={{
       scan,
@@ -1738,7 +1843,11 @@
       onimport: () => (importing.window = 'copy'),
     }}
     onsettings={() => settingsDialog?.show()}
-    action={editing !== null && (editApp.maskTarget || editApp.collage)
+    action={copyOpen && !editApp.maskTarget && !editApp.collage
+      ? { kind: 'done', enabled: true, title: 'Back to the layout', run: closeCopy }
+      : onLayout && !copyOpen
+      ? { kind: 'export', enabled: !!layouts.open, title: 'Export the layout', run: () => (layouts.exporting = true) }
+      : (editing !== null || copyOpen) && (editApp.maskTarget || editApp.collage)
       ? { kind: 'done', enabled: true, title: 'Done (Enter)', run: endMask }
       : editing !== null
       ? {
@@ -1775,13 +1884,21 @@
               : `Edit the ${selected.size} selected photos, one by one (E)`,
           run: editSelection,
         }}
-    tools={editing !== null ? editKeys : loupe !== null ? photoKeys : null}
+    extra={folderId !== null && importing.open === null ? layoutsKeyOf : undefined}
+    tools={copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null ? photoKeys : null}
     over={loupe !== null && editing === null && !compare}
     bind:tabEdge
   />
 
   {#snippet editKeys()}<EditKeys />{/snippet}
+  {#snippet layoutsKeyOf()}
+    <button class={['icon-btn', layouts.picking ? 'raised glow lit' : 'flat']} aria-pressed={layouts.picking} aria-label="Layouts" title="Layouts" onclick={layoutsKey}><LayoutTemplate size={20} strokeWidth={1.75} /></button>
+  {/snippet}
+  {#snippet layoutKeys()}<LayoutKeys />{/snippet}
   {#snippet photoKeys()}
+    {#if madeFrom}
+      <button class="icon-btn flat" title="Edit layout" aria-label="Edit layout" onclick={() => madeFrom && goTo(layoutHash(madeFrom.id))}><LayoutTemplate size={20} strokeWidth={1.75} /></button>
+    {/if}
     <button
       class="icon-btn flat"
       disabled={loupe === null || (loupeIn ? loupeIn.indexOf(shown[loupe]) + 1 >= loupeIn.length : loupe + 1 >= shown.length)}
@@ -1866,7 +1983,7 @@
             above={subfolders.length ? subfoldersHeight : 0}
             scroller={gridEl}
             current={cursor}
-            {selected}
+            selected={layouts.picking ? pickedCells : selected}
             labels={settings.labels}
             {groupOf}
             ontoggle={toggleGroup}
@@ -1875,10 +1992,10 @@
             bind:columns={gridColumns}
             bind:firstVisible={gridFirstVisible}
             onopen={openPhoto}
-            {onchoose}
-            {onhold}
-            {onsweep}
-            selecting={selectMode}
+            onchoose={layouts.picking ? pickCell : onchoose}
+            onhold={layouts.picking ? pickCell : onhold}
+            onsweep={layouts.picking ? pickRun : onsweep}
+            selecting={selectMode || layouts.picking}
             {opening}
           />
           {#if selectMode && editing === null && loupe === null && !compare}
@@ -1915,7 +2032,11 @@
   </main>
 </div>
 
-{#if editing !== null && editPhotos[editing]}
+{#if copyOpen}
+  <Editor bind:this={editor} photos={[copyOpen.photo]} index={0} onmove={() => {}} onclose={closeCopy} onsaved={() => {}} version={serverVersion} preview={copyOpen.preview} />
+{:else if onLayout}
+  <LayoutPage onadd={() => pickFor(true)} onedit={editSlot} onleave={leavePhoto} />
+{:else if editing !== null && editPhotos[editing]}
   <Editor
     bind:this={editor}
     photos={editPhotos}
@@ -1978,6 +2099,13 @@
     bind:settledRoom={infoSettled}
   />
 {/if}
+
+{#if layouts.picking && !onLayout && loupe === null && editing === null}
+  <Tray ondone={pickingDone} onstop={stopPicking} />
+{/if}
+{#if layouts.sizing}<PageSize onmake={makeLayout} oncancel={() => (layouts.sizing = false)} />{/if}
+<Shelf onopen={(id) => ((layouts.shelf = false), goTo(layoutHash(id)))} onnew={() => pickFor(false)} />
+<ExportLayout onsaved={(files) => (delivery.tell(files.map((f) => f.split('/').at(-1)).join(', '), 'Saved in the layouts folder'), pollSoon())} />
 
 <PositionLine at={position} start={foldersW} end={crumbs.length ? 0 : tabEdge} />
 <WorkingLine />

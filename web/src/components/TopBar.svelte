@@ -43,6 +43,7 @@
     action,
     version = '',
     tools = null,
+    extra,
     over = false,
     tabEdge = $bindable(0),
   }: {
@@ -67,6 +68,8 @@
     /** The server's, at the foot of the phone's menu. */
     version?: string;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
+    /** A key beside the index key's, in the grid. */
+    extra?: Snippet;
     tools?: Snippet | null;
     /** Over the photo view, which covers the page. */
     over?: boolean;
@@ -139,6 +142,7 @@
       {#if tools}
         {@render tools()}
       {:else}
+        {@render extra?.()}
         <!-- Smaller on a phone, where it stands alone beside Edit. -->
         <ScanKey {...scan} size={phone.current ? 17 : 20} />
       {/if}
