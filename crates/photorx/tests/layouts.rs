@@ -86,6 +86,56 @@ fn a_layout_is_made_saved_edited_and_exported() {
             .is_null()
     );
 
+    // The shelf says which photos are on its page; the size is the edited picture's.
+    let listed = ask("GET", "/api/layouts", Value::Null).1;
+    assert_eq!(listed[0]["photos"], json!([lake["photo_id"]]));
+    let whole = ask(
+        "GET",
+        &format!("/api/photos/{}", lake["photo_id"]),
+        Value::Null,
+    )
+    .1;
+    let (_, size) = ask("GET", &format!("{at}/photos/{slot}/size"), Value::Null);
+    assert_eq!(size["h"], whole["height"], "{size}");
+    assert_eq!(
+        size["w"].as_f64().unwrap(),
+        (whole["width"].as_f64().unwrap() / 4.0).round()
+    );
+
+    // Placed on another layout it is a picture there; never on itself.
+    let outer = json!({ "page": page(json!([])), "layouts": [made["id"]] });
+    let (status, outer) = ask("POST", "/api/layouts", outer);
+    assert_eq!(status, 200, "{outer}");
+    let put = |on: &Value, layout: &Value| {
+        ask(
+            "POST",
+            &format!("/api/layouts/{on}/photos"),
+            json!({ "layout": layout }),
+        )
+        .0
+    };
+    assert_eq!(put(&made["id"], &outer["id"]), 400);
+    assert_eq!(put(&made["id"], &made["id"]), 400);
+    let there = format!("/api/layouts/{}", outer["id"]);
+    let (_, size) = ask("GET", &format!("{there}/photos/p1/size"), Value::Null);
+    assert_eq!(size, json!({ "w": 144, "h": 216 }));
+    let items = json!([{ "id": "a", "kind": "photo", "slot": "p1", "center": [0.5, 0.5], "size": [0.4, 0.6] }]);
+    let body = json!({ "name": "Outer", "page": page(items), "base": outer["updated_at"] });
+    assert_eq!(ask("PUT", &there, body).0, 200);
+    let listed = ask("GET", "/api/layouts", Value::Null).1;
+    let on = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["id"] == outer["id"]);
+    assert_eq!(on.unwrap()["photos"], json!([lake["photo_id"]]));
+    let (status, said) = ask(
+        "POST",
+        &format!("{there}/export"),
+        json!({ "as": "png", "then": [] }),
+    );
+    assert_eq!(status, 200, "{said}");
+
     // Exported, and again over its own file.
     let (status, first) = ask(
         "POST",

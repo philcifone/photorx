@@ -192,7 +192,9 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE layout_photos (
         layout_id  INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE,
         slot       TEXT    NOT NULL,             -- the page names it by this
-        photo_id   INTEGER NOT NULL REFERENCES photos(id),
+        photo_id   INTEGER REFERENCES photos(id),
+        -- or another layout, placed as a picture; neither once that is deleted
+        from_layout INTEGER REFERENCES layouts(id) ON DELETE SET NULL,
         setlist    TEXT,                         -- as in `edits`; NULL: no edit
         state      TEXT,
         updated_at INTEGER,                      -- this copy's stamp
