@@ -7,8 +7,6 @@ import { keyOf, layoutsOf, met, photosOf, without, withCells, type Cell, type En
 class Strip {
   /** Shown: taps in the grid select. Put away, it keeps what is on it. */
   on = $state(false);
-  /** Its tools are out. */
-  tools = $state(false);
   list = $state.raw<readonly Entry[]>([]);
 
   readonly photos = $derived(photosOf(this.list));
@@ -27,8 +25,15 @@ class Strip {
   drop(files: Photo[]): void {
     this.list = without(this.list, new Set(files.map((f) => f.id)));
   }
+  addLayouts(l: Listed[]): void {
+    this.list = [...this.list, ...l.filter((x) => !this.layoutIds.has(x.id)).map((layout): Entry => ({ kind: 'layout', layout }))];
+  }
+  dropLayouts(ids: ReadonlySet<number>): void {
+    this.list = this.list.filter((e) => e.kind !== 'layout' || !ids.has(e.layout.id));
+  }
   toggleLayout(l: Listed): void {
-    this.list = this.layoutIds.has(l.id) ? this.list.filter((e) => e.kind !== 'layout' || e.layout.id !== l.id) : [...this.list, { kind: 'layout', layout: l }];
+    if (this.layoutIds.has(l.id)) this.dropLayouts(new Set([l.id]));
+    else this.addLayouts([l]);
   }
   take(e: Entry): void {
     this.list = this.list.filter((x) => keyOf(x) !== keyOf(e));
@@ -51,7 +56,7 @@ class Strip {
     this.list = [];
   }
   hide(): void {
-    this.on = this.tools = false;
+    this.on = false;
   }
 }
 

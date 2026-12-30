@@ -8,11 +8,21 @@
      strength, in the middle. -->
 <script lang="ts">
   import { work } from '../lib/work.svelte';
+
+  // The gap in the Steps heading (StepStack.svelte) runs in time with this one.
+  // It finishes a pass after the work has ended: starting again, join it there.
+  let seg: HTMLElement;
+  $effect(() => {
+    if (!work.shown) return;
+    const [mine] = seg.getAnimations();
+    const [gap] = document.querySelector('.list-bar.running .line-shine')?.getAnimations() ?? [];
+    if (mine) mine.currentTime = gap?.currentTime ?? 0;
+  });
 </script>
 
 <div class="line" class:on={work.shown} role="status" aria-live="polite">
   <span class="visually-hidden">{work.shown ? 'Working' : ''}</span>
-  <span class="seg" aria-hidden="true"></span>
+  <span class="seg" aria-hidden="true" bind:this={seg}></span>
 </div>
 
 <style>

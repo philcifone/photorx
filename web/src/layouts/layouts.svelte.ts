@@ -21,19 +21,15 @@ const PICTURE = 1600;
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 class Layouts {
-  /** The shelf: every layout, the last changed first. */
+  /** Every layout, the last changed first. */
   list = $state.raw<api.Listed[]>([]);
-  /** The sheet of layouts: all, or those `of` a photo. */
-  shelf = $state.raw<{ of: Photo | null } | null>(null);
 
   // --- on the way to a page (the photos come from the strip: lib/strip.ts) ---
 
   /** Choosing the size of a new page for these. */
   sizing = $state.raw<{ photos: Photo[]; layouts: number[] } | null>(null);
-  /** The strip's Layout tool adds to this one, not to a new one. */
+  /** The strip's photos go to this one: the green tab is Add. */
   adding = $state.raw<{ id: number; name: string } | null>(null);
-  /** The next one opened is opened to export it. */
-  exportNext = false;
 
   // --- the one that is open ---
 
@@ -79,7 +75,7 @@ class Layouts {
     try {
       this.list = await api.list();
     } catch {
-      // The shelf shows what it had.
+      // The grid shows what it had.
     }
   }
 
@@ -169,8 +165,6 @@ class Layouts {
       this.slots = l.photos;
       this.stamp = l.updated_at;
       for (const s of l.photos) this.fetch(s);
-      this.exporting = this.exportNext;
-      this.exportNext = false;
     } catch (e) {
       this.error = say(e);
     } finally {

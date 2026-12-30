@@ -14,7 +14,7 @@
   import { pictureUrl } from './api';
   import { layouts } from './layouts.svelte';
 
-  let { onadd, onedit, onleave }: { onadd: () => void; onedit: (slot: string) => void; onleave: () => void } = $props();
+  let { onadd, onedit, onleave, ondelete }: { onadd: () => void; onedit: (slot: string) => void; onleave: () => void; ondelete: () => void } = $props();
 
   let stage = $state<LayoutStage>();
   let arm = $state<Arm>(null);
@@ -99,13 +99,15 @@
             {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
             {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
           </button>
+        {:else}
+          <span class="none">Add photos with +</span>
         {/each}
         {#snippet end()}
           <button class="raised go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={24} strokeWidth={1.75} /></button>
         {/snippet}
       </PhotoWell>
     </div>
-    <div class="side scroll-well"><LayoutList bind:arm bind:cropping {onedit} /></div>
+    <div class="side scroll-well"><LayoutList bind:arm bind:cropping {onedit} {ondelete} /></div>
   {:else}
     <p class="wait">{layouts.loading ? 'Loading...' : layouts.error || 'No such layout.'}</p>
   {/if}
@@ -113,6 +115,12 @@
 {#if ghost}<img class="ghost" src={ghost.url} alt="" style:left="{ghost.x}px" style:top="{ghost.y}px" />{/if}
 
 <style>
+  .none {
+    padding: 0 6px;
+    color: var(--key-ink);
+    font-size: 0.9rem;
+  }
+
   .layout {
     position: fixed;
     inset: calc(var(--head-h) + env(safe-area-inset-top)) 0 0;

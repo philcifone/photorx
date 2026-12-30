@@ -1,113 +1,101 @@
 <!-- The strip (SPEC 16): what is selected, from any folder, along the foot of
-     the grid, and the drawer of tools that work on it. The key at its end opens
-     the drawer; a tap on a photo takes it out. A new tool is one more line in
-     TOOLS. -->
+     the grid. A tap on a photo takes it off, the trash can after the last one
+     takes them all; the arrow goes to them one by one, where they are culled,
+     exported and given keywords. Edit and Layout are the green tab's. -->
 <script lang="ts">
-  import Aperture from '@lucide/svelte/icons/aperture';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import Download from '@lucide/svelte/icons/download';
-  import Eraser from '@lucide/svelte/icons/eraser';
-  import Eye from '@lucide/svelte/icons/eye';
-  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
-  import Tag from '@lucide/svelte/icons/tag';
-  import Wrench from '@lucide/svelte/icons/wrench';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import X from '@lucide/svelte/icons/x';
   import { tick } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { quartOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { thumbOf } from '../layouts/api';
   import { layouts } from '../layouts/layouts.svelte';
   import PhotoWell from '../layouts/PhotoWell.svelte';
-  import { thumbUrl, type Decision, type DecisionPatch } from '../lib/api';
+  import { thumbUrl } from '../lib/api';
   import { strip } from '../lib/strip.svelte';
   import { keyOf } from '../lib/strip';
-  import CullBar from './CullBar.svelte';
+  import BinKey from './BinKey.svelte';
 
-  let {
-    decision,
-    ondecide,
-    canUndo,
-    onundo,
-    onturn,
-    onview,
-    onedit,
-    onlayout,
-    onexport,
-    onkeywords,
-    onstopadding,
-  }: {
-    /** What all of its photos share: a key is lit only when all have it. */
-    decision: Decision;
-    ondecide: (p: DecisionPatch) => void;
-    canUndo: boolean;
-    onundo: () => void;
-    onturn: () => void;
-    onview: () => void;
-    onedit: () => void;
-    onlayout: () => void;
-    onexport: () => void;
-    onkeywords: () => void;
-    /** Back to the layout they were being picked for. */
-    onstopadding: () => void;
-  } = $props();
+  let { onview, onleave }: { onview: () => void; /** Put it away. */ onleave: () => void } = $props();
 
   /** The most drawn: a whole library may be on it. */
   const MOST = 120;
   const drawn = $derived(strip.list.slice(-MOST));
   const n = $derived(strip.list.length);
-  const none = $derived(!strip.photos.length);
 
-  const TOOLS = $derived([
-    { name: 'View', Icon: Eye, run: onview, off: !n, title: 'View them one by one' },
-    { name: 'Edit', Icon: Aperture, run: onedit, off: !n, title: 'Edit them one by one' },
-    // With nothing on the strip, the layouts there are.
-    { name: 'Layout', Icon: LayoutTemplate, run: onlayout, off: !!layouts.adding && !n, title: layouts.adding ? `Add them to ${layouts.adding.name}` : n ? 'Put them on a page' : 'Your layouts' },
-    { name: 'Export', Icon: Download, run: onexport, off: !n, title: 'Export them' },
-    { name: 'Keywords', Icon: Tag, run: onkeywords, off: none, title: 'Keywords for all of them' },
-  ]);
-
-  // The last one put on it is in sight.
-  let last = $state<HTMLElement>();
+  // RX-UI: photos come and go as scanRx's do on its strip (DocumentStage). More
+  // than a few at once are simply there, or gone.
+  const FEW = 12;
   let had = 0;
+  const still = () => prefersReducedMotion.current || Math.abs(strip.list.length - had) > FEW;
+  /** Before its picture is here it is as wide as most. */
+  const widthOf = (node: HTMLElement) => (node.querySelector('img')?.complete ? node.offsetWidth : 69);
+  function arrive(node: HTMLElement) {
+    const w = widthOf(node);
+    return {
+      duration: still() ? 0 : 420,
+      easing: quartOut,
+      css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; transform: translateX(${u * 70}px); opacity: ${Math.min(1, t / 0.6)}`,
+    };
+  }
+  function leave(node: HTMLElement) {
+    const w = node.offsetWidth;
+    return {
+      duration: still() ? 0 : 180,
+      css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; opacity: ${t}; transform: scale(${0.9 + 0.1 * t})`,
+    };
+  }
+
+  // The last one put on it comes into sight, the trash can after it does not:
+  // it is there for who goes to the end. Followed while the row grows.
+  let last = $state<HTMLElement>();
+  let following = 0;
+  function follow(toEnd: boolean) {
+    cancelAnimationFrame(following);
+    const row = last?.parentElement;
+    if (!row || !last) return;
+    const until = performance.now() + 700;
+    const step = () => {
+      if (!last?.isConnected) return;
+      const to = Math.min(row.scrollWidth - row.clientWidth, toEnd ? 1e6 : last.offsetLeft - row.clientWidth + 9);
+      const by = to - row.scrollLeft;
+      if (by > 0) row.scrollLeft += prefersReducedMotion.current ? by : Math.max(1, by * 0.25);
+      if (performance.now() < until) following = requestAnimationFrame(step);
+    };
+    following = requestAnimationFrame(step);
+  }
   $effect(() => {
     const more = n > had;
     had = n;
-    if (more) void tick().then(() => last?.parentElement?.scrollTo({ left: 1e6, behavior: 'smooth' }));
+    if (more) void tick().then(() => follow(false));
+    return () => cancelAnimationFrame(following);
   });
 </script>
 
 <div class="strip">
-  {#if strip.tools}
-    <div class="drawer deck">
-      {#if layouts.adding}
-        <div class="adding">
-          <span>Tap photos, then Layout, to add them to <b>{layouts.adding.name}</b></span>
-          <button class="icon-btn flat" onclick={onstopadding} title="Back to the layout" aria-label="Back to the layout"><X size={18} strokeWidth={1.75} /></button>
-        </div>
-      {/if}
-      <div class="tools" role="toolbar" aria-label="What to do with them">
-        {#each TOOLS as { name, Icon, run, off, title } (name)}
-          <button class="raised tool" disabled={off} onclick={run} {title}><Icon size={20} strokeWidth={1.75} /><span>{name}</span></button>
-        {/each}
-        <button class="raised tool" disabled={!n} onclick={() => strip.clear()} title="Take everything off the strip"><Eraser size={20} strokeWidth={1.75} /><span>Clear</span></button>
-      </div>
-      {#if !layouts.adding}<div class={['cull', { off: none }]} inert={none}><CullBar {decision} {ondecide} {canUndo} {onundo} {onturn} /></div>{/if}
-    </div>
+  {#if !n && !layouts.adding}
+    <!-- The add tab's shape (editor/lib/edgetab.ts) on its side, small. -->
+    <button class="away" onclick={onleave} title="Stop selecting (Escape)" aria-label="Put the strip away">
+      <svg viewBox="0 0 60 32" aria-hidden="true"><path d="M 0 32 C 12.6 32 10.4 0 23 0 L 37 0 C 49.6 0 47.4 32 60 32 Z" /></svg>
+      <X size={18} strokeWidth={2.5} />
+    </button>
   {/if}
   <PhotoWell>
     {#if n > MOST}<span class="hint">{(n - MOST).toLocaleString()} more</span>{/if}
     {#each drawn as e (keyOf(e))}
       {const name = $derived(e.kind === 'photo' ? e.one.name : e.layout.name)}
-      <button class="th" onclick={() => strip.take(e)} title="Take {name} off" aria-label="Take {name} off">
-        <img src={e.kind === 'photo' ? thumbUrl(e.one, 'g') : thumbOf(e.layout)} alt="" draggable="false" loading="lazy" />
+      <button class="th" onclick={() => strip.take(e)} title="Take {name} off" aria-label="Take {name} off" in:arrive out:leave animate:flip={{ duration: 200, easing: quartOut }}>
+        <img src={e.kind === 'photo' ? thumbUrl(e.one, 'g') : thumbOf(e.layout)} alt="" draggable="false" />
         <span class="x"><X size={11} strokeWidth={2.5} /></span>
       </button>
-    {:else}
-      <span class="hint">Tap photos, in any folder</span>
     {/each}
     <i bind:this={last}></i>
+    {#if n}<BinKey onremove={() => strip.clear()} onopen={() => follow(true)} />{:else}<span class="hint">Tap photos, in any folder</span>{/if}
     {#snippet end()}
-      <button class={['raised glow go', { lit: strip.tools }]} aria-expanded={strip.tools} onclick={() => (strip.tools = !strip.tools)} title={strip.tools ? 'Close the tools' : 'What to do with them'} aria-label="Tools">
-        {#if strip.tools}<ChevronDown size={24} strokeWidth={1.75} />{:else}<Wrench size={22} strokeWidth={1.75} />{/if}
-      </button>
+      {#if !layouts.adding}
+        <button class="raised go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={24} strokeWidth={1.75} /></button>
+      {/if}
     {/snippet}
   </PhotoWell>
 </div>
@@ -121,58 +109,34 @@
     box-shadow: 0 -4px 14px rgb(0 0 0 / 0.25);
   }
 
-  .drawer {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 12px;
-    padding-bottom: 4px;
-    box-shadow: none;
-  }
-
-  .tools {
+  .away {
+    position: absolute;
+    left: 8px;
+    bottom: calc(100% - 1px);
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 84px));
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
+    place-items: center;
+    width: 60px;
+    height: 32px;
+    padding: 0;
+    color: var(--accent-fg);
+    touch-action: manipulation;
   }
 
-  .tool {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-    padding: 9px 0 7px;
-    font-size: 0.74rem;
+  /* A bigger target than it looks. */
+  .away::before {
+    content: '';
+    position: absolute;
+    inset: -10px 0 0;
   }
 
-  .tool :global(svg) {
-    color: var(--accent);
+  .away > svg:first-child {
+    position: absolute;
+    inset: 0;
+    fill: var(--accent);
   }
 
-  .tool:disabled {
-    opacity: 0.45;
-  }
-
-  /* On the drawer's deck, not a window of its own. */
-  .cull :global(.bar) {
-    padding: 4px 0;
-    background: none;
-    box-shadow: none;
-  }
-
-  .cull.off {
-    opacity: 0.45;
-  }
-
-  .adding {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.88rem;
+  .away > :global(svg:last-child) {
+    position: relative;
   }
 
   .hint {
@@ -180,6 +144,14 @@
     padding: 0 6px;
     color: var(--key-ink);
     font-size: 0.9rem;
+  }
+
+  .strip :global(.go) {
+    color: var(--accent);
+  }
+
+  .strip :global(.go:disabled) {
+    color: color-mix(in srgb, var(--fg) 45%, transparent);
   }
 
   .x {
@@ -193,17 +165,5 @@
     border-radius: 50%;
     background: var(--card);
     color: var(--fg);
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .th {
-      animation: land 0.22s cubic-bezier(0.32, 0.72, 0, 1);
-    }
-    @keyframes land {
-      from {
-        opacity: 0;
-        transform: translateY(-26px) scale(1.25);
-      }
-    }
   }
 </style>

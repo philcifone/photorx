@@ -14,7 +14,7 @@
      (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Aperture, CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
+  import { Aperture, CircleSlash, Flag, FlagOff, LayoutTemplate, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -32,9 +32,6 @@
     order,
     onorder,
     height = $bindable(0),
-    canExport,
-    exportCount = 0,
-    onexport,
     selectedCount = 0,
     onclearselection = () => {},
     off = false,
@@ -59,28 +56,15 @@
     onorder: (o: Order) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
-    /** Export the photos in view: here since the green tab became Edit
-     *  (D-49), at the end of the view row, where it also reads as "export
-     *  what the filter shows", which is what it does. With several
-     *  selected it takes those instead (`exportCount`; 0 for all). */
-    canExport: boolean;
-    exportCount?: number;
-    onexport: () => void;
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
     onclearselection?: () => void;
-    /** Select mode is on: the filter rows rest, dimmed and out of reach, so
-     *  the only flag and star keys that work are the bar's, which set. In a
-     *  folder with no photos of its own they rest too. */
+    /** The rows rest, dimmed and out of reach: a folder with no photos of its own. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
      *  under the top bar rather than over it (Phil, 2026-12-04). */
     head?: Snippet;
   } = $props();
-
-  const exportWhat = $derived(
-    exportCount ? `Export the ${exportCount} selected photo${exportCount === 1 ? '' : 's'}` : 'Export the photos in view',
-  );
 
   // The sort key's two states: what it says, and what a tap does.
   const ORDER_KEY: Record<Order, { label: string; title: string; next: Order }> = {
@@ -180,7 +164,9 @@
     {/each}
   </div>
 
-  <!-- Edited photos only: the grid badge's own icon, which glows while on. -->
+  <!-- What was made here: edited photos only (the grid badge's own icon, which
+       glows while on), layouts only, or with both lit the two together. -->
+  <div class="made" role="group" aria-label="Edited and layouts">
   <button
     class="raised glow editedkey"
     class:lit={filter.edited}
@@ -192,6 +178,17 @@
   >
     <Aperture size={18} strokeWidth={1.75} />
   </button>
+  <button
+    class="raised glow editedkey"
+    class:lit={filter.layouts}
+    aria-pressed={!!filter.layouts}
+    aria-label="Layouts"
+    title="Layouts"
+    onclick={() => onchange({ ...filter, layouts: filter.layouts ? undefined : true })}
+  >
+    <LayoutTemplate size={18} strokeWidth={1.75} />
+  </button>
+  </div>
 
   <span class="end wide-only">{@render filterEnd()}</span>
 </div>
@@ -273,15 +270,6 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
-    <button
-      class="key exportkey"
-      disabled={!canExport}
-      onclick={onexport}
-      title={exportWhat}
-      aria-label={exportWhat}
-    >
-      <Download size={17} strokeWidth={1.75} />
-    </button>
   </span>
 </div>
 </div>
@@ -366,6 +354,10 @@
     width: 40px;
     padding: 0;
   }
+  .made {
+    display: flex;
+    gap: 5px;
+  }
   .editedkey {
     display: grid;
     place-items: center;
@@ -428,18 +420,6 @@
   .size {
     width: 120px;
   }
-  /* The icon alone, as wide as the other icon keys: with its word it could
-     wrap to a row of its own. */
-  .exportkey {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 40px;
-    padding: 0;
-  }
-  .exportkey:disabled {
-    opacity: 0.45;
-  }
   @media not ((hover: hover) and (pointer: fine)) {
     .size {
       display: none;
@@ -480,16 +460,32 @@
     .view {
       padding-bottom: 12px;
     }
+    /* The first row in one line on any phone: its keys give way together. */
+    .filter {
+      flex-wrap: nowrap;
+      column-gap: 10px;
+    }
+    .flags,
+    .colors,
+    .made {
+      flex: 0 1 auto;
+      min-width: 0;
+      gap: 4px;
+    }
     .flags .key {
+      flex: none;
       padding: 0 9px;
     }
-    /* Room for the aperture key on a 375 px phone, in one row. */
     .flags .key.icon,
     .editedkey {
-      width: 34px;
+      flex: 0 1 32px;
+      width: 32px;
+      min-width: 0;
     }
     .dot {
+      flex: 0 1 28px;
       width: 28px;
+      min-width: 0;
     }
     /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
     .stars {
@@ -515,10 +511,6 @@
     .filter,
     .view {
       column-gap: 9px;
-    }
-    .flags,
-    .colors {
-      gap: 4px;
     }
     .stars {
       gap: 2px;

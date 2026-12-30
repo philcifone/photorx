@@ -6,12 +6,11 @@
      name is the way home. -->
 <script lang="ts">
   import { BookImage, ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
-  import { Tween, prefersReducedMotion } from 'svelte/motion';
-  import { cubicOut } from 'svelte/easing';
   import HangingTab from './HangingTab.svelte';
   import LibraryMenu from './LibraryMenu.svelte';
   import { libraries } from '../lib/libraries.svelte';
   import { hangingCurve } from '../lib/edgetab';
+  import { Pull } from '../lib/pull.svelte';
   import { setTheme, theme } from '../lib/theme.svelte';
 
   let {
@@ -40,62 +39,29 @@
     width = Math.max(114, words + CHEVRON + CURVE + 30);
   });
 
-  // How far it is pulled: 0 shut, 1 open. The part of the tab behind the
-  // status bar goes as the drawer, which has that room itself, comes.
-  const pulled = new Tween(0, { duration: 240, easing: cubicOut });
-  let open = $state(false);
-  let drawer = $state(0);
-  const h = $derived(depth + safe * (1 - Math.min(1, pulled.current)));
-  const curve = $derived(hangingCurve(h, Math.min(52, width - 24)));
-
   /** The libraries, in a menu to the right of theirs in this one. */
   let choosing = $state(false);
+  const pull = new Pull(
+    () => safe,
+    (to) => {
+      if (to && !pull.open) libraries.load();
+      if (!to) choosing = false;
+    },
+  );
+  const { settle } = pull;
+  // The part of the tab behind the status bar goes as the drawer, which has
+  // that room itself, comes.
+  const h = $derived(depth + safe * (1 - Math.min(1, pull.at)));
+  const curve = $derived(hangingCurve(h, Math.min(52, width - 24)));
 
-  function settle(to: boolean) {
-    if (to && !open) libraries.load();
-    if (!to) choosing = false;
-    open = to;
-    void pulled.set(to ? 1 : 0, prefersReducedMotion.current ? { duration: 0 } : undefined);
-  }
-
-  /** Pixels of drag from shut to open. */
-  const run = $derived(Math.max(1, drawer - safe));
-  let drag: { y: number; from: number; moved: boolean } | null = null;
-  function down(e: PointerEvent) {
-    if (e.button !== 0 || !(e.target as Element).closest('.handle')) return;
-    drag = { y: e.clientY, from: pulled.current, moved: false };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  }
-  function move(e: PointerEvent) {
-    if (!drag) return;
-    const d = e.clientY - drag.y;
-    if (Math.abs(d) > 6) drag.moved = true;
-    if (!drag.moved) return;
-    const p = Math.max(0, drag.from + d / run);
-    // Past its end it gives a little, as iOS's do.
-    void pulled.set(p > 1 ? 1 + (p - 1) * 0.12 : p, { duration: 0 });
-  }
-  function up(e: PointerEvent) {
-    const was = drag;
-    drag = null;
-    if (!was) return;
-    if (!was.moved) return settle(e.type === 'pointerup' ? !open : open);
-    settle(was.from > 0.5 ? pulled.current > 0.75 : pulled.current > 0.25);
-  }
-
-  function keys(e: KeyboardEvent) {
-    if (!open || e.key !== 'Escape') return;
-    e.stopPropagation(); // not also what is under it
-    settle(false);
-  }
   const dark = $derived(theme.current === 'dark');
 </script>
 
-<svelte:window onkeydowncapture={keys} />
+<svelte:window onkeydowncapture={pull.escape} />
 
-{#if open}<button class="behind" tabindex="-1" aria-label="Close the menu" onclick={() => settle(false)}></button>{/if}
-<div class={["pull", { out: pulled.current > 0 }]} style:translate="0 {pulled.current * drawer}px" style:--safe="{safe}px">
-  <nav class={['drawer', { shut: pulled.current <= 0 }]} bind:clientHeight={drawer} inert={!open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
+{#if pull.open}<button class="behind" tabindex="-1" aria-label="Close the menu" onclick={() => settle(false)}></button>{/if}
+<div class={["pull", { out: pull.at > 0 }]} style:translate="0 {pull.at * pull.drawer}px" style:--safe="{safe}px">
+  <nav class={['drawer', { shut: pull.at <= 0 }]} bind:clientHeight={pull.drawer} inert={!pull.open} aria-label="Menu" style:min-width="{Math.max(220, width + 14)}px">
     {#if away}
       <a class="line" href="#/" onclick={() => settle(false)}><Folders size={19} strokeWidth={1.75} /><span>All folders</span></a>
     {/if}
@@ -130,15 +96,15 @@
     style:height="{h}px"
     style:--flare="{curve.s.toFixed(2)}px"
     style:--cap-pad="{h - depth}px {CURVE}px 4px 14px"
-    onpointerdown={down}
-    onpointermove={move}
-    onpointerup={up}
-    onpointercancel={up}
+    onpointerdown={pull.onpointerdown}
+    onpointermove={pull.onpointermove}
+    onpointerup={pull.onpointerup}
+    onpointercancel={pull.onpointerup}
   >
     <HangingTab id="tab-pull" w={width} {h} visible={depth}>
       <a class="home" href="#/" title="All folders" bind:clientWidth={words} onclick={() => settle(false)}><h1>photoRx</h1></a>
-      <button class="handle" aria-expanded={open} aria-label="Menu" onclick={(e) => e.detail === 0 && settle(!open)}>
-        <span class={['chevron', { up: open }]}><ChevronDown size={16} strokeWidth={2} /></span>
+      <button class="handle" aria-expanded={pull.open} aria-label="Menu" onclick={(e) => e.detail === 0 && settle(!pull.open)}>
+        <span class={['chevron', { up: pull.open }]}><ChevronDown size={16} strokeWidth={2} /></span>
       </button>
     </HangingTab>
   </div>

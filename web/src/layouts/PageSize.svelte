@@ -1,16 +1,17 @@
-<!-- What size a new layout's page is: sheets drawn to scale, or one's own. -->
+<!-- What size a new layout's page is: sheets drawn to scale, or one's own. For a
+     photo that is on layouts already, those first, to open one. -->
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import FileCheck from '@lucide/svelte/icons/file-check';
   import Ruler from '@lucide/svelte/icons/ruler';
   import X from '@lucide/svelte/icons/x';
   import { tip } from 'rx-ui/hold';
   import { thumbUrl } from '../lib/api';
   import { layouts } from './layouts.svelte';
+  import { thumbOf, type Listed } from './api';
   import { SIZES } from './page';
 
-  let { onmake, oncancel, onall }: { onmake: (w: number, h: number, dpi: number, fit: boolean) => void; oncancel: () => void; onall: () => void } = $props();
+  let { existing, onmake, onopen, oncancel }: { /** Those the photo is on. */ existing: Listed[]; onmake: (w: number, h: number, dpi: number, fit: boolean) => void; onopen: (id: number) => void; oncancel: () => void } = $props();
   /** One photo alone may have a page of its own size. */
   const only = $derived(layouts.sizing?.photos.length === 1 && !layouts.sizing.layouts.length ? layouts.sizing.photos[0] : null);
   let shape = $state(1.5);
@@ -36,17 +37,33 @@
   const dotsOk = $derived(dots >= 36 && dots <= 1200);
   const own = $derived([w, h].map((v) => Math.round((Number(v.replace(',', '.')) / (cm ? 2.54 : 1)) * 1000) / 1000));
   const ownOk = $derived(own.every((v) => v >= 1 && v <= 60));
+
+  // Its keys are its own, not those of the photo or the grid under it.
+  function keys(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === 'Escape') oncancel();
+  }
 </script>
+
+<svelte:window onkeydowncapture={keys} />
 
 <section class="size" bind:clientWidth={wide} aria-labelledby="size-title">
   <div class="head">
     {#if custom}
       <button class="icon-btn flat" onclick={() => (custom = false)} title="Back to the sheets" aria-label="Back to the sheets" {@attach tip}><ArrowLeft size={22} strokeWidth={1.75} /></button>
     {/if}
-    <h2 id="size-title">{custom ? 'Custom size' : 'What size is the page?'}</h2>
+    <h2 id="size-title">{custom ? 'Custom size' : existing.length ? 'Existing layouts' : 'What size is the page?'}</h2>
     <button class="icon-btn flat" onclick={oncancel} title="Not now (Escape)" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
   </div>
-  <p class="dim">It can be changed later.</p>
+  {#if existing.length && !custom}
+    <div class="papers">
+      {#each existing as l (l.id)}
+        <button class="paper" onclick={() => onopen(l.id)}><span style:width="{l.w * k}px" style:height="{l.h * k}px"><img src={thumbOf(l)} alt="" /></span><b>{l.name}</b></button>
+      {/each}
+    </div>
+    <h2>Create a new one</h2>
+  {/if}
+  <p class="dim">The size can be changed later.</p>
 
   {#if custom}
     <div class="card form">
@@ -85,7 +102,6 @@
   </div>
   {#if !dotsOk}<p class="bad" role="status">DPI is 36 to 1200.</p>{/if}
   {#if layouts.error}<p class="bad" role="status">{layouts.error}</p>{/if}
-  {#if layouts.list.length}<button class="raised all" onclick={onall}><LayoutTemplate size={18} strokeWidth={1.75} />Your layouts</button>{/if}
 </section>
 
 <style>
@@ -154,6 +170,10 @@
   }
 
   .paper b {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: 500;
   }
 
@@ -172,14 +192,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-  }
-
-  .all {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 0 14px;
   }
 
   .paper:hover > span {

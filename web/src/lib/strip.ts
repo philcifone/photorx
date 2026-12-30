@@ -4,7 +4,7 @@
 // outlives the folder: a photo is kept as the grid had it, with the files a
 // decision on it changes. Pure functions here; strip.svelte.ts holds the state.
 
-import type { Photo } from './api';
+import type { Decision, Photo } from './api';
 import type { Listed } from '../layouts/api';
 
 export interface Kept {
@@ -54,4 +54,36 @@ export function without(list: readonly Entry[], ids: ReadonlySet<number>): Entry
 export function met(list: readonly Entry[], now: ReadonlyMap<number, Photo>): Entry[] {
   const to = (p: Photo) => now.get(p.id) ?? p;
   return list.map((e) => (e.kind === 'photo' ? { ...e, cell: to(e.cell), files: e.files.map(to), one: to(e.one) } : e));
+}
+
+/** The strip's photos gone through one by one: which is in view, and those marked
+ *  (by `keyOf`) to be worked on together. With none marked, the one in view is. */
+export interface Marks {
+  at: number;
+  many: ReadonlySet<string>;
+}
+
+/** Photo `i` marked, or not any more; the first time, with the one in view. With
+ *  `run`, all from the one in view to it. Down to one, that one is just in view. */
+export function marked(list: readonly Kept[], { at, many }: Marks, i: number, run = false): Marks {
+  const key = (k: number) => keyOf(list[k]);
+  const next = new Set(many.size ? many : [key(at)]);
+  if (run || !many.has(key(i))) {
+    for (let k = run ? Math.min(at, i) : i; k <= (run ? Math.max(at, i) : i); k++) next.add(key(k));
+    return { at: i, many: next };
+  }
+  next.delete(key(i));
+  if (i === at && next.size) {
+    // The next marked one comes into view, or after the last the one before.
+    at = list.findIndex((e, k) => k > i && next.has(keyOf(e)));
+    if (at < 0) for (at = i - 1; !next.has(key(at)); ) at--;
+  }
+  return next.size > 1 ? { at, many: next } : { at: next.size ? list.findIndex((e) => next.has(keyOf(e))) : at, many: new Set() };
+}
+
+/** What a flag, star or label key shows for these: what they all have. */
+export function shared(of: readonly Decision[]): Decision {
+  const [a] = of;
+  const all = <K extends keyof Decision>(k: K) => (a !== undefined && of.every((d) => d[k] === a[k]) ? a[k] : null);
+  return { flag: all('flag') ?? 0, rating: all('rating') ?? 0, color: all('color') };
 }

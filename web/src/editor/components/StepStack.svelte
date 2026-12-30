@@ -190,6 +190,35 @@
 </div>
 
 <style>
+  /* At work, the heading's line has a gap running through it, in place of
+     rx-ui's glow: the working line's own segment the other way round, in time
+     with it (WorkingLine.svelte), a little shorter. */
+  @media (prefers-reduced-motion: no-preference) {
+    .head :global(.list-bar.running .title-line) {
+      overflow: hidden;
+    }
+    .head :global(.list-bar.running .shine) {
+      animation: none;
+    }
+    .head :global(.list-bar.running .line-shine) {
+      inset: -1px auto -1px 0;
+      width: 15%;
+      background: var(--card);
+      box-shadow: none;
+      opacity: 1;
+      animation: gap 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    }
+  }
+  /* From off one end to off the other (100 / 15 of its own width). */
+  @keyframes -global-gap {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(667%);
+    }
+  }
+
   /* Edit mode's selection bar is sticky, which honours padding: none at
      the bottom, so the bar sits on the edge. */
   .stack.editing {

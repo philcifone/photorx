@@ -9,7 +9,7 @@
 <script lang="ts">
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
-  import { Aperture, Check, Flag, FlagOff, LayoutTemplate, Star } from '@lucide/svelte';
+  import { Aperture, Flag, FlagOff, LayoutTemplate, Plus, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import type { Mismatch } from '../lib/filter';
@@ -49,6 +49,8 @@
     onunder = () => {},
     onlayout = () => {},
     layoutsOn,
+    lead = null,
+    onnew,
   }: {
     /** The library's drive is not there. */
     away: boolean;
@@ -109,6 +111,10 @@
     onlayout?: (l: Listed) => void;
     /** Those selected, while selecting. */
     layoutsOn?: ReadonlySet<number>;
+    /** Layouts as cells before the photos (the filter's Layouts), and with
+     *  `onnew` a blank one first, to start another. */
+    lead?: Listed[] | null;
+    onnew?: () => void;
   } = $props();
 
   // Layouts unfolded are cells between the photos' (lib/under.ts): after the
@@ -130,7 +136,9 @@
     });
     return out;
   });
-  const places = $derived(photos.length + extras.reduce((n, e) => n + e.n, 0));
+  const blank = $derived(lead && onnew ? 1 : 0);
+  const leads = $derived(blank + (lead?.length ?? 0));
+  const places = $derived(leads + photos.length + extras.reduce((n, e) => n + e.n, 0));
 
   // Whether the last press was a finger (or pen) rather than a mouse: a
   // tap and a click select differently (lib/select.ts). Read from
@@ -374,9 +382,14 @@
   const first = $derived(range.start * cols);
   const slice = $derived(
     Array.from({ length: Math.max(0, Math.min(places, range.end * cols) - first) }, (_, j) => {
-      const c = whatAt(first + j, extras);
+      const place = first + j;
+      if (place < leads) {
+        const layout = lead![place - blank] ?? null;
+        return { photo: null, i: -1, place, layout, key: layout ? `k${layout.id}` : 'new' };
+      }
+      const c = whatAt(place - leads, extras);
       const layout = c.k === null ? null : extras[c.of].list[c.k];
-      return { photo: photos[c.i], i: c.i, place: first + j, layout, key: layout ? `l${extras[c.of].photo.id}/${layout.id}` : `${photos[c.i].id}` };
+      return { photo: photos[c.i], i: c.i, place, layout, key: layout ? `l${extras[c.of].photo.id}/${layout.id}` : `${photos[c.i].id}` };
     }),
   );
 
@@ -512,7 +525,7 @@
   });
   $effect(() => {
     const top = Math.max(0, scrollTop + topInset - boxTop);
-    firstVisible = Math.min(photos.length - 1, whatAt(Math.ceil(top / rowH) * cols, extras).i);
+    firstVisible = Math.max(0, Math.min(photos.length - 1, whatAt(Math.max(0, Math.ceil(top / rowH) * cols - leads), extras).i));
   });
 
   // Keep the current photo in view, so closing the loupe lands on it.
@@ -532,7 +545,7 @@
   function showCurrent() {
     const i = current;
     if (i === null || !scroller) return;
-    const top = boxTop + Math.floor(placeOf(i, extras) / cols) * rowH;
+    const top = boxTop + Math.floor((leads + placeOf(i, extras)) / cols) * rowH;
     if (top < scroller.scrollTop + topInset) scroller.scrollTop = top - topInset;
     else if (top + rowH > scroller.scrollTop + scroller.clientHeight)
       scroller.scrollTop = top + rowH - scroller.clientHeight;
@@ -554,7 +567,7 @@
       {#if layout}
         {@const on = !!layoutsOn?.has(layout.id)}
         {@const at = corner(-layout.id)}
-        <!-- A layout of the photo before it, unfolded. -->
+        <!-- A layout: of the photo before it, unfolded, or one of all of them. -->
         <div class="slot">
           <button class={['cell part', { selected: on, selecting }]} aria-pressed={layoutsOn ? on : undefined} title={layout.name} onclick={() => onlayout(layout)}>
             <span class="frame">
@@ -574,7 +587,13 @@
               </span>
             </span>
             <span class="marks name">{layout.name}</span>
-            {#if on}<span class="tick"><Check size={13} strokeWidth={3} /></span>{/if}
+          </button>
+        </div>
+      {:else if !photo}
+        <div class="slot">
+          <button class="cell part" onclick={onnew} title="Start a new layout">
+            <span class="frame"><span class="blank"><Plus size={26} strokeWidth={1.75} /></span></span>
+            <span class="marks name">New layout</span>
           </button>
         </div>
       {:else}
@@ -660,7 +679,6 @@
             <!-- No longer matches the filter; leaves when it changes. -->
             <span class="off" title="No longer matches the filter">*</span>
           {/if}
-          {#if selecting && selected.has(photo.id)}<span class="tick"><Check size={13} strokeWidth={3} /></span>{/if}
           {#if photo.color}
             <span class="bar" style:background={`var(--label-${photo.color})`}></span>
           {/if}
@@ -872,6 +890,15 @@
     min-height: 16px;
     padding: 1px 4px;
   }
+  .blank {
+    display: grid;
+    place-items: center;
+    width: 64%;
+    aspect-ratio: 0.8;
+    border: 2px dashed color-mix(in srgb, var(--stage-fg) 55%, transparent);
+    border-radius: 6px;
+    color: var(--accent);
+  }
   .part {
     background: rgb(128 128 128 / 0.14);
   }
@@ -884,23 +911,6 @@
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .selected .name {
-    padding-left: 24px;
-  }
-  /* Selected: the ring says it, and a check for whoever does not see the ring. */
-  .tick {
-    position: absolute;
-    left: 8px;
-    bottom: 6px;
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #e4e4e4;
-    color: #161616;
-    pointer-events: none;
   }
   /* The keyboard's cursor while taps select. */
   .cell.at {

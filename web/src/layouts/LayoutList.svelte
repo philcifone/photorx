@@ -31,13 +31,16 @@
   import { layouts } from './layouts.svelte';
   import { OVER, SIZES, clamp, freshId, nameOf, percent, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
-  let { arm = $bindable(null), cropping = $bindable(false), onedit }: { arm?: Arm; cropping?: boolean; onedit: (slot: string) => void } = $props();
+  let { arm = $bindable(null), cropping = $bindable(false), onedit, ondelete }: { arm?: Arm; cropping?: boolean; onedit: (slot: string) => void; ondelete: () => void } = $props();
 
   const page = $derived(layouts.page);
   let list: HTMLElement;
   /** Which of the two rows that are no things is open. */
   let other = $state<'page' | 'background' | null>(null);
+  /** Asked before the layout goes for good. */
+  let sure = $state(false);
   const flip = (which: 'page' | 'background') => {
+    sure = false;
     other = other === which ? null : which;
     layouts.sel = null;
     cropping = false;
@@ -273,6 +276,12 @@
         <div class="line"><span>Landscape</span><input type="checkbox" class="switch" aria-label="Landscape" checked={land} disabled={page.w === page.h} onchange={() => resize(page.h, page.w)} /></div>
         <label class="line">DPI<input class="short" type="text" inputmode="numeric" bind:value={dpi} onchange={setDpi} /></label>
         <label class="line"><span>Bleed and crop marks<br /><span class="dim">For a print shop: 1/8 inch more on every side</span></span><input type="checkbox" class="switch" checked={!!page.bleed} onchange={() => layouts.set({ ...page, bleed: page.bleed ? undefined : true })} /></label>
+        {#if sure}
+          <p class="dim">The layout goes for good. Your photos and what was exported from it stay.</p>
+          <div class="keys two"><button class="raised" onclick={() => (sure = false)}>Keep it</button><button class="button danger" onclick={ondelete}>Delete it</button></div>
+        {:else}
+          <button class="raised wide" onclick={() => (sure = true)}><Trash2 size={17} strokeWidth={1.75} />Delete this layout</button>
+        {/if}
       </div>
     {/if}
   </div>

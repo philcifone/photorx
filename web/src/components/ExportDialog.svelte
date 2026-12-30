@@ -56,8 +56,6 @@
   // What to copy: the photos in view, in their order, and those among them
   // that no longer match the filter (Phil: include or exclude them).
   let ids = $state<number[]>([]);
-  let stale = $state(new Set<number>());
-  let includeStale = $state(false);
   let subfolder = $state('');
   let sidecars = $state(true);
   let progress = $state<ExportProgress | null>(null);
@@ -65,7 +63,6 @@
   // The sheet works on the grid's cells (a stack once, by its cover), the
   // rest on every file; which of the cells no longer match the filter.
   let cells = $state<number[]>([]);
-  let staleCells = $state(new Set<number>());
 
   type What = 'photos' | 'xmp' | 'list' | 'sheet';
   const WHAT_KEY = 'photorx.export.what';
@@ -141,11 +138,9 @@
   const sh = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const chosen = $derived(includeStale ? ids : ids.filter((id) => !stale.has(id)));
-  const chosenCells = $derived(includeStale ? cells : cells.filter((id) => !staleCells.has(id)));
-  const sheetPages = $derived(Math.max(1, Math.ceil(chosenCells.length / (layout.columns * layout.rows))));
+  const sheetPages = $derived(Math.max(1, Math.ceil(cells.length / (layout.columns * layout.rows))));
   /** What the sheet's title counts: cells, or files. */
-  const count = $derived(what === 'sheet' ? chosenCells.length : chosen.length);
+  const count = $derived(what === 'sheet' ? cells.length : ids.length);
   const dest = $derived(
     view ? `${view.export.dir}${subfolder.trim() ? `/${subfolder.trim()}` : ''}` : '',
   );
@@ -154,25 +149,20 @@
     subfolder.trim() === '' || (!subfolder.trim().startsWith('.') && !/[/\\]/.test(subfolder)),
   );
 
-  /** Open on the photos in view. If an export is already running (from
+  /** Open on these photos. If an export is already running (from
    *  here or another device), show it instead. */
   export async function show(opts: {
     ids: number[];
-    stale: number[];
     cells: number[];
-    staleCells: number[];
     subfolder: string;
   }) {
     clearTimeout(timer);
     error = '';
     ids = opts.ids;
-    stale = new Set(opts.stale);
     cells = opts.cells;
-    staleCells = new Set(opts.staleCells);
     const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
     heading = opts.subfolder || 'Photos';
     subheading = today;
-    includeStale = false;
     subfolder = opts.subfolder;
     stem = defaultName();
     step = 'form';
@@ -204,7 +194,7 @@
   async function copy() {
     error = '';
     try {
-      follow(await startExport(chosen, subfolder.trim(), sidecars));
+      follow(await startExport(ids, subfolder.trim(), sidecars));
     } catch (e) {
       error = String(e);
     }
@@ -215,7 +205,7 @@
     error = '';
     busy = true;
     try {
-      written = await writeSidecars(chosen);
+      written = await writeSidecars(ids);
       step = 'done';
     } catch (e) {
       error = String(e);
@@ -229,7 +219,7 @@
     error = '';
     busy = true;
     try {
-      download(await listLink(chosen, listFormat, listName));
+      download(await listLink(ids, listFormat, listName));
       close();
     } catch (e) {
       error = String(e);
@@ -246,7 +236,7 @@
     try {
       download(
         await sheetLink({
-          ids: chosenCells,
+          ids: cells,
           paper: layout.paper,
           landscape: layout.landscape,
           columns: layout.columns,
@@ -352,22 +342,6 @@
           </span>
         </label>
       {/if}
-      {#if (what === 'sheet' ? staleCells.size : stale.size) > 0}
-        {@const n = what === 'sheet' ? staleCells.size : stale.size}
-        <h3 class="section-label">Photos</h3>
-        <section class="group">
-          <div class="row">
-            <span class="text">
-              <span>{plural(n, 'photo')} in view no longer {n === 1 ? 'matches' : 'match'} the filter</span>
-            </span>
-            <div class="segmented" role="radiogroup" aria-label="Photos that no longer match">
-              <button role="radio" aria-checked={includeStale} class:on={includeStale} onclick={() => (includeStale = true)}>Include</button>
-              <button role="radio" aria-checked={!includeStale} class:on={!includeStale} onclick={() => (includeStale = false)}>Exclude</button>
-            </div>
-          </div>
-        </section>
-      {/if}
-
       {#if what === 'xmp'}
         <p class="dim small note">
           Each photo's flag, stars, color, title, caption and keywords, as an .xmp file other programs read.
@@ -634,26 +608,26 @@
   <div class="foot lip-up">
     {#if step === 'form' && what === 'xmp'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !chosen.length}>
+      <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !ids.length}>
         {#if busy}<i class="run"></i>{/if}
-        {busy ? 'Writing...' : `Write ${chosen.length.toLocaleString()}`}
+        {busy ? 'Writing...' : `Write ${ids.length.toLocaleString()}`}
       </button>
     {:else if step === 'form' && what === 'list'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={downloadList} disabled={busy || !chosen.length}>
+      <button class="button primary" class:busy onclick={downloadList} disabled={busy || !ids.length}>
         {#if busy}<i class="run"></i>{/if}
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form' && what === 'sheet'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={downloadSheet} disabled={busy || !chosenCells.length || !box}>
+      <button class="button primary" class:busy onclick={downloadSheet} disabled={busy || !cells.length || !box}>
         {#if busy}<i class="run"></i>{/if}
         {busy ? 'Making...' : 'Download'}
       </button>
     {:else if step === 'form'}
       <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" onclick={copy} disabled={!view || !chosen.length || !subfolderOk}>
-        Copy {chosen.length.toLocaleString()}
+      <button class="button primary" onclick={copy} disabled={!view || !ids.length || !subfolderOk}>
+        Copy {ids.length.toLocaleString()}
       </button>
     {:else if step === 'running'}
       <ConfirmKeys title="Stop" choices={[{ name: 'Stop exporting', title: 'What is written stays', act: stop }]}>

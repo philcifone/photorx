@@ -18,6 +18,9 @@ export interface Filter {
   stars: number;
   /** Only photos with an edit: the ones with the aperture badge. */
   edited?: boolean;
+  /** Layouts, which the grid then shows; alone, no photos. With `edited`, both:
+   *  what was made here. */
+  layouts?: boolean;
   /** Photos with this keyword or one under it (`travel` shows
    *  `travel/dc` too). Which photos those are comes from the server. */
   keyword?: string;
@@ -124,7 +127,7 @@ export function findSummary(f: Filter): string {
 export const NO_FILTER: Filter = { flag: 'all', colors: [], stars: 0 };
 
 export function isActive(f: Filter): boolean {
-  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.edited || !!f.keyword || finds(f);
+  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.edited || !!f.layouts || !!f.keyword || finds(f);
 }
 
 /** Which parts of the filter a photo fails (`find`: the Find sheet's). */
@@ -141,7 +144,7 @@ export function mismatch<P extends Decision & Findable>(p: P, f: Filter, judge: 
   const flag = want !== null && p.flag !== want;
   const color = f.colors.length > 0 && !(p.color && f.colors.includes(p.color));
   const stars = p.rating < f.stars;
-  const edited = !!f.edited && !(judge.files?.(p) ?? [p]).some((x) => x.edited);
+  const edited = f.edited ? !(judge.files?.(p) ?? [p]).some((x) => x.edited) : !!f.layouts;
   const keyword = !!f.keyword && !!judge.tagged && !judge.tagged(p);
   const find = finds(f) && !findMatches(p, f, judge);
   return flag || color || stars || edited || keyword || find ? { flag, color, stars, edited, keyword, find } : null;
@@ -159,6 +162,7 @@ export function toQuery(f: Filter): string {
   if (colors.length) parts.push(`color=${colors.join(',')}`);
   if (f.stars > 0) parts.push(`stars=${f.stars}`);
   if (f.edited) parts.push('edited=1');
+  if (f.layouts) parts.push('layouts=1');
   if (f.keyword) parts.push(`keyword=${encodeURIComponent(f.keyword)}`);
   // The Find sheet's (0.11.0): words, types, then each camera and lens as
   // a key of its own (their names may hold commas), then the dates.
@@ -197,6 +201,7 @@ export function fromQuery(q: string): Filter {
     colors: COLORS.filter((c) => colors.includes(c)),
     stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : 0,
     ...(params.get('edited') === '1' ? { edited: true } : {}),
+    ...(params.get('layouts') === '1' ? { layouts: true } : {}),
     ...(keyword ? { keyword } : {}),
     ...(text ? { text } : {}),
     ...(types.length ? { types } : {}),

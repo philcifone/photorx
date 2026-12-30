@@ -1,12 +1,11 @@
-<!-- A dark well of photos in a row, with a lit key at its end: the photos picked
-     for a layout, and a layout's own strip. -->
+<!-- A dark well of photos in a row, with a key at its end: the strip, under the
+     grid and under the photos one by one, and a layout's own photos. -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  let { children, end, start }: { children: Snippet; end: Snippet; start?: Snippet } = $props();
+  let { children, end }: { children: Snippet; end: Snippet } = $props();
 </script>
 
 <div class="deck bar">
-  {@render start?.()}
   <div class="well"><div class="row">{@render children()}</div></div>
   {@render end()}
 </div>
@@ -33,6 +32,7 @@
   }
 
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
