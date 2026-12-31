@@ -222,8 +222,10 @@ batch a scan writes (reload the tree).
 PNG, WebP, TIFF, BMP, AVIF, Photoshop `.psd` and `.psb` (the flattened
 picture), glitchRx `.glrx` and photoRx `.phrx` projects (their finished
 picture), and scanRx `.snrx` film frames (their positive's preview; 15.5).
-Projects never stack, and wear a label by default. Other RAW formats are listed but shown as placeholders. Hidden
-files, the data folder and `@eaDir`-style system folders are skipped.
+Projects never stack, and wear a label by default. Other files are not listed. One of
+these that cannot be read, being damaged or an unusual sort, shows as its name, and Edit
+says that photoRx cannot open it. Hidden files, the data folder and
+`@eaDir`-style system folders are skipped.
 
 ### 3.5 Images
 

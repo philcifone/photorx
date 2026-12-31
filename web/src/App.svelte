@@ -46,7 +46,7 @@
   import { keyAction, stampFor } from './lib/cull';
   import { remember, type UndoStep } from './lib/undo';
   import { restoreEdit, turnSaved } from './lib/cullturn';
-  import { editable, leftOut } from './lib/theirs';
+  import { editable, leftOut, whyNot } from './lib/theirs';
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved, editCopy, settled } from './editor/lib/saves';
@@ -496,7 +496,7 @@
   }
   const editPhotos = $derived(editList ? editList.filter(editable) : shown.filter(editable).map(toEdit));
 
-  /** Say which of these are glitchRx's to edit, if any are. */
+  /** Say which of these are not edited here, and why, if any are. */
   function sayLeftOut(list: Photo[]) {
     const note = leftOut(list);
     if (note) delivery.tell(...note);
@@ -544,7 +544,7 @@
     ];
     /** One that cannot be edited here can still go on a page. */
     const alone = (all: Way[]) => (all[0].off ? all : all.slice(0, 1));
-    const title = (p: Photo) => (editable(p) ? 'Edit (E)' : 'Edited in glitchRx');
+    const title = (p: Photo) => (editable(p) ? 'Edit (E)' : whyNot(p));
     if (viewed) {
       const all = way({ enabled: true, off: !editable(viewed.one), title: title(viewed.one), run: editViewed }, () => layOut(frames.map((e) => e.one)));
       return frames.length > 1 ? all : alone(all);

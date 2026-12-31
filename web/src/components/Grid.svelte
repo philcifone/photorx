@@ -7,6 +7,7 @@
      row height is measured from a drawn cell (all rows are the same
      height), so CSS stays the one place that decides a cell's size. -->
 <script lang="ts">
+  import { askWhy, opens } from '../lib/theirs';
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
   import { Aperture, Flag, FlagOff, LayoutTemplate, Plus, Star } from '@lucide/svelte';
@@ -638,10 +639,14 @@
                   use:thumbs.load={{ url: thumbUrl(photo, 'g'), index: place }}
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
+                    opens(photo.id);
                     if (img.naturalHeight)
                       shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
                   }}
-                  onerror={() => (failed = new Set(failed).add(photo.id))}
+                  onerror={() => {
+                    failed = new Set(failed).add(photo.id);
+                    void askWhy(photo.id);
+                  }}
                 />
                 {#if label && at}
                   <!-- Over the photo, away from the marks below it (Phil,

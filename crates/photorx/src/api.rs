@@ -3451,11 +3451,20 @@ async fn thumb(
     let st2 = st.clone();
     let bytes = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        thumb_of(&st2, id, tier)
+        // The page tells a file it cannot open (415) from one that is not there now,
+        // its drive being away.
+        thumb_of(&st2, id, tier).map_err(|e| {
+            let there = photo_file(&st2, id).is_ok_and(|(path, ..)| path.is_file());
+            let status = if there {
+                StatusCode::UNSUPPORTED_MEDIA_TYPE
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            ApiError(status, format!("{e:#}"))
+        })
     })
     .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??
     .ok_or_else(not_found)?;
 
     Ok((

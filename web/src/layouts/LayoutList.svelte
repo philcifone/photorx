@@ -37,7 +37,7 @@
   import EdgeTab from '../editor/components/EdgeTab.svelte';
   import ListHead from '../editor/components/ListHead.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
-  import { editable } from '../lib/theirs';
+  import { editable, whyNot } from '../lib/theirs';
   import FillCard from './FillCard.svelte';
   import LayerEdit from './LayerEdit.svelte';
   import LedKey from './LedKey.svelte';
@@ -231,8 +231,9 @@
   {/if}
   <KeyWell square>
     <!-- Gray for a file that is not edited here, and pressed it still says why. -->
-    {const theirs = $derived(!!slot?.kind && !editable({ kind: slot.kind }))}
-    <button class={['tool raised glow opens', { theirs }]} disabled={slot?.missing} aria-disabled={theirs || undefined} onclick={() => onedit(it.slot)} title={theirs ? 'Edited in glitchRx' : slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"} aria-label="Edit"><Aperture size={18} strokeWidth={1.75} /></button>
+    {const file = $derived(slot?.kind ? { id: slot.photo_id ?? undefined, kind: slot.kind } : null)}
+    {const theirs = $derived(!!file && !editable(file))}
+    <button class={['tool raised glow opens', { theirs }]} disabled={slot?.missing} aria-disabled={theirs || undefined} onclick={() => onedit(it.slot)} title={file && theirs ? whyNot(file) : slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"} aria-label="Edit"><Aperture size={18} strokeWidth={1.75} /></button>
     <button class={['tool raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))} title="Crop" aria-label="Crop"><Crop size={18} strokeWidth={1.75} /></button>
     <button class={['tool raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Cut out: draw round the part that stays" aria-label="Cut"><Scissors size={18} strokeWidth={1.75} /></button>
     <span class="gap"></span>

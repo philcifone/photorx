@@ -28,6 +28,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { quartOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { SvelteSet } from 'svelte/reactivity';
   import BinKey from './BinKey.svelte';
 
   let { list, key, about, at, many, inView = false, before = 0, after = 0, ontap, onmark, onremove, onclear, grab, faint, over, empty, end }: {
@@ -61,6 +62,9 @@
     /** The key at its end. */
     end?: Snippet;
   } = $props();
+
+  /** Pictures that did not come, by address: their names stand in, as in the grid. */
+  const shut = new SvelteSet<string>();
 
   function tap(k: string, e: MouseEvent) {
     if (many.size || e.shiftKey || e.ctrlKey || e.metaKey) onmark(k, e.shiftKey);
@@ -181,7 +185,7 @@
             oncontextmenu={(e) => e.preventDefault()}
             {@attach grab ? grab(k) : hold(() => onmark(k, false))}
           >
-            {#if it.url === null}<span class="gone">Missing</span>{:else}<img src={it.url} alt="" draggable="false" loading={inView ? 'lazy' : undefined} />{/if}
+            {#if it.url === null}<span class="gone">Missing</span>{:else if shut.has(it.url)}<span class="gone">{it.name}</span>{:else}<img src={it.url} alt="" draggable="false" loading={inView ? 'lazy' : undefined} onerror={() => it.url && shut.add(it.url)} />{/if}
           </button>
           {@render over?.(t)}
           {#if on}<button class="bin" title={it.off} aria-label={it.off} onclick={() => onremove(new Set([k]))}><Trash2 size={13} strokeWidth={2} /></button>{/if}
@@ -368,5 +372,9 @@
     background: #7a7a7a;
     color: #fff;
     font-size: 0.75rem;
+    overflow: hidden;
+    line-height: 1.15;
+    text-align: center;
+    word-break: break-all;
   }
 </style>

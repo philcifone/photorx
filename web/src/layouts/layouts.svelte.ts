@@ -7,6 +7,7 @@
 import { storageGet, storageSet } from '../editor/lib/storage';
 import { untrack } from 'svelte';
 import type { Photo } from '../lib/api';
+import { askWhy } from '../lib/theirs';
 import { work, working } from '../lib/work.svelte';
 import * as api from './api';
 import type { Picture } from './draw';
@@ -251,6 +252,7 @@ class Layouts {
       done();
       now.img = null;
       this.arrived++;
+      if (s.photo_id !== null) void askWhy(s.photo_id);
     };
     img.src = url;
   }
