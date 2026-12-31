@@ -85,7 +85,7 @@ which would have to open forever; one can come later.
 - **A thing can be dragged right off the page**, and then lies beside it, faint and in a
   frame, not in what is exported. Enough of it to take hold of never leaves the view, on a
   smaller screen either. What a crop of the page left outside lies there too.
-- **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
+- **What is on the page is a list of layers, as the steps are:** the same heading, Layout (fold all,
   Edit mode, and the gap in its line while pictures are made), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
   remove. A card held opens Edit mode with it lifted. No groups and no smush. Switches on this page are LEDs too.
 - **The way in is one page, Layouts:** the ones the photo is on, as cards, then New layout,

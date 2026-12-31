@@ -14,7 +14,6 @@
   import Crop from '@lucide/svelte/icons/crop';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
-  import Layers from '@lucide/svelte/icons/layers';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Minus from '@lucide/svelte/icons/minus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -307,7 +306,7 @@
 <div class="list" bind:this={list}>
   <div class={['canvas', { clear }]}>{@render head()}</div>
   <div class={['bar-top', { lip: editing, clear }]} bind:this={top}>
-    <ListHead name="Layers" Icon={Layers} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
+    <ListHead name="Layout" Icon={LayoutTemplate} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
   </div>
 
   {#if editing}

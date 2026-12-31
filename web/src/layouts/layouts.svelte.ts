@@ -237,7 +237,7 @@ class Layouts {
       this.arrived++;
       return;
     }
-    // The Layers heading shows it is at work.
+    // The Layout heading shows it is at work.
     const done = work.begin();
     const img = new Image();
     img.onload = () => {

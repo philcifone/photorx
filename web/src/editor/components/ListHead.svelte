@@ -1,5 +1,5 @@
 <!-- A list's heading (rx-ui's ListBar) that shows the app at work: Steps on the edit
-     page, Layers on a layout's. A gap runs through its line, in place of rx-ui's glow:
+     page, Layout on a layout's. A gap runs through its line, in place of rx-ui's glow:
      the working line's own segment the other way round, in time with it
      (WorkingLine.svelte), a little shorter. -->
 <script lang="ts">
