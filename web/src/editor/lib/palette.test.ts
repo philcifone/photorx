@@ -64,9 +64,9 @@ describe('groupEffects', () => {
     };
     const groups = groupEffects(Object.entries(server).map(([id, group]) => ({ ...fx(id), group })));
     expect(groups.map((g) => [g.label, g.effects.map((e) => e.id)])).toEqual([
-      ['B&W', ['graymix', 'print', 'toning']],
       ['Light', ['exposure', 'curves']],
       ['Color', ['whitebalance', 'vibrance', 'channelmixer']],
+      ['B&W', ['graymix', 'print', 'toning']],
       ['EQ', ['zoneeq', 'detaileq', 'hueeq', 'neutralseq']],
       ['Fix', ['lens', 'retouch', 'sharpen', 'dehaze']],
       ['Effects', ['vignette', 'grain', 'invert', 'collage']],
