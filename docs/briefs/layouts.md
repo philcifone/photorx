@@ -49,8 +49,17 @@ which would have to open forever; one can come later.
   with the same handle: up, down, or away for the page alone; with the strip out it stops
   lower, so the page stays in view. On a desktop its width is dragged. The film key puts the
   strip away for more room, and is remembered on the device.
+- **What goes on the page comes from the add tab**, the edit page's own, with one column:
+  Rectangle, Ellipse, Loop, Line and Text. A tap on the page puts a chosen shape away again.
+- **Canvas is the first card, as on the edit page**, for the whole page. The magnifier goes to
+  100%, one dot of the page to a pixel of the screen, and back; held, it brings the lens. Crop
+  is the edit page's crop screen without its tilts and turns: the page becomes that part, what
+  is on it stays as large as it was, and what then lies past the edge is kept. A photo's own
+  Crop is in its card.
+- **A photo in the layout's strip is held before it is dragged** by a finger, or it scrolls the
+  strip. A mouse drags at once.
 - **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
-  Edit mode), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
+  Edit mode, and the gap in its line while pictures are made), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
   remove. A card held opens Edit mode with it lifted. No groups and no smush. The background is
   first, and not a layer. Switches on this page are LEDs too.
 - **The way in is one page, Layouts:** the ones the photo is on, as cards, then New layout,
@@ -75,7 +84,7 @@ which would have to open forever; one can come later.
   tools. Photos, words and shapes can be turned; photos can be flipped.
 - **One fill tool, for whatever has a color:** the background, words, a shape's inside and
   its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)
-  and Middle (where it is). The background is a fill of the page, not a shape under it.
+  and Middle (where it is). A shape's inside and its border can be None, but not both. The background is a fill of the page, not a shape under it.
 - **A new layout starts with an empty page**; a photo that comes alone lies on it already.
 - **Page sizes** are sheets to scale, and Custom. Dots per inch is asked there, starting
   from a default in Settings (300).

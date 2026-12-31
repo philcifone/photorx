@@ -31,7 +31,8 @@ Updated 2026-12-30.
 
 - **0.21.0, to try on 7980** (branch `layouts`): everything picked in `docs/options/flow/` and
   `flow-2/`, with the changes from trying it. Newest: the Layouts page with more sheet sizes,
-  bigger pictures in the strips, and a layout's page made like the edit page (the handle, the
+  bigger pictures in the strips, and the add tab and the Canvas keys (Crop, magnifier) on a layout's page, a photo held before it is dragged,
+  strips that slide away, and a layout's page made like the edit page (the handle, the
   film key, Layers with an Edit mode, LED switches, Arrange in the page's card, a check in
   the strip to add photos). Phil's next notes come after trying these.
 
@@ -69,9 +70,8 @@ Updated 2026-12-30.
 
 ## Open questions
 
-- **Zoom and Crop as keys on a layout's page**, beside Add, as the edit page has them? Today a
-  pinch zooms and Crop is in a photo's card. Proposed: Zoom yes (100% is print size, hold for
-  the magnifier); Crop there too, working on the photo in hand and off without one.
-- **"Layers"** as the heading of what is on the page: the agent's word, to confirm.
+- **None for a layout's background**: it would mean a clear PNG or TIFF, which needs the server
+  to draw with transparency; a PDF, a JPEG and paper stay white. Words and lines have no None: their LED
+  hides them.
 - **Selecting several in a layout's strip** (hold, then a trash can): tried and dropped by
   Phil, 2026-12-30, as undecided. Not to be built without asking.
