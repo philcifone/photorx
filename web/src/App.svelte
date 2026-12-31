@@ -2107,7 +2107,7 @@
       : layouts.adding && loupe === null
       ? { ways: noWays }
       : { ways }}
-    extra={filmed && importing.open === null ? filmKey : undefined}
+    film={(onLayout ? layouts.open && !copyOpen : editing === null && importing.open === null && !layouts.sizing && (viewing || filmed)) ? filmKey : undefined}
     tools={layouts.sizing ? noKeys : copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
     over={(loupe !== null || !!viewing) && editing === null && !compare}
     covered={!!layouts.sizing}
@@ -2117,12 +2117,13 @@
   {#snippet noKeys()}{/snippet}
   {#snippet editKeys()}<EditKeys />{/snippet}
   {#snippet filmKey()}
-    {const on = $derived(viewing ? viewing.film : strip.on && loupe === null)}
-    <FilmKey n={viewing ? viewing.list.length : strip.list.length} {on} says={on ? 'Hide the strip' : 'Show the strip'} onclick={toggleFilm} />
+    <!-- A layout has a strip of its own. -->
+    {const on = $derived(onLayout ? layouts.film : viewing ? viewing.film : strip.on && loupe === null)}
+    {const n = $derived(onLayout ? layouts.slots.length : viewing ? viewing.list.length : strip.list.length)}
+    <FilmKey {n} {on} says={on ? 'Hide the strip' : 'Show the strip'} onclick={onLayout ? layouts.toggleFilm : toggleFilm} />
   {/snippet}
   {#snippet layoutKeys()}<LayoutKeys />{/snippet}
   {#snippet photoKeys()}
-    {#if viewing || filmed}{@render filmKey()}{/if}
     {#if madeFrom}
       <button class="icon-btn flat" title="Edit layout" aria-label="Edit layout" onclick={() => madeFrom && goTo(layoutHash(madeFrom.id))}><LayoutTemplate size={20} strokeWidth={1.75} /></button>
     {/if}

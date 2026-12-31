@@ -32,7 +32,7 @@
     <button class="tool raised glow lit" onclick={() => onopen('fill')} title="Done: back to the layers" aria-label="Done"><Check size={18} strokeWidth={1.75} /></button>
   {:else}
     <button class="tool raised glow opens paint" onclick={() => onopen('fill')} title="The page's background" aria-label="Background">
-      <PaintBucket size={16} strokeWidth={1.75} /><i class={{ none: !fill }} style:background={!fill ? undefined : typeof fill === 'string' ? fill : `linear-gradient(90deg, ${fill.from}, ${fill.to})`}></i>
+      <PaintBucket size={18} strokeWidth={1.75} /><i class={{ none: !fill }} style:background={!fill ? undefined : typeof fill === 'string' ? fill : `linear-gradient(90deg, ${fill.from}, ${fill.to})`}></i>
     </button>
   {/if}
   <PageTools {...tools} />
@@ -82,21 +82,22 @@
     white-space: nowrap;
   }
 
-  /* The color it has now lies under the bucket. */
+  /* The color it has now, beside the bucket. */
   .paint {
-    align-content: center;
-    gap: 2px;
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 6px;
   }
 
   .paint i {
-    width: 20px;
-    height: 5px;
-    border-radius: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 35%, transparent);
   }
 
   /* A clear page: the usual squares. */
   .none {
-    background: conic-gradient(#b4b4b4 25%, #fff 0 50%, #b4b4b4 0 75%, #fff 0) 0 0 / 5px 5px;
+    background: conic-gradient(#b4b4b4 25%, #fff 0 50%, #b4b4b4 0 75%, #fff 0) 0 0 / 8px 8px;
   }
 </style>

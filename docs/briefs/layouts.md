@@ -36,7 +36,8 @@ which would have to open forever; one can come later.
   when the Layout key is pressed.
 - **The strip is what selecting is.** A long press or a second photo (Ctrl, Shift, a drag)
   takes it out; what is on it wears the ring, in its label's color. It keeps photos from any
-  folder. X puts it away with what is on it. The film key shows it or hides it, there while it is out
+  folder. X puts it away with what is on it. The film key, in the middle of the top bar,
+  shows it or hides it, there while it is out
   or holds any, everywhere but in the editor. Over a photo or the folders, which have no grid,
   it shows the strip's photos, and pressed again over a photo goes back to that one. None and All are about what is in view only. The trash can, there from
   the fourth photo, empties it: its question takes itself back after a few seconds.

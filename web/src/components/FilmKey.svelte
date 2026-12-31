@@ -16,7 +16,6 @@
     width: auto;
     height: 34px;
     min-height: 0;
-    margin: 0 4px 0 8px;
     padding: 0 11px 0 9px;
   }
   /* So many lines close together glow far more than one of Lucide's. */

@@ -7,7 +7,7 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { quartOut } from 'svelte/easing';
   import { prefersReducedMotion, Spring } from 'svelte/motion';
@@ -53,6 +53,8 @@
   // RX-UI: photos come and go as scanRx's do on its strip (DocumentStage). More
   // than a few at once are simply there, or gone.
   const FEW = 12;
+  const ARRIVE_MS = 420;
+  const APART_MS = 90;
   let had = 0;
   const still = () => prefersReducedMotion.current || Math.abs(strip.list.length - had) > FEW;
   /** Before its picture is here it is as wide as most. */
@@ -61,13 +63,13 @@
   let arriving = 0;
   function arrivalDelay() {
     if (!arriving) setTimeout(() => (arriving = 0));
-    return arriving++ * 90;
+    return arriving++ * APART_MS;
   }
   function arrive(node: HTMLElement) {
     const w = widthOf(node);
     return {
       delay: still() ? 0 : arrivalDelay(),
-      duration: still() ? 0 : 420,
+      duration: still() ? 0 : ARRIVE_MS,
       easing: quartOut,
       css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; transform: translateX(${u * 70}px); opacity: ${Math.min(1, t / 0.6)}`,
     };
@@ -79,6 +81,25 @@
       css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; opacity: ${t}; transform: scale(${0.9 + 0.1 * t})`,
     };
   }
+
+  // The trash can waits for the photo that brings it to have settled, or the two
+  // push each other as they come. The row then follows it into sight.
+  let bin = $state(untrack(() => n >= ENOUGH));
+  let drew = untrack(() => n);
+  $effect(() => {
+    const added = n - drew;
+    drew = n;
+    if (n < ENOUGH) bin = false;
+    else if (!untrack(() => bin)) {
+      const soon = prefersReducedMotion.current || added > FEW;
+      const show = () => {
+        bin = true;
+        void tick().then(follow);
+      };
+      const timer = setTimeout(show, soon ? 0 : ARRIVE_MS + Math.max(0, added - 1) * APART_MS + 40);
+      return () => clearTimeout(timer);
+    }
+  });
 
   // The last one put on it comes into sight, followed while the row grows.
   let foot = $state<HTMLElement>();
@@ -139,7 +160,8 @@
       </button>
     {/each}
     <i bind:this={foot}></i>
-    {#if n >= ENOUGH}<BinKey onremove={() => strip.clear()} />{:else if !n}<span class="hint">Tap photos to add to film strip</span>{/if}
+    {#if bin && n >= ENOUGH}<BinKey onremove={() => strip.clear()} />{/if}
+    {#if !n}<span class="hint">Tap photos to add to film strip</span>{/if}
     {#snippet end()}
       {#if layouts.adding}
         <button class="key call go" disabled={!n} onclick={onadd} title="Add them to {layouts.adding.name}" aria-label="Add them to {layouts.adding.name}"><Check size={22} strokeWidth={2.25} /></button>

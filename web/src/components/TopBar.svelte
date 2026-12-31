@@ -47,7 +47,7 @@
     action,
     version = '',
     tools = null,
-    extra,
+    film,
     over = false,
     covered = false,
     tabEdge = $bindable(0),
@@ -73,9 +73,9 @@
     action: { ways: Way[] } | { kind: 'export' | 'done' | 'import'; enabled: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
     version?: string;
+    /** The film key, in the middle of the bar. */
+    film?: Snippet;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
-    /** A key beside the index key's, in the grid. */
-    extra?: Snippet;
     tools?: Snippet | null;
     /** Over the photo view, which covers the page. */
     over?: boolean;
@@ -100,6 +100,7 @@
   /** One column (App.svelte): the name tab pulls down. */
   const phone = new MediaQuery('max-width: 720px');
   let pullW = $state(114);
+  let filmW = $state(0);
 
   // Its word gone, the green tab is made to its icon: a square of its face as
   // wide as the tab is deep, between the screen's edge and the curve, with the
@@ -139,10 +140,15 @@
   {/if}
 
   <div class="middle">
+    {#if film}
+      <!-- In the middle of the whole bar, or as near as the keys leave it room. -->
+      <i class="lead" style:--half="{filmW / 2}px"></i>
+      <div class="film-at" bind:clientWidth={filmW}>{@render film()}</div>
+    {/if}
     <div class="keys">
       {#if tools && phone.current}
         <!-- Editing on a phone: the row under the photo says how many. -->
-      {:else if extra && phone.current}
+      {:else if film && phone.current}
         <!-- No room beside the film key, whose own number it would be taken for. -->
       {:else if total !== null}
         <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
@@ -152,7 +158,6 @@
       {#if tools}
         {@render tools()}
       {:else}
-        {@render extra?.()}
         <!-- Smaller on a phone, where it stands alone beside Edit. -->
         <ScanKey {...scan} size={phone.current ? 17 : 20} />
       {/if}
@@ -355,9 +360,17 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 0 4px 0 8px;
+    --gap: 8px;
+    gap: var(--gap);
+    padding: 0 4px 0 var(--before);
+    --before: 8px;
+  }
+  .lead {
+    flex: 0 1 calc(50vw - var(--name-w) - var(--before) - var(--half));
+    margin-right: calc(-1 * var(--gap));
+  }
+  .film-at {
+    flex: none;
   }
   .count {
     flex: none;
@@ -368,6 +381,7 @@
   }
   .keys {
     flex: none;
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: inherit;
@@ -386,8 +400,9 @@
   }
   @media (max-width: 429px) {
     .middle {
-      gap: 0;
-      padding: 0 2px;
+      --gap: 0px;
+      --before: 2px;
+      padding-right: 2px;
     }
     /* "1,237", not "1,237 photos". */
     .unit {
