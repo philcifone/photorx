@@ -73,6 +73,8 @@ which would have to open forever; one can come later.
   is the edit page's crop screen without its tilts and turns: the page becomes that part, what
   is on it stays as large as it was, and what then lies past the edge is kept. A photo's own
   Crop is in its card.
+- **Every photo goes on the page at one size**, its long side 60% of the page's short one, each a
+  little further on than the last. Moving and sizing them is the user's.
 - **A photo in the layout's strip is held before it is dragged** by a finger, or it scrolls the
   strip. A mouse drags at once. Held and let go, it is marked. A third of what is dragged stays
   on the page; one that a crop left wholly off it comes back when its card or photo is pressed.

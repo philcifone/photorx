@@ -69,6 +69,14 @@ it('another page size changes everything by one factor, in the middle', () => {
   expect(ratioOf(it2)).toBeCloseTo(1.5, 3);
 });
 
+it('puts every photo on at one size, whichever way up, none quite over another', () => {
+  const p = [1.5, 1.5, 1 / 1.5, 1.5, 1.5].reduce((q, ratio) => ({ ...q, items: [...q.items, placedPhoto('p1', ratio, q)] }), page());
+  const photos = p.items as PhotoItem[];
+  expect(photos.map((i) => Math.max(...i.size) * 7)).toEqual(Array(5).fill(expect.closeTo(3, 4)));
+  expect(ratioOf(photos[2])).toBeCloseTo(1 / 1.5, 3);
+  expect(new Set(photos.map((i) => i.center.join())).size).toBe(5);
+});
+
 it('arranges photos whole, on the page and off each other, each press another way', () => {
   const p = [1, 2, 3, 4, 5].reduce((q) => ({ ...q, items: [...q.items, placedPhoto('p1', 1.5, q)] }), page());
   const ways = [0, 1, 2].map((n) => arranged(p, () => 1.5, n)!);

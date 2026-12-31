@@ -270,14 +270,14 @@ export function cutAlong(it: PhotoItem, line: Pt[], s: Size): PhotoItem | null {
   return points && { ...it, cut: { shape: 'path', points, loop: true } };
 }
 
-/** A photo of this shape (width over height), large in the middle of the page or at `at`. */
+/** A photo of this shape (width over height), near the middle of the page or at `at`. */
 export function placedPhoto(slot: string, ratio: number, page: Page, at?: Pt): PhotoItem {
-  const long = Math.max(page.w, page.h);
+  // Every one the same size, whichever way up: its long side this much of the page's short one.
+  const side = (0.6 * Math.min(page.w, page.h)) / Math.max(page.w, page.h);
   const many = page.items.filter((i) => i.kind === 'photo').length;
-  const w = Math.min(page.w * (many ? 0.5 : 0.8), page.h * (many ? 0.4 : 0.6) * ratio);
   // Each a little further on, so none hides the last.
-  const off = many ? ((many % 5) - 2) * 0.05 : 0;
-  return { id: freshId(), kind: 'photo', slot, center: at ?? [round(0.5 + off), round(0.5 + off)], size: [round(w / long), round(w / ratio / long)] };
+  const off = [0, 1, 2, -1, -2][many % 5] * 0.05;
+  return { id: freshId(), kind: 'photo', slot, center: at ?? [round(0.5 + off), round(0.5 + off)], size: [round(side * Math.min(1, ratio)), round(side / Math.max(1, ratio))] };
 }
 
 /** How large a photo is printed: 1 is one of its own pixels (`px`) to a dot. */
