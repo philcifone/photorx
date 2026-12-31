@@ -277,13 +277,9 @@ export function pageOf(paper: Paper, px: Size, slot: string): Page {
   return { ...newPage(round(all.w * k, 1000), round(all.h * k, 1000), clamp(Math.round(paper.dpi ?? DPI), 36, 1200)), fill: paper.color, items };
 }
 
-/**
- * The page at another size: everything by one factor, in the middle. Nothing is
- * stretched or cut; what room is left over is background.
- */
-export function resizedPage(p: Page, w: number, h: number): Page {
-  const k = Math.min(w / p.w, h / p.h);
-  const [ox, oy] = [(w - p.w * k) / 2, (h - p.h * k) / 2];
+/** The page as a sheet `w` by `h`, all that is on it `k` times as large and moved by
+ *  `ox`, `oy`, in inches. */
+function relaid(p: Page, w: number, h: number, k: number, ox: number, oy: number): Page {
   const length = (v: number) => round((v * Math.max(p.w, p.h) * k) / Math.max(w, h));
   const x = (v: number) => round((v * p.w * k + ox) / w);
   const y = (v: number) => round((v * p.h * k + oy) / h);
@@ -296,6 +292,33 @@ export function resizedPage(p: Page, w: number, h: number): Page {
     return { ...it, ...line, center: place(it.center) as Pt, size: it.size.map(length) as Pt };
   });
   return { ...p, w, h, items };
+}
+
+/**
+ * The page at another size: everything by one factor, in the middle. Nothing is
+ * stretched or cut; what room is left over is background.
+ */
+export function resizedPage(p: Page, w: number, h: number): Page {
+  const k = Math.min(w / p.w, h / p.h);
+  return relaid(p, w, h, k, (w - p.w * k) / 2, (h - p.h * k) / 2);
+}
+
+/** The page cut to a part of it, in shares. All on it stays as large as it was, and
+ *  what now lies past the edge is still there, to be moved back. */
+export function croppedPage(p: Page, part: { x: number; y: number; w: number; h: number }): Page {
+  const inches = (v: number) => clamp(round(v, 100), 1, 60);
+  return relaid(p, inches(part.w * p.w), inches(part.h * p.h), 1, -part.x * p.w, -part.y * p.h);
+}
+/** The part made as large as a crop must leave: an inch each way, and a quarter of the
+ *  page, past which the server takes what is on it for lost. Its shape stays while
+ *  there is room. */
+export function leastPart<T extends { x: number; y: number; w: number; h: number }>(part: T, p: Page): T {
+  const least = Math.max(1, Math.max(p.w, p.h) / 4);
+  const [lw, lh] = [Math.min(1, least / p.w), Math.min(1, least / p.h)];
+  const k = Math.max(1, lw / part.w, lh / part.h);
+  if (k === 1) return part;
+  const [w, h] = [Math.min(1, part.w * k), Math.min(1, part.h * k)];
+  return { ...part, x: clamp(part.x, 0, 1 - w), y: clamp(part.y, 0, 1 - h), w, h };
 }
 
 /** Ways to set out `n` photos, as how many go in each row: rows of one to three, or more for many. */

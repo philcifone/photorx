@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, boxFor, cutAlong, drawnLine, fitted, lands, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, scaleOf, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, scaleOf, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -123,4 +123,26 @@ it('draws a line from end to end, and pulls its end alone', () => {
   expect(start(next).map(Math.round)).toEqual([100, 100]);
   expect(next.angle).toBe(90);
   expect(boxFor(next, S).w).toBeCloseTo(300, 0);
+});
+
+describe('cropping the page', () => {
+  const text = { id: 't', kind: 'text', color: '#000000', at: [0.5, 0.5], width: 0.2, size: 0.1 } as unknown as Page['items'][number];
+  it('leaves all on it as large as it was, in inches, and where it was', () => {
+    const was = page(photo(), text);
+    const now = croppedPage(was, { x: 0.2, y: 0.5, w: 0.6, h: 0.5 });
+    expect([now.w, now.h]).toEqual([3, 3.5]);
+    const [a, b] = [boxFor(was.items[0], { w: 5, h: 7 }), boxFor(now.items[0], { w: 3, h: 3.5 })];
+    expect(b.w).toBeCloseTo(a.w, 4);
+    expect(b.x).toBeCloseTo(a.x - 1, 4);
+    expect(b.y).toBeCloseTo(a.y - 3.5, 4);
+    expect((now.items[1] as { size: number }).size * 3.5).toBeCloseTo(0.7, 4);
+  });
+  it('leaves an inch, and a quarter of the page, in the shape asked for', () => {
+    const p = page();
+    expect(leastPart({ x: 0, y: 0, w: 1, h: 0.5 }, p)).toEqual({ x: 0, y: 0, w: 1, h: 0.5 });
+    const small = leastPart({ x: 0.95, y: 0.95, w: 0.05, h: 0.05 }, p);
+    expect(small.w).toBeCloseTo(0.35, 6);
+    expect(small.w).toBeCloseTo(small.h, 6);
+    expect(small.x + small.w).toBeLessThanOrEqual(1);
+  });
 });

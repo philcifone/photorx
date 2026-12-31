@@ -4,6 +4,8 @@
      on the page: beside the stage on a desktop, its width dragged, and under it on a
      phone, a sheet with the edit page's handle. -->
 <script lang="ts">
+  import CropScreen from 'rx-ui/CropScreen.svelte';
+  import type { Pt } from 'rx-ui/shapes';
   import FileIcon from '@lucide/svelte/icons/file';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -12,18 +14,44 @@
   import { MediaQuery } from 'svelte/reactivity';
   import Splitter from '../components/Splitter.svelte';
   import '../editor/editor.css';
+  import { edgeTab } from '../editor/lib/edgetab.svelte';
+  import { tuck } from '../lib/tuck';
   import { STEPS } from '../lib/panelwidth';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
+  import PageTools from './PageTools.svelte';
   import PhotoWell from './PhotoWell.svelte';
   import { pictureUrl } from './api';
+  import { carry } from './carry';
   import { layouts } from './layouts.svelte';
+  import { croppedPage } from './page';
+  import { PageCrop } from './pagecrop.svelte';
 
   let { onadd, onedit, onleave, ondelete }: { onadd: () => void; onedit: (slot: string) => void; onleave: () => void; ondelete: () => void } = $props();
 
   let stage = $state<LayoutStage>();
   let arm = $state<Arm>(null);
   let cropping = $state(false);
+  /** What the lens looks at, and where it last did. */
+  let lens = $state<Pt | null>(null);
+  let lensLast: Pt = [0.5, 0.5];
+  function setLens(on: boolean) {
+    if (lens) lensLast = lens;
+    lens = on ? lensLast : null;
+  }
+  /** The page in the crop screen. */
+  let framing = $state.raw<PageCrop | null>(null);
+  function cropPage() {
+    layouts.sel = arm = null;
+    cropping = false;
+    setLens(false);
+    framing = new PageCrop(layouts.page, layouts.picture, (part) => {
+      framing = null;
+      if (!part) return;
+      layouts.set(croppedPage(layouts.page, part));
+      stage?.fit();
+    });
+  }
   const note = $derived(!layouts.page.items.length && layouts.slots.length ? 'Tap a photo below, or drag it here' : '');
 
   // --- the sheet, on a phone: the edit page's (Editor.svelte), row for row ---
@@ -39,39 +67,24 @@
   let panelW = $state(STEPS.start);
   let resizing = $state(false);
 
-  // --- the strip: a tap puts a photo on the page, a drag puts it where it is let go ---
-  let ghost = $state.raw<{ url: string; x: number; y: number } | null>(null);
-  let dragged = false;
-  function take(e: PointerEvent, slot: string, url: string) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    dragged = false;
-    const [x, y] = [e.clientX, e.clientY];
-    const el = e.currentTarget as HTMLElement;
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      const far = Math.hypot(ev.clientX - x, ev.clientY - y);
-      // Along the strip, a finger scrolls it: the browser takes that one.
-      if (!ghost && far < 9) return;
-      if (!ghost) el.setPointerCapture(e.pointerId);
-      dragged = true;
-      ghost = { url, x: ev.clientX, y: ev.clientY };
-    };
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', end);
-      removeEventListener('pointercancel', end);
-      const at = ghost && ev.type === 'pointerup' ? stage?.spot(ev.clientX, ev.clientY) : null;
-      ghost = null;
-      if (at) layouts.place(slot, at);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', end);
-    addEventListener('pointercancel', end);
-  }
+  let body = $state<HTMLElement>();
+
+  // --- the strip: a tap puts a photo on the page, a drag puts it where it is let
+  // go. A finger holds it first, or it scrolls the strip (carry.ts). ---
+  let ghost = $state.raw<{ slot: string; url: string; x: number; y: number } | null>(null);
+  const taking = (slot: string, url: string) =>
+    carry({
+      onmove: (x, y) => (ghost = { slot, url, x, y }),
+      onend(to) {
+        ghost = null;
+        const at = to && stage?.spot(...to);
+        if (at) layouts.place(slot, at);
+      },
+    });
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.defaultPrevented || layouts.exporting || document.querySelector('dialog[open]')) return;
+    // The crop screen has its own, and the add tab's column its Escape.
+    if (e.defaultPrevented || framing || edgeTab.open || layouts.exporting || document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select')) return;
     const it = layouts.item;
@@ -80,8 +93,10 @@
     else if (mod && e.code === 'KeyD' && it) layouts.another(it);
     else if (mod) return;
     else if ((e.key === 'Delete' || e.key === 'Backspace') && it) layouts.drop(it.id);
+    else if (e.key.toLowerCase() === 'z' && !e.repeat) stage?.toggleZoom();
     else if (e.key === 'Escape') {
-      if (arm) arm = null;
+      if (lens) setLens(false);
+      else if (arm) arm = null;
       else if (cropping) cropping = false;
       else if (layouts.sel) layouts.sel = null;
       else onleave();
@@ -92,7 +107,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class={['editor layout', phone.current && place, { filmed: layouts.film, grabbing: share !== null || resizing }]} style:--panel-w="{panelW}px" style:grid-template-rows={rows}>
+<div class={['editor layout', phone.current && place, { filmed: layouts.film, framing, grabbing: share !== null || resizing }]} style:--panel-w="{panelW}px" style:grid-template-rows={rows}>
   {#if layouts.open}
     <div class={['left', { bare: !layouts.film }]} bind:this={above}>
       {#if layouts.error}<div class="told bad" role="status">{layouts.error}</div>{/if}
@@ -102,16 +117,16 @@
           <button class="raised" onclick={() => layouts.update()}><RefreshCw size={16} strokeWidth={1.75} />{layouts.changed.length === 1 ? 'Update' : 'Update all'}</button>
         </div>
       {/if}
-      <LayoutStage bind:this={stage} bind:arm bind:cropping {note} />
-      {#if layouts.film}<PhotoWell>
+      <LayoutStage bind:this={stage} bind:arm bind:cropping bind:lens {note} />
+      {#if layouts.film}<div class="filmstrip" out:tuck><PhotoWell>
         {#each layouts.slots as s (s.slot)}
           {const url = $derived(pictureUrl(layouts.open.id, s, 320))}
           {const on = $derived(layouts.copies(s.slot))}
           <button
-            class={['th', { cur: layouts.item?.kind === 'photo' && layouts.item.slot === s.slot }]}
-            onpointerdown={(e) => take(e, s.slot, url)}
-            onclick={() => !dragged && layouts.tapped(s.slot)}
-            title={on.length ? `${s.name}, on the page. Drag it there for one more` : `Put ${s.name} on the page`}
+            class={['th', { cur: layouts.item?.kind === 'photo' && layouts.item.slot === s.slot, out: ghost?.slot === s.slot }]}
+            {@attach taking(s.slot, url)}
+            onclick={() => layouts.tapped(s.slot)}
+            title={on.length ? `${s.name}, on the page. Drag it there for one more (with a finger, hold it first)` : `Put ${s.name} on the page`}
             aria-label={on.length ? `${s.name}, on the page` : `Put ${s.name} on the page`}
           >
             {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
@@ -123,15 +138,20 @@
         {#snippet end()}
           <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
         {/snippet}
-      </PhotoWell>{/if}
+      </PhotoWell></div>{/if}
+      {#if framing}<div class="frame-page"><CropScreen host={framing} /></div>{/if}
     </div>
     <aside class="sheet one-pane" bind:this={sheet} aria-label="On the page">
       <div class="resizer"><Splitter panel={STEPS} edge="left" label="Panel width" bind:width={panelW} bind:held={resizing} /></div>
       <div class="grabber">
         <Handle {place} {shares} onplace={(p) => (place = p)} ondrag={(s) => (share = s)} picture={above} pane={sheet} labels={{ down: 'Show the layers', expanded: 'Shrink the panel', normal: 'Expand the panel' }} />
       </div>
-      <div class="sheet-body well-frame" inert={phone.current && place === 'down' && share === null}>
-        <div class="side scroll-well"><LayoutList bind:arm bind:cropping {onedit} {ondelete} /></div>
+      <div class="sheet-body well-frame" bind:this={body} inert={!!framing || phone.current && place === 'down' && share === null}>
+        <div class={['side scroll-well tab-room', { 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
+          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || layouts.exporting} {onedit} {ondelete}>
+            {#snippet head()}<PageTools far={stage?.far() ?? null} lens={!!lens} oncrop={cropPage} onzoom={() => stage?.toggleZoom()} onlens={setLens} />{/snippet}
+          </LayoutList>
+        </div>
       </div>
     </aside>
   {:else}
@@ -159,7 +179,29 @@
     transition: grid-template-rows 0.38s cubic-bezier(0.32, 0.72, 0, 1);
   }
 
+  /* Cropping the page, as the edit page's crop: it has the panel's room, and a phone
+     whole, over the top bar. */
+  .framing {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+  .framing .sheet {
+    border-left: 0;
+  }
+  .framing .sheet-body {
+    opacity: 0;
+  }
+  .frame-page {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+  }
+  /* A page is not tilted or turned: the crop screen's keys for those. */
+  .frame-page :global(:is(.tilts, .row:has(> [aria-label='What to work on']))) {
+    display: none;
+  }
+
   .left {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -224,6 +266,19 @@
     }
     .layout.expanded.filmed {
       grid-template-rows: minmax(0, 38fr) minmax(var(--peek), 62fr);
+    }
+    .layout.framing.framing {
+      --peek: 0px;
+      --crop-head: env(safe-area-inset-top);
+      --crop-foot: max(10px, env(safe-area-inset-bottom));
+      inset: 0;
+      z-index: 3; /* the top bar is 2 */
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 100fr) minmax(0, 0fr);
+    }
+    .framing.framing .sheet {
+      margin-top: 0;
+      box-shadow: none;
     }
     .layout.down {
       grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr);
@@ -290,6 +345,15 @@
     grid-column: 1 / -1;
     place-self: center;
     color: var(--fg-dim);
+  }
+
+  .filmstrip {
+    flex: none;
+  }
+
+  /* In the hand. */
+  .out {
+    opacity: 0.4;
   }
 
   .cur {

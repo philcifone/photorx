@@ -240,3 +240,45 @@
   pointer-events: none;
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
 }
+
+/* Room for the add tab (EdgeTab, D-86) in a list with the class tab-room, on a
+   phone and a desktop: a narrow margin while it is tucked away (its sliver and
+   chevron sit in it), its width (34px) and a gap while it is out. The cards follow
+   the tab a moment behind it; slower and even when it goes back on its own; under
+   a finger they follow the finger. */
+.editor .tab-room.tab-room {
+  padding-right: calc(24px + var(--room, 0) * 20px);
+  transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+}
+
+.editor .tab-room.tab-gentle {
+  transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
+}
+
+/* What stands above the tab (.clear) keeps its width: it takes back the room the
+   list gives up, in step with it. Edit mode's title bar reaches to the panel's edge,
+   its padding making up for it, so the two move together too and its keys stand
+   still. */
+.editor .tab-room .clear {
+  margin-right: calc(var(--room, 0) * -20px);
+  --glide: 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
+  transition:
+    margin-right var(--glide),
+    padding-right var(--glide);
+}
+
+.editor .tab-room.tab-gentle .clear {
+  --glide: 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
+}
+
+.editor .tab-room.tab-drag,
+.editor .tab-room.tab-drag .clear {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor .tab-room.tab-room:not(.editing),
+  .editor .tab-room .clear {
+    transition: none;
+  }
+}

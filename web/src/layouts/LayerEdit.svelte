@@ -218,7 +218,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: auto calc(-1 * var(--pad)) 0;
+    margin: auto -24px 0 calc(-1 * var(--pad)); /* past the add tab's margin too */
     padding: 8px calc(var(--pad) + 4px) calc(8px + env(safe-area-inset-bottom));
     background: var(--under);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--well-light) * var(--track-share)));

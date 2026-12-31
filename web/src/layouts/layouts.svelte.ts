@@ -7,6 +7,7 @@
 import { storageGet, storageSet } from '../editor/lib/storage';
 import { untrack } from 'svelte';
 import type { Photo } from '../lib/api';
+import { work, working } from '../lib/work.svelte';
 import * as api from './api';
 import type { Picture } from './draw';
 import type { Paper, Size } from 'rx-ui/paper';
@@ -18,6 +19,8 @@ const UNDOS = 200;
 const DPI_KEY = 'photorx.layoutDpi';
 /** Large enough for a phone's or a desktop's whole stage. */
 const PICTURE = 1600;
+/** And for a closer look: the largest the server keeps. */
+const CLOSE = 2048;
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -54,6 +57,7 @@ class Layouts {
   /** How large each photo's finished picture is, in its own pixels. */
   private sizes = $state.raw<ReadonlyMap<string, Size>>(new Map());
   private stamp = 0;
+  private long = PICTURE;
   private dirty = false;
   private saving: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -182,6 +186,7 @@ class Layouts {
     this.exporting = false;
     this.slots = [];
     this.pictures.clear();
+    this.long = PICTURE;
     this.sizes = new Map();
     this.past = this.future = [];
     this.held = null;
@@ -195,7 +200,7 @@ class Layouts {
   private fetch(s: api.Slot): void {
     const l = this.open;
     if (!l) return;
-    const url = api.pictureUrl(l.id, s, PICTURE);
+    const url = api.pictureUrl(l.id, s, this.long);
     const old = this.pictures.get(s.slot);
     if (old?.url === url) return;
     const now = { url, img: undefined as Picture, before: old?.img ?? old?.before };
@@ -210,16 +215,29 @@ class Layouts {
       this.arrived++;
       return;
     }
+    // The Layers heading shows it is at work.
+    const done = work.begin();
     const img = new Image();
     img.onload = () => {
+      done();
       if (this.pictures.get(s.slot) !== now) return; // another came since
       now.img = img;
       now.before = undefined;
       this.arrived++;
       this.fit(s.slot, img.naturalWidth / img.naturalHeight);
     };
-    img.onerror = () => ((now.img = null), this.arrived++);
+    img.onerror = () => {
+      done();
+      now.img = null;
+      this.arrived++;
+    };
     img.src = url;
+  }
+  /** Zoomed in: the pictures as sharp as they come. Those there stay until then. */
+  sharper(): void {
+    if (this.long === CLOSE) return;
+    this.long = CLOSE;
+    for (const s of this.slots) this.fetch(s);
   }
   /** Its frames as its picture is now shaped, in what Undo goes back to as well. */
   private fit(slot: string, ratio: number): void {
@@ -393,7 +411,7 @@ class Layouts {
     if (!l) return;
     for (const s of slot ? this.slots.filter((x) => x.slot === slot) : this.changed) {
       try {
-        this.fresh(await api.update(l.id, s.slot));
+        this.fresh(await working(api.update(l.id, s.slot)));
       } catch (e) {
         this.error = say(e);
       }

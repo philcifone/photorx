@@ -24,7 +24,6 @@
   import Square from '@lucide/svelte/icons/square';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Type from '@lucide/svelte/icons/type';
-  import ListBar from 'rx-ui/ListBar.svelte';
   import SliderRow from 'rx-ui/SliderRow.svelte';
   import TextCard from 'rx-ui/TextCard.svelte';
   import { closeGap } from 'rx-ui/closegap';
@@ -32,7 +31,10 @@
   import { tip } from 'rx-ui/hold';
   import { newText } from 'rx-ui/letters';
   import { SLIDER_STEPS } from 'rx-ui/slider';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
+  import EdgeTab from '../editor/components/EdgeTab.svelte';
+  import ListHead from '../editor/components/ListHead.svelte';
+  import { edgeTab } from '../editor/lib/edgetab.svelte';
   import FillCard from './FillCard.svelte';
   import LayerEdit from './LayerEdit.svelte';
   import LedKey from './LedKey.svelte';
@@ -40,7 +42,7 @@
   import { layouts } from './layouts.svelte';
   import { OVER, SIZES, clamp, freshId, nameOf, percent, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
-  let { arm = $bindable(null), cropping = $bindable(false), onedit, ondelete }: { arm?: Arm; cropping?: boolean; onedit: (slot: string) => void; ondelete: () => void } = $props();
+  let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onedit, ondelete }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; onedit: (slot: string) => void; ondelete: () => void } = $props();
 
   const page = $derived(layouts.page);
   let list: HTMLElement;
@@ -97,7 +99,8 @@
     picked = [];
   }
 
-    /** What the Add row draws with. Another is a line here, and what LayoutStage's
+  // --- the add tab, the edit page's, with these few in its one column ---
+  /** What is drawn on the page. Another is a line here, and what LayoutStage's
    *  `drew` makes of it. */
   const SHAPES = [
     { id: 'rect', name: 'Rectangle', Icon: Square },
@@ -105,6 +108,16 @@
     { id: 'loop', name: 'Loop', Icon: Lasso },
     { id: 'line', name: 'Line', Icon: Minus },
   ] as const;
+  const tools = $derived([...SHAPES.map((s) => ({ ...s, on: arm === s.id })), { id: 'text', name: 'Text', Icon: Type }]);
+  function add(id: string) {
+    if (id === 'text') return addText();
+    const shape = SHAPES.find((s) => s.id === id)?.id ?? null;
+    arm = arm === shape ? null : shape;
+  }
+  let top = $state<HTMLElement>();
+  /** What stands above the tab keeps its width; with the page's settings open all of
+   *  it is pushed down beside the tab, and makes room as the layers do. */
+  const clear = $derived(!edgeTab.tight && other !== 'page');
   const iconOf = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.layout_id ? LayoutTemplate : ImageIcon) : it.kind === 'text' ? Type : it.rule ? Minus : it.shape === 'rect' ? Square : it.shape === 'ellipse' ? Circle : Lasso);
   const called = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.name ?? 'Photo') : nameOf(it));
 
@@ -157,13 +170,14 @@
   const THICK = 0.1;
   const lineAt = (pos: number) => Math.round(THICK * (pos / SLIDER_STEPS) ** 2 * 1e5) / 1e5;
   const lineText = (v: number) => (v * 100).toFixed(1);
+  // Either can be None, but not both, or there would be nothing to see: the one
+  // left takes over.
+  const THIN = 0.004;
   function setInside(it: ShapeItem, fill: Fill | undefined, done: boolean) {
-    // With neither, there would be nothing to see.
-    layouts.change({ ...it, fill, ...(!fill && !it.line ? { line: 0.004, line_color: '#161616' } : {}) }, done);
+    layouts.change({ ...it, fill, ...(!fill && !it.line ? { line: THIN, line_color: '#161616' } : {}) }, done);
   }
-  function setLine(it: ShapeItem, line: number) {
-    if (!line && !it.fill) return;
-    layouts.change({ ...it, line: line || undefined, line_color: line ? (it.line_color ?? '#161616') : undefined }, false);
+  function setBorder(it: ShapeItem, color: Fill | undefined, done: boolean) {
+    layouts.change({ ...it, line: color ? it.line || THIN : undefined, line_color: color, ...(!color && !it.fill ? { fill: it.line_color } : {}) }, done);
   }
   /** Its printed size, as sides of the page. */
   const inches = (it: PhotoItem) => it.size.map((v) => Number((v * Math.max(page.w, page.h)).toFixed(2))).join(' x ');
@@ -261,22 +275,24 @@
   <h4>Inside</h4>
   <FillCard fill={it.fill} label="Inside" none="None" onchange={(f, done) => setInside(it, f, done)} />
   <h4>Border</h4>
-  <SliderRow
-    name="Width"
-    pos={Math.round(Math.sqrt((it.line ?? 0) / THICK) * SLIDER_STEPS)}
-    max={SLIDER_STEPS}
-    value={lineText(it.line ?? 0)}
-    chars={4}
-    rest={!it.line}
-    at={(p) => lineText(lineAt(p))}
-    oninput={(p) => setLine(it, lineAt(p))}
-    onchange={settle}
-  />
-  {#if it.line}<FillCard fill={it.line_color} label="The border's color" onchange={(f, done) => layouts.change({ ...it, line_color: f }, done)} />{/if}
+  <FillCard fill={it.line ? it.line_color : undefined} label="Border" none="None" onchange={(f, done) => setBorder(it, f, done)} />
+  {#if it.line}
+    <SliderRow
+      name="Width"
+      pos={Math.round(Math.sqrt(it.line / THICK) * SLIDER_STEPS)}
+      max={SLIDER_STEPS}
+      value={lineText(it.line)}
+      chars={4}
+      at={(p) => lineText(lineAt(p))}
+      oninput={(p) => layouts.change({ ...it, line: Math.max(0.0005, lineAt(p)) }, false)}
+      onchange={settle}
+    />
+  {/if}
 {/snippet}
 
 <div class="list" bind:this={list}>
-  <div class="item">
+  <div class={['canvas', { clear }]}>{@render head()}</div>
+  <div class={['item', { clear }]}>
     <div class="head">
       <button class="name" aria-expanded={other === 'page'} onclick={() => flip('page')}><Ruler size={18} strokeWidth={1.75} /><span>{layouts.name}</span></button>
       <span class="facts">{page.w} x {page.h} in</span>
@@ -307,16 +323,8 @@
     {/if}
   </div>
 
-  <div class="adds">
-    <span class="grow">Add</span>
-    {#each SHAPES as { id, name, Icon } (id)}
-      <button class={['raised glow', { lit: arm === id }]} aria-pressed={arm === id} onclick={() => (arm = arm === id ? null : id)} title={name} aria-label={name} {@attach tip}><Icon size={19} strokeWidth={1.75} /></button>
-    {/each}
-    <button class="raised glow" onclick={addText} title="Text" aria-label="Text" {@attach tip}><Type size={19} strokeWidth={1.75} /></button>
-  </div>
-
-  <div class={['bar-top', { lip: editing }]}>
-    <ListBar name="Layers" Icon={Layers} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
+  <div class={['bar-top', { lip: editing, clear }]} bind:this={top}>
+    <ListHead name="Layers" Icon={Layers} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
   </div>
 
   {#if editing}
@@ -373,6 +381,7 @@
   {/each}
   {/if}
 </div>
+<EdgeTab {anchor} {top} {tools} any={items.length > 0} adds="Add to the page" away={away || editing} onpick={add} />
 
 <style>
   /* As tall as its pane at least, so Edit mode's bar is at the foot. */
@@ -386,46 +395,35 @@
     flex: none;
   }
 
+  .canvas {
+    margin-bottom: 8px;
+  }
+
   /* The heading stays in reach in Edit mode, on the panel's own color, as
      StepStack's does. */
   .bar-top {
     margin-bottom: 10px;
   }
 
-  .bar-top.lip {
+  .bar-top.lip.lip {
     --under: var(--pane, var(--bg));
     position: sticky;
     top: -12px;
     z-index: 2;
-    margin: -6px calc(-1 * var(--pad)) 4px;
-    padding: 6px var(--pad);
+    margin: -6px -24px 4px calc(-1 * var(--pad));
+    padding: 6px 24px 6px var(--pad);
     background: var(--under);
   }
 
   /* CanvasTray's looks, and the steps' cards'. */
-  .adds,
   .head {
     display: flex;
     align-items: center;
     gap: 8px;
   }
 
-  .adds {
-    margin: 2px 2px 12px;
-  }
-
-  .adds .raised {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 40px;
-    padding: 0;
-  }
-
   .grow {
     flex: 1;
-    font-size: 0.85rem;
-    color: var(--fg-dim);
   }
 
   .item {

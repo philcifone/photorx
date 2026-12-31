@@ -7,15 +7,17 @@
   // again. With a shape armed a drag draws it; with `cut`, a line drawn round part
   // of the photo in hand cuts it out. While a photo is cropped, a drag slides it in
   // its frame and the square handle changes the frame.
+  import { untrack } from 'svelte';
   import { letters } from 'rx-ui/letters';
   import { drawnShape, type Rect } from 'rx-ui/paper';
   import type { Pt } from 'rx-ui/shapes';
   import { drawPage, linesOf } from './draw';
+  import PageLens from './PageLens.svelte';
   import { layouts } from './layouts.svelte';
   import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, pulledTo, slid, snap, turned, type Item, type PhotoItem } from './page';
 
   export type Arm = 'line' | 'rect' | 'ellipse' | 'loop' | 'cut' | null;
-  let { arm = $bindable(null), cropping = $bindable(false), note = '' }: { arm?: Arm; cropping?: boolean; note?: string } = $props();
+  let { arm = $bindable(null), cropping = $bindable(false), lens = $bindable(null), note = '' }: { arm?: Arm; cropping?: boolean; /** What the lens looks at, as shares of the page; null while it is away. */ lens?: Pt | null; note?: string } = $props();
 
   let root: HTMLDivElement;
   let canvas = $state<HTMLCanvasElement>();
@@ -33,6 +35,25 @@
     const s = Math.max(1, Math.min((sw - 2 * PAD) / page.w, (sh - 2 * PAD) / page.h)) * view.z;
     const [w, h] = [page.w * s, page.h * s];
     return { x: sw / 2 + view.x - w / 2, y: sh / 2 + view.y - h / 2, w, h };
+  });
+  /** The zoom at which one dot of the page is a pixel of the screen. */
+  const z100 = $derived((page.w * page.dpi) / dpr / (at.w / view.z));
+  const most = $derived(Math.max(8, z100 * 2));
+  /** How far it is zoomed in, in percent; null while the whole page shows. */
+  export const far = (): number | null => (view.z > 1 ? Math.round((view.z / z100) * 100) : null);
+  /** To 100% and back, about the thing in hand or the middle. A page that is that
+   *  large already goes to twice its size. */
+  export function toggleZoom(): void {
+    if (view.z > 1) return void fit();
+    const c: Pt = item && box ? [at.x + box.x + box.w / 2, at.y + box.y + box.h / 2] : [sw / 2, sh / 2];
+    look(view, z100 > 1.2 ? z100 : 2, c);
+  }
+  /** All of the page again. */
+  export function fit(): void {
+    view = { z: 1, x: 0, y: 0 };
+  }
+  $effect(() => {
+    if (view.z > 1 || lens) untrack(() => layouts.sharper());
   });
   const box = $derived(item ? boxFor(item, at, linesOf(item)) : null);
   const corner = (b: Rect, it: Item): Pt => turned(it.kind === 'text' || (it.kind === 'shape' && it.rule) ? [b.x + b.w, b.y + b.h / 2] : [b.x + b.w, b.y + b.h], middle(b), it.angle ?? 0);
@@ -72,7 +93,7 @@
   let line = $state.raw<Pt[]>([]);
   let said = $state('');
   const label = $derived(
-    said || (arm === 'cut' ? 'Draw round what stays' : arm === 'loop' ? 'Draw round it' : arm ? 'Drag to draw it' : cropping ? 'Drag the photo in its frame' : note),
+    said || (arm === 'cut' ? 'Draw round what stays' : arm === 'loop' ? 'Draw round it. Tap to cancel' : arm ? 'Drag to draw it. Tap to cancel' : cropping ? 'Drag the photo in its frame' : note),
   );
 
   $effect(() => {
@@ -108,7 +129,10 @@
 
   /** Where on the page a point of the screen is, as shares of it; null beside it. */
   export function spot(clientX: number, clientY: number): Pt | null {
-    const p = onPage(place({ clientX, clientY }));
+    const on = place({ clientX, clientY });
+    // Zoomed in, the page goes on past the stage.
+    if (on[0] < 0 || on[1] < 0 || on[0] > sw || on[1] > sh) return null;
+    const p = onPage(on);
     const q: Pt = [p[0] / at.w, p[1] / at.h];
     return q.every((v) => v >= 0 && v <= 1) ? q : null;
   }
@@ -176,7 +200,7 @@
       drag = { kind: cropping ? 'slide' : 'move', it: found, start: p, at, moved: false };
       return;
     }
-    if (twice) view = { z: 1, x: 0, y: 0 };
+    if (twice) fit();
     layouts.sel = null;
     cropping = false;
     if (view.z > 1) drag = { kind: 'pan', view: { ...view }, start: p, moved: false };
@@ -283,6 +307,8 @@
 
   function drew(on: Rect) {
     const far = Math.max(...line.map((q) => Math.hypot(q[0] - line[0][0], q[1] - line[0][1])));
+    // A tap: nothing drawn after all.
+    if (far < 8 && arm !== 'cut') arm = null;
     if (far < 8 || !arm) return;
     if (arm === 'cut') {
       const next = item?.kind === 'photo' ? cutAlong(item, line, on) : null;
@@ -301,8 +327,8 @@
 
   /** Look closer by `k` about `p`, moved by `by`; no further out than all of it. */
   function look(was: typeof view, k: number, p: Pt, by: Pt = [0, 0]) {
-    const z = Math.min(8, Math.max(1, was.z * k));
-    if (z <= 1.001) return void (view = { z: 1, x: 0, y: 0 });
+    const z = Math.min(most, Math.max(1, was.z * k));
+    if (z <= 1.001) return void fit();
     const q = z / was.z;
     const to = (v: number, from: number, size: number, move: number) => {
       const next = from - size / 2 + move - (from - size / 2 - v) * q;
@@ -379,6 +405,7 @@
       {#if tag.which}<span>{tag.which}</span>{/if}
     </div>
   {/if}
+  {#if lens}<PageLens bind:spot={lens} {at} z={view.z < z100 * 0.7 ? z100 / view.z : 2} stage={{ w: sw, h: sh }} />{/if}
   {#if label}<div class="say" role="status">{label}</div>{/if}
 </div>
 
