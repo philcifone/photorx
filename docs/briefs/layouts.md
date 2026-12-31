@@ -43,7 +43,16 @@ which would have to open forever; one can come later.
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
 - **The green tab is where to go with what is chosen:** its icon is Edit, its drawer Edit and
-  Layout. While photos are picked for a layout it is Add.
+  Layout. Where there is nothing to edit it stays there, off: on the Layouts page, and while
+  photos are picked for a layout, which the green check in the strip then adds.
+- **A layout's page is laid out as the edit page.** On a phone what is on the page is a sheet
+  with the same handle: up, down, or away for the page alone; with the strip out it stops
+  lower, so the page stays in view. On a desktop its width is dragged. The film key puts the
+  strip away for more room, and is remembered on the device.
+- **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
+  Edit mode), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
+  remove. A card held opens Edit mode with it lifted. No groups and no smush. The background is
+  first, and not a layer. Switches on this page are LEDs too.
 - **The way in is one page, Layouts:** the ones the photo is on, as cards, then New layout,
   which unfolds to a name, the sheets drawn to scale, the fields and Create. A sheet chosen is
   outlined and fills the fields; the fields are what is made, so any other size is typed there.
@@ -70,7 +79,8 @@ which would have to open forever; one can come later.
 - **A new layout starts with an empty page**; a photo that comes alone lies on it already.
 - **Page sizes** are sheets to scale, and Custom. Dots per inch is asked there, starting
   from a default in Settings (300).
-- **Arrange** lays the photos out in even rows; again for the next way.
+- **Arrange the photos**, at the foot of the page's own card, lays them out in even rows;
+  again for the next way.
 - **Changing the page's size** scales everything by one factor to fit and centers it.
   Nothing is stretched or cut; the room left over is background. Exporting at another
   size does the same, so an 8x10 exported as 5x7 is really 5x7.
