@@ -2494,7 +2494,7 @@
   .leave.lit > :global(svg) {
     filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
   }
-  /* The way back: a lit key, its words glowing with its chevron. */
+  /* The way back: a key whose chevron is lit. */
   .selecthead .to-layout {
     flex: none;
     display: flex;
@@ -2503,9 +2503,7 @@
     height: 38px;
     margin: 8px 10px 8px 4px;
     padding: 0 14px 0 8px;
-    color: var(--accent);
     font-weight: 600;
-    text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 45%, transparent);
     white-space: nowrap;
   }
   .selecthead .count {

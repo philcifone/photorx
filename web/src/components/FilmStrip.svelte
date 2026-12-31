@@ -3,7 +3,8 @@
      the grid (Strip), under the photos one by one (CullStrip) and on a layout's page
      (LayoutPage), which say what a tap does and add their own marks and key.
 
-     What is in hand has the outline, and an X that takes it off. A hold, or Ctrl or
+     What is in hand has the outline, and a red trash can that takes it off (never a
+     file: on a layout it takes the photo off the page too). A hold, or Ctrl or
      Shift with a click, starts marking several, and then a tap adds or takes out; a
      trash can after the last photo takes those off. -->
 <script lang="ts" module>
@@ -14,13 +15,13 @@
     /** What a tap on it does, when that is not plain. */
     title?: string;
     label?: string;
-    /** What its X says. */
+    /** What its trash can says. */
     off: string;
   }
 </script>
 
 <script lang="ts" generics="T">
-  import X from '@lucide/svelte/icons/x';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import { hold } from 'rx-ui/hold';
   import { tick, untrack, type Snippet } from 'svelte';
   import { flip } from 'svelte/animate';
@@ -183,7 +184,7 @@
             {#if it.url === null}<span class="gone">Missing</span>{:else}<img src={it.url} alt="" draggable="false" loading={inView ? 'lazy' : undefined} />{/if}
           </button>
           {@render over?.(t)}
-          {#if on}<button class="x" title={it.off} aria-label={it.off} onclick={() => onremove(new Set([k]))}><X size={11} strokeWidth={2.5} /></button>{/if}
+          {#if on}<button class="bin" title={it.off} aria-label={it.off} onclick={() => onremove(new Set([k]))}><Trash2 size={13} strokeWidth={2} /></button>{/if}
         </div>
       {/each}
       {#if after}<span class="more">{after.toLocaleString()} more</span>{/if}
@@ -270,7 +271,7 @@
     -webkit-user-select: none;
   }
 
-  /* The photo itself: the X beside it is a button of its own. */
+  /* The photo itself: the trash can beside it is a button of its own. */
   .th > .face {
     display: block;
     height: 100%;
@@ -280,28 +281,29 @@
     background: none;
   }
 
-  .x {
+  .bin {
     position: absolute;
     z-index: 1;
     top: -5px;
     left: -5px;
     display: grid;
     place-items: center;
-    width: 17px;
-    height: 17px;
+    width: 22px;
+    height: 22px;
     min-width: 0;
     min-height: 0;
     padding: 0;
     border-radius: 50%;
     background: var(--card);
-    color: var(--fg);
+    color: var(--label-red);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
   }
 
   /* A bigger target than it looks. */
-  .x::before {
+  .bin::before {
     content: '';
     position: absolute;
-    inset: -8px;
+    inset: -7px;
   }
 
   .th img {

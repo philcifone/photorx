@@ -45,7 +45,7 @@ which would have to open forever; one can come later.
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
 - **There is one strip, used in three places** (`FilmStrip.svelte`). What is in hand has the
-  outline and an X at its top left, which takes it off. A hold, or Ctrl or Shift with a click,
+  outline and a red trash can at its top left, which takes it off. A hold, or Ctrl or Shift with a click,
   marks several, and a trash can after the last photo takes those off, asking first. A tap is
   each place's own: in the grid it is only the outline, under a photo it shows that photo, on a
   layout it puts it on the page. So are the marks on a photo and the green key at the end. Under
