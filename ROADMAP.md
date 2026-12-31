@@ -42,7 +42,8 @@ because it was quicker that day; the rule against it is DRY, "don't repeat yours
 - ○ **1. The inventory:** every button, card, window and heading, list, picker, bar and page
   arrangement in photoRx, glitchRx and scanRx, pictured side by side. The copies `just shared`
   names, Export's sizes (in Edit, on a layout, in Canvas), the messages and how things
-  open (Postponed, below) are part of it.
+  open (Postponed, below) are part of it. Already liked by Phil: the message card that
+  slides up at the foot (`SavedNotice`), as on a glitchRx project's Edit key.
 - ○ **2. Phil picks,** kind by kind, as an options round: the one to keep, or several with
   when each is used, and where a tool may differ. Two that only look alike stay two.
 - ○ **3. The gallery:** a page in `rx-ui` that shows every approved piece, live, light and
