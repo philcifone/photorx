@@ -39,7 +39,7 @@ Updated 2026-12-31.
   photos taken off any strip alike, marks on the strip under a photo, the green tab without its
   arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
   or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
-  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge. Phil's next notes come after trying these.
+  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -52,13 +52,9 @@ Updated 2026-12-31.
 
 - **Layout and the strip**, branch `layouts`, green: built as picked in
   `docs/options/strip/`, `flow/` and `flow-2/`; Phil's notes are from a real phone. Left before a
-  release: the `rx-ui` tag, SPEC section 16, CHANGELOG, `just layers`.
+  release: SPEC section 16, CHANGELOG, `just layers`.
 - **RAW and JPEG labels** (each file of an unfolded shot says its own format): merged into
   `layouts`, ships with 0.21.0.
-- **The switch key** (0.21.0): every on/off is one now. `rx-ui` branch `switch-key` (local,
-  green) has it, masks' switch, and icons centered in their keys. After its tag: move the pin,
-  merge the branch `switch-key` here, and delete `components/SwitchKey.svelte`, the
-  `.switch` checkbox and the icon rule in `app.css`.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
@@ -71,6 +67,7 @@ Updated 2026-12-31.
 
 - **0.21.0** (ROADMAP): Layouts, a place to lay out several photos. Picked; brief:
   `docs/briefs/layouts.md`.
+- Then the design system: one of each in the three apps (ROADMAP).
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions

@@ -31,6 +31,30 @@ flipped masks, flips and turned text in an edit.
 It can take the switch key and the fill tool from `rx-ui` when it next moves its pin.
 One session changes `rx-ui` at a time.
 
+## The design system: one of each, in all three apps
+
+Right after 0.21.0 (Phil, 2026-12-31: as soon as possible). No new features. A **design
+system** is the approved parts, how they are arranged and when each is used; its code is the
+component library, `rx-ui`. Behind it is **refactoring**: changing how code is built, not
+what it does. What that pays off is technical debt, a second version of something made
+because it was quicker that day; the rule against it is DRY, "don't repeat yourself".
+
+- ○ **1. The inventory:** every button, card, window and heading, list, picker, bar and page
+  arrangement in photoRx, glitchRx and scanRx, pictured side by side. The copies `just shared`
+  names, Export's sizes (in Edit, on a layout, in Canvas), the messages and how things
+  open (Postponed, below) are part of it.
+- ○ **2. Phil picks,** kind by kind, as an options round: the one to keep, or several with
+  when each is used, and where a tool may differ. Two that only look alike stay two.
+- ○ **3. The gallery:** a page in `rx-ui` that shows every approved piece, live, light and
+  dark, phone and desktop, with its name and when to use it.
+- ○ **4. The rules:** one short file beside the gallery for page arrangements and standards
+  (such as Edit and X at the top right). `~/.claude/design.md` points to it, and a new
+  feature starts from it: use the approved piece; where several fit, Phil chooses; where
+  none does, propose one for the gallery.
+- ○ **5. The apps move over,** one at a time: photoRx, glitchRx, then scanRx's refresh. It
+  pins `rx-ui` 0.2.3, with older keys and the card that slides up. Phil lists first what
+  scanRx keeps; what is better there goes into `rx-ui` for the others.
+
 ## 1.0.0: the file formats made official
 
 The goal everything before it works toward: `.phrx`, with glitchRx's
@@ -183,17 +207,6 @@ side. Each needs a brief here when its turn comes.
     with one heading (mark, name, X); one place in the code that knows what is open. Layouts'
     page would be a card: a `<dialog>` is over everything and keeps keys to itself, which that
     page had to be taught (the tabs cut off, Escape closing two things).
-
-- ⏸ **One of each: a refactoring release** (Phil, 2026-12-31). Refactoring is changing how
-  code is built, not what it does. What it pays off is technical debt: a second version of
-  something, made because it was quicker that day. The rule is DRY, "don't repeat
-  yourself"; the shared pieces together are a component library (`rx-ui`). No new features
-  in it, and nothing should look different unless Phil picks it. With the two above:
-  - List what exists more than once: windows and their headings, lists with keys, pickers,
-    sizes (Export's in Edit, Export's on a layout, Canvas), the copies `just shared` names.
-  - For each: keep one, move the others onto it, delete them. Not where two only look alike.
-  - A gallery page of every shared piece, for development, so the next feature starts from
-    what is there.
 
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print profiles:** a print-size export converted to a paper profile
