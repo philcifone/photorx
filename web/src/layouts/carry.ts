@@ -11,7 +11,9 @@ const SLOP = 10;
 const CLICK = 6;
 
 export interface Carry {
-  /** It is in the hand, at this point of the window. */
+  /** It comes into the hand, taken at this point of the window. */
+  onlift: (node: HTMLElement, x: number, y: number) => void;
+  /** The hand is here now. */
   onmove: (x: number, y: number) => void;
   /** Let go here; null when it was never moved, or the system took the touch. */
   onend: (at: [number, number] | null) => void;
@@ -30,7 +32,7 @@ export function carry(host: Carry): Attachment<HTMLElement> {
       if (!at) return;
       lifted = true;
       node.setPointerCapture(at.id);
-      host.onmove(at.x, at.y);
+      host.onlift(node, at.x, at.y);
     }
     function stop(to: [number, number] | null) {
       clearTimeout(timer);

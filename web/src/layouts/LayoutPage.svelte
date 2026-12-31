@@ -19,6 +19,7 @@
   import { marked } from '../lib/strip';
   import { tuck } from '../lib/tuck';
   import { STEPS } from '../lib/panelwidth';
+  import Carried from './Carried.svelte';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
   import PageTool from './PageTool.svelte';
@@ -104,15 +105,20 @@
 
   // --- the strip: a tap puts a photo on the page, a drag puts it where it is let
   // go. A finger holds it first, or it scrolls the strip (carry.ts). ---
-  let ghost = $state.raw<{ slot: string; url: string; x: number; y: number } | null>(null);
+  let ghost = $state.raw<{ slot: string; url: string; from: DOMRect; start: Pt; at: Pt; land: { w: number; h: number } | null; back: boolean } | null>(null);
   const small = (s: Slot) => pictureUrl(layouts.open!.id, s, 320);
   const taking = (slot: string) =>
     carry({
-      onmove: (x, y) => (ghost = { slot, url: small(layouts.slotOf(slot)!), x, y }),
+      onlift: (node, x, y) => (ghost = { slot, url: small(layouts.slotOf(slot)!), from: node.getBoundingClientRect(), start: [x, y], at: [x, y], land: null, back: false }),
+      onmove(x, y) {
+        if (ghost) ghost = { ...ghost, at: [x, y], land: stage?.spot(x, y) ? (ghost.land ?? stage.landing(slot)) : null };
+      },
       onend(to) {
-        ghost = null;
         const at = to && stage?.spot(...to);
-        if (at) layouts.place(slot, at);
+        if (at) {
+          ghost = null;
+          layouts.place(slot, at);
+        } else if (ghost) ghost = { ...ghost, back: true };
       },
       onheld: () => mark(slot, false),
     });
@@ -210,7 +216,7 @@
     <p class="wait">{layouts.loading ? 'Loading...' : layouts.error || 'No such layout.'}</p>
   {/if}
 </div>
-{#if ghost}<img class="ghost" src={ghost.url} alt="" style:left="{ghost.x}px" style:top="{ghost.y}px" />{/if}
+{#if ghost}{#key ghost.start}<Carried {...ghost} onback={() => (ghost = null)} />{/key}{/if}
 
 <style>
   .none {
@@ -446,15 +452,5 @@
     border-radius: 50%;
     background: #fabd2f;
     color: #1d2021;
-  }
-
-  .ghost {
-    position: fixed;
-    z-index: 60;
-    height: 90px;
-    translate: -50% -60%;
-    opacity: 0.88;
-    box-shadow: 0 8px 22px rgb(0 0 0 / 0.45);
-    pointer-events: none;
   }
 </style>

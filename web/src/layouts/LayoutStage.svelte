@@ -14,7 +14,7 @@
   import { drawPage, linesOf } from './draw';
   import PageLens from './PageLens.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, pulledTo, reined, slid, snap, turned, type Item, type PhotoItem } from './page';
+  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, placedPhoto, pulledTo, reined, slid, snap, turned, type Item, type PhotoItem } from './page';
 
   export type Arm = 'line' | 'rect' | 'ellipse' | 'loop' | 'cut' | null;
   let { arm = $bindable(null), cropping = $bindable(false), lens = $bindable(null), note = '' }: { arm?: Arm; cropping?: boolean; /** What the lens looks at, as shares of the page; null while it is away. */ lens?: Pt | null; note?: string } = $props();
@@ -135,6 +135,13 @@
     const p = onPage(on);
     const q: Pt = [p[0] / at.w, p[1] / at.h];
     return q.every((v) => v >= 0 && v <= 1) ? q : null;
+  }
+
+  /** How large a photo put on the page now would be on the screen. */
+  export function landing(slot: string): { w: number; h: number } {
+    const [w, h] = placedPhoto(slot, layouts.ratio(slot), page).size;
+    const long = Math.max(at.w, at.h);
+    return { w: w * long, h: h * long };
   }
 
   function grab(q: Pt, slack: number): 'size' | 'turn' | null {

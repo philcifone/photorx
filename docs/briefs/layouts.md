@@ -76,7 +76,8 @@ which would have to open forever; one can come later.
 - **Every photo goes on the page at one size**, its long side 60% of the page's short one, each a
   little further on than the last. Moving and sizing them is the user's.
 - **A photo in the layout's strip is held before it is dragged** by a finger, or it scrolls the
-  strip. A mouse drags at once. Held and let go, it is marked. A third of what is dragged stays
+  strip. A mouse drags at once. It comes up from its own place, grows to the size it will have as
+  it reaches the page, and let go beside it goes back. Held and let go, it is marked. A third of what is dragged stays
   on the page; one that a crop left wholly off it comes back when its card or photo is pressed.
 - **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
   Edit mode, and the gap in its line while pictures are made), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
