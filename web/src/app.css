@@ -224,37 +224,41 @@ button {
   color: var(--fg-dim);
 }
 
-/* iOS switch: a checkbox drawn as a pill with a sliding knob. */
+/* RX-UI: a checkbox drawn as SwitchKey, for the one still inside rx-ui
+   (MaskScreen's "Read the original photo"). Goes with its next tag, where that is
+   a SwitchKey too. Nothing here uses it. */
 input[type='checkbox'].switch {
   -webkit-appearance: none;
   appearance: none;
   flex: none;
-  position: relative;
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 26px;
   margin: 0;
-  border-radius: 13px;
-  background: var(--fill-strong);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--key), var(--key)),
+    var(--under);
+  box-shadow:
+    inset calc(var(--light-x) * 1px) 1px 0 rgb(255 255 255 / var(--key-rim)),
+    var(--key-dx) var(--key-dy) 0 rgb(0 0 0 / var(--key-edge));
   cursor: pointer;
-  transition: background-color 0.2s;
+}
+input[type='checkbox'].switch:active {
+  transform: translate(var(--key-dx), var(--key-dy));
+  box-shadow: none;
 }
 input[type='checkbox'].switch::before {
   content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.25);
-  transition: transform 0.2s;
-}
-input[type='checkbox'].switch:checked {
-  background: var(--accent);
+  width: 20px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 24%, transparent);
 }
 input[type='checkbox'].switch:checked::before {
-  transform: translateX(18px);
+  background: var(--accent);
+  box-shadow: 0 0 6px 1px var(--accent);
 }
 
 /* Segmented control: a row of keys in a track (.keyseg's, below). */

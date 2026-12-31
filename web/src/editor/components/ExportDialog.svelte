@@ -38,6 +38,7 @@
   import { delivery } from '../../lib/saved.svelte';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
+  import SwitchKey from '../../components/SwitchKey.svelte';
   import { getSettings, SAVE_FORMATS, updateSettings, type SaveFormat } from '../../lib/api';
 
   const PREFS_KEY = 'photorx.export';
@@ -287,12 +288,7 @@
             Keep the smushed steps
             <span class="dim small block">So you can unsmush after reopening it.</span>
           </span>
-          <input
-            class="switch"
-            type="checkbox"
-            checked={app.recipe.smush.keep !== false}
-            onchange={(e) => app.setSmushKeep(e.currentTarget.checked)}
-          />
+          <SwitchKey on={app.recipe.smush.keep !== false} label="Keep the smushed steps" onclick={() => app.setSmushKeep(app.recipe.smush?.keep === false)} />
         </label>
       {/if}
     </section>
@@ -335,13 +331,7 @@
          taken only when asked. -->
     <label class="opt" class:off={!carriesLocation(fmt)}>
       <span>Include location</span>
-      <input
-        class="switch"
-        type="checkbox"
-        checked={prefs.location && carriesLocation(fmt)}
-        disabled={!carriesLocation(fmt)}
-        onchange={(e) => set({ location: e.currentTarget.checked })}
-      />
+      <SwitchKey on={prefs.location && carriesLocation(fmt)} label="Include location" disabled={!carriesLocation(fmt)} onclick={() => set({ location: !prefs.location })} />
     </label>
     <p class="dim small note">
       {#if carriesLocation(fmt)}
@@ -390,7 +380,7 @@
       <!-- A project holds its own setlist. -->
       <label class="opt">
         <span>Also save the setlist beside it</span>
-        <input class="switch" type="checkbox" bind:checked={withRecipe} />
+        <SwitchKey on={withRecipe} label="Also save the setlist beside it" onclick={() => (withRecipe = !withRecipe)} />
       </label>
     {/if}
 

@@ -275,8 +275,9 @@ and still has its own database is merged into the outer one's:
 
 1. Copies of both databases and of `config.toml`. No copy, no merge.
 2. One transaction in the outer database, reading the inner one from its copy:
-   the photos it lacks (what was read from their files included), then the marks,
-   then a row in `merged`.
+   the photos it lacks (what was read from their files included), then its
+   layouts (as new ones, with their photos, exported files and the layouts placed on
+   them), then the marks, then a row in `merged`.
 3. `config.toml`, in one step; then the `merged` row goes.
 
 A mark beats a blank; where both have one the later change wins, for the flag,
@@ -293,11 +294,13 @@ library that shares the index is on the list. A **marks file** is written first
 (`marks.rs`), counted against the database, read back and compared; no file, no
 forgetting. It stays in `<data>/forgotten/`.
 
-- JSON, `{"photorx_marks": 1, "library", "written", "excluded", "import_dir",
-  "libraries", "photos"}`. A photo has its `path`, `size` and `fingerprint`, then
+- JSON, `{"photorx_marks": 2, "library", "written", "excluded", "import_dir",
+  "libraries", "photos", "layouts"}`. A photo has its `path`, `size` and `fingerprint`, then
   what it has of `flag`, `stars`, `label`, `title`, `caption`, `notes`, `keywords`,
   `edit` (setlist and editor state, as in the database), `saved` (files written
-  from it), and when each changed (Unix ms). A newer version is refused.
+  from it), and when each changed (Unix ms). A layout has its page as the database holds it, its
+  photos by path with its own copies of their edits, and the files it was exported to.
+  Version 1, without layouts, is read; a newer one is refused.
 - **Restore** puts one back into the open library. What is left to place waits in
   `restoring.db` beside the index, across restarts: after each scan, photos with
   the same path and size get their marks; after each header pass, those with the
@@ -305,6 +308,8 @@ forgetting. It stays in `<data>/forgotten/`.
   nobody has marked since gets exactly the keywords it had. Each photo is placed
   once. When the library is scanned and read, `status.restoring.missing` names
   what was not found, until `POST /api/restored/read`; the file stays.
+  The layouts come last, once every photo was looked for: one that was not found is in
+  the index as missing, so its layout names it and has it again if it comes back.
 - A file sent from a browser joins the others, without its `saved` lists: they
   are what lets photoRx write over a file (section 2).
 

@@ -242,6 +242,7 @@ fn merge_cmd(args: MergeArgs) -> Result<()> {
             m.marked
         );
         println!("  {} edits", m.edits);
+        println!("  {} layouts", m.layouts);
         println!("  {} photos marked in both: the later change wins", m.both);
     }
     if found.is_empty() {
@@ -366,6 +367,7 @@ fn place(root: Option<PathBuf>, data: &Path, store: &config::Store) -> Result<Pl
                     photos = m.photos,
                     marked = m.marked,
                     edits = m.edits,
+                    layouts = m.layouts,
                     both = m.both,
                     "{} now shares the database of the library it is in",
                     l.path.display()

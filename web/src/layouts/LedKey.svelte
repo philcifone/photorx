@@ -1,13 +1,13 @@
-<!-- RX-UI: an on/off switch as the steps' cards have it (StepCard): a key lying on
-     its side, its LED lit while it is on. -->
+<!-- The switch key with a finger's room round it, for a card's header and a line with
+     no <label> of its own. -->
 <script lang="ts">
-  let { on, label, title, disabled = false, onclick }: { on: boolean; label: string; title?: string; disabled?: boolean; onclick: () => void } = $props();
+  import type { ComponentProps } from 'svelte';
+  import SwitchKey from '../components/SwitchKey.svelte';
+
+  let { title, ...key }: ComponentProps<typeof SwitchKey> = $props();
 </script>
 
-<!-- The label is a bigger target than the key looks. -->
-<label {title}>
-  <button class={['raised hk', { lit: on }]} role="switch" aria-checked={on} aria-label={label} {disabled} {onclick}><i></i></button>
-</label>
+<label {title}><SwitchKey {...key} /></label>
 
 <style>
   label {
@@ -20,34 +20,5 @@
     margin-right: -6px;
     padding: 0 6px;
     cursor: pointer;
-  }
-
-  .hk {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 26px;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-  }
-
-  .hk:disabled {
-    opacity: 0.45;
-  }
-
-  i {
-    width: 20px;
-    height: 4px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--fg) 24%, transparent);
-    transition:
-      background 0.1s,
-      box-shadow 0.1s;
-  }
-
-  .lit i {
-    background: var(--accent);
-    box-shadow: 0 0 6px 1px var(--accent);
   }
 </style>

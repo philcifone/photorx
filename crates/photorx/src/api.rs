@@ -2513,6 +2513,9 @@ async fn upload_marks(
         for p in &mut m.photos {
             p.saved.clear();
         }
+        for l in &mut m.layouts {
+            l.saved.clear();
+        }
         let file = marks::write(&st.data, &m)?;
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         Ok(marks::listed(name.into_owned(), &m))

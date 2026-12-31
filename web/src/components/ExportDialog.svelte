@@ -17,6 +17,7 @@
   import { nativeFolders } from '../lib/desktop';
   import FolderPicker from './FolderPicker.svelte';
   import PdfPages from './PdfPages.svelte';
+  import SwitchKey from './SwitchKey.svelte';
   import { bookOf, readPaper, type Leaf } from '../lib/book';
   import { working } from '../lib/work.svelte';
   import {
@@ -567,7 +568,7 @@
           </label>
           <label class="row">
             <span>File names</span>
-            <input type="checkbox" class="switch" bind:checked={layout.names} />
+            <SwitchKey on={layout.names} label="File names" onclick={() => (layout.names = !layout.names)} />
           </label>
         </section>
         <h3 class="section-label">Heading</h3>
@@ -670,7 +671,7 @@
               <span>Sidecars</span>
               <span class="dim small">Each photo's .xmp file too, where it has one</span>
             </span>
-            <input type="checkbox" class="switch" bind:checked={sidecars} />
+            <SwitchKey on={sidecars} label="Sidecars" onclick={() => (sidecars = !sidecars)} />
           </label>
         </section>
         <p class="dim small note">

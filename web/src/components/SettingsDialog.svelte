@@ -48,6 +48,7 @@
   import RemoveLibraryDialog from './RemoveLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import XMark from 'rx-ui/XMark.svelte';
+  import SwitchKey from './SwitchKey.svelte';
   import { app as editor } from '../editor/lib/app.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 
@@ -510,7 +511,9 @@
                   <span class="mono small">{m.name}</span>
                   <span class="dim small"
                     >{m.photos.toLocaleString()} {m.photos === 1 ? 'photo' : 'photos'}, {m.edits.toLocaleString()}
-                    {m.edits === 1 ? 'edit' : 'edits'}</span
+                    {m.edits === 1 ? 'edit' : 'edits'}{m.layouts
+                      ? `, ${m.layouts.toLocaleString()} ${m.layouts === 1 ? 'layout' : 'layouts'}`
+                      : ''}</span
                   >
                 </span>
                 <span class="actions">
@@ -537,12 +540,7 @@
             <span>Auto-advance</span>
             <span class="dim small">Next photo after a flag, star or color</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={now.auto_advance}
-            onchange={(e) => set('auto_advance', e.currentTarget.checked)}
-          />
+          <SwitchKey on={now.auto_advance} label="Auto-advance" onclick={() => set('auto_advance', !now.auto_advance)} />
         </label>
         <label class="row">
           <span class="text">
@@ -580,24 +578,14 @@
             <span>Magnifier</span>
             <span class="dim small">Shows what your finger covers, for fine work</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={editor.tool.magnifier}
-            onchange={(e) => editor.setTool({ magnifier: e.currentTarget.checked })}
-          />
+          <SwitchKey on={editor.tool.magnifier} label="Magnifier" onclick={() => editor.setTool({ magnifier: !editor.tool.magnifier })} />
         </label>
         <label class="row">
           <span class="text">
             <span>Pen pressure</span>
             <span class="dim small">A brush asks what pressing harder with a pen does</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={editor.tool.pen}
-            onchange={(e) => editor.setTool({ pen: e.currentTarget.checked })}
-          />
+          <SwitchKey on={editor.tool.pen} label="Pen pressure" onclick={() => editor.setTool({ pen: !editor.tool.pen })} />
         </label>
       </section>
 
@@ -610,24 +598,14 @@
             <span>Stacks</span>
             <span class="dim small">A RAW and its JPEG as one photo, decided together</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={now.stacks}
-            onchange={(e) => set('stacks', e.currentTarget.checked)}
-          />
+          <SwitchKey on={now.stacks} label="Stacks" onclick={() => set('stacks', !now.stacks)} />
         </label>
         <label class="row">
           <span class="text">
             <span>Bursts</span>
             <span class="dim small">Frames shot in a quick run as one photo, opened to compare</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={now.bursts}
-            onchange={(e) => set('bursts', e.currentTarget.checked)}
-          />
+          <SwitchKey on={now.bursts} label="Bursts" onclick={() => set('bursts', !now.bursts)} />
         </label>
         <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
           <span class="text">
@@ -640,16 +618,10 @@
         {#each KINDS as k (k.id)}
           <label class="row sub">
             <span>{k.label}</span>
-            <input
-              type="checkbox"
-              class="switch"
-              checked={now.labels.includes(k.id)}
-              onchange={(e) => {
-                const on = e.currentTarget.checked;
+            <SwitchKey on={now.labels.includes(k.id)} label={k.label} onclick={() => {
                 const rest = now!.labels.filter((x) => x !== k.id);
-                set('labels', on ? [...rest, k.id] : rest);
-              }}
-            />
+                set('labels', now!.labels.includes(k.id) ? rest : [...rest, k.id]);
+              }} />
           </label>
         {/each}
         {/if}
@@ -749,13 +721,7 @@
                   <span>Keep running</span>
                   <span class="dim small">Serves with the window closed, and from login</span>
                 </span>
-                <input
-                  type="checkbox"
-                  class="switch"
-                  checked={keep.on}
-                  disabled={serverBusy !== null}
-                  onchange={(e) => changeKeepRunning(e.currentTarget.checked)}
-                />
+                <SwitchKey on={keep.on} label="Keep running" disabled={serverBusy !== null} onclick={() => changeKeepRunning(!keep?.on)} />
               </label>
             {/if}
             <label class="row">
@@ -763,13 +729,7 @@
                 <span>Open to other devices</span>
                 <span class="dim small">Phones and browsers on this network</span>
               </span>
-              <input
-                type="checkbox"
-                class="switch"
-                checked={serving.open}
-                disabled={serverBusy !== null}
-                onchange={(e) => changeOpen(e.currentTarget.checked)}
-              />
+              <SwitchKey on={serving.open} label="Open to other devices" disabled={serverBusy !== null} onclick={() => changeOpen(!serving.open)} />
             </label>
             {#if serving.open}
               {#each serving.addresses as address, i (address)}
@@ -835,12 +795,7 @@
               <span>Connected drives</span>
               <span class="dim small">NAS shares and USB disks</span>
             </span>
-            <input
-              type="checkbox"
-              class="switch"
-              checked={view.browse.drives}
-              onchange={(e) => savePlaces(view?.browse?.folders ?? [], e.currentTarget.checked)}
-            />
+            <SwitchKey on={view.browse.drives} label="Connected drives" onclick={() => savePlaces(view?.browse?.folders ?? [], !view?.browse?.drives)} />
           </label>
           {#each view.browse.folders as f (f)}
             <div class="row">
@@ -867,12 +822,7 @@
             <span>Daily backups</span>
             <span class="dim small">The newest {view.backups.keep} are kept</span>
           </span>
-          <input
-            type="checkbox"
-            class="switch"
-            checked={now.backups}
-            onchange={(e) => set('backups', e.currentTarget.checked)}
-          />
+          <SwitchKey on={now.backups} label="Daily backups" onclick={() => set('backups', !now.backups)} />
         </label>
         <div class="row">
           <span class="text">

@@ -674,7 +674,7 @@ export async function removeLibrary(known: string): Promise<SettingsView> {
   return res.json();
 }
 
-/** A file with a library's flags, stars, labels, texts, keywords and edits. */
+/** A file with a library's flags, stars, labels, texts, keywords, edits and layouts. */
 export interface MarksFile {
   name: string;
   /** Its folder, in full. */
@@ -683,6 +683,7 @@ export interface MarksFile {
   /** Photos with marks, and how many of those have an edit. */
   photos: number;
   edits: number;
+  layouts: number;
   excluded: string[];
   /** The libraries inside it. */
   libraries: string[];

@@ -303,6 +303,53 @@ fn settings_go_where_they_belong() {
 }
 
 #[test]
+fn layouts_come_along_with_their_photos() {
+    let two = Two::new();
+    let (i, o) = (two.inner(), two.outer());
+    let layout = |c: &Connection, id: i64, name: &str| {
+        c.execute(
+            "INSERT INTO layouts (id, library, name, page, created_at, updated_at)
+             VALUES (?1, '', ?2, '{}', 1, 2)",
+            params![id, name],
+        )
+        .unwrap()
+    };
+    layout(&o, 1, "Outer's");
+    layout(&i, 1, "Card");
+    layout(&i, 2, "Page");
+    i.execute_batch(
+        "INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout, setlist)
+         VALUES (1, 'p1', 3, NULL, 'own'), (2, 'p1', NULL, 1, NULL);
+         INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+         VALUES ('/out/Card.pdf', 1, 1, 1, 1);",
+    )
+    .unwrap();
+    let done = settle(two.data(), &two.store).unwrap();
+    assert_eq!(done[0].1.layouts, 2);
+    let got: Vec<String> = o
+        .prepare(
+            "SELECT a.name || ' in ' || a.library || ': ' || coalesce(p.path, f.name) || ' '
+                    || coalesce(l.setlist, '-') || ' ' || coalesce(x.path, '-')
+             FROM layouts a JOIN layout_photos l ON l.layout_id = a.id
+             LEFT JOIN photos p ON p.id = l.photo_id LEFT JOIN layouts f ON f.id = l.from_layout
+             LEFT JOIN layout_files x ON x.layout_id = a.id ORDER BY a.id",
+        )
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        got,
+        [
+            "Card in up/loads: up/loads/only.jpg own /out/Card.pdf",
+            "Page in up/loads: Card - -"
+        ]
+    );
+    assert_eq!(one::<i64>(&o, "SELECT count(*) FROM layouts"), 3);
+}
+
+#[test]
 fn a_folder_left_out_of_the_outer_library_stays_apart() {
     let two = Two::new();
     settings::set_excluded(&two.outer(), &["up".into()]).unwrap();

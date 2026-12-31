@@ -4,6 +4,7 @@
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
+  import SwitchKey from './SwitchKey.svelte';
   import { cardThumb } from '../lib/api';
   import { folderName, gigabytes, inParts, SPLITS, today } from '../lib/card';
   import { found, importing } from '../lib/import.svelte';
@@ -214,7 +215,7 @@
               <span>{w.label}</span>
               <span class="dim small">{w.parts.length} folders, {w.each}</span>
             </span>
-            <input type="checkbox" class="switch" checked={splitBy === w.id} onchange={(e) => setSplit(w.id, e.currentTarget.checked)} />
+            <SwitchKey on={splitBy === w.id} label={w.label} onclick={() => setSplit(w.id, splitBy !== w.id)} />
           </label>
         {/each}
       </div>
@@ -262,7 +263,7 @@
               <span>Copy the {n(importing.videos.length, 'video')} too</span>
               <span class="dim small">{gigabytes(size(importing.videos))}. photoRx does not show videos.</span>
             </span>
-            <input type="checkbox" class="switch" bind:checked={videos} />
+            <SwitchKey on={videos} label="Copy the videos too" onclick={() => (videos = !videos)} />
           </label>
         </div>
       {/if}
