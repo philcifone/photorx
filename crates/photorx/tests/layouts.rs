@@ -153,6 +153,23 @@ fn a_layout_is_made_saved_edited_and_exported() {
     );
     assert_eq!(first, again);
 
+    // At another size: laid out for it by the page, a file of its own, and the
+    // layout as it was.
+    let mut small = page(json!([]));
+    (small["w"], small["h"]) = (json!(5), json!(7));
+    let mut sized = serde_json::Map::new();
+    sized.insert(made["id"].to_string(), small);
+    let body = json!({ "as": "jpeg", "size": { "name": "5x7", "pages": sized } });
+    let (status, said) = ask("POST", &format!("{at}/export"), body);
+    assert_eq!(status, 200, "{said}");
+    let said = said["files"][0].as_str().unwrap();
+    assert!(said.ends_with("/Card 5x7.jpg"), "{said}");
+    let file = tmp.path().join(said.strip_prefix("~/").unwrap());
+    assert_eq!(image::image_dimensions(file).unwrap(), (5 * 72, 7 * 72));
+    assert_eq!(ask("GET", &at, Value::Null).1["page"]["w"], 2);
+    let body = json!({ "as": "jpeg", "size": { "name": "5x7", "pages": {} } });
+    assert_eq!(ask("POST", &format!("{at}/export"), body).0, 400);
+
     // Its pages in another order, never without its own.
     let (inner, other) = (&made["id"], &outer["id"]);
     let export = |pages: Value| {

@@ -115,7 +115,8 @@ which would have to open forever; one can come later.
   again for the next way.
 - **Changing the page's size** scales everything by one factor to fit and centers it.
   Nothing is stretched or cut; the room left over is background. Exporting at another
-  size does the same, so an 8x10 exported as 5x7 is really 5x7.
+  size (Export's Size, for that file alone, every page of a PDF alike) does the same, so an
+  8x10 exported as 5x7 is really 5x7, the way round the page is.
 - **Bleed**, a switch, off: 1/8 inch more on each side, crop marks, and photos that
   touch the edge continue past it.
 - **Export**: PDF, JPEG, PNG or TIFF, to `layouts/` in the export folder, made at first

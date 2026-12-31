@@ -5,9 +5,10 @@
   import XMark from 'rx-ui/XMark.svelte';
   import PdfPages from '../components/PdfPages.svelte';
   import { lower } from '../lib/rise';
-  import { exportAs, thumbOf, type Format } from './api';
+  import { exportAs, read, thumbOf, type Format } from './api';
   import { layouts } from './layouts.svelte';
   import LedKey from './LedKey.svelte';
+  import { resizedPage, same, sizesIn, type Page } from './page';
 
   let { onsaved }: { onsaved: (files: string[]) => void } = $props();
   let dialog = $state<HTMLDialogElement>();
@@ -25,12 +26,45 @@
   const own = $derived(layouts.list.find((l) => l.id === id));
   const others = $derived(layouts.list.filter((l) => !order.includes(l.id)));
 
+  // --- another size, for these files alone: the page is laid out for it as Canvas
+  // would (resizedPage), and the layout stays as it is ---
+  const page = $derived(layouts.page);
+  const land = $derived(page.w > page.h);
+  /** One of the standard ones by its name, `own` or `other`. */
+  let choice = $state('own');
+  let typed = $state<[string, string]>(['5', '7']);
+  const sizes = $derived(sizesIn(layouts.cm).filter((s) => !same([s.w, s.h], [Math.min(page.w, page.h), Math.max(page.w, page.h)])));
+  const inches = (v: string) => Math.round((Number(v.replace(',', '.')) / (layouts.cm ? 2.54 : 1)) * 1000) / 1000;
+  /** Its short side and its long one, in inches; undefined for the layout's own. */
+  const size = $derived.by((): [number, number] | undefined => {
+    const s = sizes.find((s) => s.name === choice);
+    if (s) return [s.w, s.h];
+    if (choice !== 'other') return undefined;
+    const [a, b] = typed.map(inches);
+    return [Math.min(a, b), Math.max(a, b)];
+  });
+  const sizeOk = $derived(!size || size.every((v) => v >= 1 && v <= 60));
+  /** A page at that size, the way round it is. */
+  const at = (p: Page): Page => (!size ? p : p.w > p.h ? resizedPage(p, size[1], size[0]) : resizedPage(p, size[0], size[1]));
+  const out = $derived(sizeOk ? at(page) : page);
+  /** Behind the small picture, for the room another shape leaves. A gradient: about. */
+  const fill = $derived(typeof page.fill === 'object' ? `linear-gradient(${page.fill.from}, ${page.fill.to})` : page.fill);
+
+  /** Every page of the file at that size. */
+  async function sized(ids: number[]) {
+    if (!size) return undefined;
+    const all = await Promise.all(ids.map(async (n) => [n, at(n === id ? page : (await read(n)).page)] as const));
+    const name = choice === 'other' ? size.map(layouts.said).join('x') : choice.replaceAll(' ', '');
+    return { name, pages: Object.fromEntries(all) };
+  }
+
   $effect(() => {
     if (!dialog) return;
     if (layouts.exporting && !dialog.open) {
       why = '';
       order = id === undefined ? [] : [id];
       adding = false;
+      choice = 'own';
       // Its last change first, or an older page would be written.
       void layouts.flush().then(() => layouts.refresh());
       dialog.showModal();
@@ -44,7 +78,8 @@
     try {
       await layouts.flush();
       if (layouts.error) throw new Error(layouts.error);
-      const { files } = await exportAs(id, as, as === 'pdf' ? pages.map((p) => p.id) : [], as === 'pdf' && beside);
+      const all = as === 'pdf' ? pages.map((p) => p.id) : [id];
+      const { files } = await exportAs(id, as, all, as === 'pdf' && beside, await sized(all));
       layouts.exporting = false;
       void layouts.refresh();
       onsaved(files);
@@ -60,11 +95,32 @@
   <div class="window-head lip">
     <button class="icon-btn flat" onclick={() => (layouts.exporting = false)} title="Close" aria-label="Close"><XMark /></button>
     <h2 id="exp-title">{as === 'pdf' ? `PDF of ${pages.length} page${pages.length === 1 ? '' : 's'}` : 'Export'}</h2>
-    <button class={['button primary', { busy: working }]} disabled={working} onclick={save}>{#if working}<i class="run"></i>{/if}{working ? 'Saving' : 'Export'}</button>
+    <button class={['button primary', { busy: working }]} disabled={working || !sizeOk} onclick={save}>{#if working}<i class="run"></i>{/if}{working ? 'Saving' : 'Export'}</button>
   </div>
   <div class="body scroll-well">
     <div class="segmented" role="radiogroup" aria-label="Kind of file">
       {#each FORMATS as f (f)}<button role="radio" aria-checked={as === f} class={{ on: as === f }} onclick={() => (as = f)}>{f.toUpperCase()}</button>{/each}
+    </div>
+    <div class="card">
+      <div class="line">
+        <span>Size</span>
+        <select bind:value={choice} aria-label="Size">
+          <option value="own">Its own, {layouts.sides(page.w, page.h)}</option>
+          {#each sizes as s (s.name)}<option value={s.name}>{land && s.name.includes(' x ') ? s.name.split(' x ').reverse().join(' x ') : s.name}</option>{/each}
+          <option value="other">Another size</option>
+        </select>
+      </div>
+      {#if choice === 'other'}
+        <div class="line sides">
+          <input type="text" inputmode="decimal" bind:value={typed[0]} onfocus={(e) => e.currentTarget.select()} aria-label="One side" autocomplete="off" />
+          <span class="dim">x</span>
+          <input type="text" inputmode="decimal" bind:value={typed[1]} onfocus={(e) => e.currentTarget.select()} aria-label="The other side" autocomplete="off" />
+          <span class="dim">{layouts.cm ? 'cm' : 'in'}</span>
+        </div>
+      {/if}
+      <p class="dim">
+        {#if !sizeOk}{layouts.cm ? '2.54 to 152.4 cm' : '1 to 60 inches'} a side.{:else}{Math.round(out.w * out.dpi).toLocaleString()} x {Math.round(out.h * out.dpi).toLocaleString()} pixels at {out.dpi} dpi.{#if size}{' '}All of the page, in the middle; the layout stays as it is.{/if}{/if}
+      </p>
     </div>
     {#if as === 'pdf'}
       <PdfPages {pages} keep="l{id}" stays="the layout stays" onchange={(p) => (order = p.map((l) => l.id))} />
@@ -83,7 +139,8 @@
         <LedKey on={beside} label="A JPEG beside it" onclick={() => (beside = !beside)} />
       </div>
     {:else if own}
-      <img class="own" src={thumbOf(own)} alt="" />
+      <!-- As the file will be: all of the page, in the middle of that size. -->
+      <img class="own" src={thumbOf(own)} alt="" style:aspect-ratio="{out.w} / {out.h}" style:background={fill} />
     {/if}
     <p class="dim">Saved to the layouts folder, in your export folder.</p>
     {#if !layouts.page.fill && (as === 'pdf' || as === 'jpeg')}<p class="dim">The page is clear. It stays so in a PNG or TIFF; here it is white.</p>{/if}
@@ -99,6 +156,31 @@
     max-height: calc(100dvh - 120px);
     padding: 14px 18px 20px;
     overflow-y: auto;
+  }
+
+  .card {
+    --under: var(--card);
+    display: grid;
+    gap: 6px;
+    padding: 8px 14px 12px;
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--raised-low);
+  }
+
+  .card .line {
+    min-height: 40px;
+  }
+
+  .card .sides {
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .sides input {
+    width: 72px;
+    font-size: 16px; /* smaller, and an iPhone zooms the page to it */
+    text-align: center;
   }
 
   .others {
@@ -137,7 +219,8 @@
   .own {
     justify-self: center;
     max-width: 100%;
-    max-height: 180px;
+    height: 180px;
+    object-fit: contain;
     box-shadow: 0 2px 9px rgb(0 0 0 / 0.35);
   }
 

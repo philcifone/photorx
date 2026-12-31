@@ -26,15 +26,7 @@ pub(super) enum Of {
 /// One page, drawn in full.
 pub(super) fn leaf(st: &AppState, of: Of, paper: &Paper) -> ApiResult<Leaf> {
     match of {
-        Of::Layout(id) => {
-            let (_, page, img) = layouts::drawn(st, id, false)?;
-            let px = img.dimensions();
-            Ok(crate::layout::leaf(
-                &page,
-                layouts::jpeg_of(img, page.dpi)?,
-                px,
-            ))
-        }
+        Of::Layout(id) => layouts::leaf(st, id, None),
         Of::Photo(id) => {
             let name: Option<String> = st
                 .db()

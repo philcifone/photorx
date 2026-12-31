@@ -69,7 +69,9 @@ export const sizeOf = (id: number, slot: string) => ask<{ w: number; h: number }
 /** The same for a photo as the library has it, on no layout yet. */
 export const sizeOfPhoto = (photo: number) => ask<{ w: number; h: number }>(`/api/photos/${photo}/size`);
 export const update = (id: number, slot: string) => ask<Slot>(`/${id}/photos/${slot}/update`, 'POST');
-export const exportAs = (id: number, as: Format, pages: number[], beside: boolean) => ask<{ files: string[] }>(`/${id}/export`, 'POST', { as, pages, beside });
+/** `size`: another one, as it is said in the files' names, and every page laid out for it. */
+export const exportAs = (id: number, as: Format, pages: number[], beside: boolean, size?: { name: string; pages: Record<number, Page> }) =>
+  ask<{ files: string[] }>(`/${id}/export`, 'POST', { as, pages, beside, size });
 
 export const pictureUrl = (id: number, s: Slot, long: number) => `/api/layouts/${id}/photos/${s.slot}/picture?long=${long}&e=${s.stamp}`;
 export const thumbOf = (l: Listed) => `/api/layouts/${l.id}/thumb?e=${l.stamp}`;

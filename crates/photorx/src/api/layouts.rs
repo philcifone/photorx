@@ -803,7 +803,7 @@ fn full_of(st: &AppState, c: &Copy) -> anyhow::Result<image::RgbImage> {
     let say = |e: ApiError| anyhow::anyhow!(e.1);
     let Some(photo) = c.photo else {
         let from = c.layout.context("the layout is gone")?;
-        return Ok(drawn(st, from, true).map_err(say)?.2);
+        return Ok(drawn(st, from, None, true).map_err(say)?.2);
     };
     let (path, kind, _) = photo_file(st, photo).map_err(say)?;
     let recipe = recipe_of(st, c).map_err(say)?;
@@ -891,6 +891,16 @@ struct Export {
     /// A JPEG beside the PDF, which the grid can show.
     #[serde(default)]
     beside: bool,
+    /// At another size: how it is said in the files' names ("5x7"), and the pages
+    /// laid out anew for it, by layout. Nothing of it is kept.
+    #[serde(default)]
+    size: Option<Sized>,
+}
+
+#[derive(Deserialize)]
+struct Sized {
+    name: String,
+    pages: std::collections::HashMap<i64, serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -899,20 +909,30 @@ struct Exported {
     files: Vec<String>,
 }
 
-/// A page drawn in full. A photo that is not there is named, and nothing made.
-/// `inside` another layout it has no bleed: that is for the sheet that is printed.
-pub(super) fn drawn(
+/// A page drawn in full, `as_` it is saved when that is none. A photo that is not
+/// there is named, and nothing made. `inside` another layout it has no bleed: that
+/// is for the sheet that is printed.
+fn drawn(
     st: &AppState,
     id: i64,
+    as_: Option<&str>,
     inside: bool,
 ) -> ApiResult<(String, Page, image::RgbImage)> {
-    drawn_by(st, id, inside, layout::full)
+    drawn_by(st, id, as_, inside, layout::full)
+}
+
+/// A layout as a page of a PDF.
+pub(super) fn leaf(st: &AppState, id: i64, as_: Option<&str>) -> ApiResult<crate::pdf::Leaf> {
+    let (_, page, img) = drawn(st, id, as_, false)?;
+    let px = img.dimensions();
+    Ok(layout::leaf(&page, jpeg_of(img, page.dpi)?, px))
 }
 
 /// The same by either way of drawing it: `layout::full`, or `full_clear`.
 fn drawn_by<T>(
     st: &AppState,
     id: i64,
+    as_: Option<&str>,
     inside: bool,
     draw: impl FnOnce(&Page, &mut layout::Photos<'_>) -> anyhow::Result<T>,
 ) -> ApiResult<(String, Page, T)> {
@@ -921,7 +941,7 @@ fn drawn_by<T>(
         let (name, page, _) = page_of(&conn, id)?;
         (name, page, copies(&conn, id)?, views(&conn, id)?)
     };
-    let mut page = Page::read(&page).map_err(|e| bad(format!("{e:#}")))?;
+    let mut page = Page::read(as_.unwrap_or(&page)).map_err(|e| bad(format!("{e:#}")))?;
     page.bleed &= !inside;
     let used: Vec<&str> = page.slots().collect();
     let gone: Vec<&str> = views
@@ -1008,10 +1028,26 @@ async fn export(
     if !req.pages.is_empty() && !req.pages.contains(&id) {
         return Err(bad("a layout's PDF has its own page"));
     }
+    let mut resized = std::collections::HashMap::new();
+    let mut ending = String::new();
+    if let Some(size) = &req.size {
+        if std::iter::once(&id)
+            .chain(&req.pages)
+            .any(|p| !size.pages.contains_key(p))
+        {
+            return Err(bad("a size is for every page"));
+        }
+        for (id, page) in &size.pages {
+            resized.insert(*id, checked(page)?);
+        }
+        ending = format!(" {}", size.name.trim());
+    }
     let dir = save_folder(&st, &headers, None)?.join("layouts");
     let st2 = st.clone();
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let files = tokio::task::spawn_blocking(move || -> ApiResult<Vec<PathBuf>> {
+        let as_ = |id: i64| resized.get(&id).map(String::as_str);
+        let stem = |name: &str| crate::edit::save::sanitize_name(&format!("{name}{ending}"));
         // A page with no fill, as a file that can be clear.
         let clear = matches!(req.format, As::Png | As::Tiff) && {
             let (_, page, _) = page_of(&st2.db(), id)?;
@@ -1020,32 +1056,27 @@ async fn export(
         // Everything is drawn before anything is written.
         let mut out: Vec<(String, Vec<u8>)> = Vec::new();
         if clear {
-            let (name, page, img) = drawn_by(&st2, id, false, layout::full_clear)?;
+            let (name, page, img) = drawn_by(&st2, id, as_(id), false, layout::full_clear)?;
             let (end, f, bytes) = match req.format {
                 As::Tiff => ("tif", Format::Tiff, layout::tiff(&img)?),
                 _ => ("png", Format::Png, layout::png(&img)?),
             };
-            let stem = crate::edit::save::sanitize_name(&name);
+            let stem = stem(&name);
             out.push((
                 format!("{stem}.{end}"),
                 glitchrx_core::dpi::set(bytes, f, page.dpi),
             ));
         } else if req.format == As::Pdf {
             let (name, _, _) = page_of(&st2.db(), id)?;
-            let stem = crate::edit::save::sanitize_name(&name);
+            let stem = stem(&name);
             let pages = if req.pages.is_empty() {
                 vec![id]
             } else {
                 req.pages
             };
-            // A layout is a page of its own size: there is no paper.
-            let paper = crate::pdf::Paper {
-                size: None,
-                landscape: None,
-            };
             let leaves = pages
                 .iter()
-                .map(|p| book::leaf(&st2, book::Of::Layout(*p), &paper))
+                .map(|p| leaf(&st2, *p, as_(*p)))
                 .collect::<ApiResult<Vec<_>>>()?;
             out.push((format!("{stem}.pdf"), crate::pdf::book(&leaves)));
             if req.beside {
@@ -1053,8 +1084,8 @@ async fn export(
                 out.extend(own.map(|(_, l)| (format!("{stem}.jpg"), l.jpeg)));
             }
         } else {
-            let (name, page, img) = drawn(&st2, id, false)?;
-            let stem = crate::edit::save::sanitize_name(&name);
+            let (name, page, img) = drawn(&st2, id, as_(id), false)?;
+            let stem = stem(&name);
             let (end, f) = match req.format {
                 As::Png => ("png", Format::Png),
                 As::Tiff => ("tif", Format::Tiff),
