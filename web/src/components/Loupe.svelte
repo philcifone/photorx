@@ -289,12 +289,14 @@
     }
   });
 
-  // Reset on every photo change, and warm the neighbors' previews so
-  // moving through a folder feels instant. photoRx: and when its edit
-  // changes here (Turn), whose picture may be another shape.
+  /** The picture shown, by its address: another photo's, or this one's after
+   *  an edit here (Turn), which may be another shape. */
+  const picture = $derived(thumbUrl(photo, 'p'));
+  // Reset when the picture is another one, and only then: marking photos on
+  // the strip makes a new list with the same photo in view, whose picture,
+  // already here, would not load again to be shown.
   $effect(() => {
-    void photo.id;
-    void photo.edited;
+    void picture;
     sharp = false;
     soft = false;
     pic = null;
@@ -303,13 +305,17 @@
     fullShown = false;
     zoom = null;
     pendingZ = null;
-    for (const n of [index + 1, index - 1]) {
-      if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
-    }
     const t = setTimeout(() => {
       if (!sharp) soft = true;
     }, DELAY_MS);
     return () => clearTimeout(t);
+  });
+
+  // The neighbors' previews, warmed, so moving on feels instant.
+  $effect(() => {
+    for (const n of [index + 1, index - 1]) {
+      if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
+    }
   });
 
   function go(delta: number) {
@@ -542,7 +548,7 @@
           class:shown={sharp}
           class:soft={softZoom}
           style={place(placed)}
-          src={thumbUrl(photo, 'p')}
+          src={picture}
           alt={photo.name}
           draggable="false"
           onload={() => (sharp = true)}
