@@ -44,6 +44,9 @@ which would have to open forever; one can come later.
   and the keys then work on those. Keywords and Export are among those keys.
 - **The green tab is where to go with what is chosen:** its icon is Edit, its drawer Edit and
   Layout. While photos are picked for a layout it is Add.
+- **The way in is one page, Layouts:** the ones the photo is on, as cards, then New layout,
+  which unfolds to a name, the sheets drawn to scale, the fields and Create. A sheet chosen is
+  outlined and fills the fields; the fields are what is made, so any other size is typed there.
 - **Layouts lie under their photos in the grid**, with a label of their own at the top left,
   as a RAW and its JPEG have one at the top right. Both can be open. A layout can go on the
   strip, and so on another layout, as a picture that follows it; never on itself.
@@ -77,7 +80,7 @@ which would have to open forever; one can come later.
   use. A plus adds other layouts as pages of the PDF (a front and a back).
 - **Found again** under its photos; with the filter's Layouts key, which shows them in the grid
   after a blank one that starts another (those of the folder, or in All photos all); and in
-  the size page of a photo that is on some, before the sizes. The `layouts/` folder is an ordinary folder: if the export folder is inside the library, the index finds
+  the Layouts page of a photo that is on some, before New layout. The `layouts/` folder is an ordinary folder: if the export folder is inside the library, the index finds
   the exported pictures, and they take stars, flags and labels like any photo. Edit layout
   on one opens its layout. The grid can't show a PDF, so exporting one can also save a JPEG
   beside it (a switch, on).
