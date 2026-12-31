@@ -69,6 +69,8 @@ export const SIZES: Pt[] = [
   [8, 8],
   [8, 10],
   [8.5, 11],
+  [11, 14],
+  [16, 20],
 ];
 export const newPage = (w: number, h: number, dpi: number): Page => ({ v: 1, w, h, dpi, fill: '#ffffff', items: [] });
 

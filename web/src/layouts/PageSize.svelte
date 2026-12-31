@@ -115,7 +115,7 @@
 
   /** Pixels an inch, all of the sheets by one scale. */
   let wide = $state(0);
-  const k = $derived(wide > 620 ? 11 : 8.5);
+  const k = $derived(wide > 620 ? 6.6 : 6.2);
   /** A layout's sheet as large as its card has room for. */
   const within = (l: Listed) => 112 / Math.max(l.w, l.h);
 
@@ -133,7 +133,6 @@
     <div class="title">
       <span class="mark"><LayoutTemplate size={21} strokeWidth={1.75} /></span>
       <h2 id="size-title">Layouts</h2>
-      <span class="rule"></span>
       <button class="raised close" onclick={oncancel} title="Not now (Escape)" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
     </div>
 
@@ -220,11 +219,11 @@
   .column {
     display: grid;
     gap: 16px;
-    max-width: 660px;
+    max-width: 700px;
     margin: 0 auto;
   }
 
-  /* As the Steps heading: a mark, the name, and a line to its key. */
+  /* As the Steps heading: a mark and the name, its key at the end. */
   .title {
     display: flex;
     align-items: center;
@@ -246,6 +245,7 @@
   }
 
   h2 {
+    flex: 1;
     font-size: 1.35rem;
   }
 
@@ -253,12 +253,6 @@
     flex: 1;
     font-size: 1.12rem;
     text-align: left;
-  }
-
-  .rule {
-    flex: 1;
-    height: 1px;
-    background: var(--accent);
   }
 
   .close {
@@ -473,6 +467,13 @@
   .create {
     min-height: 44px;
     font-size: 1.02rem;
+  }
+
+  /* All of the sheets in one row, where there is room. */
+  @media (min-width: 740px) {
+    .sheet {
+      min-width: 62px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
