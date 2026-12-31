@@ -37,6 +37,7 @@
   import EdgeTab from '../editor/components/EdgeTab.svelte';
   import ListHead from '../editor/components/ListHead.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
+  import { editable } from '../lib/theirs';
   import FillCard from './FillCard.svelte';
   import LayerEdit from './LayerEdit.svelte';
   import LedKey from './LedKey.svelte';
@@ -197,7 +198,9 @@
     <button class="raised glow lit wide" onclick={() => layouts.update(it.slot)}><RefreshCw size={17} strokeWidth={1.75} />Update: its edit changed in the library</button>
   {/if}
   <KeyWell square>
-    <button class="tool raised glow opens" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"} aria-label="Edit"><Aperture size={18} strokeWidth={1.75} /></button>
+    <!-- Gray for a file that is not edited here, and pressed it still says why. -->
+    {const theirs = $derived(!!slot?.kind && !editable({ kind: slot.kind }))}
+    <button class={['tool raised glow opens', { theirs }]} disabled={slot?.missing} aria-disabled={theirs || undefined} onclick={() => onedit(it.slot)} title={theirs ? 'Edited in glitchRx' : slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"} aria-label="Edit"><Aperture size={18} strokeWidth={1.75} /></button>
     <button class={['tool raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))} title="Crop" aria-label="Crop"><Crop size={18} strokeWidth={1.75} /></button>
     <button class={['tool raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Cut out: draw round the part that stays" aria-label="Cut"><Scissors size={18} strokeWidth={1.75} /></button>
     <span class="gap"></span>
@@ -488,6 +491,12 @@
     font-family: var(--font);
     font-size: 0.78rem;
     font-style: normal;
+  }
+
+  /* The gray of a key that cannot be used (rx-ui's depth.css). */
+  .raised.glow.theirs > :global(svg) {
+    color: color-mix(in srgb, var(--fg) 45%, transparent);
+    filter: none;
   }
 
   /* The mirrors apart from what changes the picture. */

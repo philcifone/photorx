@@ -22,6 +22,8 @@ export interface Slot {
   photo_id: number | null;
   layout_id: number | null;
   name: string;
+  /** The photo's; null for a layout. */
+  kind: string | null;
   missing: boolean;
   stamp: number;
   /** Its edit in the library is another by now. */

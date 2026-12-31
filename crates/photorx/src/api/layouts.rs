@@ -77,6 +77,8 @@ struct CopyView {
     /// Another layout, placed as a picture.
     layout_id: Option<i64>,
     name: String,
+    /// The photo's, so that the page knows whether it can be edited here.
+    kind: Option<String>,
     /// The file, or the layout, is gone.
     missing: bool,
     /// Which edit the picture shows: a new one is a new address.
@@ -147,7 +149,7 @@ fn views(conn: &Connection, id: i64) -> rusqlite::Result<Vec<CopyView>> {
             "SELECT l.slot, l.photo_id, coalesce(p.name, f.name, 'Layout'),
                     CASE WHEN l.photo_id IS NULL THEN f.id IS NULL ELSE p.missing_since IS NOT NULL END,
                     coalesce(l.updated_at, 0),
-                    l.photo_id IS NOT NULL AND l.library_at IS NOT e.updated_at, l.from_layout
+                    l.photo_id IS NOT NULL AND l.library_at IS NOT e.updated_at, l.from_layout, p.kind
              FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
              LEFT JOIN layouts f ON f.id = l.from_layout
              LEFT JOIN edits e ON e.photo_id = l.photo_id AND e.owner_id = 1
@@ -162,6 +164,7 @@ fn views(conn: &Connection, id: i64) -> rusqlite::Result<Vec<CopyView>> {
                 stamp: r.get(4)?,
                 changed: r.get(5)?,
                 layout_id: r.get(6)?,
+                kind: r.get(7)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
