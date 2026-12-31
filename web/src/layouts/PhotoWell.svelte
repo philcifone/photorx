@@ -16,7 +16,7 @@
 <style>
   .bar {
     flex: none;
-    padding: 10px 12px;
+    padding: 8px 12px;
   }
 
   .well {
@@ -55,8 +55,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 64px;
-    margin: 3px 0; /* clear of the well's own shade and light */
+    min-height: 68px;
+    margin: 2px 0; /* clear of the well's own shade and light */
     padding: 6px;
     overflow-x: auto;
     scrollbar-width: none;
@@ -79,7 +79,7 @@
   .row :global(.th) {
     position: relative;
     flex: none;
-    height: 46px;
+    height: 56px;
     padding: 0;
     border: 0;
     border-radius: 3px;
@@ -93,8 +93,8 @@
     display: block;
     height: 100%;
     width: auto;
-    min-width: 30px;
-    max-width: 92px;
+    min-width: 34px;
+    max-width: 100px;
     object-fit: cover;
     border-radius: inherit;
     -webkit-touch-callout: none;

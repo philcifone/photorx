@@ -86,7 +86,7 @@
   }
 
   .frames :global(.bar) {
-    padding: 10px 10px 2px;
+    padding: 8px 10px 2px;
     background: none;
     box-shadow: none;
   }
@@ -101,8 +101,8 @@
   }
 
   .on {
-    outline: 2.5px solid var(--accent);
-    outline-offset: 1.5px;
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .some .th:not(.on) {
@@ -115,7 +115,7 @@
     position: absolute;
     left: 22%;
     right: 22%;
-    bottom: -7px;
+    bottom: -6px;
     height: 3px;
     border-radius: 2px;
     background: var(--accent);

@@ -53,7 +53,7 @@
   let had = 0;
   const still = () => prefersReducedMotion.current || Math.abs(strip.list.length - had) > FEW;
   /** Before its picture is here it is as wide as most. */
-  const widthOf = (node: HTMLElement) => (node.querySelector('img')?.complete ? node.offsetWidth : 69);
+  const widthOf = (node: HTMLElement) => (node.querySelector('img')?.complete ? node.offsetWidth : 84);
   // Several at once come one after another.
   let arriving = 0;
   function arrivalDelay() {

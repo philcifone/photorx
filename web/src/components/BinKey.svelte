@@ -1,6 +1,5 @@
 <!-- The trash can at the strip's end: it takes every photo off. It lies in the
-     well after the last one, and with more than fit it stays at the end and they
-     go by under it, as the + on scanRx's strip does. The first tap slides its
+     well after the last one and goes by with them. The first tap slides its
      question out and lights it, the second does it; left alone for a few
      seconds, or with a tap anywhere else or Escape, it takes the question back. -->
 <script lang="ts">
@@ -17,6 +16,14 @@
   function tap() {
     if (asks) return onremove();
     asks = true;
+    // It is the row's last: the words come into sight as they slide out.
+    const row = key.parentElement!;
+    const until = performance.now() + 400;
+    const follow = () => {
+      row.scrollLeft = row.scrollWidth;
+      if (asks && performance.now() < until) requestAnimationFrame(follow);
+    };
+    requestAnimationFrame(follow);
   }
   $effect(() => {
     if (!asks) return;
@@ -42,17 +49,11 @@
 
 <style>
   button {
-    position: sticky;
-    right: 0;
-    z-index: 1;
     flex: none;
     display: flex;
     align-items: center;
     align-self: stretch;
     padding: 0 8px;
-    background: var(--under);
-    /* Over the row's own padding too, where photos would show. */
-    box-shadow: 0 0 0 6px var(--under);
     color: var(--key-ink);
     font-size: 0.92rem;
     white-space: nowrap;
