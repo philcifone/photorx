@@ -29,6 +29,7 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
+  import { tuck } from '../lib/tuck';
   import { work, DELAY_MS } from '../lib/work.svelte';
   import { ChevronLeft, ChevronRight, Flag, FlagOff, Undo2 } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
@@ -604,7 +605,7 @@
 
   <div class="cull" bind:clientHeight={deckH}>
     <div class="dash deck">
-    {@render strip?.()}
+    {#if strip}<div out:tuck>{@render strip()}</div>{/if}
     <CullBar
       bind:this={bar}
       decision={marks}

@@ -17,6 +17,7 @@
   import PhotoWell from '../layouts/PhotoWell.svelte';
   import { thumbUrl } from '../lib/api';
   import { strip } from '../lib/strip.svelte';
+  import { tuck } from '../lib/tuck';
   import { keyOf } from '../lib/strip';
   import BinKey from './BinKey.svelte';
 
@@ -102,7 +103,7 @@
   });
 </script>
 
-<div class="strip">
+<div class="strip" out:tuck>
   {#if !n && !layouts.adding}
     <!-- The add tab's shape and shading (editor's EdgeTab) on its side, small:
          it comes out from behind the strip. -->
