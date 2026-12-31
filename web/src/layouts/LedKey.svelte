@@ -2,7 +2,7 @@
      no <label> of its own. -->
 <script lang="ts">
   import type { ComponentProps } from 'svelte';
-  import SwitchKey from '../components/SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
 
   let { title, ...key }: ComponentProps<typeof SwitchKey> = $props();
 </script>

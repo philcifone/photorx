@@ -197,11 +197,6 @@ button {
   min-height: var(--touch);
   color: var(--accent);
 }
-/* A raised one's face lies up and to the left, with its side, in the target
-   (rx-ui's depth.css): the icon goes to the middle of the face. For rx-ui. */
-.icon-btn:not(.flat) > svg {
-  translate: calc(var(--key-dx) / -2) calc(var(--key-dy) / -2);
-}
 .icon-btn:disabled {
   opacity: 0.4;
   cursor: default;
@@ -222,43 +217,6 @@ button {
 
 .dim {
   color: var(--fg-dim);
-}
-
-/* RX-UI: a checkbox drawn as SwitchKey, for the one still inside rx-ui
-   (MaskScreen's "Read the original photo"). Goes with its next tag, where that is
-   a SwitchKey too. Nothing here uses it. */
-input[type='checkbox'].switch {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 26px;
-  margin: 0;
-  border-radius: 6px;
-  background:
-    linear-gradient(var(--key), var(--key)),
-    var(--under);
-  box-shadow:
-    inset calc(var(--light-x) * 1px) 1px 0 rgb(255 255 255 / var(--key-rim)),
-    var(--key-dx) var(--key-dy) 0 rgb(0 0 0 / var(--key-edge));
-  cursor: pointer;
-}
-input[type='checkbox'].switch:active {
-  transform: translate(var(--key-dx), var(--key-dy));
-  box-shadow: none;
-}
-input[type='checkbox'].switch::before {
-  content: '';
-  width: 20px;
-  height: 4px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--fg) 24%, transparent);
-}
-input[type='checkbox'].switch:checked::before {
-  background: var(--accent);
-  box-shadow: 0 0 6px 1px var(--accent);
 }
 
 /* Segmented control: a row of keys in a track (.keyseg's, below). */

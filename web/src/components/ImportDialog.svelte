@@ -4,7 +4,7 @@
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
-  import SwitchKey from './SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { cardThumb } from '../lib/api';
   import { folderName, gigabytes, inParts, SPLITS, today } from '../lib/card';
   import { found, importing } from '../lib/import.svelte';

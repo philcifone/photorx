@@ -8,7 +8,7 @@
   import XMark from 'rx-ui/XMark.svelte';
   import BottomCard from './BottomCard.svelte';
   import FolderPicker from './FolderPicker.svelte';
-  import SwitchKey from './SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import {
     backWith,
     getSettings,

@@ -38,7 +38,7 @@
   import { delivery } from '../../lib/saved.svelte';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
-  import SwitchKey from '../../components/SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { getSettings, SAVE_FORMATS, updateSettings, type SaveFormat } from '../../lib/api';
 
   const PREFS_KEY = 'photorx.export';

@@ -17,7 +17,7 @@
   import { nativeFolders } from '../lib/desktop';
   import FolderPicker from './FolderPicker.svelte';
   import PdfPages from './PdfPages.svelte';
-  import SwitchKey from './SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { bookOf, readPaper, type Leaf } from '../lib/book';
   import { working } from '../lib/work.svelte';
   import {

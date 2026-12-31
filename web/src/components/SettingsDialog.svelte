@@ -48,7 +48,7 @@
   import RemoveLibraryDialog from './RemoveLibraryDialog.svelte';
   import FolderPicker from './FolderPicker.svelte';
   import XMark from 'rx-ui/XMark.svelte';
-  import SwitchKey from './SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { app as editor } from '../editor/lib/app.svelte';
   import { setTheme, theme, type ThemeChoice } from '../lib/theme.svelte';
 

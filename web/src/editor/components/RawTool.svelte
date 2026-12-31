@@ -38,7 +38,7 @@
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
   import RawSlider from './RawSlider.svelte';
-  import SwitchKey from '../../components/SwitchKey.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { app } from '../lib/app.svelte';
   import { curveFn, parseCurve } from '../lib/curve';
   import type { RawSetting } from '../lib/types';
