@@ -298,7 +298,23 @@ matter.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
-- ○ More RAW formats (Nikon, Sony).
+- ○ **More RAW formats**, an ongoing thing. photoRx opens RAF, CR2 and DNG. The decoder it is
+  built on (rawler) reads many more, and is told about each camera by a small file of its own
+  (`vendor/rawler/data/cameras/`), so mostly it is photoRx that has to be told.
+  - **First, a seam: one profile for each format**, as scanRx's `profile.rs` is for a scanner.
+    It says the format's endings, how its stored picture and its facts are read, and its name
+    inside a `.phrx`. Today that is spread over `scan.rs`, `media.rs`, `meta.rs`,
+    `keywords.rs`, `glrx.rs`, `edit/phrx.rs` and the page's lists. Then a format is one
+    profile, one test file and its golden hash, which a contributor can add. A camera missing
+    from a format that works is a camera file, sent to rawler too.
+  - **Then CR3** (Canon mirrorless) **and NEF** (Nikon, mirrorless too), then ARW (Sony).
+    Nikon's High Efficiency NEFs (Z 8, Z 9, Z 6III and later) do not decode in rawler 0.8.0:
+    those would show the camera's own picture, and say why they cannot be developed.
+  - **After those, as asked for:** ORF (Olympus, OM), RW2 (Panasonic), PEF (Pentax), SRW
+    (Samsung), and others rawler has a decoder for.
+  - **Needs a real file of each**, that may be public (CC0): raw.pixls.us has them by camera,
+    or a friend's own photo. A compressed and an uncompressed one where the camera has both.
+    They go in a new `fixtures-2` release. None of the formats above has been tried yet.
 - ○ **Painting masks through the turn and tilts** (D-64): only if using
   masks on straightened photos asks for it.
 - ○ **Correcting the capture date and adding a location** (film scans, a
