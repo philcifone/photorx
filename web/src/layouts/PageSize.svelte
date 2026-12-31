@@ -1,42 +1,123 @@
-<!-- What size a new layout's page is: sheets drawn to scale, or one's own. For a
-     photo that is on layouts already, those first, to open one. -->
+<!-- The way to a layout, from photos: those the photo is on already, to open one,
+     and a new one, which unfolds: its name and its page. The sheets are drawn to
+     scale; one that is chosen fills the fields under them, and these are what is
+     made, so any other size is typed right there. -->
 <script lang="ts">
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import FileCheck from '@lucide/svelte/icons/file-check';
-  import Ruler from '@lucide/svelte/icons/ruler';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Plus from '@lucide/svelte/icons/plus';
+  import RectangleHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
+  import RectangleVertical from '@lucide/svelte/icons/rectangle-vertical';
   import X from '@lucide/svelte/icons/x';
-  import { tip } from 'rx-ui/hold';
+  import { onMount, untrack } from 'svelte';
+  import { quartOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { slide } from 'svelte/transition';
   import { thumbUrl } from '../lib/api';
   import { layouts } from './layouts.svelte';
-  import { thumbOf, type Listed } from './api';
-  import { SIZES } from './page';
+  import { sizeOfPhoto, thumbOf, type Listed } from './api';
+  import { SIZES, fitted } from './page';
 
-  let { existing, onmake, onopen, oncancel }: { /** Those the photo is on. */ existing: Listed[]; onmake: (w: number, h: number, dpi: number, fit: boolean) => void; onopen: (id: number) => void; oncancel: () => void } = $props();
+  let { existing, onmake, onopen, oncancel }: {
+    /** Those the photo is on. */
+    existing: Listed[];
+    onmake: (w: number, h: number, dpi: number, fit: boolean, name: string) => void;
+    onopen: (id: number) => void;
+    oncancel: () => void;
+  } = $props();
+
+  const photos = $derived(layouts.sizing?.photos ?? []);
+  const others = $derived(layouts.sizing?.layouts.length ?? 0);
+  const takes = $derived(
+    [photos.length && `${photos.length} photo${photos.length > 1 ? 's' : ''}`, others && `${others} layout${others > 1 ? 's' : ''}`].filter(Boolean).join(', '),
+  );
   /** One photo alone may have a page of its own size. */
-  const only = $derived(layouts.sizing?.photos.length === 1 && !layouts.sizing.layouts.length ? layouts.sizing.photos[0] : null);
-  let shape = $state(1.5);
+  const only = $derived(photos.length === 1 && !others ? photos[0] : null);
+
+  // With none to open there is nothing to choose first.
+  let making = $state(untrack(() => !existing.length));
+  let card = $state<HTMLElement>();
+  const ms = () => (prefersReducedMotion.current ? 0 : 260);
+  function unfold() {
+    making = !making;
+    if (making) setTimeout(() => card?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion.current ? 'auto' : 'smooth' }), ms());
+  }
+
+  let name = $state('');
   let busy = $state(false);
   $effect(() => {
     if (layouts.error) busy = false;
   });
-  function make(w: number, h: number, fit = false) {
-    busy = true;
-    onmake(w, h, dots, fit);
-  }
-  let wide = $state(0);
+
+  // --- the page: kept in inches, typed in either ---
+  let size = $state.raw<[number, number]>([5, 7]);
   let land = $state(false);
-  let custom = $state(false);
+  let cm = $state(false);
   let w = $state('5');
   let h = $state('7');
-  let cm = $state(false);
   let dpi = $state(String(layouts.dpi));
-  /** Pixels an inch, all of the sheets by one scale. */
-  const k = $derived(wide > 700 ? 20 : 12);
-  const sheets = $derived(SIZES.map(([a, b]) => (land ? [b, a] : [a, b])));
+  /** The photo's own size is chosen: one of its pixels to a dot. */
+  let fit = $state(false);
+  let px = $state.raw<{ w: number; h: number } | null>(null);
+  let shape = $state(1.5);
+
+  const sheets = $derived(SIZES.map(([a, b]): [number, number] => (land ? [b, a] : [a, b])));
   const dots = $derived(Math.round(Number(dpi)));
   const dotsOk = $derived(dots >= 36 && dots <= 1200);
-  const own = $derived([w, h].map((v) => Math.round((Number(v.replace(',', '.')) / (cm ? 2.54 : 1)) * 1000) / 1000));
-  const ownOk = $derived(own.every((v) => v >= 1 && v <= 60));
+  const sizeOk = $derived(size.every((v) => v >= 1 && v <= 60));
+  const pixels = $derived(sizeOk && dotsOk ? size.map((v) => Math.round(v * dots).toLocaleString()).join(' x ') : '');
+
+  const said = (inches: number) => String(Number((cm ? inches * 2.54 : inches).toFixed(2)));
+  function set(a: number, b: number) {
+    size = [a, b];
+    [w, h] = [said(a), said(b)];
+    if (a !== b) land = a > b;
+  }
+  function choose(a: number, b: number) {
+    fit = false;
+    set(a, b);
+  }
+  function chooseFit() {
+    fit = true;
+    if (!px || !dotsOk) return;
+    const page = fitted('', px, dots);
+    set(page.w, page.h);
+  }
+  function typed() {
+    fit = false;
+    const [a, b] = [w, h].map((v) => Math.round((Number(v.replace(',', '.')) / (cm ? 2.54 : 1)) * 1000) / 1000);
+    size = [a, b];
+    if (a && b && a !== b) land = a > b;
+  }
+  function turn(to: boolean) {
+    const [a, b] = size;
+    if (a !== b && a > b !== to) choose(b, a);
+    land = to;
+  }
+  function unit(to: boolean) {
+    cm = to;
+    if (sizeOk) [w, h] = [said(size[0]), said(size[1])];
+  }
+  onMount(() => {
+    if (only)
+      sizeOfPhoto(only.id).then(
+        (p) => ((px = p), fit && chooseFit()),
+        () => {}, // its page is still made right, only not said before
+      );
+  });
+
+  function make(e: SubmitEvent) {
+    e.preventDefault();
+    if (busy || !dotsOk || !sizeOk) return;
+    busy = true;
+    onmake(size[0], size[1], dots, fit, name.trim());
+  }
+
+  /** Pixels an inch, all of the sheets by one scale. */
+  let wide = $state(0);
+  const k = $derived(wide > 620 ? 11 : 8.5);
+  /** A layout's sheet as large as its card has room for. */
+  const within = (l: Listed) => 112 / Math.max(l.w, l.h);
 
   // Its keys are its own, not those of the photo or the grid under it.
   function keys(e: KeyboardEvent) {
@@ -47,199 +128,357 @@
 
 <svelte:window onkeydowncapture={keys} />
 
-<section class="size" bind:clientWidth={wide} aria-labelledby="size-title">
-  <div class="head">
-    {#if custom}
-      <button class="icon-btn flat" onclick={() => (custom = false)} title="Back to the sheets" aria-label="Back to the sheets" {@attach tip}><ArrowLeft size={22} strokeWidth={1.75} /></button>
-    {/if}
-    <h2 id="size-title">{custom ? 'Custom size' : existing.length ? 'Existing layouts' : 'What size is the page?'}</h2>
-    <button class="icon-btn flat" onclick={oncancel} title="Not now (Escape)" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
-  </div>
-  {#if existing.length && !custom}
-    <div class="papers">
-      {#each existing as l (l.id)}
-        <button class="paper" onclick={() => onopen(l.id)}><span style:width="{l.w * k}px" style:height="{l.h * k}px"><img src={thumbOf(l)} alt="" /></span><b>{l.name}</b></button>
-      {/each}
+<section class="size" aria-labelledby="size-title">
+  <div class="column" bind:clientWidth={wide}>
+    <div class="title">
+      <span class="mark"><LayoutTemplate size={21} strokeWidth={1.75} /></span>
+      <h2 id="size-title">Layouts</h2>
+      <span class="rule"></span>
+      <button class="raised close" onclick={oncancel} title="Not now (Escape)" aria-label="Close"><X size={20} strokeWidth={1.75} /></button>
     </div>
-    <h2>Create a new one</h2>
-  {/if}
-  <p class="dim">The size can be changed later.</p>
 
-  {#if custom}
-    <div class="card form">
-      <label>Width<input type="text" inputmode="decimal" bind:value={w} /></label>
-      <label>Height<input type="text" inputmode="decimal" bind:value={h} /></label>
-      <div class="segmented" role="radiogroup" aria-label="Unit">
-        <button role="radio" aria-checked={!cm} class={{ on: !cm }} onclick={() => (cm = false)}>in</button>
-        <button role="radio" aria-checked={cm} class={{ on: cm }} onclick={() => (cm = true)}>cm</button>
+    {#if existing.length}
+      <div class="made">
+        {#each existing as l (l.id)}
+          <button class="card one" onclick={() => onopen(l.id)} title="Open {l.name}">
+            <span class="stage"><img style:width="{l.w * within(l)}px" style:height="{l.h * within(l)}px" src={thumbOf(l)} alt="" /></span>
+            <b>{l.name}</b>
+            <span class="dim">{l.w} x {l.h} in</span>
+          </button>
+        {/each}
       </div>
-    </div>
-    {#if !ownOk}<p class="bad" role="status">A page is 1 to 60 inches each way{cm ? ' (2.54 to 152.4 cm)' : ''}.</p>{/if}
-  {:else}
-    <div class="segmented turn" role="radiogroup" aria-label="Which way">
-      <button role="radio" aria-checked={!land} class={{ on: !land }} onclick={() => (land = false)}>Portrait</button>
-      <button role="radio" aria-checked={land} class={{ on: land }} onclick={() => (land = true)}>Landscape</button>
-    </div>
-    <div class="papers">
-      {#if only}
-        <button class="paper" disabled={!dotsOk || busy} onclick={() => make(5, 7, true)} title="A page of the photo's own size, each of its pixels printed">
-          <span style:width="{(shape > 1 ? 10 : 10 * shape) * k}px" style:height="{(shape > 1 ? 10 / shape : 10) * k}px"><img src={thumbUrl(only, 'g')} alt="" onload={(e) => { const i = e.currentTarget as HTMLImageElement; shape = i.naturalWidth / i.naturalHeight; }} /></span><b>Fit the photo</b>
-        </button>
-      {/if}
-      {#each sheets as [a, b] (`${a}x${b}`)}
-        <button class="paper" disabled={!dotsOk || busy} onclick={() => make(a, b)}><span style:width="{a * k}px" style:height="{b * k}px"></span><b>{a} x {b}</b></button>
-      {/each}
-      <button class="paper own" onclick={() => (custom = true)}><span style:width="{5 * k}px" style:height="{7 * k}px"><Ruler size={22} strokeWidth={1.75} /></span><b>Custom</b></button>
-    </div>
-  {/if}
-
-  <div class="card form">
-    <label>DPI<input type="text" inputmode="numeric" bind:value={dpi} /></label>
-    <span class="dim">300 for prints</span>
-    {#if custom}
-      <button class="raised glow lit make" disabled={!ownOk || !dotsOk} onclick={() => make(own[0], own[1])} title="Make the page" aria-label="Make the page" {@attach tip}><FileCheck size={22} strokeWidth={1.75} /></button>
     {/if}
+
+    <form class="card new" bind:this={card} onsubmit={make}>
+      {#snippet heading()}
+        <span class="mark"><Plus size={20} strokeWidth={2} /></span>
+        <h3>New layout</h3>
+        {#if takes}<span class="dim">{takes}</span>{/if}
+      {/snippet}
+      {#if existing.length}
+        <button type="button" class="head" aria-expanded={making} onclick={unfold}>{@render heading()}<span class={['chevron', { up: making }]}><ChevronDown size={18} strokeWidth={2} /></span></button>
+      {:else}
+        <div class="head">{@render heading()}</div>
+      {/if}
+
+      {#if making}
+        <div class="body" transition:slide={{ duration: ms(), easing: quartOut }}>
+          <label class="field">Name<input type="text" bind:value={name} maxlength="80" placeholder="Untitled layout" autocomplete="off" /></label>
+
+          <div class="segmented way" role="radiogroup" aria-label="Which way">
+            <button type="button" role="radio" aria-checked={!land} class={{ on: !land }} onclick={() => turn(false)} title="Portrait" aria-label="Portrait"><RectangleVertical size={21} strokeWidth={1.75} /></button>
+            <button type="button" role="radio" aria-checked={land} class={{ on: land }} onclick={() => turn(true)} title="Landscape" aria-label="Landscape"><RectangleHorizontal size={21} strokeWidth={1.75} /></button>
+          </div>
+
+          <div class="stage sheets" role="radiogroup" aria-label="The page's size">
+            {#if only}
+              <button type="button" role="radio" aria-checked={fit} class={['sheet', { on: fit }]} onclick={chooseFit} title="A page of the photo's own size, each of its pixels printed">
+                <img style:width="{(shape > 1 ? 9 : 9 * shape) * k}px" style:height="{(shape > 1 ? 9 / shape : 9) * k}px" src={thumbUrl(only, 'g')} alt="" onload={(e) => { const i = e.currentTarget as HTMLImageElement; shape = i.naturalWidth / i.naturalHeight; }} />
+                <span>Fit the photo</span>
+              </button>
+            {/if}
+            {#each sheets as [a, b] (Math.min(a, b) * 100 + Math.max(a, b))}
+              {const on = $derived(!fit && a === size[0] && b === size[1])}
+              <button type="button" role="radio" aria-checked={on} class={['sheet', { on }]} onclick={() => choose(a, b)}><i style:width="{a * k}px" style:height="{b * k}px"></i><span>{a} x {b}</span></button>
+            {/each}
+          </div>
+
+          <div class="numbers">
+            <label>Width<input type="text" inputmode="decimal" bind:value={w} oninput={typed} aria-invalid={!sizeOk} /></label>
+            <label>Height<input type="text" inputmode="decimal" bind:value={h} oninput={typed} aria-invalid={!sizeOk} /></label>
+            <div class="segmented unit" role="radiogroup" aria-label="Unit">
+              <button type="button" role="radio" aria-checked={!cm} class={{ on: !cm }} onclick={() => unit(false)}>in</button>
+              <button type="button" role="radio" aria-checked={cm} class={{ on: cm }} onclick={() => unit(true)}>cm</button>
+            </div>
+            <label>DPI<input type="text" inputmode="numeric" bind:value={dpi} oninput={() => fit && chooseFit()} aria-invalid={!dotsOk} /></label>
+          </div>
+
+          <p class={!sizeOk || !dotsOk || layouts.error ? 'bad' : 'dim'} role="status">
+            {#if !sizeOk}A page is 1 to 60 inches each way{cm ? ' (2.54 to 152.4 cm)' : ''}.
+            {:else if !dotsOk}DPI is 36 to 1200.
+            {:else if layouts.error}{layouts.error}
+            {:else}{pixels} pixels. It can all be changed later.{/if}
+          </p>
+
+          <button class="button primary create" disabled={!sizeOk || !dotsOk || busy}>Create</button>
+        </div>
+      {/if}
+    </form>
   </div>
-  {#if !dotsOk}<p class="bad" role="status">DPI is 36 to 1200.</p>{/if}
-  {#if layouts.error}<p class="bad" role="status">{layouts.error}</p>{/if}
 </section>
 
 <style>
   .size {
     position: fixed;
-    inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0;
-    z-index: 52; /* over the editor and its add tab, at 50 */
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    padding: 30px 18px calc(24px + env(safe-area-inset-bottom));
+    inset: calc(var(--head-h) + env(safe-area-inset-top)) 0 0;
+    z-index: 52; /* over the editor and its add tab, at 50; the top bar goes over it */
+    padding: 18px 14px calc(24px + env(safe-area-inset-bottom));
     overflow-y: auto;
     background: var(--bg);
   }
 
-  .head {
+  .column {
+    display: grid;
+    gap: 16px;
+    max-width: 660px;
+    margin: 0 auto;
+  }
+
+  /* As the Steps heading: a mark, the name, and a line to its key. */
+  .title {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 11px;
+    padding: 0 0 0 4px;
+  }
+
+  .mark {
+    flex: none;
+    display: grid;
+    color: var(--accent);
+  }
+
+  h2,
+  h3 {
+    margin: 0;
+    font-family: var(--font-head);
+    font-weight: 400;
   }
 
   h2 {
-    margin: 0;
-    font-size: 1.3rem;
+    font-size: 1.35rem;
   }
 
-  p {
-    margin: 0;
+  h3 {
+    flex: 1;
+    font-size: 1.12rem;
+    text-align: left;
+  }
+
+  .rule {
+    flex: 1;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .card {
+    --under: var(--card);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--raised-low);
   }
 
   .dim {
     color: var(--fg-dim);
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
   }
 
-  .bad {
-    color: var(--danger);
-    font-size: 0.9rem;
+  /* The gray photos are looked at on, sunk into the card. */
+  .stage {
+    border-radius: 9px;
+    background: var(--stage);
+    box-shadow: var(--well);
   }
 
-  .turn {
-    width: 240px;
+  /* --- those there are --- */
+
+  .made {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
   }
 
-  .papers {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: flex-end;
-    gap: 20px 24px;
-    max-width: 960px;
-    margin: 8px 0;
-  }
-
-  .paper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    min-width: 78px;
-    padding: 0;
-    border: 0;
-    background: none;
+  .one {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 8px 8px 11px;
     color: var(--fg);
-    font-size: 0.92rem;
+    transition: translate 0.12s;
   }
 
-  .paper b {
-    max-width: 170px;
+  .one:active {
+    translate: 0 1px;
+  }
+
+  .one .stage {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 142px;
+    margin-bottom: 7px;
+  }
+
+  .one b {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 500;
   }
 
-  .paper > span {
-    display: grid;
-    place-items: center;
+  .one img,
+  .sheet img,
+  .sheet i {
+    display: block;
     background: #fffdf8;
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.3),
-      0 5px 14px rgb(0 0 0 / 0.28);
-    transition: translate 0.12s;
+      0 4px 11px rgb(0 0 0 / 0.28);
   }
 
-  .paper img {
-    display: block;
+  /* --- a new one --- */
+
+  .new {
+    scroll-margin-top: 12px;
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    min-height: 54px;
+    padding: 0 16px;
+    color: var(--fg);
   }
 
-  .paper:hover > span {
-    translate: 0 -3px;
+  .chevron {
+    display: grid;
+    color: var(--fg-dim);
+    transition: rotate 0.24s;
   }
 
-  .paper:active > span {
-    translate: 0 2px;
+  .chevron.up {
+    rotate: 180deg;
   }
 
-  .own > span {
-    border: 2px dashed var(--fg-dim);
-    background: none;
-    box-shadow: none;
-    color: var(--accent);
+  .body {
+    display: grid;
+    gap: 14px;
+    padding: 2px 14px 16px;
   }
 
-  .form {
-    --under: var(--card);
-    display: flex;
-    flex-wrap: wrap;
+  .field {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    justify-content: center;
-    gap: 12px 16px;
-    padding: 12px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--card);
-    box-shadow: var(--raised);
-  }
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: 9px;
+    gap: 14px;
+    padding-left: 2px;
   }
 
   input {
-    width: 72px;
-    height: 38px;
-    font-size: 16px;
+    width: 100%;
+    height: 40px;
+    font-size: 16px; /* or an iPhone zooms in on it */
+  }
+
+  input::placeholder {
+    color: var(--fg-dim);
+    opacity: 0.8;
+  }
+
+  input[aria-invalid='true'] {
+    outline: 1.5px solid var(--danger);
+  }
+
+  .sheets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 14px 12px;
+    padding: 18px 8px 12px;
+  }
+
+  .sheet {
+    display: grid;
+    justify-items: center;
+    gap: 9px;
+    min-width: 74px;
+    padding: 0;
+    color: var(--stage-fg);
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sheet :is(img, i) {
+    outline: 2.5px solid transparent;
+    outline-offset: 3px;
+    transition: outline-color 0.12s;
+  }
+
+  .sheet.on :is(img, i) {
+    outline-color: var(--accent);
+  }
+
+  .sheet > span {
+    opacity: 0.75;
+  }
+
+  .sheet.on > span {
+    font-weight: 600;
+    opacity: 1;
+  }
+
+  .numbers {
+    display: grid;
+    grid-template-columns: 1fr 1fr 92px 1fr;
+    align-items: end;
+    gap: 10px;
+  }
+
+  .numbers label {
+    display: grid;
+    gap: 5px;
+    padding-left: 1px;
+    color: var(--fg-dim);
+    font-size: 0.84rem;
+  }
+
+  .numbers input {
+    color: var(--fg);
     text-align: center;
   }
 
-  .make {
+  .way button {
     display: grid;
     place-items: center;
-    width: 56px;
-    height: 44px;
-    padding: 0;
+  }
+
+  .unit button {
+    padding: 4px 0;
+  }
+
+  p {
+    margin: 0;
+    text-align: center;
+  }
+
+  .bad {
+    color: var(--danger);
+    font-size: 0.86rem;
+  }
+
+  .create {
+    min-height: 44px;
+    font-size: 1.02rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron,
+    .one {
+      transition: none;
+    }
   }
 </style>

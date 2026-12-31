@@ -51,6 +51,7 @@ pub fn routes() -> Router<Shared> {
         )
         .route("/api/layouts/{id}/photos/{slot}/size", get(size_of))
         .route("/api/layouts/{id}/export", post(export))
+        .route("/api/photos/{id}/size", get(size_of_photo))
 }
 
 /// The longest page kept.
@@ -761,6 +762,24 @@ async fn size_of(
     Path((id, slot)): Path<(i64, String)>,
 ) -> ApiResult<Response> {
     let c = copy_of(&st, id, &slot)?;
+    size_answer(st, c).await
+}
+
+/// As a photo would be on a new layout: with its edit as it is now.
+async fn size_of_photo(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Response> {
+    let edit = db::edit(&st.db(), id)?;
+    let c = Copy {
+        slot: String::new(),
+        photo: Some(id),
+        layout: None,
+        setlist: edit.map(|e| e.setlist),
+        state: None,
+        at: None,
+    };
+    size_answer(st, c).await
+}
+
+async fn size_answer(st: Shared, c: Copy) -> ApiResult<Response> {
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let st2 = st.clone();
     let (w, h) = tokio::task::spawn_blocking(move || full_size_of(&st2, &c))

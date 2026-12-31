@@ -49,6 +49,7 @@
     tools = null,
     extra,
     over = false,
+    covered = false,
     tabEdge = $bindable(0),
   }: {
     /** Where you are (lib/crumbs.ts); none on the folder list. */
@@ -78,6 +79,8 @@
     tools?: Snippet | null;
     /** Over the photo view, which covers the page. */
     over?: boolean;
+    /** Over a page that covers even the editor (layouts/PageSize). */
+    covered?: boolean;
     /** Out: where the position line stops, px from the right (lineEnd). */
     tabEdge?: number;
   } = $props();
@@ -116,7 +119,7 @@
 
 <header
   id="top-bar"
-  class={{ 'over-photo': tools !== null, over }}
+  class={{ 'over-photo': tools !== null, over, covered }}
   style:--name-w={phone.current ? `${pullW}px` : null}
   style:--end-w={slimW ? `${slimW.toFixed(1)}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
@@ -237,6 +240,10 @@
   }
   header.over {
     z-index: 11; /* the photo view is 10 */
+  }
+
+  header.covered {
+    z-index: 53; /* the page of layouts is 52 */
   }
 
   /* The breadcrumbs, behind the tabs' feet, which hang over them. */

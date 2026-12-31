@@ -47,7 +47,7 @@ export class LayoutError extends Error {
 
 async function ask<T>(path: string, method = 'GET', body?: unknown, keepalive = false): Promise<T> {
   const text = body === undefined ? undefined : JSON.stringify(body);
-  const res = await fetch(`/api/layouts${path}`, {
+  const res = await fetch(path.startsWith('/api/') ? path : `/api/layouts${path}`, {
     method,
     headers: text === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: text,
@@ -59,13 +59,15 @@ async function ask<T>(path: string, method = 'GET', body?: unknown, keepalive = 
 }
 
 export const list = () => ask<Listed[]>('');
-export const create = (page: Page, photos: number[], layouts: number[] = []) => ask<Layout>('', 'POST', { page, photos, layouts });
+export const create = (page: Page, photos: number[], layouts: number[] = [], name = '') => ask<Layout>('', 'POST', { name, page, photos, layouts });
 export const read = (id: number) => ask<Layout>(`/${id}`);
 export const save = (id: number, name: string, page: Page, base: number) => ask<{ updated_at: number }>(`/${id}`, 'PUT', { name, page, base }, true);
 export const remove = (id: number) => ask<void>(`/${id}`, 'DELETE');
 export const add = (id: number, what: { photo: number } | { layout: number }) => ask<Slot>(`/${id}/photos`, 'POST', what);
 /** How large a photo's finished picture is, in its own pixels. */
 export const sizeOf = (id: number, slot: string) => ask<{ w: number; h: number }>(`/${id}/photos/${slot}/size`);
+/** The same for a photo as the library has it, on no layout yet. */
+export const sizeOfPhoto = (photo: number) => ask<{ w: number; h: number }>(`/api/photos/${photo}/size`);
 export const update = (id: number, slot: string) => ask<Slot>(`/${id}/photos/${slot}/update`, 'POST');
 export const exportAs = (id: number, as: Format, then: number[], beside: boolean) => ask<{ files: string[] }>(`/${id}/export`, 'POST', { as, then, beside });
 

@@ -102,6 +102,12 @@ fn a_layout_is_made_saved_edited_and_exported() {
         (whole["width"].as_f64().unwrap() / 4.0).round()
     );
 
+    // The library's own photo, whose edit is another; and one that is not there.
+    let of = |id: &Value| ask("GET", &format!("/api/photos/{id}/size"), Value::Null);
+    let (_, own) = of(&lake["photo_id"]);
+    assert_eq!((&own["w"], &own["h"]), (&whole["width"], &whole["height"]));
+    assert_eq!(of(&json!(999_999)).0, 404);
+
     // Placed on another layout it is a picture there; never on itself.
     let outer = json!({ "page": page(json!([])), "layouts": [made["id"]] });
     let (status, outer) = ask("POST", "/api/layouts", outer);

@@ -367,8 +367,8 @@
     goTo(gridHash);
     await layouts.remove(id);
   }
-  async function makeLayout(w: number, h: number, dpi: number, fit: boolean) {
-    const id = await layouts.make(w, h, dpi, fit);
+  async function makeLayout(w: number, h: number, dpi: number, fit: boolean, name: string) {
+    const id = await layouts.make(w, h, dpi, fit, name);
     if (id !== null) goTo(layoutHash(id));
   }
 
@@ -1087,6 +1087,7 @@
   );
   /** The last crumb but one, at a photo: back to where it was opened. */
   function leavePhoto() {
+    if (layouts.sizing) return void (layouts.sizing = null);
     if (copyOpen) return void closeCopy();
     if (onLayout) return goTo(gridHash);
     if (editing !== null) closeEdit();
@@ -1190,6 +1191,7 @@
     const href = (e.target as Element | null)?.closest?.('a[href^="#/"]')?.getAttribute('href');
     if (!href) return;
     e.preventDefault();
+    layouts.sizing = null;
     // Editing a file of its own (openLaunched), the address is already home's.
     if (href === location.hash && editing !== null) closeEdit();
     goTo(href);
@@ -1197,6 +1199,7 @@
 
   async function applyHash() {
     const page = location.hash.match(/^#\/layout\/(\d+)$/);
+    layouts.sizing = null;
     if (copyOpen) await closeCopy(); // Back, out of a layout's photo
     onLayout = page !== null;
     void layouts.go(page ? Number(page[1]) : null);
@@ -2032,9 +2035,9 @@
   <TopBar
     {crumbs}
     onback={leavePhoto}
-    count={onLayout || viewing ? 0 : lead && loupe === null ? lead.length + shown.length : importing.open !== null ? importing.cells.length : shown.length}
+    count={onLayout || viewing || layouts.sizing ? 0 : lead && loupe === null ? lead.length + shown.length : importing.open !== null ? importing.cells.length : shown.length}
     unit={!lead ? 'photos' : filter.edited ? 'shown' : lead.length === 1 ? 'layout' : 'layouts'}
-    total={onLayout || viewing || lead ? null : members ? bursted.cells.length : null}
+    total={onLayout || viewing || layouts.sizing || lead ? null : members ? bursted.cells.length : null}
     away={onLayout || importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
     scan={{
@@ -2047,7 +2050,9 @@
       onimport: () => (importing.window = 'copy'),
     }}
     onsettings={() => settingsDialog?.show()}
-    action={copyOpen && !editApp.maskTarget && !editApp.collage
+    action={layouts.sizing
+      ? { kind: 'export', enabled: false, title: 'There is no layout to export yet', run: () => {} }
+      : copyOpen && !editApp.maskTarget && !editApp.collage
       ? { kind: 'done', enabled: true, title: 'Back to the layout', run: closeCopy }
       : onLayout && !copyOpen
       ? { kind: 'export', enabled: !!layouts.open, title: 'Export the layout', run: () => (layouts.exporting = true) }
@@ -2071,12 +2076,14 @@
       : layouts.adding && loupe === null
       ? { kind: 'add', enabled: strip.list.length > 0, n: strip.list.length, title: `Add them to ${layouts.adding.name}`, run: addPicked }
       : { ways }}
-    extra={folderId !== null && importing.open === null && !strip.on && strip.list.length ? filmKey : undefined}
-    tools={copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
+    extra={!layouts.sizing && folderId !== null && importing.open === null && !strip.on && strip.list.length ? filmKey : undefined}
+    tools={layouts.sizing ? noKeys : copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
     over={(loupe !== null || !!viewing) && editing === null && !compare}
+    covered={!!layouts.sizing}
     bind:tabEdge
   />
 
+  {#snippet noKeys()}{/snippet}
   {#snippet editKeys()}<EditKeys />{/snippet}
   <!-- The strip, put away with photos on it: back out. Over its photos, shown
        under the one in view or not. -->

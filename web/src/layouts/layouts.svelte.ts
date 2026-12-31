@@ -85,12 +85,12 @@ class Layouts {
    * A new page with those photos in its strip: its id. A photo that is alone lies
    * on it at once; with `fit` the page is that photo, one of its pixels to a dot.
    */
-  async make(w: number, h: number, dpi: number, fit = false): Promise<number | null> {
+  async make(w: number, h: number, dpi: number, fit = false, name = ''): Promise<number | null> {
     const what = this.sizing;
     if (!what) return null;
     this.error = '';
     try {
-      const made = await api.create(newPage(w, h, dpi), what.photos.map((p) => p.id), what.layouts);
+      const made = await api.create(newPage(w, h, dpi), what.photos.map((p) => p.id), what.layouts, name);
       const [only] = made.photos;
       if (made.photos.length === 1) {
         const px = await api.sizeOf(made.id, only.slot);

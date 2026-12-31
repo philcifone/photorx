@@ -60,7 +60,7 @@ export class Pull {
   /** Escape shuts it, before what is under it hears the key. */
   escape = (e: KeyboardEvent): void => {
     if (!this.open || e.key !== 'Escape') return;
-    e.stopPropagation();
+    e.stopImmediatePropagation();
     this.settle(false);
   };
 }
