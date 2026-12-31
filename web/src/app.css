@@ -197,6 +197,11 @@ button {
   min-height: var(--touch);
   color: var(--accent);
 }
+/* A raised one's face lies up and to the left, with its side, in the target
+   (rx-ui's depth.css): the icon goes to the middle of the face. For rx-ui. */
+.icon-btn:not(.flat) > svg {
+  translate: calc(var(--key-dx) / -2) calc(var(--key-dy) / -2);
+}
 .icon-btn:disabled {
   opacity: 0.4;
   cursor: default;
