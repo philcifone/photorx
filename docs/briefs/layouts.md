@@ -109,7 +109,8 @@ which would have to open forever; one can come later.
 - **A photo arrives whole.** It can be cropped to a frame, or cut out with the mask
   tools. Photos, words and shapes can be turned; photos can be flipped, left to right
   and top to bottom. Its card has small square keys in a well (Edit, Crop, Cut, and the two
-  flips), then Size and Turn as sliders. A small key takes a crop off while Crop is on, and a
+  flips), then Size, Turn and Opacity as sliders; a shape has those
+  three as well, words their own Size, and a line no Size. A small key takes a crop off while Crop is on, and a
   cutout while Cut is.
 - **One fill tool, for whatever has a color:** the background, words, a shape's inside and
   its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)

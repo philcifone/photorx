@@ -88,6 +88,9 @@ pub struct Item {
     /// Clockwise, in degrees, about its middle.
     #[serde(default)]
     pub angle: f64,
+    /// 0 to 1, for all of it as one.
+    #[serde(default = "one")]
+    pub opacity: f64,
     #[serde(flatten)]
     pub what: What,
 }
@@ -174,6 +177,10 @@ impl Page {
         page.fill.iter().try_for_each(check)?;
         for item in &page.items {
             near(&[item.angle], 360.0)?;
+            ensure!(
+                (0.0..=1.0).contains(&item.opacity),
+                "opacity goes from 0 to 1"
+            );
             match &item.what {
                 What::Photo(p) => {
                     near(&p.center, 10.0)?;
@@ -544,7 +551,8 @@ fn draw(
         let ground = Turned::new((b + w / 2.0, b + h / 2.0), (w, h), 0.0);
         sheet.pour(&all, &vec![1.0; all.len()], fill, &ground);
     }
-    for item in page.items.iter().filter(|i| !i.off) {
+    for item in page.items.iter().filter(|i| !i.off && i.opacity > 0.0) {
+        let through = item.opacity as f32;
         match &item.what {
             What::Photo(p) => {
                 let near = TOUCHES * ppi;
@@ -561,7 +569,13 @@ fn draw(
                     fw += if right { b } else { 0.0 };
                     fh += if below { b } else { 0.0 };
                 }
-                place(&mut sheet, p, item.angle, (x + b, y + b, fw, fh), photos)?;
+                place(
+                    &mut sheet,
+                    p,
+                    (item.angle, through),
+                    (x + b, y + b, fw, fh),
+                    photos,
+                )?;
             }
             What::Text { text, color } => {
                 let (tw, th) = (text.width * long, text.height() * long);
@@ -578,7 +592,8 @@ fn draw(
                 }
                 let area = sheet.part(&points, 0.0);
                 if !area.is_empty() {
-                    let cover = filled(&area, lines);
+                    let mut cover = filled(&area, lines);
+                    fade(&mut cover, through);
                     sheet.pour(&area, &cover, color, &on);
                 }
             }
@@ -612,18 +627,32 @@ fn draw(
                 if area.is_empty() {
                     continue;
                 }
+                let border = line_color.as_ref().filter(|_| *line > 0.0).map(|color| {
+                    let d = drawn(&turned, false, *line).reframed(&frame);
+                    let mut cover = stencil(&d, &area);
+                    fade(&mut cover, through);
+                    (color, cover)
+                });
                 if let Some(fill) = fill {
                     let d = drawn(&turned, true, 0.0).reframed(&frame);
-                    sheet.pour(&area, &stencil(&d, &area), fill, &on);
+                    let mut cover = stencil(&d, &area);
+                    fade(&mut cover, through);
+                    // What shows through shows through both as one: under its border
+                    // there is none of the inside.
+                    if let Some((_, over)) = border.as_ref().filter(|_| through < 1.0) {
+                        for (c, o) in cover.iter_mut().zip(over) {
+                            *c *= (1.0 - o / through) / (1.0 - o);
+                        }
+                    }
+                    sheet.pour(&area, &cover, fill, &on);
                 }
-                if let Some(color) = line_color.as_ref().filter(|_| *line > 0.0) {
-                    let d = drawn(&turned, false, *line).reframed(&frame);
+                if let Some((color, cover)) = border {
                     // Its gradient runs over the border's own box.
                     let wide = Turned {
                         size: (size.0 + line * long, size.1 + line * long),
                         ..on
                     };
-                    sheet.pour(&area, &stencil(&d, &area), color, &wide);
+                    sheet.pour(&area, &cover, color, &wide);
                 }
             }
         }
@@ -632,11 +661,19 @@ fn draw(
     Ok((img.context("the page's size")?, sheet.solid))
 }
 
-/// A photo in its frame at `(x, y, w, h)`, in the sheet's pixels.
+/// That much of a cover.
+fn fade(cover: &mut [f32], through: f32) {
+    if through < 1.0 {
+        cover.iter_mut().for_each(|c| *c *= through);
+    }
+}
+
+/// A photo in its frame at `(x, y, w, h)`, in the sheet's pixels, turned and as
+/// solid as it is.
 fn place(
     sheet: &mut Sheet,
     p: &Placed,
-    angle: f64,
+    (angle, through): (f64, f32),
     (x, y, w, h): (f64, f64, f64, f64),
     photos: &mut Photos<'_>,
 ) -> Result<()> {
@@ -660,7 +697,8 @@ fn place(
     }
     let Some(photo) = photos(&p.slot, (w / cw).max(h / ch))? else {
         // Its file is not there: its place, in gray.
-        let cover = filled(&area, vec![on.corners()]);
+        let mut cover = filled(&area, vec![on.corners()]);
+        fade(&mut cover, through);
         sheet.lay(&area, &cover, |_| [128.0; 3]);
         return Ok(());
     };
@@ -716,6 +754,7 @@ fn place(
         let inside = stencil(&drawn(&line, true, 0.0), &area);
         cover.iter_mut().zip(inside).for_each(|(c, i)| *c *= i);
     }
+    fade(&mut cover, through);
     let (mw, mh) = (part.width() as usize, part.height() as usize);
     let raw = part.as_raw();
     let at = |x: usize, y: usize| {

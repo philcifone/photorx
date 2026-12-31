@@ -43,7 +43,7 @@
   import LedKey from './LedKey.svelte';
   import type { Arm } from './LayoutStage.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, clamp, freshId, nameOf, percent, sizedTo, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
+  import { OVER, boxFor, clamp, freshId, longOf, nameOf, percent, sizedTo, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
   let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onadd, onedit }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; /** Photos are picked in the grid. */ onadd: () => void; onedit: (slot: string) => void } = $props();
 
@@ -152,15 +152,18 @@
   function setBorder(it: ShapeItem, color: Fill | undefined, done: boolean) {
     layouts.change({ ...it, line: color ? it.line || THIN : undefined, line_color: color, ...(!color && !it.fill ? { fill: it.line_color } : {}) }, done);
   }
-  // --- a photo's size: its longer side, a share of the page's, finer where it is small ---
+  // --- a size: the longer side, a share of the page's, finer where it is small ---
   const [SMALL, LARGE] = [0.05, 2];
   const longAt = (p: number) => SMALL * (LARGE / SMALL) ** (p / SLIDER_STEPS);
   const sizeAt = (long: number) => Math.round((Math.log(clamp(long, SMALL, LARGE) / SMALL) / Math.log(LARGE / SMALL)) * SLIDER_STEPS);
   /** The longest its size can read on this page, "10.25 x 13.67 in", in digits' widths:
    *  its points and spaces are half of one. */
   const sizeChars = $derived(2 * (Math.floor(Math.max(page.w, page.h) * LARGE * (layouts.cm ? 2.54 : 1)).toString().length + 3) + 3);
-  /** Its printed size, as sides of the page. */
-  const printed = (it: PhotoItem) => layouts.sides(it.size[0] * Math.max(page.w, page.h), it.size[1] * Math.max(page.w, page.h));
+  /** Its printed size: the page being in inches, so is its box. */
+  function printed(it: Item): string {
+    const b = boxFor(it, page);
+    return layouts.sides(b.w, b.h);
+  }
   const settle = () => layouts.set(layouts.page);
 
   /** A photo whole in its frame again: the frame grows back about its middle, and it
@@ -173,6 +176,35 @@
   const zoomAt = (p: number) => 8 ** (p / SLIDER_STEPS);
 
 </script>
+
+{#snippet size(it: PhotoItem | ShapeItem)}
+  <SliderRow
+    name="Size"
+    pos={sizeAt(longOf(it, page))}
+    max={SLIDER_STEPS}
+    value={printed(it)}
+    chars={sizeChars}
+    at={(p) => printed(sizedTo(it, longAt(p), page))}
+    oninput={(p) => layouts.change(sizedTo(it, longAt(p), page), false)}
+    onchange={settle}
+  />
+{/snippet}
+
+{#snippet opacity(it: Item)}
+  {const now = $derived(Math.round((it.opacity ?? 1) * 100))}
+  <SliderRow
+    name="Opacity"
+    pos={now}
+    max={100}
+    defaultPos={100}
+    value="{now}%"
+    chars={4}
+    rest={now === 100}
+    oninput={(p) => layouts.change({ ...it, opacity: p < 100 ? p / 100 : undefined }, false)}
+    onchange={settle}
+    onreset={() => layouts.change({ ...it, opacity: undefined })}
+  />
+{/snippet}
 
 {#snippet turn(it: Item)}
   <SliderRow
@@ -211,16 +243,7 @@
     <div class="undo"><span class="dim">Cut out</span><button class="raised glow reset" onclick={() => layouts.change({ ...it, cut: undefined })} title="The whole photo again" aria-label="Undo the cut"><RotateCcw size={16} strokeWidth={1.75} /></button></div>
   {/if}
   {const scale = $derived(layouts.scale(it))}
-  <SliderRow
-    name="Size"
-    pos={sizeAt(Math.max(...it.size))}
-    max={SLIDER_STEPS}
-    value={printed(it)}
-    chars={sizeChars}
-    at={(p) => printed(sizedTo(it, longAt(p)))}
-    oninput={(p) => layouts.change(sizedTo(it, longAt(p)), false)}
-    onchange={settle}
-  />
+  {@render size(it)}
   {#if scale !== null && scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
   {#if mine && cropping}
     <!-- Its key takes the crop off: in the value's column, so the sliders line up. -->
@@ -277,6 +300,7 @@
       onchange={settle}
     />
   {/if}
+  {@render size(it)}
 {/snippet}
 
 <div class="list" bind:this={list}>
@@ -317,6 +341,7 @@
             {@render shapeCard(it)}
           {/if}
           {@render turn(it)}
+          {@render opacity(it)}
           <div class="ends">
             <button class="icon" {@attach tip} onclick={() => layouts.shift(it.id, -1)} disabled={i === 0} title="Move up: further back" aria-label="Move {name} up"><ChevronUp size={20} strokeWidth={1.75} /></button>
             <button class="icon" {@attach tip} onclick={() => layouts.shift(it.id, 1)} disabled={i === items.length - 1} title="Move down: nearer the front" aria-label="Move {name} down"><ChevronDown size={20} strokeWidth={1.75} /></button>

@@ -96,6 +96,30 @@ fn a_photo_is_flipped_top_to_bottom_with_its_cutout() {
 }
 
 #[test]
+fn a_thing_shows_through_as_one() {
+    let half = make(&page(
+        &format!(r#"{{{PHOTO},"size":[0.5,0.25],"opacity":0.5}}"#),
+        "",
+    ));
+    let [r, g, b] = half.get_pixel(110, 100).0;
+    assert!(r.abs_diff(228) < 2 && g.abs_diff(128) < 2 && b.abs_diff(128) < 2);
+    // Black inside, a wide white border over it: in the border none of the inside shows.
+    let shape = r##"{"kind":"shape","shape":"rect","center":[0.5,0.5],"size":[0.4,0.3],"fill":"#000000","line":0.05,"line_color":"#ffffff","opacity":0.5}"##;
+    let img = make(&page(shape, ""));
+    assert!(img.get_pixel(200, 100).0[0].abs_diff(128) < 2);
+    // Its left side is at 120, its border 20 wide about that.
+    assert_eq!(img.get_pixel(125, 100).0, [255; 3]);
+    assert_eq!(img.get_pixel(115, 100).0, [255; 3]);
+    let none = make(&page(
+        &format!(r#"{{{PHOTO},"size":[0.5,0.25],"opacity":0}}"#),
+        "",
+    ));
+    assert_eq!(none.get_pixel(110, 100).0, [255; 3]);
+    let wrong = r#"{"v":1,"w":4,"h":2,"dpi":100,"items":[{"kind":"photo","slot":"p1","center":[0.5,0.5],"size":[0.5,0.25],"opacity":2}]}"#;
+    assert!(Page::read(wrong).is_err());
+}
+
+#[test]
 fn a_gradient_runs_its_length_about_its_middle() {
     let g = |more: &str| {
         let mut p = page("", "");

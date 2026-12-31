@@ -27,6 +27,8 @@ interface Base {
   off?: boolean;
   /** Clockwise, in degrees. */
   angle?: number;
+  /** 0 to 1; without it, 1. */
+  opacity?: number;
 }
 export type PhotoItem = Base & {
   kind: 'photo';
@@ -259,10 +261,16 @@ export function zoomed(it: PhotoItem, z: number): PhotoItem {
   return { ...it, crop: [round(clamp(x + (w - nw) / 2, 0, 1 - nw)), round(clamp(y + (h - nh) / 2, 0, 1 - nh)), round(nw), round(nh)] };
 }
 
-/** The photo with its longer side so long, a share of the page's, about its middle. */
-export function sizedTo(it: PhotoItem, long: number): PhotoItem {
-  const k = long / Math.max(...it.size);
-  return { ...it, size: [round(it.size[0] * k), round(it.size[1] * k)] };
+/** Its longer side, as a share of the page's, and the thing made so long about its
+ *  middle, in its shape. A border keeps its width. */
+export function longOf(it: Item, s: Size): number {
+  const b = boxFor(it, s);
+  return Math.max(b.w, b.h) / Math.max(s.w, s.h);
+}
+export function sizedTo<T extends PhotoItem | ShapeItem>(it: T, long: number, s: Size): T {
+  const [b, k] = [boxFor(it, s), long / Math.max(1e-6, longOf(it, s))];
+  const [x, y] = middle(b);
+  return setBox(it, { x: x - (b.w * k) / 2, y: y - (b.h * k) / 2, w: b.w * k, h: b.h * k }, s);
 }
 
 /** Whether a tap at `p` lands on it: its whole box, or its edge alone when it is only a border. */

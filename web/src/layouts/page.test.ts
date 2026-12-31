@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, beside, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, reined, resizedPage, same, scaleOf, sizedTo, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, beside, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, longOf, middle, newPage, pageOf, placedPhoto, pulledTo, reined, resizedPage, same, scaleOf, sizedTo, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -41,9 +41,14 @@ describe('the photo in its frame', () => {
     expect([y, h]).toEqual([expect.closeTo(0.45, 3), expect.closeTo(0.25, 3)]);
   });
   it('is made as large as it is told, in its shape and place', () => {
-    const it = sizedTo(photo({ size: [0.2, 0.3] }), 0.6);
+    const it = sizedTo(photo({ size: [0.2, 0.3] }), 0.6, S);
     expect(it.size).toEqual([0.4, 0.6]);
     expect(it.center).toEqual([0.5, 0.5]);
+    // A loop too, its points about its middle.
+    const loop = { id: 'l', kind: 'shape', shape: 'path', points: [[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]], loop: true, fill: '#000000', line: 0.01 } as unknown as ShapeItem;
+    const large = sizedTo(loop, longOf(loop, S) * 2, S);
+    expect((large as unknown as { points: number[][] }).points).toEqual([[0.3, 0.3], [0.7, 0.3], [0.5, 0.7]]);
+    expect(large.line).toBe(0.01);
   });
   it('zooms about its middle', () => {
     expect(zoomed(photo(), 2).crop).toEqual([0.25, 0.25, 0.5, 0.5]);

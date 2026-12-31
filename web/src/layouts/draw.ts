@@ -61,10 +61,31 @@ function drawPhoto(ctx: Ctx, it: PhotoItem, b: Rect, pic: Picture) {
   ctx.drawImage(pic, x * nw, y * nh, w * nw, h * nh, at.x, at.y, b.w, b.h);
 }
 
+/** Where a thing that shows through is drawn first, to be laid on as one. */
+let glass: HTMLCanvasElement | null = null;
+
 function drawItem(ctx: Ctx, it: Item, s: Size, picture: (slot: string) => Picture) {
+  const alpha = ctx.globalAlpha * (it.opacity ?? 1);
+  // Its border lies over its inside: each let through alone, the inside would show in it.
+  if (alpha < 1 && it.kind === 'shape' && it.fill && it.line) {
+    glass ??= document.createElement('canvas');
+    // Also clears it.
+    [glass.width, glass.height] = [ctx.canvas.width, ctx.canvas.height];
+    const on = glass.getContext('2d');
+    if (!on) return;
+    on.setTransform(ctx.getTransform());
+    drawItem(on, { ...it, opacity: undefined }, s, picture);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(glass, 0, 0);
+    ctx.restore();
+    return;
+  }
   const b = boxFor(it, s, linesOf(it));
   const [cx, cy] = middle(b);
   ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.translate(cx, cy);
   if (it.angle) ctx.rotate((it.angle * Math.PI) / 180);
   if (it.kind === 'photo') drawPhoto(ctx, it, b, picture(it.slot));
