@@ -53,7 +53,7 @@ which would have to open forever; one can come later.
   layout's strip is off its page too, one change that Undo takes back, and an empty strip stays:
   the page may have words.
 - **The green tab is where to go with what is chosen:** one photo goes straight to Edit, which
-  has a Layout key; the strip's pull a drawer down, Edit and Layout. Where there is nothing to edit it stays there, off: on the Layouts page, and while
+  has a Layout key; the strip's pull a drawer down: Edit, Layout and Export. Where there is nothing to edit it stays there, off: on the Layouts page, and while
   photos are picked for a layout, which the green check in the strip then adds.
 - **A layout's page is laid out as the edit page.** On a phone what is on the page is a sheet
   with the same handle: up, down, or away for the page alone; with the strip out it stops
@@ -119,13 +119,18 @@ which would have to open forever; one can come later.
 - **Bleed**, a switch, off: 1/8 inch more on each side, crop marks, and photos that
   touch the edge continue past it.
 - **Export**: PDF, JPEG, PNG or TIFF, to `layouts/` in the export folder, made at first
-  use. A plus adds other layouts as pages of the PDF (a front and a back).
+  use. The PDF's pages are listed, each moved up or down or taken out; Add a layout puts
+  others among them (a front and a back). **Several at once** go through the grid's Export,
+  the one place for a PDF: with layouts on the strip, Export in the green tab's drawer makes
+  each a page of its own size, among the photos, in the strip's order. Both windows have the
+  same list, and the server makes both the same way, so a layout in a `.phrx` would be one
+  more kind of page there.
 - **Found again** under its photos; with the filter's Layouts key, which shows them in the grid
   after a blank one that starts another (those of the folder, or in All photos all); and in
   the Layouts page of a photo that is on some, before New layout. The `layouts/` folder is an ordinary folder: if the export folder is inside the library, the index finds
   the exported pictures, and they take stars, flags and labels like any photo. Edit layout
   on one opens its layout. The grid can't show a PDF, so exporting one can also save a JPEG
-  beside it (a switch, on).
+  beside it (an LED key, on).
 - **Save the photos as projects too**, a switch with its size: a `.phrx` of each photo in
   `layouts/NAME/`. If an original goes missing, the layout uses it. Not plain copies: a
   copy has its original's fingerprint, so if the original were deleted the index would

@@ -37,7 +37,8 @@ Updated 2026-12-31.
   the strip to add photos), and its page's settings behind a Canvas key, in inches or
   centimeters, with None for the background. Then: the film key in the grid and nearly everywhere,
   photos taken off any strip alike, marks on the strip under a photo, the green tab without its
-  arrow, and nothing dragged out of reach on a layout. Phil's next notes come after trying these.
+  arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
+  or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Phil's next notes come after trying these.
 
 ## Watching
 

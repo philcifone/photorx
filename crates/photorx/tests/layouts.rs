@@ -135,27 +135,65 @@ fn a_layout_is_made_saved_edited_and_exported() {
         .iter()
         .find(|l| l["id"] == outer["id"]);
     assert_eq!(on.unwrap()["photos"], json!([lake["photo_id"]]));
-    let (status, said) = ask(
-        "POST",
-        &format!("{there}/export"),
-        json!({ "as": "png", "then": [] }),
-    );
+    let (status, said) = ask("POST", &format!("{there}/export"), json!({ "as": "png" }));
     assert_eq!(status, 200, "{said}");
 
     // Exported, and again over its own file.
     let (status, first) = ask(
         "POST",
         &format!("{at}/export"),
-        json!({ "as": "pdf", "then": [], "beside": true }),
+        json!({ "as": "pdf", "beside": true }),
     );
     assert_eq!(status, 200, "{first}");
     assert_eq!(first["files"].as_array().unwrap().len(), 2);
     let (_, again) = ask(
         "POST",
         &format!("{at}/export"),
-        json!({ "as": "pdf", "then": [], "beside": true }),
+        json!({ "as": "pdf", "beside": true }),
     );
     assert_eq!(first, again);
+
+    // Its pages in another order, never without its own.
+    let (inner, other) = (&made["id"], &outer["id"]);
+    let export = |pages: Value| {
+        let body = json!({ "as": "pdf", "pages": pages });
+        ask("POST", &format!("{at}/export"), body)
+    };
+    assert_eq!(export(json!([other, inner])).0, 200);
+    assert_eq!(export(json!([other])).0, 400);
+
+    // Photos and layouts as the pages of one PDF, asked for and then asked after.
+    let book = |pages: Value| {
+        let body = json!({ "pages": pages, "paper": "letter", "name": "All.pdf" });
+        let (status, mut far) = ask("POST", "/api/book", body);
+        assert_eq!(status, 200, "{far}");
+        while far["link"].is_null() && far["error"].is_null() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let id = far["id"].as_str().unwrap().to_owned();
+            far = ask("GET", &format!("/api/book/{id}"), Value::Null).1;
+        }
+        far
+    };
+    let far = book(json!([{ "layout": outer["id"] }, { "photo": lake["photo_id"] }]));
+    assert_eq!(
+        (&far["done"], &far["pages"]),
+        (&json!(2), &json!(2)),
+        "{far}"
+    );
+    let url = far["link"]["url"].as_str().unwrap();
+    assert!(url.ends_with("/All.pdf"));
+    // The layout at its own 2 by 3 inches, then the photo on paper.
+    let (status, file) = s.send("GET", url, true, "");
+    assert_eq!(status, 200);
+    let own = file
+        .find("/MediaBox [0 0 144.00 216.00]")
+        .expect("the layout's page");
+    let on_paper = file
+        .find("[0 0 792.00 612.00]")
+        .or(file.find("[0 0 612.00 792.00]"));
+    assert!(on_paper.expect("the photo's page") > own);
+    let gone = book(json!([{ "photo": 9999 }]));
+    assert!(gone["error"].is_string() && gone["link"].is_null());
 
     // A page with no fill is clear in a PNG and a TIFF.
     let (_, bare) = ask(
@@ -167,7 +205,7 @@ fn a_layout_is_made_saved_edited_and_exported() {
         let (status, made) = ask(
             "POST",
             &format!("/api/layouts/{}/export", bare["id"]),
-            json!({ "as": kind, "then": [] }),
+            json!({ "as": kind }),
         );
         assert_eq!(status, 200, "{made}");
         // It is said from the home folder, which here is the test's.

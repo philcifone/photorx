@@ -52,6 +52,7 @@ mod media;
 mod meta;
 mod moves;
 mod notify;
+mod pdf;
 mod psd;
 mod reach;
 mod restart;
@@ -534,6 +535,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         presence: Default::default(),
         export: Mutex::new(None),
         edit_exports: Default::default(),
+        books: Default::default(),
         import: Default::default(),
         downloads: Default::default(),
         desktop_key,

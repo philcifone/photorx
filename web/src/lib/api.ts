@@ -911,6 +911,32 @@ export interface SheetRequest {
 
 export const sheetLink = (req: SheetRequest) => working(sendJson<ListLink>('/api/sheet', req));
 
+/** What a page of a PDF shows (SPEC 9): a new kind of thing with pages is one more. */
+export type PageOf = { photo: number } | { layout: number };
+export interface BookRequest {
+  pages: PageOf[];
+  paper: 'photo' | 'letter' | 'a4';
+  /** Not given: as each photo is. */
+  landscape: boolean | null;
+  name: string;
+}
+/** A PDF being made: how many of its pages are, and its link when all are. */
+export interface Book {
+  id: string;
+  pages: number;
+  done: number;
+  link: ListLink | null;
+  error: string | null;
+}
+export const startBook = (req: BookRequest) => sendJson<Book>('/api/book', req);
+export const stopBook = (id: string) => fetch(`/api/book/${id}`, { method: 'DELETE' });
+/** Null when nobody answered, as on a phone just woken: ask again. */
+export async function askBook(id: string): Promise<Book | null> {
+  const res = await fetch(`/api/book/${id}`).catch(() => null);
+  if (res && !res.ok) throw new Error(await res.text());
+  return res && ((await res.json()) as Book);
+}
+
 /** A file the desktop app saved (D-74). */
 export interface SavedFile {
   path: string;

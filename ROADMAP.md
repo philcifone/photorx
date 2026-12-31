@@ -85,6 +85,8 @@ release's full plan is in `docs/archive/build-plans.md`.
     glitchRx's own 0.14.0.
   - **Shared styles into `rx-ui`**: the dropdown rule, the colors, fonts and
     base styles, then the add tab's `edgetab.ts` and the top bar, when each next changes.
+  - **An icon in the middle of its key** (`.icon-btn` in `app.css`): into `rx-ui`'s
+    `depth.css` at its next tag, as every app's icons lie 1.5 px off, then out of here.
   - **Its raw test files from photoRx's `fixtures-1` release** (the `fixtures` recipe
     here), not raw.pixls.us, which held up photoRx 0.19.2 by being down.
   - **Mounted drives (NAS, USB) in the folder picker by themselves** (Phil, 2026-12-29),
@@ -220,6 +222,9 @@ matter.
   collection is one more line in the green tab's drawer, and opening one puts its photos
   back on the strip. Keeping photos past a reload is this, saved by hand: the strip itself
   starts empty.
+- ○ **A layout saved as a `.phrx`** (Phil, 2026-12-31): a layout with its photos inside, as
+  a file. On the strip it goes into Export's PDF as layouts do now: one more kind of page
+  (`Of` in `api/book.rs`, `PageOf` in the page).
 - ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
   chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects

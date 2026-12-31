@@ -731,7 +731,17 @@ their order, downloaded as CSV or JSON. Version 1's fields, in this order:
   at the end, recorded here.
 - Notes are never in a list (D-66).
 
-**Contact sheet** (Export's Sheet, D-73): the grid's cells in
+**PDF, Pages** (Export's PDF): each photo a page, and each layout on the
+strip, in the strip's order until moved up or down or taken out in the list
+there. A photo is finished with its edit, in sRGB, a JPEG; its page is its own
+size at 300 dpi, or Letter or A4 (standing, lying, or as the photo is), the
+photo whole, centered, with no margin, made smaller to 300 dpi when it has
+more. A layout's page is its own size, bleed included. `POST /api/book` takes
+the pages (`{photo}` or `{layout}`, up to 200, 600 MB in all) and answers at once;
+`GET /api/book/ID` says how many are done, then gives the download link;
+`DELETE` stops it. The page writer is `pdf.rs`; a layout's own export uses it too.
+
+**PDF, Contact sheet** (D-73): the grid's cells in
 view (a stack once, by the photo on top), as a PDF written by photoRx
 itself. Letter or A4, portrait or landscape, columns (1 to 12) and rows
 (1 to 16) a page, the margin (0 to 2 inches, set in mm or inches), file

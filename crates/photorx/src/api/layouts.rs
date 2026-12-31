@@ -765,17 +765,26 @@ async fn size_of(
     size_answer(st, c).await
 }
 
-/// As a photo would be on a new layout: with its edit as it is now.
-async fn size_of_photo(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Response> {
+/// A photo as it would be on a new layout: with its edit as it is now.
+fn as_it_is(st: &AppState, id: i64) -> ApiResult<Copy> {
     let edit = db::edit(&st.db(), id)?;
-    let c = Copy {
+    Ok(Copy {
         slot: String::new(),
         photo: Some(id),
         layout: None,
         setlist: edit.map(|e| e.setlist),
         state: None,
         at: None,
-    };
+    })
+}
+
+/// A photo with its edit, at full size, in sRGB.
+pub(super) fn photo_in_full(st: &AppState, id: i64) -> anyhow::Result<image::RgbImage> {
+    full_of(st, &as_it_is(st, id).map_err(|e| anyhow::anyhow!(e.1))?)
+}
+
+async fn size_of_photo(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Response> {
+    let c = as_it_is(&st, id)?;
     size_answer(st, c).await
 }
 
@@ -876,9 +885,9 @@ enum As {
 struct Export {
     #[serde(rename = "as")]
     format: As,
-    /// More layouts, as the PDF's next pages.
+    /// The PDF's pages, in order: this layout, and others. None: this one alone.
     #[serde(default)]
-    then: Vec<i64>,
+    pages: Vec<i64>,
     /// A JPEG beside the PDF, which the grid can show.
     #[serde(default)]
     beside: bool,
@@ -892,7 +901,11 @@ struct Exported {
 
 /// A page drawn in full. A photo that is not there is named, and nothing made.
 /// `inside` another layout it has no bleed: that is for the sheet that is printed.
-fn drawn(st: &AppState, id: i64, inside: bool) -> ApiResult<(String, Page, image::RgbImage)> {
+pub(super) fn drawn(
+    st: &AppState,
+    id: i64,
+    inside: bool,
+) -> ApiResult<(String, Page, image::RgbImage)> {
     drawn_by(st, id, inside, layout::full)
 }
 
@@ -970,6 +983,18 @@ fn write_file(
     Ok(path)
 }
 
+/// A finished picture in sRGB as a file, which says how large it prints.
+fn encoded(img: image::RgbImage, dpi: f64, f: glitchrx_core::codec::Format) -> ApiResult<Vec<u8>> {
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let r = glitchrx_core::raster::Raster::new(w, h, img.into_raw());
+    let bytes = glitchrx_core::codec::encode(&r, f, None).map_err(anyhow::Error::from)?;
+    Ok(glitchrx_core::dpi::set(bytes, f, dpi))
+}
+
+pub(super) fn jpeg_of(img: image::RgbImage, dpi: f64) -> ApiResult<Vec<u8>> {
+    encoded(img, dpi, glitchrx_core::codec::Format::Jpeg)
+}
+
 async fn export(
     State(st): State<Shared>,
     headers: HeaderMap,
@@ -977,22 +1002,16 @@ async fn export(
     Json(req): Json<Export>,
 ) -> ApiResult<Json<Exported>> {
     use glitchrx_core::codec::Format;
-    if req.then.len() > 50 {
+    if req.pages.len() > 51 {
         return Err(bad("a PDF of up to 51 pages"));
+    }
+    if !req.pages.is_empty() && !req.pages.contains(&id) {
+        return Err(bad("a layout's PDF has its own page"));
     }
     let dir = save_folder(&st, &headers, None)?.join("layouts");
     let st2 = st.clone();
     let _permit = st.renders.acquire().await.expect("semaphore never closes");
     let files = tokio::task::spawn_blocking(move || -> ApiResult<Vec<PathBuf>> {
-        let encoded = |img: &image::RgbImage, page: &Page, f: Format| -> ApiResult<Vec<u8>> {
-            let r = glitchrx_core::raster::Raster::new(
-                img.width() as usize,
-                img.height() as usize,
-                img.as_raw().clone(),
-            );
-            let bytes = glitchrx_core::codec::encode(&r, f, None).map_err(anyhow::Error::from)?;
-            Ok(glitchrx_core::dpi::set(bytes, f, page.dpi))
-        };
         // A page with no fill, as a file that can be clear.
         let clear = matches!(req.format, As::Png | As::Tiff) && {
             let (_, page, _) = page_of(&st2.db(), id)?;
@@ -1011,28 +1030,37 @@ async fn export(
                 format!("{stem}.{end}"),
                 glitchrx_core::dpi::set(bytes, f, page.dpi),
             ));
+        } else if req.format == As::Pdf {
+            let (name, _, _) = page_of(&st2.db(), id)?;
+            let stem = crate::edit::save::sanitize_name(&name);
+            let pages = if req.pages.is_empty() {
+                vec![id]
+            } else {
+                req.pages
+            };
+            // A layout is a page of its own size: there is no paper.
+            let paper = crate::pdf::Paper {
+                size: None,
+                landscape: None,
+            };
+            let leaves = pages
+                .iter()
+                .map(|p| book::leaf(&st2, book::Of::Layout(*p), &paper))
+                .collect::<ApiResult<Vec<_>>>()?;
+            out.push((format!("{stem}.pdf"), crate::pdf::book(&leaves)));
+            if req.beside {
+                let own = pages.iter().zip(leaves).find(|(p, _)| **p == id);
+                out.extend(own.map(|(_, l)| (format!("{stem}.jpg"), l.jpeg)));
+            }
         } else {
             let (name, page, img) = drawn(&st2, id, false)?;
             let stem = crate::edit::save::sanitize_name(&name);
-            match req.format {
-                As::Pdf => {
-                    let mut pages =
-                        vec![(encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page)];
-                    drop(img);
-                    for next in &req.then {
-                        let (_, page, img) = drawn(&st2, *next, false)?;
-                        pages.push((encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page));
-                    }
-                    if req.beside {
-                        out.push((format!("{stem}.jpg"), pages[0].0.clone()));
-                    }
-                    let of: Vec<_> = pages.iter().map(|(j, s, p)| (j.clone(), *s, p)).collect();
-                    out.insert(0, (format!("{stem}.pdf"), layout::pdf(&of)));
-                }
-                As::Jpeg => out.push((format!("{stem}.jpg"), encoded(&img, &page, Format::Jpeg)?)),
-                As::Png => out.push((format!("{stem}.png"), encoded(&img, &page, Format::Png)?)),
-                As::Tiff => out.push((format!("{stem}.tif"), encoded(&img, &page, Format::Tiff)?)),
-            }
+            let (end, f) = match req.format {
+                As::Png => ("png", Format::Png),
+                As::Tiff => ("tif", Format::Tiff),
+                _ => ("jpg", Format::Jpeg),
+            };
+            out.push((format!("{stem}.{end}"), encoded(img, page.dpi, f)?));
         }
         std::fs::create_dir_all(&dir).map_err(|e| bad(format!("{}: {e}", dir.display())))?;
         out.iter()

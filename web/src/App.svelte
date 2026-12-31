@@ -56,7 +56,8 @@
   import { moveCursor } from './lib/gridnav';
   import { choose, type Choose, keepShown, sweep } from './lib/select';
   import { strip } from './lib/strip.svelte';
-  import { keyOf, marked, shared, takenOff, type Cell, type Kept, type Marks } from './lib/strip';
+  import { keyOf, marked, photosOf, shared, takenOff, type Cell, type Entry, type Kept, type Marks } from './lib/strip';
+  import { leavesOf } from './lib/book';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -86,7 +87,7 @@
   import type { Way } from './components/EndTab.svelte';
   import FilmKey from './components/FilmKey.svelte';
   import Strip from './components/Strip.svelte';
-  import { Aperture, Columns2, LayoutTemplate, X } from '@lucide/svelte';
+  import { Aperture, Columns2, Download, LayoutTemplate, X } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -548,8 +549,8 @@
       return frames.length > 1 ? all : alone(all);
     }
     if (one) return alone(way({ enabled: true, off: !editable(one), title: title(one), run: () => openEdit(loupe) }, () => layOut([toEdit(one)])));
-    if (strip.on)
-      return way(
+    if (strip.on) {
+      const all = way(
         {
           enabled: strip.list.length > 0,
           off: strip.photos.length > 0 && !strip.photos.some((e) => editable(e.one)),
@@ -558,6 +559,8 @@
         },
         () => layOut(...forLayout()),
       );
+      return [...all, { name: 'Export', Icon: Download, enabled: strip.list.length > 0, title: 'Export them: the files, a list or a PDF', run: () => exportThese(strip.list) }];
+    }
     // Off with nothing selected: you edit what you chose (D-51).
     const chosen = folderId !== null ? shown.find((p) => ring.has(p.id)) : undefined;
     return alone(way({ enabled: !!chosen, off: !!chosen && !editable(chosen), title: chosen ? `Edit ${toEdit(chosen).name} (E)` : 'Select a photo to edit', run: editSelection }, () => chosen && layOut([toEdit(chosen)])));
@@ -1046,11 +1049,13 @@
 
   /** The deck's Export (SPEC D-30), into a subfolder named after this folder
    *  unless changed. A stack exports all its files (D-25). */
-  function exportThese(of: Kept[]) {
+  function exportThese(all: readonly Entry[]) {
+    const of = photosOf(all);
     void exportDialog?.show({
       ids: of.flatMap((e) => e.files).map((p) => p.id),
       // A contact sheet shows the cells: a stack once, by its cover.
       cells: of.map((e) => e.cell.id),
+      pages: leavesOf(all),
       subfolder: folder?.path ? folder.path.slice(folder.path.lastIndexOf('/') + 1) : libraryName,
     });
   }

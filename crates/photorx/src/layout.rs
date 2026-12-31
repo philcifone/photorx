@@ -742,70 +742,20 @@ fn place(
     Ok(())
 }
 
-/// A PDF of finished pages, each a JPEG with its size in pixels and its page:
-/// one picture a page, as scanRx's `pdf.rs` writes them. A page with bleed says
-/// where it is cut (TrimBox), as print shops expect.
-pub fn pdf(pages: &[(Vec<u8>, (u32, u32), &Page)]) -> Vec<u8> {
-    let mut out: Vec<u8> = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
-    let mut starts = Vec::new();
-    let mut object = |out: &mut Vec<u8>, parts: &[&[u8]]| {
-        starts.push(out.len());
-        out.extend(format!("{} 0 obj\n", starts.len()).as_bytes());
-        parts.iter().for_each(|p| out.extend(*p));
-        out.extend(b"\nendobj\n");
-    };
-    object(&mut out, &[b"<< /Type /Catalog /Pages 2 0 R >>"]);
-    let kids: Vec<String> = (0..pages.len())
-        .map(|i| format!("{} 0 R", 3 + 3 * i))
-        .collect();
-    let tree = format!(
-        "<< /Type /Pages /Kids [{}] /Count {} >>",
-        kids.join(" "),
-        pages.len()
+/// A finished page as a leaf of a PDF. One with bleed says where it is cut.
+pub fn leaf(page: &Page, jpeg: Vec<u8>, px: (u32, u32)) -> crate::pdf::Leaf {
+    let margin = if page.bleed { BLEED + MARKS } else { 0.0 };
+    let (w, h) = (
+        (page.w + 2.0 * margin) * 72.0,
+        (page.h + 2.0 * margin) * 72.0,
     );
-    object(&mut out, &[tree.as_bytes()]);
-    for (i, (jpeg, (pw, ph), page)) in pages.iter().enumerate() {
-        let (img, draw) = (4 + 3 * i, 5 + 3 * i);
-        let margin = if page.bleed { BLEED + MARKS } else { 0.0 };
-        // Points, 72 to the inch.
-        let (w, h) = (
-            (page.w + 2.0 * margin) * 72.0,
-            (page.h + 2.0 * margin) * 72.0,
-        );
-        let inset = |by: f64| {
-            let by = by * 72.0;
-            format!("[{by:.2} {by:.2} {:.2} {:.2}]", w - by, h - by)
-        };
-        let boxes = if page.bleed {
-            format!(" /BleedBox {} /TrimBox {}", inset(MARKS), inset(margin))
-        } else {
-            String::new()
-        };
-        let leaf = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.2} {h:.2}]{boxes} \
-             /Resources << /XObject << /Im0 {img} 0 R >> >> /Contents {draw} 0 R >>"
-        );
-        object(&mut out, &[leaf.as_bytes()]);
-        let head = format!(
-            "<< /Type /XObject /Subtype /Image /Width {pw} /Height {ph} /ColorSpace /DeviceRGB \
-             /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
-            jpeg.len()
-        );
-        object(&mut out, &[head.as_bytes(), jpeg, b"\nendstream"]);
-        let ops = format!("q {w:.2} 0 0 {h:.2} 0 0 cm /Im0 Do Q");
-        let body = format!("<< /Length {} >>\nstream\n{ops}\nendstream", ops.len());
-        object(&mut out, &[body.as_bytes()]);
+    crate::pdf::Leaf {
+        jpeg,
+        px,
+        page: (w, h),
+        at: [0.0, 0.0, w, h],
+        cut: page.bleed.then_some((MARKS * 72.0, margin * 72.0)),
     }
-    let at = out.len();
-    let n = starts.len() + 1;
-    out.extend(format!("xref\n0 {n}\n0000000000 65535 f \n").as_bytes());
-    for s in &starts {
-        out.extend(format!("{s:010} 00000 n \n").as_bytes());
-    }
-    out.extend(
-        format!("trailer\n<< /Size {n} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n").as_bytes(),
-    );
-    out
 }
 
 /// A clear picture as a PNG.

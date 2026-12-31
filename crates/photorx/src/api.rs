@@ -4,6 +4,7 @@
 //! behaviorally identical: a cookie, or `?token=` once, which sets the
 //! cookie and redirects to the clean URL.
 
+mod book;
 mod layouts;
 
 use std::path::PathBuf;
@@ -123,6 +124,8 @@ pub struct AppState {
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
     /// D-85): their progress, and Cancel.
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
+    /// PDFs of photos and layouts being made, or just made.
+    pub books: book::Books,
     /// Cards, and the running or last import from one.
     pub import: crate::import::Desk,
     /// Finished edit exports waiting behind a download link.
@@ -260,6 +263,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/downloads", post(stash_download))
         .route("/api/downloads/{id}/{name}", get(fetch_download))
         .merge(layouts::routes())
+        .merge(book::routes())
         .route("/api/looks", get(list_looks))
         .route(
             "/api/looks/{name}",
@@ -2977,6 +2981,15 @@ async fn sheet_font(Path(id): Path<String>) -> Response {
         .into_response()
 }
 
+/// The name a PDF downloads under.
+fn pdf_name(name: &str) -> ApiResult<String> {
+    let name = crate::edit::save::sanitize_name(name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
+        return Err(bad("a file name ending in .pdf"));
+    }
+    Ok(name)
+}
+
 /// The photos as a contact sheet PDF, behind a download link (SPEC 9, D-73).
 async fn download_sheet(
     State(st): State<Shared>,
@@ -3002,10 +3015,7 @@ async fn download_sheet(
     if !(0.0..=144.0).contains(&req.margin) {
         return Err(bad("a margin of 0 to 2 inches"));
     }
-    let name = crate::edit::save::sanitize_name(&req.name);
-    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
-        return Err(bad("a file name ending in .pdf"));
-    }
+    let name = pdf_name(&req.name)?;
     let layout = crate::sheet::Layout {
         paper,
         landscape: req.landscape,
@@ -5634,7 +5644,7 @@ fn percent_encode(s: &str) -> String {
         .collect()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct Link {
     /// Fetch this (a plain GET) to download the file.
     url: String,

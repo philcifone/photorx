@@ -4,8 +4,9 @@
 
      0.14.0 (SPEC 9): What chooses among the photos' files (as before),
      their XMP sidecars (written into the data folder, never beside the
-     photos) and a list of them (CSV or JSON, downloaded); and a contact
-     sheet (a PDF of the grid's cells, a stack once, downloaded; D-73).
+     photos), a list of them (CSV or JSON, downloaded) and a PDF, downloaded:
+     a page for each photo and layout, or a contact sheet of the grid's cells,
+     a stack once (D-73). Layouts go only in the PDF's pages.
 
      The copy runs on the server and carries on if this dialog (or the
      page) is closed; opening Export again while it runs shows its
@@ -15,17 +16,24 @@
   import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../lib/desktop';
   import FolderPicker from './FolderPicker.svelte';
+  import PdfPages from './PdfPages.svelte';
+  import { bookOf, readPaper, type Leaf } from '../lib/book';
+  import { working } from '../lib/work.svelte';
   import {
+    askBook,
     cancelExport,
     exportProgress,
     getSettings,
+    startBook,
     startExport,
+    stopBook,
     updateSettings,
     listLink,
     sheetLink,
     cleanStem,
     defaultName,
     writeSidecars,
+    type Book,
     type ExportProgress,
     type SettingsView,
     type SidecarsDone,
@@ -49,7 +57,7 @@
 
   let dialog: HTMLDialogElement;
   let picker = $state<FolderPicker>();
-  let step = $state<'form' | 'running' | 'done'>('form');
+  let step = $state<'form' | 'making' | 'running' | 'done'>('form');
   let view = $state<SettingsView | null>(null);
   let error = $state('');
 
@@ -64,13 +72,27 @@
   // rest on every file; which of the cells no longer match the filter.
   let cells = $state<number[]>([]);
 
-  type What = 'photos' | 'xmp' | 'list' | 'sheet';
+  // The PDF's pages, as they are put in order here; and how many are layouts,
+  // which have no files to copy or list.
+  let pages = $state.raw<Leaf[]>([]);
+  let layoutCount = $state(0);
+  const onlyLayouts = $derived(!ids.length);
+
+  type What = 'photos' | 'xmp' | 'list' | 'pdf';
+  const PDF_KEY = 'photorx.export.pdf';
+  const PAPER_KEY = 'photorx.export.paper';
   const WHAT_KEY = 'photorx.export.what';
   const LIST_KEY = 'photorx.export.list';
   const SHEET_KEY = 'photorx.export.sheet';
   /** What to export, the list's format and the sheet's layout: remembered
    *  on this device. */
-  let what = $state<What>(remembered(WHAT_KEY, ['photos', 'xmp', 'list', 'sheet'], 'photos'));
+  const lastWhat = () => remembered<What>(WHAT_KEY, ['photos', 'xmp', 'list', 'pdf'], 'photos');
+  let what = $state<What>(lastWhat());
+  /** A page for each, or a contact sheet. */
+  let pdf = $state<'pages' | 'sheet'>('pages');
+  const sheet = $derived(what === 'pdf' && pdf === 'sheet');
+  let paper = $state(readPaper(stored(PAPER_KEY)));
+  $effect(() => remember(PAPER_KEY, JSON.stringify(paper)));
   let layout = $state(readLayout(stored(SHEET_KEY)));
   $effect(() => remember(SHEET_KEY, JSON.stringify(layout)));
   /** The lines at the top of each page; empty for none. Not remembered:
@@ -109,6 +131,11 @@
     remember(WHAT_KEY, w);
   }
 
+  function choosePdf(p: 'pages' | 'sheet') {
+    pdf = p;
+    remember(PDF_KEY, p);
+  }
+
   function chooseFormat(f: 'csv' | 'json') {
     listFormat = f;
     remember(LIST_KEY, f);
@@ -139,8 +166,6 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const sheetPages = $derived(Math.max(1, Math.ceil(cells.length / (layout.columns * layout.rows))));
-  /** What the sheet's title counts: cells, or files. */
-  const count = $derived(what === 'sheet' ? cells.length : ids.length);
   const dest = $derived(
     view ? `${view.export.dir}${subfolder.trim() ? `/${subfolder.trim()}` : ''}` : '',
   );
@@ -154,12 +179,18 @@
   export async function show(opts: {
     ids: number[];
     cells: number[];
+    pages: Leaf[];
     subfolder: string;
   }) {
     clearTimeout(timer);
     error = '';
     ids = opts.ids;
     cells = opts.cells;
+    pages = opts.pages;
+    layoutCount = pages.filter((p) => 'layout' in p.of).length;
+    // With layouts it opens on what takes them.
+    what = layoutCount ? 'pdf' : lastWhat();
+    pdf = layoutCount ? 'pages' : remembered(PDF_KEY, ['pages', 'sheet'], 'pages');
     const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
     heading = opts.subfolder || 'Photos';
     subheading = today;
@@ -258,6 +289,48 @@
     }
   }
 
+  /** Make the PDF and download it. Raws take a while each, so it is asked after
+   *  until it is done; closing this stops it. */
+  let book = $state<Book | null>(null);
+  async function makeBook() {
+    error = '';
+    busy = true;
+    let made: Book | null = null;
+    try {
+      made = await working(startBook(bookOf(pages, paper, fileName('pdf'))));
+      if (!dialog.open) return void stopBook(made.id);
+      book = made;
+      step = 'making';
+      while (!made.link) {
+        if (made.error) throw new Error(made.error);
+        await new Promise((r) => setTimeout(r, 300));
+        // Stopped, or closed and opened again on other photos.
+        if (book?.id !== made.id) return;
+        const now = await askBook(made.id);
+        if (book?.id !== made.id) return;
+        if (now) made = book = now;
+      }
+      book = null;
+      download(made.link);
+      close();
+    } catch (e) {
+      if (made && book?.id !== made.id) return;
+      book = null;
+      step = 'form';
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Back to the pages, as they were. */
+  function stopMaking() {
+    if (!book) return;
+    void stopBook(book.id).catch(() => {});
+    book = null;
+    step = 'form';
+  }
+
   /** Show progress until the copy finishes. */
   function follow(p: ExportProgress) {
     progress = p;
@@ -293,17 +366,48 @@
     `${n.toLocaleString()} ${n === 1 ? one : many}`;
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="export-title" onclose={() => clearTimeout(timer)}>
-  <div class="head lip">
+{#snippet action(name: string, run: () => void, off: boolean, doing = '')}
+  <button class={['button primary', { busy }]} onclick={run} disabled={off || busy}>
+    {#if busy}<i class="run"></i>{/if}
+    {busy ? doing : name}
+  </button>
+{/snippet}
+
+{#snippet choice(label: string, all: [string, string][], now: string, choose: (id: string) => void, off: (id: string) => boolean = () => false)}
+  <div class="segmented" role="radiogroup" aria-label={label}>
+    {#each all as [id, name] (id)}
+      <button role="radio" aria-checked={now === id} class:on={now === id} disabled={off(id)} onclick={() => choose(id)}>{name}</button>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet saveAs(label: string, ext: string)}
+  <label class="save-as">
+    <span class="section-label">{label}</span>
+    <span class="name-field">
+      <input type="text" bind:value={stem} aria-label="File name" autocapitalize="off" autocomplete="off" spellcheck="false" />
+      <span class="ext">.{ext}</span>
+    </span>
+  </label>
+{/snippet}
+
+<dialog bind:this={dialog} aria-labelledby="export-title" onclose={() => (clearTimeout(timer), stopMaking())}>
+  <!-- As scanRx's PDF window: close, what it is, and the key that does it. -->
+  <div class="window-head lip">
+    <button class="icon-btn flat" onclick={close} title="Close" aria-label="Close"><XMark /></button>
     <h2 id="export-title">
       {#if step === 'form' && what === 'xmp'}
-        Sidecars for {plural(count, 'photo')}
+        Sidecars for {plural(ids.length, 'photo')}
       {:else if step === 'form' && what === 'list'}
-        A list of {plural(count, 'photo')}
-      {:else if step === 'form' && what === 'sheet'}
-        A sheet of {plural(count, 'photo')}
+        List of {plural(ids.length, 'photo')}
+      {:else if step === 'form' && sheet}
+        Sheet of {plural(cells.length, 'photo')}
+      {:else if step === 'form' && what === 'pdf'}
+        PDF of {plural(pages.length, 'page')}
       {:else if step === 'form'}
-        Export {plural(count, 'photo')}
+        Export {plural(ids.length, 'photo')}
+      {:else if step === 'making'}
+        Making the PDF
       {:else if step === 'running'}
         Exporting
       {:else if written}
@@ -312,36 +416,43 @@
         Export finished
       {/if}
     </h2>
-    <button class="icon-btn flat" onclick={close} title="Close" aria-label="Close">
-      <XMark />
-    </button>
+    {#if step === 'form' && what === 'xmp'}
+      {@render action('Write', writeXmp, !ids.length, 'Writing...')}
+    {:else if step === 'form' && what === 'list'}
+      {@render action('Export', downloadList, !ids.length, 'Making...')}
+    {:else if step === 'form' && sheet}
+      {@render action('Export', downloadSheet, !cells.length || !box, 'Making...')}
+    {:else if step === 'form' && what === 'pdf'}
+      {@render action('Export', makeBook, !pages.length, 'Making...')}
+    {:else if step === 'form'}
+      {@render action('Copy', copy, !view || !ids.length || !subfolderOk)}
+    {:else if step === 'making'}
+      <button class="button" onclick={stopMaking}>Stop</button>
+    {:else if step === 'running'}
+      <ConfirmKeys title="Stop" choices={[{ name: 'Stop exporting', title: 'What is written stays', act: stop }]}>
+        {#snippet key(ask)}
+          <button class="button" onclick={ask} disabled={progress?.cancelled}>
+            {progress?.cancelled ? 'Stopping...' : 'Stop'}
+          </button>
+        {/snippet}
+      </ConfirmKeys>
+    {:else}
+      <button class="button primary" onclick={close}>Done</button>
+    {/if}
   </div>
 
   <div class="body scroll-well">
     {#if step === 'form'}
-      <div class="what segmented" role="radiogroup" aria-label="What to export">
-        {#each [['photos', 'Photos'], ['xmp', 'XMP'], ['list', 'List'], ['sheet', 'Sheet']] as [id, label] (id)}
-          <button role="radio" aria-checked={what === id} class:on={what === id} onclick={() => choose(id as What)}>
-            {label}
-          </button>
-        {/each}
+      <div class="what">
+        {@render choice('What to export', [['photos', 'Photos'], ['xmp', 'XMP'], ['list', 'List'], ['pdf', 'PDF']], what, (w) => choose(w as What), (w) => onlyLayouts && w !== 'pdf')}
+        {#if what === 'pdf'}
+          {@render choice('Kind of PDF', [['pages', 'Pages'], ['sheet', 'Contact sheet']], pdf, (p) => choosePdf(p as 'pages' | 'sheet'), (p) => onlyLayouts && p === 'sheet')}
+        {/if}
       </div>
-      {#if what === 'list' || what === 'sheet'}
-        <label class="save-as">
-          <span class="section-label">Save as</span>
-          <span class="name-field">
-            <input
-              type="text"
-              bind:value={stem}
-              aria-label="File name"
-              autocapitalize="off"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <span class="ext">.{what === 'sheet' ? 'pdf' : listFormat}</span>
-          </span>
-        </label>
+      {#if layoutCount && (what !== 'pdf' || sheet)}
+        <p class="dim small note">Without the {layoutCount === 1 ? 'layout' : `${layoutCount} layouts`}: a layout goes only in a PDF's pages.</p>
       {/if}
+      {#if what === 'list' || sheet}{@render saveAs('Save as', sheet ? 'pdf' : listFormat)}{/if}
       {#if what === 'xmp'}
         <p class="dim small note">
           Each photo's flag, stars, color, title, caption and keywords, as an .xmp file other programs read.
@@ -368,7 +479,31 @@
           The path, name, flag, stars, color, title, caption, keywords, date, camera, lens and exposure
           of each photo, in the order shown. Notes stay private.
         </p>
-      {:else if what === 'sheet'}
+      {:else if what === 'pdf' && !sheet}
+        <PdfPages {pages} stays="it stays where it is" onchange={(p) => (pages = p)} />
+        {#if layoutCount < pages.length}
+          <h3 class="section-label">Page</h3>
+          <section class="group">
+            <div class="row">
+              <span>Size</span>
+              {@render choice('Page size', [['photo', 'Photo'], ['letter', 'Letter'], ['a4', 'A4']], paper.paper, (p) => (paper.paper = p as typeof paper.paper))}
+            </div>
+            {#if paper.paper !== 'photo'}
+              <div class="row">
+                <span class="long">Orientation</span>
+                {@render choice('Orientation', [['auto', 'Auto'], ['portrait', 'Portrait'], ['landscape', 'Landscape']], paper.turn, (t) => (paper.turn = t as typeof paper.turn))}
+              </div>
+            {/if}
+          </section>
+        {/if}
+        <p class="dim small note">
+          {#if layoutCount < pages.length}
+            {paper.paper === 'photo' ? 'Each page is the size of its photo.' : 'Each photo whole, as large as the page takes it.'}
+          {/if}
+          {#if layoutCount}A layout's page is its own size.{/if}
+        </p>
+        {@render saveAs('Name', 'pdf')}
+      {:else if sheet}
         <h3 class="section-label">Page</h3>
         <section class="group">
           <div class="row">
@@ -546,6 +681,10 @@
         <p class="dim small note">Loading...</p>
       {/if}
       {/if}
+    {:else if step === 'making'}
+      <p>Page {Math.min((book?.done ?? 0) + 1, pages.length)} of {pages.length}</p>
+      <progress max={pages.length} value={book?.done ?? 0}></progress>
+      <p class="dim small">Each is made at full size. It downloads when the last one is done; closing this stops it.</p>
     {:else if written}
       {@const w = written}
       <p>
@@ -604,43 +743,6 @@
       <p class="err small note" role="alert">{error}</p>
     {/if}
   </div>
-
-  <div class="foot lip-up">
-    {#if step === 'form' && what === 'xmp'}
-      <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={writeXmp} disabled={busy || !ids.length}>
-        {#if busy}<i class="run"></i>{/if}
-        {busy ? 'Writing...' : `Write ${ids.length.toLocaleString()}`}
-      </button>
-    {:else if step === 'form' && what === 'list'}
-      <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={downloadList} disabled={busy || !ids.length}>
-        {#if busy}<i class="run"></i>{/if}
-        {busy ? 'Making...' : 'Download'}
-      </button>
-    {:else if step === 'form' && what === 'sheet'}
-      <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" class:busy onclick={downloadSheet} disabled={busy || !cells.length || !box}>
-        {#if busy}<i class="run"></i>{/if}
-        {busy ? 'Making...' : 'Download'}
-      </button>
-    {:else if step === 'form'}
-      <button class="button" onclick={close}>Cancel</button>
-      <button class="button primary" onclick={copy} disabled={!view || !ids.length || !subfolderOk}>
-        Copy {ids.length.toLocaleString()}
-      </button>
-    {:else if step === 'running'}
-      <ConfirmKeys title="Stop" choices={[{ name: 'Stop exporting', title: 'What is written stays', act: stop }]}>
-        {#snippet key(ask)}
-          <button class="button" onclick={ask} disabled={progress?.cancelled}>
-            {progress?.cancelled ? 'Stopping...' : 'Stop'}
-          </button>
-        {/snippet}
-      </ConfirmKeys>
-    {:else}
-      <button class="button primary" onclick={close}>Done</button>
-    {/if}
-  </div>
 </dialog>
 
 <FolderPicker bind:this={picker} />
@@ -678,23 +780,13 @@
     color: #595959;
     margin-top: 2px;
   }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 4px 4px var(--pad);
-    position: relative; /* its shade falls over the body (depth.css's .lip) */
-  }
-  .head h2 {
-    font-size: 1.2rem;
-  }
   .body {
     padding: 8px var(--pad) var(--pad);
     display: flex;
     flex-direction: column;
     gap: 8px;
     overflow-y: auto;
-    max-height: calc(100dvh - 180px);
+    max-height: calc(100dvh - 120px);
   }
   .body > p {
     margin: 4px;
@@ -742,6 +834,12 @@
     flex: none;
     width: 4.5em;
     text-align: right;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
   }
   .text {
     display: flex;
@@ -808,8 +906,13 @@
   }
   /* What to export: across the sheet, above everything else. */
   .what {
-    display: flex;
+    display: grid;
+    gap: 8px;
     margin-bottom: 14px;
+  }
+
+  .what .segmented {
+    display: flex;
   }
 
   .what button {
@@ -840,12 +943,5 @@
   }
   .err {
     color: var(--danger);
-  }
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    padding: 10px var(--pad);
-    position: relative; /* and its shade up over it (.lip-up) */
   }
 </style>

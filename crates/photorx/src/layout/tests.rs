@@ -146,11 +146,11 @@ fn what_cannot_be_drawn_is_not_kept() {
 #[test]
 fn a_pdf_has_its_pages_and_where_things_start() {
     let (a, b) = (page("", ""), page("", r#","bleed":true"#));
-    let out = pdf(&[(vec![1, 2, 3], (4, 2), &a), (vec![4], (4, 2), &b)]);
+    let out = crate::pdf::book(&[leaf(&a, vec![1, 2, 3], (4, 2)), leaf(&b, vec![4], (4, 2))]);
     let text = String::from_utf8_lossy(&out);
     assert!(text.contains("/Count 2") && text.contains("[0 0 288.00 144.00]"));
     assert!(text.contains("/TrimBox [27.00 27.00 315.00 171.00]"));
-    let table = text.rfind("xref\n0 9").unwrap();
+    let table = text.rfind("xref\n0 10").unwrap();
     assert!(table > 0);
     let at: usize = {
         let tail = String::from_utf8_lossy(&out[out.len() - 40..]).into_owned();
