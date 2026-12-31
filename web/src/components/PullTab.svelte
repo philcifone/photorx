@@ -6,6 +6,7 @@
      name is the way home. -->
 <script lang="ts">
   import { BookImage, ChevronDown, ChevronRight, Folders, Moon, Settings, Sun } from '@lucide/svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import HangingTab from './HangingTab.svelte';
   import LibraryMenu from './LibraryMenu.svelte';
   import { libraries } from '../lib/libraries.svelte';
@@ -34,9 +35,11 @@
 
   const CHEVRON = 20;
   const CURVE = 26; // half the curve's run, which the words stay clear of
+  /** The narrowest phones, whose keys need the room. */
+  const tiny = new MediaQuery('max-width: 359px');
   let words = $state(0);
   $effect(() => {
-    width = Math.max(114, words + CHEVRON + CURVE + 30);
+    width = Math.max(114, words + CHEVRON + CURVE + (tiny.current ? 16 : 30));
   });
 
   /** The libraries, in a menu to the right of theirs in this one. */
@@ -152,6 +155,11 @@
   h1 {
     font-size: 1.08rem;
     white-space: nowrap;
+  }
+  @media (max-width: 359px) {
+    h1 {
+      font-size: 1rem;
+    }
   }
   /* The arrow is small, and what takes the finger is not: from just over
      the name's end to the tab's own (26px: CURVE). */

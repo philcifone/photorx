@@ -409,4 +409,14 @@
       display: none;
     }
   }
+  /* The narrowest phones: the film key and Undo and Redo stay clear of the green tab. */
+  @media (max-width: 359px) {
+    .middle :global(.icon-btn) {
+      min-width: 34px;
+    }
+    .film-at :global(.film) {
+      gap: 4px;
+      padding: 0 6px 0 5px;
+    }
+  }
 </style>
