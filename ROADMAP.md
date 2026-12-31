@@ -132,11 +132,6 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
-  setting by setting.** Nothing starts until he names one. (The keys
-  themselves came with 0.17.1; the color labels' circles glow as the LEDs
-  do.) For reference: `~/.claude/patterns/keys.md`, and scanRx's
-  `NamingDialog.svelte`.
 
 ## Postponed
 
@@ -189,6 +184,17 @@ side. Each needs a brief here when its turn comes.
     page would be a card: a `<dialog>` is over everything and keeps keys to itself, which that
     page had to be taught (the tabs cut off, Escape closing two things).
 
+- ⏸ **One of each: a refactoring release** (Phil, 2026-12-31). Refactoring is changing how
+  code is built, not what it does. What it pays off is technical debt: a second version of
+  something, made because it was quicker that day. The rule is DRY, "don't repeat
+  yourself"; the shared pieces together are a component library (`rx-ui`). No new features
+  in it, and nothing should look different unless Phil picks it. With the two above:
+  - List what exists more than once: windows and their headings, lists with keys, pickers,
+    sizes (Export's in Edit, Export's on a layout, Canvas), the copies `just shared` names.
+  - For each: keep one, move the others onto it, delete them. Not where two only look alike.
+  - A gallery page of every shared piece, for development, so the next feature starts from
+    what is there.
+
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print profiles:** a print-size export converted to a paper profile
     (ICC) for the printer and paper used. The sizes themselves are built, with
@@ -222,9 +228,22 @@ matter.
   collection is one more line in the green tab's drawer, and opening one puts its photos
   back on the strip. Keeping photos past a reload is this, saved by hand: the strip itself
   starts empty.
-- ○ **A layout saved as a `.phrx`** (Phil, 2026-12-31): a layout with its photos inside, as
-  a file. On the strip it goes into Export's PDF as layouts do now: one more kind of page
-  (`Of` in `api/book.rs`, `PageOf` in the page).
+- ○ **Cutouts with the mask tools** (Phil, 2026-12-31: with the tools there are, not new
+  ones). Today a layout cuts a photo out by a drawn line. In Edit, masks already select by
+  brush, color, brightness, shapes and letters. Missing is the link: a mask chosen in the
+  photo's edit as its cutout, which a layout then draws clear outside it, soft edge kept. The
+  layout draws photos without transparency today, so that comes first.
+- ○ **A layout saved as a `.phrx`** (Phil, 2026-12-31: maybe, later). The layout lives in the
+  library, and Forget and merges keep it; this is for another computer or an archive.
+  - **Proposed: the same file type, not a new one.** A `.phrx` is a zip with a manifest; its
+    kind says photo or layout. One type to open, back up and make official (1.0.0).
+  - Always inside: the page, each photo's edit, each photo's path, size and fingerprint, and
+    a small picture of the page. In the library it was made in, the photos are found by those.
+  - **Photos inside**, a switch: the originals too, for another computer. Large.
+  - **Without them**: a finished picture of the page as well, a lossless PNG or a JPEG. It
+    can be seen and printed anywhere, and edited only where the photos are.
+  - On the strip it goes into Export's PDF as layouts do now: one more kind of page (`Of` in
+    `api/book.rs`, `PageOf` in the page).
 - ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
   chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects

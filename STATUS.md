@@ -38,7 +38,8 @@ Updated 2026-12-31.
   centimeters, with None for the background. Then: the film key in the grid and nearly everywhere,
   photos taken off any strip alike, marks on the strip under a photo, the green tab without its
   arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
-  or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Phil's next notes come after trying these.
+  or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
+  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -50,14 +51,14 @@ Updated 2026-12-31.
 ## In progress
 
 - **Layout and the strip**, branch `layouts`, green: built as picked in
-  `docs/options/strip/`, `flow/` and `flow-2/`. Left before a release: the full mask tools for cutouts, saving the
-  photos as `.phrx`, exporting at another size, default DPI in Settings, layouts carried by
-  a library merge and by Forget library, SPEC section 16, CHANGELOG. Not tried on a real phone.
+  `docs/options/strip/`, `flow/` and `flow-2/`; Phil's notes are from a real phone. Left before a
+  release: the `rx-ui` tag, SPEC section 16, CHANGELOG, `just layers`.
 - **RAW and JPEG labels** (each file of an unfolded shot says its own format): merged into
   `layouts`, ships with 0.21.0.
-- **The switch key** (0.21.0): one piece, `SwitchKey`, on the branch `switch-key` in `rx-ui` and
-  one of the same name here, both green and drawn exactly as before. This one needs the
-  next `rx-ui` tag, and its pin moved, before it merges.
+- **The switch key** (0.21.0): every on/off is one now. `rx-ui` branch `switch-key` (local,
+  green) has it, masks' switch, and icons centered in their keys. After its tag: move the pin,
+  merge the branch `switch-key` here, and delete `components/SwitchKey.svelte`, the
+  `.switch` checkbox and the icon rule in `app.css`.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
