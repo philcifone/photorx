@@ -87,6 +87,7 @@
   import type { Way } from './components/EndTab.svelte';
   import FilmKey from './components/FilmKey.svelte';
   import Strip from './components/Strip.svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { Aperture, Columns2, Download, LayoutTemplate, X } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
@@ -2031,7 +2032,7 @@
 {#snippet selectHead()}
   <div class="selecthead">
     {#if layouts.adding}
-      <button class="leave" onclick={stopAdding} title="Back to the layout (Escape)" aria-label="Back to the layout"><X size={22} strokeWidth={1.75} /></button>
+      <button class="raised glow lit to-layout" onclick={stopAdding} title="Back to the layout, adding nothing (Escape)"><ChevronLeft size={20} strokeWidth={2.25} />To layout</button>
       <span class="count">Add{strip.list.length ? ` ${strip.list.length.toLocaleString()}` : ''} to {layouts.adding.name}</span>
     {:else}
       <button class={['leave', { lit: !strip.list.length }]} onclick={toggleStrip} title="Stop selecting (Escape). The strip keeps them" aria-label="Stop selecting"><X size={22} strokeWidth={1.75} /></button>
@@ -2475,6 +2476,20 @@
   }
   .leave.lit > :global(svg) {
     filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 60%, transparent));
+  }
+  /* The way back: a lit key, its words glowing with its chevron. */
+  .selecthead .to-layout {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 38px;
+    margin: 8px 10px 8px 4px;
+    padding: 0 14px 0 8px;
+    color: var(--accent);
+    font-weight: 600;
+    text-shadow: 0 0 9px color-mix(in srgb, var(--accent) 45%, transparent);
+    white-space: nowrap;
   }
   .selecthead .count {
     flex: 1;
