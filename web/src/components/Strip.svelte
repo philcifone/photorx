@@ -5,10 +5,11 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import X from '@lucide/svelte/icons/x';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { quartOut } from 'svelte/easing';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { prefersReducedMotion, Spring } from 'svelte/motion';
+  import { TAB } from '../editor/lib/edgetab';
   import { thumbOf } from '../layouts/api';
   import { layouts } from '../layouts/layouts.svelte';
   import PhotoWell from '../layouts/PhotoWell.svelte';
@@ -19,7 +20,24 @@
 
   let { onview, onleave }: { onview: () => void; /** Put it away. */ onleave: () => void } = $props();
 
-  const TAB = 'M 0 32 C 12.6 32 10.4 0 23 0 L 37 0 C 49.6 0 47.4 32 60 32 Z';
+  // The X tab gives under the finger as the add tab does (EdgeTab): by as much
+  // of its height, on the same spring.
+  const TAB_H = 32;
+  const tall = new Spring<number>(TAB_H, { stiffness: 0.3, damping: 0.7 });
+  const press = (on: boolean) => tall.set(on ? (TAB_H * TAB.pressed) / TAB.width : TAB_H, { instant: prefersReducedMotion.current });
+  const top = $derived(+(TAB_H - tall.current).toFixed(2));
+  const outline = $derived(`M 0 32 C 12.6 32 10.4 ${top} 23 ${top} L 37 ${top} C 49.6 ${top} 47.4 32 60 32 Z`);
+
+  /** The strip waits for it to spring back, or it would never be seen to. */
+  const SPRING_MS = 130;
+  let leaving: ReturnType<typeof setTimeout> | undefined;
+  function away(e: MouseEvent) {
+    if (leaving) return;
+    if (e.detail === 0) press(true); // a key has no finger: the same press
+    setTimeout(() => press(false), e.detail === 0 ? 90 : 0);
+    leaving = setTimeout(onleave, prefersReducedMotion.current ? 0 : SPRING_MS + (e.detail === 0 ? 90 : 0));
+  }
+  onDestroy(() => clearTimeout(leaving));
 
   /** From so many on, the trash can: fewer are as soon taken off one by one. */
   const ENOUGH = 4;
@@ -86,7 +104,7 @@
   {#if !n && !layouts.adding}
     <!-- The add tab's shape and shading (editor's EdgeTab) on its side, small:
          it comes out from behind the strip. -->
-    <button class="tab away" onclick={onleave} title="Stop selecting (Escape)" aria-label="Put the strip away">
+    <button class="tab away" onclick={away} onpointerdown={() => press(true)} onpointerup={() => press(false)} onpointercancel={() => press(false)} onpointerleave={() => press(false)} title="Stop selecting (Escape)" aria-label="Put the strip away">
       <svg viewBox="0 0 60 32" aria-hidden="true">
         <defs>
           <linearGradient id="away-dome" x1="0" x2="0" y1="0" y2="1">
@@ -99,13 +117,13 @@
             <stop offset="0" class="lit-top" />
             <stop offset="1" class="no-light" />
           </linearGradient>
-          <clipPath id="away-clip"><path d={TAB} /></clipPath>
+          <clipPath id="away-clip"><path d={outline} /></clipPath>
         </defs>
-        <path class="face" d={TAB} />
-        <path fill="url(#away-dome)" d={TAB} />
-        <path fill="none" stroke="url(#away-lit)" stroke-width="2" clip-path="url(#away-clip)" d={TAB} />
+        <path class="face" d={outline} />
+        <path fill="url(#away-dome)" d={outline} />
+        <path fill="none" stroke="url(#away-lit)" stroke-width="2" clip-path="url(#away-clip)" d={outline} />
       </svg>
-      <X size={18} strokeWidth={2.5} />
+      <span class="glyph" style:translate="0 {top / 2}px"><X size={18} strokeWidth={2.5} /></span>
     </button>
   {/if}
   <PhotoWell>
@@ -170,8 +188,9 @@
     fill: var(--accent);
   }
 
-  .away > :global(svg:last-child) {
+  .glyph {
     position: relative;
+    display: flex;
   }
 
   .hint {
