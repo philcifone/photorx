@@ -1,17 +1,21 @@
-<!-- What is on a layout's page, as the crop screen's Canvas tab lists its things
-     (rx-ui's CanvasTray): the background, then each thing in the order it is laid
-     down, so the last is on top. A row is dragged by its grip, its LED shows or
-     hides it, and a tap on its name opens its settings. -->
+<!-- What is on a layout's page: the page itself, what can be added, then its layers,
+     as the edit page lists its steps (StepStack): their heading with its keys, the
+     background, and each thing as a card in the order it is laid down, so the last
+     is on top. A tap on a card's name opens its settings, its LED shows or hides it,
+     and held it lifts into Edit mode (LayerEdit). -->
 <script lang="ts">
   import Aperture from '@lucide/svelte/icons/aperture';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import Circle from '@lucide/svelte/icons/circle';
   import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
   import FileIcon from '@lucide/svelte/icons/file';
   import FlipHorizontal2 from '@lucide/svelte/icons/flip-horizontal-2';
-  import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
+  import Layers from '@lucide/svelte/icons/layers';
+  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Minus from '@lucide/svelte/icons/minus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -20,13 +24,18 @@
   import Square from '@lucide/svelte/icons/square';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Type from '@lucide/svelte/icons/type';
+  import ListBar from 'rx-ui/ListBar.svelte';
   import SliderRow from 'rx-ui/SliderRow.svelte';
   import TextCard from 'rx-ui/TextCard.svelte';
+  import { closeGap } from 'rx-ui/closegap';
+  import { liftInto } from 'rx-ui/dragrows';
   import { tip } from 'rx-ui/hold';
   import { newText } from 'rx-ui/letters';
   import { SLIDER_STEPS } from 'rx-ui/slider';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import FillCard from './FillCard.svelte';
+  import LayerEdit from './LayerEdit.svelte';
+  import LedKey from './LedKey.svelte';
   import type { Arm } from './LayoutStage.svelte';
   import { layouts } from './layouts.svelte';
   import { OVER, SIZES, clamp, freshId, nameOf, percent, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
@@ -45,15 +54,50 @@
     layouts.sel = null;
     cropping = false;
   };
+  /** The layers whose cards are open. Picking one closes the one before it, unless
+   *  several were opened together. */
+  let opened = $state.raw<ReadonlySet<string>>(new Set());
+  const items = $derived(page.items);
   $effect(() => {
     const id = layouts.sel;
-    if (id === null) return;
-    other = null;
-    // Picked on the page: its card comes into sight.
-    void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    untrack(() => {
+      const many = opened.size > 1;
+      if (id === null) {
+        if (!many) opened = new Set();
+        return;
+      }
+      opened = new Set(many ? [...opened, id] : [id]);
+      if (!many) other = null;
+      stopEditing();
+      // Picked on the page: its card comes into sight.
+      void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    });
   });
 
-  /** What the Add row draws with. Another is a line here, and what LayoutStage's
+  // --- the heading's keys: every card folded or opened, and Edit mode ---
+  const LAYERS = { one: 'layer', many: 'layers' };
+  const folded = $derived(other !== 'background' && !items.some((i) => opened.has(i.id)));
+  function fold() {
+    const open = folded;
+    layouts.sel = null;
+    cropping = false;
+    opened = new Set(open ? items.map((i) => i.id) : []);
+    if (other !== 'page') other = open ? 'background' : null;
+  }
+  let editing = $state(false);
+  let picked = $state<string[]>([]);
+  function startEditing() {
+    layouts.sel = arm = null;
+    cropping = false;
+    picked = [];
+    editing = true;
+  }
+  function stopEditing() {
+    editing = false;
+    picked = [];
+  }
+
+    /** What the Add row draws with. Another is a line here, and what LayoutStage's
    *  `drew` makes of it. */
   const SHAPES = [
     { id: 'rect', name: 'Rectangle', Icon: Square },
@@ -67,7 +111,22 @@
   function pick(id: string) {
     cropping = false;
     if (arm === 'cut') arm = null;
-    layouts.sel = layouts.sel === id ? null : id;
+    if (!opened.has(id)) return void (layouts.sel = id);
+    opened = new Set([...opened].filter((o) => o !== id));
+    if (layouts.sel === id) layouts.sel = null;
+  }
+  /** Crop and Cut out work on the photo in hand: this one, now. */
+  function inHand(it: Item, act: () => void) {
+    if (layouts.sel === it.id) return act();
+    layouts.sel = it.id;
+    cropping = false;
+    arm = null;
+    act();
+  }
+  /** Its card slips away as the list closes its gap. */
+  function remove(it: Item) {
+    const card = list.querySelector<HTMLElement>(`[data-row="${it.id}"]`);
+    closeGap(card ? [card] : [], list.closest<HTMLElement>('.scroll-well'), () => layouts.drop(it.id));
   }
   function addText() {
     arm = null;
@@ -119,45 +178,6 @@
   /** Zoom's slider: 1 to 8 times, finer where it is near 1. */
   const zoomAt = (p: number) => 8 ** (p / SLIDER_STEPS);
 
-  // --- dragging a row by its grip ---
-  let held = $state<string | null>(null);
-  function lift(e: PointerEvent, it: Item) {
-    if (held !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    e.preventDefault();
-    const grip = e.currentTarget as HTMLElement;
-    list.setPointerCapture(e.pointerId);
-    layouts.sel = null;
-    cropping = false;
-    held = it.id;
-    const was = page;
-    const pane = grip.closest<HTMLElement>('.scroll-well');
-    let [y, raf] = [e.clientY, 0];
-    function frame() {
-      raf = requestAnimationFrame(frame);
-      const p = pane?.getBoundingClientRect();
-      if (pane && p) pane.scrollTop += y < p.top + 36 ? -7 : y > p.bottom - 36 ? 7 : 0;
-      const others = layouts.page.items.filter((i) => i.id !== it.id);
-      const at = others.filter((i) => {
-        const b = list.querySelector(`[data-row="${i.id}"]`)?.getBoundingClientRect();
-        return b && y > b.top + b.height / 2;
-      }).length;
-      if (layouts.page.items.indexOf(layouts.page.items.find((i) => i.id === it.id)!) !== at) layouts.set({ ...layouts.page, items: [...others.slice(0, at), it, ...others.slice(at)] }, false);
-    }
-    const move = (ev: PointerEvent) => ev.pointerId === e.pointerId && (y = ev.clientY);
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      cancelAnimationFrame(raf);
-      layouts.set(ev.type === 'pointercancel' ? was : layouts.page);
-      held = null;
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', end);
-      removeEventListener('pointercancel', end);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', end);
-    addEventListener('pointercancel', end);
-    raf = requestAnimationFrame(frame);
-  }
 </script>
 
 {#snippet turn(it: Item)}
@@ -177,6 +197,7 @@
 {/snippet}
 
 {#snippet photoCard(it: PhotoItem)}
+  {const mine = $derived(layouts.sel === it.id)}
   {const slot = $derived(layouts.slotOf(it.slot))}
   {#if slot?.missing}<p class="dim">The photo's file is missing. It keeps its place here until the file is back.</p>{/if}
   {#if slot?.changed && !slot.missing}
@@ -184,8 +205,8 @@
   {/if}
   <div class="keys four">
     <button class="raised" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"}><Aperture size={18} strokeWidth={1.75} />Edit</button>
-    <button class={['raised glow', { lit: cropping }]} aria-pressed={cropping} onclick={() => (cropping = !cropping)}><Crop size={18} strokeWidth={1.75} />Crop</button>
-    <button class={['raised glow', { lit: arm === 'cut' }]} aria-pressed={arm === 'cut'} onclick={() => (arm = arm === 'cut' ? null : 'cut')} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut out</button>
+    <button class={['raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))}><Crop size={18} strokeWidth={1.75} />Crop</button>
+    <button class={['raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut out</button>
     <button class={['raised glow', { lit: it.flip }]} aria-pressed={!!it.flip} onclick={() => layouts.change({ ...it, flip: it.flip ? undefined : true })}><FlipHorizontal2 size={18} strokeWidth={1.75} />Flip</button>
   </div>
   {const scale = $derived(layouts.scale(it))}
@@ -196,7 +217,7 @@
       {#if scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
     {/if}
   </div>
-  {#if cropping}
+  {#if mine && cropping}
     <SliderRow
       name="Zoom"
       pos={Math.round((Math.log(clamp(zoomOf(it), 1, 8)) / Math.log(8)) * SLIDER_STEPS)}
@@ -257,7 +278,6 @@
 <div class="list" bind:this={list}>
   <div class="item">
     <div class="head">
-      <span class="grip none"></span>
       <button class="name" aria-expanded={other === 'page'} onclick={() => flip('page')}><Ruler size={18} strokeWidth={1.75} /><span>{layouts.name}</span></button>
       <span class="facts">{page.w} x {page.h} in</span>
     </div>
@@ -273,9 +293,10 @@
           <span>Inches</span>
           <span class="pair"><input type="text" inputmode="decimal" aria-label="Width in inches" bind:value={w} onchange={typed} /> x <input type="text" inputmode="decimal" aria-label="Height in inches" bind:value={h} onchange={typed} /></span>
         </div>
-        <div class="line"><span>Landscape</span><input type="checkbox" class="switch" aria-label="Landscape" checked={land} disabled={page.w === page.h} onchange={() => resize(page.h, page.w)} /></div>
+        <div class="line"><span>Landscape</span><LedKey label="Landscape" on={land} disabled={page.w === page.h} onclick={() => resize(page.h, page.w)} /></div>
         <label class="line">DPI<input class="short" type="text" inputmode="numeric" bind:value={dpi} onchange={setDpi} /></label>
-        <label class="line"><span>Bleed and crop marks<br /><span class="dim">For a print shop: 1/8 inch more on every side</span></span><input type="checkbox" class="switch" checked={!!page.bleed} onchange={() => layouts.set({ ...page, bleed: page.bleed ? undefined : true })} /></label>
+        <div class="line"><span>Bleed and crop marks<br /><span class="dim">For a print shop: 1/8 inch more on every side</span></span><LedKey label="Bleed and crop marks" on={!!page.bleed} onclick={() => layouts.set({ ...page, bleed: page.bleed ? undefined : true })} /></div>
+        <button class="raised wide" disabled={!items.some((i) => i.kind === 'photo' && !i.cut && !i.off)} onclick={() => layouts.arrange()} title="In even rows, as large as they go. Press again for another way"><LayoutGrid size={17} strokeWidth={1.75} />Arrange the photos</button>
         {#if sure}
           <p class="dim">The layout goes for good. Your photos and what was exported from it stay.</p>
           <div class="keys two"><button class="raised" onclick={() => (sure = false)}>Keep it</button><button class="button danger" onclick={ondelete}>Delete it</button></div>
@@ -294,9 +315,15 @@
     <button class="raised glow" onclick={addText} title="Text" aria-label="Text" {@attach tip}><Type size={19} strokeWidth={1.75} /></button>
   </div>
 
+  <div class={['bar-top', { lip: editing }]}>
+    <ListBar name="Layers" Icon={Layers} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
+  </div>
+
+  {#if editing}
+    <LayerEdit bind:picked {iconOf} {called} ondone={stopEditing} />
+  {:else}
   <div class="item">
     <div class="head">
-      <span class="grip none"></span>
       <button class="name" aria-expanded={other === 'background'} onclick={() => flip('background')}><FileIcon size={18} strokeWidth={1.75} /><span>Background</span></button>
       <span class="dot" style:background={typeof page.fill === 'string' ? page.fill : `linear-gradient(${page.fill.from}, ${page.fill.to})`}></span>
     </div>
@@ -305,21 +332,22 @@
     {/if}
   </div>
 
-  {#each page.items as it (it.id)}
+  {#each items as it, i (it.id)}
     {const Icon = $derived(iconOf(it))}
     {const name = $derived(called(it))}
-    {const mine = $derived(layouts.sel === it.id)}
+    {const open = $derived(opened.has(it.id))}
     {const on = $derived(it.kind === 'photo' ? layouts.copies(it.slot) : [])}
     {const scale = $derived(it.kind === 'photo' ? layouts.scale(it) : null)}
-    <div class={['item', { hid: it.off, held: held === it.id }]} data-row={it.id}>
-      <div class="head">
-        <span class="grip" onpointerdown={(e) => lift(e, it)} role="presentation" title="Drag up or down: the last is on top"><GripVertical size={18} strokeWidth={1.75} /></span>
-        <button class="name" onclick={() => pick(it.id)} aria-expanded={mine}><Icon size={18} strokeWidth={1.75} /><span>{name}</span>{#if on.length > 1}<em>{on.findIndex((i) => i.id === it.id) + 1} of {on.length}</em>{/if}</button>
+    <div class={['item', { hid: it.off, mine: layouts.sel === it.id && opened.size > 1 }]} data-row={it.id}>
+      <!-- Held (not on its LED): Edit mode, with this one already lifted. -->
+      <div class="head" {@attach liftInto({ kind: 'step', id: it.id }, startEditing, 'label')}>
+        <span class="n">{i + 1}</span>
+        <button class="name" onclick={() => pick(it.id)} aria-expanded={open}><Icon size={18} strokeWidth={1.75} /><span>{name}</span>{#if on.length > 1}<em>{on.findIndex((i) => i.id === it.id) + 1} of {on.length}</em>{/if}</button>
         {#if scale !== null}<span class={['facts', { over: scale > OVER }]}>{percent(scale)}</span>{/if}
         {#if it.kind === 'photo' && layouts.slotOf(it.slot)?.changed}<span class="new" title="Its edit changed in the library"><RefreshCw size={15} strokeWidth={2} /></span>{/if}
-        <button class={['raised hk', { lit: !it.off }]} role="switch" aria-checked={!it.off} aria-label="Show {name}" title="Show it" onclick={() => layouts.change({ ...it, off: it.off ? undefined : true })}><i class="led"></i></button>
+        <LedKey label="Show {name}" title={it.off ? 'Show it' : 'Hide it'} on={!it.off} onclick={() => layouts.change({ ...it, off: it.off ? undefined : true })} />
       </div>
-      {#if mine}
+      {#if open}
         <div class="body">
           {#if it.kind === 'photo'}
             {@render photoCard(it)}
@@ -333,17 +361,48 @@
           {/if}
           {@render turn(it)}
           <div class="ends">
-            <button class="raised copy" onclick={() => layouts.another(it)} title="Duplicate (Ctrl+D)" aria-label="Duplicate {name}" {@attach tip}><Copy size={18} strokeWidth={1.75} /></button>
-            <button class="icon danger" onclick={() => layouts.drop(it.id)} title="Delete" aria-label="Delete {name}" {@attach tip}><Trash2 size={18} strokeWidth={1.75} /></button>
+            <button class="icon" {@attach tip} onclick={() => layouts.shift(it.id, -1)} disabled={i === 0} title="Move up: further back" aria-label="Move {name} up"><ChevronUp size={20} strokeWidth={1.75} /></button>
+            <button class="icon" {@attach tip} onclick={() => layouts.shift(it.id, 1)} disabled={i === items.length - 1} title="Move down: nearer the front" aria-label="Move {name} down"><ChevronDown size={20} strokeWidth={1.75} /></button>
+            <button class="icon" {@attach tip} onclick={() => layouts.another(it)} title="Duplicate (Ctrl+D)" aria-label="Duplicate {name}"><Copy size={18} strokeWidth={1.75} /></button>
+            <span class="grow"></span>
+            <button class="icon danger" {@attach tip} onclick={() => remove(it)} title="Delete" aria-label="Delete {name}"><Trash2 size={18} strokeWidth={1.75} /></button>
           </div>
         </div>
       {/if}
     </div>
   {/each}
+  {/if}
 </div>
 
 <style>
-  /* CanvasTray's own looks, from here to `.body`. */
+  /* As tall as its pane at least, so Edit mode's bar is at the foot. */
+  .list {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  .list > * {
+    flex: none;
+  }
+
+  /* The heading stays in reach in Edit mode, on the panel's own color, as
+     StepStack's does. */
+  .bar-top {
+    margin-bottom: 10px;
+  }
+
+  .bar-top.lip {
+    --under: var(--pane, var(--bg));
+    position: sticky;
+    top: -12px;
+    z-index: 2;
+    margin: -6px calc(-1 * var(--pad)) 4px;
+    padding: 6px var(--pad);
+    background: var(--under);
+  }
+
+  /* CanvasTray's looks, and the steps' cards'. */
   .adds,
   .head {
     display: flex;
@@ -377,30 +436,37 @@
     box-shadow: var(--raised-low, var(--raised));
   }
 
-  .held {
-    outline: 2.5px solid var(--accent);
+  .mine {
+    outline: 2px solid var(--accent);
   }
 
   .head {
+    position: relative;
     gap: 2px;
-    min-height: 46px;
-    padding: 0 10px 0 2px;
+    min-height: 48px;
+    padding: 0 12px;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
-  .grip {
+  /* Held, it sinks a little on its way into Edit mode. */
+  .item {
+    transition: transform 0.15s;
+  }
+
+  .item:has(> .head:global(.pressing)) {
+    transform: scale(0.98);
+    transition: transform 0.45s ease-in;
+  }
+
+  .n {
     flex: none;
-    display: grid;
-    place-items: center;
-    width: 34px;
-    min-height: 44px;
+    min-width: 1.6em;
     color: var(--fg-dim);
-    cursor: grab;
-    touch-action: none;
-  }
-
-  .grip.none {
-    width: 14px;
-    cursor: default;
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   .name {
@@ -428,37 +494,22 @@
 
   .name :global(svg) {
     flex: none;
-    color: var(--fg-dim);
+    color: var(--accent);
+  }
+
+  /* The whole heading can be tapped, but for its LED. */
+  .name::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .name:hover:not(:disabled) {
+    background: none;
   }
 
   .hid .name {
     opacity: 0.45;
-  }
-
-  .hk {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 26px;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
-  }
-
-  .led {
-    width: 20px;
-    height: 4px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--fg) 24%, transparent);
-    transition:
-      background 0.1s,
-      box-shadow 0.1s;
-  }
-
-  .lit .led {
-    background: var(--accent);
-    box-shadow: 0 0 6px 1px var(--accent);
   }
 
   .dot {
@@ -472,16 +523,11 @@
 
   .ends {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-  }
-
-  .ends .copy {
-    display: grid;
-    place-items: center;
-    width: 46px;
-    height: 38px;
-    padding: 0;
+    gap: 6px;
+    margin-bottom: -8px;
+    border-top: var(--hairline);
+    padding-top: 6px;
   }
 
   .body {

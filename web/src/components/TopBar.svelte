@@ -20,7 +20,7 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Check, Download, FolderDown, Moon, Plus, Settings, Sun } from '@lucide/svelte';
+  import { Check, Download, FolderDown, Moon, Settings, Sun } from '@lucide/svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
   import EndTab, { type Way } from './EndTab.svelte';
@@ -69,8 +69,8 @@
     scan: Omit<ComponentProps<typeof ScanKey>, 'size'>;
     onsettings: () => void;
     /** The green tab: the ways on from the photos chosen (Edit first), or one
-     *  thing: Export in edit mode (D-49), Done, Import at a card, Add. */
-    action: { ways: Way[] } | { kind: 'export' | 'done' | 'import' | 'add'; enabled: boolean; title: string; /** How many it adds. */ n?: number; run: () => void };
+     *  thing: Export in edit mode (D-49), Done, Import at a card. */
+    action: { ways: Way[] } | { kind: 'export' | 'done' | 'import'; enabled: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
     version?: string;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
@@ -106,7 +106,7 @@
   // icon in the middle, as far from the curve as from the other three sides.
   const slim = new MediaQuery('max-width: 599px');
   // With an arrow, or a count, beside the icon it is that much wider.
-  const beside = $derived('ways' in action ? 42 : action.kind === 'add' ? 44 + 9 * `${action.n || ''}`.length : 0);
+  const beside = $derived('ways' in action ? 42 : 0);
   const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) + beside : 0);
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
@@ -185,19 +185,17 @@
       <EndTab ways={action.ways} width={endW} depth={DEPTH} safe={Math.max(0, tabH - DEPTH)} inset={curveInset(tabH, curve, tabH - DEPTH / 2)} slim={slim.current} />
     {:else}
       <button
-        class={['tab end', { counts: action.kind === 'add' }]}
+        class="tab end"
         disabled={!action.enabled}
         onclick={action.run}
         title={action.title}
-        aria-label={{ export: 'Export', done: 'Done', import: 'Import', add: 'Add' }[action.kind]}
+        aria-label={{ export: 'Export', done: 'Done', import: 'Import' }[action.kind]}
       >
         <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
           {#if action.kind === 'import'}
             <FolderDown size={phone.current ? 22 : 18.5} strokeWidth={1.8} /><span class="label">Import</span>
           {:else if action.kind === 'done'}
             <Check size={20} strokeWidth={2} /><span class="label">Done</span>
-          {:else if action.kind === 'add'}
-            <Plus size={19} strokeWidth={2} /><span class="label">Add{action.n ? ` ${action.n.toLocaleString()}` : ''}</span>
           {:else}
             <Download size={18} strokeWidth={2} /><span class="label">Export</span>
           {/if}
@@ -384,10 +382,7 @@
     .end {
       --cap-pad: var(--safe-top) 0 0 calc(var(--end-w) - var(--tab-h));
     }
-    .end.counts {
-      --cap-pad: var(--safe-top) 0 var(--foot) calc(var(--flare) / 2);
-    }
-    .end:not(.counts) .label {
+    .end .label {
       display: none;
     }
   }

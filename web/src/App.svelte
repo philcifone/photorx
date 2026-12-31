@@ -84,7 +84,7 @@
   import TopBar from './components/TopBar.svelte';
   import CullStrip from './components/CullStrip.svelte';
   import type { Way } from './components/EndTab.svelte';
-  import FilmMark from './components/FilmMark.svelte';
+  import FilmKey from './components/FilmKey.svelte';
   import Strip from './components/Strip.svelte';
   import { Aperture, Columns2, LayoutTemplate, X } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
@@ -530,6 +530,8 @@
 
   /** The green tab over the grid and over a photo: where to go with what is
    *  chosen. A new place is one more line. */
+  /** The green tab where there is nothing to edit: there, and off. */
+  const noWays: Way[] = [{ name: 'Edit', Icon: Aperture, enabled: false, title: 'Edit', run: () => {} }];
   const ways = $derived.by((): Way[] => {
     const one = loupe !== null ? shown[loupe] : undefined;
     const way = (edit: Omit<Way, 'name' | 'Icon'>, run: () => void): Way[] => [
@@ -1995,7 +1997,7 @@
   <div class="selecthead">
     {#if layouts.adding}
       <button class="leave" onclick={stopAdding} title="Back to the layout (Escape)" aria-label="Back to the layout"><X size={22} strokeWidth={1.75} /></button>
-      <span class="count">Add to {layouts.adding.name}</span>
+      <span class="count">Add{strip.list.length ? ` ${strip.list.length.toLocaleString()}` : ''} to {layouts.adding.name}</span>
     {:else}
       <button class={['leave', { lit: !strip.list.length }]} onclick={toggleStrip} title="Stop selecting (Escape). The strip keeps them" aria-label="Stop selecting"><X size={22} strokeWidth={1.75} /></button>
       <span class="count">{strip.list.length.toLocaleString()} selected</span>
@@ -2051,7 +2053,7 @@
     }}
     onsettings={() => settingsDialog?.show()}
     action={layouts.sizing
-      ? { kind: 'export', enabled: false, title: 'There is no layout to export yet', run: () => {} }
+      ? { ways: noWays }
       : copyOpen && !editApp.maskTarget && !editApp.collage
       ? { kind: 'done', enabled: true, title: 'Back to the layout', run: closeCopy }
       : onLayout && !copyOpen
@@ -2074,7 +2076,7 @@
           run: () => (importing.window = importing.running ? 'copy' : 'folder'),
         }
       : layouts.adding && loupe === null
-      ? { kind: 'add', enabled: strip.list.length > 0, n: strip.list.length, title: `Add them to ${layouts.adding.name}`, run: addPicked }
+      ? { ways: noWays }
       : { ways }}
     extra={!layouts.sizing && folderId !== null && importing.open === null && !strip.on && strip.list.length ? filmKey : undefined}
     tools={layouts.sizing ? noKeys : copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
@@ -2090,9 +2092,7 @@
   {#snippet filmKey()}
     {const n = $derived(viewing ? viewing.list.length : strip.list.length)}
     {const says = $derived(viewing ? (viewing.film ? 'Hide the strip' : 'Show the strip') : 'Bring back the strip')}
-    <button class={['raised glow film', { lit: viewing?.film }]} aria-pressed={viewing ? viewing.film : undefined} aria-label="{says}: {n}" title={says} onclick={viewing ? toggleFilm : toggleStrip}>
-      <FilmMark size={20} strokeWidth={1.75} /><b>{n.toLocaleString()}</b>
-    </button>
+    <FilmKey {n} on={viewing?.film} {says} onclick={viewing ? toggleFilm : toggleStrip} />
   {/snippet}
   {#snippet layoutKeys()}<LayoutKeys />{/snippet}
   {#snippet photoKeys()}
@@ -2226,7 +2226,7 @@
       {/if}
     </div>
     {#if strip.on && folderId !== null && importing.open === null}
-      <Strip onview={viewStrip} onleave={toggleStrip} />
+      <Strip onview={viewStrip} onadd={addPicked} onleave={toggleStrip} />
     {/if}
   </main>
 </div>
@@ -2462,22 +2462,6 @@
   .selecthead .all:disabled {
     color: var(--fg-dim);
     opacity: 0.6;
-  }
-  /* The film key: the strip, and how many are on it. */
-  .film {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    width: auto;
-    height: 34px;
-    min-height: 0;
-    margin: 0 4px 0 8px;
-    padding: 0 11px 0 9px;
-  }
-  .film b {
-    font-size: 0.9rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
   .stage {
     grid-area: stage;

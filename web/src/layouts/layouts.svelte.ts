@@ -4,6 +4,7 @@
 // edit does; so nothing waits for a Save, and two devices never write over each
 // other unseen.
 
+import { storageGet, storageSet } from '../editor/lib/storage';
 import { untrack } from 'svelte';
 import type { Photo } from '../lib/api';
 import * as api from './api';
@@ -19,6 +20,8 @@ const DPI_KEY = 'photorx.layoutDpi';
 const PICTURE = 1600;
 
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const FILM_KEY = 'photorx.layoutFilm';
 
 class Layouts {
   /** Every layout, the last changed first. */
@@ -275,6 +278,12 @@ class Layouts {
     this.name = name.trim() || 'Untitled layout';
     this.set(this.page);
   }
+  /** The strip under the page shows (the film key), kept on this device. */
+  film = $state(storageGet(FILM_KEY) !== '0');
+  toggleFilm = () => {
+    this.film = !this.film;
+    storageSet(FILM_KEY, this.film ? '1' : '0');
+  };
   readonly item = $derived(this.page.items.find((i) => i.id === this.sel) ?? null);
   change(it: Item, done = true): void {
     this.set({ ...this.page, items: this.page.items.map((i) => (i.id === it.id ? it : i)) }, done);
@@ -283,16 +292,41 @@ class Layouts {
     this.set({ ...this.page, items: [...this.page.items, it] });
     this.sel = it.id;
   }
-  drop(id: string): void {
-    this.set({ ...this.page, items: this.page.items.filter((i) => i.id !== id) });
-    if (this.sel === id) this.sel = null;
+  dropAll(ids: ReadonlySet<string>): void {
+    this.set({ ...this.page, items: this.page.items.filter((i) => !ids.has(i.id)) });
+    if (this.sel !== null && ids.has(this.sel)) this.sel = null;
   }
-  another(it: Item): void {
+  drop = (id: string) => this.dropAll(new Set([id]));
+  /** One place up or down the list: later lies on top. */
+  shift(id: string, by: -1 | 1): void {
+    const items = [...this.page.items];
+    const i = items.findIndex((x) => x.id === id);
+    if (i < 0 || !items[i + by]) return;
+    [items[i], items[i + by]] = [items[i + by], items[i]];
+    this.set({ ...this.page, items });
+  }
+  /** Another of it, a little lower and to the right. */
+  private twin(it: Item): Item {
     const by = (p: number[]) => p.map((v) => v + 0.04);
     const id = freshId();
     const next =
       it.kind === 'text' ? { ...it, id, at: by(it.at) } : it.kind === 'shape' && it.shape === 'path' ? { ...it, id, points: it.points.map(by) } : { ...it, id, center: by((it as PhotoItem).center) };
-    this.put(next as Item);
+    return next as Item;
+  }
+  another(it: Item): void {
+    this.put(this.twin(it));
+  }
+  /** Another of each, each after its own, as one change: the new ones' ids. */
+  duplicate(ids: ReadonlySet<string>): string[] {
+    const made: string[] = [];
+    const items = this.page.items.flatMap((i) => {
+      if (!ids.has(i.id)) return [i];
+      const twin = this.twin(i);
+      made.push(twin.id);
+      return [i, twin];
+    });
+    this.set({ ...this.page, items });
+    return made;
   }
   /** A photo of the strip, on the page. */
   place(slot: string, at?: [number, number]): void {

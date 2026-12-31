@@ -1,9 +1,11 @@
 <!-- The strip (SPEC 16): what is selected, from any folder, along the foot of
      the grid. A tap on a photo takes it off, the trash can, there
      from the fourth on, takes them all; the arrow goes to them one by one, where they are culled,
-     exported and given keywords. Edit and Layout are the green tab's. -->
+     exported and given keywords; picked for a layout, a check adds them to it. Edit
+     and Layout are the green tab's. -->
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
   import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
@@ -18,7 +20,7 @@
   import { keyOf } from '../lib/strip';
   import BinKey from './BinKey.svelte';
 
-  let { onview, onleave }: { onview: () => void; /** Put it away. */ onleave: () => void } = $props();
+  let { onview, onadd, onleave }: { onview: () => void; /** They are for a layout: put them on it. */ onadd: () => void; /** Put it away. */ onleave: () => void } = $props();
 
   // The X tab gives under the finger as the add tab does (EdgeTab): by as much
   // of its height, on the same spring.
@@ -138,7 +140,9 @@
     <i bind:this={foot}></i>
     {#if n >= ENOUGH}<BinKey onremove={() => strip.clear()} />{:else if !n}<span class="hint">Tap photos to add to film strip</span>{/if}
     {#snippet end()}
-      {#if !layouts.adding}
+      {#if layouts.adding}
+        <button class="key call go" disabled={!n} onclick={onadd} title="Add them to {layouts.adding.name}" aria-label="Add them to {layouts.adding.name}"><Check size={22} strokeWidth={2.25} /></button>
+      {:else}
         <button class="key call go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={22} strokeWidth={2} /></button>
       {/if}
     {/snippet}

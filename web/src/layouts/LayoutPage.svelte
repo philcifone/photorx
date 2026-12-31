@@ -1,13 +1,18 @@
 <!-- Layouts (SPEC 16): one page of a fixed size, with whole photos, words and shapes
      on it. The page on its stage, the layout's photos in a strip (a page on one that is
-     on it, green while it shows), and the list of
-     what is on the page, as the Canvas tab has it: beside the stage on a desktop,
-     under it on a phone. -->
+     on it, green while it shows) that the film key puts away, and the list of what is
+     on the page: beside the stage on a desktop, its width dragged, and under it on a
+     phone, a sheet with the edit page's handle. -->
 <script lang="ts">
   import FileIcon from '@lucide/svelte/icons/file';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import Handle from 'rx-ui/Handle.svelte';
+  import { SHARES, type Place } from 'rx-ui/pane';
+  import { MediaQuery } from 'svelte/reactivity';
+  import Splitter from '../components/Splitter.svelte';
   import '../editor/editor.css';
+  import { STEPS } from '../lib/panelwidth';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
   import PhotoWell from './PhotoWell.svelte';
@@ -20,6 +25,19 @@
   let arm = $state<Arm>(null);
   let cropping = $state(false);
   const note = $derived(!layouts.page.items.length && layouts.slots.length ? 'Tap a photo below, or drag it here' : '');
+
+  // --- the sheet, on a phone: the edit page's (Editor.svelte), row for row ---
+  const phone = new MediaQuery('max-width: 760px');
+  let place = $state<Place>('normal');
+  /** The page's share while a finger drags the handle. */
+  let share = $state<number | null>(null);
+  /** Pulled up it stops lower while the strip shows (.filmed), or there would be no page. */
+  const shares = $derived({ ...SHARES, expanded: layouts.film ? 38 : SHARES.expanded });
+  let above = $state<HTMLElement>();
+  let sheet = $state<HTMLElement>();
+  const rows = $derived(share === null || !phone.current ? undefined : `minmax(0, ${share}fr) minmax(var(--peek), ${100 - share}fr)`);
+  let panelW = $state(STEPS.start);
+  let resizing = $state(false);
 
   // --- the strip: a tap puts a photo on the page, a drag puts it where it is let go ---
   let ghost = $state.raw<{ url: string; x: number; y: number } | null>(null);
@@ -74,9 +92,9 @@
 
 <svelte:window {onkeydown} />
 
-<div class="editor layout">
+<div class={['editor layout', phone.current && place, { filmed: layouts.film, grabbing: share !== null || resizing }]} style:--panel-w="{panelW}px" style:grid-template-rows={rows}>
   {#if layouts.open}
-    <div class="left">
+    <div class={['left', { bare: !layouts.film }]} bind:this={above}>
       {#if layouts.error}<div class="told bad" role="status">{layouts.error}</div>{/if}
       {#if layouts.changed.length}
         <div class="told">
@@ -85,7 +103,7 @@
         </div>
       {/if}
       <LayoutStage bind:this={stage} bind:arm bind:cropping {note} />
-      <PhotoWell>
+      {#if layouts.film}<PhotoWell>
         {#each layouts.slots as s (s.slot)}
           {const url = $derived(pictureUrl(layouts.open.id, s, 320))}
           {const on = $derived(layouts.copies(s.slot))}
@@ -105,9 +123,17 @@
         {#snippet end()}
           <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
         {/snippet}
-      </PhotoWell>
+      </PhotoWell>{/if}
     </div>
-    <div class="side scroll-well"><LayoutList bind:arm bind:cropping {onedit} {ondelete} /></div>
+    <aside class="sheet one-pane" bind:this={sheet} aria-label="On the page">
+      <div class="resizer"><Splitter panel={STEPS} edge="left" label="Panel width" bind:width={panelW} bind:held={resizing} /></div>
+      <div class="grabber">
+        <Handle {place} {shares} onplace={(p) => (place = p)} ondrag={(s) => (share = s)} picture={above} pane={sheet} labels={{ down: 'Show the layers', expanded: 'Shrink the panel', normal: 'Expand the panel' }} />
+      </div>
+      <div class="sheet-body well-frame" inert={phone.current && place === 'down' && share === null}>
+        <div class="side scroll-well"><LayoutList bind:arm bind:cropping {onedit} {ondelete} /></div>
+      </div>
+    </aside>
   {:else}
     <p class="wait">{layouts.loading ? 'Loading...' : layouts.error || 'No such layout.'}</p>
   {/if}
@@ -127,9 +153,10 @@
     inset: calc(var(--head-h) + env(safe-area-inset-top)) 0 0;
     z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-columns: minmax(0, 1fr) var(--panel-w, 380px);
     grid-template-rows: minmax(0, 1fr);
     background: var(--bg);
+    transition: grid-template-rows 0.38s cubic-bezier(0.32, 0.72, 0, 1);
   }
 
   .left {
@@ -140,24 +167,97 @@
     background: var(--deck);
   }
 
+  /* The finger leads while dragging. */
+  .grabbing {
+    transition: none;
+  }
+
+  .bare {
+    background: var(--stage);
+  }
+
+  .sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-left: var(--hairline);
+  }
+
+  .sheet-body {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    transition: opacity 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
   .side {
+    --pad: 14px;
+    flex: 1;
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 14px calc(20px + env(safe-area-inset-bottom));
-    border-left: var(--hairline);
+    padding: 12px var(--pad) calc(16px + env(safe-area-inset-bottom));
   }
 
-  @media (max-width: 720px) {
+  /* Edit mode's bar sits on the edge. */
+  .side:has(:global([role='toolbar'])) {
+    padding-bottom: 0;
+  }
+
+  .grabber {
+    display: none;
+  }
+
+  @media (max-width: 760px) {
     .layout {
+      --peek: calc(22px + env(safe-area-inset-bottom));
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 11fr) minmax(0, 9fr);
+      grid-template-rows: minmax(0, 52fr) minmax(var(--peek), 48fr);
     }
-    .side {
-      padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+    .layout.expanded {
+      grid-template-rows: minmax(0, 22fr) minmax(var(--peek), 78fr);
+    }
+    .layout.expanded.filmed {
+      grid-template-rows: minmax(0, 38fr) minmax(var(--peek), 62fr);
+    }
+    .layout.down {
+      grid-template-rows: minmax(0, 100fr) minmax(var(--peek), 0fr);
+    }
+
+    /* The sheet's rounded top lies over the foot of what is above it. */
+    .left {
+      padding-bottom: var(--radius-window);
+    }
+    .sheet {
+      z-index: 1;
+      margin-top: calc(-1 * var(--radius-window));
       border-left: 0;
-      border-top: var(--hairline);
+      border-radius: var(--radius-window) var(--radius-window) 0 0;
+      box-shadow: var(--rims), 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
+      overflow: hidden;
+    }
+    .grabber {
+      --radius-lg: var(--radius-window);
+      display: block;
+      flex: none;
+    }
+    .resizer {
+      display: none;
+    }
+    .down:not(.grabbing) .sheet-body {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .layout,
+    .sheet-body {
+      transition: none;
     }
   }
 
