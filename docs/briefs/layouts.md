@@ -48,7 +48,7 @@ which would have to open forever; one can come later.
   outline and a red trash can at its top left, which takes it off. A hold, or Ctrl or Shift with a click,
   marks several, and a trash can after the last photo takes those off, asking first. A tap is
   each place's own: in the grid it is only the outline, under a photo it shows that photo, on a
-  layout it puts it on the page. So are the marks on a photo and the green key at the end. Under
+  layout it puts it on the page. So are the marks on a photo, and the green key at the end, which a layout's has not. Under
   a photo each shows its flag, stars and label, and with none left it is the grid again. Off a
   layout's strip is off its page too, one change that Undo takes back, and an empty strip stays:
   the page may have words.
@@ -60,7 +60,9 @@ which would have to open forever; one can come later.
   lower, so the page stays in view. On a desktop its width is dragged. The film key puts the
   strip away for more room, and is remembered on the device.
 - **What goes on the page comes from the add tab**, the edit page's own, with one column:
-  Rectangle, Ellipse, Loop, Line and Text. A tap on the page puts a chosen shape away again.
+  Photo, Rectangle, Ellipse, Loop, Line and Text. Photo goes to the grid to pick some, which
+  come back on the strip and on the page, one change for Undo. A tap on the page puts a chosen
+  shape away again.
 - **Canvas is the first card**, one well of keys for the whole page: its size, its background,
   Crop and the magnifier. The first two open in the layers' place, where the same key is a
   check that goes back, as do Escape and picking something on the page. The size's has the
@@ -73,12 +75,16 @@ which would have to open forever; one can come later.
   is the edit page's crop screen without its tilts and turns: the page becomes that part, what
   is on it stays as large as it was, and what then lies past the edge is kept. A photo's own
   Crop is in its card.
+- **A photo in hand on the page has a red trash can at its corner:** off the page, still in
+  the strip. The strip's own takes it off both.
 - **Every photo goes on the page at one size**, its long side 60% of the page's short one, each a
   little further on than the last. Moving and sizing them is the user's.
 - **A photo in the layout's strip is held before it is dragged** by a finger, or it scrolls the
   strip. A mouse drags at once. It comes up from its own place, grows to the size it will have as
-  it reaches the page, and let go beside it goes back. Held and let go, it is marked. A third of what is dragged stays
-  on the page; one that a crop left wholly off it comes back when its card or photo is pressed.
+  it reaches the page, and let go beside it goes back. Held and let go, it is marked.
+- **A thing can be dragged right off the page**, and then lies beside it, faint and in a
+  frame, not in what is exported. Enough of it to take hold of never leaves the view, on a
+  smaller screen either. What a crop of the page left outside lies there too.
 - **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
   Edit mode, and the gap in its line while pictures are made), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
   remove. A card held opens Edit mode with it lifted. No groups and no smush. Switches on this page are LEDs too.
@@ -101,7 +107,10 @@ which would have to open forever; one can come later.
 - **Each photo is rendered once** and only that picture moves on the page. A photo can
   be there twice (two wallets).
 - **A photo arrives whole.** It can be cropped to a frame, or cut out with the mask
-  tools. Photos, words and shapes can be turned; photos can be flipped.
+  tools. Photos, words and shapes can be turned; photos can be flipped, left to right
+  and top to bottom. Its card has small square keys in a well (Edit, Crop, Cut, and the two
+  flips), then Size and Turn as sliders. A small key takes a crop off while Crop is on, and a
+  cutout while Cut is.
 - **One fill tool, for whatever has a color:** the background, words, a shape's inside and
   its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)
   and Middle (where it is). A shape's inside and its border can be None, but not both. The background is a fill of the page, not a shape under it.

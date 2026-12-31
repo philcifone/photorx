@@ -36,7 +36,9 @@ export type PhotoItem = Base & {
   size: Pt;
   /** The part of the photo in the frame: x, y, w, h, shares of it. */
   crop?: [number, number, number, number];
+  /** Mirrored left to right, and top to bottom. */
   flip?: boolean;
+  flip_v?: boolean;
   /** Only what is inside this shows; its points are shares of the photo. */
   cut?: { shape: 'path'; points: number[][]; loop: true };
 };
@@ -135,22 +137,31 @@ export function setBox<T extends Item>(it: T, b: Rect, s: Size): T {
   return { ...it, points: it.points.map((p) => p.map(to)) };
 }
 
-/** At least this much of a thing stays on the page, in pixels, or a third of it. */
-const LEAST = 24;
-/** Moved back, if it must be, so that enough of it lies on the page to take hold of.
- *  With `lost`, only when none of it does. */
-export function reined<T extends Item>(it: T, s: Size, lines?: number, lost = false): T {
+/** The upright box round a thing as it lies, turned or not: its middle and its sides. */
+function around(it: Item, s: Size, lines?: number): { mid: Pt; w: number; h: number } {
   const b = boxFor(it, s, lines);
   const a = ((it.angle ?? 0) * Math.PI) / 180;
   const [c, n] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
-  const by = (mid: number, len: number, all: number) => {
-    const keep = Math.min(len, all, Math.max(len / 3, LEAST));
-    return Math.min(all - keep + len / 2, Math.max(keep - len / 2, mid)) - mid;
+  return { mid: middle(b), w: b.w * c + b.h * n, h: b.w * n + b.h * c };
+}
+/** Whether it lies beside the page, none of it on it: it is kept there, and not printed. */
+export function beside(it: Item, s: Size, lines?: number): boolean {
+  const { mid, w, h } = around(it, s, lines);
+  const out = (m: number, len: number, all: number) => m + len / 2 < 0.5 || m - len / 2 > all - 0.5;
+  return out(mid[0], w, s.w) || out(mid[1], h, s.h);
+}
+/** At least this much of a thing stays in view, in pixels: less than the stage leaves
+ *  free round a page (LayoutStage's PAD), so that all of it can lie beside the page. */
+const LEAST = 24;
+/** Moved back, if it must be, so that enough of it lies in `view`, the stage as the
+ *  page's pixels, to take hold of. */
+export function reined<T extends Item>(it: T, s: Size, view: Rect, lines?: number): T {
+  const { mid, w, h } = around(it, s, lines);
+  const by = (m: number, len: number, from: number, all: number) => {
+    const keep = Math.min(len, all, LEAST);
+    return clamp(m, from + keep - len / 2, from + all - keep + len / 2) - m;
   };
-  const [x, y] = middle(b);
-  const [w, h] = [b.w * c + b.h * n, b.w * n + b.h * c];
-  if (lost && x + w / 2 > 0 && x - w / 2 < s.w && y + h / 2 > 0 && y - h / 2 < s.h) return it;
-  const [dx, dy] = [by(x, w, s.w), by(y, h, s.h)];
+  const [dx, dy] = [by(mid[0], w, view.x, view.w), by(mid[1], h, view.y, view.h)];
   return dx || dy ? movedBy(it, dx, dy, s, lines) : it;
 }
 
@@ -179,9 +190,10 @@ export function pulledTo<T extends Item>(it: T, p: Pt, s: Size, crop: boolean, l
       // The photo's own size here does not change, so the frame ends where it does.
       const [pw, ph] = [b.w / cw, b.h / ch];
       const left = it.flip ? x + cw : 1 - x;
-      [w, h] = [Math.min(w, left * pw), Math.min(h, (1 - y) * ph)];
-      const nw = w / pw;
-      next = { ...it, crop: [round(it.flip ? x + cw - nw : x), round(y), round(nw), round(h / ph)] };
+      const down = it.flip_v ? y + ch : 1 - y;
+      [w, h] = [Math.min(w, left * pw), Math.min(h, down * ph)];
+      const [nw, nh] = [w / pw, h / ph];
+      next = { ...it, crop: [round(it.flip ? x + cw - nw : x), round(it.flip_v ? y + ch - nh : y), round(nw), round(nh)] };
     } else {
       const k = Math.max(16 / Math.max(b.w, b.h), (w * b.w + h * b.h) / (b.w ** 2 + b.h ** 2));
       [w, h] = [b.w * k, b.h * k];
@@ -212,7 +224,7 @@ export function slid(it: PhotoItem, dx: number, dy: number, s: Size): PhotoItem 
   const [x, y, w, h] = whole(it);
   const [ux, uy] = turned([dx, dy], [0, 0], -(it.angle ?? 0));
   const to = (v: number, len: number) => round(clamp(v, 0, 1 - len));
-  return { ...it, crop: [to(x - ((it.flip ? -ux : ux) * w) / b.w, w), to(y - (uy * h) / b.h, h), w, h] };
+  return { ...it, crop: [to(x - ((it.flip ? -ux : ux) * w) / b.w, w), to(y - ((it.flip_v ? -uy : uy) * h) / b.h, h), w, h] };
 }
 
 /**
@@ -247,6 +259,12 @@ export function zoomed(it: PhotoItem, z: number): PhotoItem {
   return { ...it, crop: [round(clamp(x + (w - nw) / 2, 0, 1 - nw)), round(clamp(y + (h - nh) / 2, 0, 1 - nh)), round(nw), round(nh)] };
 }
 
+/** The photo with its longer side so long, a share of the page's, about its middle. */
+export function sizedTo(it: PhotoItem, long: number): PhotoItem {
+  const k = long / Math.max(...it.size);
+  return { ...it, size: [round(it.size[0] * k), round(it.size[1] * k)] };
+}
+
 /** Whether a tap at `p` lands on it: its whole box, or its edge alone when it is only a border. */
 export function lands(it: Item, p: Pt, s: Size, slack: number, lines?: number): boolean {
   const b = boxFor(it, s, lines);
@@ -263,8 +281,8 @@ export function cutAlong(it: PhotoItem, line: Pt[], s: Size): PhotoItem | null {
   const [pw, ph] = [b.w / w, b.h / h];
   const on = line.map((p): Pt => {
     const [u, v] = turned(p, middle(b), -(it.angle ?? 0));
-    const across = (u - b.x) / b.w;
-    return [clamp(x + (it.flip ? 1 - across : across) * w, 0, 1) * pw, clamp(y + ((v - b.y) / b.h) * h, 0, 1) * ph];
+    const [across, down] = [(u - b.x) / b.w, (v - b.y) / b.h];
+    return [clamp(x + (it.flip ? 1 - across : across) * w, 0, 1) * pw, clamp(y + (it.flip_v ? 1 - down : down) * h, 0, 1) * ph];
   });
   const points = loopPath(on, pw, ph);
   return points && { ...it, cut: { shape: 'path', points, loop: true } };

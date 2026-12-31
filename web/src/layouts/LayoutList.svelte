@@ -5,18 +5,20 @@
      and held it lifts into Edit mode (LayerEdit). -->
 <script lang="ts">
   import Aperture from '@lucide/svelte/icons/aperture';
+  import FlipAcross from '@lucide/svelte/icons/carets-to-axis-dashed-vertical';
+  import FlipDown from '@lucide/svelte/icons/carets-to-axis-dashed-horizontal';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import Circle from '@lucide/svelte/icons/circle';
   import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
-  import FlipHorizontal2 from '@lucide/svelte/icons/flip-horizontal-2';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
   import Layers from '@lucide/svelte/icons/layers';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Minus from '@lucide/svelte/icons/minus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Scissors from '@lucide/svelte/icons/scissors';
   import Square from '@lucide/svelte/icons/square';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -29,6 +31,7 @@
   import { newText } from 'rx-ui/letters';
   import { SLIDER_STEPS } from 'rx-ui/slider';
   import { tick, untrack, type Snippet } from 'svelte';
+  import KeyWell from '../components/KeyWell.svelte';
   import EdgeTab from '../editor/components/EdgeTab.svelte';
   import ListHead from '../editor/components/ListHead.svelte';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
@@ -37,9 +40,9 @@
   import LedKey from './LedKey.svelte';
   import type { Arm } from './LayoutStage.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, clamp, freshId, nameOf, percent, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
+  import { OVER, clamp, freshId, nameOf, percent, sizedTo, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
-  let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onedit }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; onedit: (slot: string) => void } = $props();
+  let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onadd, onedit }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; /** Photos are picked in the grid. */ onadd: () => void; onedit: (slot: string) => void } = $props();
 
   const page = $derived(layouts.page);
   let list: HTMLElement;
@@ -84,7 +87,8 @@
     picked = [];
   }
 
-  // --- the add tab, the edit page's, with these few in its one column ---
+  // --- the add tab, the edit page's, with these few in its one column: photos,
+  // which are picked in the grid and come back as layers, and what is made here ---
   /** What is drawn on the page. Another is a line here, and what LayoutStage's
    *  `drew` makes of it. */
   const SHAPES = [
@@ -93,8 +97,9 @@
     { id: 'loop', name: 'Loop', Icon: Lasso },
     { id: 'line', name: 'Line', Icon: Minus },
   ] as const;
-  const tools = $derived([...SHAPES.map((s) => ({ ...s, on: arm === s.id })), { id: 'text', name: 'Text', Icon: Type }]);
+  const tools = $derived([{ id: 'photo', name: 'Photo', Icon: ImageIcon }, ...SHAPES.map((s) => ({ ...s, on: arm === s.id })), { id: 'text', name: 'Text', Icon: Type }]);
   function add(id: string) {
+    if (id === 'photo') return onadd();
     if (id === 'text') return addText();
     const shape = SHAPES.find((s) => s.id === id)?.id ?? null;
     arm = arm === shape ? null : shape;
@@ -143,14 +148,21 @@
   function setBorder(it: ShapeItem, color: Fill | undefined, done: boolean) {
     layouts.change({ ...it, line: color ? it.line || THIN : undefined, line_color: color, ...(!color && !it.fill ? { fill: it.line_color } : {}) }, done);
   }
+  // --- a photo's size: its longer side, a share of the page's, finer where it is small ---
+  const [SMALL, LARGE] = [0.05, 2];
+  const longAt = (p: number) => SMALL * (LARGE / SMALL) ** (p / SLIDER_STEPS);
+  const sizeAt = (long: number) => Math.round((Math.log(clamp(long, SMALL, LARGE) / SMALL) / Math.log(LARGE / SMALL)) * SLIDER_STEPS);
+  /** The longest its size can read on this page, "10.25 x 13.67 in", in digits' widths:
+   *  its points and spaces are half of one. */
+  const sizeChars = $derived(2 * (Math.floor(Math.max(page.w, page.h) * LARGE * (layouts.cm ? 2.54 : 1)).toString().length + 3) + 3);
   /** Its printed size, as sides of the page. */
   const printed = (it: PhotoItem) => layouts.sides(it.size[0] * Math.max(page.w, page.h), it.size[1] * Math.max(page.w, page.h));
   const settle = () => layouts.set(layouts.page);
 
-  /** A photo whole in its frame again: the frame grows back about its middle. */
+  /** A photo whole in its frame again: the frame grows back about its middle, and it
+   *  is still being cropped. */
   function uncrop(it: PhotoItem) {
     const [, , cw, ch] = it.crop ?? [0, 0, 1, 1];
-    cropping = false;
     layouts.change({ ...it, crop: undefined, size: [it.size[0] / cw, it.size[1] / ch] });
   }
   /** Zoom's slider: 1 to 8 times, finer where it is near 1. */
@@ -181,36 +193,43 @@
   {#if slot?.changed && !slot.missing}
     <button class="raised glow lit wide" onclick={() => layouts.update(it.slot)}><RefreshCw size={17} strokeWidth={1.75} />Update: its edit changed in the library</button>
   {/if}
-  <div class="keys four">
-    <button class="raised glow opens" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"}><Aperture size={18} strokeWidth={1.75} />Edit</button>
-    <button class={['raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))}><Crop size={18} strokeWidth={1.75} />Crop</button>
-    <button class={['raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut</button>
-    <button class={['raised glow', { lit: it.flip }]} aria-pressed={!!it.flip} onclick={() => layouts.change({ ...it, flip: it.flip ? undefined : true })}><FlipHorizontal2 size={18} strokeWidth={1.75} />Flip</button>
-  </div>
-  {const scale = $derived(layouts.scale(it))}
-  <div>
-    <div class="fact"><span class="dim">Size</span><span>{printed(it)}</span></div>
-    {#if scale !== null}
-      <div class="fact"><span class="dim">Scale</span><span class={{ over: scale > OVER }}>{percent(scale)}</span></div>
-      {#if scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
-    {/if}
-  </div>
-  {#if mine && cropping}
-    <SliderRow
-      name="Zoom"
-      pos={Math.round((Math.log(clamp(zoomOf(it), 1, 8)) / Math.log(8)) * SLIDER_STEPS)}
-      max={SLIDER_STEPS}
-      value={zoomOf(it).toFixed(2)}
-      chars={4}
-      rest={zoomOf(it) <= 1.001}
-      oninput={(p) => layouts.change(zoomed(it, zoomAt(p)), false)}
-      onchange={settle}
-    />
+  <KeyWell square>
+    <button class="tool raised glow opens" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"} aria-label="Edit"><Aperture size={18} strokeWidth={1.75} /></button>
+    <button class={['tool raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))} title="Crop" aria-label="Crop"><Crop size={18} strokeWidth={1.75} /></button>
+    <button class={['tool raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Cut out: draw round the part that stays" aria-label="Cut"><Scissors size={18} strokeWidth={1.75} /></button>
+    <span class="gap"></span>
+    <button class={['tool raised glow', { lit: it.flip }]} aria-pressed={!!it.flip} onclick={() => layouts.change({ ...it, flip: it.flip ? undefined : true })} title="Flip left to right" aria-label="Flip left to right"><FlipAcross size={18} strokeWidth={1.75} /></button>
+    <button class={['tool raised glow', { lit: it.flip_v }]} aria-pressed={!!it.flip_v} onclick={() => layouts.change({ ...it, flip_v: it.flip_v ? undefined : true })} title="Flip top to bottom" aria-label="Flip top to bottom"><FlipDown size={18} strokeWidth={1.75} /></button>
+  </KeyWell>
+  {#if mine && arm === 'cut' && it.cut}
+    <div class="undo"><span class="dim">Cut out</span><button class="raised glow reset" onclick={() => layouts.change({ ...it, cut: undefined })} title="The whole photo again" aria-label="Undo the cut"><RotateCcw size={16} strokeWidth={1.75} /></button></div>
   {/if}
-  {#if it.crop || it.cut}
-    <div class="keys">
-      {#if it.crop}<button class="raised" onclick={() => uncrop(it)}>Whole photo</button>{/if}
-      {#if it.cut}<button class="raised" onclick={() => layouts.change({ ...it, cut: undefined })}>Undo the cut</button>{/if}
+  {const scale = $derived(layouts.scale(it))}
+  <SliderRow
+    name="Size"
+    pos={sizeAt(Math.max(...it.size))}
+    max={SLIDER_STEPS}
+    value={printed(it)}
+    chars={sizeChars}
+    at={(p) => printed(sizedTo(it, longAt(p)))}
+    oninput={(p) => layouts.change(sizedTo(it, longAt(p)), false)}
+    onchange={settle}
+  />
+  {#if scale !== null && scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
+  {#if mine && cropping}
+    <!-- Its key takes the crop off: in the value's column, so the sliders line up. -->
+    <div class="undo zoom">
+      <SliderRow
+        name="Zoom"
+        pos={Math.round((Math.log(clamp(zoomOf(it), 1, 8)) / Math.log(8)) * SLIDER_STEPS)}
+        max={SLIDER_STEPS}
+        value={zoomOf(it).toFixed(2)}
+        chars={4}
+        rest={zoomOf(it) <= 1.001}
+        oninput={(p) => layouts.change(zoomed(it, zoomAt(p)), false)}
+        onchange={settle}
+      />
+      <button class="raised glow reset" disabled={!it.crop} onclick={() => uncrop(it)} title="The whole photo again" aria-label="Whole photo"><RotateCcw size={16} strokeWidth={1.75} /></button>
     </div>
   {/if}
 {/snippet}
@@ -269,7 +288,8 @@
     {const open = $derived(opened.has(it.id))}
     {const on = $derived(it.kind === 'photo' ? layouts.copies(it.slot) : [])}
     {const scale = $derived(it.kind === 'photo' ? layouts.scale(it) : null)}
-    <div class={['item', { hid: it.off, mine: layouts.sel === it.id && opened.size > 1 }]} data-row={it.id}>
+    <!-- An article: rx-ui's sliders fit their columns to it (rowfit). -->
+    <article class={['item', { hid: it.off, mine: layouts.sel === it.id && opened.size > 1 }]} data-row={it.id}>
       <!-- Held (not on its LED): Edit mode, with this one already lifted. -->
       <div class="head" {@attach liftInto({ kind: 'step', id: it.id }, startEditing, 'label')}>
         <span class="n">{i + 1}</span>
@@ -300,7 +320,7 @@
           </div>
         </div>
       {/if}
-    </div>
+    </article>
   {/each}
   {/if}
 </div>
@@ -467,13 +487,43 @@
     font-style: normal;
   }
 
-  .fact {
+  /* The mirrors apart from what changes the picture. */
+  .gap {
+    flex: none;
+    width: 8px;
+  }
+
+  /* A small key at a row's end that takes back what the row is about. */
+  .undo {
+    position: relative;
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    font-size: 0.9rem;
-    line-height: 1.7;
-    font-variant-numeric: tabular-nums;
+    min-height: 36px;
+  }
+
+  .reset {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 30px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .zoom {
+    display: block;
+  }
+
+  .zoom .reset {
+    position: absolute;
+    top: 3px;
+    right: 0;
+  }
+
+  .zoom :global(.value) {
+    padding-right: 46px;
   }
 
   /* Printed larger than its pixels. */
@@ -502,13 +552,6 @@
     font-size: 0.86rem;
   }
 
-  .keys {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .keys .raised,
   .wide {
     display: flex;
     align-items: center;
@@ -516,14 +559,5 @@
     gap: 7px;
     min-height: 38px;
     padding: 0 12px;
-  }
-
-  .four {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .keys .raised {
-    flex: 1 1 auto;
   }
 </style>

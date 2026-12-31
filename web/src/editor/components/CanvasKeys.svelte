@@ -5,6 +5,7 @@
 <script lang="ts">
   import EaselMark from 'rx-ui/EaselMark.svelte';
   import type { Snippet } from 'svelte';
+  import KeyWell from '../../components/KeyWell.svelte';
 
   let { wide = false, far = null, children }: { wide?: boolean; /** In percent; null while it all shows. */ far?: number | null; children: Snippet } = $props();
 </script>
@@ -21,7 +22,7 @@
     {@render heading()}
     <span class="title-line"></span>
   {/if}
-  <div class="line">{@render children()}</div>
+  <KeyWell square={wide} {children} />
 </section>
 </div>
 
@@ -39,35 +40,10 @@
     border-radius: var(--radius-lg);
   }
 
-  .wide .line > :global(.tool) {
-    flex: none;
-    width: 40px;
-  }
-
   .mark {
     flex: none;
     display: grid;
     color: var(--accent);
-  }
-
-  /* The keys in a well of their own, as the photos of the strip are. */
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px;
-    border-radius: 9px;
-    background: color-mix(in srgb, #000 calc(var(--well-floor) * 60%), var(--under, var(--bg)));
-    box-shadow: var(--well);
-  }
-
-  .line > :global(.tool) {
-    display: grid;
-    place-items: center;
-    flex: 1;
-    min-width: 0;
-    min-height: 38px;
-    padding: 0;
   }
 
   /* The heading never widens what it is over: it may run past it. */

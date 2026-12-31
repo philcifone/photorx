@@ -7,7 +7,6 @@
   import CropScreen from 'rx-ui/CropScreen.svelte';
   import type { Pt } from 'rx-ui/shapes';
   import FileIcon from '@lucide/svelte/icons/file';
-  import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Handle from 'rx-ui/Handle.svelte';
   import { SHARES, type Place } from 'rx-ui/pane';
@@ -189,10 +188,7 @@
               {const on = $derived(layouts.copies(s.slot))}
               {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
             {/snippet}
-            {#snippet empty()}<span class="none">Add photos with +</span>{/snippet}
-            {#snippet end()}
-              <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
-            {/snippet}
+            {#snippet empty()}<span class="none">Add photos with the green tab</span>{/snippet}
           </FilmStrip>
         </div>
       {/if}
@@ -208,7 +204,7 @@
         {#if pane}<PageTool what={pane} {head} {ondelete} />{/if}
         <!-- Kept while the page's settings have its place, so it comes back as it was. -->
         <div class={['side scroll-well tab-room', { aside: pane, 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
-          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || pane !== null || layouts.exporting} {head} {onedit} />
+          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || pane !== null || layouts.exporting} {head} {onadd} {onedit} />
         </div>
       </div>
     </aside>

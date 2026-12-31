@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, reined, resizedPage, same, scaleOf, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, beside, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, reined, resizedPage, same, scaleOf, sizedTo, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -31,6 +31,19 @@ describe('the photo in its frame', () => {
     expect(slid(it2, 21, 0, S).crop![0]).toBeCloseTo(0.2, 3);
     expect(slid({ ...it2, flip: true }, 21, 0, S).crop![0]).toBeCloseTo(0.3, 3);
     expect(slid(it2, 1e5, 0, S).crop![0]).toBe(0);
+  });
+  it('flipped top to bottom, slides and is cut the other way up and down', () => {
+    const it = photo({ crop: [0, 0.2, 1, 0.5], flip_v: true });
+    expect(slid(it, 0, 20, S).crop![1]).toBeGreaterThan(0.2);
+    // Its frame made shorter from below: what goes is the top of the photo.
+    const b = boxFor(it, S);
+    const [, y, , h] = pulledTo(it, [b.x + b.w, b.y + b.h / 2], S, true).crop!;
+    expect([y, h]).toEqual([expect.closeTo(0.45, 3), expect.closeTo(0.25, 3)]);
+  });
+  it('is made as large as it is told, in its shape and place', () => {
+    const it = sizedTo(photo({ size: [0.2, 0.3] }), 0.6);
+    expect(it.size).toEqual([0.4, 0.6]);
+    expect(it.center).toEqual([0.5, 0.5]);
   });
   it('zooms about its middle', () => {
     expect(zoomed(photo(), 2).crop).toEqual([0.25, 0.25, 0.5, 0.5]);
@@ -165,20 +178,28 @@ describe('sizes', () => {
   });
 });
 
-describe('the edge of the page', () => {
-  // 150 x 100 on a page of 500 x 700.
-  it('keeps a third of a photo on it, however far it is dragged', () => {
-    const far = reined(photo({ center: [4, 0.5], size: [0.3, 0.2] }), S);
-    const b = boxFor(far, S);
-    expect(S.w - b.x).toBeCloseTo(b.w / 3, 3);
-    expect(far.center[1]).toBe(0.5);
+describe('beside the page', () => {
+  // 150 x 100 on a page of 500 x 700, on a stage with 26 more on every side.
+  const view = { x: -26, y: -26, w: S.w + 52, h: S.h + 52 };
+  const small = { size: [0.3, 0.2] as [number, number] };
+  it('a thing can lie wholly off it, with enough in view to take hold of', () => {
+    for (const center of [[4, 0.5], [-4, 0.5], [0.5, 4], [0.5, -4], [4, 4]] as [number, number][]) {
+      const far = reined(photo({ center, ...small }), S, view);
+      const b = boxFor(far, S);
+      expect(beside(far, S)).toBe(true);
+      const seen = [Math.min(b.x + b.w, view.x + view.w) - Math.max(b.x, view.x), Math.min(b.y + b.h, view.y + view.h) - Math.max(b.y, view.y)];
+      expect(Math.min(...seen)).toBeCloseTo(24, 1);
+    }
   });
-  it('leaves alone what hangs over a little, and one lying on it when only lost ones count', () => {
-    const over = photo({ center: [0, 0.5] });
-    expect(reined(over, S)).toBe(over);
-    const barely = photo({ center: [1.1, 0.5], size: [0.3, 0.2] });
-    expect(reined(barely, S)).not.toBe(barely);
-    expect(reined(barely, S, undefined, true)).toBe(barely);
-    expect(reined(photo({ center: [3, 0.5] }), S, undefined, true).center[0]).toBeLessThan(1.2);
+  it('is left where it is while enough of it shows', () => {
+    const over = photo({ center: [1.1, 0.5], ...small });
+    expect(reined(over, S, view)).toBe(over);
+    expect(beside(over, S)).toBe(false);
+  });
+  it('knows a turned one by its corners', () => {
+    const it = photo({ center: [1.19, 0.5], ...small });
+    expect(beside(it, S)).toBe(false);
+    expect(beside({ ...it, center: [1.22, 0.5] }, S)).toBe(true);
+    expect(beside({ ...it, center: [1.22, 0.5], angle: 30 }, S)).toBe(false);
   });
 });

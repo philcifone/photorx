@@ -6,15 +6,19 @@
   // turns it. A pinch looks closer, a tap twice beside everything shows it all
   // again. With a shape armed a drag draws it; with `cut`, a line drawn round part
   // of the photo in hand cuts it out. While a photo is cropped, a drag slides it in
-  // its frame and the square handle changes the frame.
+  // its frame and the square handle changes the frame. A photo in hand has a red trash
+  // can at its corner, as in the strip, which takes it off the page and no further.
+  // A thing can lie wholly beside the page, faint and in a frame; enough of it to take
+  // hold of stays in view.
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import { untrack } from 'svelte';
   import { letters } from 'rx-ui/letters';
   import { drawnShape, type Rect } from 'rx-ui/paper';
   import type { Pt } from 'rx-ui/shapes';
-  import { drawPage, linesOf } from './draw';
+  import { drawBeside, drawPage, linesOf } from './draw';
   import PageLens from './PageLens.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, placedPhoto, pulledTo, reined, slid, snap, turned, type Item, type PhotoItem } from './page';
+  import { OVER, beside, clamp, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, placedPhoto, pulledTo, reined, slid, snap, turned, type Item, type PhotoItem } from './page';
 
   export type Arm = 'line' | 'rect' | 'ellipse' | 'loop' | 'cut' | null;
   let { arm = $bindable(null), cropping = $bindable(false), lens = $bindable(null), note = '' }: { arm?: Arm; cropping?: boolean; /** What the lens looks at, as shares of the page; null while it is away. */ lens?: Pt | null; note?: string } = $props();
@@ -29,13 +33,19 @@
   const REACH = 30;
 
   const page = $derived(layouts.page);
-  const item = $derived(layouts.item && !layouts.item.off ? layouts.item : null);
   let view = $state({ z: 1, x: 0, y: 0 });
   const at = $derived.by<Rect>(() => {
     const s = Math.max(1, Math.min((sw - 2 * PAD) / page.w, (sh - 2 * PAD) / page.h)) * view.z;
     const [w, h] = [page.w * s, page.h * s];
     return { x: sw / 2 + view.x - w / 2, y: sh / 2 + view.y - h / 2, w, h };
   });
+  /** The stage, in the page's pixels. */
+  const room = $derived<Rect>({ x: -at.x, y: -at.y, w: sw, h: sh });
+  /** A thing as it is shown: one put beside the page on a wider screen is still in view
+   *  on this one. Where it lies is only changed by moving it. */
+  const shown = <T extends Item>(it: T): T => (view.z === 1 && sw && sh && beside(it, at, linesOf(it)) ? reined(it, at, room, linesOf(it)) : it);
+  const item = $derived(layouts.item && !layouts.item.off ? shown(layouts.item) : null);
+  const parked = $derived(page.items.filter((i) => !i.off && beside(i, at, linesOf(i))).map(shown));
   /** The zoom at which one dot of the page is a pixel of the screen. */
   const z100 = $derived((page.w * page.dpi) / dpr / (at.w / view.z));
   const most = $derived(Math.max(8, z100 * 2));
@@ -74,10 +84,25 @@
   });
   const knob = (b: Rect, it: Item): Pt => onStem(b, it, stemEnd(b, side));
 
+  /** Where the trash can of the photo in hand is: its upper left corner, as in the
+   *  strip, or the next one that is on the stage. Never the one that sizes it. */
+  const bin = $derived.by<Pt | null>(() => {
+    if (!box || item?.kind !== 'photo' || arm || cropping) return null;
+    // Further out on a tiny one, or a finger after the handle would find it instead.
+    const out = Math.max(4, 28 - (box.w + box.h) / 2);
+    const [c, l, t, r, b] = [middle(box), box.x - out, box.y - out, box.x + box.w + out, box.y + box.h + out];
+    const corners = ([[l, t], [r, t], [l, b]] as Pt[]).map((p): Pt => {
+      const q = turned(p, c, item.angle ?? 0);
+      return [q[0] + at.x, q[1] + at.y];
+    });
+    const [x, y] = corners.find(([x, y]) => x > 14 && y > 14 && x < sw - 14 && y < sh - 14) ?? corners[0];
+    return [clamp(x, 16, sw - 16), clamp(y, 16, sh - 16)];
+  });
+
   /** What the tag on the photo in hand says: how large it prints, and which of
    *  its places on the page this is. */
   const tag = $derived.by(() => {
-    if (!box || item?.kind !== 'photo' || arm || cropping) return null;
+    if (!box || item?.kind !== 'photo' || arm || cropping || beside(item, at)) return null;
     const scale = layouts.scale(item);
     const on = layouts.copies(item.slot);
     const which = on.length > 1 ? `${on.findIndex((i) => i.id === item.id) + 1} of ${on.length}` : '';
@@ -86,7 +111,10 @@
     const corners = ([[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]] as Pt[]).map((p) => turned(p, c, item.angle ?? 0));
     const x = Math.min(...corners.map((p) => p[0])) + at.x + 6;
     const y = Math.min(...corners.map((p) => p[1])) + at.y + 6;
-    return scale !== null || which ? { scale, which, x: Math.min(sw - 120, Math.max(6, x)), y: Math.min(sh - 34, Math.max(6, y)) } : null;
+    const [tx, ty] = [clamp(x, 6, sw - 120), clamp(y, 6, sh - 34)];
+    // Beside the trash can, not under it.
+    const hidden = bin && Math.abs(bin[1] - ty - 11) < 26 && bin[0] > tx - 16 && bin[0] < tx + 90;
+    return scale !== null || which ? { scale, which, x: hidden ? bin[0] + 17 : tx, y: ty } : null;
   });
 
   let guides = $state.raw<{ x?: number; y?: number }>({});
@@ -105,12 +133,13 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawBeside(ctx, parked, at, layouts.picture);
     drawPage(ctx, page, at, layouts.picture);
   });
 
   // --- fingers ---------------------------------------------------------------
 
-  type Drag = { kind: 'move' | 'size' | 'turn' | 'slide'; it: Item; start: Pt; at: Rect; moved: boolean } | { kind: 'draw'; at: Rect; start: Pt; moved: boolean } | { kind: 'pan'; view: typeof view; start: Pt; moved: boolean };
+  type Drag = { kind: 'move' | 'size' | 'turn' | 'slide'; it: Item; start: Pt; at: Rect; moved: boolean; /** Begun on its trash can. */ bin?: boolean } | { kind: 'draw'; at: Rect; start: Pt; moved: boolean } | { kind: 'pan'; view: typeof view; start: Pt; moved: boolean };
   const down = new Map<number, Pt>();
   let drag: Drag | null = null;
   let pinch: { view: typeof view; apart: number; mid: Pt } | null = null;
@@ -155,7 +184,7 @@
   function under(q: Pt, slack: number): Item | null {
     if (item && lands(item, q, at, slack, linesOf(item))) return item;
     if (cropping) return null;
-    return [...page.items].reverse().find((i) => !i.off && lands(i, q, at, slack, linesOf(i))) ?? null;
+    return [...page.items].reverse().map(shown).find((i) => !i.off && lands(i, q, at, slack, linesOf(i))) ?? null;
   }
 
   function undo() {
@@ -192,6 +221,12 @@
       line = [q];
       return;
     }
+    // The trash can lies on the photo, which can be dragged by it too: near the edge it
+    // may cover all there is to take hold of.
+    if (item && (e.target as Element).closest('.bin')) {
+      drag = { kind: 'move', it: item, start: p, at, moved: false, bin: true };
+      return;
+    }
     const handle = grab(q, slack);
     if (handle && item) {
       drag = { kind: handle, it: item, start: p, at, moved: false };
@@ -217,7 +252,7 @@
   function linesFor(it: Item, side: 'x' | 'y'): number[] {
     const [size, margin] = side === 'x' ? [at.w, (0.25 / page.w) * at.w] : [at.h, (0.25 / page.h) * at.h];
     const others = page.items.flatMap((i) => {
-      if (i.id === it.id || i.off || i.angle) return [];
+      if (i.id === it.id || i.off || i.angle || beside(i, at, linesOf(i))) return [];
       const b = boxFor(i, at, linesOf(i));
       return side === 'x' ? [b.x, b.x + b.w / 2, b.x + b.w] : [b.y, b.y + b.h / 2, b.y + b.h];
     });
@@ -286,8 +321,8 @@
         guides = { x: x?.[1], y: y?.[1] };
         if (x || y) next = movedBy(next, x?.[0] ?? 0, y?.[0] ?? 0, on, lines);
       }
-      // Never off where it could not be taken hold of again.
-      layouts.change(reined(next, on, lines), false);
+      // Off the page if they like, but never where it could not be taken hold of again.
+      layouts.change(reined(next, on, room, lines), false);
     }
   }
 
@@ -306,8 +341,10 @@
       drew(d.at);
     } else if (d?.moved && 'it' in d) {
       const it = layouts.item;
-      if (it) layouts.change(reined(it, d.at, linesOf(it)));
+      if (it) layouts.change(reined(it, d.at, room, linesOf(it)));
       else layouts.set(layouts.page);
+    } else if (d && 'bin' in d) {
+      layouts.drop(d.it.id);
     }
     line = [];
     guides = {};
@@ -384,6 +421,10 @@
     <g transform="translate({at.x} {at.y})">
       {#if guides.x !== undefined}<line class="guide" x1={guides.x} x2={guides.x} y1="0" y2={at.h} />{/if}
       {#if guides.y !== undefined}<line class="guide" y1={guides.y} y2={guides.y} x1="0" x2={at.w} />{/if}
+      {#each parked as it (it.id)}
+        {const b = $derived(boxFor(it, at, linesOf(it)))}
+        {#if it.id !== item?.id}<rect class="beside" x={b.x} y={b.y} width={b.w} height={b.h} transform="rotate({it.angle ?? 0} {b.x + b.w / 2} {b.y + b.h / 2})" />{/if}
+      {/each}
       {#if item && box && !arm}
         {const [c, k] = $derived([corner(box, item), knob(box, item)])}
         {const top = $derived(onStem(box, item, side === 'below' ? box.y + box.h : box.y))}
@@ -413,6 +454,11 @@
       {#if tag.scale !== null && tag.which}<i></i>{/if}
       {#if tag.which}<span>{tag.which}</span>{/if}
     </div>
+  {/if}
+  {#if bin && item?.kind === 'photo'}
+    {const name = $derived(layouts.slotOf(item.slot)?.name ?? 'Photo')}
+    <!-- A finger's tap on it is the stage's (pressed, released); a key's click its own. -->
+    <button class="bin" style:left="{bin[0]}px" style:top="{bin[1]}px" title="Take it off the page (it stays in the strip)" aria-label="Take {name} off the page" onclick={(e) => e.detail === 0 && item && layouts.drop(item.id)}><Trash2 size={15} strokeWidth={2} /></button>
   {/if}
   {#if lens}<PageLens bind:spot={lens} {at} z={view.z < z100 * 0.7 ? z100 / view.z : 2} stage={{ w: sw, h: sh }} />{/if}
   {#if label}<div class="say" role="status">{label}</div>{/if}
@@ -463,6 +509,12 @@
     stroke-width: 1.25;
   }
 
+  .beside {
+    stroke: #fff;
+    stroke-width: 1.25;
+    stroke-opacity: 0.6;
+  }
+
   .cropping {
     stroke-dasharray: 5 4;
   }
@@ -511,6 +563,31 @@
   .big {
     background: #fabd2f;
     color: #1d2021;
+  }
+
+  /* The strip's (FilmStrip), a little larger. */
+  .bin {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--label-red);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+
+  /* A bigger target than it looks. */
+  .bin::before {
+    content: '';
+    position: absolute;
+    inset: -7px;
   }
 
   .say {

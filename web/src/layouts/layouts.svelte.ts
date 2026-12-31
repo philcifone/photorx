@@ -11,11 +11,13 @@ import { work, working } from '../lib/work.svelte';
 import * as api from './api';
 import type { Picture } from './draw';
 import type { Paper, Size } from 'rx-ui/paper';
-import { arranged, fitted, freshId, newPage, pageOf, placedPhoto, reined, scaleOf, unstretched, type Item, type Page, type PhotoItem } from './page';
+import { arranged, fitted, freshId, newPage, pageOf, placedPhoto, scaleOf, unstretched, type Item, type Page, type PhotoItem } from './page';
 
 const SAVE_MS = 500;
 const RETRY_MS = 4000;
 const UNDOS = 200;
+/** So many things a page holds (the server's layout.rs, MAX_ITEMS). */
+const MOST = 300;
 const DPI_KEY = 'photorx.layoutDpi';
 /** Large enough for a phone's or a desktop's whole stage. */
 const PICTURE = 1600;
@@ -158,7 +160,7 @@ class Layouts {
     let failed = '';
     for (const what of [...photos.map((photo) => ({ photo })), ...pages.map((layout) => ({ layout }))]) {
       try {
-        await api.add(id, what);
+        this.picked.push((await api.add(id, what)).slot);
       } catch (e) {
         failed = say(e);
       }
@@ -168,11 +170,15 @@ class Layouts {
   }
   /** What went wrong on the way to the page that opens next. */
   private failed = '';
+  /** The photos just picked for it, by slot: they go on the page too. */
+  private picked: string[] = [];
 
   /** Open the layout of the address, or leave the one that is open. */
   async go(id: number | null): Promise<void> {
     if (id === (this.open?.id ?? null) && !this.loading) return;
     await this.close();
+    const picked = this.picked;
+    this.picked = [];
     if (id === null) return;
     this.loading = true;
     this.adding = null;
@@ -186,6 +192,7 @@ class Layouts {
       this.all = l.photos;
       this.stamp = l.updated_at;
       for (const s of l.photos) this.fetch(s);
+      void this.lay(id, picked);
     } catch (e) {
       this.error = say(e);
     } finally {
@@ -288,13 +295,9 @@ class Layouts {
     if (!on.length) this.place(slot);
     else this.reach(on[(on.findIndex((i) => i.id === this.sel) + 1) % on.length].id);
   }
-  /** Take it in hand from outside the page; one that lies wholly off it is brought back. */
+  /** Take it in hand from outside the page. */
   reach(id: string): void {
-    const it = this.page.items.find((i) => i.id === id);
-    if (!it) return;
-    const back = reined(it, { w: this.page.w * 100, h: this.page.h * 100 }, undefined, true);
-    if (back !== it) this.change(back);
-    this.sel = id;
+    if (this.page.items.some((i) => i.id === id)) this.sel = id;
   }
   /** Photos off its strip, and so off its page: one change, which Undo takes back. */
   putAway(slots: ReadonlySet<string>): void {
@@ -377,6 +380,18 @@ class Layouts {
   /** A photo of the strip, on the page. */
   place(slot: string, at?: [number, number]): void {
     this.put(placedPhoto(slot, this.ratio(slot), this.page, at));
+  }
+  /** Several at once, as one change, each in its own shape. One alone is in hand. */
+  private async lay(id: number, slots: string[]): Promise<void> {
+    if (!slots.length) return;
+    const shapes = await Promise.all(slots.map((slot) => api.sizeOf(id, slot).then((px) => px.w / px.h, () => 1.5)));
+    if (this.open?.id !== id) return; // left meanwhile: they are on its strip
+    let page = this.page;
+    slots.forEach((slot, i) => {
+      if (page.items.length < MOST && this.slotOf(slot)) page = { ...page, items: [...page.items, placedPhoto(slot, shapes[i], page)] };
+    });
+    this.set(page);
+    if (slots.length === 1) this.sel = this.copies(slots[0]).at(-1)?.id ?? null;
   }
   arrange(): boolean {
     const next = arranged(this.page, this.ratio, ++this.way);

@@ -42,7 +42,7 @@ export const linesOf = (it: Item): number | undefined => (it.kind === 'text' ? l
 function drawPhoto(ctx: Ctx, it: PhotoItem, b: Rect, pic: Picture) {
   const [x, y, w, h] = whole(it);
   const at = { x: -b.w / 2, y: -b.h / 2 };
-  if (it.flip) ctx.scale(-1, 1);
+  if (it.flip || it.flip_v) ctx.scale(it.flip ? -1 : 1, it.flip_v ? -1 : 1);
   if (it.cut) {
     // The whole photo, as it lies behind the frame.
     const all = { w: b.w / w, h: b.h / h };
@@ -119,7 +119,16 @@ function clear(ctx: Ctx): CanvasPattern | string {
   return ctx.createPattern(squares, 'repeat') ?? '#ffffff';
 }
 
-/** Draw the page at `at`; `only` one item, for one being worked on. */
+/** Draw faintly what lies beside the page, which is not on it in the end. */
+export function drawBeside(ctx: Ctx, items: Item[], at: Rect, picture: (slot: string) => Picture): void {
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.globalAlpha = 0.4;
+  for (const it of items) drawItem(ctx, it, at, picture);
+  ctx.restore();
+}
+
+/** Draw the page at `at`. */
 export function drawPage(ctx: Ctx, page: Page, at: Rect, picture: (slot: string) => Picture): void {
   ctx.save();
   ctx.translate(at.x, at.y);

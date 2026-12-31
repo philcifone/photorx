@@ -1,5 +1,5 @@
-<!-- RX-UI: a dark well of photos in a row, with a green key at its end, in the
-     well too, as scanRx's PDF strip has (DocumentStage). The one strip there is: under
+<!-- RX-UI: a dark well of photos in a row, with a green key at its end if it has one, in
+     the well too, as scanRx's PDF strip has (DocumentStage). The one strip there is: under
      the grid (Strip), under the photos one by one (CullStrip) and on a layout's page
      (LayoutPage), which say what a tap does and add their own marks and key.
 
@@ -59,7 +59,7 @@
     /** With nothing on it. */
     empty?: Snippet;
     /** The key at its end. */
-    end: Snippet;
+    end?: Snippet;
   } = $props();
 
   function tap(k: string, e: MouseEvent) {
@@ -163,7 +163,7 @@
 </script>
 
 <div class="deck bar">
-  <div class="well">
+  <div class={['well', { keyless: !end }]}>
     <div class={['row', { some: many.size > 0 }]} bind:this={row}>
       {#if before}<span class="more">{before.toLocaleString()} before</span>{/if}
       {#each list as t (key(t))}
@@ -191,7 +191,7 @@
       {#if many.size > 1}<BinKey n={many.size} onremove={() => onremove(many)} />{:else if onclear && bin && n >= ENOUGH}<BinKey onremove={onclear} />{/if}
       {#if !n}{@render empty?.()}{/if}
     </div>
-    {@render end()}
+    {@render end?.()}
   </div>
 </div>
 
@@ -212,6 +212,10 @@
     background: var(--under);
     position: relative;
     isolation: isolate;
+  }
+
+  .keyless {
+    padding-right: 5px;
   }
 
   :global([data-theme='light']) .well {

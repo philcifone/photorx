@@ -73,6 +73,29 @@ fn a_cutout_shows_only_what_is_inside_it() {
 }
 
 #[test]
+fn a_photo_is_flipped_top_to_bottom_with_its_cutout() {
+    // Upper half red, lower half blue.
+    let tall = RgbImage::from_fn(600, 400, |_, y| {
+        image::Rgb(if y < 200 { [200, 0, 0] } else { [0, 0, 200] })
+    });
+    let draw = |more: &str| {
+        let p = page(
+            &format!(r#"{{{PHOTO},"size":[0.6,0.4],"flip_v":true{more}}}"#),
+            "",
+        );
+        full(&p, &mut |_, _| Ok(Some(tall.clone()))).unwrap()
+    };
+    // 240 x 160 in the middle of 400 x 200.
+    let img = draw("");
+    assert_eq!(img.get_pixel(200, 30).0, [0, 0, 200]);
+    assert_eq!(img.get_pixel(200, 170).0, [200, 0, 0]);
+    // Only the photo's top quarter shows, now at the foot.
+    let cut = draw(r#","cut":{"shape":"path","points":[[0,0],[1,0],[1,0.25],[0,0.25]]}"#);
+    assert_eq!(cut.get_pixel(200, 30).0, [255; 3]);
+    assert_eq!(cut.get_pixel(200, 170).0, [200, 0, 0]);
+}
+
+#[test]
 fn a_gradient_runs_its_length_about_its_middle() {
     let g = |more: &str| {
         let mut p = page("", "");

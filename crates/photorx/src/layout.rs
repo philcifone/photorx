@@ -124,8 +124,11 @@ pub struct Placed {
     /// The part of the photo that fills the frame: x, y, w, h, shares of it.
     #[serde(default = "whole")]
     pub crop: [f64; 4],
+    /// Mirrored left to right, and top to bottom.
     #[serde(default)]
     pub flip: bool,
+    #[serde(default)]
+    pub flip_v: bool,
     /// Only what is inside this outline shows, its points shares of the photo.
     #[serde(default)]
     pub cut: Option<Shape>,
@@ -693,13 +696,19 @@ fn place(
     if p.flip {
         image::imageops::flip_horizontal_in_place(&mut part);
     }
+    if p.flip_v {
+        image::imageops::flip_vertical_in_place(&mut part);
+    }
     let mut cover = filled(&area, vec![on.corners()]);
     if let Some(cut) = &p.cut {
         let (full_w, full_h) = (sheet.w as f64, sheet.h as f64);
         let line = remap(cut, |(u, v)| {
-            let (mut u, v) = ((u * pw - kx) / kw, (v * ph - ky) / kh);
+            let (mut u, mut v) = ((u * pw - kx) / kw, (v * ph - ky) / kh);
             if p.flip {
                 u = 1.0 - u;
+            }
+            if p.flip_v {
+                v = 1.0 - v;
             }
             let (px, py) = on.out((x + u * w, y + v * h));
             (px / full_w, py / full_h)
