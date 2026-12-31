@@ -1741,14 +1741,14 @@
         return;
       }
     }
-    if (loupe !== null || viewing || editing !== null || folderId === null) return;
-    if (e.key === 'Escape' && strip.on && !document.querySelector('dialog[open]') && !(e.target as HTMLElement | null)?.closest('input, textarea, select')) {
+    if (loupe !== null || viewing || editing !== null) return;
+    if (e.key === 'Escape' && strip.on && (folderId !== null || layouts.adding) && !document.querySelector('dialog[open]') && !(e.target as HTMLElement | null)?.closest('input, textarea, select')) {
       if (stripBar?.letGo()) return;
       if (layouts.adding) stopAdding();
       else toggleStrip();
       return;
     }
-    if (!shown.length) return;
+    if (folderId === null || !shown.length) return;
     // Ctrl+Z (Cmd+Z): undo, unless a dialog or a text field has it.
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') {
       const target = e.target as HTMLElement | null;
@@ -2033,7 +2033,7 @@
   <div class="selecthead">
     {#if layouts.adding}
       <button class="raised glow lit to-layout" onclick={stopAdding} title="Back to the layout, adding nothing (Escape)"><ChevronLeft size={20} strokeWidth={2.25} />To layout</button>
-      <span class="count">Add{strip.list.length ? ` ${strip.list.length.toLocaleString()}` : ''} to {layouts.adding.name}</span>
+      <span class="count into">Add{strip.list.length ? ` ${strip.list.length.toLocaleString()}` : ''} to ‘{layouts.adding.name}’</span>
     {:else}
       <button class={['leave', { lit: !strip.list.length }]} onclick={toggleStrip} title="Stop selecting (Escape). The strip keeps them" aria-label="Stop selecting"><X size={22} strokeWidth={1.75} /></button>
       <span class="count">{strip.list.length.toLocaleString()} selected</span>
@@ -2041,6 +2041,12 @@
       <button class="all" disabled={allSelected} onclick={selectAll} title="Everything shown here (Ctrl+A)">All</button>
     {/if}
   </div>
+{/snippet}
+
+<!-- The same where there is no filter deck to be on: among the folders, the way
+     back to the layout stays. -->
+{#snippet loneHead()}
+  <div class="lone deck">{@render selectHead()}</div>
 {/snippet}
 
 {#snippet filters()}
@@ -2146,6 +2152,7 @@
   {/snippet}
 
   <aside class="folders">
+    {#if layouts.adding && folderId === null}{@render loneHead()}{/if}
     <div class="list" bind:this={listEl}>
     {#if firstScan}<FirstScan library={libraryName} photos={photosFound} />{/if}
     {#if root && (root.total > 0 || importing.cards.length)}
@@ -2189,7 +2196,7 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape clears by key) -->
   <main class="stage" onpointerdown={stageDown} onclick={stageClick}>
-    {#if rowsApart}{@render filters()}{/if}
+    {#if rowsApart}{@render filters()}{:else if layouts.adding && !filterRows}{@render loneHead()}{/if}
     <div class="scroller" bind:this={gridEl}>
       {#if importing.open !== null}
         <CardView oneject={ejectOpen} />
@@ -2454,6 +2461,16 @@
     -webkit-user-select: none;
   }
   /* Select mode's header: a row of the filter deck. */
+  .lone {
+    flex: none;
+    position: relative;
+    z-index: 1;
+    color: var(--fg);
+  }
+  /* A wide window has it over the photos' side. */
+  .folders .lone {
+    display: none;
+  }
   .selecthead {
     display: flex;
     align-items: center;
@@ -2499,6 +2516,13 @@
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* In the middle of the row's right half; a long name reaches left, up to the key. */
+  .selecthead .into {
+    flex: 0 1 auto;
+    min-width: 50%;
+    margin-left: auto;
+    text-align: center;
   }
   .selecthead .all {
     flex: none;
@@ -2567,7 +2591,16 @@
     }
     .folders {
       grid-area: stage;
+      display: flex;
+      flex-direction: column;
       border-right: none;
+    }
+    .folders .list {
+      flex: 1;
+      min-height: 0;
+    }
+    .folders .lone {
+      display: block;
     }
     .divider {
       display: none;
