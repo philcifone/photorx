@@ -314,6 +314,7 @@
   });
   /** What was on the strip before photos were picked for a layout: put aside
    *  meanwhile, and back after. */
+  let stripBar = $state<Strip>();
   let aside: typeof strip.list = [];
   /** More photos for the open layout: picked in the grid, on an empty strip. */
   function pickMore() {
@@ -878,10 +879,9 @@
     if (strip.photos.length) viewing = { list: strip.photos, at, many: new Set(), film: true };
   }
   /** Off the strip, while going through it. With none left, back to where that began. */
-  function takeOff(gone: Kept[]) {
+  function takeOff(keys: ReadonlySet<string>) {
     if (!viewing) return;
     flushMove();
-    const keys = new Set(gone.map(keyOf));
     strip.list = strip.list.filter((e) => !keys.has(keyOf(e)));
     const left = takenOff(viewing.list, viewing, keys);
     viewing = left && { ...viewing, ...left };
@@ -898,7 +898,7 @@
   }
   function mark(i: number, run: boolean) {
     flushMove();
-    if (viewing) viewing = { ...viewing, ...marked(viewing.list, viewing, i, run) };
+    if (viewing) viewing = { ...viewing, ...marked(viewing.list.map(keyOf), viewing, i, run) };
   }
   function markAll() {
     flushMove();
@@ -1737,6 +1737,7 @@
     }
     if (loupe !== null || viewing || editing !== null || folderId === null) return;
     if (e.key === 'Escape' && strip.on && !document.querySelector('dialog[open]') && !(e.target as HTMLElement | null)?.closest('input, textarea, select')) {
+      if (stripBar?.letGo()) return;
       if (layouts.adding) stopAdding();
       else toggleStrip();
       return;
@@ -2253,7 +2254,7 @@
       {/if}
     </div>
     {#if strip.on && folderId !== null && importing.open === null}
-      <Strip onview={viewStrip} onadd={addPicked} onleave={toggleStrip} />
+      <Strip bind:this={stripBar} onview={viewStrip} onadd={addPicked} onleave={toggleStrip} />
     {/if}
   </main>
 </div>

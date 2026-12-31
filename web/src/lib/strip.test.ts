@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Photo } from './api';
-import { marked, met, shared, takenOff, without, withCells, type Entry, type Kept } from './strip';
+import { keyOf, marked, met, shared, takenOff, without, withCells, type Entry, type Kept } from './strip';
 
 const photo = (id: number, name = `${id}.JPG`) => ({ id, name, kind: 'jpeg', flag: 0, rating: 0, color: null }) as Photo;
 const [jpg, raf, other] = [photo(1), photo(2, '2.RAF'), photo(3)];
@@ -37,26 +37,34 @@ describe('the strip', () => {
 
 describe('marking several of them', () => {
   const list = [1, 2, 3, 4].map((id) => ({ kind: 'photo', cell: photo(id), files: [photo(id)], one: photo(id) })) as Kept[];
+  const keys = list.map(keyOf);
   const none = { at: 1, many: new Set<string>() };
   const say = (m: { at: number; many: ReadonlySet<string> }) => `${m.at}: ${[...m.many].sort().join(' ')}`;
 
   it('starts with the one in view, and then adds and takes out', () => {
-    const two = marked(list, none, 3);
+    const two = marked(keys, none, 3);
     expect(say(two)).toBe('3: p2 p4');
-    const three = marked(list, two, 0);
+    const three = marked(keys, two, 0);
     expect(say(three)).toBe('0: p1 p2 p4');
-    expect(say(marked(list, three, 1))).toBe('0: p1 p4');
-    expect(say(marked(list, none, 3, true))).toBe('3: p2 p3 p4');
+    expect(say(marked(keys, three, 1))).toBe('0: p1 p4');
+    expect(say(marked(keys, none, 3, true))).toBe('3: p2 p3 p4');
   });
 
   it('keeps a marked one in view, and with one left has none marked', () => {
-    const three = marked(list, marked(list, none, 3), 2);
-    expect(say(marked(list, three, 2))).toBe('3: p2 p4');
-    const ends = marked(list, none, 3);
-    expect(say(marked(list, ends, 3))).toBe('1: ');
-    const held = marked(list, none, 1);
+    const three = marked(keys, marked(keys, none, 3), 2);
+    expect(say(marked(keys, three, 2))).toBe('3: p2 p4');
+    const ends = marked(keys, none, 3);
+    expect(say(marked(keys, ends, 3))).toBe('1: ');
+    const held = marked(keys, none, 1);
     expect(say(held)).toBe('1: p2');
-    expect(say(marked(list, held, 1))).toBe('1: ');
+    expect(say(marked(keys, held, 1))).toBe('1: ');
+  });
+
+  it('starts with that one alone when none is in hand', () => {
+    const out = { at: -1, many: new Set<string>() };
+    expect(say(marked(keys, out, 2))).toBe('2: p3');
+    expect(say(marked(keys, out, 2, true))).toBe('2: p3');
+    expect(say(marked(keys, marked(keys, out, 2), 0))).toBe('0: p1 p3');
   });
 
   it('goes on without those taken off, the next one in view', () => {

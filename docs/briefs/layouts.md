@@ -44,12 +44,14 @@ which would have to open forever; one can come later.
 - **The grid is for looking and gathering; the next screen for culling.** The strip's green arrow
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
-- **Every strip takes photos off the same way.** What is outlined has an X at its top left, and
-  several marked (a hold, or Ctrl or Shift with a click) a trash can after the last photo, which asks first. In the
-  grid all of it is selected, so each has the X. Under a photo each shows its flag, stars and
-  label, and with none left it is the grid again. Off a layout's strip is off its page too, one
-  change that Undo takes back, and an empty strip stays: the page may have words. The marks and
-  the green key at the end are each place's own.
+- **There is one strip, used in three places** (`FilmStrip.svelte`). What is in hand has the
+  outline and an X at its top left, which takes it off. A hold, or Ctrl or Shift with a click,
+  marks several, and a trash can after the last photo takes those off, asking first. A tap is
+  each place's own: in the grid it is only the outline, under a photo it shows that photo, on a
+  layout it puts it on the page. So are the marks on a photo and the green key at the end. Under
+  a photo each shows its flag, stars and label, and with none left it is the grid again. Off a
+  layout's strip is off its page too, one change that Undo takes back, and an empty strip stays:
+  the page may have words.
 - **The green tab is where to go with what is chosen:** one photo goes straight to Edit, which
   has a Layout key; the strip's pull a drawer down, Edit and Layout. Where there is nothing to edit it stays there, off: on the Layouts page, and while
   photos are picked for a layout, which the green check in the strip then adds.

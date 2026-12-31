@@ -56,18 +56,19 @@ export function met(list: readonly Entry[], now: ReadonlyMap<number, Photo>): En
   return list.map((e) => (e.kind === 'photo' ? { ...e, cell: to(e.cell), files: e.files.map(to), one: to(e.one) } : e));
 }
 
-/** The strip's photos gone through one by one: which is in view, and those marked
- *  (by `keyOf`) to be worked on together. With none marked, the one in view is. */
+/** On a strip: which photo is in hand (under a photo, the one in view; -1 for none),
+ *  and those marked, by key, to be worked on together. */
 export interface Marks {
   at: number;
   many: ReadonlySet<string>;
 }
 
-/** Photo `i` marked, or not any more; the first time, with the one in view. With
- *  `run`, all from the one in view to it. Down to one, that one is just in view. */
-export function marked(list: readonly Kept[], { at, many }: Marks, i: number, run = false): Marks {
-  const key = (k: number) => keyOf(list[k]);
-  const next = new Set(many.size ? many : [key(at)]);
+/** Photo `i` of these marked, or not any more; the first time, with the one in hand.
+ *  With `run`, all from the one in hand to it. Down to one, that one is just in hand. */
+export function marked(keys: readonly string[], { at, many }: Marks, i: number, run = false): Marks {
+  const key = (k: number) => keys[k];
+  if (at < 0) run = false;
+  const next = new Set(many.size ? many : at < 0 ? [] : [key(at)]);
   if (run || !many.has(key(i))) {
     for (let k = run ? Math.min(at, i) : i; k <= (run ? Math.max(at, i) : i); k++) next.add(key(k));
     return { at: i, many: next };
@@ -75,18 +76,18 @@ export function marked(list: readonly Kept[], { at, many }: Marks, i: number, ru
   next.delete(key(i));
   if (i === at && next.size) {
     // The next marked one comes into view, or after the last the one before.
-    at = list.findIndex((e, k) => k > i && next.has(keyOf(e)));
+    at = keys.findIndex((e, k) => k > i && next.has(e));
     if (at < 0) for (at = i - 1; !next.has(key(at)); ) at--;
   }
-  return next.size > 1 ? { at, many: next } : { at: next.size ? list.findIndex((e) => next.has(keyOf(e))) : at, many: new Set() };
+  return next.size > 1 ? { at, many: next } : { at: next.size ? keys.findIndex((e) => next.has(e)) : at, many: new Set() };
 }
 
 /** Gone through without those just taken off the strip. The one in view stays, or the
  *  next comes, or after the last the one before; null when none are left. */
-export function takenOff(list: readonly Kept[], { at, many }: Marks, gone: ReadonlySet<string>): (Marks & { list: Kept[] }) | null {
+export function takenOff<T extends Entry>(list: readonly T[], { at, many }: Marks, gone: ReadonlySet<string>): (Marks & { list: T[] }) | null {
   const left = list.filter((e) => !gone.has(keyOf(e)));
   const still = new Set([...many].filter((k) => !gone.has(k)));
-  const may = (e: Kept) => !gone.has(keyOf(e)) && (!still.size || still.has(keyOf(e)));
+  const may = (e: T) => !gone.has(keyOf(e)) && (!still.size || still.has(keyOf(e)));
   const next = list.slice(at).find(may) ?? list.slice(0, at).reverse().find(may);
   return next ? { list: left, at: left.indexOf(next), many: still.size > 1 ? still : new Set() } : null;
 }

@@ -15,16 +15,15 @@
   import Splitter from '../components/Splitter.svelte';
   import '../editor/editor.css';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
-  import BinKey from '../components/BinKey.svelte';
-  import StripX from '../components/StripX.svelte';
+  import FilmStrip from '../components/FilmStrip.svelte';
+  import { marked } from '../lib/strip';
   import { tuck } from '../lib/tuck';
   import { STEPS } from '../lib/panelwidth';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
   import PageTool from './PageTool.svelte';
   import PageTop, { type Pane } from './PageTop.svelte';
-  import PhotoWell from './PhotoWell.svelte';
-  import { pictureUrl } from './api';
+  import { pictureUrl, type Slot } from './api';
   import { carry } from './carry';
   import { layouts } from './layouts.svelte';
   import { croppedPage } from './page';
@@ -85,17 +84,18 @@
 
   let body = $state<HTMLElement>();
 
-  // Several of them marked, to take off together, as in the strip under a photo
-  // (CullStrip): a hold that is let go (or Ctrl or Shift with a click) starts it,
-  // with the one in hand, and then a tap adds or takes out.
+  // Several of them marked, to take off together. A photo in hand here is one in hand
+  // on the page, so with one mark left it stays a mark.
   let marks = $state.raw<ReadonlySet<string>>(new Set());
+  let last: string | null = null;
   const inHand = $derived(layouts.item?.kind === 'photo' ? layouts.item.slot : null);
-  function mark(slot: string) {
-    const next = new Set(marks.size || inHand === null ? marks : [inHand]);
-    if (marks.has(slot)) next.delete(slot);
-    else next.add(slot);
+  function mark(slot: string, run: boolean) {
+    if (marks.size === 1 && marks.has(slot)) return void (marks = new Set());
+    const keys = layouts.slots.map((s) => s.slot);
+    const next = marked(keys, { at: keys.indexOf((marks.size ? last : inHand) ?? ''), many: marks }, keys.indexOf(slot), run);
+    last = keys[next.at] ?? slot;
     layouts.sel = null;
-    marks = next;
+    marks = next.many.size ? next.many : new Set([last]);
   }
   function takeOff(slots: ReadonlySet<string>) {
     layouts.putAway(slots);
@@ -105,15 +105,16 @@
   // --- the strip: a tap puts a photo on the page, a drag puts it where it is let
   // go. A finger holds it first, or it scrolls the strip (carry.ts). ---
   let ghost = $state.raw<{ slot: string; url: string; x: number; y: number } | null>(null);
-  const taking = (slot: string, url: string) =>
+  const small = (s: Slot) => pictureUrl(layouts.open!.id, s, 320);
+  const taking = (slot: string) =>
     carry({
-      onmove: (x, y) => (ghost = { slot, url, x, y }),
+      onmove: (x, y) => (ghost = { slot, url: small(layouts.slotOf(slot)!), x, y }),
       onend(to) {
         ghost = null;
         const at = to && stage?.spot(...to);
         if (at) layouts.place(slot, at);
       },
-      onheld: () => mark(slot),
+      onheld: () => mark(slot, false),
     });
 
   function onkeydown(e: KeyboardEvent) {
@@ -158,33 +159,37 @@
         </div>
       {/if}
       <LayoutStage bind:this={stage} bind:arm bind:cropping bind:lens {note} />
-      {#if layouts.film}<div class="filmstrip" out:tuck><PhotoWell>
-        {#each layouts.slots as s (s.slot)}
-          {const url = $derived(pictureUrl(layouts.open.id, s, 320))}
-          {const on = $derived(layouts.copies(s.slot))}
-          {const outlined = $derived(marks.size ? marks.has(s.slot) : inHand === s.slot)}
-          <div class={['th', { cur: outlined, out: ghost?.slot === s.slot, dim: marks.size && !outlined }]}>
-            <button
-              class="face"
-              {@attach taking(s.slot, url)}
-              onclick={(e) => (marks.size || e.ctrlKey || e.metaKey || e.shiftKey ? mark(s.slot) : layouts.tapped(s.slot))}
-              aria-pressed={marks.size ? outlined : undefined}
-              title={on.length ? `${s.name}, on the page. Drag it there for one more (with a finger, hold it first)` : `Put ${s.name} on the page`}
-              aria-label={on.length ? `${s.name}, on the page` : `Put ${s.name} on the page`}
-            >
-              {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
+      {#if layouts.film}
+        <div class="filmstrip" out:tuck>
+          <FilmStrip
+            list={layouts.slots}
+            key={(s) => s.slot}
+            about={(s) => ({
+              name: s.name,
+              url: s.missing ? null : small(s),
+              title: layouts.copies(s.slot).length ? `${s.name}, on the page. Drag it there for one more (with a finger, hold it first)` : `Put ${s.name} on the page`,
+              label: layouts.copies(s.slot).length ? `${s.name}, on the page` : `Put ${s.name} on the page`,
+              off: `Take ${s.name} off this layout (Undo brings it back)`,
+            })}
+            at={inHand}
+            many={marks}
+            ontap={(slot) => layouts.tapped(slot)}
+            onmark={mark}
+            onremove={takeOff}
+            grab={taking}
+            faint={(s) => ghost?.slot === s.slot}
+          >
+            {#snippet over(s)}
+              {const on = $derived(layouts.copies(s.slot))}
               {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
-            </button>
-            {#if outlined}<StripX says="Take {s.name} off this layout (Undo brings it back)" onclick={() => takeOff(new Set([s.slot]))} />{/if}
-          </div>
-        {:else}
-          <span class="none">Add photos with +</span>
-        {/each}
-        {#if marks.size > 1}<BinKey n={marks.size} onremove={() => takeOff(marks)} />{/if}
-        {#snippet end()}
-          <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
-        {/snippet}
-      </PhotoWell></div>{/if}
+            {/snippet}
+            {#snippet empty()}<span class="none">Add photos with +</span>{/snippet}
+            {#snippet end()}
+              <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
+            {/snippet}
+          </FilmStrip>
+        </div>
+      {/if}
       {#if framing}<div class="frame-page"><CropScreen host={framing} /></div>{/if}
     </div>
     <aside class="sheet one-pane" bind:this={sheet} aria-label="On the page">
@@ -405,23 +410,10 @@
     flex: none;
   }
 
-  /* In the hand. */
-  .out {
-    opacity: 0.4;
-  }
-
-  .dim {
-    opacity: 0.42;
-  }
-
-  .cur {
-    outline: 2.5px solid var(--accent);
-    outline-offset: 1px;
-  }
-
   /* On the page: its icon in green, or gray while it is hidden there. No glow. */
   .onpage {
     position: absolute;
+    pointer-events: none;
     top: -6px;
     right: -6px;
     display: grid;
@@ -444,6 +436,7 @@
 
   .chg {
     position: absolute;
+    pointer-events: none;
     top: -5px;
     right: -5px;
     display: grid;
@@ -453,17 +446,6 @@
     border-radius: 50%;
     background: #fabd2f;
     color: #1d2021;
-  }
-
-  .gone {
-    display: grid;
-    place-items: center;
-    width: 66px;
-    height: 100%;
-    border-radius: inherit;
-    background: #7a7a7a;
-    color: #fff;
-    font-size: 0.75rem;
   }
 
   .ghost {

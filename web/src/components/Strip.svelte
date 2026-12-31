@@ -1,25 +1,22 @@
 <!-- The strip (SPEC 16): what is selected, from any folder, along the foot of
-     the grid. A tap on a photo takes it off, the trash can, there
-     from the fourth on, takes them all; the arrow goes to them one by one, where they are culled,
-     exported and given keywords; picked for a layout, a check adds them to it. Edit
-     and Layout are the green tab's. -->
+     the grid. A tap puts the outline on a photo, or takes it away again. The arrow
+     goes to them one by one, where they are culled, exported and given keywords;
+     picked for a layout, a check adds them to it. Edit and Layout are the green
+     tab's. -->
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Check from '@lucide/svelte/icons/check';
   import X from '@lucide/svelte/icons/x';
-  import { onDestroy, tick, untrack } from 'svelte';
-  import { flip } from 'svelte/animate';
-  import { quartOut } from 'svelte/easing';
+  import { onDestroy } from 'svelte';
   import { prefersReducedMotion, Spring } from 'svelte/motion';
   import { TAB } from '../editor/lib/edgetab';
   import { thumbOf } from '../layouts/api';
   import { layouts } from '../layouts/layouts.svelte';
-  import PhotoWell from '../layouts/PhotoWell.svelte';
   import { thumbUrl } from '../lib/api';
   import { strip } from '../lib/strip.svelte';
   import { tuck } from '../lib/tuck';
-  import { keyOf } from '../lib/strip';
-  import BinKey from './BinKey.svelte';
+  import { keyOf, marked, takenOff } from '../lib/strip';
+  import FilmStrip from './FilmStrip.svelte';
 
   let { onview, onadd, onleave }: { onview: () => void; /** They are for a layout: put them on it. */ onadd: () => void; /** Put it away. */ onleave: () => void } = $props();
 
@@ -42,86 +39,42 @@
   }
   onDestroy(() => clearTimeout(leaving));
 
-  /** From so many on, the trash can: fewer are as soon taken off one by one. */
-  const ENOUGH = 4;
-
   /** The most drawn: a whole library may be on it. */
   const MOST = 120;
   const drawn = $derived(strip.list.slice(-MOST));
   const n = $derived(strip.list.length);
 
-  // RX-UI: photos come and go as scanRx's do on its strip (DocumentStage). More
-  // than a few at once are simply there, or gone.
-  const FEW = 12;
-  const ARRIVE_MS = 420;
-  const APART_MS = 90;
-  let had = 0;
-  const still = () => prefersReducedMotion.current || Math.abs(strip.list.length - had) > FEW;
-  /** Before its picture is here it is as wide as most. */
-  const widthOf = (node: HTMLElement) => (node.querySelector('img')?.complete ? node.offsetWidth : 84);
-  // Several at once come one after another.
-  let arriving = 0;
-  function arrivalDelay() {
-    if (!arriving) setTimeout(() => (arriving = 0));
-    return arriving++ * APART_MS;
-  }
-  function arrive(node: HTMLElement) {
-    const w = widthOf(node);
-    return {
-      delay: still() ? 0 : arrivalDelay(),
-      duration: still() ? 0 : ARRIVE_MS,
-      easing: quartOut,
-      css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; transform: translateX(${u * 70}px); opacity: ${Math.min(1, t / 0.6)}`,
-    };
-  }
-  function leave(node: HTMLElement) {
-    const w = node.offsetWidth;
-    return {
-      duration: still() ? 0 : 180,
-      css: (t: number, u: number) => `width: ${t * w}px; margin-right: ${-8 * u}px; opacity: ${t}; transform: scale(${0.9 + 0.1 * t})`,
-    };
-  }
-
-  // The trash can waits for the photo that brings it to have settled, or the two
-  // push each other as they come. The row then follows it into sight.
-  let bin = $state(untrack(() => n >= ENOUGH));
-  let drew = untrack(() => n);
+  // The one in hand, and those marked: only what is still on it.
+  const NONE: ReadonlySet<string> = new Set();
+  let focus = $state<string | null>(null);
+  let marks = $state.raw(NONE);
+  const keys = $derived(strip.list.map(keyOf));
+  const at = $derived(focus === null ? -1 : keys.indexOf(focus));
+  const many = $derived(marks.size ? new Set(keys.filter((k) => marks.has(k))) : NONE);
   $effect(() => {
-    const added = n - drew;
-    drew = n;
-    if (n < ENOUGH) bin = false;
-    else if (!untrack(() => bin)) {
-      const soon = prefersReducedMotion.current || added > FEW;
-      const show = () => {
-        bin = true;
-        void tick().then(follow);
-      };
-      const timer = setTimeout(show, soon ? 0 : ARRIVE_MS + Math.max(0, added - 1) * APART_MS + 40);
-      return () => clearTimeout(timer);
-    }
+    if (at < 0) focus = null;
+    if (many.size < marks.size) marks = many;
   });
 
-  // The last one put on it comes into sight, followed while the row grows.
-  let foot = $state<HTMLElement>();
-  let following = 0;
-  function follow() {
-    cancelAnimationFrame(following);
-    const row = foot?.parentElement;
-    if (!row) return;
-    const until = performance.now() + 700;
-    const step = () => {
-      const by = row.scrollWidth - row.clientWidth - row.scrollLeft;
-      if (by > 0) row.scrollLeft += prefersReducedMotion.current ? by : Math.max(1, by * 0.25);
-      if (performance.now() < until) following = requestAnimationFrame(step);
-    };
-    following = requestAnimationFrame(step);
+  function mark(key: string, run: boolean) {
+    const next = marked(keys, { at, many }, keys.indexOf(key), run);
+    focus = keys[next.at] ?? null;
+    marks = next.many;
   }
-  $effect(() => {
-    const more = n > had;
-    had = n;
-    if (more) void tick().then(follow);
-    return () => cancelAnimationFrame(following);
-  });
+  function takeOff(gone: ReadonlySet<string>) {
+    // After one the next is in hand, as under a photo; after several none is.
+    const next = gone.size > 1 ? null : takenOff(strip.list, { at, many }, gone);
+    strip.list = strip.list.filter((e) => !gone.has(keyOf(e)));
+    focus = next && keyOf(next.list[next.at]);
+    marks = next?.many ?? NONE;
+  }
+  /** The outline away (Escape): whether there was one. */
+  export function letGo(): boolean {
+    const had = at >= 0 || many.size > 0;
+    focus = null;
+    marks = NONE;
+    return had;
+  }
 </script>
 
 <div class="strip" out:tuck>
@@ -150,18 +103,22 @@
       <span class="glyph" style:translate="0 {top / 2}px"><X size={18} strokeWidth={2.5} /></span>
     </button>
   {/if}
-  <PhotoWell>
-    {#if n > MOST}<span class="hint">{(n - MOST).toLocaleString()} more</span>{/if}
-    {#each drawn as e (keyOf(e))}
-      {const name = $derived(e.kind === 'photo' ? e.one.name : e.layout.name)}
-      <button class="th" onclick={() => strip.take(e)} title="Take {name} off" aria-label="Take {name} off" in:arrive out:leave animate:flip={{ duration: 200, easing: quartOut }}>
-        <img src={e.kind === 'photo' ? thumbUrl(e.one, 'g') : thumbOf(e.layout)} alt="" draggable="false" />
-        <span class="x"><X size={11} strokeWidth={2.5} /></span>
-      </button>
-    {/each}
-    <i bind:this={foot}></i>
-    {#if bin && n >= ENOUGH}<BinKey onremove={() => strip.clear()} />{/if}
-    {#if !n}<span class="hint">Tap photos to add to film strip</span>{/if}
+  <FilmStrip
+    list={drawn}
+    key={keyOf}
+    about={(e) => {
+      const name = e.kind === 'photo' ? e.one.name : e.layout.name;
+      return { name, url: e.kind === 'photo' ? thumbUrl(e.one, 'g') : thumbOf(e.layout), off: `Take ${name} off the strip` };
+    }}
+    at={focus}
+    {many}
+    before={n - drawn.length}
+    ontap={(k) => (focus = focus === k ? null : k)}
+    onmark={mark}
+    onremove={takeOff}
+    onclear={() => strip.clear()}
+  >
+    {#snippet empty()}<span class="hint">Tap photos to add to film strip</span>{/snippet}
     {#snippet end()}
       {#if layouts.adding}
         <button class="key call go" disabled={!n} onclick={onadd} title="Add them to {layouts.adding.name}" aria-label="Add them to {layouts.adding.name}"><Check size={22} strokeWidth={2.25} /></button>
@@ -169,7 +126,7 @@
         <button class="key call go" disabled={!strip.photos.length} onclick={onview} title="Go through them one by one" aria-label="Go through them one by one"><ArrowRight size={22} strokeWidth={2} /></button>
       {/if}
     {/snippet}
-  </PhotoWell>
+  </FilmStrip>
 </div>
 
 <style>
