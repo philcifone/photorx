@@ -171,6 +171,21 @@ side. Each needs a brief here when its turn comes.
     the top, out of sight once scrolled; a failed undo or save goes away after 12 seconds;
     the sign-in page says nothing when the token is wrong.
 
+- ⏸ **One way for things to open** (Phil, 2026-12-30: "3 different things going on"; not
+  now). With the messages above, the start of a style guide for the family. Needs an
+  options round. Today, from the same row of keys:
+  - Masks and the Raw toolbox take the steps' place in the panel; Crop is a screen over the
+    photo, with no heading (`rx-ui`'s, so glitchRx's too); Layouts is a page over everything,
+    of its own making; the rest (Export, Keywords, Import) are cards, a `<dialog>`, some of
+    which rise from the foot (`dialog.rises`).
+  - Phil wants Crop closer to Layouts: the same X, and a heading in Young Serif at least.
+  - Opening one should put the others away. Raw and Crop do; Masks stays open under Layouts
+    and is there again after.
+  - Proposed: a tool in the panel, a screen for work on the photo, a card for a choice, all
+    with one heading (mark, name, X); one place in the code that knows what is open. Layouts'
+    page would be a card: a `<dialog>` is over everything and keeps keys to itself, which that
+    page had to be taught (the tabs cut off, Escape closing two things).
+
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print profiles:** a print-size export converted to a paper profile
     (ICC) for the printer and paper used. The sizes themselves are built, with
