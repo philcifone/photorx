@@ -1,12 +1,13 @@
-<!-- The trash can at the strip's end: it takes every photo off. It lies in the
-     well after the last one and goes by with them. The first tap slides its
+<!-- The trash can at a strip's end: it takes every photo off, or with `n` those marked. In
+     the grid's it lies in the well after the last one and goes by with them. The first tap slides its
      question out and lights it, the second does it; left alone for a few
      seconds, or with a tap anywhere else or Escape, it takes the question back. -->
 <script lang="ts">
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { fade } from 'svelte/transition';
 
-  let { onremove }: { onremove: () => void } = $props();
+  let { n, onremove }: { /** So many are marked, and only those go. */ n?: number; onremove: () => void } = $props();
+  const all = $derived(n === undefined ? 'Remove all' : `Remove ${n}`);
 
   /** How long the question stands. */
   const ASKS_MS = 3500;
@@ -42,9 +43,9 @@
 
 <svelte:window onpointerdowncapture={elsewhere} onkeydowncapture={escape} />
 
-<button bind:this={key} class={{ asks }} in:fade={{ duration: 200 }} onclick={tap} aria-label={asks ? undefined : 'Remove all'} title={asks ? 'Take every photo off the strip' : 'Remove all'}>
+<button bind:this={key} class={{ asks }} in:fade={{ duration: 200 }} onclick={tap} aria-label={asks ? undefined : all} title={asks ? (n === undefined ? 'Take every photo off the strip' : 'Take those marked off the strip') : all}>
   <Trash2 size={20} strokeWidth={1.75} />
-  <span class="text" aria-hidden={!asks}><span>Remove all?</span></span>
+  <span class="text" aria-hidden={!asks}><span>{all}?</span></span>
 </button>
 
 <style>
@@ -57,6 +58,12 @@
     color: var(--key-ink);
     font-size: 0.92rem;
     white-space: nowrap;
+  }
+
+  /* It lies in the well itself, on a layout's page too, whose keys have a face. */
+  button,
+  button:hover:not(:disabled) {
+    background: none;
   }
 
   button > :global(svg) {

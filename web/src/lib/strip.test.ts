@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Photo } from './api';
-import { marked, met, shared, without, withCells, type Entry, type Kept } from './strip';
+import { marked, met, shared, takenOff, without, withCells, type Entry, type Kept } from './strip';
 
 const photo = (id: number, name = `${id}.JPG`) => ({ id, name, kind: 'jpeg', flag: 0, rating: 0, color: null }) as Photo;
 const [jpg, raf, other] = [photo(1), photo(2, '2.RAF'), photo(3)];
@@ -59,6 +59,19 @@ describe('marking several of them', () => {
     expect(say(marked(list, held, 1))).toBe('1: ');
   });
 
+  it('goes on without those taken off, the next one in view', () => {
+    const off = (m: Parameters<typeof takenOff>[1], ...keys: string[]) => {
+      const left = takenOff(list, m, new Set(keys));
+      return left && `${left.list.map((e) => `p${e.one.id}`).join(' ')} at ${left.at}, ${left.many.size}`;
+    };
+    expect(off({ ...none, at: 1 }, 'p2')).toBe('p1 p3 p4 at 1, 0');
+    expect(off({ ...none, at: 3 }, 'p4')).toBe('p1 p2 p3 at 2, 0');
+    expect(off({ ...none, at: 2 }, 'p1')).toBe('p2 p3 p4 at 1, 0');
+    // Of three marked one goes: the other two stay marked. Of two, none.
+    expect(off({ at: 1, many: new Set(['p1', 'p2', 'p4']) }, 'p2')).toBe('p1 p3 p4 at 2, 2');
+    expect(off({ at: 0, many: new Set(['p1', 'p4']) }, 'p1')).toBe('p2 p3 p4 at 2, 0');
+    expect(off(none, 'p1', 'p2', 'p3', 'p4')).toBeNull();
+  });
   it('shows on a key only what they all have', () => {
     const d = (flag: number, rating: number) => ({ flag, rating, color: 'red' }) as Photo;
     expect(shared([d(1, 3), d(1, 4)])).toEqual({ flag: 1, rating: 0, color: 'red' });

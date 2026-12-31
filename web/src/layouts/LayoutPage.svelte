@@ -15,12 +15,14 @@
   import Splitter from '../components/Splitter.svelte';
   import '../editor/editor.css';
   import { edgeTab } from '../editor/lib/edgetab.svelte';
+  import BinKey from '../components/BinKey.svelte';
+  import StripX from '../components/StripX.svelte';
   import { tuck } from '../lib/tuck';
   import { STEPS } from '../lib/panelwidth';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
   import PageTool from './PageTool.svelte';
-  import PageTop from './PageTop.svelte';
+  import PageTop, { type Pane } from './PageTop.svelte';
   import PhotoWell from './PhotoWell.svelte';
   import { pictureUrl } from './api';
   import { carry } from './carry';
@@ -40,16 +42,18 @@
     if (lens) lensLast = lens;
     lens = on ? lensLast : null;
   }
-  /** The page's settings are in the layers' place. */
-  let paging = $state(false);
-  function togglePage() {
-    paging = !paging;
+  /** The page's settings, or its background, are in the layers' place. */
+  let pane = $state<Pane>(null);
+  function togglePane(to: Pane) {
+    pane = pane === to ? null : to;
     layouts.sel = arm = null;
     cropping = false;
   }
   // Something picked on the page: back to the layers, where its card is.
   $effect(() => {
-    if (layouts.sel !== null) paging = false;
+    if (layouts.sel === null) return;
+    pane = null;
+    marks = new Set();
   });
   /** The page in the crop screen. */
   let framing = $state.raw<PageCrop | null>(null);
@@ -81,6 +85,23 @@
 
   let body = $state<HTMLElement>();
 
+  // Several of them marked, to take off together, as in the strip under a photo
+  // (CullStrip): a hold that is let go (or Ctrl or Shift with a click) starts it,
+  // with the one in hand, and then a tap adds or takes out.
+  let marks = $state.raw<ReadonlySet<string>>(new Set());
+  const inHand = $derived(layouts.item?.kind === 'photo' ? layouts.item.slot : null);
+  function mark(slot: string) {
+    const next = new Set(marks.size || inHand === null ? marks : [inHand]);
+    if (marks.has(slot)) next.delete(slot);
+    else next.add(slot);
+    layouts.sel = null;
+    marks = next;
+  }
+  function takeOff(slots: ReadonlySet<string>) {
+    layouts.putAway(slots);
+    marks = new Set([...marks].filter((m) => !slots.has(m)));
+  }
+
   // --- the strip: a tap puts a photo on the page, a drag puts it where it is let
   // go. A finger holds it first, or it scrolls the strip (carry.ts). ---
   let ghost = $state.raw<{ slot: string; url: string; x: number; y: number } | null>(null);
@@ -92,15 +113,16 @@
         const at = to && stage?.spot(...to);
         if (at) layouts.place(slot, at);
       },
+      onheld: () => mark(slot),
     });
 
   function onkeydown(e: KeyboardEvent) {
     // The crop screen has its own, and the add tab's column its Escape.
     if (e.defaultPrevented || framing || edgeTab.open || layouts.exporting || document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
-    if (paging && e.key === 'Escape') {
+    if (pane && e.key === 'Escape') {
       t?.blur(); // what is typed counts
-      paging = false;
+      pane = null;
       return e.preventDefault();
     }
     if (t?.closest('input, textarea, select')) return;
@@ -115,6 +137,7 @@
       if (lens) setLens(false);
       else if (arm) arm = null;
       else if (cropping) cropping = false;
+      else if (marks.size) marks = new Set();
       else if (layouts.sel) layouts.sel = null;
       else onleave();
     } else return;
@@ -139,20 +162,26 @@
         {#each layouts.slots as s (s.slot)}
           {const url = $derived(pictureUrl(layouts.open.id, s, 320))}
           {const on = $derived(layouts.copies(s.slot))}
-          <button
-            class={['th', { cur: layouts.item?.kind === 'photo' && layouts.item.slot === s.slot, out: ghost?.slot === s.slot }]}
-            {@attach taking(s.slot, url)}
-            onclick={() => layouts.tapped(s.slot)}
-            title={on.length ? `${s.name}, on the page. Drag it there for one more (with a finger, hold it first)` : `Put ${s.name} on the page`}
-            aria-label={on.length ? `${s.name}, on the page` : `Put ${s.name} on the page`}
-          >
-            {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
-            {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
-          </button>
+          {const outlined = $derived(marks.size ? marks.has(s.slot) : inHand === s.slot)}
+          <div class={['th', { cur: outlined, out: ghost?.slot === s.slot, dim: marks.size && !outlined }]}>
+            <button
+              class="face"
+              {@attach taking(s.slot, url)}
+              onclick={(e) => (marks.size || e.ctrlKey || e.metaKey || e.shiftKey ? mark(s.slot) : layouts.tapped(s.slot))}
+              aria-pressed={marks.size ? outlined : undefined}
+              title={on.length ? `${s.name}, on the page. Drag it there for one more (with a finger, hold it first)` : `Put ${s.name} on the page`}
+              aria-label={on.length ? `${s.name}, on the page` : `Put ${s.name} on the page`}
+            >
+              {#if s.missing}<span class="gone">Missing</span>{:else}<img src={url} alt="" draggable="false" />{/if}
+              {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
+            </button>
+            {#if outlined}<StripX says="Take {s.name} off this layout (Undo brings it back)" onclick={() => takeOff(new Set([s.slot]))} />{/if}
+          </div>
         {:else}
           <span class="none">Add photos with +</span>
         {/each}
         {#snippet end()}
+          {#if marks.size > 1}<BinKey n={marks.size} onremove={() => takeOff(marks)} />{/if}
           <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
         {/snippet}
       </PhotoWell></div>{/if}
@@ -163,12 +192,12 @@
       <div class="grabber">
         <Handle {place} {shares} onplace={(p) => (place = p)} ondrag={(s) => (share = s)} picture={above} pane={sheet} labels={{ down: 'Show the layers', expanded: 'Shrink the panel', normal: 'Expand the panel' }} />
       </div>
-      {#snippet head()}<PageTop open={paging} onpage={togglePage} far={stage?.far() ?? null} lens={!!lens} oncrop={cropPage} onzoom={() => stage?.toggleZoom()} onlens={setLens} />{/snippet}
+      {#snippet head()}<PageTop open={pane} onopen={togglePane} far={stage?.far() ?? null} lens={!!lens} oncrop={cropPage} onzoom={() => stage?.toggleZoom()} onlens={setLens} />{/snippet}
       <div class="sheet-body well-frame" bind:this={body} inert={!!framing || phone.current && place === 'down' && share === null}>
-        {#if paging}<PageTool {head} {ondelete} />{/if}
+        {#if pane}<PageTool what={pane} {head} {ondelete} />{/if}
         <!-- Kept while the page's settings have its place, so it comes back as it was. -->
-        <div class={['side scroll-well tab-room', { aside: paging, 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
-          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || paging || layouts.exporting} {head} {onedit} />
+        <div class={['side scroll-well tab-room', { aside: pane, 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
+          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || pane !== null || layouts.exporting} {head} {onedit} />
         </div>
       </div>
     </aside>
@@ -379,6 +408,10 @@
   /* In the hand. */
   .out {
     opacity: 0.4;
+  }
+
+  .dim {
+    opacity: 0.42;
   }
 
   .cur {

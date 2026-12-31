@@ -81,6 +81,16 @@ export function marked(list: readonly Kept[], { at, many }: Marks, i: number, ru
   return next.size > 1 ? { at, many: next } : { at: next.size ? list.findIndex((e) => next.has(keyOf(e))) : at, many: new Set() };
 }
 
+/** Gone through without those just taken off the strip. The one in view stays, or the
+ *  next comes, or after the last the one before; null when none are left. */
+export function takenOff(list: readonly Kept[], { at, many }: Marks, gone: ReadonlySet<string>): (Marks & { list: Kept[] }) | null {
+  const left = list.filter((e) => !gone.has(keyOf(e)));
+  const still = new Set([...many].filter((k) => !gone.has(k)));
+  const may = (e: Kept) => !gone.has(keyOf(e)) && (!still.size || still.has(keyOf(e)));
+  const next = list.slice(at).find(may) ?? list.slice(0, at).reverse().find(may);
+  return next ? { list: left, at: left.indexOf(next), many: still.size > 1 ? still : new Set() } : null;
+}
+
 /** What a flag, star or label key shows for these: what they all have. */
 export function shared(of: readonly Decision[]): Decision {
   const [a] = of;

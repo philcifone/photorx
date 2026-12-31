@@ -68,7 +68,7 @@
     /** The arrows, and the window they open (ScanKey). */
     scan: Omit<ComponentProps<typeof ScanKey>, 'size'>;
     onsettings: () => void;
-    /** The green tab: the ways on from the photos chosen (Edit first), or one
+    /** The green tab: the ways on from the photos chosen (Edit, or a drawer of them), or one
      *  thing: Export in edit mode (D-49), Done, Import at a card. */
     action: { ways: Way[] } | { kind: 'export' | 'done' | 'import'; enabled: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
@@ -105,9 +105,7 @@
   // wide as the tab is deep, between the screen's edge and the curve, with the
   // icon in the middle, as far from the curve as from the other three sides.
   const slim = new MediaQuery('max-width: 599px');
-  // With an arrow, or a count, beside the icon it is that much wider.
-  const beside = $derived('ways' in action ? 42 : 0);
-  const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) + beside : 0);
+  const slimW = $derived(slim.current ? widthAround(DEPTH, tabH, tabH - DEPTH / 2) : 0);
 
   // The toggle shows the theme it switches to: a moon in light mode, a sun
   // in dark. It is a shortcut; Settings also offers System.

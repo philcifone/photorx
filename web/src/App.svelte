@@ -56,7 +56,7 @@
   import { moveCursor } from './lib/gridnav';
   import { choose, type Choose, keepShown, sweep } from './lib/select';
   import { strip } from './lib/strip.svelte';
-  import { keyOf, marked, shared, type Cell, type Kept, type Marks } from './lib/strip';
+  import { keyOf, marked, shared, takenOff, type Cell, type Kept, type Marks } from './lib/strip';
   import { gridSize, setCell } from './lib/gridsize.svelte';
   import {
     fromQuery,
@@ -528,19 +528,25 @@
     editing = Math.max(0, list.findIndex((e) => e.files.some((f) => f.id === at?.id)));
   }
 
-  /** The green tab over the grid and over a photo: where to go with what is
-   *  chosen. A new place is one more line. */
   /** The green tab where there is nothing to edit: there, and off. */
   const noWays: Way[] = [{ name: 'Edit', Icon: Aperture, enabled: false, title: 'Edit', run: () => {} }];
+  /** The green tab over the grid and over a photo: where to go with what is chosen.
+   *  One photo goes straight to Edit, which has a Layout key; what is on the strip
+   *  has a drawer. A new place is one more line. */
   const ways = $derived.by((): Way[] => {
     const one = loupe !== null ? shown[loupe] : undefined;
     const way = (edit: Omit<Way, 'name' | 'Icon'>, run: () => void): Way[] => [
       { name: 'Edit', Icon: Aperture, ...edit },
       { name: 'Layout', Icon: LayoutTemplate, enabled: edit.enabled, title: edit.enabled ? 'Put it on a page' : edit.title, run },
     ];
+    /** One that cannot be edited here can still go on a page. */
+    const alone = (all: Way[]) => (all[0].off ? all : all.slice(0, 1));
     const title = (p: Photo) => (editable(p) ? 'Edit (E)' : 'Edited in glitchRx');
-    if (viewed) return way({ enabled: true, off: !editable(viewed.one), title: title(viewed.one), run: editViewed }, () => layOut(frames.map((e) => e.one)));
-    if (one) return way({ enabled: true, off: !editable(one), title: title(one), run: () => openEdit(loupe) }, () => layOut([toEdit(one)]));
+    if (viewed) {
+      const all = way({ enabled: true, off: !editable(viewed.one), title: title(viewed.one), run: editViewed }, () => layOut(frames.map((e) => e.one)));
+      return frames.length > 1 ? all : alone(all);
+    }
+    if (one) return alone(way({ enabled: true, off: !editable(one), title: title(one), run: () => openEdit(loupe) }, () => layOut([toEdit(one)])));
     if (strip.on)
       return way(
         {
@@ -553,7 +559,7 @@
       );
     // Off with nothing selected: you edit what you chose (D-51).
     const chosen = folderId !== null ? shown.find((p) => ring.has(p.id)) : undefined;
-    return way({ enabled: !!chosen, off: !!chosen && !editable(chosen), title: chosen ? `Edit ${toEdit(chosen).name} (E)` : 'Select a photo to edit', run: editSelection }, () => chosen && layOut([toEdit(chosen)]));
+    return alone(way({ enabled: !!chosen, off: !!chosen && !editable(chosen), title: chosen ? `Edit ${toEdit(chosen).name} (E)` : 'Select a photo to edit', run: editSelection }, () => chosen && layOut([toEdit(chosen)])));
   });
 
   function closeEdit() {
@@ -863,9 +869,23 @@
     downOnEmpty = false;
   }
 
-  /** Go through the strip's photos one by one, from the first. */
+  /** Go through the strip's photos one by one, from the one that is open if it is on it,
+   *  or the first. */
   function viewStrip() {
-    if (strip.photos.length) viewing = { list: strip.photos, at: 0, many: new Set(), film: true };
+    flushMove();
+    const open = loupe !== null ? shown[loupe]?.id : undefined;
+    const at = Math.max(0, strip.photos.findIndex((e) => e.files.some((f) => f.id === open)));
+    if (strip.photos.length) viewing = { list: strip.photos, at, many: new Set(), film: true };
+  }
+  /** Off the strip, while going through it. With none left, back to where that began. */
+  function takeOff(gone: Kept[]) {
+    if (!viewing) return;
+    flushMove();
+    const keys = new Set(gone.map(keyOf));
+    strip.list = strip.list.filter((e) => !keys.has(keyOf(e)));
+    const left = takenOff(viewing.list, viewing, keys);
+    viewing = left && { ...viewing, ...left };
+    if (!strip.list.length) strip.hide();
   }
   function viewTo(at: number) {
     clearTimeout(pendingTimer);
@@ -884,9 +904,12 @@
     flushMove();
     if (viewing) viewing = { ...viewing, many: new Set(viewing.many.size === viewing.list.length ? [] : viewing.list.map(keyOf)) };
   }
-  /** The film key over a photo: the strip under it, or not, and then one photo. */
+  /** The film key. In the grid the strip comes out or goes. Where there is none, over a
+   *  photo or the folders, it shows the strip's photos, and over a photo goes back to it. */
   function toggleFilm() {
-    if (viewing) viewing = { ...viewing, film: !viewing.film, many: new Set() };
+    if (!viewing) return loupe !== null || folderId === null ? viewStrip() : toggleStrip();
+    if (loupe !== null) viewing = null;
+    else viewing = { ...viewing, film: !viewing.film, many: new Set() };
   }
   function decideViewed(patch: DecisionPatch, advance: boolean) {
     if (!viewing || !viewed) return;
@@ -938,6 +961,11 @@
   function showExport() {
     if (performance.now() - maskEnded > 500) editor?.showExport();
   }
+
+  /** The film key is there: the strip is out, or put away with something on it. Only
+   *  photos can be gone through where there is no grid. Not while they are picked for
+   *  a layout, which needs the strip. */
+  const filmed = $derived(!layouts.sizing && !layouts.adding && (folderId !== null && loupe === null ? strip.on || strip.list.length > 0 : strip.photos.length > 0));
 
   /** Where the position line stops: at the top bar's green tab (TopBar). */
   let tabEdge = $state(0);
@@ -1247,6 +1275,7 @@
       setFilter(fromQuery(q), false); // Back or Forward across a filter change
     }
     if (p === null) {
+      if (loupe !== null) viewing = null; // the strip's photos, shown over it
       pushedPhoto = false;
       // Back (the phone's gesture) out of the loupe: a fresh grid, as X.
       if (loupe !== null && byTouch()) clearRing();
@@ -2078,7 +2107,7 @@
       : layouts.adding && loupe === null
       ? { ways: noWays }
       : { ways }}
-    extra={!layouts.sizing && folderId !== null && importing.open === null && !strip.on && strip.list.length ? filmKey : undefined}
+    extra={filmed && importing.open === null ? filmKey : undefined}
     tools={layouts.sizing ? noKeys : copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
     over={(loupe !== null || !!viewing) && editing === null && !compare}
     covered={!!layouts.sizing}
@@ -2087,16 +2116,13 @@
 
   {#snippet noKeys()}{/snippet}
   {#snippet editKeys()}<EditKeys />{/snippet}
-  <!-- The strip, put away with photos on it: back out. Over its photos, shown
-       under the one in view or not. -->
   {#snippet filmKey()}
-    {const n = $derived(viewing ? viewing.list.length : strip.list.length)}
-    {const says = $derived(viewing ? (viewing.film ? 'Hide the strip' : 'Show the strip') : 'Bring back the strip')}
-    <FilmKey {n} on={viewing?.film} {says} onclick={viewing ? toggleFilm : toggleStrip} />
+    {const on = $derived(viewing ? viewing.film : strip.on && loupe === null)}
+    <FilmKey n={viewing ? viewing.list.length : strip.list.length} {on} says={on ? 'Hide the strip' : 'Show the strip'} onclick={toggleFilm} />
   {/snippet}
   {#snippet layoutKeys()}<LayoutKeys />{/snippet}
   {#snippet photoKeys()}
-    {#if viewing}{@render filmKey()}{/if}
+    {#if viewing || filmed}{@render filmKey()}{/if}
     {#if madeFrom}
       <button class="icon-btn flat" title="Edit layout" aria-label="Edit layout" onclick={() => madeFrom && goTo(layoutHash(madeFrom.id))}><LayoutTemplate size={20} strokeWidth={1.75} /></button>
     {/if}
@@ -2232,7 +2258,7 @@
 </div>
 
 {#snippet cullStrip()}
-  {#if viewing}<CullStrip list={viewing.list} at={viewing.at} many={viewing.many} onshow={(i) => (flushMove(), viewTo(i))} onmark={mark} onall={markAll} />{/if}
+  {#if viewing}<CullStrip list={viewing.list} at={viewing.at} many={viewing.many} onshow={(i) => (flushMove(), viewTo(i))} onmark={mark} onall={markAll} onremove={takeOff} />{/if}
 {/snippet}
 
 {#if copyOpen}

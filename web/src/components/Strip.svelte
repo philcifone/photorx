@@ -206,17 +206,4 @@
     white-space: nowrap;
     opacity: 0.5;
   }
-
-  .x {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-    display: grid;
-    place-items: center;
-    width: 17px;
-    height: 17px;
-    border-radius: 50%;
-    background: var(--card);
-    color: var(--fg);
-  }
 </style>

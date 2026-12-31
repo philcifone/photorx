@@ -14,7 +14,7 @@
   import { drawPage, linesOf } from './draw';
   import PageLens from './PageLens.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, pulledTo, slid, snap, turned, type Item, type PhotoItem } from './page';
+  import { OVER, percent, boxFor, cutAlong, drawnLine, freshId, lands, middle, movedBy, pulledTo, reined, slid, snap, turned, type Item, type PhotoItem } from './page';
 
   export type Arm = 'line' | 'rect' | 'ellipse' | 'loop' | 'cut' | null;
   let { arm = $bindable(null), cropping = $bindable(false), lens = $bindable(null), note = '' }: { arm?: Arm; cropping?: boolean; /** What the lens looks at, as shares of the page; null while it is away. */ lens?: Pt | null; note?: string } = $props();
@@ -279,7 +279,8 @@
         guides = { x: x?.[1], y: y?.[1] };
         if (x || y) next = movedBy(next, x?.[0] ?? 0, y?.[0] ?? 0, on, lines);
       }
-      layouts.change(next, false);
+      // Never off where it could not be taken hold of again.
+      layouts.change(reined(next, on, lines), false);
     }
   }
 
@@ -297,7 +298,9 @@
     } else if (d?.kind === 'draw') {
       drew(d.at);
     } else if (d?.moved && 'it' in d) {
-      layouts.set(layouts.page);
+      const it = layouts.item;
+      if (it) layouts.change(reined(it, d.at, linesOf(it)));
+      else layouts.set(layouts.page);
     }
     line = [];
     guides = {};

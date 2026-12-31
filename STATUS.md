@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-30.
+Updated 2026-12-31.
 
 ## Released
 
@@ -34,8 +34,10 @@ Updated 2026-12-30.
   bigger pictures in the strips, and the add tab and the Canvas keys (Crop, magnifier) on a layout's page, a photo held before it is dragged,
   strips that slide away, and a layout's page made like the edit page (the handle, the
   film key, Layers with an Edit mode, LED switches, a check in
-  the strip to add photos), and its page's settings behind a key beside Canvas, in inches or
-  centimeters, with None for the background. Phil's next notes come after trying these.
+  the strip to add photos), and its page's settings behind a Canvas key, in inches or
+  centimeters, with None for the background. Then: the film key in the grid and nearly everywhere,
+  photos taken off any strip alike, marks on the strip under a photo, the green tab without its
+  arrow, and nothing dragged out of reach on a layout. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -71,5 +73,4 @@ Updated 2026-12-30.
 
 ## Open questions
 
-- **Selecting several in a layout's strip** (hold, then a trash can): tried and dropped by
-  Phil, 2026-12-30, as undecided. Not to be built without asking.
+None.

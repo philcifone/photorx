@@ -89,6 +89,41 @@
     -webkit-user-select: none;
   }
 
+  /* The photo itself, where the X beside it is a key of its own (StripX). */
+  .row :global(.th > .face) {
+    display: block;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+  }
+
+  /* What takes a photo off, the same in every strip. */
+  .row :global(.x) {
+    position: absolute;
+    z-index: 1;
+    top: -5px;
+    left: -5px;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--fg);
+  }
+
+  /* A bigger target than it looks. */
+  .row :global(button.x)::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+
   .row :global(.th img) {
     display: block;
     height: 100%;

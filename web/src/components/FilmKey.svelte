@@ -1,7 +1,7 @@
 <!-- The film key: a strip of photos and how many are on it. Lit while the strip shows. -->
 <script lang="ts">
   import FilmMark from './FilmMark.svelte';
-  let { n, on, says, onclick }: { n: number; /** Left out where it only brings the strip back. */ on?: boolean; says: string; onclick: () => void } = $props();
+  let { n, on, says, onclick }: { n: number; on: boolean; says: string; onclick: () => void } = $props();
 </script>
 
 <button class={['raised glow film', { lit: on }]} aria-pressed={on} aria-label="{says}: {n}" title={says} {onclick}>

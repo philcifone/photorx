@@ -1,6 +1,6 @@
 <!-- What is on a layout's page: the page itself, what can be added, then its layers,
-     as the edit page lists its steps (StepStack): their heading with its keys, the
-     background, and each thing as a card in the order it is laid down, so the last
+     as the edit page lists its steps (StepStack): their heading with its keys, and
+     each thing as a card in the order it is laid down, so the last
      is on top. A tap on a card's name opens its settings, its LED shows or hides it,
      and held it lifts into Edit mode (LayerEdit). -->
 <script lang="ts">
@@ -10,7 +10,6 @@
   import Circle from '@lucide/svelte/icons/circle';
   import Copy from '@lucide/svelte/icons/copy';
   import Crop from '@lucide/svelte/icons/crop';
-  import FileIcon from '@lucide/svelte/icons/file';
   import FlipHorizontal2 from '@lucide/svelte/icons/flip-horizontal-2';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
@@ -44,13 +43,6 @@
 
   const page = $derived(layouts.page);
   let list: HTMLElement;
-  /** The background's card is open. */
-  let ground = $state(false);
-  function flip() {
-    ground = !ground;
-    layouts.sel = null;
-    cropping = false;
-  }
   /** The layers whose cards are open. Picking one closes the one before it, unless
    *  several were opened together. */
   let opened = $state.raw<ReadonlySet<string>>(new Set());
@@ -64,7 +56,6 @@
         return;
       }
       opened = new Set(many ? [...opened, id] : [id]);
-      if (!many) ground = false;
       stopEditing();
       // Picked on the page: its card comes into sight.
       void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -73,13 +64,12 @@
 
   // --- the heading's keys: every card folded or opened, and Edit mode ---
   const LAYERS = { one: 'layer', many: 'layers' };
-  const folded = $derived(!ground && !items.some((i) => opened.has(i.id)));
+  const folded = $derived(!items.some((i) => opened.has(i.id)));
   function fold() {
     const open = folded;
     layouts.sel = null;
     cropping = false;
     opened = new Set(open ? items.map((i) => i.id) : []);
-    ground = open;
   }
   let editing = $state(false);
   let picked = $state<string[]>([]);
@@ -118,7 +108,7 @@
   function pick(id: string) {
     cropping = false;
     if (arm === 'cut') arm = null;
-    if (!opened.has(id)) return void (layouts.sel = id);
+    if (!opened.has(id)) return layouts.reach(id);
     opened = new Set([...opened].filter((o) => o !== id));
     if (layouts.sel === id) layouts.sel = null;
   }
@@ -273,19 +263,6 @@
   {#if editing}
     <LayerEdit bind:picked {anchor} {iconOf} {called} ondone={stopEditing} />
   {:else}
-  <div class="item">
-    <div class="head">
-      <button class="name" aria-expanded={ground} onclick={flip}><FileIcon size={18} strokeWidth={1.75} /><span>Background</span></button>
-      <span class={['dot', { none: !page.fill }]} style:background={!page.fill ? undefined : typeof page.fill === 'string' ? page.fill : `linear-gradient(${page.fill.from}, ${page.fill.to})`}></span>
-    </div>
-    {#if ground}
-      <div class="body">
-        <FillCard fill={page.fill} label="Background" none="None" start="#ffffff" onchange={(f, done) => layouts.set({ ...page, fill: f }, done)} />
-        {#if !page.fill}<p class="dim">Clear in a PNG or TIFF. White in a PDF or JPEG, and on paper.</p>{/if}
-      </div>
-    {/if}
-  </div>
-
   {#each items as it, i (it.id)}
     {const Icon = $derived(iconOf(it))}
     {const name = $derived(called(it))}
@@ -456,19 +433,7 @@
     opacity: 0.45;
   }
 
-  .dot {
-    flex: none;
-    width: 24px;
-    height: 24px;
-    margin-right: 7px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.55);
-  }
 
-  /* A clear page: the usual squares. */
-  .none {
-    background: conic-gradient(#c4c4c4 25%, #fff 0 50%, #c4c4c4 0 75%, #fff 0) 0 0 / 12px 12px;
-  }
 
   .ends {
     display: flex;

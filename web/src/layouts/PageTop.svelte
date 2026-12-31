@@ -1,68 +1,102 @@
-<!-- The top row of a layout's panel, as the edit page's on a raw: Page, whose key opens
-     the page's settings (PageTool) and there reads Done, beside Canvas. -->
+<!-- A layout's Canvas card, the top row of its panel: the page's size, whose key opens
+     its settings, and its background, both in the layers' place (PageTool), where the
+     same key is a check that goes back; then Crop and the magnifier (PageTools). -->
+<script lang="ts" module>
+  export type Pane = 'page' | 'fill' | null;
+</script>
+
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
+  import PaintBucket from '@lucide/svelte/icons/paint-bucket';
   import type { ComponentProps } from 'svelte';
+  import CanvasKeys from '../editor/components/CanvasKeys.svelte';
   import AxisMark from './AxisMark.svelte';
   import PageTools from './PageTools.svelte';
   import { layouts } from './layouts.svelte';
 
-  let { open, onpage, ...tools }: { /** Its settings show. */ open: boolean; onpage: () => void } & ComponentProps<typeof PageTools> = $props();
+  let { open, onopen, ...tools }: { /** What shows in the layers' place. */ open: Pane; onopen: (what: Pane) => void } & ComponentProps<typeof PageTools> = $props();
   const size = $derived(layouts.sides(layouts.page.w, layouts.page.h));
+  const fill = $derived(layouts.page.fill);
 </script>
 
 <div class="top">
-  <div class="col">
-    <h3 class="section-label">Page</h3>
-    {#if open}
-      <button class="tool raised glow lit" onclick={onpage} title="Done: back to the layers"><Check size={18} strokeWidth={1.75} /><span>Done</span></button>
+<CanvasKeys far={tools.far}>
+  <span class="size">
+    {#if open === 'page'}
+      <button class="tool raised glow lit" onclick={() => onopen('page')} title="Done: back to the layers"><Check size={18} strokeWidth={1.75} /><span>Done</span></button>
     {:else}
-      <button class="tool raised glow opens" onclick={onpage} title="The page: its name, size, DPI and bleed" aria-label="Page: {size}"><AxisMark size={18} /><span>{size}</span></button>
+      <button class="tool raised glow opens" onclick={() => onopen('page')} title="The page: its name, size, DPI and bleed" aria-label="Page: {size}"><AxisMark size={18} /><span>{size}</span></button>
     {/if}
-  </div>
+  </span>
+  {#if open === 'fill'}
+    <button class="tool raised glow lit" onclick={() => onopen('fill')} title="Done: back to the layers" aria-label="Done"><Check size={18} strokeWidth={1.75} /></button>
+  {:else}
+    <button class="tool raised glow opens paint" onclick={() => onopen('fill')} title="The page's background" aria-label="Background">
+      <PaintBucket size={16} strokeWidth={1.75} /><i class={{ none: !fill }} style:background={!fill ? undefined : typeof fill === 'string' ? fill : `linear-gradient(90deg, ${fill.from}, ${fill.to})`}></i>
+    </button>
+  {/if}
   <PageTools {...tools} />
+</CanvasKeys>
 </div>
 
 <style>
-  /* StepStack's .top, and RawCard's key. */
-  .top {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
+  /* StepStack's .top. */
   .top :global(.col) {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 0;
   }
 
   .top :global(.col > .section-label) {
     margin: 0 4px;
-    font-size: 0.9rem;
   }
 
-  .tool {
+  /* As wide as two of the others, for its words. */
+  .size {
+    flex: 2.3;
+    display: flex;
+    min-width: 0;
+  }
+
+  .size .tool {
+    flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 38px; /* level with the Canvas keys in their well */
-    margin: 5px 0;
-    padding: 4px 12px 4px 8px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 8px;
     font-size: 0.95rem;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
 
-  .tool :global(svg) {
+  .size .tool :global(svg) {
     flex: none;
   }
 
-  .tool span {
+  .size .tool span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The color it has now lies under the bucket. */
+  .paint {
+    align-content: center;
+    gap: 2px;
+  }
+
+  .paint i {
+    width: 20px;
+    height: 5px;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 35%, transparent);
+  }
+
+  /* A clear page: the usual squares. */
+  .none {
+    background: conic-gradient(#b4b4b4 25%, #fff 0 50%, #b4b4b4 0 75%, #fff 0) 0 0 / 5px 5px;
   }
 </style>

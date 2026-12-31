@@ -47,6 +47,8 @@ pub struct Page {
     /// None is a clear page: white in what cannot be clear.
     #[serde(default)]
     pub fill: Option<Fill>,
+    // The web page also keeps `away` here, the slots taken off its strip: nothing
+    // that is drawn.
     /// From the bottom up.
     #[serde(default)]
     pub items: Vec<Item>,

@@ -1,5 +1,5 @@
-<!-- The page's own settings, in the layers' place, as the Raw toolbox is in the steps':
-     its name, its size, DPI and bleed; and what works on the whole layout, Arrange and
+<!-- The page's background, or its settings, in the layers' place, as the Raw toolbox is in
+     the steps'. The settings are its name, its size, DPI and bleed; and what works on the whole layout, Arrange and
      Delete. The top row stays over it (PageTop), and its Done goes back. -->
 <script lang="ts">
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -9,11 +9,12 @@
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import type { Snippet } from 'svelte';
   import AxisMark from './AxisMark.svelte';
+  import FillCard from './FillCard.svelte';
   import LedKey from './LedKey.svelte';
   import { layouts } from './layouts.svelte';
   import { resizedPage, same, sizesIn } from './page';
 
-  let { head, ondelete }: { head: Snippet; ondelete: () => void } = $props();
+  let { what, head, ondelete }: { /** Its settings, or its background. */ what: 'page' | 'fill'; head: Snippet; ondelete: () => void } = $props();
 
   const page = $derived(layouts.page);
   const land = $derived(page.w > page.h);
@@ -55,9 +56,16 @@
   const photos = $derived(page.items.some((i) => i.kind === 'photo' && !i.cut && !i.off));
 </script>
 
-<div class="page" role="group" aria-label="The page">
+<div class="page" role="group" aria-label={what === 'fill' ? 'The background' : 'The page'}>
   <div class="head lip">{@render head()}</div>
   <div class="settings scroll-well">
+    {#if what === 'fill'}
+      <div class="card fill">
+        <h3>Background</h3>
+        <FillCard fill={page.fill} label="Background" none="None" start="#ffffff" onchange={(f, done) => layouts.set({ ...page, fill: f }, done)} />
+        {#if !page.fill}<p class="dim">Clear in a PNG or TIFF. White in a PDF or JPEG, and on paper.</p>{/if}
+      </div>
+    {:else}
     <div class="card"><label class="line">Name<input class="name" type="text" value={layouts.name} maxlength="120" autocomplete="off" onchange={(e) => layouts.rename(e.currentTarget.value)} /></label></div>
 
     <div class="card">
@@ -92,6 +100,7 @@
       <button class="raised glow arrange" disabled={!photos} onclick={() => layouts.arrange()} title="The photos in even rows, as large as they go. Press again for another way"><LayoutGrid size={17} strokeWidth={1.75} />Arrange</button>
       <ConfirmKeys title="Delete this layout" Icon={Trash2} choices={[{ name: 'Delete layout', title: 'For good. Your photos and what was exported from it stay', act: ondelete }]} />
     </div>
+    {/if}
   </div>
 </div>
 
@@ -136,6 +145,21 @@
     border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow: var(--raised-low);
+  }
+
+  .fill {
+    gap: 10px;
+    padding: 11px 14px 14px;
+  }
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    font-size: 1.05rem;
+    font-weight: 400;
   }
 
   .line {

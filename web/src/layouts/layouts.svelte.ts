@@ -11,7 +11,7 @@ import { work, working } from '../lib/work.svelte';
 import * as api from './api';
 import type { Picture } from './draw';
 import type { Paper, Size } from 'rx-ui/paper';
-import { arranged, fitted, freshId, newPage, pageOf, placedPhoto, scaleOf, unstretched, type Item, type Page, type PhotoItem } from './page';
+import { arranged, fitted, freshId, newPage, pageOf, placedPhoto, reined, scaleOf, unstretched, type Item, type Page, type PhotoItem } from './page';
 
 const SAVE_MS = 500;
 const RETRY_MS = 4000;
@@ -43,7 +43,9 @@ class Layouts {
   open = $state.raw<api.Layout | null>(null);
   page = $state.raw<Page>(newPage(5, 7, 300));
   name = $state('');
-  slots = $state.raw<api.Slot[]>([]);
+  /** Every photo it has, and those on its strip. */
+  private all = $state.raw<api.Slot[]>([]);
+  readonly slots = $derived(this.page.away ? this.all.filter((s) => !this.page.away!.includes(s.slot)) : this.all);
   /** The item in hand. */
   sel = $state<string | null>(null);
   loading = $state(false);
@@ -181,7 +183,7 @@ class Layouts {
       this.open = l;
       this.page = l.page;
       this.name = l.name;
-      this.slots = l.photos;
+      this.all = l.photos;
       this.stamp = l.updated_at;
       for (const s of l.photos) this.fetch(s);
     } catch (e) {
@@ -196,7 +198,7 @@ class Layouts {
     this.open = null;
     this.sel = this.editing = null;
     this.exporting = false;
-    this.slots = [];
+    this.all = [];
     this.pictures.clear();
     this.long = PICTURE;
     this.sizes = new Map();
@@ -249,7 +251,7 @@ class Layouts {
   sharper(): void {
     if (this.long === CLOSE) return;
     this.long = CLOSE;
-    for (const s of this.slots) this.fetch(s);
+    for (const s of this.all) this.fetch(s);
   }
   /** Its frames as its picture is now shaped, in what Undo goes back to as well. */
   private fit(slot: string, ratio: number): void {
@@ -284,7 +286,21 @@ class Layouts {
   tapped(slot: string): void {
     const on = this.copies(slot);
     if (!on.length) this.place(slot);
-    else this.sel = on[(on.findIndex((i) => i.id === this.sel) + 1) % on.length].id;
+    else this.reach(on[(on.findIndex((i) => i.id === this.sel) + 1) % on.length].id);
+  }
+  /** Take it in hand from outside the page; one that lies wholly off it is brought back. */
+  reach(id: string): void {
+    const it = this.page.items.find((i) => i.id === id);
+    if (!it) return;
+    const back = reined(it, { w: this.page.w * 100, h: this.page.h * 100 }, undefined, true);
+    if (back !== it) this.change(back);
+    this.sel = id;
+  }
+  /** Photos off its strip, and so off its page: one change, which Undo takes back. */
+  putAway(slots: ReadonlySet<string>): void {
+    const gone = (i: Item) => i.kind === 'photo' && slots.has(i.slot);
+    if (this.item && gone(this.item)) this.sel = null;
+    this.set({ ...this.page, away: [...(this.page.away ?? []), ...slots], items: this.page.items.filter((i) => !gone(i)) });
   }
   slotOf = (slot: string) => this.slots.find((s) => s.slot === slot);
 
@@ -430,7 +446,7 @@ class Layouts {
     }
   }
   private fresh(s: api.Slot): void {
-    this.slots = this.slots.map((x) => (x.slot === s.slot ? s : x));
+    this.all = this.all.map((x) => (x.slot === s.slot ? s : x));
     this.fetch(s);
   }
   /** Back from editing a photo: its copy may be another now. */

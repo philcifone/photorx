@@ -1,7 +1,6 @@
-<!-- The green tab where there is more than one thing to do with what is chosen:
-     its icon goes straight to Edit, and the arrow beside it pulls a drawer down
-     with Edit and the rest, as the name tab's does (PullTab). A new place to
-     take photos to is one more line. -->
+<!-- The green tab over photos. With one way on, a tap goes there. With more, a tap or
+     a pull brings a drawer down with them, as the name tab's does (PullTab). A new
+     place to take photos to is one more line. -->
 <script lang="ts" module>
   import type { Component } from 'svelte';
 
@@ -17,12 +16,11 @@
 </script>
 
 <script lang="ts">
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import HangingTab from './HangingTab.svelte';
   import { Pull } from '../lib/pull.svelte';
 
   let { ways, width, depth, safe, inset, slim }: {
-    /** The first is what the icon does. */
+    /** The first gives the tab its icon and word. */
     ways: Way[];
     width: number;
     /** The tab's depth below the status bar, and the status bar's height. */
@@ -38,10 +36,11 @@
   const pull = new Pull(() => safe);
   const h = $derived(depth + safe * (1 - Math.min(1, pull.at)));
   const [first] = $derived(ways);
+  const many = $derived(ways.length > 1);
   const none = $derived(!ways.some((w) => w.enabled));
   // What it worked on is gone: nothing left to choose in it.
   $effect(() => {
-    if (none && pull.open) pull.settle(false);
+    if ((none || !many) && pull.open) pull.settle(false);
   });
 </script>
 
@@ -57,7 +56,7 @@
   <!-- The drag is the finger's way to do what the button inside does. -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class={['tab end', { off: none || first.off }]}
+    class={['tab end', { off: none || (many ? ways.every((w) => w.off || !w.enabled) : first.off) }]}
     style:height="{h}px"
     style:--cap-pad="{h - depth}px 0 4px {inset}px"
     onpointerdown={pull.onpointerdown}
@@ -66,11 +65,16 @@
     onpointercancel={pull.onpointerup}
   >
     <HangingTab id="tab-ways" w={width} {h} visible={depth} flip>
-      <button class="first" disabled={!first.enabled} title={first.title} aria-label={first.name} onclick={() => (pull.settle(false), first.run())}>
+      <!-- With a drawer the taps are Pull's; a key's press has no pointer. -->
+      <button
+        class={['first', { handle: many }]}
+        disabled={many ? none : !first.enabled}
+        aria-expanded={many ? pull.open : undefined}
+        title={many ? ways.map((w) => w.name).join(' or ') : first.title}
+        aria-label={many ? ways.map((w) => w.name).join(' or ') : first.name}
+        onclick={(e) => (many ? e.detail === 0 && pull.settle(!pull.open) : first.run())}
+      >
         <first.Icon size={slim ? 21.5 : 18.5} strokeWidth={1.6} />{#if !slim}<span class="label">{first.name}</span>{/if}
-      </button>
-      <button class="handle" disabled={none} aria-expanded={pull.open} title="More to do with them" aria-label="More to do with them" onclick={(e) => e.detail === 0 && pull.settle(!pull.open)}>
-        <span class={['chevron', { up: pull.open }]}><ChevronDown size={18} strokeWidth={2} /></span>
       </button>
     </HangingTab>
   </div>
@@ -114,22 +118,17 @@
     gap: 0;
   }
 
-  .first,
-  .handle {
+  /* All of the tab, wherever its icon is. */
+  .first {
     display: flex;
+    flex: 1;
     align-items: center;
+    justify-content: center;
+    gap: 6px;
     height: var(--bar-h);
     padding: 0;
     color: inherit;
     font: inherit;
-  }
-
-  /* The two halves meet midway between the icon and the arrow, each a finger
-     wide, and take what is beyond them at either end. */
-  .first {
-    gap: 6px;
-    padding: 0 12px 0 26px;
-    margin-left: -14px;
   }
   /* A thin icon in the words' full black is too strong for its size. */
   .first > :global(svg) {
@@ -141,24 +140,10 @@
     font-weight: 400;
   }
 
-  .handle {
-    padding: 0 13px 0 12px;
-    margin-right: -2px; /* to the screen's edge */
-  }
-
-  :is(.first, .handle):focus-visible {
+  .first:focus-visible {
     outline: 2px solid var(--accent-fg);
     outline-offset: -6px;
     border-radius: 10px;
-  }
-
-  .chevron {
-    display: inline-flex;
-    opacity: 0.75;
-    transition: rotate 0.24s;
-  }
-  .chevron.up {
-    rotate: 180deg;
   }
 
   /* The tab's green, which hangs from its foot. */
@@ -205,11 +190,5 @@
   }
   .line:active:not(:disabled) {
     background: rgb(0 0 0 / 0.1);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .chevron {
-      transition: none;
-    }
   }
 </style>

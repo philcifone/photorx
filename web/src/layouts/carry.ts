@@ -15,6 +15,8 @@ export interface Carry {
   onmove: (x: number, y: number) => void;
   /** Let go here; null when it was never moved, or the system took the touch. */
   onend: (at: [number, number] | null) => void;
+  /** A finger held it and let go without moving. */
+  onheld: () => void;
 }
 
 export function carry(host: Carry): Attachment<HTMLElement> {
@@ -36,6 +38,7 @@ export function carry(host: Carry): Attachment<HTMLElement> {
       if (!lifted) return;
       lifted = false;
       host.onend(moved ? to : null);
+      if (to && !moved) host.onheld();
       // The click that follows is not a tap. There may be none.
       window.addEventListener('click', eat, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', eat, true), 60);

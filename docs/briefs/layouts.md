@@ -36,14 +36,21 @@ which would have to open forever; one can come later.
   when the Layout key is pressed.
 - **The strip is what selecting is.** A long press or a second photo (Ctrl, Shift, a drag)
   takes it out; what is on it wears the ring, in its label's color. It keeps photos from any
-  folder. X puts it away with what is on it, and the film key, there while it holds any, brings
-  it back. None and All are about what is in view only. The trash can, there from
+  folder. X puts it away with what is on it. The film key shows it or hides it, there while it is out
+  or holds any, everywhere but in the editor. Over a photo or the folders, which have no grid,
+  it shows the strip's photos, and pressed again over a photo goes back to that one. None and All are about what is in view only. The trash can, there from
   the fourth photo, empties it: its question takes itself back after a few seconds.
 - **The grid is for looking and gathering; the next screen for culling.** The strip's green arrow
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
-- **The green tab is where to go with what is chosen:** its icon is Edit, its drawer Edit and
-  Layout. Where there is nothing to edit it stays there, off: on the Layouts page, and while
+- **Every strip takes photos off the same way.** What is outlined has an X at its top left, and
+  several marked (a hold, or Ctrl or Shift with a click) a trash can that asks first. In the
+  grid all of it is selected, so each has the X. Under a photo each shows its flag, stars and
+  label, and with none left it is the grid again. Off a layout's strip is off its page too, one
+  change that Undo takes back, and an empty strip stays: the page may have words. The marks and
+  the green key at the end are each place's own.
+- **The green tab is where to go with what is chosen:** one photo goes straight to Edit, which
+  has a Layout key; the strip's pull a drawer down, Edit and Layout. Where there is nothing to edit it stays there, off: on the Layouts page, and while
   photos are picked for a layout, which the green check in the strip then adds.
 - **A layout's page is laid out as the edit page.** On a phone what is on the page is a sheet
   with the same handle: up, down, or away for the page alone; with the strip out it stops
@@ -51,24 +58,24 @@ which would have to open forever; one can come later.
   strip away for more room, and is remembered on the device.
 - **What goes on the page comes from the add tab**, the edit page's own, with one column:
   Rectangle, Ellipse, Loop, Line and Text. A tap on the page puts a chosen shape away again.
-- **Page and Canvas share the first row**, as Raw toolbox and Canvas do on a raw. Page's key
-  says the size, and opens the page's settings in the layers' place; there it reads Done.
-  Escape, or picking something on the page, goes back too. In it: the name; the two sides, by
-  an across-and-up mark, typed in inches or centimeters; a menu of standard sizes, those of the
-  unit (Custom size when it is none of them); portrait or landscape; DPI, with the pixels it
-  makes; bleed; Arrange; and Delete. The unit is remembered on the device, and is the one
-  sizes are said in everywhere; a page is kept in inches.
-- **Canvas is for the whole page.** The magnifier goes to
+- **Canvas is the first card**, one well of keys for the whole page: its size, its background,
+  Crop and the magnifier. The first two open in the layers' place, where the same key is a
+  check that goes back, as do Escape and picking something on the page. The size's has the
+  name; the two sides, by an across-and-up mark, typed in inches or centimeters; a menu of
+  standard sizes, those of the unit (Custom size when it is none of them); portrait or
+  landscape; DPI, with the pixels it makes; bleed; Arrange; and Delete. The unit is remembered
+  on the device, and is the one sizes are said in everywhere; a page is kept in inches.
+- **Crop and the magnifier.** The magnifier goes to
   100%, one dot of the page to a pixel of the screen, and back; held, it brings the lens. Crop
   is the edit page's crop screen without its tilts and turns: the page becomes that part, what
   is on it stays as large as it was, and what then lies past the edge is kept. A photo's own
   Crop is in its card.
 - **A photo in the layout's strip is held before it is dragged** by a finger, or it scrolls the
-  strip. A mouse drags at once.
+  strip. A mouse drags at once. Held and let go, it is marked. A third of what is dragged stays
+  on the page; one that a crop left wholly off it comes back when its card or photo is pressed.
 - **What is on the page is a list of layers, as the steps are:** the same heading (fold all,
   Edit mode, and the gap in its line while pictures are made), numbered cards with an LED, and in Edit mode rows to select, drag, duplicate and
-  remove. A card held opens Edit mode with it lifted. No groups and no smush. The background is
-  first, and not a layer. Switches on this page are LEDs too.
+  remove. A card held opens Edit mode with it lifted. No groups and no smush. Switches on this page are LEDs too.
 - **The way in is one page, Layouts:** the ones the photo is on, as cards, then New layout,
   which unfolds to a name, the sheets drawn to scale, the fields and Create. A sheet chosen is
   outlined and fills the fields; the fields are what is made, so any other size is typed there.

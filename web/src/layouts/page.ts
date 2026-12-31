@@ -60,6 +60,8 @@ export interface Page {
   bleed?: boolean;
   /** Without one the page is clear: white in a PDF, a JPEG and on paper. */
   fill?: Fill;
+  /** Photos taken off its strip, by slot: kept, so that Undo brings them back. */
+  away?: string[];
   /** From the bottom up. */
   items: Item[];
 }
@@ -131,6 +133,25 @@ export function setBox<T extends Item>(it: T, b: Rect, s: Size): T {
     return round((now + ((v * n - o) * len) / Math.max(1e-6, w)) / n);
   };
   return { ...it, points: it.points.map((p) => p.map(to)) };
+}
+
+/** At least this much of a thing stays on the page, in pixels, or a third of it. */
+const LEAST = 24;
+/** Moved back, if it must be, so that enough of it lies on the page to take hold of.
+ *  With `lost`, only when none of it does. */
+export function reined<T extends Item>(it: T, s: Size, lines?: number, lost = false): T {
+  const b = boxFor(it, s, lines);
+  const a = ((it.angle ?? 0) * Math.PI) / 180;
+  const [c, n] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
+  const by = (mid: number, len: number, all: number) => {
+    const keep = Math.min(len, all, Math.max(len / 3, LEAST));
+    return Math.min(all - keep + len / 2, Math.max(keep - len / 2, mid)) - mid;
+  };
+  const [x, y] = middle(b);
+  const [w, h] = [b.w * c + b.h * n, b.w * n + b.h * c];
+  if (lost && x + w / 2 > 0 && x - w / 2 < s.w && y + h / 2 > 0 && y - h / 2 < s.h) return it;
+  const [dx, dy] = [by(x, w, s.w), by(y, h, s.h)];
+  return dx || dy ? movedBy(it, dx, dy, s, lines) : it;
 }
 
 export function movedBy<T extends Item>(it: T, dx: number, dy: number, s: Size, lines?: number): T {

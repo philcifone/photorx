@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, same, scaleOf, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, reined, resizedPage, same, scaleOf, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -154,5 +154,23 @@ describe('sizes', () => {
     expect(a4.w * 2.54).toBeCloseTo(21, 2);
     expect(same([a4.w, a4.h], [21 / 2.54, 29.7 / 2.54])).toBe(true);
     expect(same([5, 7], [13 / 2.54, 18 / 2.54])).toBe(false);
+  });
+});
+
+describe('the edge of the page', () => {
+  // 150 x 100 on a page of 500 x 700.
+  it('keeps a third of a photo on it, however far it is dragged', () => {
+    const far = reined(photo({ center: [4, 0.5], size: [0.3, 0.2] }), S);
+    const b = boxFor(far, S);
+    expect(S.w - b.x).toBeCloseTo(b.w / 3, 3);
+    expect(far.center[1]).toBe(0.5);
+  });
+  it('leaves alone what hangs over a little, and one lying on it when only lost ones count', () => {
+    const over = photo({ center: [0, 0.5] });
+    expect(reined(over, S)).toBe(over);
+    const barely = photo({ center: [1.1, 0.5], size: [0.3, 0.2] });
+    expect(reined(barely, S)).not.toBe(barely);
+    expect(reined(barely, S, undefined, true)).toBe(barely);
+    expect(reined(photo({ center: [3, 0.5] }), S, undefined, true).center[0]).toBeLessThan(1.2);
   });
 });
