@@ -1,5 +1,5 @@
-<!-- The trash can at a strip's end: it takes every photo off, or with `n` those marked. In
-     the grid's it lies in the well after the last one and goes by with them. The first tap slides its
+<!-- The trash can at a strip's end: it takes every photo off, or with `n` those marked.
+     It lies in the well after the last one and goes by with them. The first tap slides its
      question out and lights it, the second does it; left alone for a few
      seconds, or with a tap anywhere else or Escape, it takes the question back. -->
 <script lang="ts">
@@ -60,7 +60,7 @@
     white-space: nowrap;
   }
 
-  /* It lies in the well itself, on a layout's page too, whose keys have a face. */
+  /* It has no face of its own, on a layout's page too, whose buttons have one. */
   button,
   button:hover:not(:disabled) {
     background: none;

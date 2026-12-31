@@ -180,8 +180,8 @@
         {:else}
           <span class="none">Add photos with +</span>
         {/each}
+        {#if marks.size > 1}<BinKey n={marks.size} onremove={() => takeOff(marks)} />{/if}
         {#snippet end()}
-          {#if marks.size > 1}<BinKey n={marks.size} onremove={() => takeOff(marks)} />{/if}
           <button class="key call go" onclick={onadd} title="Add photos" aria-label="Add photos"><Plus size={22} strokeWidth={2} /></button>
         {/snippet}
       </PhotoWell></div>{/if}

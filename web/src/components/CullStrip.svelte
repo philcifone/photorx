@@ -89,8 +89,8 @@
       </div>
     {/each}
     {#if rest > 0}<span class="more">{rest.toLocaleString()} more</span>{/if}
+    {#if many.size > 1}<BinKey n={many.size} onremove={() => onremove(list.filter((e) => many.has(keyOf(e))))} />{/if}
     {#snippet end()}
-      {#if many.size > 1}<BinKey n={many.size} onremove={() => onremove(list.filter((e) => many.has(keyOf(e))))} />{/if}
       <button class="key call go" aria-pressed={whole} onclick={onall} title={whole ? 'Mark none' : 'Mark them all'} aria-label={whole ? 'Mark none' : 'Mark them all'}>
         {#if whole}<SquareCheck size={21} strokeWidth={2} />{:else if many.size}<SquareMinus size={21} strokeWidth={2} />{:else}<Square size={21} strokeWidth={2} />{/if}
       </button>

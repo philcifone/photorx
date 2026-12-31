@@ -45,7 +45,7 @@ which would have to open forever; one can come later.
   goes through its photos one by one, with the strip under the photo. A hold marks several,
   and the keys then work on those. Keywords and Export are among those keys.
 - **Every strip takes photos off the same way.** What is outlined has an X at its top left, and
-  several marked (a hold, or Ctrl or Shift with a click) a trash can that asks first. In the
+  several marked (a hold, or Ctrl or Shift with a click) a trash can after the last photo, which asks first. In the
   grid all of it is selected, so each has the X. Under a photo each shows its flag, stars and
   label, and with none left it is the grid again. Off a layout's strip is off its page too, one
   change that Undo takes back, and an empty strip stays: the page may have words. The marks and
