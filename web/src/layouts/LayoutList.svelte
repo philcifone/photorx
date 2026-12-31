@@ -29,8 +29,10 @@
   import { liftInto } from 'rx-ui/dragrows';
   import { tip } from 'rx-ui/hold';
   import { newText } from 'rx-ui/letters';
+  import { revealIn } from 'rx-ui/scroll';
   import { SLIDER_STEPS } from 'rx-ui/slider';
   import { tick, untrack, type Snippet } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
   import KeyWell from '../components/KeyWell.svelte';
   import EdgeTab from '../editor/components/EdgeTab.svelte';
   import ListHead from '../editor/components/ListHead.svelte';
@@ -60,8 +62,9 @@
       }
       opened = new Set(many ? [...opened, id] : [id]);
       stopEditing();
-      // Picked on the page: its card comes into sight.
-      void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      // Picked on the page: its card comes into sight. Only the list scrolls: with the
+      // sheet put away, scrollIntoView would push the handle out of it.
+      void tick().then(() => revealIn(list?.querySelector(`[data-row="${id}"]`), !prefersReducedMotion.current));
     });
   });
 

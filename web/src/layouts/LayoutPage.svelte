@@ -357,6 +357,14 @@
       box-shadow: var(--rims), 0 -4px 20px rgb(0 0 0 / var(--raised-shadow));
       overflow: hidden;
     }
+    /* The strip and what shows round the sheet's corners are one plate: no edge under
+       the strip, and no shade of the sheet's on it. */
+    .filmstrip :global(.deck) {
+      box-shadow: inset 0 var(--raised-rim-w) 0 rgb(255 255 255 / var(--raised-rim));
+    }
+    .filmed .sheet {
+      box-shadow: var(--rims);
+    }
     .grabber {
       --radius-lg: var(--radius-window);
       display: block;
