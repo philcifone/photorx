@@ -157,6 +157,29 @@ fn a_layout_is_made_saved_edited_and_exported() {
     );
     assert_eq!(first, again);
 
+    // A page with no fill is clear in a PNG and a TIFF.
+    let (_, bare) = ask(
+        "POST",
+        "/api/layouts",
+        json!({ "name": "Clear", "page": { "v": 1, "w": 2, "h": 2, "dpi": 72, "items": [] } }),
+    );
+    for (kind, alpha) in [("png", true), ("tiff", true), ("jpeg", false)] {
+        let (status, made) = ask(
+            "POST",
+            &format!("/api/layouts/{}/export", bare["id"]),
+            json!({ "as": kind, "then": [] }),
+        );
+        assert_eq!(status, 200, "{made}");
+        // It is said from the home folder, which here is the test's.
+        let said = made["files"][0].as_str().unwrap();
+        let file = said
+            .strip_prefix("~/")
+            .map_or_else(|| said.into(), |rest| tmp.path().join(rest));
+        let img = image::open(&file).unwrap();
+        assert_eq!(img.color().has_alpha(), alpha, "{kind}");
+        assert_eq!(img.to_rgba8()[(9, 9)].0[3] == 0, alpha, "{kind}");
+    }
+
     assert!(matches!(ask("DELETE", &at, Value::Null).0, 200 | 204));
     assert_eq!(ask("GET", &at, Value::Null).0, 404);
 }

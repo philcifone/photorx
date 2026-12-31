@@ -51,7 +51,14 @@ which would have to open forever; one can come later.
   strip away for more room, and is remembered on the device.
 - **What goes on the page comes from the add tab**, the edit page's own, with one column:
   Rectangle, Ellipse, Loop, Line and Text. A tap on the page puts a chosen shape away again.
-- **Canvas is the first card, as on the edit page**, for the whole page. The magnifier goes to
+- **Page and Canvas share the first row**, as Raw toolbox and Canvas do on a raw. Page's key
+  says the size, and opens the page's settings in the layers' place; there it reads Done.
+  Escape, or picking something on the page, goes back too. In it: the name; the two sides, by
+  an across-and-up mark, typed in inches or centimeters; a menu of standard sizes, those of the
+  unit (Custom size when it is none of them); portrait or landscape; DPI, with the pixels it
+  makes; bleed; Arrange; and Delete. The unit is remembered on the device, and is the one
+  sizes are said in everywhere; a page is kept in inches.
+- **Canvas is for the whole page.** The magnifier goes to
   100%, one dot of the page to a pixel of the screen, and back; held, it brings the lens. Crop
   is the edit page's crop screen without its tilts and turns: the page becomes that part, what
   is on it stays as large as it was, and what then lies past the edge is kept. A photo's own
@@ -85,10 +92,13 @@ which would have to open forever; one can come later.
 - **One fill tool, for whatever has a color:** the background, words, a shape's inside and
   its border. Color, or Gradient: two colors, Direction, Length (how far the change takes)
   and Middle (where it is). A shape's inside and its border can be None, but not both. The background is a fill of the page, not a shape under it.
+  It can be None too: the page is clear, shown as gray squares, in a PNG or TIFF, and white in a
+  PDF or JPEG, on paper, and as a picture on another layout.
 - **A new layout starts with an empty page**; a photo that comes alone lies on it already.
-- **Page sizes** are sheets to scale, and Custom. Dots per inch is asked there, starting
+- **Page sizes** are sheets to scale, US ones in inches and European ones in centimeters, and
+  any other typed. Dots per inch is asked there, starting
   from a default in Settings (300).
-- **Arrange the photos**, at the foot of the page's own card, lays them out in even rows;
+- **Arrange**, at the foot of the page's settings, lays the photos out in even rows;
   again for the next way.
 - **Changing the page's size** scales everything by one factor to fit and centers it.
   Nothing is stretched or cut; the room left over is background. Exporting at another

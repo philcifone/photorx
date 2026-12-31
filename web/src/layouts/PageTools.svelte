@@ -18,7 +18,7 @@
   } = $props();
 </script>
 
-<CanvasKeys wide {far}>
+<CanvasKeys {far}>
   <button class="tool raised glow opens" onclick={oncrop} title="Crop: keep part of the page, with all that is on it" aria-label="Crop the page"><CropIcon size={18} strokeWidth={1.75} /></button>
   <button
     class={['tool raised glow', { lit: far !== null || lens }]}

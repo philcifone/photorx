@@ -102,6 +102,23 @@ function drawItem(ctx: Ctx, it: Item, s: Size, picture: (slot: string) => Pictur
   ctx.restore();
 }
 
+/** What shows where a page is clear: the usual gray squares, as large at any zoom. */
+let squares: HTMLCanvasElement | null = null;
+function clear(ctx: Ctx): CanvasPattern | string {
+  if (!squares) {
+    squares = document.createElement('canvas');
+    squares.width = squares.height = 16;
+    const c = squares.getContext('2d');
+    if (!c) return '#ffffff';
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, 16, 16);
+    c.fillStyle = '#d4d4d4';
+    c.fillRect(0, 0, 8, 8);
+    c.fillRect(8, 8, 8, 8);
+  }
+  return ctx.createPattern(squares, 'repeat') ?? '#ffffff';
+}
+
 /** Draw the page at `at`; `only` one item, for one being worked on. */
 export function drawPage(ctx: Ctx, page: Page, at: Rect, picture: (slot: string) => Picture): void {
   ctx.save();
@@ -111,7 +128,7 @@ export function drawPage(ctx: Ctx, page: Page, at: Rect, picture: (slot: string)
   ctx.clip();
   ctx.save();
   ctx.translate(at.w / 2, at.h / 2);
-  ctx.fillStyle = paint(ctx, page.fill, at);
+  ctx.fillStyle = page.fill ? paint(ctx, page.fill, at) : clear(ctx);
   ctx.fillRect(-at.w / 2, -at.h / 2, at.w, at.h);
   ctx.restore();
   for (const it of page.items) if (!it.off) drawItem(ctx, it, at, picture);

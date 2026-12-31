@@ -159,3 +159,34 @@ fn a_pdf_has_its_pages_and_where_things_start() {
     };
     assert_eq!(&out[at..at + 4], b"xref");
 }
+
+#[test]
+fn a_page_with_no_fill_is_clear_where_nothing_lies() {
+    let half = r##"{"kind":"shape","shape":"rect","center":[0.25,0.5],"size":[0.5,0.5],"fill":"#ff0000"}"##;
+    let mut p = page(half, "");
+    p.fill = None;
+    // In what cannot be clear, white.
+    assert_eq!(make(&p).get_pixel(300, 100).0, [255; 3]);
+    let clear = full_clear(&p, &mut |_, _| Ok(None)).unwrap();
+    assert_eq!(clear.get_pixel(300, 100).0[3], 0);
+    assert_eq!(clear.get_pixel(100, 100).0, [255, 0, 0, 255]);
+    // An edge half covered keeps its color whole: no white or black in it.
+    let edge = page(&half.replace("0.25,", "0.25125,"), "");
+    let edge = full_clear(&Page { fill: None, ..edge }, &mut |_, _| Ok(None)).unwrap();
+    let thin = edge.pixels().find(|p| (1..255).contains(&p.0[3])).unwrap();
+    assert_eq!(&thin.0[..3], &[255, 0, 0]);
+    // Both kinds of file come back as they were.
+    for (bytes, kind) in [
+        (png(&clear).unwrap(), image::ImageFormat::Png),
+        (tiff(&clear).unwrap(), image::ImageFormat::Tiff),
+    ] {
+        let back = image::load_from_memory_with_format(&bytes, kind).unwrap();
+        assert!(back.color().has_alpha());
+        assert_eq!(back.to_rgba8(), clear);
+    }
+    // With its bleed, the marks are solid on a clear sheet.
+    p.bleed = true;
+    let sheet = full_clear(&p, &mut |_, _| Ok(None)).unwrap();
+    assert_eq!(sheet.get_pixel(0, 0).0[3], 0);
+    assert!(sheet.pixels().any(|p| p.0 == [0, 0, 0, 255]));
+}

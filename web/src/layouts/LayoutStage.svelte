@@ -268,7 +268,7 @@
       }
       const next = pulledTo(it, to, on, cropping, lines);
       const b = boxFor(next, on, lines);
-      said = `${inch((b.w / on.w) * page.w)} x ${inch((b.h / on.h) * page.h)} in`;
+      said = layouts.sides((b.w / on.w) * page.w, (b.h / on.h) * page.h);
       layouts.change(next, false);
     } else {
       let next = movedBy(it, dx, dy, on, lines);
@@ -282,7 +282,6 @@
       layouts.change(next, false);
     }
   }
-  const inch = (v: number) => Number(v.toFixed(2));
 
   function released(e: PointerEvent) {
     down.delete(e.pointerId);

@@ -87,6 +87,7 @@
       </label>
     {/if}
     <p class="dim">Saved to the layouts folder, in your export folder.</p>
+    {#if !layouts.page.fill && (as === 'pdf' || as === 'jpeg')}<p class="dim">The page is clear. It stays so in a PNG or TIFF; here it is white.</p>{/if}
     {#if why}<p class="bad" role="status">{why}</p>{/if}
     <div class="end"><button class="button primary" disabled={working} onclick={save}>{working ? 'Saving' : 'Save'}</button></div>
   </div>

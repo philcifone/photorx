@@ -20,9 +20,12 @@
   import { layouts } from './layouts.svelte';
   import type { Item } from './page';
 
-  let { picked = $bindable(), iconOf, called, ondone }: {
+  let { picked = $bindable(), anchor, iconOf, called, ondone }: {
     /** The layers selected, by id. */
     picked: string[];
+    /** The panel: the bar is at its foot, under the list and not in it, so that
+     *  it stands still while the list is pulled past its end. */
+    anchor: HTMLElement | undefined;
     iconOf: (it: Item) => Component<{ size?: number; strokeWidth?: number }>;
     called: (it: Item) => string;
     ondone: () => void;
@@ -34,6 +37,11 @@
   const toggle = (id: string) => (picked = live.includes(id) ? live.filter((p) => p !== id) : [...live, id]);
 
   let list: HTMLElement;
+  let foot: HTMLElement;
+  const atFoot = (node: HTMLElement) => {
+    anchor?.append(node);
+    return () => node.remove();
+  };
   let held = $state<string | null>(null);
   // dragrows would group two rows held over each other. In one locked group they
   // only pass, which is all layers do.
@@ -53,7 +61,7 @@
     label: () => '',
     // Held on its card to get here, and let go at once: selected.
     onstill: (h) => (picked = [h.id]),
-    bars: () => ({ above: list.parentElement?.querySelector('.bar-top'), below: list.nextElementSibling }),
+    bars: () => ({ above: list.parentElement?.querySelector('.bar-top'), below: foot }),
   });
 
   function remove() {
@@ -100,7 +108,9 @@
   </ol>
 </div>
 
-<div class="foot lip-up" role="toolbar" aria-label="Selected layers">
+<!-- Moved to the panel's foot; this placeholder stays behind. -->
+<div class="home">
+<div class="foot lip-up" bind:this={foot} {@attach atFoot} role="toolbar" aria-label="Selected layers">
   <button class="icon" {@attach tip} onclick={() => (picked = all ? [] : items.map((i) => i.id))} role="checkbox" aria-checked={all ? 'true' : live.length ? 'mixed' : 'false'} title={all ? 'Select none' : 'Select all'} aria-label={all ? 'Select none' : 'Select all'}>
     {#if all}<SquareCheck size={22} strokeWidth={1.75} />{:else if live.length}<SquareMinus size={22} strokeWidth={1.75} />{:else}<Square size={22} strokeWidth={1.75} />{/if}
   </button>
@@ -108,6 +118,7 @@
   <button class="icon danger" {@attach tip} onclick={remove} disabled={!live.length} title="Remove the selected layers (undo brings them back)" aria-label="Remove the selected layers"><Trash2 size={19} strokeWidth={1.75} /></button>
   <button class="icon" {@attach tip} onclick={duplicate} disabled={!live.length} title="Duplicate the selected layers" aria-label="Duplicate the selected layers"><Copy size={19} strokeWidth={1.75} /></button>
   <DoneKey foot {tip} title="Done: back to the cards" onclick={ondone} />
+</div>
 </div>
 
 <style>
@@ -209,17 +220,20 @@
     cursor: grab;
   }
 
-  /* EditBar's: pinned at the foot, its plate out to the panel's edges. */
+  .home {
+    display: contents;
+  }
+
+  /* EditBar's looks. */
   .foot {
     --under: var(--pane, var(--bg));
-    position: sticky;
-    bottom: 0;
+    flex: none;
+    position: relative;
     z-index: 2;
     display: flex;
     align-items: center;
     gap: 4px;
-    margin: auto -24px 0 calc(-1 * var(--pad)); /* past the add tab's margin too */
-    padding: 8px calc(var(--pad) + 4px) calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 18px calc(8px + env(safe-area-inset-bottom));
     background: var(--under);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--well-light) * var(--track-share)));
   }

@@ -58,12 +58,15 @@ export interface Page {
   h: number;
   dpi: number;
   bleed?: boolean;
-  fill: Fill;
+  /** Without one the page is clear: white in a PDF, a JPEG and on paper. */
+  fill?: Fill;
   /** From the bottom up. */
   items: Item[];
 }
 
-export const SIZES: Pt[] = [
+const round = (v: number, n = 1e6) => Math.round(v * n) / n;
+
+const SIZES: Pt[] = [
   [4, 6],
   [5, 7],
   [8, 8],
@@ -72,9 +75,27 @@ export const SIZES: Pt[] = [
   [11, 14],
   [16, 20],
 ];
+/** And in centimeters: what European labs and paper shops have. */
+const METRIC: [number, number, string?][] = [
+  [10, 15],
+  [13, 18],
+  [20, 20],
+  [14.8, 21, 'A5'],
+  [20, 30],
+  [21, 29.7, 'A4'],
+  [30, 40],
+  [29.7, 42, 'A3'],
+];
+/** The standard sizes of a unit, upright, their sides in inches. */
+export const sizesIn = (cm: boolean): { w: number; h: number; name: string }[] =>
+  cm
+    ? METRIC.map(([w, h, name]) => ({ w: round(w / 2.54, 1000), h: round(h / 2.54, 1000), name: name ?? `${w} x ${h}` }))
+    : SIZES.map(([w, h]) => ({ w, h, name: `${w} x ${h}` }));
+/** The same size, but for a rounding between the units. */
+export const same = (a: readonly [number, number], b: readonly [number, number]): boolean => a.every((v, i) => Math.abs(v - b[i]) < 0.004);
+
 export const newPage = (w: number, h: number, dpi: number): Page => ({ v: 1, w, h, dpi, fill: '#ffffff', items: [] });
 
-const round = (v: number, n = 1e6) => Math.round(v * n) / n;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 export const freshId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 export const whole = (it: PhotoItem) => it.crop ?? [0, 0, 1, 1];

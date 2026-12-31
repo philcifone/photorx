@@ -19,7 +19,8 @@
   import { STEPS } from '../lib/panelwidth';
   import LayoutList from './LayoutList.svelte';
   import LayoutStage, { type Arm } from './LayoutStage.svelte';
-  import PageTools from './PageTools.svelte';
+  import PageTool from './PageTool.svelte';
+  import PageTop from './PageTop.svelte';
   import PhotoWell from './PhotoWell.svelte';
   import { pictureUrl } from './api';
   import { carry } from './carry';
@@ -39,6 +40,17 @@
     if (lens) lensLast = lens;
     lens = on ? lensLast : null;
   }
+  /** The page's settings are in the layers' place. */
+  let paging = $state(false);
+  function togglePage() {
+    paging = !paging;
+    layouts.sel = arm = null;
+    cropping = false;
+  }
+  // Something picked on the page: back to the layers, where its card is.
+  $effect(() => {
+    if (layouts.sel !== null) paging = false;
+  });
   /** The page in the crop screen. */
   let framing = $state.raw<PageCrop | null>(null);
   function cropPage() {
@@ -86,6 +98,11 @@
     // The crop screen has its own, and the add tab's column its Escape.
     if (e.defaultPrevented || framing || edgeTab.open || layouts.exporting || document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement | null;
+    if (paging && e.key === 'Escape') {
+      t?.blur(); // what is typed counts
+      paging = false;
+      return e.preventDefault();
+    }
     if (t?.closest('input, textarea, select')) return;
     const it = layouts.item;
     const mod = e.ctrlKey || e.metaKey;
@@ -146,11 +163,12 @@
       <div class="grabber">
         <Handle {place} {shares} onplace={(p) => (place = p)} ondrag={(s) => (share = s)} picture={above} pane={sheet} labels={{ down: 'Show the layers', expanded: 'Shrink the panel', normal: 'Expand the panel' }} />
       </div>
+      {#snippet head()}<PageTop open={paging} onpage={togglePage} far={stage?.far() ?? null} lens={!!lens} oncrop={cropPage} onzoom={() => stage?.toggleZoom()} onlens={setLens} />{/snippet}
       <div class="sheet-body well-frame" bind:this={body} inert={!!framing || phone.current && place === 'down' && share === null}>
-        <div class={['side scroll-well tab-room', { 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
-          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || layouts.exporting} {onedit} {ondelete}>
-            {#snippet head()}<PageTools far={stage?.far() ?? null} lens={!!lens} oncrop={cropPage} onzoom={() => stage?.toggleZoom()} onlens={setLens} />{/snippet}
-          </LayoutList>
+        {#if paging}<PageTool {head} {ondelete} />{/if}
+        <!-- Kept while the page's settings have its place, so it comes back as it was. -->
+        <div class={['side scroll-well tab-room', { aside: paging, 'tab-drag': edgeTab.drag !== null, 'tab-gentle': edgeTab.gentle }]} style:--room={edgeTab.room}>
+          <LayoutList bind:arm bind:cropping anchor={body} away={!!framing || paging || layouts.exporting} {head} {onedit} />
         </div>
       </div>
     </aside>
@@ -243,12 +261,19 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-strong) transparent;
     padding: 12px var(--pad) calc(16px + env(safe-area-inset-bottom));
   }
 
-  /* Edit mode's bar sits on the edge. */
-  .side:has(:global([role='toolbar'])) {
-    padding-bottom: 0;
+  .side.aside {
+    display: none;
+  }
+
+  /* Edit mode's bar is under the list, on the edge: a little room, for the last row
+     to clear the fade over the bar. */
+  .sheet-body:has(> :global([role='toolbar'])) .side {
+    padding-bottom: 16px;
   }
 
   .grabber {

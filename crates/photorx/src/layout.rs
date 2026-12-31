@@ -15,7 +15,7 @@ use glitchrx_core::fill;
 use glitchrx_core::mask::{Area, Frame, Shape};
 use glitchrx_core::shape::Drawn;
 use glitchrx_core::text::{Rgb, Text};
-use image::RgbImage;
+use image::{ImageBuffer, Pixel, RgbImage, RgbaImage};
 use serde::Deserialize;
 
 /// The version of a page as it is stored. A field added later has a default, so
@@ -44,7 +44,9 @@ pub struct Page {
     pub dpi: f64,
     #[serde(default)]
     pub bleed: bool,
-    pub fill: Fill,
+    /// None is a clear page: white in what cannot be clear.
+    #[serde(default)]
+    pub fill: Option<Fill>,
     /// From the bottom up.
     #[serde(default)]
     pub items: Vec<Item>,
@@ -164,7 +166,7 @@ impl Page {
             page.items.len() <= MAX_ITEMS,
             "a layout holds up to {MAX_ITEMS} things"
         );
-        check(&page.fill)?;
+        page.fill.iter().try_for_each(check)?;
         for item in &page.items {
             near(&[item.angle], 360.0)?;
             match &item.what {
@@ -286,6 +288,8 @@ struct Sheet {
     w: usize,
     h: usize,
     rgb: Vec<u8>,
+    /// How solid each pixel is, for a page that is clear where nothing lies.
+    solid: Option<Vec<u8>>,
 }
 
 impl Sheet {
@@ -308,13 +312,26 @@ impl Sheet {
     fn lay(&mut self, area: &Area, cover: &[f32], color: impl Fn(Pt) -> [f64; 3]) {
         for (row, cover) in cover.chunks_exact(area.w.max(1)).enumerate() {
             let y = area.y + row;
-            let line = &mut self.rgb[(y * self.w + area.x) * 3..][..area.w * 3];
+            let start = y * self.w + area.x;
+            let line = &mut self.rgb[start * 3..][..area.w * 3];
+            let mut solid = self.solid.as_mut().map(|s| &mut s[start..][..area.w]);
             for (i, (px, &c)) in line.chunks_exact_mut(3).zip(cover).enumerate() {
                 if c <= 0.0 {
                     continue;
                 }
                 let c = f64::from(c.min(1.0));
                 let to = color(((area.x + i) as f64 + 0.5, y as f64 + 0.5));
+                // Over what is partly clear, the new color counts for more than it
+                // covers: what was there is thin.
+                let c = match &mut solid {
+                    Some(s) => {
+                        let was = f64::from(s[i]) / 255.0;
+                        let now = c + was * (1.0 - c);
+                        s[i] = (now * 255.0 + 0.5) as u8;
+                        c / now
+                    }
+                    None => c,
+                };
                 for (v, to) in px.iter_mut().zip(to) {
                     let was = f64::from(*v);
                     *v = (was + (to - was) * c + 0.5) as u8;
@@ -420,20 +437,45 @@ pub type Photos<'a> = dyn FnMut(&str, f64) -> Result<Option<RgbImage>> + 'a;
 
 /// Draw a page `long` pixels on its longer side, without bleed: for the shelf.
 pub fn small(page: &Page, long: f64, photos: &mut Photos<'_>) -> Result<RgbImage> {
-    draw(page, long / page.w.max(page.h), 0.0, photos)
+    let ppi = long / page.w.max(page.h);
+    Ok(draw(page, ppi, 0.0, false, photos)?.0)
 }
 
 /// The page at its full size, as it is printed: with its bleed and crop marks
 /// if it has them.
 pub fn full(page: &Page, photos: &mut Photos<'_>) -> Result<RgbImage> {
-    if !page.bleed {
-        return draw(page, page.dpi, 0.0, photos);
+    let bleed = if page.bleed { BLEED } else { 0.0 };
+    let (img, _) = draw(page, page.dpi, bleed, false, photos)?;
+    Ok(marked(page, img, image::Rgb([255; 3]), image::Rgb([0; 3])))
+}
+
+/// The same, clear where nothing lies on it, if the page has no fill.
+pub fn full_clear(page: &Page, photos: &mut Photos<'_>) -> Result<RgbaImage> {
+    let bleed = if page.bleed { BLEED } else { 0.0 };
+    let (rgb, solid) = draw(page, page.dpi, bleed, true, photos)?;
+    let (w, h) = rgb.dimensions();
+    let solid = solid.unwrap_or_else(|| vec![255; w as usize * h as usize]);
+    let mut all = Vec::with_capacity(solid.len() * 4);
+    for (p, a) in rgb.as_raw().chunks_exact(3).zip(solid) {
+        all.extend_from_slice(&[p[0], p[1], p[2], a]);
     }
-    let bled = draw(page, page.dpi, BLEED, photos)?;
+    drop(rgb);
+    let img = RgbaImage::from_raw(w, h, all).context("the page's size")?;
+    let (paper, ink) = (image::Rgba([255, 255, 255, 0]), image::Rgba([0, 0, 0, 255]));
+    Ok(marked(page, img, paper, ink))
+}
+
+type Picture<P> = ImageBuffer<P, Vec<u8>>;
+
+/// The page on a larger sheet with its crop marks, if it has bleed.
+fn marked<P: Pixel<Subpixel = u8>>(page: &Page, bled: Picture<P>, paper: P, ink: P) -> Picture<P> {
+    if !page.bleed {
+        return bled;
+    }
     let px = |inches: f64| (inches * page.dpi).round() as u32;
     let edge = px(MARKS);
     let (w, h) = (bled.width() + 2 * edge, bled.height() + 2 * edge);
-    let mut out = RgbImage::from_pixel(w, h, image::Rgb([255; 3]));
+    let mut out = Picture::from_pixel(w, h, paper);
     image::imageops::replace(&mut out, &bled, i64::from(edge), i64::from(edge));
     // Where the page is cut, from the sheet's edge.
     let cut = edge + px(BLEED);
@@ -441,7 +483,7 @@ pub fn full(page: &Page, photos: &mut Photos<'_>) -> Result<RgbImage> {
     let mut rect = |x: u32, y: u32, rw: u32, rh: u32| {
         for y in y..(y + rh).min(h) {
             for x in x..(x + rw).min(w) {
-                out.put_pixel(x, y, image::Rgb([0; 3]));
+                out.put_pixel(x, y, ink);
             }
         }
     };
@@ -454,10 +496,17 @@ pub fn full(page: &Page, photos: &mut Photos<'_>) -> Result<RgbImage> {
         rect(0, y, long, thick);
         rect(w - long, y, long, thick);
     }
-    Ok(out)
+    out
 }
 
-fn draw(page: &Page, ppi: f64, bleed: f64, photos: &mut Photos<'_>) -> Result<RgbImage> {
+/// The page in pixels, and with `clear` how solid each is, if it has no fill.
+fn draw(
+    page: &Page,
+    ppi: f64,
+    bleed: f64,
+    clear: bool,
+    photos: &mut Photos<'_>,
+) -> Result<(RgbImage, Option<Vec<u8>>)> {
     let px = |inches: f64| (inches * ppi).round().max(1.0);
     let (w, h) = (px(page.w), px(page.h));
     let b = (bleed * ppi).round();
@@ -474,6 +523,7 @@ fn draw(page: &Page, ppi: f64, bleed: f64, photos: &mut Photos<'_>) -> Result<Rg
         w: sw as usize,
         h: sh as usize,
         rgb: vec![255; sw as usize * sh as usize * 3],
+        solid: (clear && page.fill.is_none()).then(|| vec![0; sw as usize * sh as usize]),
     };
     // From shares of the page to shares of the sheet, bleed and all.
     let frame = Frame {
@@ -484,9 +534,11 @@ fn draw(page: &Page, ppi: f64, bleed: f64, photos: &mut Photos<'_>) -> Result<Rg
         sl: w.max(h) / sw.max(sh),
     };
     let long = w.max(h);
-    let all = Area::whole(sheet.w, sheet.h);
-    let ground = Turned::new((b + w / 2.0, b + h / 2.0), (w, h), 0.0);
-    sheet.pour(&all, &vec![1.0; all.len()], &page.fill, &ground);
+    if let Some(fill) = &page.fill {
+        let all = Area::whole(sheet.w, sheet.h);
+        let ground = Turned::new((b + w / 2.0, b + h / 2.0), (w, h), 0.0);
+        sheet.pour(&all, &vec![1.0; all.len()], fill, &ground);
+    }
     for item in page.items.iter().filter(|i| !i.off) {
         match &item.what {
             What::Photo(p) => {
@@ -571,7 +623,8 @@ fn draw(page: &Page, ppi: f64, bleed: f64, photos: &mut Photos<'_>) -> Result<Rg
             }
         }
     }
-    RgbImage::from_raw(sheet.w as u32, sheet.h as u32, sheet.rgb).context("the page's size")
+    let img = RgbImage::from_raw(sheet.w as u32, sheet.h as u32, sheet.rgb);
+    Ok((img.context("the page's size")?, sheet.solid))
 }
 
 /// A photo in its frame at `(x, y, w, h)`, in the sheet's pixels.
@@ -751,6 +804,25 @@ pub fn pdf(pages: &[(Vec<u8>, (u32, u32), &Page)]) -> Vec<u8> {
         format!("trailer\n<< /Size {n} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n").as_bytes(),
     );
     out
+}
+
+/// A clear picture as a PNG.
+pub fn png(img: &RgbaImage) -> Result<Vec<u8>> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+/// And as a TIFF, which has to say that its fourth channel is how solid it is:
+/// the `image` crate's does not.
+pub fn tiff(img: &RgbaImage) -> Result<Vec<u8>> {
+    use tiff::{encoder, tags::ExtraSamples};
+    let mut out = std::io::Cursor::new(Vec::new());
+    let mut file = encoder::TiffEncoder::new(&mut out)?;
+    let mut page = file.new_image::<encoder::colortype::RGB8>(img.width(), img.height())?;
+    page.extra_samples(&[ExtraSamples::UnassociatedAlpha])?;
+    page.write_data(img.as_raw())?;
+    Ok(out.into_inner())
 }
 
 #[cfg(test)]

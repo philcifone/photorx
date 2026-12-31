@@ -15,11 +15,9 @@
   import ImageIcon from '@lucide/svelte/icons/image';
   import Lasso from '@lucide/svelte/icons/lasso';
   import Layers from '@lucide/svelte/icons/layers';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Minus from '@lucide/svelte/icons/minus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-  import Ruler from '@lucide/svelte/icons/ruler';
   import Scissors from '@lucide/svelte/icons/scissors';
   import Square from '@lucide/svelte/icons/square';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -40,22 +38,19 @@
   import LedKey from './LedKey.svelte';
   import type { Arm } from './LayoutStage.svelte';
   import { layouts } from './layouts.svelte';
-  import { OVER, SIZES, clamp, freshId, nameOf, percent, resizedPage, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
+  import { OVER, clamp, freshId, nameOf, percent, zoomOf, zoomed, type Fill, type Item, type PhotoItem, type ShapeItem } from './page';
 
-  let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onedit, ondelete }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; onedit: (slot: string) => void; ondelete: () => void } = $props();
+  let { arm = $bindable(null), cropping = $bindable(false), anchor, away, head, onedit }: { arm?: Arm; cropping?: boolean; /** The panel: the add tab stands at its foot. */ anchor: HTMLElement | undefined; /** No add tab now. */ away: boolean; /** The Canvas keys, over it all. */ head: Snippet; onedit: (slot: string) => void } = $props();
 
   const page = $derived(layouts.page);
   let list: HTMLElement;
-  /** Which of the two rows that are no things is open. */
-  let other = $state<'page' | 'background' | null>(null);
-  /** Asked before the layout goes for good. */
-  let sure = $state(false);
-  const flip = (which: 'page' | 'background') => {
-    sure = false;
-    other = other === which ? null : which;
+  /** The background's card is open. */
+  let ground = $state(false);
+  function flip() {
+    ground = !ground;
     layouts.sel = null;
     cropping = false;
-  };
+  }
   /** The layers whose cards are open. Picking one closes the one before it, unless
    *  several were opened together. */
   let opened = $state.raw<ReadonlySet<string>>(new Set());
@@ -69,7 +64,7 @@
         return;
       }
       opened = new Set(many ? [...opened, id] : [id]);
-      if (!many) other = null;
+      if (!many) ground = false;
       stopEditing();
       // Picked on the page: its card comes into sight.
       void tick().then(() => list?.querySelector(`[data-row="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -78,13 +73,13 @@
 
   // --- the heading's keys: every card folded or opened, and Edit mode ---
   const LAYERS = { one: 'layer', many: 'layers' };
-  const folded = $derived(other !== 'background' && !items.some((i) => opened.has(i.id)));
+  const folded = $derived(!ground && !items.some((i) => opened.has(i.id)));
   function fold() {
     const open = folded;
     layouts.sel = null;
     cropping = false;
     opened = new Set(open ? items.map((i) => i.id) : []);
-    if (other !== 'page') other = open ? 'background' : null;
+    ground = open;
   }
   let editing = $state(false);
   let picked = $state<string[]>([]);
@@ -115,9 +110,8 @@
     arm = arm === shape ? null : shape;
   }
   let top = $state<HTMLElement>();
-  /** What stands above the tab keeps its width; with the page's settings open all of
-   *  it is pushed down beside the tab, and makes room as the layers do. */
-  const clear = $derived(!edgeTab.tight && other !== 'page');
+  /** What stands above the tab keeps its width. */
+  const clear = $derived(!edgeTab.tight);
   const iconOf = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.layout_id ? LayoutTemplate : ImageIcon) : it.kind === 'text' ? Type : it.rule ? Minus : it.shape === 'rect' ? Square : it.shape === 'ellipse' ? Circle : Lasso);
   const called = (it: Item) => (it.kind === 'photo' ? (layouts.slotOf(it.slot)?.name ?? 'Photo') : nameOf(it));
 
@@ -146,26 +140,6 @@
     layouts.put({ id: freshId(), kind: 'text', color: '#161616', ...newText('Text', page.w, page.h) });
   }
 
-  // --- the page's size ---
-  let w = $state('');
-  let h = $state('');
-  let dpi = $state('');
-  $effect(() => {
-    [w, h, dpi] = [String(page.w), String(page.h), String(page.dpi)];
-  });
-  function resize(a: number, b: number) {
-    if (a >= 1 && a <= 60 && b >= 1 && b <= 60) {
-      if (a !== page.w || b !== page.h) layouts.set(resizedPage(page, a, b));
-    } else [w, h] = [String(page.w), String(page.h)];
-  }
-  const typed = () => resize(Number(w.replace(',', '.')), Number(h.replace(',', '.')));
-  function setDpi() {
-    const n = Math.round(Number(dpi));
-    if (n >= 36 && n <= 1200) layouts.set({ ...page, dpi: n });
-    else dpi = String(page.dpi);
-  }
-  const land = $derived(page.w > page.h);
-
   // --- a shape's border: finer steps where it is thin ---
   const THICK = 0.1;
   const lineAt = (pos: number) => Math.round(THICK * (pos / SLIDER_STEPS) ** 2 * 1e5) / 1e5;
@@ -180,7 +154,7 @@
     layouts.change({ ...it, line: color ? it.line || THIN : undefined, line_color: color, ...(!color && !it.fill ? { fill: it.line_color } : {}) }, done);
   }
   /** Its printed size, as sides of the page. */
-  const inches = (it: PhotoItem) => it.size.map((v) => Number((v * Math.max(page.w, page.h)).toFixed(2))).join(' x ');
+  const printed = (it: PhotoItem) => layouts.sides(it.size[0] * Math.max(page.w, page.h), it.size[1] * Math.max(page.w, page.h));
   const settle = () => layouts.set(layouts.page);
 
   /** A photo whole in its frame again: the frame grows back about its middle. */
@@ -218,14 +192,14 @@
     <button class="raised glow lit wide" onclick={() => layouts.update(it.slot)}><RefreshCw size={17} strokeWidth={1.75} />Update: its edit changed in the library</button>
   {/if}
   <div class="keys four">
-    <button class="raised" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"}><Aperture size={18} strokeWidth={1.75} />Edit</button>
+    <button class="raised glow opens" disabled={slot?.missing} onclick={() => onedit(it.slot)} title={slot?.layout_id ? 'Open that layout' : "Edit this layout's copy"}><Aperture size={18} strokeWidth={1.75} />Edit</button>
     <button class={['raised glow', { lit: mine && cropping }]} aria-pressed={mine && cropping} onclick={() => inHand(it, () => (cropping = !cropping))}><Crop size={18} strokeWidth={1.75} />Crop</button>
-    <button class={['raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut out</button>
+    <button class={['raised glow', { lit: mine && arm === 'cut' }]} aria-pressed={mine && arm === 'cut'} onclick={() => inHand(it, () => (arm = arm === 'cut' ? null : 'cut'))} title="Draw round the part that stays"><Scissors size={18} strokeWidth={1.75} />Cut</button>
     <button class={['raised glow', { lit: it.flip }]} aria-pressed={!!it.flip} onclick={() => layouts.change({ ...it, flip: it.flip ? undefined : true })}><FlipHorizontal2 size={18} strokeWidth={1.75} />Flip</button>
   </div>
   {const scale = $derived(layouts.scale(it))}
   <div>
-    <div class="fact"><span class="dim">Size</span><span>{inches(it)} in</span></div>
+    <div class="fact"><span class="dim">Size</span><span>{printed(it)}</span></div>
     {#if scale !== null}
       <div class="fact"><span class="dim">Scale</span><span class={{ over: scale > OVER }}>{percent(scale)}</span></div>
       {#if scale > OVER}<p class="dim">Larger than its pixels: it prints at {Math.round(page.dpi / scale)} DPI.</p>{/if}
@@ -246,7 +220,7 @@
   {#if it.crop || it.cut}
     <div class="keys">
       {#if it.crop}<button class="raised" onclick={() => uncrop(it)}>Whole photo</button>{/if}
-      {#if it.cut}<button class="raised" onclick={() => layouts.change({ ...it, cut: undefined })}>Undo the cutout</button>{/if}
+      {#if it.cut}<button class="raised" onclick={() => layouts.change({ ...it, cut: undefined })}>Undo the cut</button>{/if}
     </div>
   {/if}
 {/snippet}
@@ -292,51 +266,23 @@
 
 <div class="list" bind:this={list}>
   <div class={['canvas', { clear }]}>{@render head()}</div>
-  <div class={['item', { clear }]}>
-    <div class="head">
-      <button class="name" aria-expanded={other === 'page'} onclick={() => flip('page')}><Ruler size={18} strokeWidth={1.75} /><span>{layouts.name}</span></button>
-      <span class="facts">{page.w} x {page.h} in</span>
-    </div>
-    {#if other === 'page'}
-      <div class="body">
-        <label class="line">Name<input type="text" value={layouts.name} maxlength="120" onchange={(e) => layouts.rename(e.currentTarget.value)} /></label>
-        <div class="chips">
-          {#each SIZES.map(([a, b]) => (land ? [b, a] : [a, b])) as [a, b] (`${a}x${b}`)}
-            <button class={['raised glow', { lit: a === page.w && b === page.h }]} onclick={() => resize(a, b)}>{a} x {b}</button>
-          {/each}
-        </div>
-        <div class="line">
-          <span>Inches</span>
-          <span class="pair"><input type="text" inputmode="decimal" aria-label="Width in inches" bind:value={w} onchange={typed} /> x <input type="text" inputmode="decimal" aria-label="Height in inches" bind:value={h} onchange={typed} /></span>
-        </div>
-        <div class="line"><span>Landscape</span><LedKey label="Landscape" on={land} disabled={page.w === page.h} onclick={() => resize(page.h, page.w)} /></div>
-        <label class="line">DPI<input class="short" type="text" inputmode="numeric" bind:value={dpi} onchange={setDpi} /></label>
-        <div class="line"><span>Bleed and crop marks<br /><span class="dim">For a print shop: 1/8 inch more on every side</span></span><LedKey label="Bleed and crop marks" on={!!page.bleed} onclick={() => layouts.set({ ...page, bleed: page.bleed ? undefined : true })} /></div>
-        <button class="raised wide" disabled={!items.some((i) => i.kind === 'photo' && !i.cut && !i.off)} onclick={() => layouts.arrange()} title="In even rows, as large as they go. Press again for another way"><LayoutGrid size={17} strokeWidth={1.75} />Arrange the photos</button>
-        {#if sure}
-          <p class="dim">The layout goes for good. Your photos and what was exported from it stay.</p>
-          <div class="keys two"><button class="raised" onclick={() => (sure = false)}>Keep it</button><button class="button danger" onclick={ondelete}>Delete it</button></div>
-        {:else}
-          <button class="raised wide" onclick={() => (sure = true)}><Trash2 size={17} strokeWidth={1.75} />Delete this layout</button>
-        {/if}
-      </div>
-    {/if}
-  </div>
-
   <div class={['bar-top', { lip: editing, clear }]} bind:this={top}>
     <ListHead name="Layers" Icon={Layers} words={LAYERS} any={items.length > 0} {editing} selected={picked.length} {folded} onfold={fold} onedit={() => (editing ? stopEditing() : startEditing())} onunsmush={() => {}} />
   </div>
 
   {#if editing}
-    <LayerEdit bind:picked {iconOf} {called} ondone={stopEditing} />
+    <LayerEdit bind:picked {anchor} {iconOf} {called} ondone={stopEditing} />
   {:else}
   <div class="item">
     <div class="head">
-      <button class="name" aria-expanded={other === 'background'} onclick={() => flip('background')}><FileIcon size={18} strokeWidth={1.75} /><span>Background</span></button>
-      <span class="dot" style:background={typeof page.fill === 'string' ? page.fill : `linear-gradient(${page.fill.from}, ${page.fill.to})`}></span>
+      <button class="name" aria-expanded={ground} onclick={flip}><FileIcon size={18} strokeWidth={1.75} /><span>Background</span></button>
+      <span class={['dot', { none: !page.fill }]} style:background={!page.fill ? undefined : typeof page.fill === 'string' ? page.fill : `linear-gradient(${page.fill.from}, ${page.fill.to})`}></span>
     </div>
-    {#if other === 'background'}
-      <div class="body"><FillCard fill={page.fill} label="Background" onchange={(f, done) => f && layouts.set({ ...page, fill: f }, done)} /></div>
+    {#if ground}
+      <div class="body">
+        <FillCard fill={page.fill} label="Background" none="None" start="#ffffff" onchange={(f, done) => layouts.set({ ...page, fill: f }, done)} />
+        {#if !page.fill}<p class="dim">Clear in a PNG or TIFF. White in a PDF or JPEG, and on paper.</p>{/if}
+      </div>
     {/if}
   </div>
 
@@ -396,7 +342,7 @@
   }
 
   .canvas {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
   }
 
   /* The heading stays in reach in Edit mode, on the panel's own color, as
@@ -410,8 +356,8 @@
     position: sticky;
     top: -12px;
     z-index: 2;
-    margin: -6px -24px 4px calc(-1 * var(--pad));
-    padding: 6px 24px 6px var(--pad);
+    margin: -6px -12px 4px calc(-1 * var(--pad)); /* short of the scroll bar */
+    padding: 6px 12px 6px var(--pad);
     background: var(--under);
   }
 
@@ -519,6 +465,11 @@
     box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.55);
   }
 
+  /* A clear page: the usual squares. */
+  .none {
+    background: conic-gradient(#c4c4c4 25%, #fff 0 50%, #c4c4c4 0 75%, #fff 0) 0 0 / 12px 12px;
+  }
+
   .ends {
     display: flex;
     align-items: center;
@@ -580,40 +531,18 @@
     font-size: 0.95rem;
   }
 
-  .line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    min-height: 40px;
-  }
-
-  .line input[type='text'] {
-    min-width: 0;
-    height: 38px;
-    font-size: 16px;
-  }
-
-  .pair input,
-  .line .short {
-    width: 68px;
-    text-align: center;
-  }
-
   .dim {
     margin: 0;
     color: var(--fg-dim);
     font-size: 0.86rem;
   }
 
-  .chips,
   .keys {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
 
-  .chips .raised,
   .keys .raised,
   .wide {
     display: flex;

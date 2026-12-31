@@ -33,8 +33,9 @@ Updated 2026-12-30.
   `flow-2/`, with the changes from trying it. Newest: the Layouts page with more sheet sizes,
   bigger pictures in the strips, and the add tab and the Canvas keys (Crop, magnifier) on a layout's page, a photo held before it is dragged,
   strips that slide away, and a layout's page made like the edit page (the handle, the
-  film key, Layers with an Edit mode, LED switches, Arrange in the page's card, a check in
-  the strip to add photos). Phil's next notes come after trying these.
+  film key, Layers with an Edit mode, LED switches, a check in
+  the strip to add photos), and its page's settings behind a key beside Canvas, in inches or
+  centimeters, with None for the background. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -70,8 +71,5 @@ Updated 2026-12-30.
 
 ## Open questions
 
-- **None for a layout's background**: it would mean a clear PNG or TIFF, which needs the server
-  to draw with transparency; a PDF, a JPEG and paper stay white. Words and lines have no None: their LED
-  hides them.
 - **Selecting several in a layout's strip** (hold, then a trash can): tried and dropped by
   Phil, 2026-12-30, as undecided. Not to be built without asking.

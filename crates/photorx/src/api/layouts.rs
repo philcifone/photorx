@@ -893,6 +893,16 @@ struct Exported {
 /// A page drawn in full. A photo that is not there is named, and nothing made.
 /// `inside` another layout it has no bleed: that is for the sheet that is printed.
 fn drawn(st: &AppState, id: i64, inside: bool) -> ApiResult<(String, Page, image::RgbImage)> {
+    drawn_by(st, id, inside, layout::full)
+}
+
+/// The same by either way of drawing it: `layout::full`, or `full_clear`.
+fn drawn_by<T>(
+    st: &AppState,
+    id: i64,
+    inside: bool,
+    draw: impl FnOnce(&Page, &mut layout::Photos<'_>) -> anyhow::Result<T>,
+) -> ApiResult<(String, Page, T)> {
     let (name, page, copies, views) = {
         let conn = st.db();
         let (name, page, _) = page_of(&conn, id)?;
@@ -909,7 +919,7 @@ fn drawn(st: &AppState, id: i64, inside: bool) -> ApiResult<(String, Page, image
     if !gone.is_empty() {
         return Err(bad(format!("{name} needs {}, not found", gone.join(", "))));
     }
-    let img = layout::full(&page, &mut |slot, _| {
+    let img = draw(&page, &mut |slot, _| {
         let c = copies
             .iter()
             .find(|c| c.slot == slot)
@@ -983,27 +993,46 @@ async fn export(
             let bytes = glitchrx_core::codec::encode(&r, f, None).map_err(anyhow::Error::from)?;
             Ok(glitchrx_core::dpi::set(bytes, f, page.dpi))
         };
+        // A page with no fill, as a file that can be clear.
+        let clear = matches!(req.format, As::Png | As::Tiff) && {
+            let (_, page, _) = page_of(&st2.db(), id)?;
+            Page::read(&page).is_ok_and(|p| p.fill.is_none())
+        };
         // Everything is drawn before anything is written.
-        let (name, page, img) = drawn(&st2, id, false)?;
-        let stem = crate::edit::save::sanitize_name(&name);
         let mut out: Vec<(String, Vec<u8>)> = Vec::new();
-        match req.format {
-            As::Pdf => {
-                let mut pages = vec![(encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page)];
-                drop(img);
-                for next in &req.then {
-                    let (_, page, img) = drawn(&st2, *next, false)?;
-                    pages.push((encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page));
+        if clear {
+            let (name, page, img) = drawn_by(&st2, id, false, layout::full_clear)?;
+            let (end, f, bytes) = match req.format {
+                As::Tiff => ("tif", Format::Tiff, layout::tiff(&img)?),
+                _ => ("png", Format::Png, layout::png(&img)?),
+            };
+            let stem = crate::edit::save::sanitize_name(&name);
+            out.push((
+                format!("{stem}.{end}"),
+                glitchrx_core::dpi::set(bytes, f, page.dpi),
+            ));
+        } else {
+            let (name, page, img) = drawn(&st2, id, false)?;
+            let stem = crate::edit::save::sanitize_name(&name);
+            match req.format {
+                As::Pdf => {
+                    let mut pages =
+                        vec![(encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page)];
+                    drop(img);
+                    for next in &req.then {
+                        let (_, page, img) = drawn(&st2, *next, false)?;
+                        pages.push((encoded(&img, &page, Format::Jpeg)?, img.dimensions(), page));
+                    }
+                    if req.beside {
+                        out.push((format!("{stem}.jpg"), pages[0].0.clone()));
+                    }
+                    let of: Vec<_> = pages.iter().map(|(j, s, p)| (j.clone(), *s, p)).collect();
+                    out.insert(0, (format!("{stem}.pdf"), layout::pdf(&of)));
                 }
-                if req.beside {
-                    out.push((format!("{stem}.jpg"), pages[0].0.clone()));
-                }
-                let of: Vec<_> = pages.iter().map(|(j, s, p)| (j.clone(), *s, p)).collect();
-                out.insert(0, (format!("{stem}.pdf"), layout::pdf(&of)));
+                As::Jpeg => out.push((format!("{stem}.jpg"), encoded(&img, &page, Format::Jpeg)?)),
+                As::Png => out.push((format!("{stem}.png"), encoded(&img, &page, Format::Png)?)),
+                As::Tiff => out.push((format!("{stem}.tif"), encoded(&img, &page, Format::Tiff)?)),
             }
-            As::Jpeg => out.push((format!("{stem}.jpg"), encoded(&img, &page, Format::Jpeg)?)),
-            As::Png => out.push((format!("{stem}.png"), encoded(&img, &page, Format::Png)?)),
-            As::Tiff => out.push((format!("{stem}.tif"), encoded(&img, &page, Format::Tiff)?)),
         }
         std::fs::create_dir_all(&dir).map_err(|e| bad(format!("{}: {e}", dir.display())))?;
         out.iter()

@@ -25,6 +25,7 @@ const CLOSE = 2048;
 const say = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const FILM_KEY = 'photorx.layoutFilm';
+const UNIT_KEY = 'photorx.layoutUnit';
 
 class Layouts {
   /** Every layout, the last changed first. */
@@ -77,6 +78,17 @@ class Layouts {
   set dpi(n: number) {
     localStorage.setItem(DPI_KEY, String(n));
   }
+
+  /** Sizes are said and typed in centimeters, on this device; they are kept in inches. */
+  cm = $state(storageGet(UNIT_KEY) === 'cm');
+  setCm(on: boolean): void {
+    this.cm = on;
+    storageSet(UNIT_KEY, on ? 'cm' : 'in');
+  }
+  /** A length as it is said: "8.5", or "21.59". */
+  said = (inches: number): string => String(Number((this.cm ? inches * 2.54 : inches).toFixed(2)));
+  /** "8.5 x 11 in". */
+  sides = (w: number, h: number): string => `${this.said(w)} x ${this.said(h)} ${this.cm ? 'cm' : 'in'}`;
 
   async refresh(): Promise<void> {
     try {

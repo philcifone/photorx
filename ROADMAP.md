@@ -42,6 +42,7 @@ in glitchRx's `docs/roadmap.md`, 1.0.0.
 Open items that came up during a release and did not ship with it; the
 release's full plan is in `docs/archive/build-plans.md`.
 
+- ○ **AVIF for a layout's export** (from 0.21.0): it can be clear, as PNG and TIFF are.
 - ○ **More crop ratios** (from 0.19.0), for film: 3:2 (35mm, 6x9), 4:3 (6x4.5, 6x8), 7:6
   (6x7), 2:1 (6x12), 17:6 (6x17) and 65:24 (XPan). Crop has 1:1, 5:4 and 16:9; Canvas
   has 4:3, 3:2 and 7:5 too.

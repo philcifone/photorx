@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, scaleOf, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
+import { arranged, boxFor, croppedPage, cutAlong, drawnLine, fitted, lands, leastPart, middle, newPage, pageOf, placedPhoto, pulledTo, resizedPage, same, scaleOf, sizesIn, slid, snap, turned, unstretched, whole, zoomed, type Page, type PhotoItem, type ShapeItem } from './page';
 
 const S = { w: 500, h: 700 };
 const photo = (more: Partial<PhotoItem> = {}): PhotoItem => ({ id: 'a', kind: 'photo', slot: 'p1', center: [0.5, 0.5], size: [0.3, 0.2], ...more });
@@ -144,5 +144,15 @@ describe('cropping the page', () => {
     expect(small.w).toBeCloseTo(0.35, 6);
     expect(small.w).toBeCloseTo(small.h, 6);
     expect(small.x + small.w).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('sizes', () => {
+  it('says the standard ones in their unit and finds them again', () => {
+    expect(sizesIn(false).map((s) => s.name)).toContain('8.5 x 11');
+    const a4 = sizesIn(true).find((s) => s.name === 'A4')!;
+    expect(a4.w * 2.54).toBeCloseTo(21, 2);
+    expect(same([a4.w, a4.h], [21 / 2.54, 29.7 / 2.54])).toBe(true);
+    expect(same([5, 7], [13 / 2.54, 18 / 2.54])).toBe(false);
   });
 });

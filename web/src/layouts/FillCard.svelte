@@ -10,15 +10,17 @@
     label: string;
     /** It can have none, said so. */
     none?: string;
+    /** The color it takes when it had none. */
+    start?: string;
     /** A change; `done` false while a finger is still down. */
     onchange: (fill: Fill | undefined, done: boolean) => void;
   }
-  let { fill, label, none, onchange }: Props = $props();
+  let { fill, label, none, start = '#d79921', onchange }: Props = $props();
 
   type Kind = 'none' | 'color' | 'gradient';
   const kind = $derived<Kind>(!fill ? 'none' : typeof fill === 'string' ? 'color' : 'gradient');
   const kinds = $derived<{ id: Kind; name: string }[]>([...(none ? [{ id: 'none' as const, name: none }] : []), { id: 'color', name: 'Color' }, { id: 'gradient', name: 'Gradient' }]);
-  const first = $derived(!fill ? '#d79921' : typeof fill === 'string' ? fill : fill.from);
+  const first = $derived(!fill ? start : typeof fill === 'string' ? fill : fill.from);
   /** The gradient it had, for coming back to it. */
   let last: Gradient | null = null;
 

@@ -16,7 +16,7 @@
   import { thumbUrl } from '../lib/api';
   import { layouts } from './layouts.svelte';
   import { sizeOfPhoto, thumbOf, type Listed } from './api';
-  import { SIZES, fitted } from './page';
+  import { fitted, same, sizesIn } from './page';
 
   let { existing, onmake, onopen, oncancel }: {
     /** Those the photo is on. */
@@ -52,25 +52,24 @@
   // --- the page: kept in inches, typed in either ---
   let size = $state.raw<[number, number]>([5, 7]);
   let land = $state(false);
-  let cm = $state(false);
-  let w = $state('5');
-  let h = $state('7');
+  const cm = $derived(layouts.cm);
+  let w = $state(layouts.said(5));
+  let h = $state(layouts.said(7));
   let dpi = $state(String(layouts.dpi));
   /** The photo's own size is chosen: one of its pixels to a dot. */
   let fit = $state(false);
   let px = $state.raw<{ w: number; h: number } | null>(null);
   let shape = $state(1.5);
 
-  const sheets = $derived(SIZES.map(([a, b]): [number, number] => (land ? [b, a] : [a, b])));
+  const sheets = $derived(sizesIn(cm).map(({ w, h, name }) => ({ name, sides: (land ? [h, w] : [w, h]) as [number, number], label: name.includes(' x ') && land ? name.split(' x ').reverse().join(' x ') : name })));
   const dots = $derived(Math.round(Number(dpi)));
   const dotsOk = $derived(dots >= 36 && dots <= 1200);
   const sizeOk = $derived(size.every((v) => v >= 1 && v <= 60));
   const pixels = $derived(sizeOk && dotsOk ? size.map((v) => Math.round(v * dots).toLocaleString()).join(' x ') : '');
 
-  const said = (inches: number) => String(Number((cm ? inches * 2.54 : inches).toFixed(2)));
   function set(a: number, b: number) {
     size = [a, b];
-    [w, h] = [said(a), said(b)];
+    [w, h] = [layouts.said(a), layouts.said(b)];
     if (a !== b) land = a > b;
   }
   function choose(a: number, b: number) {
@@ -95,8 +94,8 @@
     land = to;
   }
   function unit(to: boolean) {
-    cm = to;
-    if (sizeOk) [w, h] = [said(size[0]), said(size[1])];
+    layouts.setCm(to);
+    if (sizeOk) [w, h] = [layouts.said(size[0]), layouts.said(size[1])];
   }
   onMount(() => {
     if (only)
@@ -142,7 +141,7 @@
           <button class="card one" onclick={() => onopen(l.id)} title="Open {l.name}">
             <span class="stage"><img style:width="{l.w * within(l)}px" style:height="{l.h * within(l)}px" src={thumbOf(l)} alt="" /></span>
             <b>{l.name}</b>
-            <span class="dim">{l.w} x {l.h} in</span>
+            <span class="dim">{layouts.sides(l.w, l.h)}</span>
           </button>
         {/each}
       </div>
@@ -176,9 +175,9 @@
                 <span>Fit the photo</span>
               </button>
             {/if}
-            {#each sheets as [a, b] (Math.min(a, b) * 100 + Math.max(a, b))}
-              {const on = $derived(!fit && a === size[0] && b === size[1])}
-              <button type="button" role="radio" aria-checked={on} class={['sheet', { on }]} onclick={() => choose(a, b)}><i style:width="{a * k}px" style:height="{b * k}px"></i><span>{a} x {b}</span></button>
+            {#each sheets as { name, label, sides: [a, b] } (name)}
+              {const on = $derived(!fit && same([a, b], size))}
+              <button type="button" role="radio" aria-checked={on} class={['sheet', { on }]} onclick={() => choose(a, b)}><i style:width="{a * k}px" style:height="{b * k}px"></i><span>{label}</span></button>
             {/each}
           </div>
 
