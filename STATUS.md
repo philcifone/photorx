@@ -39,7 +39,9 @@ Updated 2026-12-31.
   photos taken off any strip alike, marks on the strip under a photo, the green tab without its
   arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
   or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
-  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Phil's next notes come after trying these.
+  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Since then: things beside the page, a smaller
+  photo card, Size on shapes, Opacity on everything, and a card that says when photoRx cannot
+  open a file. Phil's next notes come after trying these.
 
 ## Watching
 
