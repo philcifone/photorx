@@ -47,7 +47,7 @@
 <svelte:window onkeydowncapture={pull.escape} />
 
 {#if pull.open}<button class="behind" tabindex="-1" aria-label="Close the menu" onclick={() => pull.settle(false)}></button>{/if}
-<div class="pull" style:translate="0 {pull.at * pull.drawer}px" style:--safe="{safe}px">
+<div class="pull" style:translate="0 {pull.at * pull.drawer}px" style:--safe="{safe}px" style:--tab-w="{width}px">
   <div class={['drawer', { shut: pull.at <= 0 }]} bind:clientHeight={pull.drawer} inert={!pull.open} role="group" aria-label="What to do with them">
     {#each ways as { name, title, Icon, enabled, off, run } (name)}
       <button class={['line', { off }]} disabled={!enabled} {title} onclick={() => (pull.settle(false), run())}><Icon size={19} strokeWidth={1.75} /><span>{name}</span></button>
@@ -171,6 +171,19 @@
     inset: auto 0 100%;
     height: 60px;
     background: inherit;
+  }
+
+  /* Its lit edge, down the side and along the foot to where the tab's own goes on. */
+  .drawer::after {
+    content: '';
+    position: absolute;
+    /* It fades out over the first of the tab's, so the two meet without a step. */
+    inset: -60px calc(var(--tab-w) - 10px) 0 0;
+    mask-image: linear-gradient(to left, transparent, #000 16px);
+    border: solid rgb(var(--green-light) / var(--scan-lit));
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: 14px;
+    pointer-events: none;
   }
 
   .line {
