@@ -1,5 +1,7 @@
 <!-- RX-UI: the export sheet, also in glitchRx, drifted. -->
 <script lang="ts">
+  import CategoryCard from 'rx-ui/CategoryCard.svelte';
+  import InfoKey from 'rx-ui/InfoKey.svelte';
   import Problem from 'rx-ui/Problem.svelte';
   import ExportSize from 'rx-ui/ExportSize.svelte';
   import { type Print } from 'rx-ui/exportsize';
@@ -24,15 +26,13 @@
   // - The desktop app's Save as..., the work size's scale-back, and
   //   setlists saved on the server (presets): glitchRx's own.
   //
-  // From glitchRx: download (or save in a folder) at full resolution, and
-  // save or load the setlist. Each format's own settings are remembered
-  // on this device. One name, at the top, for every way of saving: it
-  // suggests the name the photo was last exported under, or NAME-edit the
-  // first time, until it is typed over.
-  import Copy from '@lucide/svelte/icons/copy';
-  import Download from '@lucide/svelte/icons/download';
-  import Save from '@lucide/svelte/icons/save';
-  import Folder from '@lucide/svelte/icons/folder';
+  // The window, top to bottom: Save over the last export, if there is one; the
+  // file; where it is saved, which the one key at the top does; and, folded
+  // away, what copies the edit without making a picture. Each format's own
+  // settings, and the place, are remembered on this device. The name suggested
+  // is the one the photo was last exported under, or NAME-edit the first time,
+  // until it is typed over.
+  import { ChevronRight, Copy, FileImage, Folder, FolderDown, Save } from '@lucide/svelte';
   import { app } from '../lib/app.svelte';
   import * as api from '../lib/api';
   import { WEBP_MAX_SIDE, carriesLocation, cleanPrefs, isLossy, optionsOf, type ExportPrefs } from '../lib/exportprefs';
@@ -49,6 +49,8 @@
   } = $props();
 
   const PREFS_KEY = 'photorx.export';
+  /** The numbers typed for a size of your own. */
+  const SIZE_KEY = 'photorx.exportSize';
 
   let dialog: HTMLDialogElement;
   let recipeInput: HTMLInputElement;
@@ -64,7 +66,10 @@
   /** Its size, for this file alone; as it is again when the sheet opens. */
   let print = $state<Print>();
   let times = $state(0);
-  let withRecipe = $state(false);
+  /** The explanations that are open, by what they are about. */
+  let told = $state({ format: false, location: false, folder: false });
+  /** Dupe and setlist. */
+  let more = $state(false);
   /** Save: a folder chosen here (relative to home), or null for the
    *  export folder in Settings. */
   let folder = $state<string | null>(null);
@@ -119,12 +124,15 @@
     setting = undefined;
     chosen = null;
     formatError = '';
+    told = { format: false, location: false, folder: false };
+    more = false;
     reading = true;
     try {
       const s = await getSettings();
       exportFolder = s.export.rel !== null ? `~/${s.export.rel}` : s.export.dir;
       canBrowse = s.export.can_browse || nativeFolders();
       setting = chosen = s.settings.save_format;
+      app.paperUnit = s.settings.paper_unit;
     } catch {
       // Saving still goes to the export folder; it just is not named here.
     }
@@ -182,10 +190,11 @@
   }
 
   const FORMATS: { id: ExportFormat; label: string; note: string }[] = [
+    { id: 'phrx', label: 'Project', note: 'The original photo, every step and a preview in one file: open it again on any device and carry on, as with a .psd. For JPEG, PNG, TIFF, RAF, CR2 and DNG photos.' },
     { id: 'tiff', label: 'TIFF', note: 'Uncompressed RGB with the color profile, 16 bits from a raw or a 16-bit photo: ready for Photoshop. Large.' },
     { id: 'png', label: 'PNG', note: 'Lossless and smaller than TIFF; 16 bits where TIFF has them.' },
     { id: 'jpeg', label: 'JPEG', note: 'Small and readable everywhere.' },
-    { id: 'webp', label: 'WebP', note: 'Smaller than JPEG at the same look, or lossless and smaller than PNG.' },
+    { id: 'webp', label: 'WebP', note: `Smaller than JPEG at the same look, or lossless and smaller than PNG. At most ${WEBP_MAX_SIDE} pixels a side.` },
     { id: 'avif', label: 'AVIF', note: 'The smallest files. Slow to encode: about 10 seconds for a 20 MP photo at speed 6.' },
     {
       id: 'dng',
@@ -209,6 +218,11 @@
     folder === null ? exportFolder : folder.startsWith('/') ? folder : `~/${folder}`,
   );
 
+  const toServer = $derived(prefs.place === 'server');
+  const ready = $derived(!!doc && !!chosen && (!toServer || !!name.trim()));
+
+  const save = () => run(() => (toServer ? app.saveTo(opts, folder, name.trim(), prefs.setlist && !project) : app.download(opts)));
+
   async function run(action: () => Promise<void>) {
     dialog.close();
     await action();
@@ -228,92 +242,79 @@
 {/snippet}
 
 <dialog bind:this={dialog} aria-labelledby="export-title">
-  <div class="window-head lip closes">
-    <h2 id="export-title">Export</h2>
+  <div class="window-head lip">
     <button class="icon-btn flat" onclick={() => dialog.close()} title="Close" aria-label="Close"><XMark /></button>
+    <h2 id="export-title">Export</h2>
+    <button class="button primary" onclick={save} disabled={!ready}>Save</button>
   </div>
 
   <div class="body scroll-well">
     {#if last}
-      <button class="group over" onclick={() => run(() => app.saveOver(last!, prefs.location))} disabled={!doc}>
+      <button class="over" onclick={() => run(() => app.saveOver(last!, prefs.location))} disabled={!doc}>
         <Save size={22} strokeWidth={1.75} />
-        <span class="what">
-          <span class="verb">Save over</span>
+        <span class="text">
+          <span class="verb">Save &amp; Overwrite?</span>
           <span class="file">{last.file}</span>
           <span class="dim small">{last.folder}, {formatLabel(last.format)} as before</span>
         </span>
       </button>
-      <h3 class="section-label">Or export as</h3>
-    {/if}
-    <label class="group row name">
-      <span class="lbl">Name</span>
-      <input
-        type="text"
-        bind:value={name}
-        oninput={() => (typed = true)}
-        autocapitalize="off"
-        autocomplete="off"
-        spellcheck="false"
-        aria-label="File name"
-      />
-      {#if chosen}<span class="dim ext">.{ext}</span>{/if}
-    </label>
-
-    <label class="group row name">
-      <span class="lbl">Format</span>
-      <span class="said">
-        {#if setting && chosen !== setting}<span class="dim small">This time only</span>{/if}
-      </span>
-      <select
-        class:blank={!chosen}
-        value={chosen ?? ''}
-        disabled={reading}
-        onchange={(e) => choose(e.currentTarget.value as SaveFormat)}
-        aria-label="Format"
-      >
-        {#if !chosen}<option value="" disabled>Choose</option>{/if}
-        {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
-      </select>
-    </label>
-    {#if formatError}
-      <Problem>{formatError}</Problem>
-    {:else if setting === null && !chosen}
-      <p class="dim small note">Choose a format to save. It is kept for every device; change it in Settings.</p>
     {/if}
 
-    {#if project}
-    <section class="group">
-      <p class="small">
-        The original photo, every step and a preview, in one .phrx file: open it again on any device and carry on, as with a .psd.
-      </p>
-      <p class="dim small">The photo goes in as it is, its location only if Include location is on. JPEG, PNG, TIFF, RAF, CR2 and DNG photos.</p>
-      <!-- Whether the project carries the smushed steps (0.16.0), as
-           glitchRx 0.10.0's save dialog. -->
-      {#if app.recipe.smush?.jams.length}
-        <label class="opt">
-          <span>
-            Keep the smushed steps
-            <span class="dim small block">So you can unsmush after reopening it.</span>
-          </span>
-          <SwitchKey on={app.recipe.smush.keep !== false} label="Keep the smushed steps" onclick={() => app.setSmushKeep(app.recipe.smush?.keep === false)} />
-        </label>
+    <CategoryCard id="file" name="The file" Icon={FileImage}>
+      <label class="row">
+        <span>Name</span>
+        <input
+          type="text"
+          bind:value={name}
+          oninput={() => (typed = true)}
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="File name"
+        />
+        {#if chosen}<span class="dim ext">.{ext}</span>{/if}
+      </label>
+
+      <div class="row">
+        <span class="text">
+          <span class="tipped">Format {#if chosen}<InfoKey bind:open={told.format} name="the format" />{/if}</span>
+          {#if setting && chosen !== setting}<span class="dim small">This time only</span>{/if}
+        </span>
+        <select
+          class:blank={!chosen}
+          value={chosen ?? ''}
+          disabled={reading}
+          onchange={(e) => choose(e.currentTarget.value as SaveFormat)}
+          aria-label="Format"
+        >
+          {#if !chosen}<option value="" disabled>Choose</option>{/if}
+          {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+        </select>
+      </div>
+      {#if formatError}
+        <Problem>{formatError}</Problem>
+      {:else if setting === null && !chosen}
+        <p class="why">Choose a format to save. It is kept for every device; change it in Settings.</p>
       {/if}
-    </section>
-    {:else if chosen}
-    <section class="group">
-      <p class="dim small">{FORMATS.find((f) => f.id === chosen)?.note}</p>
+      {#if told.format && chosen}
+        <p class="why">
+          {FORMATS.find((f) => f.id === chosen)?.note}
+          {#if isLossy(prefs, fmt)}Lossy: fine detail is smoothed a little. TIFF, PNG and lossless WebP keep every pixel.{/if}
+        </p>
+      {/if}
 
       {#if chosen === 'jpeg'}
         {@render slider('Quality', prefs.jpegQuality, 1, 100, (v) => set({ jpegQuality: v }))}
       {:else if chosen === 'webp'}
-        <div class="segmented" role="radiogroup" aria-label="WebP compression">
-          <button role="radio" aria-checked={!prefs.webpLossless} class:on={!prefs.webpLossless} onclick={() => set({ webpLossless: false })}>Lossy</button>
-          <button role="radio" aria-checked={prefs.webpLossless} class:on={prefs.webpLossless} onclick={() => set({ webpLossless: true })}>Lossless</button>
+        <div class="row">
+          <div class="segmented" role="radiogroup" aria-label="WebP compression">
+            <button role="radio" aria-checked={!prefs.webpLossless} class:on={!prefs.webpLossless} onclick={() => set({ webpLossless: false })}>Lossy</button>
+            <button role="radio" aria-checked={prefs.webpLossless} class:on={prefs.webpLossless} onclick={() => set({ webpLossless: true })}>Lossless</button>
+          </div>
         </div>
         {#if !prefs.webpLossless}
           {@render slider('Quality', prefs.webpQuality, 1, 100, (v) => set({ webpQuality: v }))}
         {/if}
-        <p class="dim small">WebP holds at most {WEBP_MAX_SIDE} pixels a side.</p>
       {:else if chosen === 'avif'}
         {@render slider('Quality', prefs.avifQuality, 1, 100, (v) => set({ avifQuality: v }))}
         {@render slider('Speed', prefs.avifSpeed, 1, 10, (v) => set({ avifSpeed: v }), '1 smallest, 10 fastest')}
@@ -321,96 +322,111 @@
           <Problem mild>AVIF cannot carry this photo's color profile, so colors may shift. TIFF, PNG, JPEG and WebP keep it.</Problem>
         {/if}
       {/if}
-      {#if app.canvasSize}
-        {#key times}<ExportSize photo={app.canvasSize} paper={app.recipe.paper} bind:print />{/key}
-      {/if}
-      {#if isLossy(prefs, fmt)}
-        <p class="dim small">Lossy: fine detail is smoothed a little. TIFF, PNG and lossless WebP keep every pixel.</p>
+
+      {#if chosen && !project && app.canvasSize}
+        <div class="size">
+          {#key times}<ExportSize photo={app.canvasSize} paper={app.recipe.paper} bind:print unit={app.paperUnit} keep={SIZE_KEY} />{/key}
+        </div>
       {/if}
 
-    </section>
-    {/if}
-
-    <!-- photoRx (D-87): one switch for every kind of export, Download and
-         Save alike. The camera's info always goes in; where the photo was
-         taken only when asked. -->
-    <label class="opt" class:off={!carriesLocation(fmt)}>
-      <span>Include location</span>
-      <SwitchKey on={prefs.location && carriesLocation(fmt)} label="Include location" disabled={!carriesLocation(fmt)} onclick={() => set({ location: !prefs.location })} />
-    </label>
-    <p class="dim small note">
-      {#if carriesLocation(fmt)}
-        GPS from the camera or phone. Off for photos you post. The camera, lens, date and exposure always go in.
-      {:else}
-        WebP and AVIF carry no metadata yet: no location, no camera info.
+      <!-- Whether the project carries the smushed steps (0.16.0), as
+           glitchRx 0.10.0's save dialog. -->
+      {#if project && app.recipe.smush?.jams.length}
+        <label class="row">
+          <span class="text">
+            <span>Keep the smushed steps</span>
+            <span class="dim small">So you can unsmush after reopening it.</span>
+          </span>
+          <SwitchKey on={app.recipe.smush.keep !== false} label="Keep the smushed steps" onclick={() => app.setSmushKeep(app.recipe.smush?.keep === false)} />
+        </label>
       {/if}
-    </p>
 
-    <h3 class="section-label">{here ? 'Save to Downloads' : 'Save to this device'}</h3>
-    <section class="group">
-      <p class="dim small">{here ? 'Into the Downloads folder in Settings.' : 'A download, to the phone or computer you are holding.'}</p>
-      <div class="buttons">
-        <button class="button primary" onclick={() => run(() => app.download(opts))} disabled={!doc || !chosen}>
-          <Download size={18} strokeWidth={2} /> {here ? 'Save to Downloads' : 'Save to this device'}
-        </button>
+      <!-- photoRx (D-87): one switch for every kind of export. The camera's
+           info always goes in; where the photo was taken only when asked. -->
+      <div class="row" class:off={!carriesLocation(fmt)}>
+        <span class="tipped">Include location <InfoKey bind:open={told.location} name="the location" /></span>
+        <SwitchKey on={prefs.location && carriesLocation(fmt)} label="Include location" disabled={!carriesLocation(fmt)} onclick={() => set({ location: !prefs.location })} />
       </div>
-    </section>
+      {#if told.location}
+        <p class="why">
+          {#if carriesLocation(fmt)}
+            GPS from the camera or phone. Off for photos you post. The camera, lens, date and exposure always go in.
+          {:else}
+            WebP and AVIF carry no metadata yet: no location, no camera info.
+          {/if}
+        </p>
+      {/if}
+    </CategoryCard>
 
-    <h3 class="section-label">{here ? 'Save in a folder' : 'Save to the server'}</h3>
-    <section class="group">
+    <CategoryCard id="place" name="Save to" Icon={FolderDown}>
       <div class="row">
-        <span class="lbl">Folder</span>
-        {#if canBrowse}
-          <button class="plain folder" onclick={changeFolder} title="Choose the folder">
-            <Folder size={16} strokeWidth={1.75} />
+        <div class="segmented" role="radiogroup" aria-label="Save to">
+          <button role="radio" aria-checked={!toServer} class:on={!toServer} onclick={() => set({ place: 'device' })}>{here ? 'Downloads' : 'This device'}</button>
+          <button role="radio" aria-checked={toServer} class:on={toServer} onclick={() => set({ place: 'server' })}>{here ? 'A folder' : 'The server'}</button>
+        </div>
+      </div>
+      {#if toServer}
+        <div class="row">
+          <span class="tipped">Folder <InfoKey bind:open={told.folder} name="the folder" /></span>
+          {#if canBrowse}
+            <button class="button small folder" onclick={changeFolder} title="Choose the folder">
+              <Folder size={16} strokeWidth={1.75} />
+              <span class="path">{shownFolder}</span>
+            </button>
+          {:else}
             <span class="path">{shownFolder}</span>
-          </button>
-        {:else}
-          <span class="path">{shownFolder}</span>
+          {/if}
+        </div>
+        {#if told.folder}
+          <p class="why">
+            {here ? '' : 'On the computer running photoRx. '}It starts as the export folder in Settings. If the name is taken, you choose: replace
+            it (only a file photoRx exported itself) or keep both. Your photos are never written.
+          </p>
         {/if}
-      </div>
-      <div class="buttons">
-        <button
-          class="button primary"
-          onclick={() => run(() => app.saveTo(opts, folder, name.trim(), withRecipe && !project))}
-          disabled={!doc || !chosen || !name.trim()}
-        >
-          <Save size={18} strokeWidth={2} /> {here ? 'Save in the folder' : 'Save to the server'}
-        </button>
-      </div>
-      <p class="dim small">{here ? 'With the name above.' : 'With the name above, on the computer running photoRx.'} If the name is taken, you choose: replace it (only a file photoRx exported itself) or keep both. Your photos are never written. The default folder is the export folder in Settings.</p>
-    </section>
+        {#if !project}
+          <!-- A project holds its own setlist. -->
+          <label class="row">
+            <span>Setlist beside it</span>
+            <SwitchKey on={prefs.setlist} label="Setlist beside it" onclick={() => set({ setlist: !prefs.setlist })} />
+          </label>
+        {/if}
+      {:else}
+        <p class="why">{here ? 'Into the Downloads folder in Settings.' : 'A download, to the phone or computer you are holding.'}</p>
+      {/if}
+    </CategoryCard>
 
-    {#if !project}
-      <!-- A project holds its own setlist. -->
-      <label class="opt">
-        <span>Also save the setlist beside it</span>
-        <SwitchKey on={withRecipe} label="Also save the setlist beside it" onclick={() => (withRecipe = !withRecipe)} />
-      </label>
-    {/if}
-
-    <h3 class="section-label">Create a dupe in the library</h3>
-    <section class="group">
-      <p class="dim small">A second entry for this photo, starting from this edit. No file is made, and the one you are editing stays open.</p>
-      <div class="buttons">
-        <button class="button primary" onclick={() => run(async () => ondupe())} disabled={!doc || app.notSaving}>
-          <Copy size={18} strokeWidth={2} /> Create a dupe
-        </button>
-      </div>
-    </section>
-
-    <h3 class="section-label">Setlist</h3>
-    <section class="group">
-      <p class="dim small">
-        Every step and setting, as glitchRx's setlist file: load it here on another photo, or open it in glitchRx.
-      </p>
-      <div class="buttons">
-        <button class="button" onclick={() => run(() => app.downloadRecipe())} disabled={app.recipe.steps.length === 0}>Download setlist</button>
-        <button class="button" onclick={() => recipeInput.click()}>Load setlist</button>
-        <!-- No accept filter: iOS has no file type for .toml and would grey the
-             setlist out. The server checks what is picked. -->
-        <input bind:this={recipeInput} type="file" class="visually-hidden" onchange={loadRecipe} tabindex="-1" />
-      </div>
+    <section class="more">
+      <button class="row" onclick={() => (more = !more)} aria-expanded={more}>
+        <span class="text">
+          <span>Dupe and setlist</span>
+          <span class="dim small">Copies this edit without making a picture</span>
+        </span>
+        <span class={['turn', { down: more }]}><ChevronRight size={20} strokeWidth={1.75} /></span>
+      </button>
+      {#if more}
+        <div class="row">
+          <span class="text">
+            <span>Dupe</span>
+            <span class="dim small">A second entry for this photo in the library, from this edit</span>
+          </span>
+          <button class="button small" onclick={() => run(async () => ondupe())} disabled={!doc || app.notSaving}>
+            <Copy size={16} strokeWidth={1.75} /> Create
+          </button>
+        </div>
+        <div class="row">
+          <span class="text">
+            <span>Setlist</span>
+            <span class="dim small">Every step and setting, for another photo or for glitchRx</span>
+          </span>
+          <span class="ends">
+            <button class="button small" onclick={() => recipeInput.click()}>Load</button>
+            <button class="button small" onclick={() => run(() => app.downloadRecipe())} disabled={app.recipe.steps.length === 0}>Download</button>
+          </span>
+        </div>
+      {/if}
+      <!-- No accept filter: iOS has no file type for .toml and would grey the
+           setlist out. The server checks what is picked. -->
+      <input bind:this={recipeInput} type="file" class="visually-hidden" onchange={loadRecipe} tabindex="-1" aria-label="Setlist file" />
     </section>
   </div>
 </dialog>
@@ -418,164 +434,153 @@
 <FolderPicker bind:this={picker} />
 
 <style>
-  /* The format's note, between its name and its value. */
-  .said {
-    flex: 1;
-    min-width: 0;
-    line-height: 1.3;
+  .body {
+    padding: 12px var(--pad) var(--pad);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 120px);
+  }
+  /* Not shrunk by the scrolling column. */
+  .body > :global(*) {
+    flex: none;
   }
 
+  /* Save over (D-96): one card that is one button, the file it writes in
+     full. Shown once the photo has been saved on the server. */
+  .over,
+  .more {
+    --under: var(--card);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--raised-low);
+  }
+  .over {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 14px;
+    padding: 14px;
+    color: var(--accent);
+    text-align: left;
+  }
+  .over .text {
+    gap: 2px;
+    color: var(--fg);
+  }
+  .verb {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .file {
+    overflow-wrap: anywhere;
+  }
+  .over:active {
+    opacity: 0.7;
+  }
+
+  /* The rows of Settings' cards. */
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 52px;
+    min-width: 0;
+    padding: 6px 0;
+    text-align: left;
+  }
+  .row + .row,
+  .why + .row,
+  .size,
+  .size + .row {
+    border-top: var(--hairline);
+  }
+  .size {
+    padding: 6px 0 10px;
+  }
+  label.row {
+    cursor: pointer;
+  }
+  .row > .segmented {
+    flex: 1;
+  }
+  .row input[type='text'] {
+    flex: 1;
+    min-width: 0;
+  }
+  .row > .button,
+  .ends,
+  .ext {
+    flex: none;
+  }
+  .ends {
+    display: flex;
+    gap: 8px;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.28;
+    min-width: 0;
+  }
+  .tipped {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  /* What a row's (i) says, under it. */
+  .why {
+    margin: 0 0 10px;
+    color: var(--fg-dim);
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+  /* A switch that does not apply to the chosen format. */
+  .off {
+    opacity: 0.5;
+  }
   select.blank {
     color: var(--accent);
     font-weight: 600;
   }
 
-  .body {
-    padding: 8px var(--pad) var(--pad);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    overflow-y: auto;
-    max-height: calc(100dvh - 120px);
+  .row > .folder {
+    flex: 0 1 auto;
+    min-width: 0;
   }
-
-  .section-label {
-    margin: 10px 4px 0;
-  }
-
-  /* Save over (D-96): one card that is one button, the file it writes in
-     full. Shown once the photo has been saved on the server. */
-  .group.over {
-    /* A button, so not shrunk by the scrolling column, and laid out as
-       the cards are rather than centered as buttons are. */
+  .button > :global(svg) {
     flex: none;
-    flex-direction: row;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 14px;
-    margin-top: 6px;
-    padding: 14px;
-    border: none;
-    color: var(--accent);
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-  }
-
-  .over .what {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-    color: var(--fg);
-  }
-
-  .over .verb {
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .over .file {
-    overflow-wrap: anywhere;
-  }
-
-  .over:active {
-    opacity: 0.7;
-  }
-
-  /* The name: one row on its own card, above everything it applies to. */
-  .group.name {
-    flex-direction: row;
-    margin-top: 6px;
-    padding: 10px 14px;
-  }
-
-  .group {
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .opt {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-    padding: 12px 14px;
-    cursor: pointer;
-  }
-
-  /* A switch's note, under its name. */
-  .opt .block {
-    display: block;
-    margin-top: 2px;
-  }
-
-  /* A switch that does not apply to the chosen format. */
-  .opt.off {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .note {
-    margin: 6px 14px 0;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .lbl {
-    flex: none;
-    width: 4em;
-    font-size: 0.9rem;
-    font-weight: 500;
-  }
-
-  .row input[type='text'] {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .ext {
-    flex: none;
-    font-size: 0.9rem;
-  }
-
-  .folder {
-    flex: 1;
-    min-width: 0;
-    justify-content: flex-start;
-    gap: 8px;
     color: var(--accent);
   }
-
   .path {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  .more {
+    padding: 0 14px;
+  }
+  /* A row that opens, not a key. */
+  button.row {
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    font-weight: inherit;
+  }
+  .turn {
+    display: grid;
+    color: var(--accent);
+    transition: transform 0.2s ease;
+  }
+  .turn.down {
+    transform: rotate(90deg);
   }
 
-  .small {
-    font-size: 0.85rem;
-    margin: 0;
+  .small:not(.button) {
+    font-size: 0.8rem;
   }
 </style>
