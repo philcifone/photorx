@@ -2200,6 +2200,7 @@
     count={onLayout || viewing || layouts.sizing ? 0 : lead && loupe === null ? lead.length + shown.length : importing.open !== null ? importing.cells.length : shown.length}
     unit={!lead ? 'photos' : filter.edited || filter.dupes ? 'shown' : lead.length === 1 ? 'layout' : 'layouts'}
     total={onLayout || viewing || layouts.sizing || lead ? null : members ? bursted.cells.length : null}
+    onclear={isActive(filter) && folderId !== null && !onLayout && !viewing && !layouts.sizing && loupe === null && editing === null && !compare && importing.open === null ? () => void setFilter(NO_FILTER) : undefined}
     away={onLayout || importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
     scan={{

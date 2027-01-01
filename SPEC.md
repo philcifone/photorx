@@ -607,7 +607,8 @@ Views:
   ends a hold, and none starts in the right 30 px, an iPhone's scroll bar.
 - **Filter rows** (flag, colors, keyword; stars, and edited, layouts, dupes) and the **Find** sheet
   (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
-  burst counts if any of its files has one.
+  burst counts if any of its files has one. While any is on, the top bar's count ("12 of
+  458") is a key that takes them all off; on a phone beside the film key, an icon.
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
 

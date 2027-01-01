@@ -21,6 +21,8 @@
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
   import { Check, Download, FolderDown, Moon, Settings, Sun } from '@lucide/svelte';
+  import FunnelX from '@lucide/svelte/icons/funnel-x';
+  import X from '@lucide/svelte/icons/x';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
   import EndTab, { type Way } from './EndTab.svelte';
@@ -41,6 +43,7 @@
     count,
     unit = 'photos',
     total = null,
+    onclear,
     away,
     scan,
     onsettings,
@@ -63,6 +66,8 @@
     unit?: string;
     /** All photos in the folder, when a filter shows fewer: "50 of 1,237". */
     total?: number | null;
+    /** The grid is filtered: the count is a key that shows everything again. */
+    onclear?: () => void;
     /** Somewhere else than the folder list. */
     away: boolean;
     /** The arrows, and the window they open (ScanKey). */
@@ -148,6 +153,13 @@
     <div class="keys">
       {#if tools && phone.current}
         <!-- Editing on a phone: the row under the photo says how many. -->
+      {:else if onclear}
+        <!-- Beside the film key on a phone there is no room for a second number. -->
+        {@const said = total !== null ? `${count.toLocaleString()} of ${total.toLocaleString()}` : `${count.toLocaleString()} ${unit}`}
+        <button class={['raised clear', { long: said.length > 10, longer: said.length > 12 }]} onclick={onclear} title="Clear the filter" aria-label="{said}. Clear the filter">
+          {#if film && phone.current}<FunnelX size={17} strokeWidth={1.75} />{:else}<span>{count.toLocaleString()}<span class="rest">{said.slice(count.toLocaleString().length)}</span></span><X size={15} strokeWidth={2} />{/if}
+          <i class="reach"></i>
+        </button>
       {:else if film && phone.current}
         <!-- No room beside the film key, whose own number it would be taken for. -->
       {:else if total !== null}
@@ -378,6 +390,43 @@
     font-size: 0.85rem;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  .clear {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    margin-right: 4px;
+    padding: 0 8px 0 10px;
+    color: var(--fg);
+    font-size: 0.85rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Where the whole of it has no room: "1,237", not "1,237 of 2,409". */
+  @media (max-width: 429px) {
+    .longer .rest {
+      display: none;
+    }
+  }
+  @media (max-width: 374px) {
+    .long .rest {
+      display: none;
+    }
+  }
+  @media (max-width: 339px) {
+    .clear .rest {
+      display: none;
+    }
+  }
+  /* A bigger target than it looks (the key's ::before and ::after draw it). */
+  .clear .reach {
+    position: absolute;
+    inset: -9px -4px;
+  }
+  .clear :global(svg) {
+    color: var(--accent);
   }
   .keys {
     flex: none;

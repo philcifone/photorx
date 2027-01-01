@@ -1,5 +1,5 @@
 <!-- The filter row above the grid (ROADMAP 2.6, option A, Phil, 2026-12-01):
-     a segmented control for the flag, the five color dots, and Clear. It
+     a segmented control for the flag, and the five color dots. It
      stays at the top of the stage while the grid scrolls.
 
      Photos you change so they no longer match stay on screen until the
@@ -17,7 +17,7 @@
   import { Aperture, CircleSlash, Copy, Flag, FlagOff, LayoutTemplate, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
-  import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
+  import { findSummary, finds, type Filter, type FlagFilter } from '../lib/filter';
   import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
@@ -93,7 +93,7 @@
   }
 </script>
 
-<!-- The selection, Refresh and Clear: after the filter on a desktop, at
+<!-- The selection and Refresh (Clear is the top bar's count): after the filter on a desktop, at
      the end of the view toolbar on a phone. -->
 {#snippet filterEnd()}
   {#if selectedCount > 0}
@@ -110,11 +110,6 @@
     >
       {stale.count} no longer {stale.count === 1 ? 'matches' : 'match'} · Refresh
     </button>
-  {/if}
-{/snippet}
-{#snippet clear()}
-  {#if isActive(filter)}
-    <button class="link" onclick={() => onchange(NO_FILTER)}>Clear</button>
   {/if}
 {/snippet}
 
@@ -199,7 +194,7 @@
   </button>
   </div>
 
-  <span class="end wide-only">{@render filterEnd()}{@render clear()}</span>
+  <span class="end wide-only">{@render filterEnd()}</span>
 </div>
 <div class="view" role="toolbar" aria-label="View">
   <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
@@ -282,8 +277,6 @@
   >
     <Copy size={18} strokeWidth={1.75} />
   </button>
-  <!-- On a phone here, where it moves nothing but these. -->
-  <span class="narrow-only clear">{@render clear()}</span>
   </div>
 </div>
 </div>
@@ -522,13 +515,6 @@
       justify-content: center;
     }
     .kwname {
-      display: none;
-    }
-    .clear {
-      flex: none;
-      padding: 0 2px 0 5px;
-    }
-    .clear:not(:has(.link)) {
       display: none;
     }
     /* On a line of its own, when there is something to say. */
