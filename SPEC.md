@@ -391,8 +391,10 @@ works on a read-only library.
   that row. A dupe's `first_seen` is when it was made, and tells it from the file's others
   when libraries are merged (3.6) or marks restored (3.7): all are kept, one whose number
   is taken getting the next.
-- Projects (`.phrx`, `.glrx`, `.snrx`) have none: each is a file of one edit already. A
-  dupe exports as a `.phrx` as any photo does.
+- Of a `.phrx`, it starts with the file's own steps (or the changes held here) as its own
+  edit, and is never saved over that file: Save over is not offered, and the file being
+  saved or replaced leaves the dupe's edit alone. A `.snrx` is as any photo. A `.glrx` has
+  none (403), as it is not edited here. A dupe exports as a `.phrx` as any photo does.
 - It has no sidecar (section 9): a sidecar is of a file, and has what the photo has.
 - In the page: Duplicate under a photo, or for the strip's, and Ctrl+D; of a RAW and JPEG
   shot, the file Edit opens. In the grid dupes fold into their photo's cell (section 7).

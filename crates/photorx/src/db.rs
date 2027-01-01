@@ -678,6 +678,14 @@ pub fn dupe(conn: &Connection, photo_id: i64, now_ms: i64) -> Result<Option<i64>
     Ok(Some(new))
 }
 
+/// Whether this is a dupe, not its file's own entry: only that one may save to
+/// the file.
+pub fn is_dupe(conn: &Connection, photo_id: i64) -> Result<bool> {
+    Ok(conn
+        .prepare_cached("SELECT 1 FROM photos WHERE id = ?1 AND dupe_of IS NOT NULL")?
+        .exists([photo_id])?)
+}
+
 /// A bare dupe of the file whose own row is `of`, made at `made`: with the
 /// number `no` if it is free, else the one after the highest. Everything else
 /// comes from the file's row, by the trigger that keeps them alike.
@@ -1233,7 +1241,8 @@ pub fn follow_project(
     size: i64,
     mtime_ns: i64,
 ) -> Result<bool> {
-    if edit(conn, photo_id)?.is_none() {
+    // A dupe's edit is its own, and was never the file's.
+    if edit(conn, photo_id)?.is_none() || is_dupe(conn, photo_id)? {
         return Ok(false);
     }
     let (row_size, row_mtime, print): (i64, i64, Option<Vec<u8>>) = conn.query_row(

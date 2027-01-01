@@ -344,3 +344,90 @@ fn a_dupe_has_an_edit_of_its_own_and_makes_no_file() {
     assert_eq!(here["photos"][0]["missing"], true);
     assert_eq!(files(), before);
 }
+
+/// A dupe of a `.phrx` starts from the steps in the file, and is not that file: it is
+/// never saved over it, and the file saved again leaves the dupe as it was.
+#[test]
+fn a_dupe_of_a_project_is_never_saved_over_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let args = ["--token-file", token_file.to_str().unwrap()];
+    let s = Server::start(tmp.path(), "", &args);
+    let ask = |method: &str, path: &str, body: Value| -> (u16, Value) {
+        let text = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let (status, said) = s.send(method, path, true, &text);
+        let body = said.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    };
+    let named = |name: &str| -> i64 {
+        let start = std::time::Instant::now();
+        loop {
+            let id = (1..9)
+                .find(|n| ask("GET", &format!("/api/photos/{n}"), Value::Null).1["name"] == name);
+            if let Some(id) = id {
+                return id;
+            }
+            assert!(start.elapsed().as_secs() < 30, "{name} is not listed");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    let crop = |x: f64| json!({ "channels": 1, "steps": [], "crop": { "x": x, "y": 0, "w": 0.25, "h": 1 } });
+    let at = |id: i64, what: &str| format!("/api/photos/{id}{what}");
+
+    // A project in the library, made by photoRx.
+    let lake = named("lake.png");
+    let save = json!({ "recipe": crop(0.5), "format": "phrx", "name": "card" });
+    let (status, said) = ask("POST", &at(lake, "/save-to"), save);
+    assert_eq!(status, 200, "{said}");
+    let file = tmp.path().join("library/card.phrx");
+    std::fs::copy(tmp.path().join("data/exports/card.phrx"), &file).unwrap();
+    ask("POST", "/api/rescan", json!({ "look": "full" }));
+    let card = named("card.phrx");
+    // Opened in Edit, it may be saved over.
+    let own = ask("GET", &at(card, "/edit"), Value::Null).1;
+    assert_eq!(own["recipe"]["crop"]["x"], 0.5);
+    let over = |id: i64| ask("GET", &at(id, "/last-save"), Value::Null).1;
+    assert_eq!(over(card)["file"], "card.phrx");
+
+    let (status, dupe) = ask("POST", &at(card, "/dupe"), Value::Null);
+    assert_eq!(status, 200, "{dupe}");
+    assert_eq!(dupe["name"], "card-dupe_1.phrx");
+    let dupe = dupe["id"].as_i64().unwrap();
+    let edit = |id: i64| ask("GET", &at(id, "/edit"), Value::Null).1;
+    assert_eq!(edit(dupe)["recipe"]["crop"], own["recipe"]["crop"]);
+    assert_eq!(
+        s.send("GET", &format!("/api/thumb/{dupe}/g"), true, "").0,
+        200
+    );
+
+    // Changed, it has nowhere to save over, and the file is as it was.
+    let before = std::fs::read(&file).unwrap();
+    let new = json!({ "recipe": crop(0.1), "base": edit(dupe)["updated_at"] });
+    assert_eq!(ask("PUT", &at(dupe, "/edit"), new).0, 200);
+    assert_eq!(over(dupe), Value::Null);
+    let (status, _) = ask(
+        "POST",
+        &at(dupe, "/save-over"),
+        json!({ "recipe": crop(0.1) }),
+    );
+    assert_eq!(status, 400);
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+
+    // The project itself still saves over its file, and the dupe keeps its edit.
+    let (status, said) = ask(
+        "POST",
+        &at(card, "/save-over"),
+        json!({ "recipe": crop(0.7) }),
+    );
+    assert_eq!(status, 200, "{said}");
+    assert_ne!(std::fs::read(&file).unwrap(), before);
+    ask("POST", "/api/rescan", json!({ "look": "full" }));
+    assert_eq!(edit(card)["recipe"]["crop"]["x"], 0.7);
+    assert_eq!(edit(dupe)["recipe"]["crop"]["x"], 0.1);
+}

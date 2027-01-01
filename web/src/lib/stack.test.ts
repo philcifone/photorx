@@ -116,6 +116,10 @@ describe('stack', () => {
     expect(stackView(open.dupeIn.get(two.id)!, two).label).toBe('Dupe 2');
     // With stacks off in Settings, only the dupes fold.
     expect(stack(list, new Set(), false).cells).toEqual([jpg, raf, lone]);
+    // A project stacks with nothing but its own dupes.
+    const own = ph('y.phrx', 'phrx');
+    const mine = ph('y-dupe_1.phrx', 'phrx', { dupe_of: own.id });
+    expect(stack([raf, jpg, mine, own], new Set()).cells).toEqual([jpg, own]);
     // Its photo is not here yet.
     expect(stack([one], new Set()).cells).toEqual([one]);
   });

@@ -3319,13 +3319,24 @@ async fn update_photos(
 /// Make a dupe of a photo: an entry in the index for the same file, with an
 /// edit and marks of its own. No file is made or changed.
 async fn make_dupe(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Photo>> {
+    let photo = photo_by_id(&st.db(), id)?.ok_or_else(not_found)?;
+    editable(&photo.kind)?;
+    // A `.phrx` not changed here has its edit in the file. The dupe takes it as
+    // its own: what is saved to the file later is not the dupe's.
+    let steps = match photo.edited {
+        None => project_steps(&st, id)?,
+        Some(_) => None,
+    };
+    let steps = match &steps {
+        Some(dto) => Some(crate::edit::steps::write(&recipe_for(&st, id, dto)?)),
+        None => None,
+    };
     let conn = st.db();
-    let photo = photo_by_id(&conn, id)?.ok_or_else(not_found)?;
-    // A project is a file of one edit already, which Save writes back to.
-    if matches!(photo.kind.as_str(), "glrx" | "phrx" | "snrx") {
-        return Err(bad("a project file already holds an edit of its own"));
+    let now = scan::now_ms();
+    let new = db::dupe(&conn, id, now)?.ok_or_else(not_found)?;
+    if let Some(steps) = &steps {
+        db::set_edit(&conn, new, None, Some((steps, None)), now)?;
     }
-    let new = db::dupe(&conn, id, scan::now_ms())?.ok_or_else(not_found)?;
     let made = photo_by_id(&conn, new)?.ok_or_else(not_found)?;
     drop(conn);
     // The folder counts.
@@ -4068,6 +4079,10 @@ fn remember_project(st: &AppState, id: i64) {
         return;
     }
     let conn = st.db();
+    // Saved, a dupe makes a file of its own.
+    if db::is_dupe(&conn, id).unwrap_or(true) {
+        return;
+    }
     let path = path.to_string_lossy().into_owned();
     // Keep the settings of a save photoRx made itself (none matter for a
     // project, but the record is the same as Save over's).
@@ -6318,6 +6333,9 @@ fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
     // A photoRx project photoRx wrote, unchanged since, can be saved over
     // itself (glitchRx's "Save over NAME.glrx"; D-54 still holds).
     last.or_else(|| {
+        if db::is_dupe(&st.db(), id).unwrap_or(true) {
+            return None; // that file is the other's
+        }
         let (path, kind, _) = photo_file(st, id).ok()?;
         (kind == "phrx").then(|| ours(st, &path))?
     })

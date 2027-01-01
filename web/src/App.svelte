@@ -52,7 +52,7 @@
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved, settled } from './editor/lib/saves';
-  import { ALONE, stack, type Stack, editFile, rawFirst } from './lib/stack';
+  import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
@@ -1625,8 +1625,9 @@
 
   /** Duplicate these, of a RAW and JPEG shot the file Edit opens. */
   async function duplicate(chosen: Photo[]) {
-    const from = chosen.filter((p) => !ALONE.has(p.kind));
-    if (!from.length) return delivery.tell('Not duplicated', 'A project file already holds an edit of its own');
+    const from = chosen.filter(editable);
+    sayLeftOut(chosen);
+    if (!from.length) return;
     const made: Photo[] = [];
     saving++;
     try {
