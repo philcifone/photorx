@@ -95,6 +95,31 @@ describe('stack', () => {
     expect(mixed(s.stackOf.values().next().value!)).toBe(true);
   });
 
+  it('folds dupes into their photo or its stack, never as its files', () => {
+    const jpg = ph('y.JPG', 'jpeg');
+    const raf = ph('y.RAF', 'raf');
+    const lone = ph('z.tif', 'tiff');
+    const two = ph('y-dupe_2.RAF', 'raf', { dupe_of: raf.id });
+    const one = ph('z-dupe_1.tif', 'tiff', { dupe_of: lone.id });
+    // Before its photo, as names sort.
+    const list = [two, jpg, raf, one, lone];
+    const shut = stack(list, new Set());
+    expect(shut.cells).toEqual([jpg, lone]);
+    const s = shut.stackOf.get(raf.id)!;
+    expect([s.files, s.dupes]).toEqual([[jpg, raf], [two]]);
+    expect(shut.stackOf.has(two.id)).toBe(false);
+    expect(shut.dupeIn.get(two.id)).toBe(s);
+    expect(stackView(s, jpg).label).toBe('RAF+JPG +1');
+    expect(stackView(shut.stackOf.get(lone.id)!, lone).label).toBe('1 dupe');
+    const open = stack(list, new Set([s.key, shut.stackOf.get(lone.id)!.key]));
+    expect(open.cells).toEqual([jpg, raf, two, lone, one]);
+    expect(stackView(open.dupeIn.get(two.id)!, two).label).toBe('Dupe 2');
+    // With stacks off in Settings, only the dupes fold.
+    expect(stack(list, new Set(), false).cells).toEqual([jpg, raf, lone]);
+    // Its photo is not here yet.
+    expect(stack([one], new Set()).cells).toEqual([one]);
+  });
+
   it('base names', () => {
     expect(baseName('A.B.JPG')).toBe('a.b');
     expect(baseName('.hidden')).toBe('.hidden');

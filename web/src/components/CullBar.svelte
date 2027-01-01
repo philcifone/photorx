@@ -11,10 +11,10 @@
      to that photo. Dimmed when there is nothing to undo.
 
      photoRx, where a view gives them: Turn, a quarter turn clockwise saved in
-     the photo's edit (lib/cullturn.ts), Keywords and Export. Two rows of eight
+     the photo's edit (lib/cullturn.ts), Keywords, Duplicate and Export. Two rows
      on a phone, one on a desktop. -->
 <script lang="ts">
-  import { Download, Flag, FlagOff, RotateCw, Star, Tag, Undo2 } from '@lucide/svelte';
+  import { Copy, Download, Flag, FlagOff, RotateCw, Star, Tag, Undo2 } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { Presser } from '../lib/press.svelte';
@@ -26,6 +26,7 @@
     onundo,
     onturn,
     onkeywords,
+    ondupe,
     onexport,
   }: {
     decision: Decision;
@@ -35,6 +36,8 @@
     /** photoRx: turn the photo (or the selection) a quarter turn clockwise. */
     onturn?: () => void;
     onkeywords?: () => void;
+    /** Make a dupe of the photo (or of each): one more entry, with its own edit. */
+    ondupe?: () => void;
     onexport?: () => void;
   } = $props();
 
@@ -141,6 +144,9 @@
     {#if onkeywords}
       <button class="key" class:pressing={presser.pressing === 'keywords'} aria-label="Keywords" title="Keywords" {...key('keywords', onkeywords)}><Tag size={18} strokeWidth={1.75} /></button>
     {/if}
+    {#if ondupe}
+      <button class="key" class:pressing={presser.pressing === 'dupe'} aria-label="Duplicate (Ctrl+D)" title="Duplicate, to edit it another way (Ctrl+D)" {...key('dupe', ondupe)}><Copy size={18} strokeWidth={1.75} /></button>
+    {/if}
     {#if onexport}
       <button class="key" class:pressing={presser.pressing === 'export'} aria-label="Export" title="Export" {...key('export', onexport)}><Download size={18} strokeWidth={1.75} /></button>
     {/if}
@@ -212,6 +218,15 @@
     .key {
       width: clamp(30px, 9.2vw, 36px);
       height: 38px;
+    }
+  }
+  /* The narrowest: nine keys in the lower row. */
+  @media (max-width: 359px) {
+    .group {
+      gap: 3px;
+    }
+    .line {
+      gap: 8px;
     }
   }
 </style>

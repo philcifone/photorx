@@ -13,6 +13,11 @@
 // whose thumbnail the cell shows, is the most widely readable one: a JPEG
 // before a PNG before a RAW.
 //
+// Dupes (SPEC 3.10) fold into their photo's cell too, or its stack's, but are never
+// decided with it: a dupe is another picture, with an edit and stars of its own.
+// They are the stack's `dupes`, not its `files`, and a photo with dupes is a stack
+// of one file.
+//
 // Projects (.glrx, .phrx, .snrx) never stack (Phil, 2026-12-04): a project
 // is the editable document, not another format of the shot, and a picture
 // exported from one takes its name, so they would otherwise always fold
@@ -26,6 +31,8 @@ import { RAW_KINDS } from './filter';
 export interface Stack {
   key: string;
   files: Photo[];
+  /** Their dupes, in the order they were made. */
+  dupes: Photo[];
   /** Expanded in the grid: its files show as cells of their own. */
   open: boolean;
 }
@@ -70,22 +77,36 @@ export interface Stacked {
   /** What the grid shows: a stack's cover in place of its files, except
    *  for open stacks, whose files show each in its place. */
   cells: Photo[];
-  /** Every file that is in a stack of two or more, by photo id. */
+  /** Every file that is in a stack of two or more, or has dupes, by photo id. */
   stackOf: Map<number, Stack>;
+  /** Every dupe's stack, by the dupe's id. */
+  dupeIn: Map<number, Stack>;
 }
 
 /** Group a list into stacks. The list's order is kept: a stack sits
- *  where its first file was. `open` holds the keys of expanded stacks. */
-export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
+ *  where its first file was. `open` holds the keys of expanded stacks. Without
+ *  `pairs` (Settings), only dupes are folded. */
+export function stack(photos: Photo[], open: ReadonlySet<string>, pairs = true): Stacked {
   const groups = new Map<string, Photo[]>();
+  const dupes = new Map<number, Photo[]>();
+  const byId = new Map(photos.map((p) => [p.id, p]));
+  // While a long list arrives, a dupe may come before its photo: a cell till then.
+  const isDupe = (p: Photo) => p.dupe_of != null && byId.has(p.dupe_of);
   for (const p of photos) {
-    if (ALONE.has(p.kind)) continue;
+    if (isDupe(p)) {
+      const of = dupes.get(p.dupe_of!);
+      if (of) of.push(p);
+      else dupes.set(p.dupe_of!, [p]);
+      continue;
+    }
+    if (!pairs || p.dupe_of != null || ALONE.has(p.kind)) continue;
     const k = stackKey(p);
     const g = groups.get(k);
     if (g) g.push(p);
     else groups.set(k, [p]);
   }
   const stackOf = new Map<number, Stack>();
+  const dupeIn = new Map<number, Stack>();
   for (const [key, named] of groups) {
     // A raw and its JPEGs; no raw, no stack.
     if (!named.some((f) => RAW_KINDS.has(f.kind))) continue;
@@ -99,20 +120,37 @@ export function stack(photos: Photo[], open: ReadonlySet<string>): Stacked {
       sorted.splice(sorted.indexOf(e), 1);
       sorted.unshift(e);
     }
-    const s: Stack = { key, files: sorted, open: open.has(key) };
+    const s: Stack = { key, files: sorted, dupes: [], open: open.has(key) };
     for (const f of files) stackOf.set(f.id, s);
+  }
+  for (const [id, list] of dupes) {
+    let s = stackOf.get(id);
+    if (!s) {
+      const key = `dupes:${id}`;
+      s = { key, files: [byId.get(id)!], dupes: [], open: open.has(key) };
+      stackOf.set(id, s);
+    }
+    s.dupes = [...s.dupes, ...list].sort((a, b) => a.id - b.id);
+    for (const d of list) dupeIn.set(d.id, s);
   }
   const cells: Photo[] = [];
   const placed = new Set<string>();
   for (const p of photos) {
+    if (isDupe(p)) continue; // after its photo
     const s = stackOf.get(p.id);
-    if (!s || s.open) cells.push(p);
+    if (!s) cells.push(p);
+    else if (s.open) {
+      cells.push(p);
+      placed.add(`${s.key}\u0000${p.id}`);
+      // All its files first, wherever in the list they are, then the dupes.
+      if (s.files.every((f) => placed.has(`${s.key}\u0000${f.id}`))) cells.push(...s.dupes);
+    }
     else if (!placed.has(s.key)) {
       placed.add(s.key);
       cells.push(s.files[0]);
     }
   }
-  return { cells, stackOf };
+  return { cells, stackOf, dupeIn };
 }
 
 /** The stack's files, the raw first: how a shot is named and labeled. */
@@ -123,6 +161,11 @@ export function rawFirst(files: Photo[]): Photo[] {
 /** The stack's formats for its label: "RAF+JPG". */
 export function formats(s: Stack): string {
   return [...new Set(rawFirst(s.files).map((f) => extension(f.name)))].join('+');
+}
+
+/** A dupe's number, from its name: "DSCF0861-dupe_2.RAF". */
+export function dupeNo(p: Photo): string {
+  return p.name.match(/-dupe_(\d+)(\.[^.]*)?$/)?.[1] ?? '';
 }
 
 /** Whether the files disagree (decided apart before stacking, or by an

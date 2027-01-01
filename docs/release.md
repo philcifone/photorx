@@ -8,7 +8,9 @@ Read this only at a release. The rules (versions, who merges, pushes and tags) a
 On `release-X.Y.Z`, cut from `main`:
 
 1. Write the CHANGELOG section for the version from the merges since the
-   last release; update the README and the site where they change.
+   last release; update the README and the site where they change. Phil's own
+   words, from the foot of `STATUS.md`, open the section as he wrote them: the
+   GitHub Release shows that section. Then clear them from STATUS.
 2. If `web/package.json` links `rx-ui` by path, tag `rx-ui` (its
    README) and pin the tag's tarball (`npm install -D
    https://github.com/philcifone/rx-ui/archive/refs/tags/vX.Y.Z.tar.gz`;

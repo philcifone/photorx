@@ -26,6 +26,8 @@
     type Away,
     type Restoring,
     type Scan,
+    makeDupe,
+    removeDupe,
     updatePhoto,
     updatePhotos,
     keywordPhotos,
@@ -50,7 +52,7 @@
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
   import { anyUnsaved, settled } from './editor/lib/saves';
-  import { stack, type Stack, editFile, rawFirst } from './lib/stack';
+  import { ALONE, stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
@@ -192,9 +194,7 @@
   // Settings. Open stacks (expanded in the grid) show each file; which are
   // open is kept for the folder visit.
   let openStacks = $state(new Set<string>());
-  const stacked = $derived(
-    settings.stacks ? stack(photos, openStacks) : { cells: photos, stackOf: new Map<number, Stack>() },
-  );
+  const stacked = $derived(stack(photos, openStacks, settings.stacks));
   // Bursts (D-46): runs of frames, grouped over the stacks' cells, so a
   // burst of RAW+JPEG shots is a burst of stacks.
   let openBursts = $state(new Set<string>());
@@ -203,8 +203,16 @@
       ? burst(stacked.cells, openBursts)
       : { cells: stacked.cells, burstOf: new Map<number, Burst>() },
   );
+  // A photo's folded dupes are judged apart from it: when only they match, they
+  // are what shows.
   const shown = $derived(
-    members ? bursted.cells.filter((p) => stackFiles(p).some((f) => members!.has(f.id))) : bursted.cells,
+    members
+      ? bursted.cells.flatMap((p) => {
+          if (stackFiles(p).some((f) => members!.has(f.id))) return [p];
+          const s = stacked.stackOf.get(p.id);
+          return s && !s.open ? s.dupes.filter((d) => members!.has(d.id)) : [];
+        })
+      : bursted.cells,
   );
 
   /** A photo's files: a closed stack's all, otherwise itself. */
@@ -251,8 +259,10 @@
   /** How the grid draws a cell's group, if it is in one. */
   function groupOf(p: Photo) {
     const b = bursted.burstOf.get(p.id);
-    if (b) return burstView(b);
-    const s = stacked.stackOf.get(p.id);
+    const s = stacked.stackOf.get(p.id) ?? stacked.dupeIn.get(p.id);
+    // In an unfolded burst a frame's dupes can be unfolded; then its label folds
+    // the burst, and theirs fold them.
+    if (b && !(b.open && s?.dupes.length && !s.open)) return burstView(b);
     return s ? stackView(s, p) : null;
   }
 
@@ -276,7 +286,9 @@
   /** The grid index of the cell showing `p`: itself, or the closed stack
    *  or burst it is folded into. */
   function cellOf(p: Photo): number | null {
-    const inStack = stacked.stackOf.get(p.id);
+    const own = shown.findIndex((c) => c.id === p.id);
+    if (own >= 0) return own;
+    const inStack = stacked.stackOf.get(p.id) ?? stacked.dupeIn.get(p.id);
     const ids = new Set([p.id, ...(inStack ? inStack.files.map((f) => f.id) : [])]);
     for (const id of [...ids]) {
       const b = bursted.burstOf.get(id);
@@ -1606,6 +1618,74 @@
     turnPhotos(strip.on ? strip.photos.map((e) => e.one) : shown.filter((p) => ring.has(p.id)).map(toEdit), dir);
   }
 
+  // --- dupes (SPEC 3.10) ------------------------------------------------------
+  //
+  // A dupe is one more entry for a photo's file, made from how it is now, with an
+  // edit and marks of its own from then on. In the grid it folds into its photo.
+
+  /** Duplicate these, of a RAW and JPEG shot the file Edit opens. */
+  async function duplicate(chosen: Photo[]) {
+    const from = chosen.filter((p) => !ALONE.has(p.kind));
+    if (!from.length) return delivery.tell('Not duplicated', 'A project file already holds an edit of its own');
+    const made: Photo[] = [];
+    saving++;
+    try {
+      for (const p of from) {
+        await settled(p.id); // its last change, if that is still on its way
+        made.push({ ...(await makeDupe(p.id)), folder: p.folder });
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      saving--;
+    }
+    if (!made.length) return;
+    const here = new Set(photos.map((p) => p.id));
+    const mine = made.filter((d) => here.has(d.dupe_of!));
+    photos.push(...mine);
+    if (members) members = new Set([...members, ...mine.map((d) => d.id)]);
+    // Unfolded, so they are seen; and one made from an open photo is next to it.
+    const at = loupe;
+    openStacks = new Set([...openStacks, ...mine.map((d) => stacked.dupeIn.get(d.id)!.key)]);
+    const i = mine.length ? cellWith(mine[0].id) : -1;
+    // Then its name says it; a notice would lie over the keys.
+    if (at !== null && loupe === at && !viewing && i >= 0) movePhoto(i);
+    else delivery.tell(made.length === 1 ? made[0].name : `${made.length} dupes`, 'Duplicated, with an edit of its own');
+  }
+
+  /** What the bottom bar says of a dupe. */
+  const dupeInfo = $derived.by(() => {
+    const p = infoPhoto;
+    if (!p || p.dupe_of == null) return null;
+    const of = photos.find((o) => o.id === p.dupe_of)?.name ?? p.name.replace(/-dupe_\d+(?=\.[^.]*$|$)/, '');
+    return { of, remove: () => void dropDupe(p) };
+  });
+
+  async function dropDupe(p: Photo) {
+    flushMove();
+    try {
+      await settled(p.id);
+      await removeDupe(p.id);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    const open = loupe !== null && shown[loupe]?.id === p.id;
+    if (viewing) takeOff(new Set(viewing.list.filter((e) => e.one.id === p.id).map(keyOf)));
+    strip.drop([p]);
+    undoStack = undoStack.filter((s) => s.id !== p.id).map((s) => ({ ...s, also: s.also?.filter((o) => o.id !== p.id) }));
+    photos = photos.filter((o) => o.id !== p.id);
+    ring = keepShown(ring, shownIds());
+    // Back to the photo it was of, which is where it was made.
+    const i = cellWith(p.dupe_of);
+    if (open) {
+      if (i >= 0) movePhoto(i);
+      else closePhoto();
+    } else if (loupe !== null) loupe = Math.min(loupe, shown.length - 1);
+    else cursor = i >= 0 ? i : null;
+    void layouts.edited();
+  }
+
   /** Undo the last change (D-32): go back to that photo (in the loupe it
    *  slides back; in the grid the highlight moves) and restore what it was.
    *  Returns whether there was anything to undo. */
@@ -2321,6 +2401,7 @@
     decision={shared(inHand.map((e) => e.cell))}
     strip={viewing.film ? cullStrip : undefined}
     onwords={() => keywordsFor(inHand)}
+    ondupe={() => void duplicate(inHand.map((e) => e.one))}
     onexport={() => exportThese(inHand)}
   />
 {:else if loupe !== null && shown[loupe]}
@@ -2347,6 +2428,7 @@
     oninfo={toggleInfo}
     onkeywords={infoKeywords}
     onwords={() => loupe !== null && keywordsFor([kept(shown[loupe])])}
+    ondupe={() => (flushMove(), loupe !== null && void duplicate([toEdit(shown[loupe])]))}
     onexport={() => loupe !== null && exportThese([kept(shown[loupe])])}
   />
 {/if}
@@ -2357,6 +2439,7 @@
     bind:this={infoBar}
     photo={infoPhoto}
     files={viewed ? viewed.files : infoPhoto ? stackFiles(infoPhoto) : []}
+    dupe={dupeInfo}
     near={infoNear}
     onnext={infoStep}
     marked={loupe !== null || !!viewing}

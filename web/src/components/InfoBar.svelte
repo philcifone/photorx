@@ -27,6 +27,8 @@
     photo: Photo | null;
     /** Its shot's files, when a RAW and its JPEG are one cell. */
     files?: Photo[];
+    /** It is a dupe: of which photo, and to remove it. */
+    dupe?: { of: string; remove: () => void } | null;
     /** The photos either side, fetched ahead (ExifPanel). */
     near: number[];
     /** Enter in an empty keyword field: on to the next photo. */
@@ -44,6 +46,7 @@
   let {
     photo,
     files = [],
+    dupe = null,
     near,
     onnext,
     marked = false,
@@ -159,7 +162,7 @@
       }}
     >
       {#if photo}
-        <ExifPanel bind:this={panel} id={photo.id} {near} {onnext} />
+        <ExifPanel bind:this={panel} id={photo.id} {dupe} {near} {onnext} />
       {:else}
         <p class="none">Choose a photo to see its details.</p>
       {/if}

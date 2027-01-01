@@ -74,6 +74,9 @@ pub struct OnLayout {
     pub slot: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<String>,
+    /// Which of its dupes, by number; none for the photo itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dupe: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<i64>,
 }
@@ -100,6 +103,9 @@ pub struct Inside {
 pub struct Photo {
     /// In full, for a project opened from outside the library.
     pub path: String,
+    /// A dupe of the photo at that path, which comes before it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dupe: Option<Dupe>,
     pub size: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
@@ -130,6 +136,13 @@ pub struct Photo {
     /// The files its edit was saved to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved: Vec<Saved>,
+}
+
+/// Which dupe of its photo one is, and when it was made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dupe {
+    pub number: i64,
+    pub made: i64,
 }
 
 /// An edit, as the database holds it.
@@ -205,15 +218,17 @@ pub fn gather(conn: &Connection, cfg: &Config, library: &Library) -> Result<Mark
         let mut q = conn.prepare(
             "SELECT p.id, p.path, p.size, lower(hex(p.fingerprint)), p.keywords_read,
                     coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, d.title, d.caption,
-                    d.notes, d.updated_at, e.setlist, e.state, e.updated_at
+                    d.notes, d.updated_at, e.setlist, e.state, e.updated_at, p.dupe_no, p.first_seen
              FROM photos p
              LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?1
              LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?1
              WHERE p.id IN (SELECT photo_id FROM decisions UNION SELECT photo_id FROM edits
                             UNION SELECT photo_id FROM photo_keywords
                             UNION SELECT photo_id FROM written
-                            UNION SELECT photo_id FROM layout_photos)
-             ORDER BY p.path",
+                            UNION SELECT photo_id FROM layout_photos
+                            UNION SELECT id FROM photos WHERE dupe_of IS NOT NULL
+                            UNION SELECT dupe_of FROM photos WHERE dupe_of IS NOT NULL)
+             ORDER BY p.path, p.dupe_no",
         )?;
         let mut rows = q.query([OWNER])?;
         while let Some(r) = rows.next()? {
@@ -221,6 +236,13 @@ pub fn gather(conn: &Connection, cfg: &Config, library: &Library) -> Result<Mark
             let setlist: Option<String> = r.get(12)?;
             photos.push(Photo {
                 path: r.get(1)?,
+                dupe: match r.get(15)? {
+                    Some(number) => Some(Dupe {
+                        number,
+                        made: r.get(16)?,
+                    }),
+                    None => None,
+                },
                 size: r.get(2)?,
                 fingerprint: r.get::<_, Option<String>>(3)?.filter(|f| !f.is_empty()),
                 keywords_read: r.get(4)?,
@@ -300,7 +322,7 @@ fn layouts(conn: &Connection) -> Result<Vec<Layout>> {
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut photos = conn.prepare(
-        "SELECT l.slot, p.path, l.from_layout
+        "SELECT l.slot, p.path, l.from_layout, p.dupe_no
          FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
          WHERE l.layout_id = ?1 ORDER BY l.rowid",
     )?;
@@ -314,6 +336,7 @@ fn layouts(conn: &Connection) -> Result<Vec<Layout>> {
                     slot: r.get(0)?,
                     photo: r.get(1)?,
                     layout: r.get(2)?,
+                    dupe: r.get(3)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -343,6 +366,8 @@ pub fn complete(conn: &Connection, marks: &Marks) -> Result<bool> {
         rows("decisions")? == p.iter().filter(|p| p.changed.is_some()).count()
             && rows("edits")? == p.iter().filter(|p| p.edit.is_some()).count()
             && rows("photo_keywords")? == p.iter().map(|p| p.keywords.len()).sum::<usize>()
+            && rows("photos WHERE dupe_of IS NOT NULL")?
+                == p.iter().filter(|p| p.dupe.is_some()).count()
             && rows("layouts")? == marks.layouts.len()
             && rows("layout_photos")?
                 == marks.layouts.iter().map(|l| l.photos.len()).sum::<usize>(),
@@ -544,6 +569,19 @@ fn add(tx: &Connection, p: &Photo, at: &str) -> Result<()> {
         false => view::full(at, &p.path),
     };
     let print = p.fingerprint.as_deref().and_then(unhex);
+    if let Some(d) = &p.dupe {
+        let of: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM photos WHERE path = ?1 AND dupe_of IS NULL",
+                [&path],
+                |r| r.get(0),
+            )
+            .optional()?;
+        // Its photo is taken out of a file someone edited: nothing to add it to.
+        let Some(of) = of else { return Ok(()) };
+        let id = db::add_dupe(tx, of, Some(d.number), d.made)?;
+        return add_marks(tx, id, p);
+    }
     // The same path twice, in a file someone edited: the first counts.
     let added = tx.execute(
         "INSERT OR IGNORE INTO photos (folder_id, path, name, kind, size, mtime_ns, fingerprint,
@@ -560,7 +598,11 @@ fn add(tx: &Connection, p: &Photo, at: &str) -> Result<()> {
     if added == 0 {
         return Ok(());
     }
-    let id = tx.last_insert_rowid();
+    add_marks(tx, tx.last_insert_rowid(), p)
+}
+
+/// What the file says of the photo, for its row `id`.
+fn add_marks(tx: &Connection, id: i64, p: &Photo) -> Result<()> {
     if let Some(changed) = p.changed {
         tx.execute(
             "INSERT INTO decisions (owner_id, photo_id, flag, rating, color, title, caption,
@@ -629,9 +671,9 @@ fn add_layouts(tx: &Connection, layouts: &[Layout], at: &str) -> Result<()> {
             tx.execute(
                 "INSERT OR IGNORE INTO layout_photos
                      (layout_id, slot, photo_id, from_layout)
-                 VALUES (?1, ?2, (SELECT id FROM photos WHERE path = ?3),
+                 VALUES (?1, ?2, (SELECT id FROM photos WHERE path = ?3 AND dupe_no IS ?5),
                          (SELECT id FROM layouts WHERE id = ?4))",
-                params![l.id, p.slot, path, p.layout],
+                params![l.id, p.slot, path, p.layout, p.dupe],
             )?;
         }
         for f in &l.saved {
@@ -652,7 +694,8 @@ fn put_layouts(tx: &Connection) -> Result<()> {
     let lost: Vec<(i64, String)> = tx
         .prepare(
             "SELECT id, path FROM i.photos
-             WHERE id IN (SELECT photo_id FROM i.layout_photos)
+             WHERE id IN (SELECT coalesce(p.dupe_of, p.id) FROM i.layout_photos l
+                          JOIN i.photos p ON p.id = l.photo_id)
                AND id NOT IN (SELECT inner_id FROM pair)",
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -687,6 +730,7 @@ fn put_layouts(tx: &Connection) -> Result<()> {
             )?;
         }
     }
+    share::pair_dupes(tx)?;
     share::bring_layouts(tx, "")?;
     // Its photos' rows go with the rest of the file.
     tx.execute_batch("DELETE FROM i.layouts")?;
@@ -778,13 +822,16 @@ fn put_back_some(conn: &mut Connection, last: bool) -> Result<Progress> {
     tx.execute_batch(
         "UPDATE i.photos SET keywords_read = NULL WHERE id IN (SELECT id FROM placed);
          DELETE FROM i.photos WHERE id IN (SELECT id FROM placed)
-             AND id NOT IN (SELECT photo_id FROM i.layout_photos WHERE photo_id IS NOT NULL);",
+             AND id NOT IN (SELECT photo_id FROM i.layout_photos WHERE photo_id IS NOT NULL)
+             AND id NOT IN (SELECT d.dupe_of FROM i.photos d
+                            JOIN i.layout_photos l ON l.photo_id = d.id WHERE d.dupe_of IS NOT NULL);",
     )?;
     tx.execute_batch("DROP TABLE placed")?;
 
     let left: Vec<String> = tx
         .prepare(
-            "SELECT p.path FROM i.photos p
+            // The folder's path and the name: a dupe is called by its own.
+            "SELECT rtrim(p.path, replace(p.path, '/', '')) || p.name FROM i.photos p
              WHERE EXISTS (SELECT 1 FROM i.edits e WHERE e.photo_id = p.id)
                 OR EXISTS (SELECT 1 FROM i.photo_keywords k WHERE k.photo_id = p.id)
                 OR EXISTS (SELECT 1 FROM i.decisions d WHERE d.photo_id = p.id
@@ -836,7 +883,7 @@ fn pair(tx: &Connection) -> Result<()> {
     tx.execute(
         "INSERT INTO pair SELECT p.id, o.id FROM i.photos p
          CROSS JOIN main.photos o ON o.path = p.path AND o.size = p.size
-         WHERE o.missing_since IS NULL
+         WHERE o.missing_since IS NULL AND o.dupe_of IS NULL AND p.dupe_of IS NULL
            AND (o.fingerprint IS NULL OR p.fingerprint IS NULL OR o.fingerprint = p.fingerprint)",
         [],
     )?;
@@ -846,7 +893,7 @@ fn pair(tx: &Connection) -> Result<()> {
         .prepare(
             "SELECT p.id, o.id FROM i.photos p
              CROSS JOIN main.photos o ON o.fingerprint = p.fingerprint
-             WHERE o.missing_since IS NULL
+             WHERE o.missing_since IS NULL AND o.dupe_of IS NULL AND p.dupe_of IS NULL
                AND p.id NOT IN (SELECT inner_id FROM pair)
                AND o.id NOT IN (SELECT outer_id FROM pair)
              ORDER BY o.name <> p.name, p.id, o.id",
@@ -861,7 +908,7 @@ fn pair(tx: &Connection) -> Result<()> {
             tx.execute("INSERT INTO pair VALUES (?1, ?2)", [a, b])?;
         }
     }
-    Ok(())
+    share::pair_dupes(tx)
 }
 
 /// How the last one went, until the page says it was read.

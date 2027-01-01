@@ -4,12 +4,13 @@
 
 import type { Burst } from './burst';
 import type { Photo } from './api';
-import { extension, formats, mixed, type Stack } from './stack';
+import { dupeNo, extension, formats, mixed, type Stack } from './stack';
 
 export interface GroupView {
   key: string;
   /** "RAF+JPG" for a closed stack, "RAF" or "JPG" on each file of an open one,
-   *  "×3" for a burst. */
+   *  "×3" for a burst; with dupes "RAF+JPG +2", or "2 dupes" on a single photo,
+   *  and "Dupe 1" on each when open. */
   label: string;
   open: boolean;
   /** A stack whose files disagree (bursts are never decided as one). */
@@ -21,13 +22,25 @@ export interface GroupView {
 /** `p` is the file whose cell it is. */
 export function stackView(s: Stack, p: Photo): GroupView {
   const odd = mixed(s);
+  const n = s.dupes.length;
+  const pair = s.files.length > 1;
+  const dupes = `${n} ${n === 1 ? 'dupe' : 'dupes'}`;
+  const label = s.open
+    ? p.dupe_of != null
+      ? `Dupe ${dupeNo(p)}`
+      : extension(p.name)
+    : pair
+      ? `${formats(s)}${n ? ` +${n}` : ''}`
+      : dupes;
   return {
     key: s.key,
-    label: s.open ? extension(p.name) : formats(s),
+    label,
     open: s.open,
     mixed: odd,
     title:
-      `${formats(s)}: ${s.open ? 'fold these files into one' : 'show each file of this shot'}` +
+      (pair
+        ? `${formats(s)}${n ? `, ${dupes}` : ''}: ${s.open ? 'fold these into one' : 'show each file of this shot'}`
+        : `${dupes}: ${s.open ? 'fold them into the photo' : 'show them'}`) +
       (odd ? '. They differ: the next decision sets them all' : ''),
   };
 }

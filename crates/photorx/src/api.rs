@@ -237,6 +237,7 @@ pub fn router(state: Shared) -> Router {
             "/api/photos/{id}/edit",
             get(get_edit).put(put_edit).delete(delete_edit),
         )
+        .route("/api/photos/{id}/dupe", post(make_dupe).delete(remove_dupe))
         .route("/api/photos/{id}/preview", post(preview))
         .route("/api/photos/{id}/raw", get(raw_info))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
@@ -1183,6 +1184,9 @@ struct Photo {
     camera: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     lens: Option<String>,
+    /// A dupe (SPEC 3.10): the photo of the same file it is a dupe of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dupe_of: Option<i64>,
 }
 
 use crate::settings::Order;
@@ -1206,7 +1210,7 @@ async fn folder_photos(
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
-                e.updated_at, p.make, p.model, p.lens
+                e.updated_at, p.make, p.model, p.lens, p.dupe_of
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -1233,6 +1237,7 @@ async fn folder_photos(
                     r.get::<_, Option<String>>(10)?.as_deref(),
                 ),
                 lens: r.get(11)?,
+                dupe_of: r.get(12)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -1245,7 +1250,7 @@ fn photo_by_id(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Option<
     conn.query_row(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
-                e.updated_at, p.make, p.model, p.lens
+                e.updated_at, p.make, p.model, p.lens, p.dupe_of
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -1269,6 +1274,7 @@ fn photo_by_id(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Option<
                     r.get::<_, Option<String>>(10)?.as_deref(),
                 ),
                 lens: r.get(11)?,
+                dupe_of: r.get(12)?,
             })
         },
     )
@@ -1289,7 +1295,7 @@ const BELOW_CHUNK: usize = 2_000;
 ///
 /// ```text
 /// {"folders":{"812":"000/0010APPLE"},"cameras":{"1":"FUJIFILM X100V"},"lenses":{},
-///  "photos":[[id,name,kind,flag,rating,color,folder,taken_at,seq,edited,camera,lens],...]}
+///  "photos":[[id,name,kind,flag,rating,color,folder,taken_at,seq,edited,camera,lens,dupe_of],...]}
 /// ```
 ///
 /// `folders` names each folder the first time one of its photos appears,
@@ -1338,7 +1344,7 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at, p.make, p.model, p.lens
+        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at, p.make, p.model, p.lens, p.dupe_of
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
@@ -1353,8 +1359,8 @@ fn below_sql(order: Order) -> String {
 }
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color,
-/// folder, capture time, burst frame number, when its edit changed, and
-/// its camera's and lens's numbers.
+/// folder, capture time, burst frame number, when its edit changed, its
+/// camera's and lens's numbers, and the photo it is a dupe of.
 type Row = (
     i64,
     String,
@@ -1368,6 +1374,7 @@ type Row = (
     Option<i64>,
     Option<usize>,
     Option<usize>,
+    Option<i64>,
 );
 
 /// Names sent once each and then by number (`photos_below`'s cameras and
@@ -1445,6 +1452,7 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
                 r.get::<_, Option<String>>(11)?.as_deref(),
             )),
             lenses.number(r.get(12)?),
+            r.get(13)?,
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -1962,7 +1970,8 @@ async fn open_project(
             let conn = st.db();
             let id: Option<i64> = conn
                 .query_row(
-                    "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL",
+                    "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL
+                       AND dupe_of IS NULL",
                     [rel.as_ref()],
                     |r| r.get(0),
                 )
@@ -3302,6 +3311,35 @@ async fn update_photos(
         });
     }
     Ok(Json(out))
+}
+
+// ---------------------------------------------------------------------------
+// Dupes (SPEC 3.10)
+
+/// Make a dupe of a photo: an entry in the index for the same file, with an
+/// edit and marks of its own. No file is made or changed.
+async fn make_dupe(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Photo>> {
+    let conn = st.db();
+    let photo = photo_by_id(&conn, id)?.ok_or_else(not_found)?;
+    // A project is a file of one edit already, which Save writes back to.
+    if matches!(photo.kind.as_str(), "glrx" | "phrx" | "snrx") {
+        return Err(bad("a project file already holds an edit of its own"));
+    }
+    let new = db::dupe(&conn, id, scan::now_ms())?.ok_or_else(not_found)?;
+    let made = photo_by_id(&conn, new)?.ok_or_else(not_found)?;
+    drop(conn);
+    // The folder counts.
+    st.tree_generation.fetch_add(1, Ordering::SeqCst);
+    Ok(Json(made))
+}
+
+/// Remove a dupe, with its edit and marks. The file, and the photo itself, stay.
+async fn remove_dupe(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    if !db::undupe(&st.db(), id)? {
+        return Err(not_found());
+    }
+    st.tree_generation.fetch_add(1, Ordering::SeqCst);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------------------------------------------------------------------------
@@ -7146,8 +7184,9 @@ async fn list_cards(State(st): State<Shared>) -> ApiResult<Json<Vec<CardRow>>> {
 /// pages should not wait for.
 fn photos_by_size(st: &AppState) -> anyhow::Result<crate::import::BySize> {
     let conn = db::open(&st.db_file())?;
-    let mut q =
-        conn.prepare("SELECT size, path, fingerprint, missing_since IS NULL FROM photos")?;
+    let mut q = conn.prepare(
+        "SELECT size, path, fingerprint, missing_since IS NULL FROM photos WHERE dupe_of IS NULL",
+    )?;
     let mut out = crate::import::BySize::new();
     for row in q.query_map([], |r| {
         Ok((

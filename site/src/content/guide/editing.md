@@ -22,6 +22,19 @@ while you work: handy below slow steps. Drag the smush line above the
 cards to do the same, and **Unsmush** on the Smushed card brings the steps
 back. A project can keep the smushed steps, or leave them out.
 
+## Edit a photo more than one way
+
+Under the photo, in the photo view, **Duplicate** (Ctrl+D) makes a **dupe**: one more
+entry for the same photo, `DSCF0861-dupe_1`, that starts from the edit you have and then
+goes its own way. It has its own stars, flag and keywords, can go on a layout, and
+exports like any photo. No file is copied, so a dupe takes almost no room.
+
+In the grid, dupes fold into their photo; tap its label to see them. To remove one, open
+the bottom bar on it and press the trash can. The photo stays.
+
+A photo on a layout shows the edit it has in your library, so changing that edit changes
+the layout too. Duplicate the photo first if the layout should have an edit of its own.
+
 ## The tools
 
 **Black & White**

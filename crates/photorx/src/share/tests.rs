@@ -404,7 +404,8 @@ fn three_deep_all_land_in_the_outermost() {
     assert_eq!(marks(&top, "photos/up/loads/2024/a.jpg").0, 1);
 }
 
-/// A column added to `photos` later must be brought along too.
+/// A column added to `photos` later must be brought along too. (Dupes are made
+/// anew: `pair_dupes`.)
 #[test]
 fn every_column_of_a_photo_is_brought() {
     let c = db::open_in_memory().unwrap();
@@ -415,9 +416,52 @@ fn every_column_of_a_photo_is_brought() {
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    have.retain(|n| !["id", "folder_id", "path"].contains(&&n[..]));
+    have.retain(|n| !["id", "folder_id", "path", "dupe_of", "dupe_no"].contains(&&n[..]));
     have.sort();
     let mut brought: Vec<String> = PHOTO.split(',').map(|n| n.trim().to_string()).collect();
     brought.sort();
     assert_eq!(have, brought);
+}
+
+/// Dupes are entries here alone: two libraries' dupes of one photo are all kept,
+/// with their marks, and a layout's dupe is still that one.
+#[test]
+fn dupes_come_along_and_none_takes_the_place_of_another() {
+    let two = Two::new();
+    let (i, o) = (two.inner(), two.outer());
+    photo(&o, 21, "up/loads/2024/a.jpg");
+    let (theirs, ours) = (
+        db::dupe(&i, 1, 100).unwrap().unwrap(),
+        db::dupe(&o, 21, 200).unwrap().unwrap(),
+    );
+    decide(&i, theirs, 1, 5, Some("theirs"), 5);
+    decide(&o, ours, 0, 2, Some("ours"), 9);
+    i.execute_batch(&format!(
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (1, 'Card', '{{}}', 1, 2);
+         INSERT INTO layout_photos (layout_id, slot, photo_id) VALUES (1, 'a', {theirs});"
+    ))
+    .unwrap();
+    drop((i, o));
+    settle(two.data(), &two.store).unwrap();
+    let o = two.outer();
+    let all: Vec<(String, i64, String)> = o
+        .prepare(
+            "SELECT p.name, d.rating, p.path FROM photos p JOIN decisions d ON d.photo_id = p.id
+             WHERE p.dupe_of = 21 ORDER BY p.dupe_no",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let at = "up/loads/2024/a.jpg";
+    let called = |n: i64| at.replace(".jpg", &format!("-dupe_{n}.jpg"));
+    assert_eq!(all, [(called(1), 2, at.into()), (called(2), 5, at.into())]);
+    assert_eq!(
+        one::<String>(
+            &o,
+            "SELECT d.title FROM layout_photos l JOIN decisions d USING (photo_id)"
+        ),
+        "theirs"
+    );
 }

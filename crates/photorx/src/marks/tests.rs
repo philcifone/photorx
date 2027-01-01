@@ -329,3 +329,74 @@ fn layouts_come_back_with_their_photos() {
     let old = parse(br#"{"photorx_marks": 1, "library": "/a", "written": "", "photos": []}"#);
     assert!(old.unwrap().layouts.is_empty());
 }
+
+/// Dupes come back as they were, bare ones too, and only once however often what
+/// is found is put back; one on a layout is there even with its file gone.
+#[test]
+fn dupes_come_back_with_their_photo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, mut old) = index(tmp.path(), "old");
+    photo(&old, 1, "a.jpg", 10, 1);
+    photo(&old, 2, "up/b.jpg", 20, 2);
+    let edited = db::dupe(&old, 1, 50).unwrap().unwrap();
+    let bare = db::dupe(&old, 1, 60).unwrap().unwrap();
+    let lost = db::dupe(&old, 2, 70).unwrap().unwrap();
+    db::set_edit(&old, edited, None, Some(("[[step]]\n", None)), 250).unwrap();
+    change(&mut old, lost, serde_json::json!({"rating": 3}), 90);
+    let page = r#"{"v":1,"w":2,"h":3,"dpi":72,"fill":null,"items":[]}"#;
+    old.execute(
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (1, 'Card', ?1, 1, 2)",
+        [page],
+    )
+    .unwrap();
+    for (slot, id) in [("a", edited), ("b", lost), ("c", 1)] {
+        let sql = "INSERT INTO layout_photos (layout_id, slot, photo_id) VALUES (1, ?1, ?2)";
+        old.execute(sql, params![slot, id]).unwrap();
+    }
+    let (cfg, own) = library();
+    let marks = gather(&old, &cfg, &own).unwrap();
+    assert!(complete(&old, &marks).unwrap());
+    assert_eq!(marks.photos.len(), 5);
+    let file = write(tmp.path(), &marks).unwrap();
+    assert_eq!(read(&file).unwrap(), marks);
+
+    let (home, new) = index(tmp.path(), "new");
+    photo(&new, 11, "a.jpg", 10, 1);
+    let name = file.file_name().unwrap().to_str().unwrap();
+    begin(&home, name, &marks, "").unwrap();
+    let index = home.join(db::DB_FILE);
+    for last in [false, false, true] {
+        put_back(&index, &home, last).unwrap();
+    }
+    let dupes: Vec<(String, i64, bool)> = new
+        .prepare(
+            "SELECT p.name, p.first_seen, e.photo_id IS NOT NULL FROM photos p
+             LEFT JOIN edits e ON e.photo_id = p.id WHERE p.dupe_of IS NOT NULL ORDER BY p.first_seen",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        dupes,
+        [
+            ("a-dupe_1.jpg".into(), 50, true),
+            ("a-dupe_2.jpg".into(), 60, false),
+            ("b-dupe_1.jpg".into(), 70, false),
+        ]
+    );
+    assert!(bare > edited);
+    let on: Vec<String> = new
+        .prepare("SELECT name FROM layout_photos l JOIN photos p ON p.id = photo_id ORDER BY slot")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(on, ["a-dupe_1.jpg", "b-dupe_1.jpg", "a.jpg"]);
+    assert_eq!(
+        restored(&new).unwrap().unwrap().missing.unwrap(),
+        ["up/b-dupe_1.jpg"]
+    );
+}

@@ -146,6 +146,8 @@ export interface Photo extends Decision {
   /** The camera and lens, for the Find sheet (0.11.0): "FUJIFILM X100V". */
   camera?: string | null;
   lens?: string | null;
+  /** A dupe (SPEC 3.10): the photo of the same file it is a dupe of. */
+  dupe_of?: number | null;
 }
 
 /** Everything known about one photo (GET /api/photos/{id}). */
@@ -220,6 +222,19 @@ export async function updatePhotos(
   });
   if (!res.ok) throw new Error(`saving failed: ${res.status} ${await res.text()}`);
   return res.json();
+}
+
+/** Make a dupe of a photo: one more entry for its file, with its own edit and marks. */
+export async function makeDupe(id: number): Promise<Photo> {
+  const res = await fetch(`/api/photos/${id}/dupe`, { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+/** Remove a dupe, with its edit and marks. The photo and its file stay. */
+export async function removeDupe(id: number): Promise<void> {
+  const res = await fetch(`/api/photos/${id}/dupe`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 export async function updatePhoto(id: number, patch: DecisionPatch): Promise<Changed> {
@@ -300,6 +315,7 @@ type BelowRow = [
   number | null,
   (number | null)?,
   (number | null)?,
+  (number | null)?,
 ];
 
 /** Every photo in a folder and the folders below it, in `order` (D-39).
@@ -329,7 +345,7 @@ export async function streamBelow(
     for (const [n, name] of Object.entries(chunk.cameras ?? {})) cameras.set(Number(n), name);
     for (const [n, name] of Object.entries(chunk.lenses ?? {})) lenses.set(Number(n), name);
     onchunk(
-      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited, cam, lens]) => ({
+      chunk.photos.map(([id, name, kind, flag, rating, color, f, taken_at, seq, edited, cam, lens, dupe_of]) => ({
         id,
         name,
         kind,
@@ -342,6 +358,7 @@ export async function streamBelow(
         edited,
         camera: cam ? (cameras.get(cam) ?? null) : null,
         lens: lens ? (lenses.get(lens) ?? null) : null,
+        dupe_of,
       })),
     );
   };

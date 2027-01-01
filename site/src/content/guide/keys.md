@@ -38,6 +38,7 @@ by itself when you drag near its top or bottom.
 | Escape, Space, Enter | Back to the grid |
 | Z | Zoom to 100% and back |
 | C | Compare with the next photo |
+| Ctrl+D (Cmd+D) | Duplicate the photo |
 | I | Open the bottom bar: title, caption, keywords, notes, camera details (in the grid too) |
 | K | Straight to the keywords (in the grid too) |
 | E | Edit |

@@ -44,12 +44,16 @@
 </script>
 
 <script lang="ts">
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import type { Described } from '../lib/api';
   import { infoRows, type InfoRow } from '../lib/exif';
   import MetaFields from './MetaFields.svelte';
 
   interface Props {
     id: number;
+    /** It is a dupe: of which photo, and to remove it. */
+    dupe?: { of: string; remove: () => void } | null;
     /** The photos either side, whose details are fetched ahead so moving
      *  on while keywording shows the next one at once. */
     near?: number[];
@@ -58,7 +62,7 @@
     /** More rows, after the photo's own. */
     extra?: InfoRow[];
   }
-  let { id, near = [], onnext, extra = [] }: Props = $props();
+  let { id, dupe = null, near = [], onnext, extra = [] }: Props = $props();
 
   // Raw: the details are replaced whole, never changed in place, so they
   // need no deep proxy.
@@ -113,6 +117,12 @@
     <MetaFields bind:this={fields} {id} described={detail?.id === id ? detail : null} onsaved={saved} {onnext} />
   </div>
   <div class="file">
+    {#if dupe}
+      <div class="dupe">
+        <span>Dupe of {dupe.of}</span>
+        {#key id}<ConfirmKeys title="Remove this dupe" Icon={Trash2} choices={[{ name: 'Remove dupe', title: 'With its edit and stars. The photo and its file stay', act: dupe.remove }]} />{/key}
+      </div>
+    {/if}
     {#if detail}
       <dl>
         {#each rows as row (row.label)}
@@ -136,6 +146,17 @@
     padding: 10px var(--pad) 16px;
     color: var(--fg);
     font-size: 0.85rem;
+  }
+  .dupe {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .dupe > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   dl {
     display: grid;

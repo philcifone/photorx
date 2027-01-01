@@ -282,7 +282,8 @@ async fn list(State(st): State<Shared>) -> ApiResult<Json<Vec<Listed>>> {
         .prepare_cached("SELECT layout_id, path FROM layout_files")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    let mut at = conn.prepare_cached("SELECT id FROM photos WHERE path = ?1")?;
+    let mut at =
+        conn.prepare_cached("SELECT id FROM photos WHERE path = ?1 AND dupe_of IS NULL")?;
     for (id, path) in files {
         let Ok(rel) = std::path::Path::new(&path).strip_prefix(&st.library) else {
             continue;

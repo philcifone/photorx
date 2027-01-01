@@ -41,7 +41,8 @@ Updated 2026-12-31.
   or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
   layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Since then: things beside the page, a smaller
   photo card, Size on shapes, Opacity on everything, a card that says when photoRx cannot
-  open a file, and one edit for a photo, in the library and on every layout. Phil's next notes come after trying these.
+  open a file, one edit for a photo, in the library and on every layout, and dupes: Duplicate
+  under a photo (Ctrl+D) for a second edit, without copying the file. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -74,6 +75,10 @@ Updated 2026-12-31.
 
 ## Open questions
 
-- **Duplicate a photo** (wanted for 0.21.0, now that a layout's photo has only the library's
-  edit): a `.phrx` beside the original, NAME-copy.phrx, holding the original and its edit.
-  Waits on Phil: it would be a new kind of file photoRx may add to the library (SPEC 2.1).
+None.
+
+## Your words for 0.21.0
+
+Phil writes here; they open the release notes on GitHub, above the list of changes
+(`docs/release.md`).
+

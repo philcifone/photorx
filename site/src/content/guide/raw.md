@@ -7,7 +7,8 @@ The first open takes a second or two; after that, changes show as quickly
 as on a JPEG.
 
 In the grid and the photo view, a raw shows the camera's own preview. A RAW
-saved beside a JPEG of the same name is one photo, a stack.
+saved beside a JPEG of the same name is one photo, a stack: one flag, one
+rating, and Edit opens the RAW.
 
 ## The Raw toolbox
 

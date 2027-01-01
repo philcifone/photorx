@@ -239,3 +239,108 @@ fn a_layout_is_made_saved_edited_and_exported() {
     assert!(matches!(ask("DELETE", &at, Value::Null).0, 200 | 204));
     assert_eq!(ask("GET", &at, Value::Null).0, 404);
 }
+
+/// A dupe is one more entry for the same file: its own edit, stars, name and place
+/// on a layout, and nothing new on the disk.
+#[test]
+fn a_dupe_has_an_edit_of_its_own_and_makes_no_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let args = ["--token-file", token_file.to_str().unwrap()];
+    let s = Server::start(tmp.path(), "", &args);
+    let ask = |method: &str, path: &str, body: Value| -> (u16, Value) {
+        let text = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        let (status, said) = s.send(method, path, true, &text);
+        let body = said.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    };
+    let start = std::time::Instant::now();
+    while ask("GET", "/api/photos/2/edit", Value::Null).0 == 404 && start.elapsed().as_secs() < 30 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let files = || {
+        let mut all: Vec<_> = walkdir::WalkDir::new(tmp.path().join("library"))
+            .into_iter()
+            .map(|e| e.unwrap().path().to_owned())
+            .collect();
+        all.sort();
+        all
+    };
+    let before = files();
+    assert!(before.len() > 1, "the library is where this looks");
+
+    // The other file is no photo at all.
+    let lake = (1..3)
+        .find(|n| ask("GET", &format!("/api/photos/{n}"), Value::Null).1["name"] == "lake.png")
+        .unwrap();
+    let photo = format!("/api/photos/{lake}");
+
+    let edit = |x: f64| json!({ "recipe": { "channels": 1, "steps": [], "crop": { "x": x, "y": 0, "w": 0.25, "h": 1 } }, "state": { "steps": [] } });
+    let (_, own) = ask("PUT", &format!("{photo}/edit"), edit(0.0));
+    ask("PATCH", &photo, json!({ "rating": 3 }));
+    let (status, dupe) = ask("POST", &format!("{photo}/dupe"), Value::Null);
+    assert_eq!(status, 200, "{dupe}");
+    assert_eq!(
+        (&dupe["dupe_of"], &dupe["rating"]),
+        (&json!(lake), &json!(3))
+    );
+    assert!(
+        dupe["name"].as_str().unwrap().contains("-dupe_1."),
+        "{dupe}"
+    );
+    let at = format!("/api/photos/{}", dupe["id"]);
+
+    // It starts from the photo's edit, and from then on each has its own.
+    let (_, mut theirs) = ask("GET", &format!("{at}/edit"), Value::Null);
+    assert_eq!(theirs["recipe"], own["recipe"]);
+    theirs["recipe"]["crop"]["x"] = json!(0.5);
+    theirs["base"] = theirs["updated_at"].clone();
+    assert_eq!(ask("PUT", &format!("{at}/edit"), theirs).0, 200);
+    ask("PATCH", &at, json!({ "rating": 5 }));
+    let (_, still) = ask("GET", &format!("{photo}/edit"), Value::Null);
+    assert_eq!(still["recipe"], own["recipe"]);
+    assert_eq!(ask("GET", &photo, Value::Null).1["rating"], 3);
+    assert_eq!(
+        ask("GET", &format!("/api/thumb/{}/g", dupe["id"]), Value::Null).0,
+        200
+    );
+
+    // The grid's two lists both say whose dupe it is.
+    let (_, root) = ask("GET", "/api/folders", Value::Null);
+    let (_, below) = ask(
+        "GET",
+        &format!("/api/folders/{}/below", root["folder"]["id"]),
+        Value::Null,
+    );
+    let rows = below["photos"].as_array().unwrap();
+    let row = rows.iter().find(|r| r[0] == dupe["id"]).unwrap();
+    assert_eq!(row[12], lake);
+
+    // Exported, it has its own name.
+    let (_, said) = ask(
+        "POST",
+        &format!("{at}/suggest"),
+        json!({ "format": "jpeg" }),
+    );
+    assert!(said["name"].as_str().unwrap().contains("-dupe_1"), "{said}");
+
+    // Only a dupe can be removed; its place on a layout is then an empty one.
+    let page = json!({ "v": 1, "w": 2, "h": 3, "dpi": 72, "fill": "#ffffff", "items": [] });
+    let (_, made) = ask(
+        "POST",
+        "/api/layouts",
+        json!({ "page": page, "photos": [dupe["id"]] }),
+    );
+    assert_eq!(ask("DELETE", &format!("{photo}/dupe"), Value::Null).0, 404);
+    assert_eq!(ask("DELETE", &format!("{at}/dupe"), Value::Null).0, 204);
+    assert_eq!(ask("GET", &at, Value::Null).0, 404);
+    let (_, here) = ask("GET", &format!("/api/layouts/{}", made["id"]), Value::Null);
+    assert_eq!(here["photos"][0]["missing"], true);
+    assert_eq!(files(), before);
+}

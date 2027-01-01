@@ -83,7 +83,7 @@ pub struct Renamed {
 /// died with the server) before it could tell that the old path was gone, or
 /// in a change looked at while this scan ran. So for a photo first found
 /// missing now, any row newer than the last sight of it will do, unless it
-/// has been judged or edited since: that one is a photo of its own by now.
+/// has been judged, edited or duped since: that one is a photo of its own by now.
 ///
 /// Photos in folders the scan leaves out (`left_out`: an excluded folder,
 /// D-38, that is still there) are missing only because they are not looked
@@ -113,7 +113,7 @@ pub fn plan(
             "SELECT p.id, p.size, p.mtime_ns, p.fingerprint, p.folder_id, f.path, p.path, p.name,
                     CASE WHEN p.missing_since = ?1 THEN p.last_seen + 1 ELSE ?1 END
              FROM photos p JOIN folders f ON f.id = p.folder_id
-             WHERE p.missing_since IS NOT NULL ORDER BY p.id",
+             WHERE p.missing_since IS NOT NULL AND p.dupe_of IS NULL ORDER BY p.id",
         )?;
         let mut rows = q.query([stamp])?;
         // Whether each folder is left out, worked out once per folder.
@@ -285,7 +285,8 @@ fn fresh(conn: &Connection, stamp: i64, prints: &Prints) -> Result<Vec<Fresh>> {
                 p.fingerprint
          FROM photos p
          WHERE p.first_seen >= min(?1, ?2) AND p.missing_since IS NULL
-           AND substr(p.path, 1, 1) <> '/'
+           AND substr(p.path, 1, 1) <> '/' AND p.dupe_of IS NULL
+           AND NOT EXISTS (SELECT 1 FROM photos x WHERE x.dupe_of = p.id)
            AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.photo_id = p.id)
            AND NOT EXISTS (SELECT 1 FROM edits e WHERE e.photo_id = p.id)
          ORDER BY p.id",
@@ -421,7 +422,8 @@ pub fn renamed(
         // Photos it had before make it a folder of its own.
         let own = conn
             .prepare(&format!(
-                "SELECT id FROM photos WHERE missing_since IS NULL AND first_seen < ?1 AND {}",
+                "SELECT id FROM photos WHERE missing_since IS NULL AND dupe_of IS NULL
+                   AND first_seen < ?1 AND {}",
                 view::sql("path", "?2")
             ))?
             .query_map(params![since, to], |r| r.get::<_, i64>(0))?

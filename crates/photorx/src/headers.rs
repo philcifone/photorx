@@ -84,7 +84,7 @@ fn pass(
         let batch: Vec<(i64, String, String, Option<Vec<u8>>, bool)> = {
             let mut q = db.prepare_cached(&format!(
                 "SELECT id, path, kind, fingerprint, keywords_read IS NULL FROM photos
-                 WHERE header_at IS NULL AND missing_since IS NULL AND id > ?2
+                 WHERE header_at IS NULL AND missing_since IS NULL AND dupe_of IS NULL AND id > ?2
                    AND (substr(path, 1, 1) = '/' OR {})
                  ORDER BY id LIMIT ?1",
                 view::sql("path", "?3")

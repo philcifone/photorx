@@ -60,6 +60,7 @@
     decision,
     strip,
     onwords,
+    ondupe,
     onexport,
   }: {
     photos: Photo[];
@@ -89,8 +90,9 @@
     decision?: Decision;
     /** Over the keys: the strip these photos are from. */
     strip?: Snippet;
-    /** The deck's Keywords and Export. */
+    /** The deck's Keywords, Duplicate and Export. */
     onwords: () => void;
+    ondupe: () => void;
     onexport: () => void;
   } = $props();
 
@@ -332,6 +334,15 @@
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') {
       e.preventDefault();
       if (!e.repeat) undo();
+      return;
+    }
+    // As on a layout's page.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyD') {
+      e.preventDefault();
+      if (!e.repeat) {
+        bar?.press('dupe');
+        ondupe();
+      }
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -614,6 +625,7 @@
       onundo={undo}
       onturn={onturn && (() => onturn(1))}
       onkeywords={onwords}
+      {ondupe}
       {onexport}
     />
     </div>

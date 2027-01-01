@@ -358,7 +358,8 @@ fn bring_photos(tx: &Transaction, inside: &str) -> Result<usize> {
              FROM i.photos p
              JOIN i.folders f ON f.id = p.folder_id
              JOIN main.folders m ON m.path = {f}
-             WHERE NOT EXISTS (SELECT 1 FROM main.photos o WHERE o.path = {p})",
+             WHERE p.dupe_of IS NULL
+               AND NOT EXISTS (SELECT 1 FROM main.photos o WHERE o.path = {p})",
             rest = PHOTO
                 .split_once("mtime_ns,")
                 .expect("in the list")
@@ -379,11 +380,42 @@ fn pair_by_path(tx: &Transaction, inside: &str) -> Result<()> {
     tx.execute(
         &format!(
             "INSERT INTO pair SELECT p.id, o.id FROM i.photos p
-             CROSS JOIN main.photos o ON o.path = {}",
+             CROSS JOIN main.photos o ON o.path = {} AND o.dupe_of IS NULL
+             WHERE p.dupe_of IS NULL",
             in_full("p.path")
         ),
         [inside],
     )?;
+    pair_dupes(tx)
+}
+
+/// Add to `temp.pair` the dupes of the photos in it. One that is here already
+/// (made at the same moment, of the same file) is that one; any other is made
+/// here too, so that two libraries' dupes of a photo are all kept.
+pub fn pair_dupes(tx: &Connection) -> Result<()> {
+    let dupes: Vec<(i64, i64, i64, i64)> = tx
+        .prepare(
+            "SELECT d.id, outer_id, d.dupe_no, d.first_seen
+             FROM i.photos d JOIN pair ON inner_id = d.dupe_of
+             WHERE d.id NOT IN (SELECT inner_id FROM pair)
+             ORDER BY d.dupe_of, d.dupe_no",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, of, no, made) in dupes {
+        let here: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM main.photos WHERE dupe_of = ?1 AND first_seen = ?2",
+                [of, made],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let here = match here {
+            Some(here) => here,
+            None => db::add_dupe(tx, of, Some(no), made)?,
+        };
+        tx.execute("INSERT INTO pair VALUES (?1, ?2)", [id, here])?;
+    }
     Ok(())
 }
 
