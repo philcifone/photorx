@@ -396,7 +396,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    height: 28px;
+    height: 31px; /* as the film key beside it */
     margin-right: 4px;
     padding: 0 8px 0 10px;
     color: var(--fg);
@@ -423,7 +423,7 @@
   /* A bigger target than it looks (the key's ::before and ::after draw it). */
   .clear .reach {
     position: absolute;
-    inset: -9px -4px;
+    inset: -7px -4px;
   }
   .clear :global(svg) {
     color: var(--accent);

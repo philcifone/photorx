@@ -14,7 +14,7 @@
      (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Aperture, CircleSlash, Copy, Flag, FlagOff, LayoutTemplate, Search, Star, Tag } from '@lucide/svelte';
+  import { Aperture, CircleSlash, Copy, Flag, FlagOff, LayoutTemplate, RotateCcwClock, RotateCwClock, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { findSummary, finds, type Filter, type FlagFilter } from '../lib/filter';
@@ -66,10 +66,10 @@
     head?: Snippet;
   } = $props();
 
-  // The sort key's two states: what it says, and what a tap does.
-  const ORDER_KEY: Record<Order, { label: string; title: string; next: Order }> = {
-    oldest: { label: 'Oldest', title: 'Oldest first. Tap for newest first', next: 'newest' },
-    newest: { label: 'Newest', title: 'Newest first. Tap for oldest first', next: 'oldest' },
+  // The sort key's two states: the clock turned back or forward, and what a tap does.
+  const ORDER_KEY: Record<Order, { icon: typeof Flag; title: string; next: Order }> = {
+    oldest: { icon: RotateCcwClock, title: 'Oldest first. Tap for newest first', next: 'newest' },
+    newest: { icon: RotateCwClock, title: 'Newest first. Tap for oldest first', next: 'oldest' },
   };
 
   // Icons rather than words, to save room (Phil, 2026-12-01): the cull
@@ -201,11 +201,12 @@
        too far away). One key that says the order and flips it (Phil: date
        only, no drop-down), the same on every screen. Still kept on the
        server, so it follows you. -->
+  {const Clock = $derived(ORDER_KEY[order].icon)}
   <button
     class="key sortkey"
     title={ORDER_KEY[order].title}
     aria-label={`Order: ${ORDER_KEY[order].title}`}
-    onclick={() => onorder(ORDER_KEY[order].next)}>{ORDER_KEY[order].label}</button
+    onclick={() => onorder(ORDER_KEY[order].next)}><Clock size={19} strokeWidth={1.75} /></button
   >
   <!-- Stars: at least so many (Phil, 2026-12-01). The cull bar's star keys:
        lit up to the one chosen; tapping it again shows every rating. -->
@@ -380,10 +381,8 @@
     padding: 0;
   }
   .sortkey {
-    width: auto;
-    min-width: 76px;
-    padding: 0 12px;
-    font-size: 0.9rem;
+    width: 40px;
+    padding: 0;
   }
   /* The keyword key: an icon, and the keyword's last level once chosen. */
   .kwkey {
@@ -462,8 +461,8 @@
     font-weight: 500;
   }
   /* One column (App.svelte): both rows fill the screen, on the same eleven
-     columns: 4 flags, 5 colors, 2 for the keyword and search; the order's 2, 5
-     stars, and 4 for the three made here. A group of n is n columns and the gaps between. */
+     columns: 4 flags, 5 colors, 2 for the keyword and search; the order, 5
+     stars, and 5 for the three made here. A group of n is n columns and the gaps between. */
   @media (max-width: 720px) {
     .filter,
     .view {
@@ -484,15 +483,17 @@
       min-width: 0;
       gap: var(--gap);
     }
-    .words,
     .view > .sortkey {
+      --n: 1;
+    }
+    .words {
       --n: 2;
     }
-    .flags,
-    .made {
+    .flags {
       --n: 4;
     }
     .colors,
+    .made,
     .stars {
       --n: 5;
     }
@@ -505,9 +506,6 @@
       flex: 1 1 0;
       width: 0;
       min-width: 0;
-      padding: 0;
-    }
-    .sortkey {
       padding: 0;
     }
     /* No room for what they find: lit, they say it in their sheets. */

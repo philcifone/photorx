@@ -14,7 +14,7 @@
     align-items: center;
     gap: 7px;
     width: auto;
-    height: 34px;
+    height: 31px; /* as the filter's key beside it (TopBar) */
     min-height: 0;
     padding: 0 11px 0 9px;
   }
