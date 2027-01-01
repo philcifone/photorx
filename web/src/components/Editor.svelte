@@ -41,6 +41,7 @@
   import { ABOVE, CLOSE_BELOW, MIN, savedShare, saveShare, shareOf } from '../lib/barheight';
   import Splitter from './Splitter.svelte';
   import { work } from '../lib/work.svelte';
+  import { waits } from '../lib/waits.svelte';
   import { RAW_KINDS } from '../lib/filter';
   import { Check, ChevronDown, ChevronLeft, ChevronRight, Save, Trash2, X } from '@lucide/svelte';
   import { getPhoto, thumbUrl, type Photo, type PhotoDetail } from '../lib/api';
@@ -304,8 +305,25 @@
   // render or a zoomed patch is under way, by its own timing rules, as in
   // glitchRx (its Preview.svelte).
   $effect(() => {
-    if (app.busy || app.working) return work.begin();
+    if (app.busy || app.working || app.exportRun) return work.begin();
   });
+  // In words, once it is a long one: the photo that opens, or the export.
+  $effect(() => {
+    const r = app.exportRun;
+    waits.put(
+      'editor',
+      r
+        ? {
+            words: `Exporting, ${app.exportLabel().replace(/^(?!AVIF)./, (c) => c.toLowerCase())}`,
+            part: r.stage === 'render' && r.total > 0 ? r.done / r.total : null,
+            stop: { name: 'Cancel export', act: () => app.cancelExport() },
+          }
+        : app.working
+          ? { words: app.working }
+          : null,
+    );
+  });
+  $effect(() => () => waits.put('editor', null));
 
   // The steps panel's width on a desktop, set by its divider.
   let panelW = $state(STEPS.start);
@@ -533,40 +551,6 @@
     <!-- The crop screen over the photo (rx-ui's). -->
     {#if app.cropping}<CropScreen host={app} />{/if}
 
-    <!-- The export bar (glitchRx's D-85, copied from its Preview.svelte):
-         the step, a progress line along the bottom and an X to cancel;
-         then, on a phone, the file ready to save; then how it ended, for a
-         moment. Over the photo, outside it, so a tap is not a compare.
-         Like glitchRx's, the pills step aside while a mask is painted. -->
-    {#if app.exportRun && !app.drawing}
-      {@const r = app.exportRun}
-      {@const known = r.stage === 'render' && r.total > 0}
-      <div class="working export" role="status">
-        <span class="what">{app.exportLabel()}</span>
-        <ConfirmKeys flat title="Cancel the export" Icon={XMark} choices={[{ name: 'Cancel export', act: () => app.cancelExport() }]} />
-        <span class="track" aria-hidden="true">
-          <span class="fill" class:sliding={!known} style:width={known ? `${(100 * r.done) / r.total}%` : null}></span>
-        </span>
-      </div>
-    {:else if app.ready && !app.drawing}
-      <div class="working export" role="status">
-        <span class="what">{app.ready.name} is ready</span>
-        <button class="button primary save" onclick={() => app.share()} title="Save" aria-label="Save">
-          <Save size={18} strokeWidth={2} />
-        </button>
-        <ConfirmKeys title="Discard" Icon={Trash2} choices={[{ name: 'Discard', title: 'Let the finished file go', act: () => (app.ready = null) }]} />
-      </div>
-    {:else if app.exportNote && !app.drawing}
-      <div class="working export" role="status">
-        <Check size={16} strokeWidth={2} />
-        <span class="what">{app.exportNote}</span>
-      </div>
-    {:else if app.working && !app.drawing}
-      <!-- Opening a photo (glitchRx's loading screen): what it is waiting
-           on. photoRx: the moving line is the app's working line (D-80). -->
-      <div class="working" role="status">{app.working}</div>
-    {/if}
-
     <!-- The strip's handle: a tab on its top edge, centered (desktops). -->
     <button
       class="strip-handle"
@@ -584,7 +568,7 @@
       <button class="icon-btn flat" aria-label="Previous photo" title="Previous photo (Left)" disabled={index === 0} onclick={() => onmove(index - 1)}>
         <ChevronLeft size={22} strokeWidth={1.75} />
       </button>
-      <div class="strip" bind:this={stripEl}>
+      <div class="strip" data-foot bind:this={stripEl}>
         {#each strip as p, k (p.id)}
           {@const i = stripFrom + k}
           <button class="thumb" class:current={i === index} aria-label={p.name} aria-current={i === index} onclick={() => onmove(i)}>
@@ -659,42 +643,32 @@
 
   <!-- The line's own parts: on the closed bar, and riding on the opened one. -->
   {#snippet lineFacts()}
-    {#if app.error}
-      <span class="err message" role="alert">
-        {app.error}
-        <button class="button dismiss" onclick={() => app.dismissError()} aria-label="Dismiss">ok</button>
+    <FileName name={photo.name} />
+    <!-- The photo's size, upright, and the picture's after the crop when
+         that differs: glitchRx's StatusBar. -->
+    {#if app.photoSize}
+      {@const p = app.photoSize}
+      {@const c = app.outputSize}
+      <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture as it is exported' : undefined}>
+        {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
       </span>
-    {:else if app.notice}
-      <span class="ok message" role="status">{app.notice}</span>
-    {:else}
-      <FileName name={photo.name} />
-      <!-- The photo's size, upright, and the picture's after the crop when
-           that differs: glitchRx's StatusBar. -->
-      {#if app.photoSize}
-        {@const p = app.photoSize}
-        {@const c = app.outputSize}
-        <span class="wide" title={c && (c.w !== p.w || c.h !== p.h) ? 'The photo, and the picture as it is exported' : undefined}>
-          {p.w}x{p.h}{#if c && (c.w !== p.w || c.h !== p.h)}<span class="dim">{` at ${c.w}x${c.h}`}</span>{/if}
-        </span>
-      {/if}
-      {#if facts}
-        <!-- A phone has the format and the file's size only. -->
-        <span>
-          {formatLabel(facts.kind)}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
-          {formatSize(facts.size)}
-        </span>
-      {/if}
-      {#if RAW_KINDS.has(photo.kind) && app.rawChanged}
-        <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop ?? {})}</span>
-      {/if}
-      {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
-      {#if app.notSaving}
-        <!-- Lasting, unlike the error it came with: a preview that works
-             clears that, but changes here are still not saved. -->
-        <span class="err kept" title="The edit saved for this photo is kept as it is: it could not be read, or was changed somewhere else">Not saved</span>
-      {:else if app.saving}
-        <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
-      {/if}
+    {/if}
+    {#if facts}
+      <!-- A phone has the format and the file's size only. -->
+      <span>
+        {formatLabel(facts.kind)}<span class="wide">{facts.depth === 16 ? ', 16-bit' : ''}{facts.orientation && facts.orientation !== 1 ? ', turned upright' : ''}{app.hasIcc ? ', ICC' : ''}</span>,
+        {formatSize(facts.size)}
+      </span>
+    {/if}
+    {#if RAW_KINDS.has(photo.kind) && app.rawChanged}
+      <span class="wide" title="How this raw is developed: the Raw card's settings">Raw: {describeDevelop(app.recipe.develop ?? {})}</span>
+    {/if}
+    {#if app.renderMs !== null}<span class="dim wide">{app.renderMs} ms, {app.exact ? 'exact' : 'approximate'}</span>{/if}
+    {#if app.notSaving}
+      <!-- Lasting, unlike the message it came with. A tap says why again. -->
+      <button class="err kept" onclick={() => app.sayUnsaved()} title="Why">Not saved</button>
+    {:else if app.saving}
+      <span class="kept">{app.saving === 'saved' ? 'Saved' : 'Saving'}</span>
     {/if}
   {/snippet}
   <!-- The version tag, glitchRx's: the running server's, not the installed
@@ -768,9 +742,8 @@
   {/if}
 
   <!-- The foot line, as glitchRx's status bar: the photo, how the edit is
-       kept, and how long the last preview took; messages take its place.
-       The opened bar covers it. -->
-  <footer class="status" class:error={!!app.error} inert={info} bind:this={footEl} bind:offsetHeight={footH}>
+       kept, and how long the last preview took. The opened bar covers it. -->
+  <footer class="status" data-foot inert={info} bind:this={footEl} bind:offsetHeight={footH}>
     <BarLine open={info} ontoggle={toggleInfo} controls={info ? 'photo-details' : undefined}>
       {@render lineFacts()}
       {@render versionTag()}
@@ -1198,20 +1171,7 @@
 
   .err {
     color: var(--danger);
-    white-space: normal;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .ok {
-    color: var(--accent);
-    white-space: normal;
-  }
-
-  .dismiss {
-    min-height: 24px;
-    padding: 0 10px;
+    font-weight: 600;
   }
 
   /* Phone: the steps become a bottom sheet under the photo. Its row never
@@ -1326,125 +1286,6 @@
       --radius-lg: var(--radius-window); /* rx-ui's Handle has the sheet's corners */
       display: block;
       flex: none;
-    }
-  }
-
-  /* ---- The export bar: glitchRx's (Preview.svelte), copied ---------- */
-
-  /* A floating "glass" pill over the photo. photoRx: its glass is dark in
-     both themes (the photo sits on neutral gray), so the words are white,
-     as on the Original chip. */
-  .working {
-    background: var(--glass);
-    backdrop-filter: saturate(180%) blur(16px);
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.3),
-      0 4px 16px rgb(0 0 0 / 0.25);
-    border-radius: 999px;
-    position: absolute;
-    top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 6px 14px;
-    font-size: 0.9rem;
-    white-space: nowrap;
-    color: #fff;
-    z-index: 2;
-  }
-
-  /* Long words end in dots inside the pill. */
-  .working:not(.export) {
-    box-sizing: border-box;
-    max-width: calc(100% - 24px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* Room for its buttons, the text giving way first, and a thin progress
-     line inside the bottom edge. */
-  .working.export {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    max-width: calc(100% - 24px);
-    padding: 3px 4px 5px 14px;
-    overflow: hidden;
-  }
-
-  .export .what {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .export :global(svg) {
-    flex: none;
-  }
-
-  .export > :global(svg) {
-    color: var(--accent);
-  }
-
-  .export button {
-    flex: none;
-    min-height: 32px;
-    min-width: 32px;
-    padding: 0 6px;
-  }
-
-  .export .save {
-    --under: #282828; /* the dark glass, in both themes */
-    border-radius: 999px;
-    padding: 0 10px;
-  }
-
-  .track {
-    position: absolute;
-    left: 14px;
-    right: 14px;
-    bottom: 3px;
-    height: 2px;
-    border-radius: 1px;
-    overflow: hidden;
-    background: var(--fill);
-  }
-
-  .fill {
-    display: block;
-    height: 100%;
-    width: 0;
-    background: var(--accent);
-    transition: width 0.25s linear;
-  }
-
-  /* Encoding (or before the first answer): no telling how long. A soft
-     band sweeps across, easing in and out, and leaves the track entirely
-     before the next pass starts. */
-  .fill.sliding {
-    width: 45%;
-    transition: none;
-    border-radius: 1px;
-    background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent);
-    animation: sweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  }
-
-  /* From just off the left to just off the right: the band is 45% of the
-     track, so 100 / 45 of its own width carries it clear. */
-  @keyframes sweep {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(223%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .fill.sliding {
-      animation: none;
-      width: 100%;
-      opacity: 0.6;
     }
   }
 </style>

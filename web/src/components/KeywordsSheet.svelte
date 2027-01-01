@@ -5,6 +5,7 @@
      typed here goes on all. Save sends the changes, each one undo step
      (Ctrl+Z, or the undo key); X leaves them behind. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import { keywordsOf, updatePhotos, type KeywordHolders } from '../lib/api';
   import { keywords as library, sameKeyword } from '../lib/keywords.svelte';
   import KeywordField from './KeywordField.svelte';
@@ -130,7 +131,7 @@
         <p class="dim small">Dashed keywords are on some of them; tap one to put it on all.</p>
       {/if}
     {/if}
-    {#if error}<p class="error small" role="alert">{error}</p>{/if}
+    {#if error}<Problem>{error}</Problem>{/if}
   </div>
 </dialog>
 
@@ -149,8 +150,5 @@
   }
   .small {
     font-size: 0.8rem;
-  }
-  .error {
-    color: var(--danger);
   }
 </style>

@@ -1,6 +1,7 @@
 <!-- A layout to a file: a PDF, with other layouts among its pages, or a picture. The
      pages are listed as in Export (PdfPages), and the server makes them the same way. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import XMark from 'rx-ui/XMark.svelte';
   import PdfPages from '../components/PdfPages.svelte';
@@ -97,6 +98,7 @@
     <h2 id="exp-title">{as === 'pdf' ? `PDF of ${pages.length} page${pages.length === 1 ? '' : 's'}` : 'Export'}</h2>
     <button class={['button primary', { busy: working }]} disabled={working || !sizeOk} onclick={save}>{#if working}<i class="run"></i>{/if}{working ? 'Saving' : 'Export'}</button>
   </div>
+  {#if why}<Problem head>{why}</Problem>{/if}
   <div class="body scroll-well">
     <div class="segmented" role="radiogroup" aria-label="Kind of file">
       {#each FORMATS as f (f)}<button role="radio" aria-checked={as === f} class={{ on: as === f }} onclick={() => (as = f)}>{f.toUpperCase()}</button>{/each}
@@ -144,7 +146,6 @@
     {/if}
     <p class="dim">Saved to the layouts folder, in your export folder.</p>
     {#if !layouts.page.fill && (as === 'pdf' || as === 'jpeg')}<p class="dim">The page is clear. It stays so in a PNG or TIFF; here it is white.</p>{/if}
-    {#if why}<p class="bad" role="status">{why}</p>{/if}
   </div>
 </dialog>
 
@@ -244,7 +245,4 @@
     margin: 0;
   }
 
-  .bad {
-    color: var(--danger);
-  }
 </style>

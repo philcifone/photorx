@@ -5,6 +5,7 @@
      or deleted (asked first; it comes off every photo). A keyword is
      listed under its parents, indented, as the tree its `/`s make. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import { Pencil, Trash2 } from '@lucide/svelte';
   import { deleteKeyword, renameKeyword } from '../lib/api';
@@ -244,7 +245,7 @@
       </li>
     {/each}
   </ul>
-  {#if error}<p class="error small" role="alert">{error}</p>{/if}
+  {#if error}<Problem>{error}</Problem>{/if}
 </dialog>
 
 <style>
@@ -359,10 +360,6 @@
   }
   .empty {
     padding: 12px 8px;
-  }
-  .error {
-    margin: 0 var(--pad) 8px;
-    color: var(--danger);
   }
   /* iPhones zoom into fields under 16px (see MetaFields). */
   @media (pointer: coarse) {

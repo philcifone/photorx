@@ -6,6 +6,7 @@
      follows you between devices; it changes on Save (X leaves it as it was), as
      ScanRx's settings do. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import {
     keepRunning,
@@ -414,7 +415,7 @@
   {@render wrong('window')}
 
   {#snippet wrong(place: Place)}
-    {#if trouble?.at === place}<p class={['trouble small', { head: place === 'window' }]} role="alert">{trouble.why}</p>{/if}
+    {#if trouble?.at === place}<Problem head={place === 'window'}>{trouble.why}</Problem>{/if}
   {/snippet}
   <!-- Takes something off a list: a red trash can, whose name says what. -->
   {#snippet trash(name: string, act: () => void)}
@@ -880,14 +881,6 @@
   }
   p {
     margin: 4px 0;
-  }
-  .trouble {
-    color: var(--danger);
-  }
-  .trouble.head {
-    margin: 0;
-    padding: 8px var(--pad);
-    border-bottom: var(--hairline);
   }
   /* The folder to copy into one's own backups: selectable in one tap. */
   .path {

@@ -12,6 +12,7 @@
      New folder makes one inside the folder shown and opens it; only when
      asked, the app never makes folders by itself. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import { FolderPlus, HardDrive } from '@lucide/svelte';
   import DirList from './DirList.svelte';
   import XMark from 'rx-ui/XMark.svelte';
@@ -142,7 +143,7 @@
       {/each}
     </nav>
     {#if error}
-      <p class="err">{error}</p>
+      <Problem>{error}</Problem>
     {:else if listing}
       <DirList dirs={listing.dirs} parent={listing.parent} ongo={go} />
       {#if !listing.dirs.length}<p class="dim small">No folders inside this one.</p>{/if}
@@ -169,7 +170,7 @@
           >
           <button type="submit" class="button primary" disabled={!newName.trim()}>Make</button>
         </form>
-        {#if newError}<p class="err small">{newError}</p>{/if}
+        {#if newError}<Problem>{newError}</Problem>{/if}
       {/if}
       <p class="dim small">Choose takes the folder you are in: {shown}</p>
     {/if}
@@ -227,8 +228,5 @@
   }
   .new-row input {
     flex: 1;
-  }
-  .err {
-    color: var(--danger);
   }
 </style>

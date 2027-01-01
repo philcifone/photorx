@@ -3,7 +3,8 @@
      the bar's green tab (App.svelte). Nothing here is in the library yet, so
      there are no flags or stars, and nothing on the card is ever changed. -->
 <script lang="ts">
-  import { Check } from '@lucide/svelte';
+  import { CardSim, Check, TriangleAlert } from '@lucide/svelte';
+  import Empty from 'rx-ui/Empty.svelte';
   import { cardThumb } from '../lib/api';
   import { dayName, gigabytes, type Cell } from '../lib/card';
   import { importing } from '../lib/import.svelte';
@@ -77,17 +78,12 @@
 </div>
 
 {#if importing.error}
-  <p class="note" role="alert">
-    {importing.error}
-    {#if importing.open}<button class="link" onclick={() => importing.open && importing.read(importing.open)}>Try again</button>{/if}
-  </p>
-{:else if !p}
-  <p class="note">Opening the card...</p>
-{:else if p.read && !importing.cells.length}
-  <p class="note">No photos on this card.</p>
-{:else}
+  <Empty Icon={TriangleAlert} action={{ name: 'Try again', act: () => importing.open && importing.read(importing.open) }}>{importing.error}</Empty>
+{:else if p?.read && !importing.cells.length}
+  <Empty Icon={CardSim}>No photos on this card.</Empty>
+{:else if p}
   {#if p.read_only}<p class="note">The library is read-only on this computer, so nothing can be imported.</p>{/if}
-  {#if nothingNew && show === 'new'}<p class="note">Nothing new: every photo here is in the library. To import some again, choose All.</p>{/if}
+  {#if nothingNew && show === 'new'}<Empty Icon={CardSim} action={{ name: 'Show all', act: () => (show = 'all') }}>Nothing new: every photo here is in the library.</Empty>{/if}
   {#each days as d (d.date)}
     <!-- The new ones; a day with none, seen under All, can be had again. -->
     {@const fresh = d.all.filter((c) => !c.here)}
@@ -149,11 +145,6 @@
     margin: 0;
     padding: var(--pad);
     color: var(--stage-fg);
-  }
-  .link {
-    padding: 4px 6px;
-    color: var(--accent);
-    font-weight: 600;
   }
   /* A card can hold thousands: days off screen are not laid out. */
   section {

@@ -3,10 +3,13 @@
      busy with something you are waiting for (lib/work.svelte.ts), a short
      green segment glides along the stage's top edge, under the top bar,
      where the position line sits. One signal for the whole app; it never
-     covers the photo. On a phone the crop screen covers the top bar, so the
-     line goes to the top of the screen meanwhile. With reduced motion it stands still, at half
+     covers the photo. Where it is known how far along the work is
+     (lib/waits.svelte.ts), the line is filled as far as that instead. On a
+     phone the crop screen covers the top bar, so the line goes to the top of
+     the screen meanwhile. With reduced motion it stands still, at half
      strength, in the middle. -->
 <script lang="ts">
+  import { waits } from '../lib/waits.svelte';
   import { work } from '../lib/work.svelte';
 
   /** On from the start of the work until the pass under way when it ends has
@@ -24,9 +27,10 @@
   }
 </script>
 
-<div class="line" class:on={running} role="status" aria-live="polite">
+<div class={['line', { on: running || waits.part !== null, known: waits.part !== null }]} role="status" aria-live="polite">
   <span class="visually-hidden">{work.shown ? 'Working' : ''}</span>
   <span class="seg" aria-hidden="true" bind:this={seg} onanimationiteration={passed}></span>
+  {#if waits.part !== null}<span class="far" aria-hidden="true" style:transform="scaleX({waits.part})"></span>{/if}
 </div>
 
 <style>
@@ -62,6 +66,19 @@
     border-radius: 1px;
     background: var(--accent);
     transform: translateX(-100%);
+  }
+  .known {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .known .seg {
+    visibility: hidden;
+  }
+  .far {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: 0 50%;
+    transition: transform 0.3s ease-out;
   }
   .on .seg {
     animation: glide 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;

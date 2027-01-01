@@ -81,6 +81,8 @@
   import ContextMenu, { type MenuItem } from './components/ContextMenu.svelte';
   import ImportDialog from './components/ImportDialog.svelte';
   import { importing } from './lib/import.svelte';
+  import { waits } from './lib/waits.svelte';
+  import { work } from './lib/work.svelte';
   import Editor from './components/Editor.svelte';
   import EditKeys from './editor/components/EditKeys.svelte';
   import { app as editApp } from './editor/lib/app.svelte';
@@ -91,7 +93,7 @@
   import FilmKey from './components/FilmKey.svelte';
   import Strip from './components/Strip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import { Aperture, Columns2, Copy, Download, LayoutTemplate, X } from '@lucide/svelte';
+  import { Aperture, Columns2, Copy, Download, FolderOpen, Images, LayoutTemplate, TriangleAlert, X } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -99,11 +101,11 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import AddLibrary from './components/AddLibrary.svelte';
   import FirstScan from './components/FirstScan.svelte';
-  import LibraryNotice from './components/LibraryNotice.svelte';
   import Opening from './components/Opening.svelte';
   import { libraries } from './lib/libraries.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
-  import SavedNotice from './components/SavedNotice.svelte';
+  import Notices from './components/Notices.svelte';
+  import Empty from 'rx-ui/Empty.svelte';
   import { delivery } from './lib/saved.svelte';
   import ExcludeDialog from './components/ExcludeDialog.svelte';
   import { forgetAllDetails, forgetDetails } from './components/ExifPanel.svelte';
@@ -128,7 +130,7 @@
   /** A library's first scan: photos in it so far. */
   let photosFound = $state(0);
   const firstScan = $derived(scan !== null && scan.known === 0 && scan.folder === '');
-  // What the status has to say about the library (LibraryNotice).
+  // What the status has to say about the library (Notices).
   let renamed = $state.raw<Renamed[]>([]);
   let restoring = $state.raw<Restoring | null>(null);
   /** The library's drive is not there. */
@@ -138,7 +140,23 @@
   // empty-folder message waits for them.
   let foldersLoaded = $state(false);
   let photosLoading = $state(false);
+  // A folder that takes a while has the working line, and no words.
+  $effect(() => {
+    if (photosLoading || !foldersLoaded) return work.begin();
+  });
+  // A card being read, and an import that goes on with its window shut.
+  $effect(() => {
+    const p = importing.photos;
+    const reading = importing.open !== null && !importing.error && !p?.read;
+    waits.put('card', reading ? { words: p ? `Reading the card, ${p.shots.length.toLocaleString()} of ${p.total.toLocaleString()}` : 'Opening the card', part: p?.total ? p.shots.length / p.total : null } : null);
+  });
+  $effect(() => {
+    const j = importing.running && importing.window === null ? importing.job : null;
+    waits.put('import', j ? { part: j.total_bytes ? j.bytes / j.total_bytes : null } : null);
+  });
+  /** The folder itself could not be shown; what failed on it is a message. */
   let error = $state('');
+  const refused = (what: string, e: unknown) => delivery.say(what, e instanceof Error ? e.message : String(e));
   // The folder tree arrives a level at a time (lib/tree.ts): the root,
   // then each folder's subfolders as it is opened. Only open folders'
   // levels are kept, and they are what a change reloads.
@@ -459,7 +477,7 @@
       editStore.onLayout = true;
       slotOpen = { photo, preview: pictureUrl(l.id, s, 1600) };
     } catch (e) {
-      delivery.say(s.name, e instanceof Error ? e.message : String(e));
+      refused(s.name, e);
     }
   }
   async function closeSlot() {
@@ -619,7 +637,7 @@
       editList = [p];
       editing = 0;
     } catch (e) {
-      error = String(e);
+      refused('Not opened', e);
     }
   }
 
@@ -1492,7 +1510,7 @@
         if (seq !== taggedSeq) return; // another filter was set meanwhile
         tagged = ids;
       } catch (e) {
-        error = String(e);
+        refused('Not searched', e);
         return;
       }
     } else tagged = null;
@@ -1505,7 +1523,7 @@
         if (wordsSeq !== foundSeq || seq !== taggedSeq) return; // set again meanwhile
         found = ids;
       } catch (e) {
-        error = String(e);
+        refused('Not searched', e);
         return;
       }
     } else found = null;
@@ -1583,7 +1601,7 @@
     } catch (e) {
       for (const b of befores) Object.assign(files.find((f) => f.id === b.id)!, b.before);
       undoStack = undoStack.filter((s) => s !== step);
-      error = String(e);
+      refused('Not saved', e);
     } finally {
       saving--;
     }
@@ -1612,7 +1630,7 @@
               part[k].edited = t.value.edited;
               touched.set(part[k].id, part[k]);
               done.push({ id: part[k].id, ...t.value });
-            } else error = String(t.reason instanceof Error ? t.reason.message : t.reason);
+            } else refused('Not turned', t.reason);
           });
         }
       } finally {
@@ -1653,7 +1671,7 @@
         made.push({ ...(await makeDupe(p.id)), folder: p.folder });
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      refused('Not duplicated', e);
     } finally {
       saving--;
     }
@@ -1701,7 +1719,7 @@
       await settled(p.id);
       await removeDupe(p.id);
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      refused('Dupe not removed', e);
       return;
     }
     const open = loupe !== null && shown[loupe]?.id === p.id;
@@ -1754,7 +1772,7 @@
         })
         .catch((e) => {
           undoStack = [...undoStack, step];
-          error = String(e);
+          refused('Not undone', e);
         })
         .finally(() => saving--);
       return true;
@@ -1808,7 +1826,7 @@
       .catch((e) => {
         all.forEach((c, k) => Object.assign(c.photo, now[k]));
         undoStack = [...undoStack, step];
-        error = String(e);
+        refused('Not undone', e);
       })
       .finally(() => saving--);
     return true;
@@ -2301,11 +2319,9 @@
     {:else if firstScan}
       <!-- The card says it. -->
     {:else if scanning}
-      <p class="note">Indexing the library...</p>
+      <Empty Icon={Images}>Indexing the library</Empty>
     {:else if foldersLoaded}
-      <p class="note">No photos found.</p>
-    {:else}
-      <p class="note later">Loading...</p>
+      <Empty Icon={Images}>No photos found.</Empty>
     {/if}
     </div>
     <div class="divider">
@@ -2320,9 +2336,9 @@
       {#if importing.open !== null}
         <CardView oneject={ejectOpen} />
       {:else if error}
-        <p class="note">{error}</p>
+        <Empty Icon={TriangleAlert}>{error}</Empty>
       {:else if folderId === null}
-        <p class="note">Choose a folder.</p>
+        <Empty Icon={FolderOpen}>Choose a folder.</Empty>
       {:else}
         {#if subfolders.length}
           <Subfolders
@@ -2370,20 +2386,15 @@
             {opening}
           />
         {:else if photos.length}
-          <p class="note">
+          <Empty Icon={Images} action={allOpen ? undefined : { name: 'Search all photos', act: () => openAll(true) }}>
             No photos here match this filter.
-            {#if !allOpen}
-              <button class="link" onclick={() => openAll(true)}>Search all photos</button>
-            {/if}
-          </p>
+          </Empty>
         {:else if subfolders.length}
           <p class="note">No loose photos in this folder.</p>
         {:else if scanning}
-          <p class="note">Indexing the library...</p>
-        {:else if photosLoading}
-          <p class="note later">Loading...</p>
-        {:else}
-          <p class="note">No photos in this folder.</p>
+          <Empty Icon={Images}>Indexing the library</Empty>
+        {:else if !photosLoading}
+          <Empty Icon={Images}>No photos in this folder.</Empty>
         {/if}
       {/if}
     </div>
@@ -2508,9 +2519,6 @@
 
 <AddLibrary bind:this={addLibrary} onrestoring={pollSoon} />
 {#if libraries.opening}<Opening name={libraries.opening} />{/if}
-{#if editing === null && loupe === null && !viewing && !compare}
-  <LibraryNotice {away} {renamed} {restoring} onread={pollSoon} onmoved={(a) => void addLibrary?.lookFor(a)} />
-{/if}
 <SettingsDialog
   bind:this={settingsDialog}
   onadd={(library, marks) => addLibrary?.show(library, marks)}
@@ -2522,7 +2530,16 @@
   }}
 />
 <ExportDialog bind:this={exportDialog} />
-<SavedNotice />
+<Notices
+  {away}
+  {renamed}
+  {restoring}
+  browsing={editing === null && loupe === null && !viewing && !compare}
+  editing={editing !== null || slotOpen !== null}
+  path={crumbs.length > 0}
+  onread={pollSoon}
+  onmoved={(a) => void addLibrary?.lookFor(a)}
+/>
 <ImportDialog {libraryName} onshow={(id) => goTo(`#/f/${id}`)} />
 <ExcludeDialog bind:this={excludeDialog} onconfirm={exclude} />
 <KeywordsSheet bind:this={keywordsSheet} onchanged={keywordChanged} />
@@ -2577,10 +2594,6 @@
     height: 100%;
     overflow-y: auto;
     background: var(--stage);
-  }
-  .folders .note {
-    color: var(--stage-fg);
-    opacity: 0.7;
   }
   .resizing {
     cursor: col-resize;
@@ -2687,24 +2700,6 @@
     opacity: 0.7;
   }
   /* "Search all photos" after an empty result (0.11.0). */
-  .note .link {
-    margin-left: 6px;
-    padding: 4px 0;
-    color: var(--accent);
-    font-weight: 600;
-  }
-  /* Shown only if loading takes a while: a folder that loads in a blink
-     shows nothing in between, rather than a flash of "Loading...". The
-     delay is pure CSS, so there is no timer to clean up. */
-  .note.later {
-    animation: later 0s 500ms backwards;
-  }
-  @keyframes later {
-    from {
-      visibility: hidden;
-    }
-  }
-
   /* Phones: one column at a time. The folder list, or the grid with its
      breadcrumbs over it. */
   @media (max-width: 720px) {

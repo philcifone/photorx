@@ -52,7 +52,7 @@
   }
 </script>
 
-<div class="bar deck" role="toolbar" aria-label="Cull">
+<div class="bar deck" data-foot role="toolbar" aria-label="Cull">
   <div class="line">
   <div class="group" style:--n={2}>
     <button

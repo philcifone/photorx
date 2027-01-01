@@ -152,6 +152,27 @@ describe('an edit outlives', () => {
     expect(server.x(1)).toBe(0.5);
     expect(app.notSaving).toBe(true);
     expect(app.error).toBeTruthy();
+    // Not read yet, and another photo is opened: it is said there, by name.
+    const told: string[] = [];
+    app.ontrouble = (name, why) => void told.push(name, why);
+    void app.open(photo(2));
+    expect(app.error).toBeNull();
+    expect(told[0]).toBe(photo(1).name);
+    expect(told[1]).toContain('changed somewhere else');
+  });
+
+  it('a message about saving that was put away comes back when asked for', async () => {
+    server.elsewhere(1, 0.1);
+    const app = new App();
+    void app.open(photo(1));
+    await wait(1000);
+    server.elsewhere(1, 0.5);
+    change(app, 0.2);
+    await wait(60_000);
+    app.dismissError();
+    expect(app.notSaving).toBe(true);
+    app.sayUnsaved();
+    expect(app.error).toContain('changed somewhere else');
   });
 
   it('a step this build does not know, though the rest would open', async () => {

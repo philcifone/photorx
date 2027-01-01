@@ -1,5 +1,6 @@
 <!-- RX-UI: the export sheet, also in glitchRx, drifted. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ExportSize from 'rx-ui/ExportSize.svelte';
   import { type Print } from 'rx-ui/exportsize';
   import SliderRow from 'rx-ui/SliderRow.svelte';
@@ -275,7 +276,7 @@
       </select>
     </label>
     {#if formatError}
-      <p class="warn small note">{formatError}</p>
+      <Problem>{formatError}</Problem>
     {:else if setting === null && !chosen}
       <p class="dim small note">Choose a format to save. It is kept for every device; change it in Settings.</p>
     {/if}
@@ -317,9 +318,7 @@
         {@render slider('Quality', prefs.avifQuality, 1, 100, (v) => set({ avifQuality: v }))}
         {@render slider('Speed', prefs.avifSpeed, 1, 10, (v) => set({ avifSpeed: v }), '1 smallest, 10 fastest')}
         {#if !avifKeeps}
-          <p class="warn small">
-            AVIF cannot carry this photo's color profile, so colors may shift. TIFF, PNG, JPEG and WebP keep it.
-          </p>
+          <Problem mild>AVIF cannot carry this photo's color profile, so colors may shift. TIFF, PNG, JPEG and WebP keep it.</Problem>
         {/if}
       {/if}
       {#if app.canvasSize}
@@ -567,10 +566,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .warn {
-    color: var(--danger);
   }
 
   .buttons {
