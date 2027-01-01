@@ -396,8 +396,9 @@ works on a read-only library.
   saved or replaced leaves the dupe's edit alone. A `.snrx` is as any photo. A `.glrx` has
   none (403), as it is not edited here. A dupe exports as a `.phrx` as any photo does.
 - It has no sidecar (section 9): a sidecar is of a file, and has what the photo has.
-- In the page: Duplicate under a photo, or for the strip's, beside the thumbnail size for
-  the grid's selection, and Ctrl+D; of a RAW and JPEG shot, the file Edit opens. Edit's
+- In the page: Duplicate under a photo, or for the strip's, in the grid on the strip's
+  tab (the photos with the outline, or with none all), by a right click (a selected photo
+  stands for the selection), and Ctrl+D; of a RAW and JPEG shot, the file Edit opens. Edit's
   Export has Create a dupe: it starts from the edit as it stands, which stays open. In the grid dupes fold into their photo's cell (section 7).
   The open bottom bar says whose dupe one is, and removes it.
 
@@ -569,7 +570,8 @@ Views:
 - **Dupes** (3.10) fold into their photo's cell, or its stack's, under a badge of their own
   at the bottom right: a copy icon, with how many past one, and on a dupe its number. It
   unfolds them after the photo, apart from the RAW and JPEG label. They are never decided
-  with the photo. A filter that only a folded dupe matches shows the dupe.
+  with the photo. A filter that only a folded dupe matches shows the dupe; the Dupes
+  filter (`dupes=1`) shows dupes alone.
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,

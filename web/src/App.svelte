@@ -78,6 +78,7 @@
   import Loupe from './components/Loupe.svelte';
   import CardView from './components/CardView.svelte';
   import Compare from './components/Compare.svelte';
+  import ContextMenu, { type MenuItem } from './components/ContextMenu.svelte';
   import ImportDialog from './components/ImportDialog.svelte';
   import { importing } from './lib/import.svelte';
   import Editor from './components/Editor.svelte';
@@ -90,7 +91,7 @@
   import FilmKey from './components/FilmKey.svelte';
   import Strip from './components/Strip.svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import { Aperture, Columns2, Download, LayoutTemplate, X } from '@lucide/svelte';
+  import { Aperture, Columns2, Copy, Download, LayoutTemplate, X } from '@lucide/svelte';
   import { FOLDERS } from './lib/panelwidth';
   import Splitter from './components/Splitter.svelte';
   import PositionLine from './components/PositionLine.svelte';
@@ -209,8 +210,13 @@
     members
       ? bursted.cells.flatMap((p) => {
           if (stackFiles(p).some((f) => members!.has(f.id))) return [p];
-          const s = stacked.stackOf.get(p.id);
-          return s && !s.dupesOpen ? s.dupes.filter((d) => members!.has(d.id) && (!s.open || d.dupe_of === p.id)) : [];
+          // A folded burst holds every frame's, unfolded or not.
+          const b = bursted.burstOf.get(p.id);
+          const folded = !!b && !b.open;
+          return (folded ? b.frames : [p]).flatMap((f) => {
+            const s = stacked.stackOf.get(f.id);
+            return s && (folded || !s.dupesOpen) ? s.dupes.filter((d) => members!.has(d.id) && (!s.open || d.dupe_of === f.id)) : [];
+          });
         })
       : bursted.cells,
   );
@@ -1665,6 +1671,15 @@
     else delivery.tell(made.length === 1 ? made[0].name : `${made.length} dupes`, 'Duplicated, with an edit of its own');
   }
 
+  /** The grid's right click. On a selected photo it is for all that are selected. */
+  let menu = $state.raw<{ i: number; x: number; y: number } | null>(null);
+  const menuItems = $derived.by((): MenuItem[] => {
+    const p = menu && shown[menu.i];
+    if (!p) return [];
+    const on = selected.has(p.id) ? selectedOnes() : [toEdit(p)];
+    return [{ name: on.length > 1 ? `Duplicate ${on.length} photos` : 'Duplicate', Icon: Copy, run: () => void duplicate(on) }];
+  });
+
   /** Edit's Export: a dupe of the photo as it is edited now, which stays open. */
   async function dupeEdited(p: Photo) {
     await editApp.flush();
@@ -2169,7 +2184,6 @@
     off={!photos.length}
     head={strip.on ? selectHead : undefined}
     onclearselection={clearRing}
-    ondupe={(strip.on ? strip.photos.length : ring.size) ? () => void duplicate(selectedOnes()) : undefined}
   />
 {/snippet}
 
@@ -2184,7 +2198,7 @@
     {crumbs}
     onback={leavePhoto}
     count={onLayout || viewing || layouts.sizing ? 0 : lead && loupe === null ? lead.length + shown.length : importing.open !== null ? importing.cells.length : shown.length}
-    unit={!lead ? 'photos' : filter.edited ? 'shown' : lead.length === 1 ? 'layout' : 'layouts'}
+    unit={!lead ? 'photos' : filter.edited || filter.dupes ? 'shown' : lead.length === 1 ? 'layout' : 'layouts'}
     total={onLayout || viewing || layouts.sizing || lead ? null : members ? bursted.cells.length : null}
     away={onLayout || importing.open !== null || folderId !== null || editing !== null}
     version={serverVersion}
@@ -2349,6 +2363,7 @@
             onopen={openPhoto}
             {onchoose}
             {onhold}
+            onmenu={(i, x, y) => (menu = { i, x, y })}
             {onsweep}
             selecting={strip.on}
             {opening}
@@ -2372,7 +2387,7 @@
       {/if}
     </div>
     {#if strip.on && folderId !== null && importing.open === null}
-      <Strip bind:this={stripBar} onview={viewStrip} onadd={addPicked} onleave={toggleStrip} />
+      <Strip bind:this={stripBar} ondupe={(list) => void duplicate(list)} onview={viewStrip} onadd={addPicked} onleave={toggleStrip} />
     {/if}
   </main>
 </div>
@@ -2462,6 +2477,8 @@
     onexport={() => loupe !== null && exportThese([kept(shown[loupe])])}
   />
 {/if}
+
+{#if menu && menuItems.length}<ContextMenu x={menu.x} y={menu.y} items={menuItems} onclose={() => (menu = null)} />{/if}
 
 <!-- Over the grid and the photo view alike. -->
 {#if infoShown}

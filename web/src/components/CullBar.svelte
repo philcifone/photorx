@@ -11,7 +11,7 @@
      to that photo. Dimmed when there is nothing to undo.
 
      photoRx, where a view gives them: Turn, a quarter turn clockwise saved in
-     the photo's edit (lib/cullturn.ts), Keywords, Duplicate and Export. Two rows
+     the photo's edit (lib/cullturn.ts), Duplicate, Keywords and Export. Two rows
      on a phone, one on a desktop. -->
 <script lang="ts">
   import { Copy, Download, Flag, FlagOff, RotateCw, Star, Tag, Undo2 } from '@lucide/svelte';
@@ -54,7 +54,7 @@
 
 <div class="bar deck" role="toolbar" aria-label="Cull">
   <div class="line">
-  <div class="group">
+  <div class="group" style:--n={2}>
     <button
       class="key pick"
       class:on={decision.flag === 1}
@@ -79,7 +79,7 @@
     </button>
   </div>
 
-  <div class="group" role="radiogroup" aria-label="Stars">
+  <div class="group" style:--n={5} role="radiogroup" aria-label="Stars">
     {#each [1, 2, 3, 4, 5] as n (n)}
       <button
         class="key star"
@@ -96,8 +96,9 @@
     {/each}
   </div>
 
-  {#if onturn}
-  <div class="group">
+  {#if onturn || ondupe}
+  <div class="group" style:--n={Number(!!onturn) + Number(!!ondupe)}>
+    {#if onturn}
       <button
         class="key"
         class:pressing={presser.pressing === 'turn'}
@@ -107,12 +108,16 @@
       >
         <RotateCw size={19} strokeWidth={1.75} />
       </button>
+    {/if}
+    {#if ondupe}
+      <button class="key" class:pressing={presser.pressing === 'dupe'} aria-label="Duplicate (Ctrl+D)" title="Duplicate, to edit it another way (Ctrl+D)" {...key('dupe', ondupe)}><Copy size={18} strokeWidth={1.75} /></button>
+    {/if}
   </div>
   {/if}
   </div>
 
   <div class="line">
-  <div class="group" role="radiogroup" aria-label="Color label">
+  <div class="group" style:--n={5} role="radiogroup" aria-label="Color label">
     {#each COLORS as c, i (c)}
       <button
         class="key"
@@ -130,7 +135,7 @@
     {/each}
   </div>
 
-  <div class="group">
+  <div class="group" style:--n={1 + Number(!!onkeywords) + Number(!!onexport)}>
     <button
       class="key undo"
       class:pressing={presser.pressing === 'undo'}
@@ -143,9 +148,6 @@
     </button>
     {#if onkeywords}
       <button class="key" class:pressing={presser.pressing === 'keywords'} aria-label="Keywords" title="Keywords" {...key('keywords', onkeywords)}><Tag size={18} strokeWidth={1.75} /></button>
-    {/if}
-    {#if ondupe}
-      <button class="key" class:pressing={presser.pressing === 'dupe'} aria-label="Duplicate (Ctrl+D)" title="Duplicate, to edit it another way (Ctrl+D)" {...key('dupe', ondupe)}><Copy size={18} strokeWidth={1.75} /></button>
     {/if}
     {#if onexport}
       <button class="key" class:pressing={presser.pressing === 'export'} aria-label="Export" title="Export" {...key('export', onexport)}><Download size={18} strokeWidth={1.75} /></button>
@@ -204,26 +206,36 @@
     opacity: 0.4;
     cursor: default;
   }
-  /* Phones: slightly smaller keys, so each group stays on one line. */
-  @media (max-width: 430px) {
+  /* Two rows: both as wide as the deck, each group taking the room of its keys, so
+     the rows begin and end together however many keys each has. */
+  @media (max-width: 720px) {
     .bar {
-      padding: 8px 8px 10px;
+      --gap: 5px;
+      flex-wrap: nowrap;
+      flex-direction: column;
+      width: 100%;
+      padding: 10px 10px 12px;
     }
     .line {
-      gap: 11px;
+      gap: 10px;
     }
     .group {
-      gap: 4px;
+      flex: var(--n) 1 calc((var(--n) - 1) * var(--gap));
+      min-width: 0;
+      gap: var(--gap);
     }
     .key {
-      width: clamp(30px, 9.2vw, 36px);
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
       height: 38px;
+      padding: 0;
     }
   }
-  /* The narrowest: nine keys in the lower row. */
   @media (max-width: 359px) {
-    .group {
-      gap: 3px;
+    .bar {
+      --gap: 4px;
+      padding-inline: 8px;
     }
     .line {
       gap: 8px;

@@ -825,6 +825,12 @@
     max-width: 100%;
     border-radius: var(--radius-window);
   }
+  /* Where the keys are in two rows, they fill it (CullBar). */
+  @media (max-width: 720px) {
+    .dash {
+      width: min(100%, 440px);
+    }
+  }
   .dash :global(.bar) {
     background: none;
     box-shadow: none;

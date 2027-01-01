@@ -21,6 +21,8 @@ export interface Filter {
   /** Layouts, which the grid then shows; alone, no photos. With `edited`, both:
    *  what was made here. */
   layouts?: boolean;
+  /** Dupes, without the photos they are of. */
+  dupes?: boolean;
   /** Photos with this keyword or one under it (`travel` shows
    *  `travel/dc` too). Which photos those are comes from the server. */
   keyword?: string;
@@ -58,6 +60,8 @@ export interface Findable {
   taken_at?: string | null;
   /** When its edit last changed; null or absent: no edit. */
   edited?: number | null;
+  /** The photo it is a dupe of. */
+  dupe_of?: number | null;
 }
 
 /** Camera raws: one file type, RAW, in the Find sheet. */
@@ -127,7 +131,7 @@ export function findSummary(f: Filter): string {
 export const NO_FILTER: Filter = { flag: 'all', colors: [], stars: 0 };
 
 export function isActive(f: Filter): boolean {
-  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.edited || !!f.layouts || !!f.keyword || finds(f);
+  return f.flag !== 'all' || f.colors.length > 0 || f.stars > 0 || !!f.edited || !!f.layouts || !!f.dupes || !!f.keyword || finds(f);
 }
 
 /** Which parts of the filter a photo fails (`find`: the Find sheet's). */
@@ -144,7 +148,11 @@ export function mismatch<P extends Decision & Findable>(p: P, f: Filter, judge: 
   const flag = want !== null && p.flag !== want;
   const color = f.colors.length > 0 && !(p.color && f.colors.includes(p.color));
   const stars = p.rating < f.stars;
-  const edited = f.edited ? !(judge.files?.(p) ?? [p]).some((x) => x.edited) : !!f.layouts;
+  // What was made here: edits, dupes, and layouts, which alone leave no photos.
+  const edited =
+    (!!f.edited && !(judge.files?.(p) ?? [p]).some((x) => x.edited)) ||
+    (!!f.dupes && p.dupe_of == null) ||
+    (!!f.layouts && !f.edited && !f.dupes);
   const keyword = !!f.keyword && !!judge.tagged && !judge.tagged(p);
   const find = finds(f) && !findMatches(p, f, judge);
   return flag || color || stars || edited || keyword || find ? { flag, color, stars, edited, keyword, find } : null;
@@ -163,6 +171,7 @@ export function toQuery(f: Filter): string {
   if (f.stars > 0) parts.push(`stars=${f.stars}`);
   if (f.edited) parts.push('edited=1');
   if (f.layouts) parts.push('layouts=1');
+  if (f.dupes) parts.push('dupes=1');
   if (f.keyword) parts.push(`keyword=${encodeURIComponent(f.keyword)}`);
   // The Find sheet's (0.11.0): words, types, then each camera and lens as
   // a key of its own (their names may hold commas), then the dates.
@@ -202,6 +211,7 @@ export function fromQuery(q: string): Filter {
     stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : 0,
     ...(params.get('edited') === '1' ? { edited: true } : {}),
     ...(params.get('layouts') === '1' ? { layouts: true } : {}),
+    ...(params.get('dupes') === '1' ? { dupes: true } : {}),
     ...(keyword ? { keyword } : {}),
     ...(text ? { text } : {}),
     ...(types.length ? { types } : {}),

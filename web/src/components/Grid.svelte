@@ -44,6 +44,7 @@
     opening = null,
     onchoose = (i) => onopen(i),
     onhold,
+    onmenu,
     onsweep,
     marked = false,
     under = () => null,
@@ -98,6 +99,8 @@
     onchoose?: (index: number, how: Choose) => void;
     /** A cell was held down by a finger: start select mode on it. */
     onhold?: (index: number) => void;
+    /** A right click on a cell, or the keyboard's menu key: where. */
+    onmenu?: (index: number, x: number, y: number) => void;
     /** A drag across the grid (0.11.0): select the run of cells from
      *  `from` to `to`, added to what was selected when it began if `add`.
      *  `phase` says whether it is starting (note the selection), moving,
@@ -628,7 +631,11 @@
           onpointermove={wandered}
           onpointerup={letGo}
           onpointercancel={letGo}
-          oncontextmenu={(e) => touched && e.preventDefault()}
+          oncontextmenu={(e) => {
+            if (!touched && e.shiftKey) return; // the browser's own
+            e.preventDefault();
+            if (!touched) onmenu?.(i, e.clientX, e.clientY);
+          }}
           onclick={(e) => chosen(i, e)}
         >
           <span class="frame">

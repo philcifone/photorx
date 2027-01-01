@@ -6,27 +6,30 @@
 <script lang="ts">
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
   import X from '@lucide/svelte/icons/x';
   import { onDestroy } from 'svelte';
   import { prefersReducedMotion, Spring } from 'svelte/motion';
   import { TAB } from '../editor/lib/edgetab';
   import { thumbOf } from '../layouts/api';
   import { layouts } from '../layouts/layouts.svelte';
-  import { thumbUrl } from '../lib/api';
+  import { thumbUrl, type Photo } from '../lib/api';
   import { strip } from '../lib/strip.svelte';
   import { tuck } from '../lib/tuck';
   import { keyOf, marked, takenOff } from '../lib/strip';
   import FilmStrip from './FilmStrip.svelte';
+  import KeyWell from './KeyWell.svelte';
+  import StripTab from './StripTab.svelte';
 
-  let { onview, onadd, onleave }: { onview: () => void; /** They are for a layout: put them on it. */ onadd: () => void; /** Put it away. */ onleave: () => void } = $props();
+  let { onview, onadd, onleave, ondupe }: { onview: () => void; /** Duplicate these. */ ondupe: (photos: Photo[]) => void; /** They are for a layout: put them on it. */ onadd: () => void; /** Put it away. */ onleave: () => void } = $props();
 
   // The X tab gives under the finger as the add tab does (EdgeTab): by as much
   // of its height, on the same spring.
   const TAB_H = 32;
+  const [QUICK_W, QUICK_H] = [134, 44];
   const tall = new Spring<number>(TAB_H, { stiffness: 0.3, damping: 0.7 });
   const press = (on: boolean) => tall.set(on ? (TAB_H * TAB.pressed) / TAB.width : TAB_H, { instant: prefersReducedMotion.current });
   const top = $derived(+(TAB_H - tall.current).toFixed(2));
-  const outline = $derived(`M 0 32 C 12.6 32 10.4 ${top} 23 ${top} L 37 ${top} C 49.6 ${top} 47.4 32 60 32 Z`);
 
   /** The strip waits for it to spring back, or it would never be seen to. */
   const SPRING_MS = 130;
@@ -68,6 +71,11 @@
     focus = next && keyOf(next.list[next.at]);
     marks = next?.many ?? NONE;
   }
+  /** What the tab's key works on: the photos with the outline, or with none all. */
+  const inHand = $derived(
+    strip.photos.filter((e) => (many.size ? many.has(keyOf(e)) : at < 0 || keyOf(e) === keys[at])).map((e) => e.one),
+  );
+
   /** The outline away (Escape): whether there was one. */
   export function letGo(): boolean {
     const had = at >= 0 || many.size > 0;
@@ -82,26 +90,21 @@
     <!-- The add tab's shape and shading (editor's EdgeTab) on its side, small:
          it comes out from behind the strip. -->
     <button class="tab away" onclick={away} onpointerdown={() => press(true)} onpointerup={() => press(false)} onpointercancel={() => press(false)} onpointerleave={() => press(false)} title="Stop selecting (Escape)" aria-label="Put the strip away">
-      <svg viewBox="0 0 60 32" aria-hidden="true">
-        <defs>
-          <linearGradient id="away-dome" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" class="up-top" />
-            <stop offset="0.5" class="no-light" />
-            <stop offset="0.5" class="no-shade" />
-            <stop offset="1" class="up-foot" />
-          </linearGradient>
-          <linearGradient id="away-lit" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="26">
-            <stop offset="0" class="lit-top" />
-            <stop offset="1" class="no-light" />
-          </linearGradient>
-          <clipPath id="away-clip"><path d={outline} /></clipPath>
-        </defs>
-        <path class="face" d={outline} />
-        <path fill="url(#away-dome)" d={outline} />
-        <path fill="none" stroke="url(#away-lit)" stroke-width="2" clip-path="url(#away-clip)" d={outline} />
-      </svg>
+      <StripTab id="away" w={60} h={TAB_H} {top} />
       <span class="glyph" style:translate="0 {top / 2}px"><X size={18} strokeWidth={2.5} /></span>
     </button>
+  {/if}
+  {#if strip.photos.length && !layouts.adding}
+    <!-- Quick keys, in a well on a tab of the strip's own deck. -->
+    {@const says = inHand.length === 1 ? `Duplicate ${inHand[0].name}` : `Duplicate ${inHand.length} photos`}
+    <div class="tab quick">
+      <StripTab id="quick" w={QUICK_W} h={QUICK_H} />
+      <div class="in">
+        <KeyWell square>
+          <button class="tool raised" disabled={!inHand.length} onclick={() => ondupe(inHand)} title={says} aria-label={says}><Copy size={17} strokeWidth={1.75} /></button>
+        </KeyWell>
+      </div>
+    </div>
   {/if}
   <FilmStrip
     list={drawn}
@@ -163,13 +166,31 @@
     inset: -10px 0 0;
   }
 
-  .away > svg:first-child {
+  .quick {
+    --face: var(--deck);
+    --under: var(--deck);
+    --light: 255 255 255;
+    --shade: 0 0 0;
+    --curve: var(--name-curve);
+    --lit: var(--name-lit);
     position: absolute;
-    inset: 0;
+    z-index: -1;
+    right: 8px;
+    bottom: calc(100% - 1.5px);
+    width: 134px;
+    height: 44px;
   }
 
-  .face {
-    fill: var(--accent);
+  .in {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 100%;
+  }
+
+  .in :global(.tool) {
+    width: 48px;
+    min-height: 28px;
   }
 
   .glyph {

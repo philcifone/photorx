@@ -34,7 +34,6 @@
     height = $bindable(0),
     selectedCount = 0,
     onclearselection = () => {},
-    ondupe,
     off = false,
     head,
   }: {
@@ -60,8 +59,6 @@
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
     onclearselection?: () => void;
-    /** Duplicate what is selected; absent with nothing selected. */
-    ondupe?: () => void;
     /** The rows rest, dimmed and out of reach: a folder with no photos of its own. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
@@ -119,6 +116,21 @@
   {#if isActive(filter)}
     <button class="link" onclick={() => onchange(NO_FILTER)}>Clear</button>
   {/if}
+{/snippet}
+
+<!-- Dupes only: the grid badge's icon. Last in its row: after the size on a
+     desktop, after Find on a phone. -->
+{#snippet dupes()}
+  <button
+    class="raised glow editedkey"
+    class:lit={filter.dupes}
+    aria-pressed={!!filter.dupes}
+    aria-label="Dupes"
+    title="Dupes only"
+    onclick={() => onchange({ ...filter, dupes: filter.dupes ? undefined : true })}
+  >
+    <Copy size={18} strokeWidth={1.75} />
+  </button>
 {/snippet}
 
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
@@ -255,6 +267,7 @@
     <Search size={17} strokeWidth={1.75} />
     {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
   </button>
+  <span class="narrow-only dupekey">{@render dupes()}</span>
   <!-- On a phone here, where it moves nothing. -->
   <span class="narrow-only clear">{@render clear()}</span>
   </div>
@@ -275,9 +288,7 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
-    <button class="key icon dupekey" disabled={!ondupe} title={ondupe ? 'Duplicate (Ctrl+D)' : 'Duplicate: select a photo first'} aria-label="Duplicate" onclick={() => ondupe?.()}>
-      <Copy size={17} strokeWidth={1.75} />
-    </button>
+    <span class="wide-only">{@render dupes()}</span>
   </span>
 </div>
 </div>
@@ -428,12 +439,7 @@
   .size {
     width: 120px;
   }
-  .dupekey {
-    width: 40px;
-    padding: 0;
-  }
   @media not ((hover: hover) and (pointer: fine)) {
-    .dupekey,
     .size {
       display: none;
     }
@@ -515,6 +521,10 @@
       justify-content: center;
       max-width: none;
       padding: 0 6px;
+    }
+    .dupekey {
+      flex: 1 1 0;
+      min-width: 32px;
     }
     .clear {
       flex: none;

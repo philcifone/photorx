@@ -43,7 +43,7 @@ Updated 2026-12-31.
   photo card, Size on shapes, Opacity on everything, a card that says when photoRx cannot
   open a file, one edit for a photo, in the library and on every layout, and dupes: Duplicate
   under a photo (Ctrl+D) for a second edit, without copying the file. Newest: a dupe badge of its own on the
-  grid, Duplicate beside the thumbnail size, and Create a dupe in Edit's Export. Merges when Phil says.
+  grid, a Dupes filter, Duplicate on the strip's tab and by right click, and Create a dupe in Edit's Export. Merges when Phil says.
 
 ## Watching
 
