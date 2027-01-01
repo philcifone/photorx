@@ -54,7 +54,7 @@
   import { anyUnsaved, settled } from './editor/lib/saves';
   import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
-  import { burstView, stackView } from './lib/group';
+  import { burstView, dupesView, stackView } from './lib/group';
   import { moveCursor } from './lib/gridnav';
   import { choose, type Choose, keepShown, sweep } from './lib/select';
   import { strip } from './lib/strip.svelte';
@@ -210,7 +210,7 @@
       ? bursted.cells.flatMap((p) => {
           if (stackFiles(p).some((f) => members!.has(f.id))) return [p];
           const s = stacked.stackOf.get(p.id);
-          return s && !s.open ? s.dupes.filter((d) => members!.has(d.id)) : [];
+          return s && !s.dupesOpen ? s.dupes.filter((d) => members!.has(d.id) && (!s.open || d.dupe_of === p.id)) : [];
         })
       : bursted.cells,
   );
@@ -259,11 +259,16 @@
   /** How the grid draws a cell's group, if it is in one. */
   function groupOf(p: Photo) {
     const b = bursted.burstOf.get(p.id);
-    const s = stacked.stackOf.get(p.id) ?? stacked.dupeIn.get(p.id);
-    // In an unfolded burst a frame's dupes can be unfolded; then its label folds
-    // the burst, and theirs fold them.
-    if (b && !(b.open && s?.dupes.length && !s.open)) return burstView(b);
+    if (b) return burstView(b);
+    const s = stacked.stackOf.get(p.id);
     return s ? stackView(s, p) : null;
+  }
+
+  /** Its dupes' badge. Folded burst frames keep theirs to themselves. */
+  function dupesOf(p: Photo) {
+    const b = bursted.burstOf.get(p.id);
+    const s = stacked.stackOf.get(p.id) ?? stacked.dupeIn.get(p.id);
+    return s && !(b && !b.open) ? dupesView(s, p) : null;
   }
 
   /** Open or close a stack or burst in the grid, keeping the highlight on
@@ -1615,7 +1620,12 @@
 
   /** Turn the selected photos (the select bar, and [ ] in the grid). */
   function turnSelected(dir: 1 | -1) {
-    turnPhotos(strip.on ? strip.photos.map((e) => e.one) : shown.filter((p) => ring.has(p.id)).map(toEdit), dir);
+    turnPhotos(selectedOnes(), dir);
+  }
+
+  /** The file each selected cell is edited by. */
+  function selectedOnes(): Photo[] {
+    return strip.on ? strip.photos.map((e) => e.one) : shown.filter((p) => ring.has(p.id)).map(toEdit);
   }
 
   // --- dupes (SPEC 3.10) ------------------------------------------------------
@@ -1623,8 +1633,9 @@
   // A dupe is one more entry for a photo's file, made from how it is now, with an
   // edit and marks of its own from then on. In the grid it folds into its photo.
 
-  /** Duplicate these, of a RAW and JPEG shot the file Edit opens. */
-  async function duplicate(chosen: Photo[]) {
+  /** Duplicate these, of a RAW and JPEG shot the file Edit opens. `stay`: the photo
+   *  in view stays in view, rather than its new dupe. */
+  async function duplicate(chosen: Photo[], stay = false) {
     const from = chosen.filter(editable);
     sayLeftOut(chosen);
     if (!from.length) return;
@@ -1647,11 +1658,18 @@
     if (members) members = new Set([...members, ...mine.map((d) => d.id)]);
     // Unfolded, so they are seen; and one made from an open photo is next to it.
     const at = loupe;
-    openStacks = new Set([...openStacks, ...mine.map((d) => stacked.dupeIn.get(d.id)!.key)]);
+    openStacks = new Set([...openStacks, ...mine.map((d) => stacked.dupeIn.get(d.id)!.dupesKey)]);
     const i = mine.length ? cellWith(mine[0].id) : -1;
     // Then its name says it; a notice would lie over the keys.
-    if (at !== null && loupe === at && !viewing && i >= 0) movePhoto(i);
+    if (!stay && at !== null && loupe === at && !viewing && i >= 0) movePhoto(i);
     else delivery.tell(made.length === 1 ? made[0].name : `${made.length} dupes`, 'Duplicated, with an edit of its own');
+  }
+
+  /** Edit's Export: a dupe of the photo as it is edited now, which stays open. */
+  async function dupeEdited(p: Photo) {
+    await editApp.flush();
+    if (editApp.notSaving) return; // it said so; a dupe would start from an older edit
+    await duplicate([p], true);
   }
 
   /** What the bottom bar says of a dupe. */
@@ -1840,6 +1858,14 @@
       if (document.querySelector('dialog[open]') || target?.closest('input, textarea')) return;
       e.preventDefault();
       selectAll();
+      return;
+    }
+    // Ctrl+D (Cmd+D): duplicate what is selected, rather than a bookmark.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyD') {
+      const target = e.target as HTMLElement | null;
+      if (document.querySelector('dialog[open]') || target?.closest('input, textarea')) return;
+      e.preventDefault();
+      if (!e.repeat) void duplicate(selectedOnes());
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -2143,6 +2169,7 @@
     off={!photos.length}
     head={strip.on ? selectHead : undefined}
     onclearselection={clearRing}
+    ondupe={(strip.on ? strip.photos.length : ring.size) ? () => void duplicate(selectedOnes()) : undefined}
   />
 {/snippet}
 
@@ -2313,6 +2340,7 @@
             onnew={layouts.adding ? undefined : () => (strip.on ? layOut(...forLayout()) : layOut([]))}
             labels={settings.labels}
             {groupOf}
+            {dupesOf}
             ontoggle={toggleGroup}
             cell={gridSize.cell}
             oncell={setCell}
@@ -2354,7 +2382,7 @@
 {/snippet}
 
 {#if slotOpen}
-  <Editor bind:this={editor} photos={[slotOpen.photo]} index={0} onmove={() => {}} onclose={closeSlot} onsaved={editSaved} version={serverVersion} preview={slotOpen.preview} />
+  <Editor bind:this={editor} photos={[slotOpen.photo]} index={0} onmove={() => {}} onclose={closeSlot} onsaved={editSaved} ondupe={dupeEdited} version={serverVersion} preview={slotOpen.preview} />
 {:else if onLayout}
   <LayoutPage onadd={pickMore} onedit={editSlot} onleave={leavePhoto} ondelete={deleteLayout} />
 {:else if editing !== null && editPhotos[editing]}
@@ -2365,6 +2393,7 @@
     onmove={(i) => (editing = i)}
     onclose={closeEdit}
     onsaved={editSaved}
+    ondupe={dupeEdited}
     version={serverVersion}
   />
 {:else if compare}

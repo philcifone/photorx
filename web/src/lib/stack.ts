@@ -15,8 +15,8 @@
 //
 // Dupes (SPEC 3.10) fold into their photo's cell too, or its stack's, but are never
 // decided with it: a dupe is another picture, with an edit and stars of its own.
-// They are the stack's `dupes`, not its `files`, and a photo with dupes is a stack
-// of one file.
+// They are the stack's `dupes`, not its `files`, and unfold on their own, by a badge
+// of their own. A photo with dupes is a stack of one file.
 //
 // Projects (.glrx, .phrx, .snrx) never stack (Phil, 2026-12-04): a project
 // is the editable document, not another format of the shot, and a picture
@@ -31,10 +31,12 @@ import { RAW_KINDS } from './filter';
 export interface Stack {
   key: string;
   files: Photo[];
-  /** Their dupes, in the order they were made. */
-  dupes: Photo[];
   /** Expanded in the grid: its files show as cells of their own. */
   open: boolean;
+  /** Their dupes, in the order they were made, which unfold apart from the files. */
+  dupes: Photo[];
+  dupesKey: string;
+  dupesOpen: boolean;
 }
 
 /** Which file is the cover, best first. Kinds not listed come after. */
@@ -105,6 +107,7 @@ export function stack(photos: Photo[], open: ReadonlySet<string>, pairs = true):
     if (g) g.push(p);
     else groups.set(k, [p]);
   }
+  const noDupes = (key: string) => ({ dupes: [], dupesKey: `dupes:${key}`, dupesOpen: open.has(`dupes:${key}`) });
   const stackOf = new Map<number, Stack>();
   const dupeIn = new Map<number, Stack>();
   for (const [key, named] of groups) {
@@ -120,35 +123,33 @@ export function stack(photos: Photo[], open: ReadonlySet<string>, pairs = true):
       sorted.splice(sorted.indexOf(e), 1);
       sorted.unshift(e);
     }
-    const s: Stack = { key, files: sorted, dupes: [], open: open.has(key) };
+    const s: Stack = { key, files: sorted, open: open.has(key), ...noDupes(key) };
     for (const f of files) stackOf.set(f.id, s);
   }
   for (const [id, list] of dupes) {
     let s = stackOf.get(id);
     if (!s) {
-      const key = `dupes:${id}`;
-      s = { key, files: [byId.get(id)!], dupes: [], open: open.has(key) };
+      s = { key: String(id), files: [byId.get(id)!], open: false, ...noDupes(String(id)) };
       stackOf.set(id, s);
     }
     s.dupes = [...s.dupes, ...list].sort((a, b) => a.id - b.id);
     for (const d of list) dupeIn.set(d.id, s);
   }
   const cells: Photo[] = [];
-  const placed = new Set<string>();
+  const placed = new Map<string, number>(); // how many of a stack's files
   for (const p of photos) {
     if (isDupe(p)) continue; // after its photo
     const s = stackOf.get(p.id);
-    if (!s) cells.push(p);
-    else if (s.open) {
+    if (!s) {
       cells.push(p);
-      placed.add(`${s.key}\u0000${p.id}`);
-      // All its files first, wherever in the list they are, then the dupes.
-      if (s.files.every((f) => placed.has(`${s.key}\u0000${f.id}`))) cells.push(...s.dupes);
+      continue;
     }
-    else if (!placed.has(s.key)) {
-      placed.add(s.key);
-      cells.push(s.files[0]);
-    }
+    const n = (placed.get(s.key) ?? 0) + 1;
+    placed.set(s.key, n);
+    if (s.open) cells.push(p);
+    else if (n === 1) cells.push(s.files[0]);
+    // The dupes come after the last of its cells.
+    if (s.dupesOpen && n === (s.open ? s.files.length : 1)) cells.push(...s.dupes);
   }
   return { cells, stackOf, dupeIn };
 }

@@ -10,7 +10,7 @@
   import { askWhy, opens } from '../lib/theirs';
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
-  import { Aperture, Flag, FlagOff, LayoutTemplate, Plus, Star } from '@lucide/svelte';
+  import { Aperture, Copy, Flag, FlagOff, LayoutTemplate, Plus, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import type { Mismatch } from '../lib/filter';
@@ -30,6 +30,7 @@
     mismatchOf = () => null,
     labels = [],
     groupOf = () => null,
+    dupesOf = () => null,
     ontoggle = () => {},
     cell = null,
     oncell = () => {},
@@ -69,6 +70,8 @@
     /** The stack or burst a photo stands for or belongs to (D-22, D-46):
      *  a closed one is drawn as a pile, with its label in the corner. */
     groupOf?: (p: Photo) => GroupView | null;
+    /** Its dupes' badge, at the photo's bottom right. */
+    dupesOf?: (p: Photo) => GroupView | null;
     /** A group's label was tapped: open or close it. */
     ontoggle?: (key: string) => void;
     /** The chosen cell width in px, or null for the usual rule. */
@@ -119,7 +122,8 @@
   } = $props();
 
   // Layouts unfolded are cells between the photos' (lib/under.ts): after the
-  // photo, or the last file of its RAW and JPEG shot when that is unfolded too.
+  // photo, or the last file of its RAW and JPEG shot, or its last dupe, when those
+  // are unfolded too.
   const extras = $derived.by(() => {
     const out: { after: number; n: number; list: Listed[]; photo: Photo }[] = [];
     if (!anyUnder) return out;
@@ -127,8 +131,12 @@
       const u = under(photo);
       if (!u?.open) return;
       const g = groupOf(photo);
+      const files = g?.open && !g.key.startsWith('burst:') ? g.key : null;
+      const d = dupesOf(photo);
+      const dupes = d?.open ? d.key : null;
+      const same = (p: Photo | undefined) => !!p && ((files && groupOf(p)?.key === files) || (dupes && dupesOf(p)?.key === dupes));
       let after = i;
-      if (g?.open && !g.key.startsWith('burst:')) while (after + 1 < photos.length && groupOf(photos[after + 1])?.key === g.key) after++;
+      while (same(photos[after + 1])) after++;
       const last = out.at(-1);
       if (last?.after === after) {
         last.list = [...new Set([...last.list, ...u.list])];
@@ -584,7 +592,7 @@
                     if (img.naturalHeight) shapes.set(-layout.id, img.naturalWidth / img.naturalHeight);
                   }}
                 />
-                {#if at}<span class="kind left open" style:top={at.top} style:left={at.right}><LayoutTemplate size={13} strokeWidth={2} /></span>{/if}
+                {#if at}<span class="kind left icon open" style:top={at.top} style:left={at.right}><LayoutTemplate size={13} strokeWidth={2} /></span>{/if}
               </span>
             </span>
             <span class="marks name">{layout.name}</span>
@@ -602,7 +610,8 @@
       {@const g = groupOf(photo)}
       {@const label = g ? null : labelOf(photo)}
       {@const l = under(photo)}
-      {@const at = g || label || l ? corner(photo.id) : null}
+      {@const d = dupesOf(photo)}
+      {@const at = g || label || l || d ? corner(photo.id) : null}
       <div class="slot">
         <button
           class="cell"
@@ -708,13 +717,23 @@
             </span>
           </span>
         {/if}
+        {#if d && at && !failed.has(photo.id)}
+          <!-- Its dupes, at the bottom: shown and folded apart from the RAW and JPEG. -->
+          <span class="over">
+            <span class="pile">
+              <button class={['kind stack icon', { open: d.open }]} style:bottom={at.top} style:right={at.right} title={d.title} aria-label={d.title} aria-expanded={d.open} onclick={() => ontoggle(d.key)}
+                ><Copy size={13} strokeWidth={2} />{d.label}</button
+              >
+            </span>
+          </span>
+        {/if}
         {#if l && at && !failed.has(photo.id)}
           <!-- Its layouts, at the other corner: a key of its own, so both can be
                open at once. -->
           {@const says = `${l.list.length === 1 ? 'A layout' : `${l.list.length} layouts`} with this photo: ${l.open ? 'fold back' : 'show'}`}
           <span class="over">
             <span class="pile">
-              <button class={['kind stack left', { open: l.open }]} style:top={at.top} style:left={at.right} title={says} aria-label={says} aria-expanded={l.open} onclick={() => onunder(photo)}
+              <button class={['kind stack left icon', { open: l.open }]} style:top={at.top} style:left={at.right} title={says} aria-label={says} aria-expanded={l.open} onclick={() => onunder(photo)}
                 ><LayoutTemplate size={13} strokeWidth={2} />{l.list.length > 1 ? l.list.length : ''}</button
               >
             </span>
@@ -889,8 +908,8 @@
     /* A bigger target than it looks. */
     outline: 6px solid transparent;
   }
-  /* Layouts: an icon, as tall as the words of the other label. */
-  .kind.left {
+  /* Layouts and dupes: an icon, as tall as the words of the other label. */
+  .kind.icon {
     display: flex;
     align-items: center;
     gap: 3px;

@@ -182,7 +182,7 @@ time. Choose a folder, open a photo, and cull.
 | I | Photo details |
 | Z | Zoom to 100% and back (the photo view and compare) |
 | C | Compare the photo with the next |
-| Ctrl+D | In the photo view: duplicate the photo |
+| Ctrl+D | Duplicate the photo, or the selected ones |
 | Left / Right, Tab | In compare: keep that side; choose the side the keys act on |
 
 On a phone, in the photo view: tap the left or right quarter of the photo

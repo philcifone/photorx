@@ -42,7 +42,8 @@ Updated 2026-12-31.
   layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Since then: things beside the page, a smaller
   photo card, Size on shapes, Opacity on everything, a card that says when photoRx cannot
   open a file, one edit for a photo, in the library and on every layout, and dupes: Duplicate
-  under a photo (Ctrl+D) for a second edit, without copying the file. Phil's next notes come after trying these.
+  under a photo (Ctrl+D) for a second edit, without copying the file. Newest: a dupe badge of its own on the
+  grid, Duplicate beside the thumbnail size, and Create a dupe in Edit's Export. Merges when Phil says.
 
 ## Watching
 
@@ -68,9 +69,16 @@ Updated 2026-12-31.
 
 ## Next up
 
-- **0.21.0** (ROADMAP): Layouts, a place to lay out several photos. Picked; brief:
-  `docs/briefs/layouts.md`.
-- Then the design system: one of each in the three apps (ROADMAP).
+Before 0.21.0 goes out, in this order, each on its own branch from `main`:
+
+1. `error-message-style-gallery-ui-tweak`: Settings in groups, each with an icon and a Young
+   Serif heading; the app's messages (`docs/options/messages/`); Edit's Export page put in
+   order; and the start of the style gallery in `rx-ui` (ROADMAP, the design system). Only
+   photoRx changes; glitchRx and scanRx take from the gallery when Phil updates them.
+2. `bug-bash`: everything new since 0.20.1, gone through on a phone and a desktop.
+3. The release: SPEC section 16, CHANGELOG, `just layers`, Phil's words, `docs/release.md`.
+
+After it, the rest of the design system (ROADMAP).
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
 
 ## Open questions

@@ -28,6 +28,7 @@
   // on this device. One name, at the top, for every way of saving: it
   // suggests the name the photo was last exported under, or NAME-edit the
   // first time, until it is typed over.
+  import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
   import Save from '@lucide/svelte/icons/save';
   import Folder from '@lucide/svelte/icons/folder';
@@ -40,6 +41,11 @@
   import FolderPicker from '../../components/FolderPicker.svelte';
   import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { getSettings, SAVE_FORMATS, updateSettings, type SaveFormat } from '../../lib/api';
+
+  let { ondupe }: {
+    /** Create a dupe of the photo in the library, with this edit (SPEC 3.10). */
+    ondupe: () => void;
+  } = $props();
 
   const PREFS_KEY = 'photorx.export';
 
@@ -383,6 +389,16 @@
         <SwitchKey on={withRecipe} label="Also save the setlist beside it" onclick={() => (withRecipe = !withRecipe)} />
       </label>
     {/if}
+
+    <h3 class="section-label">Create a dupe in the library</h3>
+    <section class="group">
+      <p class="dim small">A second entry for this photo, starting from this edit. No file is made, and the one you are editing stays open.</p>
+      <div class="buttons">
+        <button class="button primary" onclick={() => run(async () => ondupe())} disabled={!doc || app.notSaving}>
+          <Copy size={18} strokeWidth={2} /> Create a dupe
+        </button>
+      </div>
+    </section>
 
     <h3 class="section-label">Setlist</h3>
     <section class="group">

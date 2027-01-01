@@ -76,6 +76,7 @@
     onmove,
     onclose,
     onsaved,
+    ondupe,
     version = '',
     preview,
   }: {
@@ -86,6 +87,8 @@
     onclose: () => void;
     /** An edit was saved (or removed: null), for the grid's thumbnail. */
     onsaved: (id: number, edited: number | null) => void;
+    /** Export's Create a dupe. */
+    ondupe: (p: Photo) => void;
     /** The running server's version, shown in the bottom bar as glitchRx does. */
     version?: string;
     /** The picture to show first, when it is not the library's edit. */
@@ -775,7 +778,7 @@
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
-  <ExportDialog bind:this={exportDialog} />
+  <ExportDialog bind:this={exportDialog} ondupe={() => ondupe(photo)} />
   <SaveViewer />
   <TakenDialog />
 </section>

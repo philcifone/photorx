@@ -29,7 +29,12 @@ entry for the same photo, `DSCF0861-dupe_1`, that starts from the edit you have 
 goes its own way. It has its own stars, flag and keywords, can go on a layout, and
 exports like any photo. No file is copied, so a dupe takes almost no room.
 
-In the grid, dupes fold into their photo; tap its label to see them. To remove one, open
+You can also select photos in the grid and press Duplicate at the right end of the bar
+above it (Ctrl+D), or choose **Create a dupe** in Edit's Export, which keeps the photo
+you are editing open.
+
+In the grid, dupes fold into their photo; tap the copy badge at its bottom right to see
+them. To remove one, open
 the bottom bar on it and press the trash can. The photo stays.
 
 A photo on a layout shows the edit it has in your library, so changing that edit changes

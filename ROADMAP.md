@@ -46,7 +46,7 @@ because it was quicker that day; the rule against it is DRY, "don't repeat yours
   slides up at the foot (`SavedNotice`), as on a glitchRx project's Edit key.
 - ○ **2. Phil picks,** kind by kind, as an options round: the one to keep, or several with
   when each is used, and where a tool may differ. Two that only look alike stay two.
-- ○ **3. The gallery:** a page in `rx-ui` that shows every approved piece, live, light and
+- ○ **3. The gallery** (started before 0.21.0 goes out, with photoRx's pieces): a page in `rx-ui` that shows every approved piece, live, light and
   dark, phone and desktop, with its name and when to use it.
 - ○ **4. The rules:** one short file beside the gallery for page arrangements and standards
   (such as Edit and X at the top right). `~/.claude/design.md` points to it, and a new

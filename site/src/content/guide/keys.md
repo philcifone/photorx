@@ -23,6 +23,7 @@
 | Ctrl+A (Cmd+A) | Select every photo shown |
 | / | Open Find |
 | E | Edit the highlighted photo |
+| Ctrl+D (Cmd+D) | Duplicate the selected photos |
 
 With a mouse: click to highlight, double-click to open, Shift-click to
 select a run (Shift-click a selected photo to take it out), Ctrl-click

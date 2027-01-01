@@ -14,7 +14,7 @@
      (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Aperture, CircleSlash, Flag, FlagOff, LayoutTemplate, Search, Star, Tag } from '@lucide/svelte';
+  import { Aperture, CircleSlash, Copy, Flag, FlagOff, LayoutTemplate, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
@@ -34,6 +34,7 @@
     height = $bindable(0),
     selectedCount = 0,
     onclearselection = () => {},
+    ondupe,
     off = false,
     head,
   }: {
@@ -59,6 +60,8 @@
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
     onclearselection?: () => void;
+    /** Duplicate what is selected; absent with nothing selected. */
+    ondupe?: () => void;
     /** The rows rest, dimmed and out of reach: a folder with no photos of its own. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
@@ -272,6 +275,9 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
+    <button class="key icon dupekey" disabled={!ondupe} title={ondupe ? 'Duplicate (Ctrl+D)' : 'Duplicate: select a photo first'} aria-label="Duplicate" onclick={() => ondupe?.()}>
+      <Copy size={17} strokeWidth={1.75} />
+    </button>
   </span>
 </div>
 </div>
@@ -422,7 +428,12 @@
   .size {
     width: 120px;
   }
+  .dupekey {
+    width: 40px;
+    padding: 0;
+  }
   @media not ((hover: hover) and (pointer: fine)) {
+    .dupekey,
     .size {
       display: none;
     }
