@@ -41,13 +41,19 @@ because it was quicker that day; the rule against it is DRY, "don't repeat yours
 
 - ○ **1. The inventory:** every button, card, window and heading, list, picker, bar and page
   arrangement in photoRx, glitchRx and scanRx, pictured side by side. The copies `just shared`
-  names, Export's sizes (in Edit, on a layout, in Canvas), the messages and how things
-  open (Postponed, below) are part of it. Already liked by Phil: the message card that
-  slides up at the foot (`SavedNotice`), as on a glitchRx project's Edit key.
+  names, Export's sizes (in Edit, on a layout, in Canvas) and how things open (Postponed,
+  below) are part of it.
 - ○ **2. Phil picks,** kind by kind, as an options round: the one to keep, or several with
   when each is used, and where a tool may differ. Two that only look alike stay two.
-- ○ **3. The gallery** (started before 0.21.0 goes out, with photoRx's pieces): a page in `rx-ui` that shows every approved piece, live, light and
-  dark, phone and desktop, with its name and when to use it.
+- ○ **3. The gallery:** a page in `rx-ui` that shows every approved piece, live, light and
+  dark, phone and desktop, with its name and when to use it (`just gallery` there).
+  - ✓ The page, with 22 pieces photoRx uses.
+  - ○ Those that need a photo or an app's edit to stand on, listed on its last card: the
+    crop, mask and canvas screens, collage, text and shapes, and the steps' panel.
+  - ○ photoRx's own that the others could use: the top bar, the breadcrumbs and what they say
+    while you wait, the folder picker.
+  - ○ The colors, fonts and plain keys (`app.css`), copied in all three apps, moved into
+    `rx-ui`. Until then the gallery reads the app's.
 - ○ **4. The rules:** one short file beside the gallery for page arrangements and standards
   (such as Edit and X at the top right). `~/.claude/design.md` points to it, and a new
   feature starts from it: use the approved piece; where several fit, Phil chooses; where
@@ -183,19 +189,8 @@ side. Each needs a brief here when its turn comes.
   this view", at the right end of the filter row. Parked by Phil,
   2026-12-01: exports cover it for now; core culling first.
 
-- ⏸ **The app's messages, one template for each of six kinds** (today 28 looks).
-  Overview and options: `docs/options/messages/`. Parked by Phil, 2026-12-30, for another
-  look. His answers so far:
-  - Passing news: A, the floating card. It must not cover the bottom bar or its keys.
-  - Please wait: B, the line and then the floating card; not sure. The pill could cover the
-    photo. The desktop app's start screen is not part of this.
-  - The other four: not answered.
-  - To fix with it: "Not saved" explains itself only in a tooltip; Settings puts its error at
-    the top, out of sight once scrolled; a failed undo or save goes away after 12 seconds;
-    the sign-in page says nothing when the token is wrong.
-
 - ⏸ **One way for things to open** (Phil, 2026-12-30: "3 different things going on"; not
-  now). With the messages above, the start of a style guide for the family. Needs an
+  now). Needs an
   options round. Today, from the same row of keys:
   - Masks and the Raw toolbox take the steps' place in the panel; Crop is a screen over the
     photo, with no heading (`rx-ui`'s, so glitchRx's too); Layouts is a page over everything,

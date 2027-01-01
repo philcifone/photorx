@@ -29,7 +29,10 @@ Updated 2027-01-01.
 
 ## Waiting on Phil
 
-- **Picks** on the three options pages: Settings, the messages, Export.
+- **Try `error-message-style-gallery-ui-tweak`** at http://192.168.1.239:7980: Settings, the
+  messages, Edit's Export. The gallery: http://192.168.1.239:5190.
+- **Then, to merge it:** tag `rx-ui`'s branch `style-gallery` and pin the tag in `web/package.json`,
+  which now points at the folder beside this one.
 - **Push `main`:** 0.21.0's work is merged there (layouts, the film strip, dupes, the filter bar),
   not pushed, tagged or released.
 
@@ -42,9 +45,9 @@ Updated 2027-01-01.
 
 ## In progress
 
-- Branch `error-message-style-gallery-ui-tweak` (Next up, 1): the options pages are up and nothing
-  is built yet. Settings and Export: `docs/options/settings-and-export/`; the messages, with the
-  answers so far: `docs/options/messages/`. The gallery in `rx-ui` comes after them.
+- Branch `error-message-style-gallery-ui-tweak` (Next up, 1): built as picked, gate green, not
+  merged. With `rx-ui`'s branch `style-gallery`: the shared pieces and the gallery.
+- Not tried on it: an iPhone, the desktop app, and a real card in Import.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
