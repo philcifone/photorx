@@ -40,8 +40,8 @@ Updated 2026-12-31.
   arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
   or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
   layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Since then: things beside the page, a smaller
-  photo card, Size on shapes, Opacity on everything, and a card that says when photoRx cannot
-  open a file. Phil's next notes come after trying these.
+  photo card, Size on shapes, Opacity on everything, a card that says when photoRx cannot
+  open a file, and one edit for a photo, in the library and on every layout. Phil's next notes come after trying these.
 
 ## Watching
 
@@ -74,4 +74,6 @@ Updated 2026-12-31.
 
 ## Open questions
 
-None.
+- **Duplicate a photo** (wanted for 0.21.0, now that a layout's photo has only the library's
+  edit): a `.phrx` beside the original, NAME-copy.phrx, holding the original and its edit.
+  Waits on Phil: it would be a new kind of file photoRx may add to the library (SPEC 2.1).
