@@ -4,7 +4,7 @@ Where things stand, kept current by the agent at the end of every block of
 work. Newest first. Synced two-way with the Obsidian vault
 (`tech-docs/projects/photoraxia/claude-docs/`): edit it there or here.
 
-Updated 2026-12-31.
+Updated 2027-01-01.
 
 ## Released
 
@@ -29,21 +29,8 @@ Updated 2026-12-31.
 
 ## Waiting on Phil
 
-- **0.21.0, to try on 7980** (branch `layouts`): everything picked in `docs/options/flow/` and
-  `flow-2/`, with the changes from trying it. Newest: the Layouts page with more sheet sizes,
-  bigger pictures in the strips, and the add tab and the Canvas keys (Crop, magnifier) on a layout's page, a photo held before it is dragged,
-  strips that slide away, and a layout's page made like the edit page (the handle, the
-  film key, Layers with an Edit mode, LED switches, a check in
-  the strip to add photos), and its page's settings behind a Canvas key, in inches or
-  centimeters, with None for the background. Then: the film key in the grid and nearly everywhere,
-  photos taken off any strip alike, marks on the strip under a photo, the green tab without its
-  arrow, and nothing dragged out of reach on a layout. Last: Export's PDF, a page for each photo
-  or layout, in an order you set, or a contact sheet; and Export in the green tab's drawer. Newest: a Size in a
-  layout's Export, the LED key for every switch, and layouts kept by Forget library and by a merge; `rx-ui` 0.14.0; and a lit "To layout" key while adding photos. Since then: things beside the page, a smaller
-  photo card, Size on shapes, Opacity on everything, a card that says when photoRx cannot
-  open a file, one edit for a photo, in the library and on every layout, and dupes: Duplicate
-  under a photo (Ctrl+D) for a second edit, without copying the file. Newest: a dupe badge of its own on the
-  grid, a Dupes filter, Duplicate on the strip's tab and by right click, and Create a dupe in Edit's Export. Merges when Phil says.
+- **Push `main`:** 0.21.0's work is merged there (layouts, the film strip, dupes, the filter bar),
+  not pushed, tagged or released.
 
 ## Watching
 
@@ -54,11 +41,7 @@ Updated 2026-12-31.
 
 ## In progress
 
-- **Layout and the strip**, branch `layouts`, green: built as picked in
-  `docs/options/strip/`, `flow/` and `flow-2/`; Phil's notes are from a real phone. Left before a
-  release: SPEC section 16, CHANGELOG, `just layers`.
-- **RAW and JPEG labels** (each file of an unfolded shot says its own format): merged into
-  `layouts`, ships with 0.21.0.
+- Nothing on a branch. 0.21.0 gathers on `main`; what is left before it goes out is under Next up.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
