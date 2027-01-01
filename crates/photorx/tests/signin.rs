@@ -54,3 +54,24 @@ fn the_sign_in_cookie_is_secure_over_https() {
     let neither = format!("Cookie: {}=old", names[2]);
     assert_eq!(s.ask("GET", "/api/status", &[&neither], "").0, 401);
 }
+
+/// The sign-in page says so when a token did not fit, and does not on a first visit.
+#[test]
+fn the_sign_in_page_says_a_token_was_wrong() {
+    let tmp = tempfile::tempdir().unwrap();
+    library(tmp.path());
+    let token_file = tmp.path().join("token");
+    std::fs::write(&token_file, TOKEN).unwrap();
+    let s = Server::start(
+        tmp.path(),
+        "",
+        &["--token-file", token_file.to_str().unwrap()],
+    );
+    let page = ["Accept: text/html"];
+    let (status, first) = s.ask("GET", "/", &page, "");
+    assert_eq!(status, 401);
+    assert!(first.contains("Access token") && !first.contains("not the right one"));
+    let (status, again) = s.ask("GET", "/?token=nope", &page, "");
+    assert_eq!(status, 401);
+    assert!(again.contains("not the right one"), "{again}");
+}
