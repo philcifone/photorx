@@ -1,50 +1,62 @@
-// RX-UI: the saved-file notice's state, also in glitchRx, drifted.
-// photoRx 0.14.0 (D-74): what happens when a file is ready to download,
-// and the notice that says where it went.
+// What photoRx has to say about something just done: passing news, and what went
+// wrong. Notices.svelte shows both; the second stays until it was read.
 //
-// In a browser, the browser saves it (its own download bar, its own
-// folder); the notice only says it started. In the desktop app the web
-// view has no download bar, so photoRx saves the file itself, into the
-// Downloads folder setting, and the notice names the file and offers Show
-// in folder.
+// A file ready to download is the commonest. In a browser, the browser saves it
+// (its own download bar, its own folder); the news only says it started. In the
+// desktop app the web view has no download bar, so photoRx saves the file itself,
+// into the Downloads folder setting, and the news names the file and offers Show in
+// folder (D-74).
 
 import { reveal, saveDownload, type SavedFile } from './api';
 
 export interface Notice {
   /** Bumped for each notice, so a new one restarts the timer. */
   n: number;
-  /** `edit`: a photo's edit that was not saved or put back; `name` is the
-   *  whole headline then. `note`: the same, but nothing went wrong. */
-  kind: 'saved' | 'downloading' | 'failed' | 'edit' | 'note';
+  kind: 'done' | 'downloading' | 'failed';
+  /** The headline. */
   name: string;
-  /** Where it went (desktop), or the error. */
+  /** Where it went, or the reason. */
   detail: string;
   /** The saved file, for Show in folder (desktop). */
   path: string | null;
 }
 
-class Delivery {
+/** A reason's own first words as its headline, where it has them. */
+export function headline(why: string): { title: string; detail?: string } {
+  const [, title, rest] = /^(Not saved(?: yet)?): (.+)$/s.exec(why) ?? [];
+  return title ? { title, detail: rest[0].toUpperCase() + rest.slice(1) } : { title: why };
+}
+
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class Delivery {
   /** Run by the desktop app: set from the settings (`downloads`). */
   desktop = $state(false);
-  notice = $state<Notice | null>(null);
+  /** Passing news: the last of it. */
+  notice = $state.raw<Notice | null>(null);
+  /** What failed and was not read yet. */
+  troubles = $state.raw<Notice[]>([]);
   private n = 0;
 
-  private show(kind: Notice['kind'], name: string, detail: string, path: string | null = null) {
+  /** Say what went wrong, over whatever is on screen, until OK. */
+  say(name: string, detail = ''): void {
+    // The same thing again is said once.
+    const rest = this.troubles.filter((t) => t.name !== name || t.detail !== detail);
+    this.troubles = [...rest, { n: ++this.n, kind: 'failed', name, detail, path: null }];
+  }
+
+  /** Say something that went fine. */
+  tell(name: string, detail = '', kind: 'done' | 'downloading' = 'done', path: string | null = null): void {
     this.notice = { n: ++this.n, kind, name, detail, path };
   }
 
-  /** Say what became of a photo's edit, over whatever is on screen. */
-  say(headline: string, detail: string) {
-    this.show('edit', headline, detail);
+  /** The news has been up long enough. */
+  dismiss(n: number): void {
+    if (this.notice?.n === n) this.notice = null;
   }
 
-  /** Say something that is not a failure. */
-  tell(headline: string, detail: string) {
-    this.show('note', headline, detail);
-  }
-
-  dismiss() {
-    this.notice = null;
+  heard(n: number): void {
+    this.troubles = this.troubles.filter((t) => t.n !== n);
   }
 
   /** Deliver the file behind a download link. */
@@ -56,14 +68,14 @@ class Delivery {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      this.show('downloading', link.name, 'Your browser saves it to its downloads.');
+      this.tell(`Downloading ${link.name}`, 'Your browser saves it to its downloads.', 'downloading');
       return;
     }
     try {
       const f: SavedFile = await saveDownload(link.url);
-      this.show('saved', f.name, f.dir, f.path);
+      this.tell(`Saved ${f.name}`, f.dir, 'done', f.path);
     } catch (e) {
-      this.show('failed', link.name, e instanceof Error ? e.message : String(e));
+      this.say(`Could not save ${link.name}`, reason(e));
     }
   }
 
@@ -71,7 +83,7 @@ class Delivery {
     try {
       await reveal(path);
     } catch (e) {
-      this.show('failed', '', e instanceof Error ? e.message : String(e));
+      this.say('Could not show it in its folder', reason(e));
     }
   }
 }

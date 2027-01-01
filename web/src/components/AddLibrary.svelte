@@ -4,6 +4,7 @@
      the screen: from Settings, and by itself while photoRx has no library
      (then it cannot be closed), or cannot find the one it had. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import { BookImage, ChevronRight, FileClock, Folder, FolderOpen, FolderX } from '@lucide/svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import BottomCard from './BottomCard.svelte';
@@ -52,7 +53,7 @@
   let busy = $state('');
   let error = $state('');
 
-  /** A library is open, and its drive is not there (LibraryNotice). */
+  /** A library is open, and its drive is not there (Notices). */
   let away = $state(false);
   let finding = false;
   /** How many photos have stars or edits, by a check made just now; nothing
@@ -455,7 +456,7 @@
 
   <div class="foot">
     <div class="column">
-      {#if error}<p class="error small" role="alert">{error}</p>{/if}
+      {#if error}<Problem>{error}</Problem>{/if}
       {#if busy || look}
         <div class="last">
           <span class="dim small" role="status">{busy || (choosing ? said(choices) : '')}</span>
@@ -723,9 +724,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-  }
-  .error {
-    color: var(--danger);
   }
   @media (prefers-reduced-motion: reduce) {
     .twist :global(svg) {

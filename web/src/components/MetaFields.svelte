@@ -9,6 +9,7 @@
      per photo), so the keyword field keeps the cursor, and a phone its
      keyboard, while Phil keywords one photo after another. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import { tick, untrack } from 'svelte';
   import { updatePhoto, type Described } from '../lib/api';
   import { keywords as library } from '../lib/keywords.svelte';
@@ -207,7 +208,7 @@
     onblur={() => flush('notes')}
     onkeydown={(e) => textKey(e, 'notes')}
   ></textarea>
-  {#if error}<p class="error" role="alert">Not saved: {error}</p>{/if}
+  {#if error}<Problem>Not saved: {error}</Problem>{/if}
 </div>
 
 <style>
@@ -275,9 +276,4 @@
     }
   }
 
-  .error {
-    margin: 0;
-    color: var(--danger);
-    font-size: 0.8rem;
-  }
 </style>

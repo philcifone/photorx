@@ -30,6 +30,8 @@
   import PullTab from './PullTab.svelte';
   import { curveInset, hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
   import type { Crumb } from '../lib/crumbs';
+  import { waits } from '../lib/waits.svelte';
+  import WaitRow from './WaitRow.svelte';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
   import LibraryKey from './LibraryKey.svelte';
@@ -219,7 +221,9 @@
     {/if}
   </div>
 
-  {#if crumbs.length}<div class="path"><Crumbs {crumbs} {onback} /></div>{/if}
+  {#if crumbs.length}
+    <div class="path">{#if waits.said}<WaitRow wait={waits.said} />{:else}<Crumbs {crumbs} {onback} />{/if}</div>
+  {/if}
 </header>
 
 <style>

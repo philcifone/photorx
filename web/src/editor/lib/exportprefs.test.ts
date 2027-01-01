@@ -11,6 +11,12 @@ describe('export settings', () => {
     });
   });
 
+  it('remembers where files go on this device', () => {
+    expect(DEFAULT_PREFS.place).toBe('device');
+    expect(cleanPrefs({ place: 'server', setlist: true })).toEqual({ ...DEFAULT_PREFS, place: 'server', setlist: true });
+    expect(cleanPrefs({ place: 'moon' }).place).toBe('device');
+  });
+
   it('sends only what applies to the format', () => {
     const p = { ...DEFAULT_PREFS, jpegQuality: 80, webpQuality: 70, avifQuality: 50, avifSpeed: 9 };
     expect(optionsOf(p, 'tiff')).toEqual({ format: 'tiff' });

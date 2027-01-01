@@ -1,13 +1,12 @@
-<!-- Settings (SPEC D-23; layout chosen by Phil, 2026-12-01): a card on
-     desktop, a sheet from the bottom on phones, the same dialog as
-     glitchRx's. Grouped as iOS does: a small grey label, then a rounded
-     group of rows.
+<!-- Settings (SPEC D-23), in categories (docs/options/settings-and-export/): a
+     card for each, and a way to jump to one (rx-ui's CategoryPage). A window on
+     a desktop, a sheet from the bottom on phones.
 
-     Appearance is a display preference, so it is per device (this
-     browser). Culling, export and backups are stored on the server and
-     follow you between devices; they change on Save (X leaves them as
-     they were), as ScanRx's settings do. -->
+     Device preferences are this browser's. The rest is stored on the server and
+     follows you between devices; it changes on Save (X leaves it as it was), as
+     ScanRx's settings do. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import {
     keepRunning,
@@ -16,7 +15,10 @@
     setKeepRunning,
     type KeepRunning,
   } from '../lib/desktop';
-  import { ChevronRight } from '@lucide/svelte';
+  import { BookImage, BookPlus, ChevronRight, DatabaseBackup, Download, Grid2x2, Plus, Shuffle, TabletSmartphone, Trash2, Wifi } from '@lucide/svelte';
+  import CategoryCard from 'rx-ui/CategoryCard.svelte';
+  import CategoryPage, { type Category } from 'rx-ui/CategoryPage.svelte';
+  import CategoryPart from 'rx-ui/CategoryPart.svelte';
   import {
     backupNow,
     backWith,
@@ -63,7 +65,21 @@
 
   let dialog: HTMLDialogElement;
   let view = $state<SettingsView | null>(null);
-  let error = $state('');
+
+  // The categories, in order. LAN server is the desktop app's alone.
+  const DEVICE: Category = { id: 'device', name: 'Device preferences', Icon: TabletSmartphone };
+  const LIBRARY: Category = { id: 'library', name: 'Library', Icon: BookImage };
+  const GRID: Category = { id: 'grid', name: 'Grid and culling', Icon: Grid2x2 };
+  const EXPORT: Category = { id: 'export', name: 'Export', Icon: Download };
+  const LAN: Category = { id: 'lan', name: 'LAN server', Icon: Wifi };
+  const BACKUPS: Category = { id: 'backups', name: 'Backups', Icon: DatabaseBackup };
+  const categories = $derived([DEVICE, LIBRARY, GRID, EXPORT, ...(view?.browse && nativeFolders() ? [LAN] : []), BACKUPS]);
+  let page = $state<CategoryPage>();
+
+  /** What went wrong, and the part of the window whose key was pressed. */
+  type Place = 'window' | 'library' | 'places' | 'server' | 'backup';
+  let trouble = $state<{ at: Place; why: string } | null>(null);
+  const failed = (at: Place, e: unknown) => (trouble = { at, why: e instanceof Error ? e.message : String(e) });
   let backingUp = $state(false);
   let picker = $state<FolderPicker>();
   let remover = $state<RemoveLibraryDialog>();
@@ -90,11 +106,11 @@
   }
 
   async function savePlaces(folders: string[], drives: boolean) {
-    error = '';
+    trouble = null;
     try {
       view = await setBrowse(folders, drives);
     } catch (e) {
-      error = String(e);
+      failed('places', e);
     }
   }
 
@@ -106,6 +122,10 @@
   }
 
 
+  /** What the folded row of removed libraries holds. */
+  const removedSaid = (libraries: number, files: number) =>
+    [libraries && `${libraries} kept`, files && `${files} saved ${files === 1 ? 'file' : 'files'}`].filter(Boolean).join(', ');
+
   // The file label switches, folded away until asked for.
   let labelsOpen = $state(false);
   /** What the folded row says: which formats wear a label. */
@@ -115,11 +135,11 @@
   }
 
   async function switchTo(to: { known: string }) {
-    error = '';
+    trouble = null;
     try {
       await libraries.open(to);
     } catch (e) {
-      error = message(e);
+      failed('library', e);
     }
   }
 
@@ -144,11 +164,11 @@
   async function find(l: KnownLibrary) {
     const f = await picker?.pick(`Where is ${l.name} now?`, null);
     if (f == null) return;
-    error = '';
+    trouble = null;
     try {
       view = await movedLibrary(l.path, f);
     } catch (e) {
-      error = message(e);
+      failed('library', e);
     }
   }
 
@@ -166,13 +186,13 @@
       dialog.close();
       return onadd(view.library, m);
     }
-    error = '';
+    trouble = null;
     try {
       await restoreMarks(m.name);
       dialog.close();
       onchange(view.settings);
     } catch (e) {
-      error = message(e);
+      failed('library', e);
     }
   }
 
@@ -180,16 +200,14 @@
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!file) return;
-    error = '';
+    trouble = null;
     try {
       await uploadMarks(file);
       marks = await listMarks();
     } catch (err) {
-      error = message(err);
+      failed('library', err);
     }
   }
-
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   // The desktop app's server switches (D-83): Keep running (the systemd
   // service) and Open to other devices, with the address, its QR code and
@@ -232,13 +250,13 @@
   });
 
   async function changeKeepRunning(on: boolean) {
-    error = '';
+    trouble = null;
     serverBusy = on ? 'Handing photoRx over to the service...' : 'Bringing photoRx back into the app...';
     try {
       await setKeepRunning(on);
       keep = await keepRunning();
     } catch (e) {
-      error = String(e);
+      failed('server', e);
       keep = await keepRunning().catch(() => keep);
     } finally {
       serverBusy = null;
@@ -246,18 +264,18 @@
   }
 
   async function changeOpen(open: boolean) {
-    error = '';
+    trouble = null;
     try {
       const r = await setOpen(open);
       if (r.restarting) {
         serverBusy = open ? 'Opening to other devices...' : 'Closing to other devices...';
         if (!(await waitForServer())) {
-          error = 'photoRx did not come back. Check its log; the change applies at the next start.';
+          failed('server', 'photoRx did not come back. Check its log; the change applies at the next start.');
         }
       }
       view = await getSettings();
     } catch (e) {
-      error = String(e);
+      failed('server', e);
     } finally {
       serverBusy = null;
     }
@@ -271,7 +289,7 @@
       tokenCopied = true;
       setTimeout(() => (tokenCopied = false), 1500);
     } catch (e) {
-      error = String(e);
+      failed('server', e);
     }
   }
 
@@ -279,7 +297,7 @@
    *  itself back in with it (`?token=` sets the cookie). */
   async function makeNewToken() {
     confirmNewToken = false;
-    error = '';
+    trouble = null;
     try {
       const { token } = await newToken();
       serverBusy = 'Starting again with the new token...';
@@ -295,22 +313,23 @@
           await new Promise((ok) => setTimeout(ok, 400));
         }
       }
-      error = 'photoRx did not come back. Check its log.';
+      failed('server', 'photoRx did not come back. Check its log.');
     } catch (e) {
-      error = String(e);
+      failed('server', e);
     }
     serverBusy = null;
   }
 
   /** Open the dialog, with fresh settings and the current backup list. */
   export function show(): void {
-    error = '';
+    trouble = null;
     draft = {};
     confirmNewToken = false;
     dialog.showModal();
+    page?.start();
     getSettings()
       .then((v) => (view = v))
-      .catch((e) => (error = String(e)));
+      .catch((e) => (failed('window', e)));
     removedOpen = false;
     listMarks()
       .then((m) => (marks = m))
@@ -345,14 +364,14 @@
   async function save() {
     if (!Object.keys(draft).length) return dialog.close();
     saving = true;
-    error = '';
+    trouble = null;
     try {
       view = await updateSettings($state.snapshot(draft) as Partial<Settings>);
       draft = {};
       onchange(view.settings);
       dialog.close();
     } catch (e) {
-      error = String(e);
+      failed('window', e);
     } finally {
       saving = false;
     }
@@ -360,11 +379,11 @@
 
   async function backUp() {
     backingUp = true;
-    error = '';
+    trouble = null;
     try {
       view = await backupNow();
     } catch (e) {
-      error = String(e);
+      failed('backup', e);
     } finally {
       backingUp = false;
     }
@@ -385,194 +404,43 @@
   const last = $derived(view?.backups.files[0] ?? null);
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="settings-title">
+<dialog bind:this={dialog} class="settings" aria-labelledby="settings-title">
   <div class="window-head lip">
     <button class="icon-btn flat" onclick={() => dialog.close()} title="Cancel" aria-label="Cancel"><XMark /></button>
     <h2 id="settings-title">Settings</h2>
     <button class="button primary" onclick={save} disabled={!view || saving}>Save</button>
   </div>
+  <!-- What Save or the whole window ran into, by that key. Anything else says it
+       in its own part. -->
+  {@render wrong('window')}
 
-  <!-- Under the head, in sight wherever the page is scrolled to. -->
-  {#if error}<p class="error small alert" role="alert">{error}</p>{/if}
-  <div class="body scroll-well">
-    <h3 class="section-label">Appearance</h3>
-    <div class="segmented" role="radiogroup" aria-label="Appearance">
-      {#each THEMES as t (t.id)}
-        <button
-          role="radio"
-          aria-checked={theme.choice === t.id}
-          class:on={theme.choice === t.id}
-          onclick={() => setTheme(t.id)}>{t.label}</button
-        >
-      {/each}
-    </div>
-    <p class="dim small note">This device only.</p>
+  {#snippet wrong(place: Place)}
+    {#if trouble?.at === place}<Problem head={place === 'window'}>{trouble.why}</Problem>{/if}
+  {/snippet}
+  <!-- Takes something off a list: a red trash can, whose name says what. -->
+  {#snippet trash(name: string, act: () => void)}
+    <button class="button small bin" onclick={act} title={name} aria-label={name}><Trash2 size={17} strokeWidth={1.75} /></button>
+  {/snippet}
+  {#snippet opener(name: string, sub: string, open: boolean, flip: () => void)}
+    <button class="row disclosure" aria-expanded={open} onclick={flip}>
+      <span class="text"><span>{name}</span><span class="dim small">{sub}</span></span>
+      <ChevronRight class="chev" size={18} strokeWidth={1.75} />
+    </button>
+  {/snippet}
 
-    {#if view && now}
-      <h3 class="section-label">Library</h3>
-      <section class="group">
+  <CategoryPage bind:this={page} {categories}>
+    <!-- This browser's own, so they act at once and wait for no Save. -->
+    <CategoryCard {...DEVICE}>
+      <CategoryPart label="Theme">
         <div class="row">
-          <span class="text">
-            <span>{view.library.name}</span>
-            <span class="dim small mono">{view.library.path}</span>
-          </span>
-          {#if !view.library.pinned}
-            <button
-              class="action"
-              onclick={() => view && remover?.show('remove', view.library)}>Remove</button
-            >
-          {/if}
+          <div class="segmented" role="radiogroup" aria-label="Theme">
+            {#each THEMES as t (t.id)}
+              <button role="radio" aria-checked={theme.choice === t.id} class:on={theme.choice === t.id} onclick={() => setTheme(t.id)}>{t.label}</button>
+            {/each}
+          </div>
         </div>
-        {#each view.library.others as other (other.path)}
-          <div class="row">
-            <span class="text">
-              <span>{other.name}</span>
-              {#if other.inside}
-                <span class="dim small">Inside {other.inside}</span>
-              {:else}
-                <span class="dim small mono">{other.path}</span>
-              {/if}
-              {#if other.missing}
-                <span class="dim small">Folder not found</span>
-              {/if}
-            </span>
-            <span class="actions">
-              {#if other.lost && !other.inside}
-                <button class="action" onclick={() => find(other)}>Find</button>
-              {:else if !view.library.pinned && !other.missing}
-                <button
-                  class="action"
-                  onclick={() => switchTo({ known: other.path })}>Switch</button
-                >
-              {/if}
-              <button class="action" onclick={() => remover?.show('remove', other)}
-                >Remove</button
-              >
-            </span>
-          </div>
-        {/each}
-        {#if !view.library.pinned && (view.export.can_browse || nativeFolders())}
-          <div class="row">
-            <button
-              class="action"
-              onclick={() => {
-                dialog.close();
-                if (view) onadd(view.library, null);
-              }}>Add a library</button
-            >
-          </div>
-        {/if}
-      </section>
-      {#if view.library.pinned}
-        <p class="dim small note">
-          Set with --root for this run. Start photoRx without it to switch libraries here.
-        </p>
-      {:else}
-        <p class="dim small note">
-          A library inside another shares its stars, edits and excluded folders. Switching restarts photoRx, which takes
-          a moment.
-        </p>
-      {/if}
-
-      {#if view.library.removed.length || marks.length}
-        <section class="group">
-          <button class="row disclosure" aria-expanded={removedOpen} onclick={() => (removedOpen = !removedOpen)}>
-            <span>Removed libraries</span>
-            <ChevronRight class="chev" size={18} strokeWidth={1.75} />
-          </button>
-          {#if removedOpen}
-            {#each view.library.removed as l (l.path)}
-              <div class="row">
-                <span class="text">
-                  <span>{l.name}</span>
-                  <span class="dim small"
-                    >{l.used_by.length
-                      ? `${l.used_by.join(', ')} still ${l.used_by.length > 1 ? 'use' : 'uses'} its stars and edits`
-                      : 'Stars and edits kept'}</span
-                  >
-                </span>
-                <span class="actions">
-                  {#if !view.library.pinned && !l.missing}
-                    <button class="action" onclick={() => switchTo({ known: l.path })}
-                      >Put back</button
-                    >
-                  {/if}
-                  <button
-                    class="action forget"
-                    onclick={() => remover?.show('forget', l)}
-                    disabled={l.used_by.length > 0}>Forget...</button
-                  >
-                </span>
-              </div>
-            {/each}
-            {#each marks as m (m.name)}
-              <div class="row">
-                <span class="text">
-                  <span class="mono small">{m.name}</span>
-                  <span class="dim small"
-                    >{m.photos.toLocaleString()} {m.photos === 1 ? 'photo' : 'photos'}, {m.edits.toLocaleString()}
-                    {m.edits === 1 ? 'edit' : 'edits'}{m.layouts
-                      ? `, ${m.layouts.toLocaleString()} ${m.layouts === 1 ? 'layout' : 'layouts'}`
-                      : ''}</span
-                  >
-                </span>
-                <span class="actions">
-                  <button class="action" onclick={() => delivery.deliver({ url: marksUrl(m.name), name: m.name })}
-                    >Download</button
-                  >
-                  <button class="action" onclick={() => restore(m)}>Restore</button>
-                </span>
-              </div>
-            {/each}
-            <div class="row">
-              <span>From a saved file</span>
-              <button class="action" onclick={() => marksInput?.click()}>Choose</button>
-            </div>
-          {/if}
-        </section>
-        <input bind:this={marksInput} type="file" accept=".json,application/json" onchange={upload} hidden />
-      {/if}
-
-      <h3 class="section-label">Culling</h3>
-      <section class="group">
-        <label class="row">
-          <span class="text">
-            <span>Auto-advance</span>
-            <span class="dim small">Next photo after a flag, star or color</span>
-          </span>
-          <SwitchKey on={now.auto_advance} label="Auto-advance" onclick={() => set('auto_advance', !now.auto_advance)} />
-        </label>
-        <label class="row">
-          <span class="text">
-            <span>Double tap</span>
-            <span class="dim small">On a photo, by touch. Again to clear</span>
-          </span>
-          <select
-            value={now.double_tap}
-            onchange={(e) => set('double_tap', e.currentTarget.value as DoubleTap)}
-          >
-            <optgroup label="Flag">
-              <option value="pick">Pick</option>
-              <option value="reject">Reject</option>
-            </optgroup>
-            <optgroup label="Stars">
-              {#each [1, 2, 3, 4, 5] as n (n)}
-                <option value={`star${n}`}>{n} star{n > 1 ? 's' : ''}</option>
-              {/each}
-            </optgroup>
-            <optgroup label="Color">
-              {#each COLORS as c (c)}
-                <option value={c}>{c[0].toUpperCase() + c.slice(1)}</option>
-              {/each}
-            </optgroup>
-          </select>
-        </label>
-      </section>
-      <p class="dim small note">Shift with a flag or star key always moves on, once.</p>
-
-      <!-- This device's, so it acts at once, as the theme does. -->
-      <h3 class="section-label">Editing on the photo</h3>
-      <section class="group">
+      </CategoryPart>
+      <CategoryPart label="Editing on the photo">
         <label class="row">
           <span class="text">
             <span>Magnifier</span>
@@ -587,306 +455,398 @@
           </span>
           <SwitchKey on={editor.tool.pen} label="Pen pressure" onclick={() => editor.setTool({ pen: !editor.tool.pen })} />
         </label>
-      </section>
+      </CategoryPart>
+    </CategoryCard>
 
-      <!-- One switch per file kind, folded into one row until opened
-           (Phil, 2026-12-01: it took over the whole screen). -->
-      <h3 class="section-label">Grid</h3>
-      <section class="group">
-        <label class="row">
-          <span class="text">
-            <span>Stacks</span>
-            <span class="dim small">A RAW and its JPEG as one photo, decided together</span>
-          </span>
-          <SwitchKey on={now.stacks} label="Stacks" onclick={() => set('stacks', !now.stacks)} />
-        </label>
-        <label class="row">
-          <span class="text">
-            <span>Bursts</span>
-            <span class="dim small">Frames shot in a quick run as one photo, opened to compare</span>
-          </span>
-          <SwitchKey on={now.bursts} label="Bursts" onclick={() => set('bursts', !now.bursts)} />
-        </label>
-        <button class="row disclosure" aria-expanded={labelsOpen} onclick={() => (labelsOpen = !labelsOpen)}>
-          <span class="text">
-            <span>File labels</span>
-            <span class="dim small">{labelSummary(now.labels)}</span>
-          </span>
-          <ChevronRight size={18} strokeWidth={1.75} class="chev" />
-        </button>
-        {#if labelsOpen}
-        {#each KINDS as k (k.id)}
-          <label class="row sub">
-            <span>{k.label}</span>
-            <SwitchKey on={now.labels.includes(k.id)} label={k.label} onclick={() => {
-                const rest = now!.labels.filter((x) => x !== k.id);
-                set('labels', now!.labels.includes(k.id) ? rest : [...rest, k.id]);
-              }} />
-          </label>
-        {/each}
-        {/if}
-      </section>
-      <p class="dim small note">File labels name a thumbnail's format, in its top right.</p>
-
-      <h3 class="section-label">Excluded folders</h3>
-      <section class="group">
-        {#each now.excluded as path (path)}
-          <div class="row">
-            <span class="mono small">{path}</span>
-            <button
-              class="action"
-              onclick={() =>
-                set(
-                  'excluded',
-                  now!.excluded.filter((p) => p !== path),
-                )}>Include</button
-            >
-          </div>
-        {:else}
-          <div class="row"><span class="dim">None</span></div>
-        {/each}
-      </section>
-      <p class="dim small note">
-        Never read, photos hidden, decisions kept. To exclude a folder, right-click it in the folder
-        list, or press and hold it on a phone.
-      </p>
-
-      <h3 class="section-label">Export</h3>
-      <section class="group">
-        <label class="row">
-          <span class="text">
-            <span>Save as</span>
-            <span class="dim small">What Export opens on, on every device</span>
-          </span>
-          <select
-            value={now.save_format ?? ''}
-            onchange={(e) => set('save_format', (e.currentTarget.value || null) as Settings['save_format'])}
-          >
-            {#if !now.save_format}<option value="">Not chosen</option>{/if}
-            {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
-          </select>
-        </label>
-        <div class="row">
-          <span class="text">
-            <span>Export folder</span>
-            <span class="dim small mono">{draft.export_dir ? shownFolder(draft.export_dir) : draft.export_dir === null ? 'The default folder' : view.export.dir}</span>
-          </span>
-          {#if view.export.can_browse || nativeFolders()}
-            <button class="action" onclick={chooseExportFolder}>Change</button>
-          {/if}
-        </div>
-        {#if draft.export_dir !== undefined ? draft.export_dir !== null : !view.export.default}
-          <div class="row">
-            <span class="dim small">The default is the data folder's exports folder.</span>
-            <button class="action" onclick={() => set('export_dir', null)}>Use default</button>
-          </div>
-        {/if}
-      </section>
-      <p class="dim small note">
-        Where Export copies photos: any folder in the server's home folder. Inside the library,
-        copies show up as photos of their own, unless you exclude the folder.
-      </p>
-      {#if view.downloads}
-        {@const d = view.downloads}
-        <h3 class="section-label">Downloads</h3>
-        <section class="group">
+    {#if view && now}
+      <CategoryCard {...LIBRARY}>
+        <CategoryPart
+          label="Libraries"
+          about={view.library.pinned
+            ? 'Set with --root for this run. Start photoRx without it to switch libraries here.'
+            : 'A library inside another shares its stars, edits and excluded folders. Switching restarts photoRx, which takes a moment.'}
+        >
           <div class="row">
             <span class="text">
-              <span>Downloads folder</span>
-              <span class="dim small mono">{draft.downloads_dir ? shownFolder(draft.downloads_dir) : draft.downloads_dir === null ? 'The default folder' : d.dir}</span>
+              <span>{view.library.name}</span>
+              <span class="dim small mono">{view.library.path}</span>
             </span>
-            <button class="action" onclick={chooseDownloads}>Change</button>
+            {#if !view.library.pinned}
+              {@render trash(`Remove ${view.library.name}`, () => view && remover?.show('remove', view.library))}
+            {/if}
           </div>
-          {#if draft.downloads_dir !== undefined ? draft.downloads_dir !== null : !d.default}
+          {#each view.library.others as other (other.path)}
             <div class="row">
-              <span class="dim small">The default is your Downloads folder.</span>
-              <button class="action" onclick={() => set('downloads_dir', null)}>Use default</button>
+              <span class="text">
+                <span>{other.name}</span>
+                {#if other.inside}
+                  <span class="dim small">Inside {other.inside}</span>
+                {:else}
+                  <span class="dim small mono">{other.path}</span>
+                {/if}
+                {#if other.missing}
+                  <span class="dim small">Folder not found</span>
+                {/if}
+              </span>
+              <span class="ends">
+                {#if other.lost && !other.inside}
+                  <button class="button small" onclick={() => find(other)}>Find</button>
+                {:else if !view.library.pinned && !other.missing}
+                  <button class="button small" onclick={() => switchTo({ known: other.path })}>
+                    <Shuffle size={16} strokeWidth={1.75} />Switch
+                  </button>
+                {/if}
+                {@render trash(`Remove ${other.name}`, () => remover?.show('remove', other))}
+              </span>
+            </div>
+          {/each}
+          {#if !view.library.pinned && (view.export.can_browse || nativeFolders())}
+            <div class="row middle">
+              <button
+                class="button"
+                onclick={() => {
+                  dialog.close();
+                  if (view) onadd(view.library, null);
+                }}><BookPlus size={18} strokeWidth={1.75} />Add a library</button
+              >
             </div>
           {/if}
-        </section>
-        <p class="dim small note">
-          Where the desktop app saves lists, contact sheets and edited photos. A file with the same
-          name already there is kept; the new one gets -2.
-        </p>
-      {/if}
-
-      {#if view.browse && nativeFolders()}
-        <h3 class="section-label">Other devices</h3>
-        {#if view.serving}
-          {@const serving = view.serving}
-          <section class="group">
-            {#if keep?.available}
-              <label class="row">
-                <span class="text">
-                  <span>Keep running</span>
-                  <span class="dim small">Serves with the window closed, and from login</span>
-                </span>
-                <SwitchKey on={keep.on} label="Keep running" disabled={serverBusy !== null} onclick={() => changeKeepRunning(!keep?.on)} />
-              </label>
-            {/if}
-            <label class="row">
-              <span class="text">
-                <span>Open to other devices</span>
-                <span class="dim small">Phones and browsers on this network</span>
-              </span>
-              <SwitchKey on={serving.open} label="Open to other devices" disabled={serverBusy !== null} onclick={() => changeOpen(!serving.open)} />
-            </label>
-            {#if serving.open}
-              {#each serving.addresses as address, i (address)}
-                {@const shown = qrAddress === address || (i === 0 && !serving.addresses.includes(qrAddress ?? ''))}
-                <button class="row address" onclick={() => (qrAddress = address)} aria-pressed={shown}>
-                  {#if shown}
-                    {#if qrUrl}
-                      <img class="qr" src={qrUrl} alt={`QR code for http://${address}:${serving.port}`} />
-                    {:else}
-                      <span class="qr"></span>
-                    {/if}
-                  {/if}
+          {#if view.library.removed.length || marks.length}
+            {@render opener('Removed libraries', removedSaid(view.library.removed.length, marks.length), removedOpen, () => (removedOpen = !removedOpen))}
+            {#if removedOpen}
+              {#each view.library.removed as l (l.path)}
+                <div class="row sub">
                   <span class="text">
-                    <span class="mono">http://{address}:{serving.port}</span>
-                    {#if shown}
-                      <span class="dim small">Scan, or type it, then the token</span>
-                    {/if}
+                    <span>{l.name}</span>
+                    <span class="dim small"
+                      >{l.used_by.length
+                        ? `${l.used_by.join(', ')} still ${l.used_by.length > 1 ? 'use' : 'uses'} its stars and edits`
+                        : 'Stars and edits kept'}</span
+                    >
                   </span>
-                </button>
-              {:else}
-                <div class="row">
-                  <span class="dim small">No network address on this computer.</span>
+                  <span class="ends">
+                    {#if !view.library.pinned && !l.missing}
+                      <button class="button small" onclick={() => switchTo({ known: l.path })}>Put back</button>
+                    {/if}
+                    <button class="button small forget" onclick={() => remover?.show('forget', l)} disabled={l.used_by.length > 0}>Forget...</button>
+                  </span>
                 </div>
               {/each}
-              {#if serving.token}
-                <div class="row">
+              {#each marks as m (m.name)}
+                <div class="row sub">
                   <span class="text">
-                    <span>Token</span>
-                    <span class="dim small mono">{'\u2022'.repeat(16)}</span>
-                  </span>
-                  <span class="actions">
-                    <button class="action" onclick={copyToken} disabled={serverBusy !== null}
-                      >{tokenCopied ? 'Copied' : 'Copy'}</button
+                    <span class="mono small">{m.name}</span>
+                    <span class="dim small"
+                      >{m.photos.toLocaleString()} {m.photos === 1 ? 'photo' : 'photos'}, {m.edits.toLocaleString()}
+                      {m.edits === 1 ? 'edit' : 'edits'}{m.layouts
+                        ? `, ${m.layouts.toLocaleString()} ${m.layouts === 1 ? 'layout' : 'layouts'}`
+                        : ''}</span
                     >
-                    <ConfirmKeys bind:asking={confirmNewToken} title="New token" choices={[{ name: 'New token', act: makeNewToken }]}>
-                      {#snippet key(ask)}
-                        <button class="action" onclick={ask} disabled={serverBusy !== null}>New</button>
-                      {/snippet}
-                    </ConfirmKeys>
+                  </span>
+                  <span class="ends">
+                    <button class="button small" onclick={() => delivery.deliver({ url: marksUrl(m.name), name: m.name })}>Download</button>
+                    <button class="button small" onclick={() => restore(m)}>Restore</button>
                   </span>
                 </div>
-                {#if confirmNewToken}
+              {/each}
+              <div class="row sub">
+                <span>From a saved file</span>
+                <button class="button small" onclick={() => marksInput?.click()}>Choose</button>
+              </div>
+            {/if}
+          {/if}
+          <input bind:this={marksInput} type="file" accept=".json,application/json" onchange={upload} hidden />
+          {@render wrong('library')}
+        </CategoryPart>
+        <CategoryPart
+          label="Excluded folders"
+          about="Never read, photos hidden, decisions kept. To exclude a folder, right-click it in the folder list, or press and hold it on a phone."
+        >
+          {#each now.excluded as path (path)}
+            <div class="row">
+              <span class="mono small">{path}</span>
+              <button class="button small" onclick={() => set('excluded', now!.excluded.filter((p) => p !== path))}>Include</button>
+            </div>
+          {:else}
+            <div class="row"><span class="dim">None</span></div>
+          {/each}
+        </CategoryPart>
+      </CategoryCard>
+
+      <CategoryCard {...GRID}>
+        <CategoryPart label="Grid" about="File labels name a thumbnail's format, in its top right.">
+          <label class="row">
+            <span class="text">
+              <span>Stacks</span>
+              <span class="dim small">A RAW and its JPEG as one photo, decided together</span>
+            </span>
+            <SwitchKey on={now.stacks} label="Stacks" onclick={() => set('stacks', !now.stacks)} />
+          </label>
+          <label class="row">
+            <span class="text">
+              <span>Bursts</span>
+              <span class="dim small">Frames shot in a quick run as one photo, opened to compare</span>
+            </span>
+            <SwitchKey on={now.bursts} label="Bursts" onclick={() => set('bursts', !now.bursts)} />
+          </label>
+          {@render opener('File labels', labelSummary(now.labels), labelsOpen, () => (labelsOpen = !labelsOpen))}
+          {#if labelsOpen}
+            {#each KINDS as k (k.id)}
+              <label class="row sub">
+                <span>{k.label}</span>
+                <SwitchKey
+                  on={now.labels.includes(k.id)}
+                  label={k.label}
+                  onclick={() => {
+                    const rest = now!.labels.filter((x) => x !== k.id);
+                    set('labels', now!.labels.includes(k.id) ? rest : [...rest, k.id]);
+                  }}
+                />
+              </label>
+            {/each}
+          {/if}
+        </CategoryPart>
+        <CategoryPart label="Culling" about="Shift with a flag or star key always moves on, once.">
+          <label class="row">
+            <span class="text">
+              <span>Auto-advance</span>
+              <span class="dim small">Next photo after a flag, star or color</span>
+            </span>
+            <SwitchKey on={now.auto_advance} label="Auto-advance" onclick={() => set('auto_advance', !now.auto_advance)} />
+          </label>
+          <label class="row">
+            <span class="text">
+              <span>Double tap</span>
+              <span class="dim small">On a photo, by touch. Again to clear</span>
+            </span>
+            <select value={now.double_tap} onchange={(e) => set('double_tap', e.currentTarget.value as DoubleTap)}>
+              <optgroup label="Flag">
+                <option value="pick">Pick</option>
+                <option value="reject">Reject</option>
+              </optgroup>
+              <optgroup label="Stars">
+                {#each [1, 2, 3, 4, 5] as n (n)}
+                  <option value={`star${n}`}>{n} star{n > 1 ? 's' : ''}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="Color">
+                {#each COLORS as c (c)}
+                  <option value={c}>{c[0].toUpperCase() + c.slice(1)}</option>
+                {/each}
+              </optgroup>
+            </select>
+          </label>
+        </CategoryPart>
+      </CategoryCard>
+
+      <CategoryCard {...EXPORT}>
+        <CategoryPart
+          label="Files"
+          about={`Any folder in the server's home folder. Inside the library, copies show up as photos of their own, unless you exclude the folder.${view.downloads ? ' The Downloads folder is where the desktop app saves lists, contact sheets and edited photos: a file with the same name already there is kept, and the new one gets -2.' : ''}`}
+        >
+          <label class="row">
+            <span class="text">
+              <span>Save as</span>
+              <span class="dim small">What Export opens on, on every device</span>
+            </span>
+            <select value={now.save_format ?? ''} onchange={(e) => set('save_format', (e.currentTarget.value || null) as Settings['save_format'])}>
+              {#if !now.save_format}<option value="">Not chosen</option>{/if}
+              {#each SAVE_FORMATS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+            </select>
+          </label>
+          {@render folder('Export folder', 'export_dir', view.export, view.export.can_browse || nativeFolders(), chooseExportFolder, "The default is the data folder's exports folder.")}
+          {#if view.downloads}
+            {@render folder('Downloads folder', 'downloads_dir', view.downloads, true, chooseDownloads, 'The default is your Downloads folder.')}
+          {/if}
+        </CategoryPart>
+      </CategoryCard>
+
+      {#if view.browse && nativeFolders()}
+        <CategoryCard {...LAN}>
+          {#if view.serving}
+            {@const serving = view.serving}
+            <CategoryPart label="This network">
+              {#if keep?.available}
+                <label class="row">
+                  <span class="text">
+                    <span>Keep running</span>
+                    <span class="dim small">Serves with the window closed, and from login</span>
+                  </span>
+                  <SwitchKey on={keep.on} label="Keep running" disabled={serverBusy !== null} onclick={() => changeKeepRunning(!keep?.on)} />
+                </label>
+              {/if}
+              <label class="row">
+                <span class="text">
+                  <span>Open to other devices</span>
+                  <span class="dim small">Phones and browsers on this network</span>
+                </span>
+                <SwitchKey on={serving.open} label="Open to other devices" disabled={serverBusy !== null} onclick={() => changeOpen(!serving.open)} />
+              </label>
+              {#if serving.open}
+                {#each serving.addresses as address, i (address)}
+                  {@const shown = qrAddress === address || (i === 0 && !serving.addresses.includes(qrAddress ?? ''))}
+                  <button class="row address" onclick={() => (qrAddress = address)} aria-pressed={shown}>
+                    {#if shown}
+                      {#if qrUrl}
+                        <img class="qr" src={qrUrl} alt={`QR code for http://${address}:${serving.port}`} />
+                      {:else}
+                        <span class="qr"></span>
+                      {/if}
+                    {/if}
+                    <span class="text">
+                      <span class="mono">http://{address}:{serving.port}</span>
+                      {#if shown}
+                        <span class="dim small">Scan, or type it, then the token</span>
+                      {/if}
+                    </span>
+                  </button>
+                {:else}
                   <div class="row">
-                    <span class="dim small">Every other device signs in again with the new token.</span>
+                    <span class="dim small">No network address on this computer.</span>
+                  </div>
+                {/each}
+                {#if serving.token}
+                  <div class="row">
+                    <span class="text">
+                      <span>Token</span>
+                      <span class="dim small mono">{confirmNewToken ? 'Every other device signs in again' : '\u2022'.repeat(16)}</span>
+                    </span>
+                    <span class="ends">
+                      <button class="button small" onclick={copyToken} disabled={serverBusy !== null}>{tokenCopied ? 'Copied' : 'Copy'}</button>
+                      <ConfirmKeys bind:asking={confirmNewToken} title="New token" choices={[{ name: 'New token', act: makeNewToken }]}>
+                        {#snippet key(ask)}
+                          <button class="button small" onclick={ask} disabled={serverBusy !== null}>New</button>
+                        {/snippet}
+                      </ConfirmKeys>
+                    </span>
                   </div>
                 {/if}
               {/if}
-            {/if}
-          </section>
-          {#if serverBusy}
-            <p class="small note" role="status">{serverBusy}</p>
+              {#if serverBusy}<p class="small" role="status">{serverBusy}</p>{/if}
+              {@render wrong('server')}
+            </CategoryPart>
           {/if}
-        {/if}
-        <section class="group">
-          <div class="row">
-            <span class="text">
-              <span>Home folder</span>
-              <span class="dim small">Always</span>
-            </span>
-          </div>
-          <label class="row">
-            <span class="text">
-              <span>Connected drives</span>
-              <span class="dim small">NAS shares and USB disks</span>
-            </span>
-            <SwitchKey on={view.browse.drives} label="Connected drives" onclick={() => savePlaces(view?.browse?.folders ?? [], !view?.browse?.drives)} />
-          </label>
-          {#each view.browse.folders as f (f)}
+          <CategoryPart
+            label="Where they can look"
+            about="For choosing a library or an export folder from a phone or browser. Here in the app you can choose any folder; only this app (or config.toml) changes this list."
+          >
             <div class="row">
-              <span class="mono small path">{f}</span>
-              <button class="icon-btn flat" onclick={() => removePlace(f)} title="Remove" aria-label={`Remove ${f}`}
-                ><XMark size={18} /></button
-              >
+              <span class="text">
+                <span>Home folder</span>
+                <span class="dim small">Always</span>
+              </span>
             </div>
-          {/each}
-          <div class="row">
-            <button class="action" onclick={addPlace}>Add folder</button>
-          </div>
-        </section>
-        <p class="dim small note">
-          Where a phone or browser can look when choosing a library or an export folder. Here
-          in the app you can choose any folder; only this app (or config.toml) changes this list.
-        </p>
+            <label class="row">
+              <span class="text">
+                <span>Connected drives</span>
+                <span class="dim small">NAS shares and USB disks</span>
+              </span>
+              <SwitchKey on={view.browse.drives} label="Connected drives" onclick={() => savePlaces(view?.browse?.folders ?? [], !view?.browse?.drives)} />
+            </label>
+            {#each view.browse.folders as f (f)}
+              <div class="row">
+                <span class="mono small">{f}</span>
+                {@render trash(`Remove ${f}`, () => removePlace(f))}
+              </div>
+            {/each}
+            <div class="row middle">
+              <button class="button" onclick={addPlace}><Plus size={18} strokeWidth={1.75} />Add a folder</button>
+            </div>
+            {@render wrong('places')}
+          </CategoryPart>
+        </CategoryCard>
       {/if}
 
-      <h3 class="section-label">Database backups</h3>
-      <section class="group">
-        <label class="row">
-          <span class="text">
-            <span>Daily backups</span>
-            <span class="dim small">The newest {view.backups.keep} are kept</span>
-          </span>
-          <SwitchKey on={now.backups} label="Daily backups" onclick={() => set('backups', !now.backups)} />
-        </label>
-        <div class="row">
-          <span class="text">
-            <span>Last backup</span>
-            <span class="dim small">
-              {last ? `${when(last.at)}, ${formatSize(last.bytes)}` : 'None yet'}
+      <CategoryCard {...BACKUPS}>
+        <CategoryPart
+          label="Database"
+          about="These copies only help if the database itself gets damaged. They sit on the same disk, so they don't help if the machine fails: include their folder in your own backups."
+        >
+          <label class="row">
+            <span class="text">
+              <span>Daily backups</span>
+              <span class="dim small">The newest {view.backups.keep} are kept</span>
             </span>
-          </span>
-          <button class="action" onclick={backUp} disabled={backingUp}>
-            {backingUp ? 'Backing up...' : 'Back up now'}
-          </button>
-        </div>
-      </section>
-      <p class="dim small note">
-        These copies only help if the database itself gets damaged. They sit on the same disk, so
-        they don't help if the machine fails. Include this folder in your own backups:
-      </p>
-      <code class="path">{view.backups.dir}</code>
-    {:else if !error}
-      <p class="dim small note">Loading...</p>
+            <SwitchKey on={now.backups} label="Daily backups" onclick={() => set('backups', !now.backups)} />
+          </label>
+          <div class="row">
+            <span class="text">
+              <span>Last backup</span>
+              <span class="dim small">
+                {last ? `${when(last.at)}, ${formatSize(last.bytes)}` : 'None yet'}
+              </span>
+            </span>
+            <button class="button small" onclick={backUp} disabled={backingUp}>{backingUp ? 'Backing up...' : 'Back up now'}</button>
+          </div>
+          <div class="row">
+            <span class="text">
+              <span>Their folder</span>
+              <code class="path">{view.backups.dir}</code>
+            </span>
+          </div>
+          {@render wrong('backup')}
+        </CategoryPart>
+      </CategoryCard>
+    {:else if !trouble}
+      <p class="dim small">Loading...</p>
     {/if}
+  </CategoryPage>
 
-  </div>
+  <!-- A folder in the settings: where it is, Change, and the way back to the
+       default one. A new one is shown before it is saved. -->
+  {#snippet folder(name: string, key: 'export_dir' | 'downloads_dir', is: { dir: string; default: boolean }, can: boolean, choose: () => void, fallback: string)}
+    {@const to = draft[key]}
+    <div class="row">
+      <span class="text">
+        <span>{name}</span>
+        <span class="dim small mono">{to ? shownFolder(to) : to === null ? 'The default folder' : is.dir}</span>
+      </span>
+      {#if can}<button class="button small" onclick={choose}>Change</button>{/if}
+    </div>
+    {#if to !== undefined ? to !== null : !is.default}
+      <div class="row sub">
+        <span class="dim small">{fallback}</span>
+        <button class="button small" onclick={() => set(key, null)}>Use default</button>
+      </div>
+    {/if}
+  {/snippet}
 </dialog>
 
 <FolderPicker bind:this={picker} />
 <RemoveLibraryDialog bind:this={remover} onconfirm={removeOrForget} />
 
 <style>
-  .alert {
-    margin: 0;
-    padding: 8px var(--pad);
-    border-bottom: var(--hairline);
-  }
-  .body {
-    padding: 8px var(--pad) var(--pad);
+  /* Open, a column: the head, then the page, which fills it and scrolls. */
+  .settings[open] {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    overflow-y: auto;
-    max-height: calc(100dvh - 120px);
   }
-  .section-label {
-    margin: 10px 4px 0;
-  }
-  .group {
-    --under: var(--card);
-    background: var(--card);
-    box-shadow: var(--raised-low);
-    border-radius: var(--radius-lg);
-    padding: 4px 14px;
-    display: flex;
-    flex-direction: column;
+  @media (min-width: 761px) {
+    .settings {
+      width: min(780px, calc(100vw - 32px));
+      height: min(720px, calc(100dvh - 32px));
+    }
   }
   .row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     min-height: 52px;
     min-width: 0;
+    padding: 6px 0;
   }
   .row + .row {
     border-top: var(--hairline);
+  }
+  .row.middle {
+    justify-content: center;
+  }
+  .row.sub {
+    padding-left: 22px;
+  }
+  .row > .segmented {
+    flex: 1;
   }
   label.row {
     cursor: pointer;
@@ -894,39 +854,46 @@
   .text {
     display: flex;
     flex-direction: column;
-    line-height: 1.25;
+    line-height: 1.28;
     min-width: 0;
   }
-  .action {
+  .ends {
     flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .row > .button {
+    flex: none;
+  }
+  select {
+    max-width: 150px;
+  }
+  .button > :global(svg) {
     color: var(--accent);
-    font-weight: 600;
-    padding: 8px 0;
   }
-  .action:disabled {
-    color: var(--fg-dim);
-    cursor: default;
+  .bin > :global(svg),
+  .forget:not(:disabled) {
+    color: var(--danger);
   }
-  .small {
+  .small:not(.button) {
     font-size: 0.8rem;
   }
-  .note {
-    margin: 0 4px;
+  p {
+    margin: 4px 0;
   }
   /* The folder to copy into one's own backups: selectable in one tap. */
   .path {
-    margin: 0 4px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--fill);
+    color: var(--fg-dim);
     font-family: var(--font-mono);
     font-size: 0.8rem;
     overflow-wrap: anywhere;
     user-select: all;
     -webkit-user-select: all;
   }
-  .error {
-    color: var(--danger);
+  .mono {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
   }
   /* Open to other devices: an address, with its QR code when chosen. */
   .address {
@@ -934,7 +901,6 @@
     width: 100%;
     text-align: left;
     color: inherit;
-    padding: 8px 0;
   }
   .qr {
     flex: none;
@@ -942,17 +908,6 @@
     height: 96px;
     border-radius: 6px;
     background: var(--fill);
-  }
-  .actions {
-    flex: none;
-    display: flex;
-    gap: 16px;
-  }  .mono {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
-  }
-  .action.forget:not(:disabled) {
-    color: var(--danger);
   }
   /* A row that opens the rows below it. */
   .disclosure {
@@ -967,8 +922,5 @@
   }
   .disclosure[aria-expanded='true'] :global(.chev) {
     transform: rotate(90deg);
-  }
-  .row.sub {
-    padding-left: 28px;
   }
 </style>

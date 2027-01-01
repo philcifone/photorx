@@ -81,7 +81,7 @@ const SHELF: Record<string, Shelf> = {
   basstreble: 'eq',
   eq: 'eq',
   // photoRx: its curve tools, shown under EQ; the server keeps them in
-  // Light and Color, so they stay photo tools (no encoding, no Shake).
+  // Light and Color, so they stay photo tools (no encoding).
   zoneeq: 'curves',
   hueeq: 'curves',
   neutralseq: 'curves',
@@ -138,7 +138,7 @@ const ORDER = [
   'graymix', 'print', 'toning',
 ];
 
-/** photoRx: groups of photo tools, which ignore the encoding and channels and do not shake. */
+/** photoRx: groups of photo tools, which ignore the encoding and channels. */
 const PHOTO = new Set(['pixel', 'adjust', 'light', 'color']);
 
 /** The effects in picker order, by group; empty groups are left out. */
@@ -192,14 +192,4 @@ export function stepUsesSamples(e: EffectInfo | undefined, params: Record<string
 export function paramShown(e: EffectInfo, name: string, params: Record<string, string>): boolean {
   const only = MODES[e.id]?.only[name];
   return !only || only.includes(modeOf(e, params) ?? '');
-}
-
-/**
- * Whether Shake suits the effect. Not for adjustments: random levels or
- * curves are rarely a happy accident, and black and white points drawn
- * independently can cross.
- */
-export function shakes(e: EffectInfo | undefined): boolean {
-  // photoRx: none of its tools shake.
-  return !!e && !PHOTO.has(e.group);
 }

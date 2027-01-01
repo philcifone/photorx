@@ -129,7 +129,7 @@
   style:--closed-h="{closedH}px"
   style:--slide="{slide}ms"
 >
-  <div class="front" bind:offsetHeight={lineH}>
+  <div class="front" data-foot bind:offsetHeight={lineH}>
     <BarLine {open} {ontoggle} controls={shown ? 'info-inside' : undefined}>
       {#if photo}
         {#if files.length > 1}

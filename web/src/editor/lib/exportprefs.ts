@@ -17,6 +17,10 @@ export interface ExportPrefs {
   /** photoRx (D-87): the photo's GPS goes out with its camera info. Off
    *  until turned on, as phones do when sharing. */
   location: boolean;
+  /** Where a file goes: this device, or a folder of the server's. */
+  place: 'device' | 'server';
+  /** The setlist is saved beside it there. */
+  setlist: boolean;
 }
 
 /** The server's own defaults (core EncodeSettings). */
@@ -27,6 +31,8 @@ export const DEFAULT_PREFS: ExportPrefs = {
   avifQuality: 80,
   avifSpeed: 6,
   location: false,
+  place: 'device',
+  setlist: false,
 };
 
 const whole = (v: unknown, lo: number, hi: number, fallback: number) =>
@@ -43,6 +49,8 @@ export function cleanPrefs(saved: unknown): ExportPrefs {
     avifQuality: whole(s.avifQuality, 1, 100, d.avifQuality),
     avifSpeed: whole(s.avifSpeed, 1, 10, d.avifSpeed),
     location: s.location === true,
+    place: s.place === 'server' ? 'server' : 'device',
+    setlist: s.setlist === true,
   };
 }
 

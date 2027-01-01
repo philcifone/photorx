@@ -155,10 +155,9 @@
 <div class={['editor layout', phone.current && place, { filmed: layouts.film, framing, grabbing: share !== null || resizing }]} style:--panel-w="{panelW}px" style:grid-template-rows={rows}>
   {#if layouts.open}
     <div class={['left', { bare: !layouts.film }]} bind:this={above}>
-      {#if layouts.error}<div class="told bad" role="status">{layouts.error}</div>{/if}
       <LayoutStage bind:this={stage} bind:arm bind:cropping bind:lens {note} />
       {#if layouts.film}
-        <div class="filmstrip" out:tuck>
+        <div class="filmstrip" data-foot out:tuck>
           <FilmStrip
             list={layouts.slots}
             key={(s) => s.slot}
@@ -376,23 +375,6 @@
     .sheet-body {
       transition: none;
     }
-  }
-
-  .told {
-    --under: var(--card);
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 6px 14px;
-    background: var(--card);
-    border-bottom: var(--hairline);
-    font-size: 0.88rem;
-  }
-
-  .bad {
-    color: var(--danger);
   }
 
   .wait {

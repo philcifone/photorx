@@ -246,6 +246,12 @@ button {
 .button.primary {
   font-weight: 600;
 }
+/* In a row of a card: a setting's Change, a list's trash can. */
+.button.small {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 0.9rem;
+}
 /* For what cannot be undone (deleting a library, D-42). */
 .button.danger {
   color: #fbf1c7;
@@ -423,31 +429,6 @@ dialog::backdrop {
     dialog.rises.leaving[open]::backdrop {
       animation: dim-out 0.24s ease-in both;
     }
-  }
-}
-/* A short message on a card at the bottom edge, at any width: what photoRx
-   is doing (Opening.svelte) or has to say (BottomCard.svelte). */
-.bottom-card {
-  position: fixed;
-  inset: auto 0 0;
-  margin: 0 auto;
-  width: min(520px, 100vw);
-  max-width: none;
-  padding: 18px 24px calc(18px + env(safe-area-inset-bottom));
-  border: none;
-  border-radius: var(--radius-window) var(--radius-window) 0 0;
-  background: var(--card);
-  color: var(--fg);
-  text-align: center;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  box-shadow:
-    var(--raised),
-    inset 0 0 0 1px rgb(255 255 255 / var(--outline));
-}
-@media (prefers-reduced-motion: no-preference) {
-  .bottom-card {
-    animation: sheet-up 0.45s cubic-bezier(0.32, 0.72, 0, 1);
   }
 }
 @keyframes sheet-up {

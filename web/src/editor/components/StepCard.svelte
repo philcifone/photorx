@@ -1,6 +1,6 @@
 <!-- RX-UI: a step's card, also in glitchRx, drifted. -->
 <script lang="ts">
-  // One step of the recipe: header (icon, name, on/off, shake, re-roll)
+  // One step of the recipe: header (icon, name, on/off, re-roll)
   // and, when open, its parameters, sample settings, placement (always
   // shown: it is where most of the variety comes from), seed and
   // arrangement buttons.
@@ -12,7 +12,6 @@
   import CollageCard from 'rx-ui/CollageCard.svelte';
   import ShapeCard from 'rx-ui/ShapeCard.svelte';
   import TextCard from 'rx-ui/TextCard.svelte';
-  import ShakeRow from 'rx-ui/ShakeRow.svelte';
   import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -25,7 +24,7 @@
   import { liftInto } from 'rx-ui/dragrows';
   import { thingName } from 'rx-ui/layers';
   import { keepStill, toTop } from 'rx-ui/scroll';
-  import { paramShown, shakes } from '../lib/palette';
+  import { paramShown } from '../lib/palette';
   import type { StepState } from '../lib/types';
   import ParamField from './ParamField.svelte';
   import TabbedFields from './TabbedFields.svelte';
@@ -151,10 +150,8 @@
     <div class="body">
       {#if info}
         <section class="group">
-          <!-- Inside the card, not on its header, where it was easy to bump.
-               No "Settings" heading (Phil, 2026-12-05: "it's obvious what
-               these are"); Shake sits alone at the right. -->
-          {#if own.length && shakes(info)}<ShakeRow title="Random settings for this step" onclick={() => app.shake(step.uid)} />{/if}
+          <!-- No "Settings" heading (Phil, 2026-12-05: "it's obvious what
+               these are"). glitchRx has its Shake here; photoRx has none. -->
           {#if zoneCurve}
             <!-- Zone EQ: the curve first, Size under it (layout C). -->
             <ZoneEqField uid={step.uid} spec={zoneCurve} params={step.params} />

@@ -85,7 +85,7 @@
   }
 </script>
 
-<div class="strip" out:tuck>
+<div class="strip" data-foot out:tuck>
   {#if !n && !layouts.adding}
     <!-- The add tab's shape and shading (editor's EdgeTab) on its side, small:
          it comes out from behind the strip. -->

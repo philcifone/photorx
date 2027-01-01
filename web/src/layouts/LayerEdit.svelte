@@ -110,7 +110,7 @@
 
 <!-- Moved to the panel's foot; this placeholder stays behind. -->
 <div class="home">
-<div class="foot lip-up" bind:this={foot} {@attach atFoot} role="toolbar" aria-label="Selected layers">
+<div class="foot lip-up" data-foot bind:this={foot} {@attach atFoot} role="toolbar" aria-label="Selected layers">
   <button class="icon" {@attach tip} onclick={() => (picked = all ? [] : items.map((i) => i.id))} role="checkbox" aria-checked={all ? 'true' : live.length ? 'mixed' : 'false'} title={all ? 'Select none' : 'Select all'} aria-label={all ? 'Select none' : 'Select all'}>
     {#if all}<SquareCheck size={22} strokeWidth={1.75} />{:else if live.length}<SquareMinus size={22} strokeWidth={1.75} />{:else}<Square size={22} strokeWidth={1.75} />{/if}
   </button>

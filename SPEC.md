@@ -548,7 +548,10 @@ Views:
   opened from goes back, so the grid keeps its place and filter. A path too
   long scrolls sideways, starting at its end. The folder list and All photos
   have no breadcrumbs; a photo opened from All photos has them, and says its
-  folder. Compare and a phone's crop screen cover the head. On a phone the
+  folder. While you wait for something longer than a second, the row says what
+  instead, how far along it is where that is known, and has an X where it can
+  be stopped (`WaitRow.svelte`, `lib/waits.svelte.ts`). Compare and a phone's
+  crop screen cover the head. On a phone the
   arrow on the name tab pulls down a menu (`PullTab.svelte`): all folders, the
   theme, Settings, the version.
 - **Grid:** thumbnails of one folder or one filter. Virtualized (only visible
@@ -642,8 +645,33 @@ and the green key at the right that does it (red for a delete). X and Escape
 leave everything as it was: Settings and a selection's keywords are sent only
 by Save, and Find goes back to the filter it opened with. At once, without
 Save: the theme, switching or deleting a library, a backup, and what other
-devices may reach. A window with nothing to save (Export, the keyword list)
+devices may reach. A window with nothing to save (the keyword list)
 has only an X, at the right. An X is never outlined.
+
+**Settings** is in categories, each a card with its icon and heading (`rx-ui`'s
+`CategoryPage`), with a row of their icons to jump by on a phone and a list of
+their names beside the page on a desktop. What a part is about is behind its (i),
+and an error stands in the part whose key was pressed.
+
+**Messages:** each kind has one look (`rx-ui`'s `NoticeCard`, `AskWindow`,
+`Problem` and `Empty`).
+
+- **News** (saved, duplicated) is a card at the foot of the window
+  (`Notices.svelte`, `lib/saved.svelte.ts`) that goes by itself after 5 seconds, or at a
+  tap. **What failed, and what you should know,** is the same card until OK, over
+  whichever page is open by then. The cards stand above the bars at the foot, never
+  on them: a bar is marked `data-foot`. A picture that could not be drawn is said only
+  until one can.
+- **Waiting** is the working line under the head: it glides, or fills as far as the
+  work is (an export, an import, a card being read). In words after a second, in the
+  breadcrumbs' row, or on a card where a page has none. A window has its own bar.
+- **A question** is a window with its keys at the foot; red is for what cannot be
+  undone. Small things ask on the key itself (`ConfirmKeys`).
+- **What is wrong in a form or window** is a red line with an icon, by the key or the
+  field it is about.
+- **An empty page** has an icon, a sentence and the key that helps; a list or a panel
+  keeps one small gray line. Only a folder that cannot be shown puts an error there.
+- **The sign-in page** says when a token was wrong.
 
 Depth, the family's look (`rx-ui`'s `depth.css`, shared unchanged; photoRx's
 own differences in `web/src/depth-photorx.css`):
@@ -1243,7 +1271,7 @@ its next step (`edit::stop`), and the steps already run stay kept.
   picture's); Saved or Saving; the version tag at the right end. A chevron
   stands at the left end. A phone keeps the name, format, file size, Saved and the chevron. A
   name too long is shortened in its middle: its last 14 characters always
-  show. Messages take the facts' place, never the chevron's.
+  show. "Not saved" stands there while changes are not being kept, and a tap says why.
 - **The bar opens** by the chevron, a tap on it, or I, to the info panel
   (`ExifPanel`: title, caption, keywords and notes to edit,
   then the file's details), with the crop's size, the render time and the
@@ -1378,19 +1406,30 @@ its next step (`edit::stop`), and the steps already run stay kept.
 
 ### 15.7 Export
 
-glitchRx's export, copied (D-53): the green tab in edit mode opens its
-sheet. One name at the top (suggested: the name the photo's edit was
-last exported under, else `NAME-edit`); TIFF, PNG, JPEG, WebP or AVIF
-with glitchRx's settings, or DNG (D-63), remembered per browser; **Download**, or
-**Save** into the export folder in Settings (or one chosen in the folder
-picker), with the setlist beside it if asked; Download setlist and Load
-setlist. The edit renders on the photo decoded at full size, with a progress pill over the photo ("Step 2
-of 3", then "Encoding") and Cancel. On a phone the finished file waits in
-the pill for a tap: the share sheet, or over plain HTTP the save viewer
+glitchRx's export (D-53): the green tab in edit mode opens its window. X at the
+left, and one green key, **Save**, at the right. Under them:
+
+- **Save & Overwrite?**, a card, once the photo's edit was saved on the server: the
+  same file again, in the same format and settings, with the steps as they are now.
+- **The file:** its name (suggested: the one the photo's edit was last exported under,
+  else `NAME-edit`), its format (a project, TIFF, PNG, JPEG, WebP, AVIF, or DNG, D-63)
+  with that format's settings, remembered per browser; its size; Include location.
+- **Save to:** this device, or the server, remembered per browser. The server's is the
+  export folder in Settings, or one chosen in the folder picker, with the setlist
+  beside it if asked. In the desktop app they are Downloads and a folder.
+- **Dupe and setlist,** a row that opens: create a dupe, load or download a setlist.
+
+**Size** (`rx-ui`'s `exportsize.ts`) is for that file alone: full; 4K, Web or Small by the
+longer side; a print from 4 x 6 to 16 x 20 in or A5 to A3; or your own: pixels it
+fits in, with either side left free, a percentage, or a print size. Nothing is cropped
+or enlarged. The numbers typed are remembered on the device; the size is full again.
+
+The edit renders on the photo decoded at full size; the breadcrumbs' row says "step 2
+of 3", then "encoding", with an X that stops it. On a phone the finished file waits on a card
+for a tap: the share sheet, or over plain HTTP the save viewer
 (press and hold to save to Photos). A taken name asks Keep both,
 Replace or Cancel, and files are claimed with
-`create_new`. Replace, and glitchRx's **Save over** card at the top of
-the sheet (the last file saved, same format and settings, current steps),
+`create_new`. Replace, and Save & Overwrite?,
 write only over files photoRx exported itself and that are unchanged
 since (D-54): a `written` table records each file saved (path, photo,
 format and settings, size, modified time). A replaced file is written
@@ -1403,8 +1442,7 @@ you choose one. Routes: `POST /api/photos/{id}/export` (a download link),
 `GET /api/looks`, `PUT` (`{opacity, steps, replace}`, 409 when the name is taken)
 and `DELETE /api/looks/{name}`.
 
-**Project** (D-57): the sheet's Picture or Project switch, as glitchRx's.
-A project is a `.phrx` (15.5) and saves like a picture, by Download or
+**Project** (D-57): one of the formats. It is a `.phrx` (15.5) and saves like a picture, by Download or
 into a folder, as the export format `phrx`; its progress reads "Packing
 the project". JPEG, PNG, TIFF and RAF photos.
 

@@ -15,6 +15,7 @@
 // here instead of mutating state themselves, so every edit goes through one
 // place that schedules a re-render and records history.
 
+import { delivery } from '../../lib/saved.svelte';
 import { work, working } from '../../lib/work.svelte';
 import * as api from './api';
 import { openEdit, type OpenEdit } from './saves';
@@ -27,7 +28,6 @@ import { LEVEL, isLevel, mul, spinMatrix, tiltMatrix, type Line, type Tilt } fro
 import { FIT, clampView, geometry, isZoomed, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
-import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
@@ -86,6 +86,9 @@ const REGION_LINGER_MS = 900;
 const SAVE_MS = 600;
 /** How a save that is tried again says so, until it gets through. */
 const NOT_YET = 'Not saved yet';
+/** Another device, or another tab, saved an edit of the open photo. */
+const ELSEWHERE =
+  "This photo's edit was changed somewhere else since it was opened here. That edit is kept, and changes here are not saved. Open the photo again to go on from it.";
 
 let uidCounter = 0;
 const newUid = () => `s${Date.now().toString(36)}${(uidCounter++).toString(36)}`;
@@ -411,7 +414,6 @@ export class App {
   /** A region being dragged, in percent, for the preview to draw. */
   regionHint = $state<{ s: number; e: number } | null>(null);
   error = $state<string | null>(null);
-  notice = $state<string | null>(null);
 
   canUndo = $state(false);
   canRedo = $state(false);
@@ -551,7 +553,7 @@ export class App {
       const n = this.recipe.smush.count;
       this.flash(`Smushed ${n} ${n === 1 ? 'step' : 'steps'} into one picture`);
     } catch (e) {
-      this.fail(e);
+      this.refused('Not smushed', e);
     } finally {
       this.smushing = false;
     }
@@ -861,7 +863,6 @@ export class App {
   private patchKey = '';
   private originalPatchKey = '';
   private viewTimer: ReturnType<typeof setTimeout> | undefined;
-  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private regionTimer: ReturnType<typeof setTimeout> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** photoRx: the open photo's edit, once read: the only way to save it. */
@@ -2408,6 +2409,8 @@ export class App {
     this.setCuts([]);
     this.collapsed = {};
     this.editingSteps = false;
+    // What was not read yet is said over the next photo, with this one's name.
+    if (this.error && this.unsaved && this.was !== null && !this.error.startsWith(NOT_YET)) this.ontrouble?.(this.names.get(this.was) ?? 'A photo', this.error);
     this.error = null;
     this.saving = '';
     this.setImage(null);
@@ -2496,7 +2499,8 @@ export class App {
       // until it is opened again; the edit stays as it was.
       this.unreadable = photo.id;
       const why = e instanceof Error ? e.message : String(e);
-      this.fail(new Error(`This photo's edit could not be read (${why}). Changes here are not saved, so it is kept as it was.`));
+      this.unsavedWhy = `This photo's edit could not be read (${why}). Changes here are not saved, so it is kept as it was.`;
+      this.failSave(photo.id, this.unsavedWhy);
     }
   }
 
@@ -2514,14 +2518,9 @@ export class App {
         this.saving = '';
         // Whatever is changed next is on top of an edit the server no
         // longer has: not saved until the photo is opened again.
-        if (elsewhere) this.unreadable = id;
+        if (elsewhere) [this.unreadable, this.unsavedWhy] = [id, ELSEWHERE];
       }
-      this.trouble(
-        id,
-        elsewhere
-          ? "This photo's edit was changed somewhere else since it was opened here. That edit is kept, and changes here are not saved. Open the photo again to go on from it."
-          : `Not saved: ${why}`,
-      );
+      this.trouble(id, elsewhere ? ELSEWHERE : `Not saved: ${why}`);
     },
   };
 
@@ -2531,14 +2530,33 @@ export class App {
   /** The names of the photos opened, for that. */
   private names = new Map<number, string>();
 
+  /** `error` is about saving: a preview that works does not clear it. */
+  private unsaved = false;
+  /** The photo it is about. */
+  private was: number | null = null;
+
+  private failSave(id: number, why: string): void {
+    this.fail(new Error(why));
+    this.unsaved = true;
+    this.was = id;
+  }
+
   private trouble(id: number, why: string): void {
-    if (this.doc?.id === id) this.fail(new Error(why));
+    if (this.doc?.id === id) this.failSave(id, why);
     else this.ontrouble?.(this.names.get(id) ?? 'A photo', why);
   }
 
   /** A photo whose saved edit could not be read, or was changed somewhere
    *  else since: never saved over. */
   private unreadable = $state<number | null>(null);
+
+  /** Why, for as long as that is so: the message it came with can be put away. */
+  private unsavedWhy = '';
+
+  /** Say again why this photo's changes are not saved. */
+  sayUnsaved(): void {
+    if (this.doc) this.failSave(this.doc.id, this.unsavedWhy);
+  }
 
   /** Whether this photo's changes are not being saved (`unreadable`). */
   get notSaving(): boolean {
@@ -3128,15 +3146,6 @@ export class App {
     this.changed(false);
   }
 
-  /** New settings for a step's own parameters; see shake.ts. */
-  shake(uid: string): void {
-    const s = this.step(uid);
-    const info = s && this.effect(s.effect);
-    if (!s || !info) return;
-    s.params = { ...s.params, ...shakeParams(info, Math.random) };
-    this.changed();
-  }
-
   setEncoding(encoding: string): void {
     this.recipe.encoding = encoding;
     this.changed();
@@ -3501,7 +3510,7 @@ export class App {
       this.renderMs = res.ms;
       this.hasIcc = res.icc;
       this.previewSize = { w: res.width, h: res.height };
-      this.error = null;
+      if (!this.unsaved) this.error = null;
       this.settleSharp(sharp);
       this.zoomIfAsked();
     } catch (e) {
@@ -4389,7 +4398,7 @@ export class App {
 
   setPaperUnit(u: 'in' | 'cm'): void {
     this.paperUnit = u;
-    void updateSettings({ paper_unit: u }).catch((e) => this.fail(e));
+    void updateSettings({ paper_unit: u }).catch((e) => this.refused('Unit not kept', e));
   }
 
   /**
@@ -4853,11 +4862,8 @@ export class App {
   // download, Save into a folder, Save over. Replace and Save over write
   // only over files photoRx exported itself, unchanged since (D-54).
 
-  /** The export under way: what the pill over the photo shows. */
+  /** The export under way, for the wait's words (Editor.svelte). */
   exportRun = $state<ExportRun | null>(null);
-  /** How the last export ended ("Saved ..."), shown in the pill for a moment. */
-  exportNote = $state<string | null>(null);
-  private exportNoteTimer: ReturnType<typeof setTimeout> | undefined;
   /**
    * A finished export waiting for a tap to open the share sheet. Sharing
    * must start from a tap, and the export took too long to count as one.
@@ -4881,14 +4887,14 @@ export class App {
     return `${name.replace(/\.[^.]*$/, '')}-edit`;
   }
 
-  /** What the export pill says once the steps are done. */
+  /** What the wait says once the steps are done. */
   private encodeLabel(opts: ExportOptions): string {
     // photoRx: glitchRx's words for a project (its D-85).
     if (opts.format === 'phrx') return 'Packing the project';
     return opts.format === 'avif' ? 'Encoding AVIF (slow)' : `Encoding ${opts.format.toUpperCase()}`;
   }
 
-  /** What the export pill says now. */
+  /** What the wait says now. */
   exportLabel(): string {
     const r = this.exportRun;
     if (!r) return '';
@@ -4911,7 +4917,6 @@ export class App {
     void this.flush();
     const id = exportId();
     this.exportRun = { id, stage: 'render', done: 0, total: 0, encodeLabel: this.encodeLabel(opts) };
-    this.exportNote = null;
     const live = () => this.exportRun?.id === id;
     // Ask how far it has got four times a second; one answer at a time.
     let asking = false;
@@ -4930,14 +4935,14 @@ export class App {
     try {
       await go(id, live);
     } catch (e) {
-      if (live()) this.fail(e);
+      if (live()) this.refused('Not exported', e);
     } finally {
       clearInterval(timer);
       if (live()) this.exportRun = null;
     }
   }
 
-  /** Stop the export under way: the pill goes at once, and nothing is saved. */
+  /** Stop the export under way: it goes from the screen at once, and nothing is saved. */
   cancelExport(): void {
     const r = this.exportRun;
     if (!r) return;
@@ -4945,13 +4950,6 @@ export class App {
     api.cancelExport(r.id).catch(() => {
       // The server may have finished already; nothing to undo then.
     });
-  }
-
-  /** How an export ended, in the pill for a few seconds. */
-  private exported(note: string): void {
-    this.exportNote = note;
-    clearTimeout(this.exportNoteTimer);
-    this.exportNoteTimer = setTimeout(() => (this.exportNote = null), 4000);
   }
 
   async download(opts: ExportOptions): Promise<void> {
@@ -4970,8 +4968,7 @@ export class App {
       } else if (api.touch()) {
         this.ready = link;
       } else {
-        api.follow(link);
-        this.exported(`Downloaded ${link.name}`);
+        api.follow(link); // and says so
       }
     });
   }
@@ -5023,13 +5020,13 @@ export class App {
       recipe = await this.exportDto(opts.format);
       checked = await this.askingIfTaken(opts, (o) => api.saveTo(doc.id, recipe, o, folder, name, withRecipe, undefined, true));
     } catch (e) {
-      this.fail(e);
+      this.refused('Not exported', e);
       return;
     }
     if (!checked) return;
     await this.exporting(checked[0], async (job, live) => {
       const done = await this.askingIfTaken(checked[0], (o) => api.saveTo(doc.id, recipe, o, folder, name, withRecipe, job));
-      if (done && live()) this.exported(`Saved ${done[1].join(', ')}`);
+      if (done && live()) delivery.tell(`Saved ${done[1].join(', ')}`);
     });
   }
 
@@ -5044,7 +5041,7 @@ export class App {
     if (!doc) return;
     await this.exporting({ format: last.format }, async (job, live) => {
       const saved = await api.saveOver(doc.id, await this.exportDto(last.format), job, location);
-      if (live()) this.exported(`Saved ${saved.join(', ')}`);
+      if (live()) delivery.tell(`Saved ${saved.join(', ')}`);
     });
   }
 
@@ -5053,7 +5050,7 @@ export class App {
       const text = await api.recipeToToml(this.dto(true));
       await this.deliver(new Blob([text], { type: 'application/toml' }), `${this.stem()}.setlist.toml`);
     } catch (e) {
-      this.fail(e);
+      this.refused('Setlist not downloaded', e);
     }
   }
 
@@ -5075,7 +5072,7 @@ export class App {
       this.changed();
       this.flash(`Loaded ${file.name}`);
     } catch (e) {
-      this.fail(e);
+      this.refused(`${file.name} not loaded`, e);
     }
   }
 
@@ -5103,19 +5100,25 @@ export class App {
       this.ready = null;
     } catch (e) {
       // Closing the sheet is not an error; keep the file for another try.
-      if (!(e instanceof DOMException && e.name === 'AbortError')) this.fail(e);
+      if (!(e instanceof DOMException && e.name === 'AbortError')) this.refused('Not shared', e);
     }
   }
 
+  /** The picture could not be made: said until one can. */
   fail(e: unknown): void {
     this.working = null;
+    this.unsaved = false;
     this.error = e instanceof Error ? e.message : String(e);
   }
 
+  /** Something asked for did not happen: said until it was read, whatever
+   *  the picture does and whichever photo is open by then. */
+  private refused(what: string, e: unknown): void {
+    delivery.say(what, e instanceof Error ? e.message : String(e));
+  }
+
   flash(msg: string): void {
-    this.notice = msg;
-    clearTimeout(this.noticeTimer);
-    this.noticeTimer = setTimeout(() => (this.notice = null), 5000);
+    delivery.tell(msg);
   }
 
   dismissError(): void {

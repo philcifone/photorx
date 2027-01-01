@@ -6988,6 +6988,7 @@ fn query_token(req: &Request) -> Option<String> {
 
 /// The page a browser gets instead of the app when it has no token: one
 /// field to paste it into. No script; the form reloads with `?token=`.
+/// `<!--wrong-->` is where WRONG_TOKEN goes after one that did not fit.
 const SIGN_IN: &str = r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -6995,8 +6996,8 @@ const SIGN_IN: &str = r#"<!doctype html>
 <title>photoRx: sign in</title>
 <style>
 @font-face{font-family:'Young Serif';font-weight:400;font-display:swap;src:url(/fonts/young-serif.woff2) format('woff2')}
-:root{--bg:#f4efe0;--card:#fbf7ec;--fg:#3c3836;--dim:#928374;--fill:rgb(60 56 54/.07);--accent:#79740e;--on:#fbf7ec}
-@media (prefers-color-scheme:dark){:root{--bg:#1d2021;--card:#282828;--fg:#ebdbb2;--fill:rgb(235 219 178/.08);--accent:#b8bb26;--on:#1d2021}}
+:root{--bg:#f4efe0;--card:#fbf7ec;--fg:#3c3836;--dim:#928374;--fill:rgb(60 56 54/.07);--accent:#79740e;--on:#fbf7ec;--bad:#9d0006}
+@media (prefers-color-scheme:dark){:root{--bg:#1d2021;--card:#282828;--fg:#ebdbb2;--fill:rgb(235 219 178/.08);--accent:#b8bb26;--on:#1d2021;--bad:#fb4934}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);
 font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -7008,6 +7009,8 @@ img{width:64px;height:64px;border-radius:14px}
 input,button{font:inherit;width:100%;min-height:44px;border:none;border-radius:10px}
 input{background:var(--fill);color:var(--fg);padding:0 12px;font-size:16px}
 button{margin-top:10px;background:var(--accent);color:var(--on);font-weight:600}
+.wrong{color:var(--bad);margin:10px 0 0;display:flex;align-items:center;gap:8px}
+.wrong svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 </style></head>
 <body><main>
 <img src="/apple-touch-icon.png" alt="">
@@ -7015,10 +7018,13 @@ button{margin-top:10px;background:var(--accent);color:var(--on);font-weight:600}
 <p>Paste the access token: the part after <code>?token=</code> in the address <code>photorx serve</code> printed.</p>
 <form method="get" action="">
 <input name="token" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="Access token" required autofocus>
+<!--wrong-->
 <button type="submit">Open</button>
 </form>
 </main></body></html>
 "#;
+
+const WRONG_TOKEN: &str = r#"<p class="wrong" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01"/></svg>That token is not the right one.</p>"#;
 
 fn wants_html(req: &Request) -> bool {
     req.method() == axum::http::Method::GET
@@ -7101,7 +7107,7 @@ async fn check_token(st: &Shared, req: Request, next: Next) -> Response {
                         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
                         (header::CACHE_CONTROL, "no-store"),
                     ],
-                    SIGN_IN,
+                    SIGN_IN.replace("<!--wrong-->", if wrong { WRONG_TOKEN } else { "" }),
                 )
                     .into_response();
                 if wrong {

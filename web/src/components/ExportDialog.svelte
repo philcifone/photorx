@@ -12,6 +12,7 @@
      page) is closed; opening Export again while it runs shows its
      progress. Nothing is ever overwritten (export.rs). -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import { nativeFolders } from '../lib/desktop';
@@ -442,6 +443,7 @@
     {/if}
   </div>
 
+  {#if error}<Problem head>{error}</Problem>{/if}
   <div class="body scroll-well">
     {#if step === 'form'}
       <div class="what">
@@ -637,9 +639,7 @@
             {plural(layout.columns * layout.rows, 'photo')} a page, {plural(sheetPages, 'page')}.
           </p>
         {:else}
-          <p class="err small note">
-            {marginOk ? 'Too many columns or rows for the page and margin.' : `A margin of 0 to ${length(MAX_MARGIN_PT, layout.unit)}.`}
-          </p>
+          <Problem>{marginOk ? 'Too many columns or rows for the page and margin.' : `A margin of 0 to ${length(MAX_MARGIN_PT, layout.unit)}.`}</Problem>
         {/if}
       {:else}
       <h3 class="section-label">Copy the files to</h3>
@@ -695,7 +695,7 @@
         {#if w.empty}<li>{plural(w.empty, 'photo')} had nothing to say, so no sidecar.</li>{/if}
         {#if w.removed}<li>{plural(w.removed, 'old sidecar')} removed: {w.removed === 1 ? 'its photo has' : 'their photos have'} nothing to say now.</li>{/if}
         {#if w.missing}<li>{plural(w.missing, 'photo')} skipped: the file is missing.</li>{/if}
-        {#each w.errors as e (e)}<li class="err mono">{e}</li>{/each}
+        {#each w.errors as e (e)}<li><Problem>{e}</Problem></li>{/each}
       </ul>
       {#if w.written}
         <h3 class="section-label">To put them beside the photos</h3>
@@ -732,17 +732,14 @@
             <li>{plural(p.sidecars, 'sidecar')} copied with {p.sidecars === 1 ? 'its photo' : 'their photos'}.</li>
           {/if}
           {#if p.failed}
-            <li class="err">{plural(p.failed, 'file')} could not be copied:</li>
-            {#each p.errors as e (e)}<li class="err mono">{e}</li>{/each}
-            {#if p.failed > p.errors.length}<li class="err">...and {p.failed - p.errors.length} more.</li>{/if}
+            <li><Problem>{plural(p.failed, 'file')} could not be copied</Problem></li>
+            {#each p.errors as e (e)}<li class="mono">{e}</li>{/each}
+            {#if p.failed > p.errors.length}<li>...and {p.failed - p.errors.length} more.</li>{/if}
           {/if}
         </ul>
       {/if}
     {/if}
 
-    {#if error}
-      <p class="err small note" role="alert">{error}</p>
-    {/if}
   </div>
 </dialog>
 
@@ -941,8 +938,5 @@
     font-family: var(--font-mono);
     list-style: none;
     overflow-wrap: anywhere;
-  }
-  .err {
-    color: var(--danger);
   }
 </style>

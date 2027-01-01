@@ -1,6 +1,7 @@
 <!-- Import's window: the shoot's folder, then the copy, then how it went. The
      copy runs on the server: the window may close, and the phone may lock. -->
 <script lang="ts">
+  import Problem from 'rx-ui/Problem.svelte';
   import ConfirmKeys from 'rx-ui/ConfirmKeys.svelte';
   import XMark from 'rx-ui/XMark.svelte';
   import FolderPicker from './FolderPicker.svelte';
@@ -248,8 +249,8 @@
           </div>
         {/each}
       {:else}<p class="dim small path">{place}/{folder}</p>{/if}
-      {#if unnamed}<p class="err small">{way ? 'Each folder needs' : 'The folder needs'} a date or a name.</p>
-      {:else if twice}<p class="err small">Two folders have the same name.</p>{/if}
+      {#if unnamed}<Problem>{way ? 'Each folder needs' : 'The folder needs'} a date or a name.</Problem>
+      {:else if twice}<Problem>Two folders have the same name.</Problem>{/if}
       {#if again}
         <p class="small">
           {again === importing.chosen.length ? (again === 1 ? 'It is' : 'They are') : `${again.toLocaleString()} of them ${again === 1 ? 'is' : 'are'}`}
@@ -268,7 +269,7 @@
         </div>
       {/if}
       {#if short}
-        <p class="err small">Not enough room: {gigabytes(short)} more is needed.</p>
+        <Problem>Not enough room: {gigabytes(short)} more is needed.</Problem>
       {:else}
         <p class="dim small">{gigabytes(bytes)} to copy{p?.room != null ? `, ${gigabytes(p.room)} free` : ''}</p>
       {/if}
@@ -303,9 +304,9 @@
         {/if}
         {#if job.skipped}<p class="dim small">{n(job.skipped, 'file')} were there already.</p>{/if}
       {/if}
-      {#each job.errors as [file, why] (file)}<p class="err small">{file}: {why}. It is still on the card.</p>{/each}
+      {#each job.errors as [file, why] (file)}<Problem>{file}: {why}. It is still on the card.</Problem>{/each}
     {/if}
-    {#if error}<p class="err small" role="alert">{error}</p>{/if}
+    {#if error}<Problem>{error}</Problem>{/if}
   </div>
   <div class="foot">
     {#if importing.window === 'folder' || !job}
@@ -448,9 +449,6 @@
   progress {
     width: 100%;
     accent-color: var(--accent);
-  }
-  .err {
-    color: var(--danger);
   }
   .foot {
     display: flex;
