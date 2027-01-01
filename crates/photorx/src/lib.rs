@@ -44,6 +44,7 @@ mod glrx;
 mod headers;
 mod import;
 mod keywords;
+mod layout;
 mod lists;
 mod logs;
 mod marks;
@@ -51,6 +52,7 @@ mod media;
 mod meta;
 mod moves;
 mod notify;
+mod pdf;
 mod psd;
 mod reach;
 mod restart;
@@ -240,6 +242,7 @@ fn merge_cmd(args: MergeArgs) -> Result<()> {
             m.marked
         );
         println!("  {} edits", m.edits);
+        println!("  {} layouts", m.layouts);
         println!("  {} photos marked in both: the later change wins", m.both);
     }
     if found.is_empty() {
@@ -364,6 +367,7 @@ fn place(root: Option<PathBuf>, data: &Path, store: &config::Store) -> Result<Pl
                     photos = m.photos,
                     marked = m.marked,
                     edits = m.edits,
+                    layouts = m.layouts,
                     both = m.both,
                     "{} now shares the database of the library it is in",
                     l.path.display()
@@ -533,6 +537,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         presence: Default::default(),
         export: Mutex::new(None),
         edit_exports: Default::default(),
+        books: Default::default(),
         import: Default::default(),
         downloads: Default::default(),
         desktop_key,
@@ -541,6 +546,7 @@ fn serve(args: ServeArgs) -> Result<()> {
         cookie: api::token_cookie(args.port),
         saved: Default::default(),
         edit_names: Default::default(),
+        layout_pictures: Default::default(),
         long_edges: Default::default(),
         full_renders: Default::default(),
         prefixes: Default::default(),

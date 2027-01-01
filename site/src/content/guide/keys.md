@@ -23,6 +23,7 @@
 | Ctrl+A (Cmd+A) | Select every photo shown |
 | / | Open Find |
 | E | Edit the highlighted photo |
+| Ctrl+D (Cmd+D) | Duplicate the selected photos |
 
 With a mouse: click to highlight, double-click to open, Shift-click to
 select a run (Shift-click a selected photo to take it out), Ctrl-click
@@ -38,6 +39,7 @@ by itself when you drag near its top or bottom.
 | Escape, Space, Enter | Back to the grid |
 | Z | Zoom to 100% and back |
 | C | Compare with the next photo |
+| Ctrl+D (Cmd+D) | Duplicate the photo |
 | I | Open the bottom bar: title, caption, keywords, notes, camera details (in the grid too) |
 | K | Straight to the keywords (in the grid too) |
 | E | Edit |

@@ -15,7 +15,7 @@ pub const DB_FILE: &str = "photorx.db";
 
 /// The schema this build writes. Bump it together with a new entry in
 /// `MIGRATIONS`.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// Migrations, in order. Entry `n` takes a database from version `n` to
 /// `n + 1`. Never edit a shipped entry; add a new one.
@@ -175,6 +175,108 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX edits_by_photo ON edits (photo_id);
     CREATE INDEX photo_keywords_by_photo ON photo_keywords (photo_id);
     "#,
+    // 8 -> 9: layouts (SPEC 16). The page is one JSON text with a version of
+    // its own (layout.rs), so what a page can hold grows without a migration.
+    // Its photos have rows, for what the database must follow: which photo it is.
+    r#"
+    CREATE TABLE layouts (
+        id         INTEGER PRIMARY KEY,
+        owner_id   INTEGER NOT NULL DEFAULT 1,
+        library    TEXT    NOT NULL DEFAULT '',  -- the folder open then ('': all)
+        name       TEXT    NOT NULL,
+        page       TEXT    NOT NULL,             -- JSON
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE layout_photos (
+        layout_id  INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE,
+        slot       TEXT    NOT NULL,             -- the page names it by this
+        photo_id   INTEGER REFERENCES photos(id),
+        -- or another layout, placed as a picture; neither once that is deleted
+        from_layout INTEGER REFERENCES layouts(id) ON DELETE SET NULL,
+        PRIMARY KEY (layout_id, slot)
+    );
+    CREATE INDEX layout_photos_by_photo ON layout_photos (photo_id);
+    -- Pictures exported from a layout, as `written` is for edits: which layout
+    -- a picture opens, and which files an export may write over.
+    CREATE TABLE layout_files (
+        path       TEXT    PRIMARY KEY,
+        layout_id  INTEGER NOT NULL REFERENCES layouts(id) ON DELETE CASCADE,
+        size       INTEGER NOT NULL,
+        mtime_ns   INTEGER NOT NULL,
+        saved_at   INTEGER NOT NULL
+    );
+    CREATE INDEX layout_files_by_layout ON layout_files (layout_id);
+
+    -- Dupes (SPEC 3.10): a photo that is another entry for a file already here,
+    -- with an edit, stars and keywords of its own. `dupe_of` is the file's own
+    -- row and `dupe_no` its number: DSCF0861-dupe_1. One path may now have
+    -- several rows, so the table is made again without UNIQUE on it; the index
+    -- below says it for the files' own. AUTOINCREMENT: a removed dupe's id is
+    -- never given to another photo, whose pictures a browser may have kept.
+    CREATE TABLE photos_new (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        folder_id     INTEGER NOT NULL REFERENCES folders(id),
+        path          TEXT    NOT NULL,
+        name          TEXT    NOT NULL,
+        kind          TEXT    NOT NULL,
+        size          INTEGER NOT NULL,
+        mtime_ns      INTEGER NOT NULL,
+        fingerprint   BLOB,
+        first_seen    INTEGER NOT NULL,        -- a dupe's: when it was made
+        last_seen     INTEGER NOT NULL,
+        missing_since INTEGER,
+        header_at     INTEGER,
+        taken_at      TEXT,
+        make          TEXT,
+        model         TEXT,
+        lens          TEXT,
+        iso           INTEGER,
+        aperture      REAL,
+        shutter       TEXT,
+        focal_mm      REAL,
+        width         INTEGER,
+        height        INTEGER,
+        orientation   INTEGER,
+        seq           INTEGER,
+        keywords_read INTEGER,
+        dupe_of       INTEGER REFERENCES photos(id),
+        dupe_no       INTEGER
+    );
+    INSERT INTO photos_new (id, folder_id, path, name, kind, size, mtime_ns, fingerprint,
+        first_seen, last_seen, missing_since, header_at, taken_at, make, model, lens, iso,
+        aperture, shutter, focal_mm, width, height, orientation, seq, keywords_read)
+    SELECT id, folder_id, path, name, kind, size, mtime_ns, fingerprint,
+        first_seen, last_seen, missing_since, header_at, taken_at, make, model, lens, iso,
+        aperture, shutter, focal_mm, width, height, orientation, seq, keywords_read
+    FROM photos;
+    DROP TABLE photos;
+    ALTER TABLE photos_new RENAME TO photos;
+    CREATE INDEX photos_by_folder ON photos(folder_id, name);
+    CREATE INDEX photos_by_fingerprint ON photos(fingerprint);
+    CREATE INDEX photos_by_folder_date ON photos(folder_id, taken_at, name);
+    CREATE INDEX photos_pending_header ON photos(header_at) WHERE header_at IS NULL;
+    CREATE UNIQUE INDEX photos_by_path ON photos(path) WHERE dupe_of IS NULL;
+    CREATE INDEX photos_by_dupe ON photos(dupe_of);
+    -- What is known of the file, its dupes know too: moved, changed, missing or
+    -- read again, they follow here, so no other code has to remember them.
+    CREATE TRIGGER dupes_follow AFTER UPDATE ON photos
+    WHEN new.dupe_of IS NULL AND EXISTS (SELECT 1 FROM photos WHERE dupe_of = new.id)
+    BEGIN
+        UPDATE photos SET
+            folder_id = new.folder_id, path = new.path, kind = new.kind, size = new.size,
+            -- The name without its ending (all after the last dot), the number, the ending.
+            name = rtrim(rtrim(new.name, replace(new.name, '.', '')), '.') || '-dupe_' || dupe_no
+                || substr(new.name, length(rtrim(new.name, replace(new.name, '.', '')))),
+            mtime_ns = new.mtime_ns, fingerprint = new.fingerprint, last_seen = new.last_seen,
+            missing_since = new.missing_since, header_at = new.header_at,
+            taken_at = new.taken_at, make = new.make, model = new.model, lens = new.lens,
+            iso = new.iso, aperture = new.aperture, shutter = new.shutter,
+            focal_mm = new.focal_mm, width = new.width, height = new.height,
+            orientation = new.orientation, seq = new.seq
+        WHERE dupe_of = new.id;
+    END;
+    "#,
 ];
 
 /// Open (or create) the database and bring it to `SCHEMA_VERSION`.
@@ -255,10 +357,40 @@ fn migrate(conn: &mut Connection, to: i64) -> Result<()> {
              ({SCHEMA_VERSION}); use a newer photorx"
         );
     }
+    // A table made again (8 -> 9) is dropped while others point at it. SQLite
+    // can only be told to let that be outside a transaction; what points where
+    // is checked before each step is kept.
+    let keys: bool = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+    conn.execute_batch("PRAGMA foreign_keys = OFF")?;
+    let done = migrate_steps(conn, version, to);
+    if keys {
+        conn.execute_batch("PRAGMA foreign_keys = ON")?;
+    }
+    done
+}
+
+fn migrate_steps(conn: &mut Connection, version: i64, to: i64) -> Result<()> {
+    /// Rows that point at one that is not there.
+    fn astray(conn: &Connection) -> Result<usize> {
+        let mut q = conn.prepare("PRAGMA foreign_key_check")?;
+        let mut rows = q.query([])?;
+        let mut n = 0;
+        while rows.next()?.is_some() {
+            n += 1;
+        }
+        Ok(n)
+    }
+    let before = astray(conn)?;
     let steps = MIGRATIONS.iter().enumerate().take(to as usize);
     for (i, sql) in steps.skip(version as usize) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
+        if astray(&tx)? > before {
+            bail!(
+                "the update to version {} left a row pointing at nothing",
+                i + 1
+            );
+        }
         // user_version cannot take a bound parameter.
         tx.execute_batch(&format!("PRAGMA user_version = {}", i + 1))?;
         tx.commit()?;
@@ -500,6 +632,112 @@ pub fn written_for(conn: &Connection, photo_id: i64) -> Result<Vec<Written>> {
     ))?;
     let rows = q.query_map([photo_id], written_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Make a dupe of a photo (SPEC 3.10): another entry for the same file, which
+/// is not touched. It starts with all the photo has (edit, flag, stars, label,
+/// texts, keywords) and goes its own way from there. A dupe's dupe is one more
+/// of the file. None if there is no such photo.
+pub fn dupe(conn: &Connection, photo_id: i64, now_ms: i64) -> Result<Option<i64>> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let Some(of) = tx
+        .query_row(
+            "SELECT coalesce(dupe_of, id) FROM photos WHERE id = ?1",
+            [photo_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    // When it was made is also what tells a file's dupes apart when libraries
+    // are merged or put back (share.rs), so no two have the same.
+    let now_ms: i64 = tx.query_row(
+        "SELECT max(?2, coalesce(max(first_seen), 0) + 1) FROM photos WHERE dupe_of = ?1",
+        [of, now_ms],
+        |r| r.get(0),
+    )?;
+    let new = add_dupe(&tx, of, None, now_ms)?;
+    tx.execute(
+        "UPDATE photos SET keywords_read = (SELECT keywords_read FROM photos WHERE id = ?2)
+         WHERE id = ?1",
+        [new, photo_id],
+    )?;
+    for sql in [
+        "INSERT INTO decisions (owner_id, photo_id, flag, rating, color, title, caption, notes, updated_at)
+         SELECT owner_id, ?1, flag, rating, color, title, caption, notes, ?3
+         FROM decisions WHERE photo_id = ?2",
+        "INSERT INTO edits (owner_id, photo_id, setlist, state, updated_at)
+         SELECT owner_id, ?1, setlist, state, ?3 FROM edits WHERE photo_id = ?2",
+        "INSERT INTO photo_keywords (owner_id, photo_id, keyword_id)
+         SELECT owner_id, ?1, keyword_id FROM photo_keywords WHERE photo_id = ?2 AND ?3 > 0",
+    ] {
+        tx.execute(sql, params![new, photo_id, now_ms])?;
+    }
+    tx.commit()?;
+    Ok(Some(new))
+}
+
+/// Whether this is a dupe, not its file's own entry: only that one may save to
+/// the file.
+pub fn is_dupe(conn: &Connection, photo_id: i64) -> Result<bool> {
+    Ok(conn
+        .prepare_cached("SELECT 1 FROM photos WHERE id = ?1 AND dupe_of IS NOT NULL")?
+        .exists([photo_id])?)
+}
+
+/// A bare dupe of the file whose own row is `of`, made at `made`: with the
+/// number `no` if it is free, else the one after the highest. Everything else
+/// comes from the file's row, by the trigger that keeps them alike.
+pub fn add_dupe(conn: &Connection, of: i64, no: Option<i64>, made: i64) -> Result<i64> {
+    let free = match no {
+        Some(no) => !conn
+            .prepare_cached("SELECT 1 FROM photos WHERE dupe_of = ?1 AND dupe_no = ?2")?
+            .exists([of, no])?,
+        None => false,
+    };
+    let no = match no.filter(|_| free) {
+        Some(no) => no,
+        None => conn.query_row(
+            "SELECT coalesce(max(dupe_no), 0) + 1 FROM photos WHERE dupe_of = ?1",
+            [of],
+            |r| r.get(0),
+        )?,
+    };
+    let id = conn.query_row(
+        "INSERT INTO photos (folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen,
+                             keywords_read, dupe_of, dupe_no)
+         SELECT folder_id, path, name, kind, size, mtime_ns, ?2, last_seen, ?2, id, ?3
+         FROM photos WHERE id = ?1 AND dupe_of IS NULL RETURNING id",
+        params![of, made, no],
+        |r| r.get(0),
+    )?;
+    conn.execute("UPDATE photos SET name = name WHERE id = ?1", [of])?;
+    Ok(id)
+}
+
+/// Take a dupe away, with its edit and marks. Its place on a layout stays,
+/// empty. The file's own row is never taken: false for one, or no photo.
+pub fn undupe(conn: &Connection, photo_id: i64) -> Result<bool> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if !tx
+        .prepare("SELECT 1 FROM photos WHERE id = ?1 AND dupe_of IS NOT NULL")?
+        .exists([photo_id])?
+    {
+        return Ok(false);
+    }
+    for sql in [
+        "DELETE FROM decisions WHERE photo_id = ?1",
+        "DELETE FROM edits WHERE photo_id = ?1",
+        "DELETE FROM photo_keywords WHERE photo_id = ?1",
+        "DELETE FROM written WHERE photo_id = ?1",
+        "UPDATE layout_photos SET photo_id = NULL WHERE photo_id = ?1",
+        "DELETE FROM photos WHERE id = ?1",
+    ] {
+        tx.execute(sql, [photo_id])?;
+    }
+    tx.commit()?;
+    Ok(true)
 }
 
 /// What came of `set_edit`.
@@ -1003,7 +1241,8 @@ pub fn follow_project(
     size: i64,
     mtime_ns: i64,
 ) -> Result<bool> {
-    if edit(conn, photo_id)?.is_none() {
+    // A dupe's edit is its own, and was never the file's.
+    if edit(conn, photo_id)?.is_none() || is_dupe(conn, photo_id)? {
         return Ok(false);
     }
     let (row_size, row_mtime, print): (i64, i64, Option<Vec<u8>>) = conn.query_row(
@@ -1047,7 +1286,7 @@ pub fn follow_project(
 pub fn project_written(conn: &Connection, path: &str, from: i64) -> Result<()> {
     conn.execute(
         "DELETE FROM edits WHERE owner_id = 1 AND photo_id IN
-             (SELECT id FROM photos WHERE path = ?1 AND id <> ?2)",
+             (SELECT id FROM photos WHERE path = ?1 AND id <> ?2 AND dupe_of IS NULL)",
         params![path, from],
     )?;
     Ok(())
@@ -1079,7 +1318,7 @@ pub fn open_loose(
     )?;
     let known: Option<(i64, i64, i64)> = conn
         .query_row(
-            "SELECT id, size, mtime_ns FROM photos WHERE path = ?1",
+            "SELECT id, size, mtime_ns FROM photos WHERE path = ?1 AND dupe_of IS NULL",
             [abs],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
@@ -1436,6 +1675,10 @@ mod tests {
          INSERT INTO photo_keywords (photo_id, keyword_id) VALUES (7, 1);",
         "UPDATE folders SET mtime_ns = 5;",
         "INSERT INTO merged (folder, merged_at) VALUES ('libraries/2', 9);",
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (3, 'Card', '{}', 1, 2);
+         INSERT INTO layout_photos (layout_id, slot, photo_id) VALUES (3, 'a', 7);
+         INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+           VALUES ('/x/card.jpg', 3, 1, 2, 3);",
     ];
 
     /// The database as version `v` left it, rows and all.

@@ -54,6 +54,26 @@ describe('filter', () => {
     expect(fromQuery(toQuery(f))).toEqual(f);
   });
 
+  it('dupes: without the photos they are of', () => {
+    const p = (dupe_of: number | null, edited: number | null = null) => ({ ...d(0), edited, dupe_of });
+    const f = { ...NO_FILTER, dupes: true };
+    expect(isActive(f)).toBe(true);
+    expect([matches(p(null), f), matches(p(3), f)]).toEqual([false, true]);
+    expect([matches(p(3), { ...f, edited: true }), matches(p(3, 5), { ...f, edited: true })]).toEqual([false, true]);
+    expect([matches(p(null), { ...f, layouts: true }), matches(p(3), { ...f, layouts: true })]).toEqual([false, true]);
+    expect(fromQuery(toQuery(f))).toEqual(f);
+  });
+
+  it('layouts: no photos, or with edited those with an edit', () => {
+    const p = (edited: number | null) => ({ ...d(0), edited });
+    const f = { ...NO_FILTER, layouts: true };
+    expect(isActive(f)).toBe(true);
+    expect(matches(p(5), f)).toBe(false);
+    expect(matches(p(5), { ...f, edited: true })).toBe(true);
+    expect(matches(p(null), { ...f, edited: true })).toBe(false);
+    expect(fromQuery(toQuery({ ...f, edited: true }))).toEqual({ ...f, edited: true });
+  });
+
   it('edited: only photos with an edit, a stack if any of its files has one', () => {
     const f = { ...NO_FILTER, edited: true };
     const p = (edited: number | null) => ({ ...d(0), edited });

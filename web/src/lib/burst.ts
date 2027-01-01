@@ -10,6 +10,7 @@
 // Always in the same folder, and never two files of one shot (a stack).
 // Projects stand alone (stack.ts): one carries its original's capture time
 // and frame number, so it would join the run its photo was shot in.
+// A photo's dupes, unfolded, are no frames: they stay behind theirs (stack.ts).
 // The grid's order may be oldest or newest first, so "later" is read from
 // the capture times, not the list.
 
@@ -68,7 +69,14 @@ export interface Bursted {
  *  in compare), otherwise its first. `open` holds expanded bursts' keys. */
 export function burst(cells: Photo[], open: ReadonlySet<string>): Bursted {
   const runs: Photo[][] = [];
+  // The dupes unfolded after a frame: a stack's come after its last file.
+  const behind = new Map<number, Photo[]>();
   for (const c of cells) {
+    const after = c.dupe_of != null ? runs.at(-1)?.at(-1) : undefined;
+    if (after) {
+      behind.set(after.id, [...(behind.get(after.id) ?? []), c]);
+      continue;
+    }
     const run = runs.at(-1);
     const prev = run?.at(-1);
     if (run && prev && linked(prev, c)) run.push(c);
@@ -76,16 +84,17 @@ export function burst(cells: Photo[], open: ReadonlySet<string>): Bursted {
   }
   const burstOf = new Map<number, Burst>();
   const out: Photo[] = [];
+  const put = (f: Photo) => out.push(f, ...(behind.get(f.id) ?? []));
   for (const frames of runs) {
     if (frames.length < 2) {
-      out.push(frames[0]);
+      put(frames[0]);
       continue;
     }
     // Keyed by the earliest frame, so the key holds in either order.
     const first = frames.reduce((a, b) => (seconds(b.taken_at) < seconds(a.taken_at) ? b : a));
     const b: Burst = { key: `burst:${first.id}`, frames, open: open.has(`burst:${first.id}`) };
     for (const f of frames) burstOf.set(f.id, b);
-    if (b.open) out.push(...frames);
+    if (b.open) frames.forEach(put);
     else out.push(cover(b));
   }
   return { cells: out, burstOf };

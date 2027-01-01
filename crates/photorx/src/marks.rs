@@ -1,5 +1,5 @@
 //! Marks files (SPEC 3.7): what photoRx knows about a library's photos that
-//! the photos do not hold themselves, in one readable JSON file. Forgetting a
+//! the photos do not hold themselves, and its layouts, in one readable JSON file. Forgetting a
 //! library writes one first, so that it can all be put back.
 //!
 //! Putting back takes as long as the library takes to be read again: photos
@@ -8,7 +8,8 @@
 //! database beside the index ([`RESTORING`]), so it survives a restart. It is
 //! shaped as an index is, and [`share::merge_marks`] reads it as one: a
 //! restored mark follows the same rule as a merged one, and never takes the
-//! place of a newer.
+//! place of a newer. Layouts come at the end, when it is known which of their
+//! photos there are.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -21,8 +22,8 @@ use crate::config::{Config, Library};
 use crate::db::{self, OWNER};
 use crate::{edit, settings, share, view};
 
-/// The version of the file, its first key.
-pub const VERSION: u32 = 1;
+/// The version of the file, its first key. 2: with layouts.
+pub const VERSION: u32 = 2;
 /// The folder in the data folder that keeps them.
 pub const FOLDER: &str = "forgotten";
 /// What is still to be put back, in the library's folder.
@@ -43,7 +44,49 @@ pub struct Marks {
     /// The libraries inside it.
     #[serde(default)]
     pub libraries: Vec<Inside>,
+    /// Those with marks, and those on a layout.
     pub photos: Vec<Photo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layouts: Vec<Layout>,
+}
+
+/// A layout, as the database holds it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    /// For another layout here that has this one on it.
+    pub id: i64,
+    /// The library inside this one that it was made in, if any.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub library: String,
+    pub name: String,
+    pub page: String,
+    pub created: i64,
+    pub changed: i64,
+    pub photos: Vec<OnLayout>,
+    /// The files it was exported to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved: Vec<Exported>,
+}
+
+/// A photo on a layout, one of `photos` by its path, or another layout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OnLayout {
+    pub slot: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<String>,
+    /// Which of its dupes, by number; none for the photo itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dupe: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Exported {
+    pub path: String,
+    pub size: i64,
+    pub mtime_ns: i64,
+    pub saved_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -60,6 +103,9 @@ pub struct Inside {
 pub struct Photo {
     /// In full, for a project opened from outside the library.
     pub path: String,
+    /// A dupe of the photo at that path, which comes before it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dupe: Option<Dupe>,
     pub size: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
@@ -90,6 +136,13 @@ pub struct Photo {
     /// The files its edit was saved to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub saved: Vec<Saved>,
+}
+
+/// Which dupe of its photo one is, and when it was made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dupe {
+    pub number: i64,
+    pub made: i64,
 }
 
 /// An edit, as the database holds it.
@@ -165,14 +218,17 @@ pub fn gather(conn: &Connection, cfg: &Config, library: &Library) -> Result<Mark
         let mut q = conn.prepare(
             "SELECT p.id, p.path, p.size, lower(hex(p.fingerprint)), p.keywords_read,
                     coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, d.title, d.caption,
-                    d.notes, d.updated_at, e.setlist, e.state, e.updated_at
+                    d.notes, d.updated_at, e.setlist, e.state, e.updated_at, p.dupe_no, p.first_seen
              FROM photos p
              LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?1
              LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?1
              WHERE p.id IN (SELECT photo_id FROM decisions UNION SELECT photo_id FROM edits
                             UNION SELECT photo_id FROM photo_keywords
-                            UNION SELECT photo_id FROM written)
-             ORDER BY p.path",
+                            UNION SELECT photo_id FROM written
+                            UNION SELECT photo_id FROM layout_photos
+                            UNION SELECT id FROM photos WHERE dupe_of IS NOT NULL
+                            UNION SELECT dupe_of FROM photos WHERE dupe_of IS NOT NULL)
+             ORDER BY p.path, p.dupe_no",
         )?;
         let mut rows = q.query([OWNER])?;
         while let Some(r) = rows.next()? {
@@ -180,6 +236,13 @@ pub fn gather(conn: &Connection, cfg: &Config, library: &Library) -> Result<Mark
             let setlist: Option<String> = r.get(12)?;
             photos.push(Photo {
                 path: r.get(1)?,
+                dupe: match r.get(15)? {
+                    Some(number) => Some(Dupe {
+                        number,
+                        made: r.get(16)?,
+                    }),
+                    None => None,
+                },
                 size: r.get(2)?,
                 fingerprint: r.get::<_, Option<String>>(3)?.filter(|f| !f.is_empty()),
                 keywords_read: r.get(4)?,
@@ -238,7 +301,57 @@ pub fn gather(conn: &Connection, cfg: &Config, library: &Library) -> Result<Mark
         import_dir: import_dir("")?,
         libraries,
         photos,
+        layouts: layouts(conn)?,
     })
+}
+
+fn layouts(conn: &Connection) -> Result<Vec<Layout>> {
+    let mut all: Vec<Layout> = conn
+        .prepare("SELECT id, library, name, page, created_at, updated_at FROM layouts ORDER BY id")?
+        .query_map([], |r| {
+            Ok(Layout {
+                id: r.get(0)?,
+                library: r.get(1)?,
+                name: r.get(2)?,
+                page: r.get(3)?,
+                created: r.get(4)?,
+                changed: r.get(5)?,
+                photos: Vec::new(),
+                saved: Vec::new(),
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut photos = conn.prepare(
+        "SELECT l.slot, p.path, l.from_layout, p.dupe_no
+         FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
+         WHERE l.layout_id = ?1 ORDER BY l.rowid",
+    )?;
+    let mut saved = conn.prepare(
+        "SELECT path, size, mtime_ns, saved_at FROM layout_files WHERE layout_id = ?1 ORDER BY path",
+    )?;
+    for l in &mut all {
+        l.photos = photos
+            .query_map([l.id], |r| {
+                Ok(OnLayout {
+                    slot: r.get(0)?,
+                    photo: r.get(1)?,
+                    layout: r.get(2)?,
+                    dupe: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        l.saved = saved
+            .query_map([l.id], |r| {
+                Ok(Exported {
+                    path: r.get(0)?,
+                    size: r.get(1)?,
+                    mtime_ns: r.get(2)?,
+                    saved_at: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    Ok(all)
 }
 
 /// Whether `marks` has every mark there is in the database, counted apart from
@@ -252,7 +365,12 @@ pub fn complete(conn: &Connection, marks: &Marks) -> Result<bool> {
     Ok(
         rows("decisions")? == p.iter().filter(|p| p.changed.is_some()).count()
             && rows("edits")? == p.iter().filter(|p| p.edit.is_some()).count()
-            && rows("photo_keywords")? == p.iter().map(|p| p.keywords.len()).sum::<usize>(),
+            && rows("photo_keywords")? == p.iter().map(|p| p.keywords.len()).sum::<usize>()
+            && rows("photos WHERE dupe_of IS NOT NULL")?
+                == p.iter().filter(|p| p.dupe.is_some()).count()
+            && rows("layouts")? == marks.layouts.len()
+            && rows("layout_photos")?
+                == marks.layouts.iter().map(|l| l.photos.len()).sum::<usize>(),
     )
 }
 
@@ -326,6 +444,10 @@ pub fn parse(text: &[u8]) -> Result<Marks> {
     {
         bail!("a damaged file: a path in it leads outside the library");
     }
+    for l in &marks.layouts {
+        crate::layout::Page::read(&l.page)
+            .with_context(|| format!("a damaged file: the layout {}", l.name))?;
+    }
     Ok(marks)
 }
 
@@ -339,6 +461,7 @@ pub struct Listed {
     /// Photos with marks in it, and how many of those have an edit.
     pub photos: usize,
     pub edits: usize,
+    pub layouts: usize,
     pub excluded: Vec<String>,
     /// The libraries inside it.
     pub libraries: Vec<String>,
@@ -351,6 +474,7 @@ pub fn listed(name: String, m: &Marks) -> Listed {
         written: m.written.clone(),
         photos: m.photos.iter().filter(|p| p.marked()).count(),
         edits: m.photos.iter().filter(|p| p.edit.is_some()).count(),
+        layouts: m.layouts.len(),
         excluded: m.excluded.clone(),
         libraries: m.libraries.iter().map(|l| l.path.clone()).collect(),
     }
@@ -421,6 +545,7 @@ pub fn begin(home: &Path, file: &str, marks: &Marks, at: &str) -> Result<()> {
         for p in &marks.photos {
             add(&tx, p, at)?;
         }
+        add_layouts(&tx, &marks.layouts, at)?;
         tx.commit()?;
         // One file, to be renamed into place whole.
         conn.execute_batch("PRAGMA journal_mode = DELETE")?;
@@ -444,6 +569,19 @@ fn add(tx: &Connection, p: &Photo, at: &str) -> Result<()> {
         false => view::full(at, &p.path),
     };
     let print = p.fingerprint.as_deref().and_then(unhex);
+    if let Some(d) = &p.dupe {
+        let of: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM photos WHERE path = ?1 AND dupe_of IS NULL",
+                [&path],
+                |r| r.get(0),
+            )
+            .optional()?;
+        // Its photo is taken out of a file someone edited: nothing to add it to.
+        let Some(of) = of else { return Ok(()) };
+        let id = db::add_dupe(tx, of, Some(d.number), d.made)?;
+        return add_marks(tx, id, p);
+    }
     // The same path twice, in a file someone edited: the first counts.
     let added = tx.execute(
         "INSERT OR IGNORE INTO photos (folder_id, path, name, kind, size, mtime_ns, fingerprint,
@@ -460,7 +598,11 @@ fn add(tx: &Connection, p: &Photo, at: &str) -> Result<()> {
     if added == 0 {
         return Ok(());
     }
-    let id = tx.last_insert_rowid();
+    add_marks(tx, tx.last_insert_rowid(), p)
+}
+
+/// What the file says of the photo, for its row `id`.
+fn add_marks(tx: &Connection, id: i64, p: &Photo) -> Result<()> {
     if let Some(changed) = p.changed {
         tx.execute(
             "INSERT INTO decisions (owner_id, photo_id, flag, rating, color, title, caption,
@@ -502,6 +644,96 @@ fn add(tx: &Connection, p: &Photo, at: &str) -> Result<()> {
             },
         )?;
     }
+    Ok(())
+}
+
+fn add_layouts(tx: &Connection, layouts: &[Layout], at: &str) -> Result<()> {
+    for l in layouts {
+        tx.execute(
+            "INSERT OR IGNORE INTO layouts (id, library, name, page, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                l.id,
+                view::full(at, &l.library),
+                l.name,
+                l.page,
+                l.created,
+                l.changed
+            ],
+        )?;
+    }
+    for l in layouts {
+        for p in &l.photos {
+            let path = p.photo.as_ref().map(|p| match db::is_loose(p) {
+                true => p.clone(),
+                false => view::full(at, p),
+            });
+            tx.execute(
+                "INSERT OR IGNORE INTO layout_photos
+                     (layout_id, slot, photo_id, from_layout)
+                 VALUES (?1, ?2, (SELECT id FROM photos WHERE path = ?3 AND dupe_no IS ?5),
+                         (SELECT id FROM layouts WHERE id = ?4))",
+                params![l.id, p.slot, path, p.layout, p.dupe],
+            )?;
+        }
+        for f in &l.saved {
+            tx.execute(
+                "INSERT OR IGNORE INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![f.path, l.id, f.size, f.mtime_ns, f.saved_at],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The layouts, once no more of their photos will turn up. One that did not is
+/// kept in the index as missing, so its layout names it, and has it again should
+/// it come back.
+fn put_layouts(tx: &Connection) -> Result<()> {
+    let lost: Vec<(i64, String)> = tx
+        .prepare(
+            "SELECT id, path FROM i.photos
+             WHERE id IN (SELECT coalesce(p.dupe_of, p.id) FROM i.layout_photos l
+                          JOIN i.photos p ON p.id = l.photo_id)
+               AND id NOT IN (SELECT inner_id FROM pair)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, path) in lost {
+        // A project from outside the library: its folder's row is '/'.
+        let folder = match db::is_loose(&path) {
+            true => db::LOOSE_FOLDER,
+            false => path.rsplit_once('/').map_or("", |(f, _)| f),
+        };
+        if db::is_loose(&path) {
+            tx.execute(
+                "INSERT INTO main.folders (path, parent_id, last_seen)
+                 SELECT ?1, NULL, 0 WHERE NOT EXISTS (SELECT 1 FROM main.folders WHERE path = ?1)",
+                [folder],
+            )?;
+        } else {
+            db::ensure_folder(tx, folder)?;
+        }
+        let added = tx.execute(
+            "INSERT OR IGNORE INTO main.photos (folder_id, path, name, kind, size, mtime_ns,
+                 fingerprint, first_seen, last_seen, missing_since, keywords_read)
+             SELECT f.id, p.path, p.name, p.kind, p.size, 0, p.fingerprint, 0, 0, ?3, p.keywords_read
+             FROM i.photos p JOIN main.folders f ON f.path = ?2 WHERE p.id = ?1",
+            params![id, folder, crate::scan::now_ms()],
+        )?;
+        // Another photo is at that path now: this one's place stays empty.
+        if added > 0 {
+            tx.execute(
+                "INSERT INTO pair VALUES (?1, ?2)",
+                [id, tx.last_insert_rowid()],
+            )?;
+        }
+    }
+    share::pair_dupes(tx)?;
+    share::bring_layouts(tx, "")?;
+    // Its photos' rows go with the rest of the file.
+    tx.execute_batch("DELETE FROM i.layouts")?;
     Ok(())
 }
 
@@ -572,6 +804,11 @@ fn put_back_some(conn: &mut Connection, last: bool) -> Result<Progress> {
         "DROP TABLE IF EXISTS temp.placed;
          CREATE TEMP TABLE placed AS SELECT inner_id AS id FROM pair;",
     )?;
+    // A photo on one that was not found is named as such below, and has its marks
+    // here as a missing one.
+    if last {
+        put_layouts(&tx)?;
+    }
     share::merge_marks(&tx)?;
     // Placed once: a mark taken off again after this is not put back twice.
     for table in ["decisions", "edits", "photo_keywords", "written"] {
@@ -580,15 +817,21 @@ fn put_back_some(conn: &mut Connection, last: bool) -> Result<Progress> {
             [],
         )?;
     }
-    tx.execute(
-        "DELETE FROM i.photos WHERE id IN (SELECT id FROM placed)",
-        [],
+    // One on a layout is looked for again at the end, when the layouts come; its
+    // file's keywords stay as they are by then.
+    tx.execute_batch(
+        "UPDATE i.photos SET keywords_read = NULL WHERE id IN (SELECT id FROM placed);
+         DELETE FROM i.photos WHERE id IN (SELECT id FROM placed)
+             AND id NOT IN (SELECT photo_id FROM i.layout_photos WHERE photo_id IS NOT NULL)
+             AND id NOT IN (SELECT d.dupe_of FROM i.photos d
+                            JOIN i.layout_photos l ON l.photo_id = d.id WHERE d.dupe_of IS NOT NULL);",
     )?;
     tx.execute_batch("DROP TABLE placed")?;
 
     let left: Vec<String> = tx
         .prepare(
-            "SELECT p.path FROM i.photos p
+            // The folder's path and the name: a dupe is called by its own.
+            "SELECT rtrim(p.path, replace(p.path, '/', '')) || p.name FROM i.photos p
              WHERE EXISTS (SELECT 1 FROM i.edits e WHERE e.photo_id = p.id)
                 OR EXISTS (SELECT 1 FROM i.photo_keywords k WHERE k.photo_id = p.id)
                 OR EXISTS (SELECT 1 FROM i.decisions d WHERE d.photo_id = p.id
@@ -640,7 +883,7 @@ fn pair(tx: &Connection) -> Result<()> {
     tx.execute(
         "INSERT INTO pair SELECT p.id, o.id FROM i.photos p
          CROSS JOIN main.photos o ON o.path = p.path AND o.size = p.size
-         WHERE o.missing_since IS NULL
+         WHERE o.missing_since IS NULL AND o.dupe_of IS NULL AND p.dupe_of IS NULL
            AND (o.fingerprint IS NULL OR p.fingerprint IS NULL OR o.fingerprint = p.fingerprint)",
         [],
     )?;
@@ -650,7 +893,7 @@ fn pair(tx: &Connection) -> Result<()> {
         .prepare(
             "SELECT p.id, o.id FROM i.photos p
              CROSS JOIN main.photos o ON o.fingerprint = p.fingerprint
-             WHERE o.missing_since IS NULL
+             WHERE o.missing_since IS NULL AND o.dupe_of IS NULL AND p.dupe_of IS NULL
                AND p.id NOT IN (SELECT inner_id FROM pair)
                AND o.id NOT IN (SELECT outer_id FROM pair)
              ORDER BY o.name <> p.name, p.id, o.id",
@@ -665,7 +908,7 @@ fn pair(tx: &Connection) -> Result<()> {
             tx.execute("INSERT INTO pair VALUES (?1, ?2)", [a, b])?;
         }
     }
-    Ok(())
+    share::pair_dupes(tx)
 }
 
 /// How the last one went, until the page says it was read.

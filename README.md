@@ -79,6 +79,8 @@ side.
   turns, straighten and perspective. Raws (RAF, CR2, DNG) develop from the sensor data at 16
   bits, and scanRx's film frames (`.snrx`) open by their positive. Edits live in
   photoRx's data folder; the originals are never touched.
+- **Dupes:** duplicate a photo to edit it another way. No file is copied: a dupe is an
+  entry in photoRx with its own edit and stars, folded into its photo in the grid.
 - **Text, shapes and borders:** write or draw on the photo, or put it on a
   canvas with a border, at a print's size in inches or centimeters and its dpi.
 - **Looks:** 23 to start from, each a group of ordinary steps, and your own.
@@ -180,6 +182,7 @@ time. Choose a folder, open a photo, and cull.
 | I | Photo details |
 | Z | Zoom to 100% and back (the photo view and compare) |
 | C | Compare the photo with the next |
+| Ctrl+D | Duplicate the photo, or the selected ones |
 | Left / Right, Tab | In compare: keep that side; choose the side the keys act on |
 
 On a phone, in the photo view: tap the left or right quarter of the photo

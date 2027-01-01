@@ -25,6 +25,8 @@ mod font;
 
 use std::fmt::Write as _;
 
+use crate::pdf::{self, Pdf};
+
 pub use font::Font;
 
 /// A page size.
@@ -36,7 +38,7 @@ pub enum Paper {
 
 impl Paper {
     /// Width and height in points, portrait.
-    fn size(self) -> (f64, f64) {
+    pub fn size(self) -> (f64, f64) {
         match self {
             Paper::Letter => (612.0, 792.0),
             Paper::A4 => (595.28, 841.89),
@@ -235,74 +237,6 @@ fn n(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-/// The PDF being written: objects in order, and where each starts.
-struct Pdf {
-    out: Vec<u8>,
-    offsets: Vec<usize>,
-}
-
-impl Pdf {
-    fn new() -> Pdf {
-        // The comment's high bytes tell file tools the file is binary.
-        Pdf {
-            out: b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n".to_vec(),
-            offsets: Vec::new(),
-        }
-    }
-
-    /// Add an object; returns its number.
-    fn object(&mut self, body: &[u8]) -> usize {
-        self.offsets.push(self.out.len());
-        let id = self.offsets.len();
-        self.out
-            .extend_from_slice(format!("{id} 0 obj\n").as_bytes());
-        self.out.extend_from_slice(body);
-        self.out.extend_from_slice(b"\nendobj\n");
-        id
-    }
-
-    /// Add a stream object: `dict` (without its Length) and the bytes.
-    fn stream(&mut self, dict: &str, data: &[u8]) -> usize {
-        let mut body = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
-        body.extend_from_slice(data);
-        body.extend_from_slice(b"\nendstream");
-        self.object(&body)
-    }
-
-    /// Put an object at a number reserved earlier (the page tree, which
-    /// names its pages, written once they are known).
-    fn object_at(&mut self, id: usize, body: &[u8]) {
-        self.offsets[id - 1] = self.out.len();
-        self.out
-            .extend_from_slice(format!("{id} 0 obj\n").as_bytes());
-        self.out.extend_from_slice(body);
-        self.out.extend_from_slice(b"\nendobj\n");
-    }
-
-    /// Reserve a number for an object written later.
-    fn reserve(&mut self) -> usize {
-        self.offsets.push(0);
-        self.offsets.len()
-    }
-
-    /// The cross-reference table and trailer; the file is done.
-    fn finish(mut self, root: usize, info: usize) -> Vec<u8> {
-        let at = self.out.len();
-        let mut x = format!("xref\n0 {}\n0000000000 65535 f \n", self.offsets.len() + 1);
-        for o in &self.offsets {
-            // Each entry is exactly 20 bytes, line end included.
-            let _ = writeln!(x, "{o:010} 00000 n ");
-        }
-        let _ = write!(
-            x,
-            "trailer\n<< /Size {} /Root {root} 0 R /Info {info} 0 R >>\nstartxref\n{at}\n%%EOF\n",
-            self.offsets.len() + 1
-        );
-        self.out.extend_from_slice(x.as_bytes());
-        self.out
-    }
-}
-
 /// The sheet: every cell, `columns x rows` a page, as a PDF.
 pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
     let g = layout.grid()?;
@@ -485,17 +419,12 @@ pub fn render(layout: &Layout, cells: &[Cell]) -> Result<Vec<u8>, String> {
         catalog,
         format!("<< /Type /Catalog /Pages {tree} 0 R >>").as_bytes(),
     );
-    let mut info = format!(
-        "<< /Producer (photoRx {}) /Creator (photoRx)",
-        env!("CARGO_PKG_VERSION")
-    )
-    .into_bytes();
+    let mut title = Vec::new();
     if !heading.is_empty() {
-        info.extend_from_slice(b" /Title ");
-        info.extend_from_slice(&font::text_string(heading));
+        title.extend_from_slice(b" /Title ");
+        title.extend_from_slice(&font::text_string(heading));
     }
-    info.extend_from_slice(b" >>");
-    let info = pdf.object(&info);
+    let info = pdf::info(&mut pdf, &title);
     Ok(pdf.finish(catalog, info))
 }
 

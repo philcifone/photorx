@@ -7,9 +7,10 @@
      row height is measured from a drawn cell (all rows are the same
      height), so CSS stays the one place that decides a cell's size. -->
 <script lang="ts">
+  import { askWhy, opens } from '../lib/theirs';
   import { fadeIn } from '../lib/fade';
   import { untrack } from 'svelte';
-  import { Aperture, Flag, FlagOff, Star } from '@lucide/svelte';
+  import { Aperture, Copy, Flag, FlagOff, LayoutTemplate, Plus, Star } from '@lucide/svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { KINDS, thumbUrl, type Photo } from '../lib/api';
   import type { Mismatch } from '../lib/filter';
@@ -17,6 +18,8 @@
   import { MIN_CELL } from '../lib/gridsize.svelte';
   import type { GroupView } from '../lib/group';
   import type { Choose } from '../lib/select';
+  import { thumbOf, type Listed } from '../layouts/api';
+  import { cellAt as whatAt, placeOf } from '../lib/under';
   import { ThumbQueue } from '../lib/thumbqueue';
 
   let {
@@ -27,6 +30,7 @@
     mismatchOf = () => null,
     labels = [],
     groupOf = () => null,
+    dupesOf = () => null,
     ontoggle = () => {},
     cell = null,
     oncell = () => {},
@@ -40,7 +44,16 @@
     opening = null,
     onchoose = (i) => onopen(i),
     onhold,
+    onmenu,
     onsweep,
+    marked = false,
+    under = () => null,
+    anyUnder = false,
+    onunder = () => {},
+    onlayout = () => {},
+    layoutsOn,
+    lead = null,
+    onnew,
   }: {
     /** The library's drive is not there. */
     away: boolean;
@@ -58,6 +71,8 @@
     /** The stack or burst a photo stands for or belongs to (D-22, D-46):
      *  a closed one is drawn as a pile, with its label in the corner. */
     groupOf?: (p: Photo) => GroupView | null;
+    /** Its dupes' badge, at the photo's bottom right. */
+    dupesOf?: (p: Photo) => GroupView | null;
     /** A group's label was tapped: open or close it. */
     ontoggle?: (key: string) => void;
     /** The chosen cell width in px, or null for the usual rule. */
@@ -84,13 +99,58 @@
     onchoose?: (index: number, how: Choose) => void;
     /** A cell was held down by a finger: start select mode on it. */
     onhold?: (index: number) => void;
+    /** A right click on a cell, or the keyboard's menu key: where. */
+    onmenu?: (index: number, x: number, y: number) => void;
     /** A drag across the grid (0.11.0): select the run of cells from
      *  `from` to `to`, added to what was selected when it began if `add`.
      *  `phase` says whether it is starting (note the selection), moving,
      *  or done (only then may the highlight move: moved while sweeping,
      *  keeping it in view would scroll the grid under the pointer). */
     onsweep?: (from: number, to: number, add: boolean, phase: 'start' | 'move' | 'end') => void;
+    /** Draw where the cursor is: the keyboard moves it, and taps select. */
+    marked?: boolean;
+    /** The layouts a photo is on, and whether they show as cells after it: its
+     *  label at the top left. `anyUnder`: some photo's do. */
+    under?: (p: Photo) => { list: Listed[]; open: boolean } | null;
+    anyUnder?: boolean;
+    onunder?: (p: Photo) => void;
+    /** A layout's cell was tapped. */
+    onlayout?: (l: Listed) => void;
+    /** Those selected, while selecting. */
+    layoutsOn?: ReadonlySet<number>;
+    /** Layouts as cells before the photos (the filter's Layouts), and with
+     *  `onnew` a blank one first, to start another. */
+    lead?: Listed[] | null;
+    onnew?: () => void;
   } = $props();
+
+  // Layouts unfolded are cells between the photos' (lib/under.ts): after the
+  // photo, or the last file of its RAW and JPEG shot, or its last dupe, when those
+  // are unfolded too.
+  const extras = $derived.by(() => {
+    const out: { after: number; n: number; list: Listed[]; photo: Photo }[] = [];
+    if (!anyUnder) return out;
+    photos.forEach((photo, i) => {
+      const u = under(photo);
+      if (!u?.open) return;
+      const g = groupOf(photo);
+      const files = g?.open && !g.key.startsWith('burst:') ? g.key : null;
+      const d = dupesOf(photo);
+      const dupes = d?.open ? d.key : null;
+      const same = (p: Photo | undefined) => !!p && ((files && groupOf(p)?.key === files) || (dupes && dupesOf(p)?.key === dupes));
+      let after = i;
+      while (same(photos[after + 1])) after++;
+      const last = out.at(-1);
+      if (last?.after === after) {
+        last.list = [...new Set([...last.list, ...u.list])];
+        last.n = last.list.length;
+      } else out.push({ after, n: u.list.length, list: u.list, photo });
+    });
+    return out;
+  });
+  const blank = $derived(lead && onnew ? 1 : 0);
+  const leads = $derived(blank + (lead?.length ?? 0));
+  const places = $derived(leads + photos.length + extras.reduce((n, e) => n + e.n, 0));
 
   // Whether the last press was a finger (or pen) rather than a mouse: a
   // tap and a click select differently (lib/select.ts). Read from
@@ -324,7 +384,7 @@
   const OVERSCAN = 3; // rows drawn beyond the view, each way
 
   const cols = $derived(columnsFor(width, cell));
-  const rows = $derived(Math.ceil(photos.length / cols));
+  const rows = $derived(Math.ceil(places / cols));
   // Before anything is drawn, a guess: the square plus padding, marks row
   // and border (8 + 4 + 22 + 1 = 35, less the 16 of side padding).
   let rowHeight = $state(0);
@@ -332,7 +392,18 @@
   const rowH = $derived(rowHeight || estimate);
   const range = $derived(visibleRows(scrollTop - boxTop, viewHeight, rowH, rows, OVERSCAN));
   const first = $derived(range.start * cols);
-  const slice = $derived(photos.slice(first, range.end * cols));
+  const slice = $derived(
+    Array.from({ length: Math.max(0, Math.min(places, range.end * cols) - first) }, (_, j) => {
+      const place = first + j;
+      if (place < leads) {
+        const layout = lead![place - blank] ?? null;
+        return { photo: null, i: -1, place, layout, key: layout ? `k${layout.id}` : 'new' };
+      }
+      const c = whatAt(place - leads, extras);
+      const layout = c.k === null ? null : extras[c.of].list[c.k];
+      return { photo: photos[c.i], i: c.i, place, layout, key: layout ? `l${extras[c.of].photo.id}/${layout.id}` : `${photos[c.i].id}` };
+    }),
+  );
 
   // Measure a drawn cell after each render. Effects run after the DOM is
   // updated, so the cell is current. A cell's height never depends on this
@@ -466,7 +537,7 @@
   });
   $effect(() => {
     const top = Math.max(0, scrollTop + topInset - boxTop);
-    firstVisible = Math.min(photos.length - 1, Math.ceil(top / rowH) * cols);
+    firstVisible = Math.max(0, Math.min(photos.length - 1, whatAt(Math.max(0, Math.ceil(top / rowH) * cols - leads), extras).i));
   });
 
   // Keep the current photo in view, so closing the loupe lands on it.
@@ -486,7 +557,7 @@
   function showCurrent() {
     const i = current;
     if (i === null || !scroller) return;
-    const top = boxTop + Math.floor(i / cols) * rowH;
+    const top = boxTop + Math.floor((leads + placeOf(i, extras)) / cols) * rowH;
     if (top < scroller.scrollTop + topInset) scroller.scrollTop = top - topInset;
     else if (top + rowH > scroller.scrollTop + scroller.clientHeight)
       scroller.scrollTop = top + rowH - scroller.clientHeight;
@@ -504,18 +575,53 @@
     style:grid-template-columns={`repeat(${cols}, minmax(0, 1fr))`}
     style:transform={`translateY(${range.start * rowH}px)`}
   >
-    {#each slice as photo, j (photo.id)}
-      {@const i = first + j}
+    {#each slice as { photo, i, place, layout, key } (key)}
+      {#if layout}
+        {@const on = !!layoutsOn?.has(layout.id)}
+        {@const at = corner(-layout.id)}
+        <!-- A layout: of the photo before it, unfolded, or one of all of them. -->
+        <div class="slot">
+          <button class={['cell part', { selected: on, selecting }]} aria-pressed={layoutsOn ? on : undefined} title={layout.name} onclick={() => onlayout(layout)}>
+            <span class="frame">
+              <span class="pile">
+                <img
+                  draggable="false"
+                  alt=""
+                  decoding="async"
+                  use:fadeIn
+                  use:thumbs.load={{ url: thumbOf(layout), index: place }}
+                  onload={(e) => {
+                    const img = e.currentTarget as HTMLImageElement;
+                    if (img.naturalHeight) shapes.set(-layout.id, img.naturalWidth / img.naturalHeight);
+                  }}
+                />
+                {#if at}<span class="kind left icon open" style:top={at.top} style:left={at.right}><LayoutTemplate size={13} strokeWidth={2} /></span>{/if}
+              </span>
+            </span>
+            <span class="marks name">{layout.name}</span>
+          </button>
+        </div>
+      {:else if !photo}
+        <div class="slot">
+          <button class="cell part" onclick={onnew} title="Start a new layout">
+            <span class="frame"><span class="blank"><Plus size={26} strokeWidth={1.75} /></span></span>
+            <span class="marks name">New layout</span>
+          </button>
+        </div>
+      {:else}
       {@const off = mismatchOf(photo)}
       {@const g = groupOf(photo)}
       {@const label = g ? null : labelOf(photo)}
-      {@const at = g || label ? corner(photo.id) : null}
+      {@const l = under(photo)}
+      {@const d = dupesOf(photo)}
+      {@const at = g || label || l || d ? corner(photo.id) : null}
       <div class="slot">
         <button
           class="cell"
           class:rejected={photo.flag === -1}
           class:selected={selected.has(photo.id)}
           class:selecting
+          class:at={marked && current === i}
           style:--ring={selecting && photo.color ? `var(--label-${photo.color})` : null}
           aria-pressed={selected.has(photo.id)}
           data-i={i}
@@ -525,7 +631,11 @@
           onpointermove={wandered}
           onpointerup={letGo}
           onpointercancel={letGo}
-          oncontextmenu={(e) => touched && e.preventDefault()}
+          oncontextmenu={(e) => {
+            if (!touched && e.shiftKey) return; // the browser's own
+            e.preventDefault();
+            if (!touched) onmenu?.(i, e.clientX, e.clientY);
+          }}
           onclick={(e) => chosen(i, e)}
         >
           <span class="frame">
@@ -542,13 +652,17 @@
                   alt={photo.name}
                   decoding="async"
                   use:fadeIn
-                  use:thumbs.load={{ url: thumbUrl(photo, 'g'), index: i }}
+                  use:thumbs.load={{ url: thumbUrl(photo, 'g'), index: place }}
                   onload={(e) => {
                     const img = e.currentTarget as HTMLImageElement;
+                    opens(photo.id);
                     if (img.naturalHeight)
                       shapes.set(photo.id, img.naturalWidth / img.naturalHeight);
                   }}
-                  onerror={() => (failed = new Set(failed).add(photo.id))}
+                  onerror={() => {
+                    failed = new Set(failed).add(photo.id);
+                    void askWhy(photo.id);
+                  }}
                 />
                 {#if label && at}
                   <!-- Over the photo, away from the marks below it (Phil,
@@ -610,7 +724,30 @@
             </span>
           </span>
         {/if}
+        {#if d && at && !failed.has(photo.id)}
+          <!-- Its dupes, at the bottom: shown and folded apart from the RAW and JPEG. -->
+          <span class="over">
+            <span class="pile">
+              <button class={['kind stack icon', { open: d.open }]} style:bottom={at.top} style:right={at.right} title={d.title} aria-label={d.title} aria-expanded={d.open} onclick={() => ontoggle(d.key)}
+                ><Copy size={13} strokeWidth={2} />{d.label}</button
+              >
+            </span>
+          </span>
+        {/if}
+        {#if l && at && !failed.has(photo.id)}
+          <!-- Its layouts, at the other corner: a key of its own, so both can be
+               open at once. -->
+          {@const says = `${l.list.length === 1 ? 'A layout' : `${l.list.length} layouts`} with this photo: ${l.open ? 'fold back' : 'show'}`}
+          <span class="over">
+            <span class="pile">
+              <button class={['kind stack left icon', { open: l.open }]} style:top={at.top} style:left={at.right} title={says} aria-label={says} aria-expanded={l.open} onclick={() => onunder(photo)}
+                ><LayoutTemplate size={13} strokeWidth={2} />{l.list.length > 1 ? l.list.length : ''}</button
+              >
+            </span>
+          </span>
+        {/if}
       </div>
+      {/if}
     {/each}
   </div>
 </div>
@@ -719,13 +856,15 @@
       inset 0 0 0 3px var(--accent),
       inset 0 0 0 4px rgb(255 255 255 / 0.85);
   }
-  /* Select mode (Phil, 2026-12-04): light gray, not the accent, which a
+  /* Select mode (Phil, 2026-12-04): gray, not the accent, which a
      green label would hide in; a color label set while selecting colors
      the ring, and leaving select mode leaves only the label's own bar. */
   .cell.selected.selecting {
     box-shadow:
-      inset 0 0 0 3px var(--ring, #e4e4e4),
-      inset 0 0 0 4px rgb(0 0 0 / 0.35);
+      inset 0 0 0 3px var(--ring, var(--pick-ring)),
+      inset 0 0 0 4px var(--pick-edge),
+      inset 0 3px 8px 2px var(--pick-well);
+    background: var(--pick-well);
   }
   .cell:focus-visible {
     outline: 2px solid var(--accent);
@@ -776,6 +915,42 @@
     /* A bigger target than it looks. */
     outline: 6px solid transparent;
   }
+  /* Layouts and dupes: an icon, as tall as the words of the other label. */
+  .kind.icon {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 16px;
+    padding: 1px 4px;
+  }
+  .blank {
+    display: grid;
+    place-items: center;
+    width: 64%;
+    aspect-ratio: 0.8;
+    border: 2px dashed color-mix(in srgb, var(--stage-fg) 55%, transparent);
+    border-radius: 6px;
+    color: var(--accent);
+  }
+  .part {
+    background: rgb(128 128 128 / 0.14);
+  }
+  .name {
+    display: block;
+    overflow: hidden;
+    color: var(--stage-fg);
+    font-size: 0.75rem;
+    line-height: 18px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The keyboard's cursor while taps select. */
+  .cell.at {
+    outline: 2px dashed var(--accent);
+    outline-offset: -6px;
+  }
+  .kind.left.open,
   .kind.stack.open {
     background: var(--accent);
     color: #111;

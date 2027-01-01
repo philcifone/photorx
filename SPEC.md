@@ -222,8 +222,10 @@ batch a scan writes (reload the tree).
 PNG, WebP, TIFF, BMP, AVIF, Photoshop `.psd` and `.psb` (the flattened
 picture), glitchRx `.glrx` and photoRx `.phrx` projects (their finished
 picture), and scanRx `.snrx` film frames (their positive's preview; 15.5).
-Projects never stack, and wear a label by default. Other RAW formats are listed but shown as placeholders. Hidden
-files, the data folder and `@eaDir`-style system folders are skipped.
+Projects never stack, and wear a label by default. Other files are not listed. One of
+these that cannot be read, being damaged or an unusual sort, shows as its name, and Edit
+says that photoRx cannot open it. Hidden files, the data folder and
+`@eaDir`-style system folders are skipped.
 
 ### 3.5 Images
 
@@ -275,8 +277,9 @@ and still has its own database is merged into the outer one's:
 
 1. Copies of both databases and of `config.toml`. No copy, no merge.
 2. One transaction in the outer database, reading the inner one from its copy:
-   the photos it lacks (what was read from their files included), then the marks,
-   then a row in `merged`.
+   the photos it lacks (what was read from their files included), then its
+   layouts (as new ones, with their photos, exported files and the layouts placed on
+   them), then the marks, then a row in `merged`.
 3. `config.toml`, in one step; then the `merged` row goes.
 
 A mark beats a blank; where both have one the later change wins, for the flag,
@@ -293,11 +296,14 @@ library that shares the index is on the list. A **marks file** is written first
 (`marks.rs`), counted against the database, read back and compared; no file, no
 forgetting. It stays in `<data>/forgotten/`.
 
-- JSON, `{"photorx_marks": 1, "library", "written", "excluded", "import_dir",
-  "libraries", "photos"}`. A photo has its `path`, `size` and `fingerprint`, then
+- JSON, `{"photorx_marks": 2, "library", "written", "excluded", "import_dir",
+  "libraries", "photos", "layouts"}`. A photo has its `path`, `size` and `fingerprint`, then
   what it has of `flag`, `stars`, `label`, `title`, `caption`, `notes`, `keywords`,
   `edit` (setlist and editor state, as in the database), `saved` (files written
-  from it), and when each changed (Unix ms). A newer version is refused.
+  from it), and when each changed (Unix ms). A dupe comes after its photo, with the same
+  path and its `dupe` (`number`, `made`). A layout has its page as the database holds it, its
+  photos by path (and a dupe's number), and the files it was exported to.
+  Version 1, without layouts, is read; a newer one is refused.
 - **Restore** puts one back into the open library. What is left to place waits in
   `restoring.db` beside the index, across restarts: after each scan, photos with
   the same path and size get their marks; after each header pass, those with the
@@ -305,6 +311,8 @@ forgetting. It stays in `<data>/forgotten/`.
   nobody has marked since gets exactly the keywords it had. Each photo is placed
   once. When the library is scanned and read, `status.restoring.missing` names
   what was not found, until `POST /api/restored/read`; the file stays.
+  The layouts come last, once every photo was looked for: one that was not found is in
+  the index as missing, so its layout names it and has it again if it comes back.
 - A file sent from a browser joins the others, without its `saved` lists: they
   are what lets photoRx write over a file (section 2).
 
@@ -366,16 +374,46 @@ page says the same for all three, until OK or until the drive is there:
   thread of its own, for 10 seconds at most (2 for what Settings shows beside other
   things). While one question has no answer, no other is asked about that path.
 
+### 3.10 Dupes
+
+A **dupe** is one more entry in the index for a photo's file, with an edit, flag, stars,
+label, texts and keywords of its own. No file is made, read or changed for it, so it
+works on a read-only library.
+
+- `POST /api/photos/{id}/dupe` makes one and answers with it; it starts with all the
+  photo has at that moment. A dupe's dupe is one more of the same file.
+  `DELETE` removes a dupe with its edit and marks, never the file's own entry (404). Its
+  place on a layout stays, empty.
+- It is a row of `photos` with `dupe_of` (the file's own row) and `dupe_no`, and its name
+  is the file's with the number: `DSCF0861-dupe_1.RAF`. Exports take that name. What is
+  known of the file (path, size, fingerprint, whether it is missing, EXIF) is kept the
+  same as the file's own row by a trigger, so scans, moves and the header pass see only
+  that row. A dupe's `first_seen` is when it was made, and tells it from the file's others
+  when libraries are merged (3.6) or marks restored (3.7): all are kept, one whose number
+  is taken getting the next.
+- Of a `.phrx`, it starts with the file's own steps (or the changes held here) as its own
+  edit, and is never saved over that file: Save over is not offered, and the file being
+  saved or replaced leaves the dupe's edit alone. A `.snrx` is as any photo. A `.glrx` has
+  none (403), as it is not edited here. A dupe exports as a `.phrx` as any photo does.
+- It has no sidecar (section 9): a sidecar is of a file, and has what the photo has.
+- In the page: Duplicate under a photo, or for the strip's, in the grid on the strip's
+  tab (the photos with the outline, or with none all), by a right click (a selected photo
+  stands for the selection), and Ctrl+D; of a RAW and JPEG shot, the file Edit opens. Edit's
+  Export has Create a dupe: it starts from the edit as it stands, which stays open. In the grid dupes fold into their photo's cell (section 7).
+  The open bottom bar says whose dupe one is, and removes it.
+
 ## 4. Data model
 
 SQLite, `PRAGMA user_version` for the schema version, migrations in code.
 
 ```sql
 folders     (id, path UNIQUE, parent_id, mtime_ns)
-photos      (id, folder_id, path UNIQUE, size, mtime_ns, fingerprint,
+photos      (id, folder_id, path, size, mtime_ns, fingerprint,
              content_hash NULL, kind, width, height, orientation,
              taken_at, camera_make, camera_model, lens, iso, aperture,
-             shutter, focal_mm, first_seen, last_seen, missing_since NULL)
+             shutter, focal_mm, first_seen, last_seen, missing_since NULL,
+             dupe_of NULL, dupe_no NULL,   -- 3.10
+             UNIQUE (path) WHERE dupe_of IS NULL)
 decisions   (owner_id DEFAULT 1, photo_id, flag  -- -1 reject, 0 none, 1 pick
              rating 0..5, color NULL, title, caption, notes, updated_at,
              PRIMARY KEY (owner_id, photo_id))
@@ -407,6 +445,7 @@ new mount point is a config change. Every decision change also bumps
 | `POST /api/folders/{id}/look` | a folder was opened: look at its own photos |
 | `PATCH /api/photos/{id}` | set flag, rating, color, title, caption, notes; `keywords_add` and `keywords_remove` lists (D-66) |
 | `PATCH /api/photos` | the same for several photos at once, all or none, each with its own change (D-22) |
+| `POST`, `DELETE /api/photos/{id}/dupe` | make a dupe of a photo; remove one (3.10) |
 | `GET /api/keywords` | every keyword with how many photos on disk have it (D-66) |
 | `POST /api/keywords/rename` | `{from, to}`: rename a keyword and those under it on every photo of the open library; onto one that exists, a merge |
 | `POST /api/keywords/delete` | `{path}`: take a keyword and those under it off every photo |
@@ -524,6 +563,15 @@ Views:
   holds, and tapping it shows each file. Closed, Edit and Turn work on the raw,
   unless only the JPEG has an edit already; the cell shows the JPEG until the
   raw has an edit, then the raw. To edit the JPEG, open the stack first.
+  On purpose: the two are one picture in two files, so they are never rated apart. Only
+  a camera raw and its JPEG: any other files named alike (a TIFF and a JPEG saved from
+  it) are pictures of their own. A burst's frames are different pictures, each with its
+  own marks.
+- **Dupes** (3.10) fold into their photo's cell, or its stack's, under a badge of their own
+  at the bottom right: a copy icon, with how many past one, and on a dupe its number. It
+  unfolds them after the photo, apart from the RAW and JPEG label. They are never decided
+  with the photo. A filter that only a folded dupe matches shows the dupe; the Dupes
+  filter (`dupes=1`) shows dupes alone.
 - **Loupe:** one photo, full screen, prev/next, pinch and 100% zoom.
 - **Bottom bar** (`InfoBar`): one bar along the window's foot, for the grid
   and the loupe: a chevron at its left end, then the photo's name, size,
@@ -557,9 +605,10 @@ Views:
 - **Selecting by touch:** a finger held 0.6 seconds on a photo starts select mode with
   that photo; there, held and slid, it adds the run it crosses. The page scrolling
   ends a hold, and none starts in the right 30 px, an iPhone's scroll bar.
-- **Filter rows** (flag, colors, edited, stars, keyword) and the **Find** sheet
+- **Filter rows** (flag, colors, keyword; stars, and edited, layouts, dupes) and the **Find** sheet
   (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
-  burst counts if any of its files has one.
+  burst counts if any of its files has one. While any is on, the top bar's count ("12 of
+  458") is a key that takes them all off; on a phone beside the film key, an icon.
 
 Culling keys (Lightroom-like, because they are familiar; D-5):
 
@@ -731,7 +780,17 @@ their order, downloaded as CSV or JSON. Version 1's fields, in this order:
   at the end, recorded here.
 - Notes are never in a list (D-66).
 
-**Contact sheet** (Export's Sheet, D-73): the grid's cells in
+**PDF, Pages** (Export's PDF): each photo a page, and each layout on the
+strip, in the strip's order until moved up or down or taken out in the list
+there. A photo is finished with its edit, in sRGB, a JPEG; its page is its own
+size at 300 dpi, or Letter or A4 (standing, lying, or as the photo is), the
+photo whole, centered, with no margin, made smaller to 300 dpi when it has
+more. A layout's page is its own size, bleed included. `POST /api/book` takes
+the pages (`{photo}` or `{layout}`, up to 200, 600 MB in all) and answers at once;
+`GET /api/book/ID` says how many are done, then gives the download link;
+`DELETE` stops it. The page writer is `pdf.rs`; a layout's own export uses it too.
+
+**PDF, Contact sheet** (D-73): the grid's cells in
 view (a stack once, by the photo on top), as a PDF written by photoRx
 itself. Letter or A4, portrait or landscape, columns (1 to 12) and rows
 (1 to 16) a page, the margin (0 to 2 inches, set in mm or inches), file

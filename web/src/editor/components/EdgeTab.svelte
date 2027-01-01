@@ -37,12 +37,16 @@
   import { hoverScroll } from 'rx-ui/hoverscroll';
   import LooksRow from './LooksRow.svelte';
   import type { Look } from '../lib/looks';
+  import type { Component } from 'svelte';
 
   let {
     anchor,
     away,
     under = false,
     top,
+    tools,
+    any,
+    adds = 'Add a step',
     onpick,
     onlook,
   }: {
@@ -55,9 +59,16 @@
     under?: boolean;
     /** photoRx: the cards above the steps, which the tab keeps clear of. */
     top?: HTMLElement;
+    /** A layout's page: these few in the one column, in place of the groups. */
+    tools?: readonly { id: string; name: string; Icon: Component<{ size?: number; strokeWidth?: number }>; on?: boolean }[];
+    /** There is something in the list already, so the tab may tuck away; the
+     *  photo's steps without it. */
+    any?: boolean;
+    /** What the tab does, for a screen reader. */
+    adds?: string;
     onpick: (effect: string) => void;
     /** photoRx: a look tapped. */
-    onlook: (look: Look) => void;
+    onlook?: (look: Look) => void;
   } = $props();
 
   const groups = $derived(groupEffects(app.effects));
@@ -65,7 +76,7 @@
   /** photoRx: looks, last among the groups: groups of steps, not tools. */
   const LOOKS = { id: 'looks', label: 'Looks', about: 'Ready-made groups of steps, and your own' };
 
-  const hasJams = $derived(app.recipe.steps.length > 0);
+  const hasJams = $derived(any ?? app.recipe.steps.length > 0);
   const phone = new MediaQuery('max-width: 760px');
   /** A mouse, or a trackpad: the tab comes out on hover. */
   const hover = new MediaQuery('(hover: hover) and (pointer: fine)');
@@ -131,7 +142,7 @@
     };
   });
 
-  const present = $derived(!away && fits && groups.length > 0);
+  const present = $derived(!away && fits && (tools ?? groups).length > 0);
 
   // -- Out and tucked away ---------------------------------------------------
 
@@ -323,7 +334,7 @@
   }
 
   function pickLook(l: Look) {
-    onlook(l);
+    onlook?.(l);
     setOpen(false);
   }
 
@@ -440,7 +451,7 @@
     <div class="scrim" onclick={() => setOpen(false)}></div>
 
     <!-- Rebuilt for each group picked, so each one slides out afresh. -->
-    {#key listed}
+    {#if !tools}{#key listed}
       <nav
         class="row effects"
         bind:this={row}
@@ -462,9 +473,17 @@
           {/if}
         </div>
       </nav>
-    {/key}
+    {/key}{/if}
 
-    <nav class="col groups" bind:this={col} aria-label="Tool groups" inert={!edgeTab.open} onscroll={placeRow}>
+    <nav class="col groups" bind:this={col} aria-label={tools ? adds : 'Tool groups'} inert={!edgeTab.open} onscroll={placeRow}>
+      {#if tools}
+        {#each tools as { id, name, Icon, on } (id)}
+          <button class={['it', { on }]} aria-pressed={on} onclick={() => pickEffect(id)}>
+            <Icon size={22} strokeWidth={1.75} />
+            <span>{name}</span>
+          </button>
+        {/each}
+      {:else}
       {#each [...groups, LOOKS] as g (g.id)}
         {@const Icon = groupIconFor(g.id)}
         <button
@@ -480,6 +499,7 @@
           <span>{g.label}</span>
         </button>
       {/each}
+      {/if}
     </nav>
 
     <button
@@ -502,7 +522,7 @@
     <button
       bind:this={tab}
       class="tab"
-      aria-label={edgeTab.open ? 'Close' : 'Add a step'}
+      aria-label={edgeTab.open ? 'Close' : adds}
       aria-expanded={edgeTab.open}
       tabindex={present && edgeTab.shown ? 0 : -1}
       onpointerdown={(e) => {

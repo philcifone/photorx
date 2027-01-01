@@ -26,6 +26,11 @@
   --stage: #c8c8c8; /* neutral gray behind photos (light theme) */
   --stage-fg: #1a1a1a; /* text on the stage */
   --stage-line: #b0b0b0; /* dividers on the stage: neutral, like it */
+  /* Selected: its outline without a label, the thin line inside that, and the
+     cell, sunk a little. */
+  --pick-ring: #3c3c3c;
+  --pick-edge: rgb(255 255 255 / 0.55);
+  --pick-well: rgb(0 0 0 / 0.13);
   /* Keys: the deck is the plate they stand on. A key's face is a shade
      over whatever is under it, and a segmented control's track this much of
      its color over the same. Sides, shadows and light: rx-ui's depth.css. */
@@ -56,6 +61,9 @@
     --stage: #2f2f2f; /* neutral gray behind photos (dark theme) */
     --stage-fg: #d4d4d4;
     --stage-line: #3d3d3d;
+    --pick-ring: #e4e4e4;
+    --pick-edge: rgb(0 0 0 / 0.35);
+    --pick-well: transparent;
     --bar: rgb(40 40 40 / 0.82);
     /* A real plate in dark too, neutral and lighter than the stage. */
     --deck: #3a3a3a;
@@ -83,6 +91,9 @@
   --stage: #2f2f2f;
   --stage-fg: #d4d4d4;
   --stage-line: #3d3d3d;
+  --pick-ring: #e4e4e4;
+  --pick-edge: rgb(0 0 0 / 0.35);
+  --pick-well: transparent;
   --bar: rgb(40 40 40 / 0.82);
   --deck: #3a3a3a;
   --key: rgb(235 219 178 / 0.08);
@@ -206,39 +217,6 @@ button {
 
 .dim {
   color: var(--fg-dim);
-}
-
-/* iOS switch: a checkbox drawn as a pill with a sliding knob. */
-input[type='checkbox'].switch {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: none;
-  position: relative;
-  width: 44px;
-  height: 26px;
-  margin: 0;
-  border-radius: 13px;
-  background: var(--fill-strong);
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-input[type='checkbox'].switch::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.25);
-  transition: transform 0.2s;
-}
-input[type='checkbox'].switch:checked {
-  background: var(--accent);
-}
-input[type='checkbox'].switch:checked::before {
-  transform: translateX(18px);
 }
 
 /* Segmented control: a row of keys in a track (.keyseg's, below). */

@@ -24,6 +24,8 @@ rx-develop = { path = "../rx-develop" }
 # with glitchRx (D-60).
 rx-raw = { path = "../rx-raw" }
 if-addrs = "0.15"
+# A clear layout's TIFF (layout.rs); the version image itself uses.
+tiff = { version = "0.11", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "webp", "tiff", "bmp", "avif-native"] }
 # Color profiles to sRGB, for a linear DNG (it says sRGB); image already
 # uses it.

@@ -8,7 +8,6 @@
   // photoRx: copied from glitchRx (ec60229), without the sample settings
   // above the list (glitch settings). The Canvas card holds crop alone
   // (D-56). Steps, not jams; tools, not effects.
-  import ListBar from 'rx-ui/ListBar.svelte';
   import StairsMark from 'rx-ui/StairsMark.svelte';
   import MaskList from 'rx-ui/MaskList.svelte';
   import { STEPS } from 'rx-ui/words';
@@ -18,12 +17,12 @@
   import JamGroupPanel from './JamGroupPanel.svelte';
   import { tick } from 'svelte';
   import { app } from '../lib/app.svelte';
-  import { work } from '../../lib/work.svelte';
   import { iconFor } from '../lib/icons';
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
   import { toTop } from 'rx-ui/scroll';
   import EdgeTab from './EdgeTab.svelte';
+  import ListHead from './ListHead.svelte';
   import { edgeTab } from '../lib/edgetab.svelte';
   import StepCard from './StepCard.svelte';
   import StepEditList from './StepEditList.svelte';
@@ -86,7 +85,7 @@
 <div class="wrap well-frame" bind:this={wrap}>
 <!-- The cards make room for the add tab as it comes out. -->
 <div
-  class="stack scroll-well"
+  class="stack scroll-well tab-room"
   class:editing
   class:tab-drag={edgeTab.drag !== null}
   class:tab-gentle={edgeTab.gentle}
@@ -106,10 +105,9 @@
   <!-- The list's title bar, its keys in line with the Canvas card's above. In
        Edit mode it stays pinned as the list scrolls. -->
   <div class="head" class:lip={editing} class:clear={!edgeTab.tight} bind:this={top}>
-    <ListBar
+    <ListHead
       name="Steps"
       Icon={StairsMark}
-      working={work.shown}
       words={STEPS}
       any={app.recipe.steps.length > 0}
       {editing}
@@ -230,51 +228,6 @@
 
     .phone-only {
       display: inline;
-    }
-  }
-
-  /* Room for the add tab (D-86), on a phone and a desktop, left-justified:
-     a narrow margin while it is tucked away (its sliver and chevron sit in
-     it), its width (34px) and a gap while it is out. The cards follow the tab a moment
-     behind it; slower and even when it goes back on its own; under a
-     finger they follow the finger. */
-  .stack {
-    padding-right: calc(24px + var(--room, 0) * 20px);
-    transition: padding-right 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
-  }
-
-  .stack.tab-gentle {
-    transition: padding-right 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
-  }
-
-  /* photoRx: the top cards stand above the tab, so they keep their width:
-     they take back the room the list gives up, in step with it. Edit mode's
-     title bar reaches to the panel's edge, its padding making up for it, so
-     the two move together too and its keys stand still. */
-  .stack .clear {
-    margin-right: calc(var(--room, 0) * -20px);
-    --glide: 0.38s cubic-bezier(0.32, 0.72, 0, 1) 0.04s;
-    transition:
-      margin-right var(--glide),
-      padding-right var(--glide);
-  }
-
-  .stack.tab-gentle .clear {
-    --glide: 0.5s cubic-bezier(0.37, 0, 0.63, 1) 0.07s;
-  }
-
-  .stack.tab-drag .clear {
-    transition: none;
-  }
-
-  .stack.tab-drag {
-    transition: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .stack:not(.editing),
-    .stack .clear {
-      transition: none;
     }
   }
 

@@ -38,6 +38,7 @@
   import PhotoTools from './PhotoTools.svelte';
   import RawCard from './RawCard.svelte';
   import RawSlider from './RawSlider.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { app } from '../lib/app.svelte';
   import { curveFn, parseCurve } from '../lib/curve';
   import type { RawSetting } from '../lib/types';
@@ -264,19 +265,14 @@
                       <span>Rebuild highlights</span>
                       <span class="dim small">Clipped color from the channels that held</span>
                     </span>
-                    <input
-                      type="checkbox"
-                      class="switch"
-                      checked={!!app.recipe.develop?.rebuild_highlights}
-                      onchange={(e) => app.setRebuild(e.currentTarget.checked)}
-                    />
+                    <SwitchKey on={!!app.recipe.develop?.rebuild_highlights} label="Rebuild highlights" onclick={() => app.setRebuild(!app.recipe.develop?.rebuild_highlights)} />
                   </label>
                   <label class="option">
                     <span class="text">
                       <span>Show clipped</span>
                       <span class="dim small">Stripes where the sensor ran out</span>
                     </span>
-                    <input type="checkbox" class="switch" checked={app.clipped.show} onchange={() => app.toggleClipped()} />
+                    <SwitchKey on={app.clipped.show} label="Show clipped" onclick={() => app.toggleClipped()} />
                   </label>
                 </div>
               {/if}

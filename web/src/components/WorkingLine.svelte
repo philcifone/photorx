@@ -8,11 +8,25 @@
      strength, in the middle. -->
 <script lang="ts">
   import { work } from '../lib/work.svelte';
+
+  /** On from the start of the work until the pass under way when it ends has
+   *  reached the other side: never cut off, as the Steps heading's gap is not
+   *  (StepStack.svelte, which keeps in time with this one). */
+  let running = $state(false);
+  let seg: HTMLElement;
+  $effect(() => {
+    if (work.shown) running = true;
+    // Standing still (reduced motion), it has no pass to finish.
+    else if (!seg.getAnimations().length) running = false;
+  });
+  function passed() {
+    if (!work.shown) running = false;
+  }
 </script>
 
-<div class="line" class:on={work.shown} role="status" aria-live="polite">
+<div class="line" class:on={running} role="status" aria-live="polite">
   <span class="visually-hidden">{work.shown ? 'Working' : ''}</span>
-  <span class="seg" aria-hidden="true"></span>
+  <span class="seg" aria-hidden="true" bind:this={seg} onanimationiteration={passed}></span>
 </div>
 
 <style>
@@ -47,11 +61,10 @@
     width: 22%;
     border-radius: 1px;
     background: var(--accent);
-    animation: glide 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-    animation-play-state: paused;
+    transform: translateX(-100%);
   }
   .on .seg {
-    animation-play-state: running;
+    animation: glide 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
   /* From off the left edge to off the right (100 / 22 of its own width). A
      transform, not `left`: it keeps gliding while the page itself is held up. */
@@ -65,7 +78,8 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .seg {
-      animation: none;
+      animation: none !important;
+      transform: none;
       left: 39%;
       opacity: 0.6;
     }

@@ -1,5 +1,5 @@
 <!-- The filter row above the grid (ROADMAP 2.6, option A, Phil, 2026-12-01):
-     a segmented control for the flag, the five color dots, and Clear. It
+     a segmented control for the flag, and the five color dots. It
      stays at the top of the stage while the grid scrolls.
 
      Photos you change so they no longer match stay on screen until the
@@ -14,10 +14,10 @@
      (docs/options/raw-toolbox, 10). -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Aperture, CircleSlash, Download, Flag, FlagOff, Search, Star, Tag } from '@lucide/svelte';
+  import { Aperture, CircleSlash, Copy, Flag, FlagOff, LayoutTemplate, RotateCcwClock, RotateCwClock, Search, Star, Tag } from '@lucide/svelte';
   import type { Color, Order } from '../lib/api';
   import { COLORS } from '../lib/cull';
-  import { findSummary, finds, isActive, NO_FILTER, type Filter, type FlagFilter } from '../lib/filter';
+  import { findSummary, finds, type Filter, type FlagFilter } from '../lib/filter';
   import { DEFAULT_CELL, MAX_CELL, MIN_CELL } from '../lib/gridsize.svelte';
 
   let {
@@ -32,9 +32,6 @@
     order,
     onorder,
     height = $bindable(0),
-    canExport,
-    exportCount = 0,
-    onexport,
     selectedCount = 0,
     onclearselection = () => {},
     off = false,
@@ -59,33 +56,20 @@
     onorder: (o: Order) => void;
     /** Out: the row's height, so the grid can keep the highlight clear of it. */
     height?: number;
-    /** Export the photos in view: here since the green tab became Edit
-     *  (D-49), at the end of the view row, where it also reads as "export
-     *  what the filter shows", which is what it does. With several
-     *  selected it takes those instead (`exportCount`; 0 for all). */
-    canExport: boolean;
-    exportCount?: number;
-    onexport: () => void;
     /** How many photos are selected in the grid (D-51), and deselecting. */
     selectedCount?: number;
     onclearselection?: () => void;
-    /** Select mode is on: the filter rows rest, dimmed and out of reach, so
-     *  the only flag and star keys that work are the bar's, which set. In a
-     *  folder with no photos of its own they rest too. */
+    /** The rows rest, dimmed and out of reach: a folder with no photos of its own. */
     off?: boolean;
     /** A row above the filter, on the same deck: select mode's header,
      *  under the top bar rather than over it (Phil, 2026-12-04). */
     head?: Snippet;
   } = $props();
 
-  const exportWhat = $derived(
-    exportCount ? `Export the ${exportCount} selected photo${exportCount === 1 ? '' : 's'}` : 'Export the photos in view',
-  );
-
-  // The sort key's two states: what it says, and what a tap does.
-  const ORDER_KEY: Record<Order, { label: string; title: string; next: Order }> = {
-    oldest: { label: 'Oldest', title: 'Oldest first. Tap for newest first', next: 'newest' },
-    newest: { label: 'Newest', title: 'Newest first. Tap for oldest first', next: 'oldest' },
+  // The sort key's two states: the clock turned back or forward, and what a tap does.
+  const ORDER_KEY: Record<Order, { icon: typeof Flag; title: string; next: Order }> = {
+    oldest: { icon: RotateCcwClock, title: 'Oldest first. Tap for newest first', next: 'newest' },
+    newest: { icon: RotateCwClock, title: 'Newest first. Tap for oldest first', next: 'oldest' },
   };
 
   // Icons rather than words, to save room (Phil, 2026-12-01): the cull
@@ -109,7 +93,7 @@
   }
 </script>
 
-<!-- The selection, Refresh and Clear: after the filter on a desktop, at
+<!-- The selection and Refresh (Clear is the top bar's count): after the filter on a desktop, at
      the end of the view toolbar on a phone. -->
 {#snippet filterEnd()}
   {#if selectedCount > 0}
@@ -126,9 +110,6 @@
     >
       {stale.count} no longer {stale.count === 1 ? 'matches' : 'match'} · Refresh
     </button>
-  {/if}
-  {#if isActive(filter)}
-    <button class="link" onclick={() => onchange(NO_FILTER)}>Clear</button>
   {/if}
 {/snippet}
 
@@ -180,49 +161,7 @@
     {/each}
   </div>
 
-  <!-- Edited photos only: the grid badge's own icon, which glows while on. -->
-  <button
-    class="raised glow editedkey"
-    class:lit={filter.edited}
-    class:contradicted={stale.edited}
-    aria-pressed={!!filter.edited}
-    aria-label="Edited"
-    title="Edited photos only"
-    onclick={() => onchange({ ...filter, edited: filter.edited ? undefined : true })}
-  >
-    <Aperture size={18} strokeWidth={1.75} />
-  </button>
 
-  <span class="end wide-only">{@render filterEnd()}</span>
-</div>
-<div class="view" role="toolbar" aria-label="View">
-  <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
-       too far away). One key that says the order and flips it (Phil: date
-       only, no drop-down), the same on every screen. Still kept on the
-       server, so it follows you. -->
-  <button
-    class="key sortkey"
-    title={ORDER_KEY[order].title}
-    aria-label={`Order: ${ORDER_KEY[order].title}`}
-    onclick={() => onorder(ORDER_KEY[order].next)}>{ORDER_KEY[order].label}</button
-  >
-  <!-- Stars: at least so many (Phil, 2026-12-01). The cull bar's star keys:
-       lit up to the one chosen; tapping it again shows every rating. -->
-  <div class="stars" class:contradicted={stale.stars} role="radiogroup" aria-label="Stars">
-    {#each [1, 2, 3, 4, 5] as n (n)}
-      <button
-        class="key star"
-        class:on={filter.stars >= n}
-        role="radio"
-        aria-checked={filter.stars === n}
-        aria-label={`${n} star${n > 1 ? 's' : ''} or more`}
-        title={`${n} star${n > 1 ? 's' : ''} or more`}
-        onclick={() => onchange({ ...filter, stars: filter.stars === n ? 0 : n })}
-      >
-        <Star size={17} strokeWidth={1.75} fill={filter.stars >= n ? 'currentColor' : 'none'} />
-      </button>
-    {/each}
-  </div>
   <div class="words" role="group" aria-label="Keyword and find">
   <!-- A keyword (D-66): the list opens to choose one; chosen, the key
        says its last level and stays pressed in. -->
@@ -254,9 +193,39 @@
     {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
   </button>
   </div>
+
+  <span class="end wide-only">{@render filterEnd()}</span>
+</div>
+<div class="view" role="toolbar" aria-label="View">
+  <!-- The grid's order, here rather than in Settings (Phil, 2026-12-01:
+       too far away). One key that says the order and flips it (Phil: date
+       only, no drop-down), the same on every screen. Still kept on the
+       server, so it follows you. -->
+  {const Clock = $derived(ORDER_KEY[order].icon)}
+  <button
+    class="key sortkey"
+    title={ORDER_KEY[order].title}
+    aria-label={`Order: ${ORDER_KEY[order].title}`}
+    onclick={() => onorder(ORDER_KEY[order].next)}><Clock size={19} strokeWidth={1.75} /></button
+  >
+  <!-- Stars: at least so many (Phil, 2026-12-01). The cull bar's star keys:
+       lit up to the one chosen; tapping it again shows every rating. -->
+  <div class="stars" class:contradicted={stale.stars} role="radiogroup" aria-label="Stars">
+    {#each [1, 2, 3, 4, 5] as n (n)}
+      <button
+        class="key star"
+        class:on={filter.stars >= n}
+        role="radio"
+        aria-checked={filter.stars === n}
+        aria-label={`${n} star${n > 1 ? 's' : ''} or more`}
+        title={`${n} star${n > 1 ? 's' : ''} or more`}
+        onclick={() => onchange({ ...filter, stars: filter.stars === n ? 0 : n })}
+      >
+        <Star size={17} strokeWidth={1.75} fill={filter.stars >= n ? 'currentColor' : 'none'} />
+      </button>
+    {/each}
+  </div>
   <span class="end">
-    <!-- On a phone, the filter's Clear sits here, where there is room, so
-         the filter row stays one row. -->
     <span class="narrow-only">{@render filterEnd()}</span>
     <!-- Thumbnail size, at the row's right end (option B, Phil,
          2026-12-01). Desktops only: touch screens pinch the grid. -->
@@ -273,16 +242,43 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
-    <button
-      class="key exportkey"
-      disabled={!canExport}
-      onclick={onexport}
-      title={exportWhat}
-      aria-label={exportWhat}
-    >
-      <Download size={17} strokeWidth={1.75} />
-    </button>
   </span>
+  <!-- What was made here: edited photos only (the grid badge's own icon, which
+       glows while on), layouts only, dupes only, or with more than one lit those
+       together. At the row's right end, after the thumbnail size on a desktop. -->
+  <div class="made" role="group" aria-label="Edited, layouts and dupes">
+  <button
+    class="raised glow madekey"
+    class:lit={filter.edited}
+    class:contradicted={stale.edited}
+    aria-pressed={!!filter.edited}
+    aria-label="Edited"
+    title="Edited photos only"
+    onclick={() => onchange({ ...filter, edited: filter.edited ? undefined : true })}
+  >
+    <Aperture size={18} strokeWidth={1.75} />
+  </button>
+  <button
+    class="raised glow madekey"
+    class:lit={filter.layouts}
+    aria-pressed={!!filter.layouts}
+    aria-label="Layouts"
+    title="Layouts"
+    onclick={() => onchange({ ...filter, layouts: filter.layouts ? undefined : true })}
+  >
+    <LayoutTemplate size={18} strokeWidth={1.75} />
+  </button>
+  <button
+    class="raised glow madekey"
+    class:lit={filter.dupes}
+    aria-pressed={!!filter.dupes}
+    aria-label="Dupes"
+    title="Dupes only"
+    onclick={() => onchange({ ...filter, dupes: filter.dupes ? undefined : true })}
+  >
+    <Copy size={18} strokeWidth={1.75} />
+  </button>
+  </div>
 </div>
 </div>
 </div>
@@ -366,19 +362,27 @@
     width: 40px;
     padding: 0;
   }
-  .editedkey {
+  /* At the right end, on a line of its own too: `.end` takes the room before it. */
+  .view > .end {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  .made {
+    margin-left: auto;
+    display: flex;
+    gap: 5px;
+  }
+  .madekey {
     display: grid;
     place-items: center;
     flex: none;
-    width: 40px;
+    width: 54px;
     height: 34px;
     padding: 0;
   }
   .sortkey {
-    width: auto;
-    min-width: 76px;
-    padding: 0 12px;
-    font-size: 0.9rem;
+    width: 40px;
+    padding: 0;
   }
   /* The keyword key: an icon, and the keyword's last level once chosen. */
   .kwkey {
@@ -428,18 +432,6 @@
   .size {
     width: 120px;
   }
-  /* The icon alone, as wide as the other icon keys: with its word it could
-     wrap to a row of its own. */
-  .exportkey {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 40px;
-    padding: 0;
-  }
-  .exportkey:disabled {
-    opacity: 0.45;
-  }
   @media not ((hover: hover) and (pointer: fine)) {
     .size {
       display: none;
@@ -448,7 +440,7 @@
   .narrow-only {
     display: none;
   }
-  @media (max-width: 480px) {
+  @media (max-width: 720px) {
     .wide-only {
       display: none;
     }
@@ -468,60 +460,76 @@
     color: var(--label-red);
     font-weight: 500;
   }
-  @media (max-width: 480px) {
+  /* One column (App.svelte): both rows fill the screen, on the same eleven
+     columns: 4 flags, 5 colors, 2 for the keyword and search; the order, 5
+     stars, and 5 for the three made here. A group of n is n columns and the gaps between. */
+  @media (max-width: 720px) {
     .filter,
     .view {
-      gap: 8px 14px;
-      padding: 6px 8px;
+      --gap: 4px;
+      gap: 8px 10px;
+      padding: 6px 8px 12px;
     }
     .filter {
-      padding-top: 12px;
+      padding: 12px 8px 6px;
     }
-    .view {
-      padding-bottom: 12px;
-    }
-    .flags .key {
-      padding: 0 9px;
-    }
-    /* Room for the aperture key on a 375 px phone, in one row. */
-    .flags .key.icon,
-    .editedkey {
-      width: 34px;
-    }
-    .dot {
-      width: 28px;
-    }
-    /* Room for the Find key (0.11.0) on a 375 px phone, in one row. */
-    .stars {
-      gap: 3px;
-    }
-    .star {
-      width: 28px;
-    }
-    .sortkey {
+    .flags,
+    .colors,
+    .made,
+    .stars,
+    .words,
+    .view > .sortkey {
+      flex: var(--n) 1 calc((var(--n) - 1) * var(--gap));
       min-width: 0;
-      padding: 0 9px;
+      gap: var(--gap);
     }
+    .view > .sortkey {
+      --n: 1;
+    }
+    .words {
+      --n: 2;
+    }
+    .flags {
+      --n: 4;
+    }
+    .colors,
+    .made,
+    .stars {
+      --n: 5;
+    }
+    .flags .key,
+    .flags .key.icon,
+    .madekey,
+    .kwkey,
+    .dot,
+    .star {
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
+      padding: 0;
+    }
+    /* No room for what they find: lit, they say it in their sheets. */
     .kwkey {
-      padding: 0 7px;
+      justify-content: center;
     }
-    .end,
-    .narrow-only {
-      gap: 8px;
+    .kwname {
+      display: none;
+    }
+    /* On a line of its own, when there is something to say. */
+    .view > .end {
+      order: 1;
+      flex: 1 0 100%;
+      justify-content: flex-end;
+    }
+    .view > .end:not(:has(.link)) {
+      display: none;
     }
   }
-  /* A 375 px phone: closer still, so both rows stay one line. */
   @media (max-width: 389px) {
     .filter,
     .view {
-      column-gap: 9px;
-    }
-    .flags,
-    .colors {
-      gap: 4px;
-    }
-    .stars {
-      gap: 2px;
+      --gap: 3px;
+      column-gap: 8px;
     }
   }
 </style>

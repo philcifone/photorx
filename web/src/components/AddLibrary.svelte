@@ -8,6 +8,7 @@
   import XMark from 'rx-ui/XMark.svelte';
   import BottomCard from './BottomCard.svelte';
   import FolderPicker from './FolderPicker.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import {
     backWith,
     getSettings,
@@ -375,10 +376,10 @@
               <span class="name">
                 <span>Bring back its stars and edits</span>
                 <span class="dim small"
-                  >{count(marks.photos, 'photo')}, {count(marks.edits, 'edit')}, saved {marks.written.slice(0, 10)}</span
+                  >{count(marks.photos, 'photo')}, {count(marks.edits, 'edit')}{marks.layouts ? `, ${count(marks.layouts, 'layout')}` : ''}, saved {marks.written.slice(0, 10)}</span
                 >
               </span>
-              <input type="checkbox" class="switch" bind:checked={restore} onchange={start} />
+              <SwitchKey on={restore} label="Bring back its stars and edits" onclick={() => ((restore = !restore), start())} />
             </label>
           </section>
         {/if}
@@ -427,7 +428,7 @@
                 <span class="icon"><FileClock size={20} strokeWidth={1.75} /></span>
                 <span class="name"
                   ><span class="its">{m.library.split('/').pop()}</span><span class="dim small"
-                    >{count(m.photos, 'photo')}, {count(m.edits, 'edit')}, saved {m.written.slice(0, 10)}</span
+                    >{count(m.photos, 'photo')}, {count(m.edits, 'edit')}{m.layouts ? `, ${count(m.layouts, 'layout')}` : ''}, saved {m.written.slice(0, 10)}</span
                   ></span
                 >
                 <button class="button" onclick={() => run('Restoring...', () => putBack(m))} disabled={!!busy}

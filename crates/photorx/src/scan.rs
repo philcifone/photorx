@@ -565,7 +565,8 @@ impl<'a> Scanner<'a> {
         if self.fresh > 0 {
             // Without those that turned out to be moves.
             self.report.added = self.conn.query_row(
-                "SELECT count(*) FROM photos WHERE first_seen = ?1 AND missing_since IS NULL",
+                "SELECT count(*) FROM photos
+                 WHERE first_seen = ?1 AND missing_since IS NULL AND dupe_of IS NULL",
                 [self.stamp],
                 |r| r.get::<_, i64>(0),
             )? as u64;
@@ -615,7 +616,7 @@ impl<'a> Scanner<'a> {
         moves::follow_names(self.conn, self.root, &self.report.renamed)?;
         if lost > 0 {
             self.report.newly_missing = self.conn.query_row(
-                "SELECT count(*) FROM photos WHERE missing_since = ?1",
+                "SELECT count(*) FROM photos WHERE missing_since = ?1 AND dupe_of IS NULL",
                 [stamp],
                 |r| r.get::<_, i64>(0),
             )? as u64;
@@ -787,7 +788,7 @@ impl<'a> Scanner<'a> {
         for scope in scopes {
             let sql = format!(
                 "SELECT count(*) FROM photos
-                 WHERE missing_since IS NOT NULL AND missing_since < ?1 AND {}",
+                 WHERE missing_since IS NOT NULL AND missing_since < ?1 AND dupe_of IS NULL AND {}",
                 in_scope(scope)
             );
             n += self
@@ -996,7 +997,7 @@ impl<'a> Scanner<'a> {
                     .prepare_cached(
                         "INSERT INTO photos (folder_id, path, name, kind, size, mtime_ns, first_seen, last_seen)
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
-                         ON CONFLICT (path) DO UPDATE SET
+                         ON CONFLICT (path) WHERE dupe_of IS NULL DO UPDATE SET
                              folder_id = excluded.folder_id,
                              kind = excluded.kind,
                              fingerprint = CASE WHEN photos.size = excluded.size
@@ -1059,9 +1060,11 @@ impl<'a> Scanner<'a> {
     fn follow_project(&self, p: &Found) -> Result<()> {
         let id: Option<i64> = self
             .conn
-            .query_row("SELECT id FROM photos WHERE path = ?1", [&p.rel], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT id FROM photos WHERE path = ?1 AND dupe_of IS NULL",
+                [&p.rel],
+                |r| r.get(0),
+            )
             .optional()?;
         if let Some(id) = id {
             let abs = self.root.join(&p.rel);
@@ -1294,6 +1297,61 @@ mod tests {
         assert_eq!((r.moved, r.newly_missing), (1, 0));
         assert_eq!(f.id_of("b.jpg"), Some(id));
         assert_eq!(f.flag(id), 1);
+    }
+
+    /// A dupe is an entry for the same file: it follows a move, is lost and found
+    /// with it, is never taken for a new or a moved photo, and keeps its own marks.
+    #[test]
+    fn a_dupe_follows_its_file() {
+        let mut f = Fixture::new("dupe");
+        f.write("a.b.RAF", "photo a");
+        f.scan();
+        let id = f.id_of("a.b.RAF").unwrap();
+        db::set_edit(&f.conn, id, None, Some(("[[step]]", None)), 1).unwrap();
+        let one = db::dupe(&f.conn, id, 5).unwrap().unwrap();
+        // A dupe of the dupe is the file's second.
+        let two = db::dupe(&f.conn, one, 5).unwrap().unwrap();
+        f.pick(one);
+        assert_eq!(db::edit(&f.conn, two).unwrap().unwrap().setlist, "[[step]]");
+        let row = |f: &Fixture, id: i64| -> (String, String, bool, Option<i64>) {
+            let sql =
+                "SELECT path, name, missing_since IS NOT NULL, dupe_of FROM photos WHERE id = ?1";
+            f.conn
+                .query_row(sql, [id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })
+                .unwrap()
+        };
+        assert_eq!(row(&f, one).1, "a.b-dupe_1.RAF");
+        assert_eq!(row(&f, two).1, "a.b-dupe_2.RAF");
+
+        fs::rename(f.root.join("a.b.RAF"), f.root.join("sub/c.RAF")).unwrap();
+        let r = f.scan();
+        assert_eq!((r.moved, r.newly_missing, r.added), (1, 0, 0));
+        for (id, name) in [(one, "c-dupe_1.RAF"), (two, "c-dupe_2.RAF")] {
+            let of = row(&f, id).3.unwrap();
+            assert_eq!(
+                row(&f, id),
+                ("sub/c.RAF".into(), name.into(), false, Some(of))
+            );
+        }
+        assert_eq!((f.flag(id), f.flag(one), f.flag(two)), (0, 1, 0));
+
+        fs::rename(f.root.join("sub/c.RAF"), f.root.join("away")).unwrap();
+        assert_eq!(f.scan().newly_missing, 1);
+        assert!(row(&f, one).2);
+        fs::rename(f.root.join("away"), f.root.join("sub/c.RAF")).unwrap();
+        assert_eq!(f.scan().restored, 1);
+        assert!(!row(&f, one).2);
+
+        // The file's own row cannot be taken, and a number is not used twice
+        // while a later one is there.
+        assert!(!db::undupe(&f.conn, id).unwrap());
+        assert!(db::undupe(&f.conn, one).unwrap());
+        assert!(db::edit(&f.conn, one).unwrap().is_none());
+        let three = db::dupe(&f.conn, id, 5).unwrap().unwrap();
+        assert!(three > two);
+        assert_eq!(row(&f, three).1, "c-dupe_3.RAF");
     }
 
     #[test]

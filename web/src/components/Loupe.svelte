@@ -29,10 +29,12 @@
      picture loads on the first zoom; until then the preview stands in.
      The math is in lib/zoom.ts. -->
 <script lang="ts">
+  import { tuck } from '../lib/tuck';
   import { work, DELAY_MS } from '../lib/work.svelte';
   import { ChevronLeft, ChevronRight, Flag, FlagOff, Undo2 } from '@lucide/svelte';
+  import type { Snippet } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
-  import { thumbUrl, type DecisionPatch, type Photo } from '../lib/api';
+  import { thumbUrl, type Decision, type DecisionPatch, type Photo } from '../lib/api';
   import { actualScale, clamp, fitted, pan, rect, SNAP, zoomAt, type Rect, type Size, type View } from '../lib/zoom';
   import { doubleTapPatch, keyAction, keyFor, stampFor, type DoubleTap, type Stamp } from '../lib/cull';
   import CullBar from './CullBar.svelte';
@@ -55,6 +57,11 @@
     info,
     oninfo,
     onkeywords,
+    decision,
+    strip,
+    onwords,
+    ondupe,
+    onexport,
   }: {
     photos: Photo[];
     index: number;
@@ -79,9 +86,20 @@
     /** Open it with the cursor in the keyword field. */
     onkeywords: () => void;
     onturn?: (dir: 1 | -1) => void;
+    /** What the keys show, when they work on more than the photo in view. */
+    decision?: Decision;
+    /** Over the keys: the strip these photos are from. */
+    strip?: Snippet;
+    /** The deck's Keywords, Duplicate and Export. */
+    onwords: () => void;
+    ondupe: () => void;
+    onexport: () => void;
   } = $props();
 
   const photo = $derived(photos[index]);
+  const marks = $derived(decision ?? photo);
+  /** The deck's height, which the photo stands above. */
+  let deckH = $state(0);
   let bar = $state<CullBar>();
 
   // --- feedback ------------------------------------------------------------
@@ -274,12 +292,14 @@
     }
   });
 
-  // Reset on every photo change, and warm the neighbors' previews so
-  // moving through a folder feels instant. photoRx: and when its edit
-  // changes here (Turn), whose picture may be another shape.
+  /** The picture shown, by its address: another photo's, or this one's after
+   *  an edit here (Turn), which may be another shape. */
+  const picture = $derived(thumbUrl(photo, 'p'));
+  // Reset when the picture is another one, and only then: marking photos on
+  // the strip makes a new list with the same photo in view, whose picture,
+  // already here, would not load again to be shown.
   $effect(() => {
-    void photo.id;
-    void photo.edited;
+    void picture;
     sharp = false;
     soft = false;
     pic = null;
@@ -288,13 +308,17 @@
     fullShown = false;
     zoom = null;
     pendingZ = null;
-    for (const n of [index + 1, index - 1]) {
-      if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
-    }
     const t = setTimeout(() => {
       if (!sharp) soft = true;
     }, DELAY_MS);
     return () => clearTimeout(t);
+  });
+
+  // The neighbors' previews, warmed, so moving on feels instant.
+  $effect(() => {
+    for (const n of [index + 1, index - 1]) {
+      if (photos[n]) new Image().src = thumbUrl(photos[n], 'p');
+    }
   });
 
   function go(delta: number) {
@@ -312,16 +336,25 @@
       if (!e.repeat) undo();
       return;
     }
+    // As on a layout's page.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyD') {
+      e.preventDefault();
+      if (!e.repeat) {
+        bar?.press('dupe');
+        ondupe();
+      }
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // A button of the bottom bar with the focus has its own Enter and Space,
     // and one of the top bar for someone moving by Tab (main.ts).
     const own = 'tabbing' in document.documentElement.dataset ? '#info-bar button, #top-bar :is(a, button)' : '#info-bar button';
     if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement | null)?.closest?.(own)) return;
-    const cull = keyAction(e.code, e.shiftKey, photo);
+    const cull = keyAction(e.code, e.shiftKey, marks);
     if (cull) {
       e.preventDefault();
       if (!e.repeat) {
-        bar?.press(keyFor(cull.patch, photo));
+        bar?.press(keyFor(cull.patch, marks));
         decide(cull.patch, cull.advance);
       }
       return;
@@ -443,7 +476,7 @@
     } else if (Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) {
       go(dx < 0 ? 1 : -1);
     } else if (dy > FLICK && dy > Math.abs(dx) * 1.5 && dt < FLICK_MS) {
-      decide({ flag: photo.flag === -1 ? 0 : -1 }, false);
+      decide({ flag: marks.flag === -1 ? 0 : -1 }, false);
     } else if (Math.abs(dx) < TAP && Math.abs(dy) < TAP) {
       tap(e.clientX, e.clientY, false);
     }
@@ -469,7 +502,7 @@
       go(1);
     } else if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) {
       lastTap = null;
-      const { patch, key } = doubleTapPatch(doubleTap, photo);
+      const { patch, key } = doubleTapPatch(doubleTap, marks);
       bar?.press(key);
       decide(patch, false);
     } else {
@@ -484,6 +517,7 @@
   class="loupe"
   class:zoomed
   style:--foot="{foot}px"
+  style:--deck-h="{deckH}px"
   style:--phone-slide="{SLIDE.phone}ms"
   style:--desktop-slide="{SLIDE.desktop}ms"
   aria-owns="top-bar info-bar"
@@ -526,7 +560,7 @@
           class:shown={sharp}
           class:soft={softZoom}
           style={place(placed)}
-          src={thumbUrl(photo, 'p')}
+          src={picture}
           alt={photo.name}
           draggable="false"
           onload={() => (sharp = true)}
@@ -580,15 +614,21 @@
     </button>
   {/if}
 
-  <div class="cull">
+  <div class="cull" bind:clientHeight={deckH}>
+    <div class="dash deck">
+    {#if strip}<div out:tuck>{@render strip()}</div>{/if}
     <CullBar
       bind:this={bar}
-      decision={photo}
+      decision={marks}
       ondecide={(p) => decide(p, false)}
       {canUndo}
       onundo={undo}
       onturn={onturn && (() => onturn(1))}
+      onkeywords={onwords}
+      {ondupe}
+      {onexport}
     />
+    </div>
   </div>
 
   <button class="icon-btn flat glass side left" aria-label="Previous" disabled={index === 0} onclick={() => go(-1)}>
@@ -639,7 +679,7 @@
     top: calc(env(safe-area-inset-top) + var(--head-h) + 8px);
     left: 8px;
     right: 8px;
-    bottom: calc(84px + var(--foot));
+    bottom: calc(var(--deck-h) + 22px + var(--foot));
   }
   /* In step with the bottom bar as it opens and closes (InfoBar). */
   .box,
@@ -780,11 +820,20 @@
     display: flex;
     justify-content: center;
   }
-  /* Narrow screens: the bar wraps to two rows, so leave it more room. */
-  @media (max-width: 560px) {
-    .box {
-      bottom: calc(124px + var(--foot));
+  /* One deck for the strip and the keys. */
+  .dash {
+    max-width: 100%;
+    border-radius: var(--radius-window);
+  }
+  /* Where the keys are in two rows, they fill it (CullBar). */
+  @media (max-width: 720px) {
+    .dash {
+      width: min(100%, 440px);
     }
+  }
+  .dash :global(.bar) {
+    background: none;
+    box-shadow: none;
   }
   .side {
     position: absolute;

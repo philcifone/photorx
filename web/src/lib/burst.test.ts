@@ -81,4 +81,15 @@ describe('burst', () => {
     // Newest first: the same burst, the same key.
     expect(burst([lone, f3, f2, f1], new Set()).burstOf.get(f3.id)?.key).toBe(key);
   });
+
+  it('keeps a frame\'s unfolded dupes behind it, and out of the count', () => {
+    const [a, b] = [ph('1.jpg', '2026-04-26 23:05:00'), ph('2.jpg', '2026-04-26 23:05:01')];
+    const d = ph('1-dupe_1.jpg', '2026-04-26 23:05:00', null, { dupe_of: a.id });
+    const shut = burst([a, d, b], new Set());
+    expect(shut.cells).toEqual([a]);
+    const run = shut.burstOf.get(b.id)!;
+    expect(run.frames).toEqual([a, b]);
+    expect(burst([a, d, b], new Set([run.key])).cells).toEqual([a, d, b]);
+    expect(burst([a, d], new Set()).cells).toEqual([a, d]);
+  });
 });

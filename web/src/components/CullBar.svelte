@@ -10,12 +10,11 @@
      Undo (D-32) is the last key: it reverses the last change and goes back
      to that photo. Dimmed when there is nothing to undo.
 
-     photoRx: Turn, before Undo, where a view gives `onturn` (the loupe and
-     the select bar, Phil, 2026-12-19): a quarter turn clockwise, saved in
-     the photo's edit (lib/cullturn.ts). On a phone it fills the second
-     row, which had one key fewer than the first. -->
+     photoRx, where a view gives them: Turn, a quarter turn clockwise saved in
+     the photo's edit (lib/cullturn.ts), Duplicate, Keywords and Export. Two rows
+     on a phone, one on a desktop. -->
 <script lang="ts">
-  import { Flag, FlagOff, RotateCw, Star, Undo2 } from '@lucide/svelte';
+  import { Copy, Download, Flag, FlagOff, RotateCw, Star, Tag, Undo2 } from '@lucide/svelte';
   import type { Decision, DecisionPatch } from '../lib/api';
   import { COLORS } from '../lib/cull';
   import { Presser } from '../lib/press.svelte';
@@ -26,6 +25,9 @@
     canUndo,
     onundo,
     onturn,
+    onkeywords,
+    ondupe,
+    onexport,
   }: {
     decision: Decision;
     ondecide: (p: DecisionPatch) => void;
@@ -33,6 +35,10 @@
     onundo: () => void;
     /** photoRx: turn the photo (or the selection) a quarter turn clockwise. */
     onturn?: () => void;
+    onkeywords?: () => void;
+    /** Make a dupe of the photo (or of each): one more entry, with its own edit. */
+    ondupe?: () => void;
+    onexport?: () => void;
   } = $props();
 
   // The pressed look and touch handling live in lib/press.svelte.ts,
@@ -47,7 +53,8 @@
 </script>
 
 <div class="bar deck" role="toolbar" aria-label="Cull">
-  <div class="group">
+  <div class="line">
+  <div class="group" style:--n={2}>
     <button
       class="key pick"
       class:on={decision.flag === 1}
@@ -72,7 +79,7 @@
     </button>
   </div>
 
-  <div class="group" role="radiogroup" aria-label="Stars">
+  <div class="group" style:--n={5} role="radiogroup" aria-label="Stars">
     {#each [1, 2, 3, 4, 5] as n (n)}
       <button
         class="key star"
@@ -89,7 +96,28 @@
     {/each}
   </div>
 
-  <div class="group" role="radiogroup" aria-label="Color label">
+  {#if onturn || ondupe}
+  <div class="group" style:--n={Number(!!onturn) + Number(!!ondupe)}>
+    {#if onturn}
+      <button
+        class="key"
+        class:pressing={presser.pressing === 'turn'}
+        aria-label="Turn right (])"
+        title="Turn right (]); [ turns left"
+        {...key('turn', onturn)}
+      >
+        <RotateCw size={19} strokeWidth={1.75} />
+      </button>
+    {/if}
+    {#if ondupe}
+      <button class="key" class:pressing={presser.pressing === 'dupe'} aria-label="Duplicate (Ctrl+D)" title="Duplicate, to edit it another way (Ctrl+D)" {...key('dupe', ondupe)}><Copy size={18} strokeWidth={1.75} /></button>
+    {/if}
+  </div>
+  {/if}
+  </div>
+
+  <div class="line">
+  <div class="group" style:--n={5} role="radiogroup" aria-label="Color label">
     {#each COLORS as c, i (c)}
       <button
         class="key"
@@ -107,18 +135,7 @@
     {/each}
   </div>
 
-  <div class="group">
-    {#if onturn}
-      <button
-        class="key"
-        class:pressing={presser.pressing === 'turn'}
-        aria-label="Turn right (])"
-        title="Turn right (]); [ turns left"
-        {...key('turn', onturn)}
-      >
-        <RotateCw size={19} strokeWidth={1.75} />
-      </button>
-    {/if}
+  <div class="group" style:--n={1 + Number(!!onkeywords) + Number(!!onexport)}>
     <button
       class="key undo"
       class:pressing={presser.pressing === 'undo'}
@@ -129,6 +146,13 @@
     >
       <Undo2 size={19} strokeWidth={1.75} />
     </button>
+    {#if onkeywords}
+      <button class="key" class:pressing={presser.pressing === 'keywords'} aria-label="Keywords" title="Keywords" {...key('keywords', onkeywords)}><Tag size={18} strokeWidth={1.75} /></button>
+    {/if}
+    {#if onexport}
+      <button class="key" class:pressing={presser.pressing === 'export'} aria-label="Export" title="Export" {...key('export', onexport)}><Download size={18} strokeWidth={1.75} /></button>
+    {/if}
+  </div>
   </div>
 </div>
 
@@ -137,9 +161,14 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 10px 20px;
+    gap: 8px 14px;
     padding: 10px 16px 12px;
     border-radius: var(--radius-window);
+  }
+  .line {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
   }
   .group {
     display: flex;
@@ -177,18 +206,39 @@
     opacity: 0.4;
     cursor: default;
   }
-  /* Phones: slightly smaller keys, so each group stays on one line. */
-  @media (max-width: 430px) {
+  /* Two rows: both as wide as the deck, each group taking the room of its keys, so
+     the rows begin and end together however many keys each has. */
+  @media (max-width: 720px) {
     .bar {
-      gap: 8px 14px;
-      padding: 8px 10px 10px;
+      --gap: 5px;
+      flex-wrap: nowrap;
+      flex-direction: column;
+      width: 100%;
+      padding: 10px 10px 12px;
+    }
+    .line {
+      gap: 10px;
     }
     .group {
-      gap: 5px;
+      flex: var(--n) 1 calc((var(--n) - 1) * var(--gap));
+      min-width: 0;
+      gap: var(--gap);
     }
     .key {
-      width: 36px;
+      flex: 1 1 0;
+      width: 0;
+      min-width: 0;
       height: 38px;
+      padding: 0;
+    }
+  }
+  @media (max-width: 359px) {
+    .bar {
+      --gap: 4px;
+      padding-inline: 8px;
+    }
+    .line {
+      gap: 8px;
     }
   }
 </style>

@@ -116,10 +116,11 @@
     width: 100%;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 4px 12px 4px 10px;
-    font-size: 0.9rem;
+    gap: 7px;
+    min-height: 38px; /* as the Canvas keys, and level with them in their well */
+    margin: 5px 0;
+    padding: 4px 12px 4px 8px;
+    font-size: 0.95rem;
     font-weight: 400;
     font-variant-numeric: tabular-nums;
   }

@@ -31,6 +31,31 @@ flipped masks, flips and turned text in an edit.
 It can take the switch key and the fill tool from `rx-ui` when it next moves its pin.
 One session changes `rx-ui` at a time.
 
+## The design system: one of each, in all three apps
+
+Right after 0.21.0 (Phil, 2026-12-31: as soon as possible). No new features. A **design
+system** is the approved parts, how they are arranged and when each is used; its code is the
+component library, `rx-ui`. Behind it is **refactoring**: changing how code is built, not
+what it does. What that pays off is technical debt, a second version of something made
+because it was quicker that day; the rule against it is DRY, "don't repeat yourself".
+
+- ○ **1. The inventory:** every button, card, window and heading, list, picker, bar and page
+  arrangement in photoRx, glitchRx and scanRx, pictured side by side. The copies `just shared`
+  names, Export's sizes (in Edit, on a layout, in Canvas), the messages and how things
+  open (Postponed, below) are part of it. Already liked by Phil: the message card that
+  slides up at the foot (`SavedNotice`), as on a glitchRx project's Edit key.
+- ○ **2. Phil picks,** kind by kind, as an options round: the one to keep, or several with
+  when each is used, and where a tool may differ. Two that only look alike stay two.
+- ○ **3. The gallery** (started before 0.21.0 goes out, with photoRx's pieces): a page in `rx-ui` that shows every approved piece, live, light and
+  dark, phone and desktop, with its name and when to use it.
+- ○ **4. The rules:** one short file beside the gallery for page arrangements and standards
+  (such as Edit and X at the top right). `~/.claude/design.md` points to it, and a new
+  feature starts from it: use the approved piece; where several fit, Phil chooses; where
+  none does, propose one for the gallery.
+- ○ **5. The apps move over,** one at a time: photoRx, glitchRx, then scanRx's refresh. It
+  pins `rx-ui` 0.2.3, with older keys and the card that slides up. Phil lists first what
+  scanRx keeps; what is better there goes into `rx-ui` for the others.
+
 ## 1.0.0: the file formats made official
 
 The goal everything before it works toward: `.phrx`, with glitchRx's
@@ -42,6 +67,7 @@ in glitchRx's `docs/roadmap.md`, 1.0.0.
 Open items that came up during a release and did not ship with it; the
 release's full plan is in `docs/archive/build-plans.md`.
 
+- ○ **AVIF for a layout's export** (from 0.21.0): it can be clear, as PNG and TIFF are.
 - ○ **More crop ratios** (from 0.19.0), for film: 3:2 (35mm, 6x9), 4:3 (6x4.5, 6x8), 7:6
   (6x7), 2:1 (6x12), 17:6 (6x17) and 65:24 (XPan). Crop has 1:1, 5:4 and 16:9; Canvas
   has 4:3, 3:2 and 7:5 too.
@@ -84,10 +110,19 @@ release's full plan is in `docs/archive/build-plans.md`.
     glitchRx's own 0.14.0.
   - **Shared styles into `rx-ui`**: the dropdown rule, the colors, fonts and
     base styles, then the add tab's `edgetab.ts` and the top bar, when each next changes.
+  - **An icon in the middle of its key** (`.icon-btn` in `app.css`): into `rx-ui`'s
+    `depth.css` at its next tag, as every app's icons lie 1.5 px off, then out of here.
   - **Its raw test files from photoRx's `fixtures-1` release** (the `fixtures` recipe
     here), not raw.pixls.us, which held up photoRx 0.19.2 by being down.
   - **Mounted drives (NAS, USB) in the folder picker by themselves** (Phil, 2026-12-29),
     once settled and built here. It has the `browse` list and Settings' part already.
+  - **The file picker loads the thumbnails in view first** (Phil, 2026-12-30): far down a
+    big folder it waits for all those scrolled past. photoRx's fix is `ced29fa`:
+    `web/src/lib/thumbqueue.ts`, and on the server a render keeps its place when its
+    request is dropped. Its `OpenDialog.svelte` has the browser's `loading="lazy"`.
+  - **The working line finishes its pass** (Phil, 2026-12-30), as the Steps heading's line
+    does, in place of fading wherever it is: `web/src/components/WorkingLine.svelte`. With it,
+    if wanted, the gap through the Steps line in time with it (`StepStack.svelte`).
   - On hold: the note on masks, once Phil has used them (Phil, 2026-12-05: "leave it for
     now").
 
@@ -122,11 +157,6 @@ side. Each needs a brief here when its turn comes.
   not `.snrx`, which carries its positive. The one item here that adds
   `rx-film` as a dependency. Opens the question of how photoRx knows a
   file is a negative.
-- ○ **Hardware keys (LEDs) for settings, as scanRx's: Phil's call,
-  setting by setting.** Nothing starts until he names one. (The keys
-  themselves came with 0.17.1; the color labels' circles glow as the LEDs
-  do.) For reference: `~/.claude/patterns/keys.md`, and scanRx's
-  `NamingDialog.svelte`.
 
 ## Postponed
 
@@ -164,6 +194,21 @@ side. Each needs a brief here when its turn comes.
     the top, out of sight once scrolled; a failed undo or save goes away after 12 seconds;
     the sign-in page says nothing when the token is wrong.
 
+- ⏸ **One way for things to open** (Phil, 2026-12-30: "3 different things going on"; not
+  now). With the messages above, the start of a style guide for the family. Needs an
+  options round. Today, from the same row of keys:
+  - Masks and the Raw toolbox take the steps' place in the panel; Crop is a screen over the
+    photo, with no heading (`rx-ui`'s, so glitchRx's too); Layouts is a page over everything,
+    of its own making; the rest (Export, Keywords, Import) are cards, a `<dialog>`, some of
+    which rise from the foot (`dialog.rises`).
+  - Phil wants Crop closer to Layouts: the same X, and a heading in Young Serif at least.
+  - Opening one should put the others away. Raw and Crop do; Masks stays open under Layouts
+    and is there again after.
+  - Proposed: a tool in the panel, a screen for work on the photo, a card for a choice, all
+    with one heading (mark, name, X); one place in the code that knows what is open. Layouts'
+    page would be a card: a `<dialog>` is over everything and keeps keys to itself, which that
+    page had to be taught (the tabs cut off, Escape closing two things).
+
 - ⏸ **Print** (Phil, 2026-12-05: postponed from 0.12.0):
   - **Print profiles:** a print-size export converted to a paper profile
     (ICC) for the printer and paper used. The sizes themselves are built, with
@@ -193,8 +238,26 @@ matter.
 
 - ○ **Collections**: photos picked by hand from any folder of the library, kept under a
   name in the database; the files stay where they are. Not Smart collections, which are
-  saved filters (Postponed). Built on the tray that Layouts brings (0.21.0): the tray is
-  made as a piece of its own, so a collection can fill it and other tools can use it.
+  saved filters (Postponed). A collection is the strip (0.21.0) kept under a name: Add to
+  collection is one more line in the green tab's drawer, and opening one puts its photos
+  back on the strip. Keeping photos past a reload is this, saved by hand: the strip itself
+  starts empty.
+- ○ **Cutouts with the mask tools** (Phil, 2026-12-31: with the tools there are, not new
+  ones). Today a layout cuts a photo out by a drawn line. In Edit, masks already select by
+  brush, color, brightness, shapes and letters. Missing is the link: a mask chosen in the
+  photo's edit as its cutout, which a layout then draws clear outside it, soft edge kept. The
+  layout draws photos without transparency today, so that comes first.
+- ○ **A layout saved as a `.phrx`** (Phil, 2026-12-31: maybe, later). The layout lives in the
+  library, and Forget and merges keep it; this is for another computer or an archive.
+  - **Proposed: the same file type, not a new one.** A `.phrx` is a zip with a manifest; its
+    kind says photo or layout. One type to open, back up and make official (1.0.0).
+  - Always inside: the page, each photo's edit, each photo's path, size and fingerprint, and
+    a small picture of the page. In the library it was made in, the photos are found by those.
+  - **Photos inside**, a switch: the originals too, for another computer. Large.
+  - **Without them**: a finished picture of the page as well, a lossless PNG or a JPEG. It
+    can be seen and printed anywhere, and edited only where the photos are.
+  - On the strip it goes into Export's PDF as layouts do now: one more kind of page (`Of` in
+    `api/book.rs`, `PageOf` in the page).
 - ○ **Editing what is inside a `.glrx`** (possible, beside 1.0.0's formats, not
   chosen): open the original with its jams as steps, saved as a new `.phrx`.
 - ○ **Unsaved changes to a `.phrx`** (Phil, 2026-12-23; small, projects
@@ -235,7 +298,23 @@ matter.
 - ○ **A haptic tick** on each decision: iOS 18's switch trick, Android's vibration; a setting (Phil, 2026-12-01: later).
 - ○ **Redo**, if undo turns out to need it.
 - ○ **Hardware keys as a theme** (style C in `~/.claude/patterns/keys.md`), a toggle in Settings; Phil will tweak the look first (2026-12-01).
-- ○ More RAW formats (Nikon, Sony).
+- ○ **More RAW formats**, an ongoing thing. photoRx opens RAF, CR2 and DNG. The decoder it is
+  built on (rawler) reads many more, and is told about each camera by a small file of its own
+  (`vendor/rawler/data/cameras/`), so mostly it is photoRx that has to be told.
+  - **First, a seam: one profile for each format**, as scanRx's `profile.rs` is for a scanner.
+    It says the format's endings, how its stored picture and its facts are read, and its name
+    inside a `.phrx`. Today that is spread over `scan.rs`, `media.rs`, `meta.rs`,
+    `keywords.rs`, `glrx.rs`, `edit/phrx.rs` and the page's lists. Then a format is one
+    profile, one test file and its golden hash, which a contributor can add. A camera missing
+    from a format that works is a camera file, sent to rawler too.
+  - **Then CR3** (Canon mirrorless) **and NEF** (Nikon, mirrorless too), then ARW (Sony).
+    Nikon's High Efficiency NEFs (Z 8, Z 9, Z 6III and later) do not decode in rawler 0.8.0:
+    those would show the camera's own picture, and say why they cannot be developed.
+  - **After those, as asked for:** ORF (Olympus, OM), RW2 (Panasonic), PEF (Pentax), SRW
+    (Samsung), and others rawler has a decoder for.
+  - **Needs a real file of each**, that may be public (CC0): raw.pixls.us has them by camera,
+    or a friend's own photo. A compressed and an uncompressed one where the camera has both.
+    They go in a new `fixtures-2` release. None of the formats above has been tried yet.
 - ○ **Painting masks through the turn and tilts** (D-64): only if using
   masks on straightened photos asks for it.
 - ○ **Correcting the capture date and adding a location** (film scans, a

@@ -7,8 +7,8 @@
 //! 1. a copy of both databases, and of `config.toml`;
 //! 2. one transaction in the outer database, reading the inner one from
 //!    its copy: the photos the outer has not seen yet, then the marks
-//!    (flags, stars, labels, texts, keywords, edits), then a note that this
-//!    library is in;
+//!    (flags, stars, labels, texts, keywords, edits) and the layouts, then a
+//!    note that this library is in;
 //! 3. `config.toml`, saying the inner library shares the outer database.
 //!
 //! Photos are paired by path: the inner library's, with the folder it is in
@@ -39,6 +39,7 @@ pub struct Merged {
     pub edits: usize,
     /// Photos marked, or edited, in both.
     pub both: usize,
+    pub layouts: usize,
 }
 
 /// A library with a database of its own, inside another that has one too.
@@ -292,8 +293,9 @@ fn merge_file(
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let photos = bring_photos(&tx, inside)?;
     pair_by_path(&tx, inside)?;
+    let layouts = bring_layouts(&tx, inside)?;
     let mut merged = merge_marks(&tx)?;
-    merged.photos = photos;
+    (merged.photos, merged.layouts) = (photos, layouts);
     merge_settings(&tx, inside)?;
     if let Some(folder) = note {
         tx.execute(
@@ -356,7 +358,8 @@ fn bring_photos(tx: &Transaction, inside: &str) -> Result<usize> {
              FROM i.photos p
              JOIN i.folders f ON f.id = p.folder_id
              JOIN main.folders m ON m.path = {f}
-             WHERE NOT EXISTS (SELECT 1 FROM main.photos o WHERE o.path = {p})",
+             WHERE p.dupe_of IS NULL
+               AND NOT EXISTS (SELECT 1 FROM main.photos o WHERE o.path = {p})",
             rest = PHOTO
                 .split_once("mtime_ns,")
                 .expect("in the list")
@@ -377,17 +380,92 @@ fn pair_by_path(tx: &Transaction, inside: &str) -> Result<()> {
     tx.execute(
         &format!(
             "INSERT INTO pair SELECT p.id, o.id FROM i.photos p
-             CROSS JOIN main.photos o ON o.path = {}",
+             CROSS JOIN main.photos o ON o.path = {} AND o.dupe_of IS NULL
+             WHERE p.dupe_of IS NULL",
             in_full("p.path")
         ),
         [inside],
     )?;
+    pair_dupes(tx)
+}
+
+/// Add to `temp.pair` the dupes of the photos in it. One that is here already
+/// (made at the same moment, of the same file) is that one; any other is made
+/// here too, so that two libraries' dupes of a photo are all kept.
+pub fn pair_dupes(tx: &Connection) -> Result<()> {
+    let dupes: Vec<(i64, i64, i64, i64)> = tx
+        .prepare(
+            "SELECT d.id, outer_id, d.dupe_no, d.first_seen
+             FROM i.photos d JOIN pair ON inner_id = d.dupe_of
+             WHERE d.id NOT IN (SELECT inner_id FROM pair)
+             ORDER BY d.dupe_of, d.dupe_no",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, of, no, made) in dupes {
+        let here: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM main.photos WHERE dupe_of = ?1 AND first_seen = ?2",
+                [of, made],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let here = match here {
+            Some(here) => here,
+            None => db::add_dupe(tx, of, Some(no), made)?,
+        };
+        tx.execute("INSERT INTO pair VALUES (?1, ?2)", [id, here])?;
+    }
     Ok(())
 }
 
 /// The table `merge_marks` reads.
 pub const PAIR: &str = "DROP TABLE IF EXISTS temp.pair;
      CREATE TEMP TABLE pair (inner_id INTEGER PRIMARY KEY, outer_id INTEGER NOT NULL);";
+
+/// Bring the layouts of `i`, all of them, as new ones: their photos those of
+/// `temp.pair`, and a layout placed on another the one it is here. `inside` is
+/// where the library of `i` is. How many.
+pub fn bring_layouts(tx: &Connection, inside: &str) -> Result<usize> {
+    let all: Vec<(i64, String)> = tx
+        .prepare("SELECT id, library FROM i.layouts ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.execute_batch(
+        "DROP TABLE IF EXISTS temp.laid;
+         CREATE TEMP TABLE laid (inner_id INTEGER PRIMARY KEY, outer_id INTEGER NOT NULL);",
+    )?;
+    for (id, library) in &all {
+        tx.execute(
+            "INSERT INTO main.layouts (owner_id, library, name, page, created_at, updated_at)
+             SELECT owner_id, ?2, name, page, created_at, updated_at FROM i.layouts WHERE id = ?1",
+            params![id, view::full(inside, library)],
+        )?;
+        tx.execute(
+            "INSERT INTO laid VALUES (?1, ?2)",
+            [*id, tx.last_insert_rowid()],
+        )?;
+    }
+    tx.execute_batch(
+        "INSERT INTO main.layout_photos
+             (layout_id, slot, photo_id, from_layout)
+         SELECT laid.outer_id, l.slot,
+                (SELECT outer_id FROM pair WHERE inner_id = l.photo_id),
+                (SELECT f.outer_id FROM laid f WHERE f.inner_id = l.from_layout)
+         FROM i.layout_photos l JOIN laid ON laid.inner_id = l.layout_id ORDER BY l.rowid;
+
+         INSERT INTO main.layout_files (path, layout_id, size, mtime_ns, saved_at)
+         SELECT f.path, laid.outer_id, f.size, f.mtime_ns, f.saved_at
+         FROM i.layout_files f JOIN laid ON laid.inner_id = f.layout_id WHERE true
+         ON CONFLICT (path) DO UPDATE
+             SET layout_id = excluded.layout_id, size = excluded.size,
+                 mtime_ns = excluded.mtime_ns, saved_at = excluded.saved_at
+             WHERE excluded.saved_at > layout_files.saved_at;
+
+         DROP TABLE temp.laid;",
+    )?;
+    Ok(all.len())
+}
 
 /// Bring the marks of the photos in `temp.pair` from `i` into the index. A
 /// mark beats a blank; where both have one, the later change wins, for the
@@ -483,6 +561,7 @@ pub fn merge_marks(tx: &Transaction) -> Result<Merged> {
         marked,
         edits,
         both,
+        layouts: 0,
     })
 }
 

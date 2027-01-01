@@ -54,7 +54,7 @@ import {
 import { recentered, tidyCopy, type Cutout } from 'rx-ui/collage';
 import { letters, newText } from 'rx-ui/letters';
 import { insideOf, stepKey, stepsFrom, thingUnder, viewOf, type Inside, type Thing } from 'rx-ui/layers';
-import { fileSize, newFigure, noPaper, opened as openedPaper, paperShares, samePaper, tidied as tidyPaper, type Figure, type Paper } from 'rx-ui/paper';
+import { fileSize, newFigure, opened as openedPaper, paperShares, samePaper, tidied as tidyPaper, type Figure, type Paper } from 'rx-ui/paper';
 import { getSettings, updateSettings } from '../../lib/api';
 import type { CollageMode, PieceShown } from 'rx-ui/collagehost';
 import { addPiece, copyPieces, dropUnused, freeName, listedAs, listsOf, partsIn, pileOf, LISTS, saveMask, savedLists, unlinkMask, useOf, usedOnce, usersOf, withPile, type CopyOf, type Placed } from 'rx-ui/lists';
@@ -4276,11 +4276,25 @@ export class App {
     this.setCropTilt(LEVEL);
     this.unturn();
     this.setCropRect({ x: 0, y: 0, w: 1, h: 1 });
-    this.setCropPaper(noPaper());
   }
 
-  setCropPaper(p: Paper): void {
-    if (this.cropping) this.cropping.paper = p;
+  /** photoRx: a photo's border and words are a layout's (web/src/layouts), so the
+   *  crop screen has no Canvas tab: it shows one only to a host with a
+   *  `setCropPaper`. A canvas made before is kept, and drawn, until the Layout
+   *  key makes a layout of it (`takePaper`). */
+  onLayout = $state(false);
+  /** How many layouts the open photo is on, and what the Layout key does. */
+  layouts = $state(0);
+  onlay = $state.raw<(() => void) | null>(null);
+
+  get paper(): Paper | undefined {
+    return $state.snapshot(this.recipe.paper) as Paper | undefined;
+  }
+  /** The canvas is a layout now: off the edit, as one undo step. */
+  takePaper(): void {
+    if (!this.recipe.paper) return;
+    delete this.recipe.paper;
+    this.changed();
   }
 
   /** The picture the crop screen would leave: the one made there, or the stage's

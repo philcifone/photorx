@@ -205,7 +205,7 @@ fn files_from_elsewhere_are_read_with_care() {
     assert!(with(r#"[{"path": "../a.jpg", "size": 1}]"#).is_err());
     assert!(with(r#"[{"size": 1}]"#).is_err());
     assert!(parse(b"{}").is_err() && parse(b"not json").is_err());
-    let newer = parse(br#"{"photorx_marks": 2}"#).unwrap_err();
+    let newer = parse(br#"{"photorx_marks": 3}"#).unwrap_err();
     assert!(format!("{newer:#}").contains("newer"));
 
     let tmp = tempfile::tempdir().unwrap();
@@ -217,4 +217,186 @@ fn files_from_elsewhere_are_read_with_care() {
         assert!(file(tmp.path(), no).is_none(), "{no}");
     }
     assert!(list(tmp.path()).is_empty());
+}
+
+/// A layout as made: (its name, library and page; its photos; its files).
+type Laid = (String, Vec<(String, Option<String>, bool)>, Vec<String>);
+
+fn laid(c: &Connection) -> Vec<Laid> {
+    let ids: Vec<(i64, String)> = c
+        .prepare("SELECT id, name || '|' || library || '|' || page FROM layouts ORDER BY name")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let list = |id: i64| {
+        c.prepare(
+            "SELECT slot, coalesce(p.path, f.name), p.missing_since IS NOT NULL
+             FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
+             LEFT JOIN layouts f ON f.id = l.from_layout WHERE l.layout_id = ?1 ORDER BY slot",
+        )
+        .unwrap()
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+    };
+    let files = |id: i64| {
+        c.prepare("SELECT path FROM layout_files WHERE layout_id = ?1")
+            .unwrap()
+            .query_map([id], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    ids.into_iter()
+        .map(|(id, about)| (about, list(id), files(id)))
+        .collect()
+}
+
+#[test]
+fn layouts_come_back_with_their_photos() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, mut old) = index(tmp.path(), "old");
+    for (id, path) in [(1, "a.jpg"), (2, "up/b.jpg"), (3, "gone/c.jpg")] {
+        photo(&old, id, path, id * 10, id as u8);
+    }
+    // One of them has stars; the others are only on a layout.
+    change(&mut old, 3, serde_json::json!({"rating": 5}), 100);
+    db::add_keywords(&old, 1, &["Lake".into()]).unwrap();
+    old.execute_batch(
+        r#"INSERT INTO layouts (id, library, name, page, created_at, updated_at) VALUES
+             (4, 'up', 'Card', '{"v":1,"w":5,"h":7,"dpi":300,"items":[]}', 1, 2),
+             (9, '', 'Page', '{"v":1,"w":8,"h":10,"dpi":300,"items":[]}', 3, 4);
+           INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout)
+           VALUES (4, 'p1', 1, NULL), (4, 'p2', 2, NULL), (9, 'p1', NULL, 4), (9, 'p2', 3, NULL);
+           INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
+           VALUES ('/out/Card.pdf', 4, 1, 2, 3);"#,
+    )
+    .unwrap();
+    let (cfg, own) = library();
+    let marks = gather(&old, &cfg, &own).unwrap();
+    assert!(complete(&old, &marks).unwrap());
+    let file = write(tmp.path(), &marks).unwrap();
+    assert_eq!(read(&file).unwrap(), marks);
+    assert_eq!(list(tmp.path())[0].layouts, 2);
+
+    // Read anew inside a library around it, with a layout already there under the
+    // same number. One photo turns up at once, one later under another name, and
+    // one never.
+    let (home, new) = index(tmp.path(), "new");
+    new.execute_batch(
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (4, 'A new one', '{}', 1, 1)",
+    )
+    .unwrap();
+    photo(&new, 11, "in/a.jpg", 10, 1);
+    begin(&home, "m.json", &marks, "in").unwrap();
+    let to = home.join(db::DB_FILE);
+    put_back(&to, &home, false).unwrap();
+    assert_eq!(laid(&new).len(), 1, "not before all photos were looked for");
+    // Given here meanwhile, and not lost to a second look.
+    db::add_keywords(&new, 11, &["Dawn".into()]).unwrap();
+    photo(&new, 12, "in/moved/b.jpg", 20, 2);
+    let p = put_back(&to, &home, true).unwrap();
+    assert_eq!(p.missing.unwrap(), ["gone/c.jpg"]);
+    let got = laid(&new);
+    assert_eq!(got.len(), 3);
+    let at = |slot: &str, what: &str, missing| (slot.to_string(), Some(what.to_string()), missing);
+    assert!(got[1].0.starts_with("Card|in/up|"));
+    assert_eq!(
+        got[1].1,
+        [
+            at("p1", "in/a.jpg", false),
+            at("p2", "in/moved/b.jpg", false)
+        ]
+    );
+    assert_eq!(got[1].2, ["/out/Card.pdf"]);
+    assert_eq!(
+        got[2].1,
+        [at("p1", "Card", false), at("p2", "in/gone/c.jpg", true)]
+    );
+    let words: i64 = new
+        .query_row(
+            "SELECT count(*) FROM photo_keywords WHERE photo_id = 11",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(words, 2);
+
+    // Written before there were layouts: read as it was.
+    let old = parse(br#"{"photorx_marks": 1, "library": "/a", "written": "", "photos": []}"#);
+    assert!(old.unwrap().layouts.is_empty());
+}
+
+/// Dupes come back as they were, bare ones too, and only once however often what
+/// is found is put back; one on a layout is there even with its file gone.
+#[test]
+fn dupes_come_back_with_their_photo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (_, mut old) = index(tmp.path(), "old");
+    photo(&old, 1, "a.jpg", 10, 1);
+    photo(&old, 2, "up/b.jpg", 20, 2);
+    let edited = db::dupe(&old, 1, 50).unwrap().unwrap();
+    let bare = db::dupe(&old, 1, 60).unwrap().unwrap();
+    let lost = db::dupe(&old, 2, 70).unwrap().unwrap();
+    db::set_edit(&old, edited, None, Some(("[[step]]\n", None)), 250).unwrap();
+    change(&mut old, lost, serde_json::json!({"rating": 3}), 90);
+    let page = r#"{"v":1,"w":2,"h":3,"dpi":72,"fill":null,"items":[]}"#;
+    old.execute(
+        "INSERT INTO layouts (id, name, page, created_at, updated_at) VALUES (1, 'Card', ?1, 1, 2)",
+        [page],
+    )
+    .unwrap();
+    for (slot, id) in [("a", edited), ("b", lost), ("c", 1)] {
+        let sql = "INSERT INTO layout_photos (layout_id, slot, photo_id) VALUES (1, ?1, ?2)";
+        old.execute(sql, params![slot, id]).unwrap();
+    }
+    let (cfg, own) = library();
+    let marks = gather(&old, &cfg, &own).unwrap();
+    assert!(complete(&old, &marks).unwrap());
+    assert_eq!(marks.photos.len(), 5);
+    let file = write(tmp.path(), &marks).unwrap();
+    assert_eq!(read(&file).unwrap(), marks);
+
+    let (home, new) = index(tmp.path(), "new");
+    photo(&new, 11, "a.jpg", 10, 1);
+    let name = file.file_name().unwrap().to_str().unwrap();
+    begin(&home, name, &marks, "").unwrap();
+    let index = home.join(db::DB_FILE);
+    for last in [false, false, true] {
+        put_back(&index, &home, last).unwrap();
+    }
+    let dupes: Vec<(String, i64, bool)> = new
+        .prepare(
+            "SELECT p.name, p.first_seen, e.photo_id IS NOT NULL FROM photos p
+             LEFT JOIN edits e ON e.photo_id = p.id WHERE p.dupe_of IS NOT NULL ORDER BY p.first_seen",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        dupes,
+        [
+            ("a-dupe_1.jpg".into(), 50, true),
+            ("a-dupe_2.jpg".into(), 60, false),
+            ("b-dupe_1.jpg".into(), 70, false),
+        ]
+    );
+    assert!(bare > edited);
+    let on: Vec<String> = new
+        .prepare("SELECT name FROM layout_photos l JOIN photos p ON p.id = photo_id ORDER BY slot")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(on, ["a-dupe_1.jpg", "b-dupe_1.jpg", "a.jpg"]);
+    assert_eq!(
+        restored(&new).unwrap().unwrap().missing.unwrap(),
+        ["up/b-dupe_1.jpg"]
+    );
 }

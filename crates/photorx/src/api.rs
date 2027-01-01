@@ -4,6 +4,9 @@
 //! behaviorally identical: a cookie, or `?token=` once, which sets the
 //! cookie and redirects to the clean URL.
 
+mod book;
+mod layouts;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -121,6 +124,8 @@ pub struct AppState {
     /// Exports of edits under way, by the page's id (D-53, glitchRx's
     /// D-85): their progress, and Cancel.
     pub edit_exports: Arc<crate::edit::jobs::Jobs>,
+    /// PDFs of photos and layouts being made, or just made.
+    pub books: book::Books,
     /// Cards, and the running or last import from one.
     pub import: crate::import::Desk,
     /// Finished edit exports waiting behind a download link.
@@ -146,6 +151,8 @@ pub struct AppState {
     /// the next export to suggest (glitchRx's D-93). Kept while the server
     /// runs.
     pub edit_names: Mutex<std::collections::HashMap<i64, String>>,
+    /// Layouts' photos as last rendered for the page (api/layouts.rs).
+    pub layout_pictures: Mutex<layouts::Pictures>,
     /// Each photo's long edge at full size, as found (`photo_long_edge`).
     pub long_edges: Mutex<std::collections::HashMap<i64, u32>>,
     /// Full-resolution renders kept for the zoomed view's patches (glitchRx
@@ -230,6 +237,7 @@ pub fn router(state: Shared) -> Router {
             "/api/photos/{id}/edit",
             get(get_edit).put(put_edit).delete(delete_edit),
         )
+        .route("/api/photos/{id}/dupe", post(make_dupe).delete(remove_dupe))
         .route("/api/photos/{id}/preview", post(preview))
         .route("/api/photos/{id}/raw", get(raw_info))
         .route("/api/photos/{id}/raw/neutral", post(raw_neutral))
@@ -255,6 +263,8 @@ pub fn router(state: Shared) -> Router {
         .route("/api/exports/{job}/cancel", post(cancel_edit_export))
         .route("/api/downloads", post(stash_download))
         .route("/api/downloads/{id}/{name}", get(fetch_download))
+        .merge(layouts::routes())
+        .merge(book::routes())
         .route("/api/looks", get(list_looks))
         .route(
             "/api/looks/{name}",
@@ -1174,6 +1184,9 @@ struct Photo {
     camera: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     lens: Option<String>,
+    /// A dupe (SPEC 3.10): the photo of the same file it is a dupe of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dupe_of: Option<i64>,
 }
 
 use crate::settings::Order;
@@ -1197,7 +1210,7 @@ async fn folder_photos(
     let mut q = db.prepare(&format!(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
-                e.updated_at, p.make, p.model, p.lens
+                e.updated_at, p.make, p.model, p.lens, p.dupe_of
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -1224,6 +1237,7 @@ async fn folder_photos(
                     r.get::<_, Option<String>>(10)?.as_deref(),
                 ),
                 lens: r.get(11)?,
+                dupe_of: r.get(12)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -1236,7 +1250,7 @@ fn photo_by_id(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Option<
     conn.query_row(
         "SELECT p.id, p.name, p.kind,
                 coalesce(d.flag, 0), coalesce(d.rating, 0), d.color, p.taken_at, p.seq,
-                e.updated_at, p.make, p.model, p.lens
+                e.updated_at, p.make, p.model, p.lens, p.dupe_of
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -1260,6 +1274,7 @@ fn photo_by_id(conn: &rusqlite::Connection, id: i64) -> rusqlite::Result<Option<
                     r.get::<_, Option<String>>(10)?.as_deref(),
                 ),
                 lens: r.get(11)?,
+                dupe_of: r.get(12)?,
             })
         },
     )
@@ -1280,7 +1295,7 @@ const BELOW_CHUNK: usize = 2_000;
 ///
 /// ```text
 /// {"folders":{"812":"000/0010APPLE"},"cameras":{"1":"FUJIFILM X100V"},"lenses":{},
-///  "photos":[[id,name,kind,flag,rating,color,folder,taken_at,seq,edited,camera,lens],...]}
+///  "photos":[[id,name,kind,flag,rating,color,folder,taken_at,seq,edited,camera,lens,dupe_of],...]}
 /// ```
 ///
 /// `folders` names each folder the first time one of its photos appears,
@@ -1329,7 +1344,7 @@ async fn photos_below(
 /// folder and mistake '_' and '%' in names for wildcards. "dir b" and
 /// "dir-x" sort before "dir/", "dirb" after "dir0", so neither is taken.
 const BELOW_FROM: &str = "SELECT p.id, p.name, p.kind, coalesce(d.flag, 0), coalesce(d.rating, 0),
-        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at, p.make, p.model, p.lens
+        d.color, p.folder_id, p.taken_at, p.seq, e.updated_at, p.make, p.model, p.lens, p.dupe_of
  FROM photos p
  JOIN folders f ON f.id = p.folder_id
  LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
@@ -1344,8 +1359,8 @@ fn below_sql(order: Order) -> String {
 }
 
 /// One photo of `photos_below`: id, name, kind, flag, rating, color,
-/// folder, capture time, burst frame number, when its edit changed, and
-/// its camera's and lens's numbers.
+/// folder, capture time, burst frame number, when its edit changed, its
+/// camera's and lens's numbers, and the photo it is a dupe of.
 type Row = (
     i64,
     String,
@@ -1359,6 +1374,7 @@ type Row = (
     Option<i64>,
     Option<usize>,
     Option<usize>,
+    Option<i64>,
 );
 
 /// Names sent once each and then by number (`photos_below`'s cameras and
@@ -1436,6 +1452,7 @@ fn below_lines(st: &AppState, id: i64, order: Order) -> ApiResult<Vec<u8>> {
                 r.get::<_, Option<String>>(11)?.as_deref(),
             )),
             lenses.number(r.get(12)?),
+            r.get(13)?,
         );
         if named.insert(row.6) {
             let path = ix.get(row.6).map_or("", |f| f.path.as_str());
@@ -1953,7 +1970,8 @@ async fn open_project(
             let conn = st.db();
             let id: Option<i64> = conn
                 .query_row(
-                    "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL",
+                    "SELECT id FROM photos WHERE path = ?1 AND missing_since IS NULL
+                       AND dupe_of IS NULL",
                     [rel.as_ref()],
                     |r| r.get(0),
                 )
@@ -2504,6 +2522,9 @@ async fn upload_marks(
         for p in &mut m.photos {
             p.saved.clear();
         }
+        for l in &mut m.layouts {
+            l.saved.clear();
+        }
         let file = marks::write(&st.data, &m)?;
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         Ok(marks::listed(name.into_owned(), &m))
@@ -2972,6 +2993,15 @@ async fn sheet_font(Path(id): Path<String>) -> Response {
         .into_response()
 }
 
+/// The name a PDF downloads under.
+fn pdf_name(name: &str) -> ApiResult<String> {
+    let name = crate::edit::save::sanitize_name(name);
+    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
+        return Err(bad("a file name ending in .pdf"));
+    }
+    Ok(name)
+}
+
 /// The photos as a contact sheet PDF, behind a download link (SPEC 9, D-73).
 async fn download_sheet(
     State(st): State<Shared>,
@@ -2997,10 +3027,7 @@ async fn download_sheet(
     if !(0.0..=144.0).contains(&req.margin) {
         return Err(bad("a margin of 0 to 2 inches"));
     }
-    let name = crate::edit::save::sanitize_name(&req.name);
-    if name.starts_with('.') || !name.to_lowercase().ends_with(".pdf") {
-        return Err(bad("a file name ending in .pdf"));
-    }
+    let name = pdf_name(&req.name)?;
     let layout = crate::sheet::Layout {
         paper,
         landscape: req.landscape,
@@ -3287,6 +3314,46 @@ async fn update_photos(
 }
 
 // ---------------------------------------------------------------------------
+// Dupes (SPEC 3.10)
+
+/// Make a dupe of a photo: an entry in the index for the same file, with an
+/// edit and marks of its own. No file is made or changed.
+async fn make_dupe(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Photo>> {
+    let photo = photo_by_id(&st.db(), id)?.ok_or_else(not_found)?;
+    editable(&photo.kind)?;
+    // A `.phrx` not changed here has its edit in the file. The dupe takes it as
+    // its own: what is saved to the file later is not the dupe's.
+    let steps = match photo.edited {
+        None => project_steps(&st, id)?,
+        Some(_) => None,
+    };
+    let steps = match &steps {
+        Some(dto) => Some(crate::edit::steps::write(&recipe_for(&st, id, dto)?)),
+        None => None,
+    };
+    let conn = st.db();
+    let now = scan::now_ms();
+    let new = db::dupe(&conn, id, now)?.ok_or_else(not_found)?;
+    if let Some(steps) = &steps {
+        db::set_edit(&conn, new, None, Some((steps, None)), now)?;
+    }
+    let made = photo_by_id(&conn, new)?.ok_or_else(not_found)?;
+    drop(conn);
+    // The folder counts.
+    st.tree_generation.fetch_add(1, Ordering::SeqCst);
+    Ok(Json(made))
+}
+
+/// Remove a dupe, with its edit and marks. The file, and the photo itself, stay.
+async fn remove_dupe(State(st): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    if !db::undupe(&st.db(), id)? {
+        return Err(not_found());
+    }
+    st.tree_generation.fetch_add(1, Ordering::SeqCst);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------
 // Keywords for the whole library (D-66): the list, rename and delete.
 
 /// Every keyword with how many photos have it.
@@ -3433,11 +3500,20 @@ async fn thumb(
     let st2 = st.clone();
     let bytes = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        thumb_of(&st2, id, tier)
+        // The page tells a file it cannot open (415) from one that is not there now,
+        // its drive being away.
+        thumb_of(&st2, id, tier).map_err(|e| {
+            let there = photo_file(&st2, id).is_ok_and(|(path, ..)| path.is_file());
+            let status = if there {
+                StatusCode::UNSUPPORTED_MEDIA_TYPE
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            ApiError(status, format!("{e:#}"))
+        })
     })
     .await
-    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-    .map_err(|e| ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("{e:#}")))?
+    .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))??
     .ok_or_else(not_found)?;
 
     Ok((
@@ -4003,6 +4079,10 @@ fn remember_project(st: &AppState, id: i64) {
         return;
     }
     let conn = st.db();
+    // Saved, a dupe makes a file of its own.
+    if db::is_dupe(&conn, id).unwrap_or(true) {
+        return;
+    }
     let path = path.to_string_lossy().into_owned();
     // Keep the settings of a save photoRx made itself (none matter for a
     // project, but the record is the same as Save over's).
@@ -5629,7 +5709,7 @@ fn percent_encode(s: &str) -> String {
         .collect()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 struct Link {
     /// Fetch this (a plain GET) to download the file.
     url: String,
@@ -6253,6 +6333,9 @@ fn last_save_of(st: &AppState, id: i64) -> Option<db::Written> {
     // A photoRx project photoRx wrote, unchanged since, can be saved over
     // itself (glitchRx's "Save over NAME.glrx"; D-54 still holds).
     last.or_else(|| {
+        if db::is_dupe(&st.db(), id).unwrap_or(true) {
+            return None; // that file is the other's
+        }
         let (path, kind, _) = photo_file(st, id).ok()?;
         (kind == "phrx").then(|| ours(st, &path))?
     })
@@ -7119,8 +7202,9 @@ async fn list_cards(State(st): State<Shared>) -> ApiResult<Json<Vec<CardRow>>> {
 /// pages should not wait for.
 fn photos_by_size(st: &AppState) -> anyhow::Result<crate::import::BySize> {
     let conn = db::open(&st.db_file())?;
-    let mut q =
-        conn.prepare("SELECT size, path, fingerprint, missing_since IS NULL FROM photos")?;
+    let mut q = conn.prepare(
+        "SELECT size, path, fingerprint, missing_since IS NULL FROM photos WHERE dupe_of IS NULL",
+    )?;
     let mut out = crate::import::BySize::new();
     for row in q.query_map([], |r| {
         Ok((

@@ -51,9 +51,13 @@ first. **All photos**, at the top of the list, is the whole library in one
 grid.
 
 A RAW and the JPEG the camera saved beside it show as one photo, a
-**stack**, and a decision on it applies to both. Frames shot in a quick
-run show as one cell, a **burst**, marked with how many frames it holds;
-open it to see each frame.
+**stack**, and a decision on it applies to both. That is on purpose: they are
+the same picture in two files. Only a RAW and its own JPEG do this. A TIFF and
+a JPEG you saved from it stay two photos.
+
+Frames shot in a quick run show as one cell, a **burst**, marked with how many
+frames it holds; open it to see each frame. Those are different pictures, so
+each keeps its own flag and stars.
 
 ## Decide
 

@@ -7,7 +7,9 @@
      in edit mode, Export the edited photo (D-49, Phil, 2026-12-04; it was
      Export from 2026-12-01, which moved to the filter rows). While a mask
      is worked on it is Done, a check, as glitchRx's: a stray tap up there
-     ends the mask rather than opening Export.
+     ends the mask rather than opening Export. Where photos are chosen it has
+     more than one way on (`ways`: Edit, Layout; EndTab.svelte), and while they
+     are chosen for a layout it is Add.
 
      Where you are is the row under it, the breadcrumbs (Crumbs.svelte). The
      same bar stands over the grid, the photo view and edit mode.
@@ -18,12 +20,15 @@
      The tabs are drawn by HangingTab.svelte; measuring them is as in
      glitchRx's TopBar.svelte. -->
 <script lang="ts">
-  import { Aperture, Check, Download, FolderDown, Moon, Settings, Sun } from '@lucide/svelte';
+  import { Check, Download, FolderDown, Moon, Settings, Sun } from '@lucide/svelte';
+  import FunnelX from '@lucide/svelte/icons/funnel-x';
+  import X from '@lucide/svelte/icons/x';
   import { MediaQuery } from 'svelte/reactivity';
   import Crumbs from './Crumbs.svelte';
+  import EndTab, { type Way } from './EndTab.svelte';
   import HangingTab from './HangingTab.svelte';
   import PullTab from './PullTab.svelte';
-  import { hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
+  import { curveInset, hangingCurve, lineEnd, widthAround } from '../lib/edgetab';
   import type { Crumb } from '../lib/crumbs';
   import { setTheme, theme } from '../lib/theme.svelte';
   import type { Snippet } from 'svelte';
@@ -36,14 +41,18 @@
     crumbs,
     onback,
     count,
+    unit = 'photos',
     total = null,
+    onclear,
     away,
     scan,
     onsettings,
     action,
     version = '',
     tools = null,
+    film,
     over = false,
+    covered = false,
     tabEdge = $bindable(0),
   }: {
     /** Where you are (lib/crumbs.ts); none on the folder list. */
@@ -53,23 +62,30 @@
     /** Photos showing in the open folder (hidden when 0, and on a phone in
      *  edit mode, where the row under the photo says how many). */
     count: number;
+    /** What they are. */
+    unit?: string;
     /** All photos in the folder, when a filter shows fewer: "50 of 1,237". */
     total?: number | null;
+    /** The grid is filtered: the count is a key that shows everything again. */
+    onclear?: () => void;
     /** Somewhere else than the folder list. */
     away: boolean;
     /** The arrows, and the window they open (ScanKey). */
     scan: Omit<ComponentProps<typeof ScanKey>, 'size'>;
     onsettings: () => void;
-    /** The green tab: Edit, or in edit mode Export (D-49), or Done; at a
-     *  card, Import. */
-    /** `off`: it looks off, but a press still says why. */
-    action: { kind: 'edit' | 'export' | 'done' | 'import'; enabled: boolean; off?: boolean; title: string; run: () => void };
+    /** The green tab: the ways on from the photos chosen (Edit, or a drawer of them), or one
+     *  thing: Export in edit mode (D-49), Done, Import at a card. */
+    action: { ways: Way[] } | { kind: 'export' | 'done' | 'import'; enabled: boolean; title: string; run: () => void };
     /** The server's, at the foot of the phone's menu. */
     version?: string;
+    /** The film key, in the middle of the bar. */
+    film?: Snippet;
     /** At a photo: its keys, where Rescan is (Compare; EditKeys). */
     tools?: Snippet | null;
     /** Over the photo view, which covers the page. */
     over?: boolean;
+    /** Over a page that covers even the editor (layouts/PageSize). */
+    covered?: boolean;
     /** Out: where the position line stops, px from the right (lineEnd). */
     tabEdge?: number;
   } = $props();
@@ -89,6 +105,7 @@
   /** One column (App.svelte): the name tab pulls down. */
   const phone = new MediaQuery('max-width: 720px');
   let pullW = $state(114);
+  let filmW = $state(0);
 
   // Its word gone, the green tab is made to its icon: a square of its face as
   // wide as the tab is deep, between the screen's edge and the curve, with the
@@ -106,7 +123,7 @@
 
 <header
   id="top-bar"
-  class={{ 'over-photo': tools !== null, over }}
+  class={{ 'over-photo': tools !== null, over, covered }}
   style:--name-w={phone.current ? `${pullW}px` : null}
   style:--end-w={slimW ? `${slimW.toFixed(1)}px` : null}
   style:--flare="{curve.s.toFixed(2)}px"
@@ -128,13 +145,27 @@
   {/if}
 
   <div class="middle">
+    {#if film}
+      <!-- In the middle of the whole bar, or as near as the keys leave it room. -->
+      <i class="lead" style:--half="{filmW / 2}px"></i>
+      <div class="film-at" bind:clientWidth={filmW}>{@render film()}</div>
+    {/if}
     <div class="keys">
       {#if tools && phone.current}
         <!-- Editing on a phone: the row under the photo says how many. -->
+      {:else if onclear}
+        <!-- Beside the film key on a phone there is no room for a second number. -->
+        {@const said = total !== null ? `${count.toLocaleString()} of ${total.toLocaleString()}` : `${count.toLocaleString()} ${unit}`}
+        <button class={['raised clear', { long: said.length > 10, longer: said.length > 12 }]} onclick={onclear} title="Clear the filter" aria-label="{said}. Clear the filter">
+          {#if film && phone.current}<FunnelX size={17} strokeWidth={1.75} />{:else}<span>{count.toLocaleString()}<span class="rest">{said.slice(count.toLocaleString().length)}</span></span><X size={15} strokeWidth={2} />{/if}
+          <i class="reach"></i>
+        </button>
+      {:else if film && phone.current}
+        <!-- No room beside the film key, whose own number it would be taken for. -->
       {:else if total !== null}
         <span class="count">{count.toLocaleString()} of {total.toLocaleString()}</span>
       {:else if count > 0}
-        <span class="count">{count.toLocaleString()}<span class="unit">{' '}photos</span></span>
+        <span class="count">{count.toLocaleString()}<span class="unit">{' '}{unit}</span></span>
       {/if}
       {#if tools}
         {@render tools()}
@@ -164,29 +195,29 @@
   </div>
 
   <!-- The main action, in the name tab's mirror image, green. -->
-  <button
-    class="tab end"
-    bind:clientWidth={endW}
-    bind:clientHeight={tabH}
-    disabled={!action.enabled}
-    class:off={action.off}
-    onclick={action.run}
-    title={action.title}
-    aria-label={{ edit: 'Edit', export: 'Export', done: 'Done', import: 'Import' }[action.kind]}
-  >
-    <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
-      {#if action.kind === 'edit'}
-        <!-- Alone on a phone's tab, it has the room to be larger. -->
-        <Aperture size={phone.current ? 23 : 18.5} strokeWidth={1.8} /><span class="label">Edit</span>
-      {:else if action.kind === 'import'}
-        <FolderDown size={phone.current ? 22 : 18.5} strokeWidth={1.8} /><span class="label">Import</span>
-      {:else if action.kind === 'done'}
-        <Check size={20} strokeWidth={2} /><span class="label">Done</span>
-      {:else}
-        <Download size={18} strokeWidth={2} /><span class="label">Export</span>
-      {/if}
-    </HangingTab>
-  </button>
+  <div class="spot" bind:clientWidth={endW} bind:clientHeight={tabH}>
+    {#if 'ways' in action}
+      <EndTab ways={action.ways} width={endW} depth={DEPTH} safe={Math.max(0, tabH - DEPTH)} inset={curveInset(tabH, curve, tabH - DEPTH / 2)} slim={slim.current} />
+    {:else}
+      <button
+        class="tab end"
+        disabled={!action.enabled}
+        onclick={action.run}
+        title={action.title}
+        aria-label={{ export: 'Export', done: 'Done', import: 'Import' }[action.kind]}
+      >
+        <HangingTab id="tab-end" w={endW} h={tabH} visible={DEPTH} flip>
+          {#if action.kind === 'import'}
+            <FolderDown size={phone.current ? 22 : 18.5} strokeWidth={1.8} /><span class="label">Import</span>
+          {:else if action.kind === 'done'}
+            <Check size={20} strokeWidth={2} /><span class="label">Done</span>
+          {:else}
+            <Download size={18} strokeWidth={2} /><span class="label">Export</span>
+          {/if}
+        </HangingTab>
+      </button>
+    {/if}
+  </div>
 
   {#if crumbs.length}<div class="path"><Crumbs {crumbs} {onback} /></div>{/if}
 </header>
@@ -224,6 +255,10 @@
     z-index: 11; /* the photo view is 10 */
   }
 
+  header.covered {
+    z-index: 53; /* the page of layouts is 52 */
+  }
+
   /* The breadcrumbs, behind the tabs' feet, which hang over them. */
   .path {
     grid-column: 1 / -1;
@@ -254,7 +289,8 @@
 
   /* ---- The tabs -------------------------------------------------- */
 
-  .tab {
+  .tab,
+  .spot {
     position: relative;
     align-self: start;
     width: 100%;
@@ -288,12 +324,15 @@
     border-radius: 6px;
   }
 
+  .spot {
+    grid-column: 3;
+    grid-row: 1;
+  }
   /* The main action: the name tab's mirror image, in the accent. */
   .end {
     --tab-face: var(--accent);
     --cap-pad: var(--safe-top) 0 var(--foot) calc(var(--flare) / 2);
-    grid-column: 3;
-    grid-row: 1;
+    margin-top: 0;
     color: var(--accent-fg);
     font-weight: 600;
     /* Only the painted tab takes taps (HangingTab.svelte). */
@@ -305,8 +344,7 @@
     font-family: var(--font-head);
     font-weight: 400;
   }
-  .end:disabled,
-  .end.off {
+  .end:disabled {
     --tab-face: color-mix(in srgb, var(--accent) 45%, var(--fg-dim));
     /* Not see-through: an icon's lines would show darker where they cross. */
     color: color-mix(in srgb, var(--accent-fg) 60%, var(--tab-face));
@@ -334,9 +372,17 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 0 4px 0 8px;
+    --gap: 8px;
+    gap: var(--gap);
+    padding: 0 4px 0 var(--before);
+    --before: 8px;
+  }
+  .lead {
+    flex: 0 1 calc(50vw - var(--name-w) - var(--before) - var(--half));
+    margin-right: calc(-1 * var(--gap));
+  }
+  .film-at {
+    flex: none;
   }
   .count {
     flex: none;
@@ -345,8 +391,46 @@
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
+  .clear {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 31px; /* as the film key beside it */
+    margin-right: 4px;
+    padding: 0 8px 0 10px;
+    color: var(--fg);
+    font-size: 0.85rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Where the whole of it has no room: "1,237", not "1,237 of 2,409". */
+  @media (max-width: 429px) {
+    .longer .rest {
+      display: none;
+    }
+  }
+  @media (max-width: 374px) {
+    .long .rest {
+      display: none;
+    }
+  }
+  @media (max-width: 339px) {
+    .clear .rest {
+      display: none;
+    }
+  }
+  /* A bigger target than it looks (the key's ::before and ::after draw it). */
+  .clear .reach {
+    position: absolute;
+    inset: -7px -4px;
+  }
+  .clear :global(svg) {
+    color: var(--accent);
+  }
   .keys {
     flex: none;
+    margin-left: auto;
     display: flex;
     align-items: center;
     gap: inherit;
@@ -359,23 +443,29 @@
     .end {
       --cap-pad: var(--safe-top) 0 0 calc(var(--end-w) - var(--tab-h));
     }
-    .label {
+    .end .label {
       display: none;
-    }
-    /* The curve cuts the tab's lower left away, so in its measured middle
-       the round aperture looks low and to the left. */
-    .end :global(.lucide-aperture) {
-      transform: translate(2px, -2px);
     }
   }
   @media (max-width: 429px) {
     .middle {
-      gap: 0;
-      padding: 0 2px;
+      --gap: 0px;
+      --before: 2px;
+      padding-right: 2px;
     }
     /* "1,237", not "1,237 photos". */
     .unit {
       display: none;
+    }
+  }
+  /* The narrowest phones: the film key and Undo and Redo stay clear of the green tab. */
+  @media (max-width: 359px) {
+    .middle :global(.icon-btn) {
+      min-width: 34px;
+    }
+    .film-at :global(.film) {
+      gap: 4px;
+      padding: 0 6px 0 5px;
     }
   }
 </style>

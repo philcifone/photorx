@@ -46,7 +46,10 @@ RAW and JPEG pair.
 Done, Enter or Escape closes the sheet and keeps what you set. The key in
 the filter row then says what it finds ("x100v · RAW · 2025"), and Clear
 in the sheet takes it all off, leaving the flag, color, stars and keyword
-filters as they were.
+filters as they were. On a phone the key only lights.
+
+While anything is filtered, the count in the top bar is a key, "12 of 458" with an
+X: it takes every filter off at once.
 
 ## In the address
 

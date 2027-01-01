@@ -17,6 +17,9 @@ the other side.
 **Data folder.** Where photoRx keeps the database, its backups and the
 thumbnail cache. Never inside your library.
 
+**Dupe.** One more entry for a photo, with its own edit and stars. No file is
+copied. From the slide dupe, a copy of a slide made on film.
+
 **Find.** The sheet that searches by words and narrows by file type,
 camera, lens and date.
 

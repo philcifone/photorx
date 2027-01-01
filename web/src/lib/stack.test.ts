@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Photo } from './api';
+import { dupesView, stackView } from './group';
 import { baseName, editFile, formats, mixed, stack } from './stack';
 
 let next = 1;
@@ -80,9 +81,54 @@ describe('stack', () => {
     expect(open.stackOf.get(raf.id)?.open).toBe(true);
   });
 
+  it('labels a closed stack with its formats, and each file of an open one with its own', () => {
+    const jpg = ph('y.jpg', 'jpeg');
+    const raf = ph('y.raf', 'raf');
+    const shut = stack([jpg, raf], new Set()).stackOf.get(jpg.id)!;
+    expect(stackView(shut, jpg)?.label).toBe('RAF+JPG');
+    const open = { ...shut, open: true };
+    expect([jpg, raf].map((p) => stackView(open, p)?.label)).toEqual(['JPG', 'RAF']);
+  });
+
   it('tells a mixed stack', () => {
     const s = stack([ph('z.jpg', 'jpeg', { flag: 1 }), ph('z.raf', 'raf')], new Set());
     expect(mixed(s.stackOf.values().next().value!)).toBe(true);
+  });
+
+  it('folds dupes into their photo or its stack, never as its files', () => {
+    const jpg = ph('y.JPG', 'jpeg');
+    const raf = ph('y.RAF', 'raf');
+    const lone = ph('z.tif', 'tiff');
+    const two = ph('y-dupe_2.RAF', 'raf', { dupe_of: raf.id });
+    const one = ph('z-dupe_1.tif', 'tiff', { dupe_of: lone.id });
+    // Before its photo, as names sort.
+    const list = [two, jpg, raf, one, lone];
+    const shut = stack(list, new Set());
+    expect(shut.cells).toEqual([jpg, lone]);
+    const s = shut.stackOf.get(raf.id)!;
+    expect([s.files, s.dupes]).toEqual([[jpg, raf], [two]]);
+    expect(shut.stackOf.has(two.id)).toBe(false);
+    expect(shut.dupeIn.get(two.id)).toBe(s);
+    expect(stackView(s, jpg)?.label).toBe('RAF+JPG');
+    expect(stackView(shut.stackOf.get(lone.id)!, lone)).toBe(null);
+    // The files and the dupes unfold apart.
+    const files = stack(list, new Set([s.key]));
+    expect(files.cells).toEqual([jpg, raf, lone]);
+    expect(dupesView(files.stackOf.get(jpg.id)!, jpg)).toBe(null);
+    expect(dupesView(files.stackOf.get(raf.id)!, raf)?.label).toBe('');
+    const dupes = stack(list, new Set([s.dupesKey, shut.stackOf.get(lone.id)!.dupesKey]));
+    expect(dupes.cells).toEqual([jpg, two, lone, one]);
+    expect(stackView(dupes.stackOf.get(jpg.id)!, jpg)?.label).toBe('RAF+JPG');
+    expect(dupesView(dupes.dupeIn.get(two.id)!, two)?.label).toBe('2');
+    expect(stack(list, new Set([s.key, s.dupesKey])).cells).toEqual([jpg, raf, two, lone]);
+    // With stacks off in Settings, only the dupes fold.
+    expect(stack(list, new Set(), false).cells).toEqual([jpg, raf, lone]);
+    // A project stacks with nothing but its own dupes.
+    const own = ph('y.phrx', 'phrx');
+    const mine = ph('y-dupe_1.phrx', 'phrx', { dupe_of: own.id });
+    expect(stack([raf, jpg, mine, own], new Set()).cells).toEqual([jpg, own]);
+    // Its photo is not here yet.
+    expect(stack([one], new Set()).cells).toEqual([one]);
   });
 
   it('base names', () => {

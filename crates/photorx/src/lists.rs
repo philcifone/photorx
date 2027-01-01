@@ -55,6 +55,9 @@ pub struct Listed {
     pub height: Option<i64>,
     pub edited: bool,
     pub missing: bool,
+    /// A dupe: named in a list by `name`, and without a sidecar.
+    #[serde(skip)]
+    pub dupe: bool,
 }
 
 /// The photos `ids`, in that order; ids not in the library are left out.
@@ -63,7 +66,7 @@ pub fn load(conn: &Connection, ids: &[i64]) -> Result<Vec<Listed>> {
         "SELECT p.path, p.name, p.missing_since IS NOT NULL, p.taken_at, p.make, p.model,
                 p.lens, p.shutter, p.aperture, p.iso, p.focal_mm, p.width, p.height,
                 p.orientation, coalesce(d.flag, 0), coalesce(d.rating, 0), d.color,
-                e.photo_id IS NOT NULL
+                e.photo_id IS NOT NULL, p.dupe_of IS NOT NULL
          FROM photos p
          LEFT JOIN decisions d ON d.photo_id = p.id AND d.owner_id = ?2
          LEFT JOIN edits e ON e.photo_id = p.id AND e.owner_id = ?2
@@ -103,6 +106,7 @@ pub fn load(conn: &Connection, ids: &[i64]) -> Result<Vec<Listed>> {
                     stars: r.get::<_, i64>(15)?.clamp(0, 5) as u8,
                     color: r.get(16)?,
                     edited: r.get(17)?,
+                    dupe: r.get(18)?,
                     ..Listed::default()
                 })
             })
@@ -209,7 +213,8 @@ const ERRORS_SHOWN: usize = 20;
 /// Write the sidecars of `photos` under `root` (`<data>/xmp`).
 pub fn write_sidecars(root: &Path, photos: &[Listed]) -> SidecarCounts {
     let mut n = SidecarCounts::default();
-    for l in photos {
+    // A sidecar is of a file, and says what the photo itself has.
+    for l in photos.iter().filter(|l| !l.dupe) {
         if l.missing {
             n.missing += 1;
             continue;

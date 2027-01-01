@@ -19,6 +19,12 @@ release-check:
 fuzz target minutes="15":
     scripts/fuzz.sh {{target}} {{minutes}}
 
+# Whether the top bar's tabs and drawers are over every page, on a phone and a
+# desktop. Needs a server on a test library, PHOTORX_URL and PHOTORX_TOKEN for
+# it, and CHROME, a Chromium to drive.
+layers:
+    node site/scripts/layers.mjs
+
 # Build the web GUI (web/dist), which the next cargo build embeds.
 web:
     cd web && npm ci && npm run build

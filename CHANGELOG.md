@@ -8,6 +8,11 @@ version always opens in a later one.
 
 ## [Unreleased]
 
+### Fixed
+
+- A RAW and its JPEG, unfolded in the grid, are each labeled with their own format. Both
+  said RAF+JPG.
+
 ## [0.20.1] - 2026-12-29
 
 ### Fixed

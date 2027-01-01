@@ -76,7 +76,9 @@
     onmove,
     onclose,
     onsaved,
+    ondupe,
     version = '',
+    preview,
   }: {
     photos: Photo[];
     index: number;
@@ -85,8 +87,12 @@
     onclose: () => void;
     /** An edit was saved (or removed: null), for the grid's thumbnail. */
     onsaved: (id: number, edited: number | null) => void;
+    /** Export's Create a dupe. */
+    ondupe: (p: Photo) => void;
     /** The running server's version, shown in the bottom bar as glitchRx does. */
     version?: string;
+    /** The picture to show first, when it is not the library's edit. */
+    preview?: string;
   } = $props();
 
   const photo = $derived(photos[index]);
@@ -107,7 +113,7 @@
     };
   });
   $effect(() => {
-    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: thumbUrl(photo, 'p'), small: thumbUrl(photo, 'g') });
+    void app.open({ id: photo.id, name: photo.name, raw: RAW_KINDS.has(photo.kind), preview: preview ?? thumbUrl(photo, 'p'), small: preview ?? thumbUrl(photo, 'g') });
   });
 
   // The bottom bar's file facts (glitchRx's StatusBar): the format, depth,
@@ -772,7 +778,7 @@
   </footer>
   <!-- Inside the editor, so glitchRx's control styles (editor.css) reach
        them; shown modally, they cover the page all the same. -->
-  <ExportDialog bind:this={exportDialog} />
+  <ExportDialog bind:this={exportDialog} ondupe={() => ondupe(photo)} />
   <SaveViewer />
   <TakenDialog />
 </section>

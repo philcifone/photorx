@@ -28,6 +28,7 @@
   // on this device. One name, at the top, for every way of saving: it
   // suggests the name the photo was last exported under, or NAME-edit the
   // first time, until it is typed over.
+  import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
   import Save from '@lucide/svelte/icons/save';
   import Folder from '@lucide/svelte/icons/folder';
@@ -38,7 +39,13 @@
   import { delivery } from '../../lib/saved.svelte';
   // photoRx: its own folder picker and settings (the export folder).
   import FolderPicker from '../../components/FolderPicker.svelte';
+  import SwitchKey from 'rx-ui/SwitchKey.svelte';
   import { getSettings, SAVE_FORMATS, updateSettings, type SaveFormat } from '../../lib/api';
+
+  let { ondupe }: {
+    /** Create a dupe of the photo in the library, with this edit (SPEC 3.10). */
+    ondupe: () => void;
+  } = $props();
 
   const PREFS_KEY = 'photorx.export';
 
@@ -287,12 +294,7 @@
             Keep the smushed steps
             <span class="dim small block">So you can unsmush after reopening it.</span>
           </span>
-          <input
-            class="switch"
-            type="checkbox"
-            checked={app.recipe.smush.keep !== false}
-            onchange={(e) => app.setSmushKeep(e.currentTarget.checked)}
-          />
+          <SwitchKey on={app.recipe.smush.keep !== false} label="Keep the smushed steps" onclick={() => app.setSmushKeep(app.recipe.smush?.keep === false)} />
         </label>
       {/if}
     </section>
@@ -335,13 +337,7 @@
          taken only when asked. -->
     <label class="opt" class:off={!carriesLocation(fmt)}>
       <span>Include location</span>
-      <input
-        class="switch"
-        type="checkbox"
-        checked={prefs.location && carriesLocation(fmt)}
-        disabled={!carriesLocation(fmt)}
-        onchange={(e) => set({ location: e.currentTarget.checked })}
-      />
+      <SwitchKey on={prefs.location && carriesLocation(fmt)} label="Include location" disabled={!carriesLocation(fmt)} onclick={() => set({ location: !prefs.location })} />
     </label>
     <p class="dim small note">
       {#if carriesLocation(fmt)}
@@ -390,9 +386,19 @@
       <!-- A project holds its own setlist. -->
       <label class="opt">
         <span>Also save the setlist beside it</span>
-        <input class="switch" type="checkbox" bind:checked={withRecipe} />
+        <SwitchKey on={withRecipe} label="Also save the setlist beside it" onclick={() => (withRecipe = !withRecipe)} />
       </label>
     {/if}
+
+    <h3 class="section-label">Create a dupe in the library</h3>
+    <section class="group">
+      <p class="dim small">A second entry for this photo, starting from this edit. No file is made, and the one you are editing stays open.</p>
+      <div class="buttons">
+        <button class="button primary" onclick={() => run(async () => ondupe())} disabled={!doc || app.notSaving}>
+          <Copy size={18} strokeWidth={2} /> Create a dupe
+        </button>
+      </div>
+    </section>
 
     <h3 class="section-label">Setlist</h3>
     <section class="group">
