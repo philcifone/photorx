@@ -1,0 +1,67 @@
+/* The options page's own style. The mockups' keys, wells and colors are the app's (css/). */
+@font-face { font-family:'Young Serif'; src:url(../fonts/YoungSerif-Regular.ttf); font-display:swap }
+@font-face { font-family:'Outfit Variable'; src:url(../fonts/Outfit-Regular.ttf); font-display:swap }
+@font-face { font-family:'Courier Prime'; src:url(../fonts/CourierPrime-Regular.ttf); font-display:swap }
+/* app.css keeps the app to one screen; this page scrolls. */
+html,body { height:auto; overflow:visible; overscroll-behavior:auto }
+html.held,html.held body { overflow:hidden }
+body { padding:20px 16px 110px; font-size:16px; line-height:1.45 }
+main { max-width:1500px; margin:auto } main a { color:var(--accent) }
+h1 { font-size:1.7rem } h2 { font-size:1.35rem } .q { margin-top:64px } .q:first-child { margin-top:28px }
+h3 { font-family:var(--font-head); font-weight:400; font-size:1.1rem; margin:0 } p { max-width:70ch; margin:.5em 0 1em }
+svg.i { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; flex:none; display:block }
+.muted,.opt>p { color:#746558 } [data-theme=dark] :is(.muted,.opt>p) { color:#a89984 } .small { font-size:.82rem } .mono { font-family:var(--font-mono); overflow-wrap:anywhere }
+.tools { position:sticky; top:0; z-index:20; background:var(--bg); padding:8px 0; border-bottom:var(--hairline); display:flex; flex-wrap:wrap; gap:10px 14px }
+.opts { display:grid; gap:36px 26px; margin-top:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)) }
+[data-device=desk] .opts { grid-template-columns:repeat(auto-fit,minmax(min(100%,620px),1fr)) }
+.opt { min-width:0 } .opt>p { margin:.35em 0 .8em } @media (min-width:800px) { .opt>p { min-height:4.3em } }
+.tag { font:600 .72rem var(--font); margin-left:8px; color:var(--accent-fg); background:var(--accent); border-radius:99px; padding:3px 10px; vertical-align:2px }
+.under { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px } .under .button { min-height:44px } .pick[aria-pressed=true] { font-weight:600; color:var(--accent) }
+.note { display:block; width:100%; max-width:720px; margin-top:18px; font:inherit; font-size:16px; color:var(--fg); background:var(--fill); border:var(--hairline); border-radius:8px; padding:9px 11px }
+main~.foot { position:fixed; inset:auto 0 0; z-index:30; background:var(--card); border-top:var(--hairline); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:16px; align-items:center; justify-content:flex-end }
+
+/* ---- A mockup's frame ---- */
+.fit { position:relative; padding:4px } .exit { display:none }
+.dev { position:relative; transform-origin:0 0; overflow:hidden; background:var(--stage); color:var(--fg); border-radius:14px; box-shadow:0 0 0 1px var(--line),0 8px 26px rgb(0 0 0/.25); font-size:15px; line-height:1.4 }
+.rec .dev { box-shadow:0 0 0 3px var(--accent),0 8px 26px rgb(0 0 0/.25) }
+.dev.phone { width:100%; max-width:393px; height:720px } .dev.desk { width:1080px; height:700px } .dev.short.phone { height:600px } .dev.short.desk { height:600px }
+.fit.full { position:fixed; inset:0; z-index:100; padding:0; background:var(--bg); display:flex; flex-direction:column; height:auto!important }
+.full .exit { display:block; flex:none; padding:calc(5px + env(safe-area-inset-top)) 0 5px; font-size:.82rem; color:var(--accent) }
+.full .dev { flex:1; min-height:0; width:100%!important; max-width:none!important; height:auto!important; border-radius:0; box-shadow:none!important }
+.dev p { margin:0; max-width:none } .dev svg.i { width:20px; height:20px }
+
+/* ---- The window ---- */
+.dim-app { position:absolute; inset:0; background:color-mix(in srgb,#000 45%,var(--stage)); display:flex; flex-direction:column; justify-content:flex-end; align-items:center }
+.sheet { width:100%; max-height:calc(100% - 14px); min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--card); --under:var(--card); border-radius:var(--radius-window) var(--radius-window) 0 0; box-shadow:var(--raised) }
+.sheet.mid { width:520px; margin:auto; max-height:calc(100% - 40px); border-radius:var(--radius-window) } .sheet.mid.wide { width:780px }
+.sheet .window-head { z-index:3 } .sheet .icon-btn { color:var(--accent) }
+.body { position:relative; flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:8px var(--pad) var(--pad); display:flex; flex-direction:column; gap:8px } .body>* { flex:none }
+.cat { display:flex; flex-direction:column; gap:8px } .cat+.cat { margin-top:26px } .cat.whole+.cat.whole { margin-top:8px }
+.cat h3 { display:flex; align-items:center; gap:10px; margin:8px 4px 2px; font-size:1.3rem } .cat h3 svg.i { width:22px; height:22px; color:var(--accent) }
+.cat.tile h3 svg.i { color:var(--accent-fg); width:18px; height:18px } .tile>h3 .tile { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; background:var(--accent); box-shadow:var(--raised-low) }
+.group { --under:var(--card); background:var(--card); box-shadow:var(--raised-low); border-radius:var(--radius-lg); padding:4px 14px; display:flex; flex-direction:column }
+.group.whole { padding:8px 14px } .whole h3 { margin:4px 0 0 } .whole .sub-head { margin:10px 0 -2px } .whole .why { margin:0 0 6px } .whole>.rows:first-of-type .row:first-child { }
+.rows { display:flex; flex-direction:column }
+.row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:52px; min-width:0; padding:6px 0; text-align:left } .row+.row { border-top:var(--hairline) } label.row,button.row { cursor:pointer } .row.sub { padding-left:22px }
+.row.seg .segmented { flex:1 } .row.big { min-height:60px; gap:14px; width:100%; color:inherit } .row.big>svg.i:first-child { color:var(--accent) } .row.big .serif { font-size:1.12rem }
+.fold { width:100%; color:inherit } :is(.fold,.row.big)>svg.i:last-child { width:18px; height:18px; color:var(--fg-dim); transition:transform .16s } [aria-expanded=true]:not(.tip)>svg.i:last-child { transform:rotate(90deg) }
+.text { display:flex; flex-direction:column; line-height:1.28; min-width:0 } .grow { flex:1 } .ends { flex:none; display:flex; align-items:center; gap:10px } .text .small { font-size:.8rem }
+.word { color:var(--accent); font-weight:600; padding:8px 2px } .word.red,.button.red { color:var(--danger) } .ends:has(.word) { gap:16px }
+.button.small-key { min-height:32px; padding:4px 12px; font-size:.88rem } .small-key svg.i { width:16px; height:16px }
+.hk { flex:none; display:grid; place-items:center; width:44px; height:26px } .led { width:20px; height:4px; border-radius:2px; background:color-mix(in srgb,var(--fg) 24%,transparent) } .lit .led { background:var(--accent); box-shadow:0 0 6px 1px var(--accent) }
+.sub-head { display:flex; align-items:center; gap:7px; margin:8px 4px 0; min-height:20px } .cat h3+.sub-head { margin-top:0 } .why { margin:0 4px!important }
+.tip { position:relative; display:inline-flex; color:var(--fg-dim); opacity:.75 } .dev .tip svg.i { width:14px; height:14px } .tip.open { color:var(--accent); opacity:1 } .tip::after { content:''; position:absolute; inset:-14px -12px }
+.qr { flex:none; width:72px; height:72px; border-radius:6px; background:repeating-conic-gradient(var(--fg) 0 25%,var(--card) 0 50%) 0/12px 12px; opacity:.55 }
+.jump { flex:none; padding:8px var(--pad); background:var(--card); border-bottom:var(--hairline) } .jump .segmented button { display:grid; place-items:center; min-height:38px; padding:0 } .jump button.on svg.i { color:var(--accent) }
+.two { flex:1; min-height:0; display:grid; grid-template-columns:212px minmax(0,1fr) } .side { padding:12px 10px; border-right:var(--hairline); display:flex; flex-direction:column; gap:3px }
+.item { display:flex; align-items:center; gap:12px; min-height:42px; padding:0 12px; border-radius:8px; text-align:left } .item svg.i { color:var(--accent) } .item.here { background:var(--held); box-shadow:var(--held-shade) }
+.tail { height:20px } .dim { color:var(--fg-dim) }
+select { max-width:150px }
+@media (prefers-reduced-motion:reduce) { .dev * { transition:none!important } }
+
+/* ---- Export's ---- */
+.row>input[type=text] { flex:1; min-width:0; text-align:right; font-size:16px } .row>input[type=range] { flex:1; min-width:0 } .row>output { width:2em; text-align:right }
+.tipped { display:inline-flex; align-items:center; gap:7px } .why.in { margin:0 0 10px!important }
+.group.over { flex-direction:row; align-items:center; gap:14px; width:100%; padding:12px 14px; text-align:left } .group.over>svg.i,.group.over b { color:var(--accent) } .group.over b { font-weight:600 }
+.feet { position:relative; flex:none; display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:12px var(--pad) 16px; background:var(--card); --under:var(--card) } .feet .button { min-height:44px }
+.group.over+.cat { margin-top:10px }
