@@ -7,7 +7,6 @@
   import CropScreen from 'rx-ui/CropScreen.svelte';
   import type { Pt } from 'rx-ui/shapes';
   import FileIcon from '@lucide/svelte/icons/file';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Handle from 'rx-ui/Handle.svelte';
   import { SHARES, type Place } from 'rx-ui/pane';
   import { MediaQuery } from 'svelte/reactivity';
@@ -157,12 +156,6 @@
   {#if layouts.open}
     <div class={['left', { bare: !layouts.film }]} bind:this={above}>
       {#if layouts.error}<div class="told bad" role="status">{layouts.error}</div>{/if}
-      {#if layouts.changed.length}
-        <div class="told">
-          <span>{layouts.changed.length === 1 ? '1 photo has' : `${layouts.changed.length} photos have`} changed in the library</span>
-          <button class="raised" onclick={() => layouts.update()}><RefreshCw size={16} strokeWidth={1.75} />{layouts.changed.length === 1 ? 'Update' : 'Update all'}</button>
-        </div>
-      {/if}
       <LayoutStage bind:this={stage} bind:arm bind:cropping bind:lens {note} />
       {#if layouts.film}
         <div class="filmstrip" out:tuck>
@@ -186,7 +179,7 @@
           >
             {#snippet over(s)}
               {const on = $derived(layouts.copies(s.slot))}
-              {#if s.changed}<span class="chg"><RefreshCw size={12} strokeWidth={2.4} /></span>{:else if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
+              {#if on.length}<span class={['onpage', { seen: on.some((i) => !i.off) }]}><FileIcon size={13} strokeWidth={2.4} /></span>{/if}
             {/snippet}
             {#snippet empty()}<span class="none">Add photos with the green tab</span>{/snippet}
           </FilmStrip>
@@ -398,14 +391,6 @@
     font-size: 0.88rem;
   }
 
-  .told .raised {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 34px;
-    padding: 0 12px;
-  }
-
   .bad {
     color: var(--danger);
   }
@@ -442,19 +427,5 @@
 
   .seen :global(svg) {
     fill: color-mix(in srgb, var(--accent) 30%, transparent);
-  }
-
-  .chg {
-    position: absolute;
-    pointer-events: none;
-    top: -5px;
-    right: -5px;
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    background: #fabd2f;
-    color: #1d2021;
   }
 </style>

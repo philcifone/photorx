@@ -13,7 +13,7 @@ card in the library.
 announcement (5x7, one photo, words, a border) or a page of five (8x10).
 
 **Done looks like.** Pick photos from any folder, choose a page size, arrange them with
-words and shapes, and export a PDF or a picture. No photo's own edit has changed. The
+words and shapes, and export a PDF or a picture. The
 layout opens again later, as it was left.
 
 **Must keep.** The grid, the photo view and the editor as they are, and a long press to
@@ -101,9 +101,10 @@ which would have to open forever; one can come later.
 - **The page has a fixed size and the photos go onto it.** In an edit it is the other
   way round: the canvas is measured from the photo. A border in a layout lies inside
   the page, so a 5x7 stays a 5x7.
-- **A layout keeps its own copy of each photo's steps**, taken when it is added. The
-  editor opens on that copy. When the photo's edit in the library changes, the layout
-  says so and Update takes the new one; until then nothing on the page changes.
+- **A photo has one edit, the library's.** A layout shows it as it is now, and Edit on a
+  layout opens it: changed in one place it is changed in the other. A layout keeps nothing
+  of its own about the photo but how it lies on the page. Files already exported stay as
+  they were. Another version of a photo is another photo.
 - **Each photo is rendered once** and only that picture moves on the page. A photo can
   be there twice (two wallets).
 - **A photo arrives whole.** It can be cropped to a frame, or cut out with the mask

@@ -220,11 +220,7 @@ fn files_from_elsewhere_are_read_with_care() {
 }
 
 /// A layout as made: (its name, library and page; its photos; its files).
-type Laid = (
-    String,
-    Vec<(String, Option<String>, bool, Option<String>)>,
-    Vec<String>,
-);
+type Laid = (String, Vec<(String, Option<String>, bool)>, Vec<String>);
 
 fn laid(c: &Connection) -> Vec<Laid> {
     let ids: Vec<(i64, String)> = c
@@ -236,12 +232,12 @@ fn laid(c: &Connection) -> Vec<Laid> {
         .unwrap();
     let list = |id: i64| {
         c.prepare(
-            "SELECT slot, coalesce(p.path, f.name), p.missing_since IS NOT NULL, l.setlist
+            "SELECT slot, coalesce(p.path, f.name), p.missing_since IS NOT NULL
              FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
              LEFT JOIN layouts f ON f.id = l.from_layout WHERE l.layout_id = ?1 ORDER BY slot",
         )
         .unwrap()
-        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap()
@@ -273,9 +269,8 @@ fn layouts_come_back_with_their_photos() {
         r#"INSERT INTO layouts (id, library, name, page, created_at, updated_at) VALUES
              (4, 'up', 'Card', '{"v":1,"w":5,"h":7,"dpi":300,"items":[]}', 1, 2),
              (9, '', 'Page', '{"v":1,"w":8,"h":10,"dpi":300,"items":[]}', 3, 4);
-           INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout, setlist, updated_at)
-           VALUES (4, 'p1', 1, NULL, 'its own', 5), (4, 'p2', 2, NULL, NULL, 5),
-                  (9, 'p1', NULL, 4, NULL, 6), (9, 'p2', 3, NULL, NULL, 6);
+           INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout)
+           VALUES (4, 'p1', 1, NULL), (4, 'p2', 2, NULL), (9, 'p1', NULL, 4), (9, 'p2', 3, NULL);
            INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
            VALUES ('/out/Card.pdf', 4, 1, 2, 3);"#,
     )
@@ -307,29 +302,19 @@ fn layouts_come_back_with_their_photos() {
     assert_eq!(p.missing.unwrap(), ["gone/c.jpg"]);
     let got = laid(&new);
     assert_eq!(got.len(), 3);
-    let at = |slot: &str, what: &str, missing, setlist: Option<&str>| {
-        (
-            slot.to_string(),
-            Some(what.to_string()),
-            missing,
-            setlist.map(str::to_string),
-        )
-    };
+    let at = |slot: &str, what: &str, missing| (slot.to_string(), Some(what.to_string()), missing);
     assert!(got[1].0.starts_with("Card|in/up|"));
     assert_eq!(
         got[1].1,
         [
-            at("p1", "in/a.jpg", false, Some("its own")),
-            at("p2", "in/moved/b.jpg", false, None)
+            at("p1", "in/a.jpg", false),
+            at("p2", "in/moved/b.jpg", false)
         ]
     );
     assert_eq!(got[1].2, ["/out/Card.pdf"]);
     assert_eq!(
         got[2].1,
-        [
-            at("p1", "Card", false, None),
-            at("p2", "in/gone/c.jpg", true, None)
-        ]
+        [at("p1", "Card", false), at("p2", "in/gone/c.jpg", true)]
     );
     let words: i64 = new
         .query_row(

@@ -16,7 +16,6 @@
   import Lasso from '@lucide/svelte/icons/lasso';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Minus from '@lucide/svelte/icons/minus';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import Scissors from '@lucide/svelte/icons/scissors';
   import Square from '@lucide/svelte/icons/square';
@@ -225,9 +224,6 @@
   {const mine = $derived(layouts.sel === it.id)}
   {const slot = $derived(layouts.slotOf(it.slot))}
   {#if slot?.missing}<p class="dim">The photo's file is missing. It keeps its place here until the file is back.</p>{/if}
-  {#if slot?.changed && !slot.missing}
-    <button class="raised glow lit wide" onclick={() => layouts.update(it.slot)}><RefreshCw size={17} strokeWidth={1.75} />Update: its edit changed in the library</button>
-  {/if}
   <KeyWell square>
     <!-- Gray for a file that is not edited here, and pressed it still says why. -->
     {const file = $derived(slot?.kind ? { id: slot.photo_id ?? undefined, kind: slot.kind } : null)}
@@ -325,7 +321,6 @@
         <span class="n">{i + 1}</span>
         <button class="name" onclick={() => pick(it.id)} aria-expanded={open}><Icon size={18} strokeWidth={1.75} /><span>{name}</span>{#if on.length > 1}<em>{on.findIndex((i) => i.id === it.id) + 1} of {on.length}</em>{/if}</button>
         {#if scale !== null}<span class={['facts', { over: scale > OVER }]}>{percent(scale)}</span>{/if}
-        {#if it.kind === 'photo' && layouts.slotOf(it.slot)?.changed}<span class="new" title="Its edit changed in the library"><RefreshCw size={15} strokeWidth={2} /></span>{/if}
         <LedKey label="Show {name}" title={it.off ? 'Show it' : 'Hide it'} on={!it.off} onclick={() => layouts.change({ ...it, off: it.off ? undefined : true })} />
       </div>
       {#if open}
@@ -571,13 +566,6 @@
     color: #fabd2f;
   }
 
-  .new {
-    flex: none;
-    display: grid;
-    margin-right: 8px;
-    color: var(--label-yellow);
-  }
-
   h4 {
     margin: 4px 0 -4px;
     font-size: 0.95rem;
@@ -587,14 +575,5 @@
     margin: 0;
     color: var(--fg-dim);
     font-size: 0.86rem;
-  }
-
-  .wide {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-    min-height: 38px;
-    padding: 0 12px;
   }
 </style>

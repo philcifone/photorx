@@ -49,7 +49,7 @@
   import { editable, leftOut, whyNot } from './lib/theirs';
   import type { SavedEdit } from './editor/lib/api';
   import { app as editStore } from './editor/lib/app.svelte';
-  import { anyUnsaved, editCopy, settled } from './editor/lib/saves';
+  import { anyUnsaved, settled } from './editor/lib/saves';
   import { stack, type Stack, editFile, rawFirst } from './lib/stack';
   import { burst, type Burst } from './lib/burst';
   import { burstView, stackView } from './lib/group';
@@ -111,7 +111,7 @@
   import LayoutKeys from './layouts/LayoutKeys.svelte';
   import LayoutPage from './layouts/LayoutPage.svelte';
   import PageSize from './layouts/PageSize.svelte';
-  import { editOf, pictureUrl, type Listed } from './layouts/api';
+  import { pictureUrl, type Listed } from './layouts/api';
   import { layouts } from './layouts/layouts.svelte';
   import { keywords as keywordLibrary, sameKeyword } from './lib/keywords.svelte';
 
@@ -357,7 +357,6 @@
       if (id === null) return delivery.say('Not made', layouts.error);
       editStore.takePaper();
       await editStore.flush();
-      await layouts.catchUp(id);
       return goTo(layoutHash(id));
     }
     layOut([p]);
@@ -424,8 +423,8 @@
   /** The layout the open photo was exported from, if it was. */
   const madeFrom = $derived(loupe !== null && shown[loupe] ? layouts.list.find((l) => l.exports.includes(shown[loupe!].id)) : undefined);
 
-  /** A layout's photo in the editor: the layout's own copy of its edit. */
-  let copyOpen = $state.raw<{ photo: Photo; at: string; preview: string } | null>(null);
+  /** A layout's photo in the editor. Its edit is the library's, as from the grid. */
+  let slotOpen = $state.raw<{ photo: Photo; preview: string } | null>(null);
   async function editSlot(slot: string) {
     const [l, s] = [layouts.open, layouts.slotOf(slot)];
     if (!l || !s) return;
@@ -434,22 +433,19 @@
       if (s.photo_id === null) return;
       const photo = await getPhoto(s.photo_id);
       if (!editable(photo)) return sayLeftOut([photo]);
-      const at = editOf(l.id, slot);
-      editCopy({ id: photo.id, at });
       editStore.onLayout = true;
-      copyOpen = { photo, at, preview: pictureUrl(l.id, s, 1600) };
+      slotOpen = { photo, preview: pictureUrl(l.id, s, 1600) };
     } catch (e) {
       delivery.say(s.name, e instanceof Error ? e.message : String(e));
     }
   }
-  async function closeCopy() {
-    const c = copyOpen;
-    if (!c) return;
+  async function closeSlot() {
+    const s = slotOpen;
+    if (!s) return;
     await editStore.flush();
-    copyOpen = null;
+    slotOpen = null;
     await tick(); // the editor closes, with a last save of its own
-    await settled(c.at);
-    editCopy(null);
+    await settled(s.photo.id);
     editStore.onLayout = false;
     await layouts.edited();
   }
@@ -1109,7 +1105,7 @@
   }
   const crumbs = $derived(
     onLayout
-    ? [{ label: (editing !== null && editPhotos[editing]?.name) || folder?.path?.split('/').at(-1) || (allOpen || folderId !== null ? libraryName : 'Folders'), back: true }, { label: copyOpen ? copyOpen.photo.name : layouts.name || 'Layout' }]
+    ? [{ label: (editing !== null && editPhotos[editing]?.name) || folder?.path?.split('/').at(-1) || (allOpen || folderId !== null ? libraryName : 'Folders'), back: true }, { label: slotOpen ? slotOpen.photo.name : layouts.name || 'Layout' }]
     : importing.open !== null
     ? [{ label: 'Folders', href: '#/' }, { label: importing.card?.name ?? 'Card' }]
     : crumbsFor({
@@ -1124,7 +1120,7 @@
   /** The last crumb but one, at a photo: back to where it was opened. */
   function leavePhoto() {
     if (layouts.sizing) return void (layouts.sizing = null);
-    if (copyOpen) return void closeCopy();
+    if (slotOpen) return void closeSlot();
     if (onLayout) return goTo(gridHash);
     if (editing !== null) closeEdit();
     else if (viewing) viewing = null;
@@ -1236,7 +1232,7 @@
   async function applyHash() {
     const page = location.hash.match(/^#\/layout\/(\d+)$/);
     layouts.sizing = null;
-    if (copyOpen) await closeCopy(); // Back, out of a layout's photo
+    if (slotOpen) await closeSlot(); // Back, out of a layout's photo
     onLayout = page !== null;
     void layouts.go(page ? Number(page[1]) : null);
     if (page) return;
@@ -2096,11 +2092,11 @@
     onsettings={() => settingsDialog?.show()}
     action={layouts.sizing
       ? { ways: noWays }
-      : copyOpen && !editApp.maskTarget && !editApp.collage
-      ? { kind: 'done', enabled: true, title: 'Back to the layout', run: closeCopy }
-      : onLayout && !copyOpen
+      : slotOpen && !editApp.maskTarget && !editApp.collage
+      ? { kind: 'done', enabled: true, title: 'Back to the layout', run: closeSlot }
+      : onLayout && !slotOpen
       ? { kind: 'export', enabled: !!layouts.open, title: 'Export the layout', run: () => (layouts.exporting = true) }
-      : (editing !== null || copyOpen) && (editApp.maskTarget || editApp.collage)
+      : (editing !== null || slotOpen) && (editApp.maskTarget || editApp.collage)
       ? { kind: 'done', enabled: true, title: 'Done (Enter)', run: endMask }
       : editing !== null
       ? {
@@ -2120,8 +2116,8 @@
       : layouts.adding && loupe === null
       ? { ways: noWays }
       : { ways }}
-    film={(onLayout ? layouts.open && !copyOpen : editing === null && importing.open === null && !layouts.sizing && (viewing || filmed)) ? filmKey : undefined}
-    tools={layouts.sizing ? noKeys : copyOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
+    film={(onLayout ? layouts.open && !slotOpen : editing === null && importing.open === null && !layouts.sizing && (viewing || filmed)) ? filmKey : undefined}
+    tools={layouts.sizing ? noKeys : slotOpen ? editKeys : onLayout ? layoutKeys : editing !== null ? editKeys : loupe !== null || viewing ? photoKeys : null}
     over={(loupe !== null || !!viewing) && editing === null && !compare}
     covered={!!layouts.sizing}
     bind:tabEdge
@@ -2276,8 +2272,8 @@
   {#if viewing}<CullStrip list={viewing.list} at={viewing.at} many={viewing.many} onshow={(i) => (flushMove(), viewTo(i))} onmark={mark} onall={markAll} onremove={takeOff} />{/if}
 {/snippet}
 
-{#if copyOpen}
-  <Editor bind:this={editor} photos={[copyOpen.photo]} index={0} onmove={() => {}} onclose={closeCopy} onsaved={() => {}} version={serverVersion} preview={copyOpen.preview} />
+{#if slotOpen}
+  <Editor bind:this={editor} photos={[slotOpen.photo]} index={0} onmove={() => {}} onclose={closeSlot} onsaved={editSaved} version={serverVersion} preview={slotOpen.preview} />
 {:else if onLayout}
   <LayoutPage onadd={pickMore} onedit={editSlot} onleave={leavePhoto} ondelete={deleteLayout} />
 {:else if editing !== null && editPhotos[editing]}

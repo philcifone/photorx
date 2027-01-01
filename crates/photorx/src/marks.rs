@@ -76,16 +76,6 @@ pub struct OnLayout {
     pub photo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<i64>,
-    /// Its edit, the layout's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub setlist: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub changed: Option<i64>,
-    /// When the photo's own edit, that this was copied from, had changed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub copied: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -310,7 +300,7 @@ fn layouts(conn: &Connection) -> Result<Vec<Layout>> {
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut photos = conn.prepare(
-        "SELECT l.slot, p.path, l.from_layout, l.setlist, l.state, l.updated_at, l.library_at
+        "SELECT l.slot, p.path, l.from_layout
          FROM layout_photos l LEFT JOIN photos p ON p.id = l.photo_id
          WHERE l.layout_id = ?1 ORDER BY l.rowid",
     )?;
@@ -324,10 +314,6 @@ fn layouts(conn: &Connection) -> Result<Vec<Layout>> {
                     slot: r.get(0)?,
                     photo: r.get(1)?,
                     layout: r.get(2)?,
-                    setlist: r.get(3)?,
-                    state: r.get(4)?,
-                    changed: r.get(5)?,
-                    copied: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -642,12 +628,10 @@ fn add_layouts(tx: &Connection, layouts: &[Layout], at: &str) -> Result<()> {
             });
             tx.execute(
                 "INSERT OR IGNORE INTO layout_photos
-                     (layout_id, slot, photo_id, from_layout, setlist, state, updated_at, library_at)
+                     (layout_id, slot, photo_id, from_layout)
                  VALUES (?1, ?2, (SELECT id FROM photos WHERE path = ?3),
-                         (SELECT id FROM layouts WHERE id = ?4), ?5, ?6, ?7, ?8)",
-                params![
-                    l.id, p.slot, path, p.layout, p.setlist, p.state, p.changed, p.copied
-                ],
+                         (SELECT id FROM layouts WHERE id = ?4))",
+                params![l.id, p.slot, path, p.layout],
             )?;
         }
         for f in &l.saved {

@@ -74,7 +74,6 @@ class Layouts {
   private way = -1;
   readonly canUndo = $derived(this.past.length > 0);
   readonly canRedo = $derived(this.future.length > 0);
-  readonly changed = $derived(this.slots.filter((s) => s.changed && !s.missing));
 
   get dpi(): number {
     const n = Number(localStorage.getItem(DPI_KEY));
@@ -141,15 +140,6 @@ class Layouts {
     } catch (e) {
       this.error = say(e);
       return null;
-    }
-  }
-
-  /** Its photos' edits as the library has them now: they changed on its account. */
-  async catchUp(id: number): Promise<void> {
-    try {
-      for (const s of (await api.read(id)).photos) if (s.changed) await api.update(id, s.slot);
-    } catch {
-      // It says so itself, with a key to do it.
     }
   }
 
@@ -450,23 +440,11 @@ class Layouts {
 
   // ---------------------------------------------------------------------
 
-  /** Take a photo's edit from the library as it is now; without one, all that changed. */
-  async update(slot?: string): Promise<void> {
-    const l = this.open;
-    if (!l) return;
-    for (const s of slot ? this.slots.filter((x) => x.slot === slot) : this.changed) {
-      try {
-        this.fresh(await working(api.update(l.id, s.slot)));
-      } catch (e) {
-        this.error = say(e);
-      }
-    }
-  }
   private fresh(s: api.Slot): void {
     this.all = this.all.map((x) => (x.slot === s.slot ? s : x));
     this.fetch(s);
   }
-  /** Back from editing a photo: its copy may be another now. */
+  /** Back from editing a photo: its picture may be another now. */
   async edited(): Promise<void> {
     const l = this.open;
     if (!l) return;

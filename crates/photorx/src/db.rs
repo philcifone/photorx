@@ -177,8 +177,7 @@ const MIGRATIONS: &[&str] = &[
     "#,
     // 8 -> 9: layouts (SPEC 16). The page is one JSON text with a version of
     // its own (layout.rs), so what a page can hold grows without a migration.
-    // Its photos have rows, for what the database must follow: which photo it
-    // is, and the layout's own copy of its edit.
+    // Its photos have rows, for what the database must follow: which photo it is.
     r#"
     CREATE TABLE layouts (
         id         INTEGER PRIMARY KEY,
@@ -195,10 +194,6 @@ const MIGRATIONS: &[&str] = &[
         photo_id   INTEGER REFERENCES photos(id),
         -- or another layout, placed as a picture; neither once that is deleted
         from_layout INTEGER REFERENCES layouts(id) ON DELETE SET NULL,
-        setlist    TEXT,                         -- as in `edits`; NULL: no edit
-        state      TEXT,
-        updated_at INTEGER,                      -- this copy's stamp
-        library_at INTEGER,                      -- the stamp of the edit copied
         PRIMARY KEY (layout_id, slot)
     );
     CREATE INDEX layout_photos_by_photo ON layout_photos (photo_id);

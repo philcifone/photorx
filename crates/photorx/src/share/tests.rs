@@ -318,8 +318,8 @@ fn layouts_come_along_with_their_photos() {
     layout(&i, 1, "Card");
     layout(&i, 2, "Page");
     i.execute_batch(
-        "INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout, setlist)
-         VALUES (1, 'p1', 3, NULL, 'own'), (2, 'p1', NULL, 1, NULL);
+        "INSERT INTO layout_photos (layout_id, slot, photo_id, from_layout)
+         VALUES (1, 'p1', 3, NULL), (2, 'p1', NULL, 1);
          INSERT INTO layout_files (path, layout_id, size, mtime_ns, saved_at)
          VALUES ('/out/Card.pdf', 1, 1, 1, 1);",
     )
@@ -329,7 +329,7 @@ fn layouts_come_along_with_their_photos() {
     let got: Vec<String> = o
         .prepare(
             "SELECT a.name || ' in ' || a.library || ': ' || coalesce(p.path, f.name) || ' '
-                    || coalesce(l.setlist, '-') || ' ' || coalesce(x.path, '-')
+                    || coalesce(x.path, '-')
              FROM layouts a JOIN layout_photos l ON l.layout_id = a.id
              LEFT JOIN photos p ON p.id = l.photo_id LEFT JOIN layouts f ON f.id = l.from_layout
              LEFT JOIN layout_files x ON x.layout_id = a.id ORDER BY a.id",
@@ -342,8 +342,8 @@ fn layouts_come_along_with_their_photos() {
     assert_eq!(
         got,
         [
-            "Card in up/loads: up/loads/only.jpg own /out/Card.pdf",
-            "Page in up/loads: Card - -"
+            "Card in up/loads: up/loads/only.jpg /out/Card.pdf",
+            "Page in up/loads: Card -"
         ]
     );
     assert_eq!(one::<i64>(&o, "SELECT count(*) FROM layouts"), 3);

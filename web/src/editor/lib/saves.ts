@@ -8,8 +8,7 @@
 //   on another device, or never read here at all.
 // - A save that does not get through is kept and tried again, also after
 //   moving on to another photo.
-// - An edit is known by its address, not its photo: a layout has its own copy
-//   of a photo's edit, and the two never go to each other's place.
+// - A photo has one edit, opened from the grid or from a layout.
 
 import { deleteEdit, editUrl, getEdit, saveEdit, type SavedEdit } from './api';
 import type { RecipeDto, RecipeState } from './types';
@@ -134,16 +133,14 @@ export class OpenEdit {
   }
 }
 
-/** A layout's copy of a photo's edit, while that is what the editor is on. */
-let copy: { id: number; at: string } | null = null;
-export const editCopy = (of: typeof copy) => void (copy = of);
-/** When every save asked for so far is through, or waits to be tried again. */
-export const settled = (at: string): Promise<unknown> => tails.get(at) ?? Promise.resolve();
+/** When every save asked for so far of a photo's edit is through, or waits to be
+ *  tried again. */
+export const settled = (id: number): Promise<unknown> => tails.get(editUrl(id)) ?? Promise.resolve();
 
 /** Open photo `id`'s edit: what it is, and the way to save changes to it.
  *  Changes still on their way are the edit, wherever the server is. */
 export async function openEdit(id: number, events: SaveEvents): Promise<{ saved: SavedEdit; edit: OpenEdit }> {
-  const at = copy?.id === id ? copy.at : editUrl(id);
+  const at = editUrl(id);
   const waiting = unsaved.get(at);
   if (waiting?.held) return { saved: waiting.held, edit: waiting };
   // After any save under way, but nothing waits for it: a read that hangs

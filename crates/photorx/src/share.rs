@@ -416,11 +416,10 @@ pub fn bring_layouts(tx: &Connection, inside: &str) -> Result<usize> {
     }
     tx.execute_batch(
         "INSERT INTO main.layout_photos
-             (layout_id, slot, photo_id, from_layout, setlist, state, updated_at, library_at)
+             (layout_id, slot, photo_id, from_layout)
          SELECT laid.outer_id, l.slot,
                 (SELECT outer_id FROM pair WHERE inner_id = l.photo_id),
-                (SELECT f.outer_id FROM laid f WHERE f.inner_id = l.from_layout),
-                l.setlist, l.state, l.updated_at, l.library_at
+                (SELECT f.outer_id FROM laid f WHERE f.inner_id = l.from_layout)
          FROM i.layout_photos l JOIN laid ON laid.inner_id = l.layout_id ORDER BY l.rowid;
 
          INSERT INTO main.layout_files (path, layout_id, size, mtime_ns, saved_at)

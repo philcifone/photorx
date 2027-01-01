@@ -1,5 +1,5 @@
-//! A layout over the API: made, saved over what was read, its photos edited on
-//! copies of their own, and exported beside the photos without touching one.
+//! A layout over the API: made, saved over what was read, its photos shown with
+//! their edits in the library, and exported beside the photos without touching one.
 
 mod common;
 
@@ -67,24 +67,26 @@ fn a_layout_is_made_saved_edited_and_exported() {
     assert_eq!(ask("PUT", &at, old).0, 409);
     assert_eq!(save(&json!(1)).1, saved);
 
-    // Its photo is edited on a copy: the library's edit stays as it was.
+    // Its photo has the library's edit, as it is now: a new picture, here and on the
+    // shelf, when that is made, and when it is taken away.
+    let stamps = || {
+        let here = ask("GET", &at, Value::Null).1;
+        let photos = here["photos"].as_array().unwrap().clone();
+        let lake = photos.into_iter().find(|p| p["slot"] == slot.as_str());
+        let shelf = ask("GET", "/api/layouts", Value::Null).1;
+        (lake.unwrap()["stamp"].clone(), shelf[0]["stamp"].clone())
+    };
+    let bare = stamps();
     let edit = json!({ "recipe": { "channels": 1, "steps": [], "crop": { "x": 0, "y": 0, "w": 0.25, "h": 1 } }, "state": { "steps": [] } });
-    let copy = format!("{at}/photos/{slot}/edit");
-    let (status, said) = ask("PUT", &copy, edit);
+    let own = format!("/api/photos/{}/edit", lake["photo_id"]);
+    let (status, said) = ask("PUT", &own, edit.clone());
     assert_eq!(status, 200, "{said}");
-    assert_eq!(
-        ask("GET", &copy, Value::Null).1["recipe"]["crop"]["w"],
-        0.25
-    );
-    assert!(
-        ask(
-            "GET",
-            &format!("/api/photos/{}/edit", lake["photo_id"]),
-            Value::Null
-        )
-        .1["updated_at"]
-            .is_null()
-    );
+    let edited = stamps();
+    assert!(edited.0 != bare.0 && edited.1 != bare.1);
+    let gone = format!("{own}?base={}", said["updated_at"]);
+    assert_eq!(ask("DELETE", &gone, Value::Null).0, 204);
+    assert_eq!(stamps(), bare);
+    assert_eq!(ask("PUT", &own, edit).0, 200);
 
     // The shelf says which photos are on its page; the size is the edited picture's.
     let listed = ask("GET", "/api/layouts", Value::Null).1;
@@ -102,10 +104,9 @@ fn a_layout_is_made_saved_edited_and_exported() {
         (whole["width"].as_f64().unwrap() / 4.0).round()
     );
 
-    // The library's own photo, whose edit is another; and one that is not there.
+    // The same for the photo on no layout; and for one that is not there.
     let of = |id: &Value| ask("GET", &format!("/api/photos/{id}/size"), Value::Null);
-    let (_, own) = of(&lake["photo_id"]);
-    assert_eq!((&own["w"], &own["h"]), (&whole["width"], &whole["height"]));
+    assert_eq!(of(&lake["photo_id"]).1, size);
     assert_eq!(of(&json!(999_999)).0, 404);
 
     // Placed on another layout it is a picture there; never on itself.
