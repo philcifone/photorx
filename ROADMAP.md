@@ -47,7 +47,7 @@ because it was quicker that day; the rule against it is DRY, "don't repeat yours
   when each is used, and where a tool may differ. Two that only look alike stay two.
 - ○ **3. The gallery:** a page in `rx-ui` that shows every approved piece, live, light and
   dark, phone and desktop, with its name and when to use it (`just gallery` there).
-  - ✓ The page, with 22 pieces photoRx uses.
+  - ✓ The page, with 22 pieces: 21 that photoRx uses, and glitchRx's Shake.
   - ○ Those that need a photo or an app's edit to stand on, listed on its last card: the
     crop, mask and canvas screens, collage, text and shapes, and the steps' panel.
   - ○ photoRx's own that the others could use: the top bar, the breadcrumbs and what they say

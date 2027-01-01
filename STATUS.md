@@ -29,12 +29,9 @@ Updated 2027-01-01.
 
 ## Waiting on Phil
 
-- **Try `error-message-style-gallery-ui-tweak`** at http://192.168.1.239:7980: Settings, the
-  messages, Edit's Export. The gallery: http://192.168.1.239:5190.
-- **Then, to merge it:** tag `rx-ui`'s branch `style-gallery` and pin the tag in `web/package.json`,
-  which now points at the folder beside this one.
-- **Push `main`:** 0.21.0's work is merged there (layouts, the film strip, dupes, the filter bar),
-  not pushed, tagged or released.
+- **Push `main`:** Settings in categories, the messages and Edit's Export are merged there.
+  0.21.0 is not tagged or released.
+- **Your words for 0.21.0,** at the foot of this page.
 
 ## Watching
 
@@ -45,9 +42,9 @@ Updated 2027-01-01.
 
 ## In progress
 
-- Branch `error-message-style-gallery-ui-tweak` (Next up, 1): built as picked, gate green, not
-  merged. With `rx-ui`'s branch `style-gallery`: the shared pieces and the gallery.
-- Not tried on it: an iPhone, the desktop app, and a real card in Import.
+- On `main` for 0.21.0: layouts, the film strip, dupes, the filter bar, Settings in categories,
+  the messages and Edit's Export, on `rx-ui` 0.15.0, which has the style gallery.
+- Not tried in the last three: the desktop app, and a real card in Import.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
@@ -60,12 +57,8 @@ Updated 2027-01-01.
 
 Before 0.21.0 goes out, in this order, each on its own branch from `main`:
 
-1. `error-message-style-gallery-ui-tweak`: Settings in groups, each with an icon and a Young
-   Serif heading; the app's messages (`docs/options/messages/`); Edit's Export page put in
-   order; and the start of the style gallery in `rx-ui` (ROADMAP, the design system). Only
-   photoRx changes; glitchRx and scanRx take from the gallery when Phil updates them.
-2. `bug-bash`: everything new since 0.20.1, gone through on a phone and a desktop.
-3. The release: SPEC section 16, CHANGELOG, `just layers`, Phil's words, `docs/release.md`.
+1. `bug-bash`: everything new since 0.20.1, gone through on a phone and a desktop.
+2. The release: SPEC section 16, CHANGELOG, `just layers`, Phil's words, `docs/release.md`.
 
 After it, the rest of the design system (ROADMAP).
 - Any release: linear output from `rx-raw`, for scanRx (ROADMAP, "From scanRx").
