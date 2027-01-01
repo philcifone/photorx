@@ -28,7 +28,6 @@ import { LEVEL, isLevel, mul, spinMatrix, tiltMatrix, type Line, type Tilt } fro
 import { FIT, clampView, geometry, isZoomed, toggle, visible, type Geometry, type Point, type Rect, type View } from './view';
 import { usesSamples } from './palette';
 import { usesSeed } from './seed';
-import { shakeParams } from './shake';
 import * as groups from './groups';
 import { numberSteps, stepNumber } from './stepnames';
 import { CHANNELS_KEY, ENCODING_KEY } from './groups';
@@ -3145,15 +3144,6 @@ export class App {
     if (!s || s.params[p.name] !== undefined) return;
     s.params[p.name] = p.value;
     this.changed(false);
-  }
-
-  /** New settings for a step's own parameters; see shake.ts. */
-  shake(uid: string): void {
-    const s = this.step(uid);
-    const info = s && this.effect(s.effect);
-    if (!s || !info) return;
-    s.params = { ...s.params, ...shakeParams(info, Math.random) };
-    this.changed();
   }
 
   setEncoding(encoding: string): void {

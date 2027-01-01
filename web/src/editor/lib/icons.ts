@@ -3,7 +3,7 @@
 //
 // Picked by Phil from a contact sheet of Lucide icons: playful rather than
 // literal (a mountain for echo, a drum for stutter). The dice stays
-// reserved for re-rolling seeds, and shuffle for shaking settings. Distort
+// reserved for re-rolling seeds. Distort
 // is a shell (Phil, 2026-11-22), for its spiralling warp.
 
 import Shapes from '@lucide/svelte/icons/shapes';
