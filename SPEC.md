@@ -605,7 +605,7 @@ Views:
 - **Selecting by touch:** a finger held 0.6 seconds on a photo starts select mode with
   that photo; there, held and slid, it adds the run it crosses. The page scrolling
   ends a hold, and none starts in the right 30 px, an iPhone's scroll bar.
-- **Filter rows** (flag, colors, edited, stars, keyword) and the **Find** sheet
+- **Filter rows** (flag, colors, keyword; stars, and edited, layouts, dupes) and the **Find** sheet
   (D-68). Edited, the badge's aperture, shows photos with a saved edit; a stack or
   burst counts if any of its files has one.
 

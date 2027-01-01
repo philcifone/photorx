@@ -118,21 +118,6 @@
   {/if}
 {/snippet}
 
-<!-- Dupes only: the grid badge's icon. Last in its row: after the size on a
-     desktop, after Find on a phone. -->
-{#snippet dupes()}
-  <button
-    class="raised glow editedkey"
-    class:lit={filter.dupes}
-    aria-pressed={!!filter.dupes}
-    aria-label="Dupes"
-    title="Dupes only"
-    onclick={() => onchange({ ...filter, dupes: filter.dupes ? undefined : true })}
-  >
-    <Copy size={18} strokeWidth={1.75} />
-  </button>
-{/snippet}
-
 <!-- Two toolbars on one deck (Phil, 2026-12-01): what is shown, then how
      it is shown. Star filters will join the second. -->
 <div class="bars deck" bind:offsetHeight={height}>
@@ -181,29 +166,36 @@
     {/each}
   </div>
 
-  <!-- What was made here: edited photos only (the grid badge's own icon, which
-       glows while on), layouts only, or with both lit the two together. -->
-  <div class="made" role="group" aria-label="Edited and layouts">
+
+  <div class="words" role="group" aria-label="Keyword and find">
+  <!-- A keyword (D-66): the list opens to choose one; chosen, the key
+       says its last level and stays pressed in. -->
   <button
-    class="raised glow editedkey"
-    class:lit={filter.edited}
-    class:contradicted={stale.edited}
-    aria-pressed={!!filter.edited}
-    aria-label="Edited"
-    title="Edited photos only"
-    onclick={() => onchange({ ...filter, edited: filter.edited ? undefined : true })}
+    class="key kwkey"
+    class:on={!!filter.keyword}
+    class:contradicted={stale.keyword}
+    aria-pressed={!!filter.keyword}
+    title={filter.keyword ? `Keyword: ${filter.keyword} (and under it). Tap to change` : 'Filter by keyword'}
+    aria-label={filter.keyword ? `Keyword filter: ${filter.keyword}. Change` : 'Filter by keyword'}
+    onclick={onkeywords}
   >
-    <Aperture size={18} strokeWidth={1.75} />
+    <Tag size={17} strokeWidth={1.75} />
+    {#if filter.keyword}<span class="kwname">{filter.keyword.split('/').at(-1)}</span>{/if}
   </button>
+  <!-- Find (0.11.0, D-68): words, file types, cameras, lenses and dates,
+       in a sheet; set, the key says what it finds and stays pressed in,
+       as the keyword key does. -->
   <button
-    class="raised glow editedkey"
-    class:lit={filter.layouts}
-    aria-pressed={!!filter.layouts}
-    aria-label="Layouts"
-    title="Layouts"
-    onclick={() => onchange({ ...filter, layouts: filter.layouts ? undefined : true })}
+    class="key kwkey findkey"
+    class:on={finds(filter)}
+    class:contradicted={stale.find}
+    aria-pressed={finds(filter)}
+    title={finds(filter) ? `Finding: ${findSummary(filter)}. Tap to change (/)` : 'Find by words, file type, camera, lens or date (/)'}
+    aria-label={finds(filter) ? `Find: ${findSummary(filter)}. Change` : 'Find'}
+    onclick={onfind}
   >
-    <LayoutTemplate size={18} strokeWidth={1.75} />
+    <Search size={17} strokeWidth={1.75} />
+    {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
   </button>
   </div>
 
@@ -237,40 +229,6 @@
       </button>
     {/each}
   </div>
-  <div class="words" role="group" aria-label="Keyword and find">
-  <!-- A keyword (D-66): the list opens to choose one; chosen, the key
-       says its last level and stays pressed in. -->
-  <button
-    class="key kwkey"
-    class:on={!!filter.keyword}
-    class:contradicted={stale.keyword}
-    aria-pressed={!!filter.keyword}
-    title={filter.keyword ? `Keyword: ${filter.keyword} (and under it). Tap to change` : 'Filter by keyword'}
-    aria-label={filter.keyword ? `Keyword filter: ${filter.keyword}. Change` : 'Filter by keyword'}
-    onclick={onkeywords}
-  >
-    <Tag size={17} strokeWidth={1.75} />
-    {#if filter.keyword}<span class="kwname">{filter.keyword.split('/').at(-1)}</span>{/if}
-  </button>
-  <!-- Find (0.11.0, D-68): words, file types, cameras, lenses and dates,
-       in a sheet; set, the key says what it finds and stays pressed in,
-       as the keyword key does. -->
-  <button
-    class="key kwkey findkey"
-    class:on={finds(filter)}
-    class:contradicted={stale.find}
-    aria-pressed={finds(filter)}
-    title={finds(filter) ? `Finding: ${findSummary(filter)}. Tap to change (/)` : 'Find by words, file type, camera, lens or date (/)'}
-    aria-label={finds(filter) ? `Find: ${findSummary(filter)}. Change` : 'Find'}
-    onclick={onfind}
-  >
-    <Search size={17} strokeWidth={1.75} />
-    {#if finds(filter)}<span class="kwname">{findSummary(filter)}</span>{/if}
-  </button>
-  <span class="narrow-only dupekey">{@render dupes()}</span>
-  <!-- On a phone here, where it moves nothing. -->
-  <span class="narrow-only clear">{@render clear()}</span>
-  </div>
   <span class="end">
     <span class="narrow-only">{@render filterEnd()}</span>
     <!-- Thumbnail size, at the row's right end (option B, Phil,
@@ -288,8 +246,45 @@
       oninput={(e) => oncell(Number(e.currentTarget.value))}
       ondblclick={() => oncell(null)}
     />
-    <span class="wide-only">{@render dupes()}</span>
   </span>
+  <!-- What was made here: edited photos only (the grid badge's own icon, which
+       glows while on), layouts only, dupes only, or with more than one lit those
+       together. At the row's right end, after the thumbnail size on a desktop. -->
+  <div class="made" role="group" aria-label="Edited, layouts and dupes">
+  <button
+    class="raised glow madekey"
+    class:lit={filter.edited}
+    class:contradicted={stale.edited}
+    aria-pressed={!!filter.edited}
+    aria-label="Edited"
+    title="Edited photos only"
+    onclick={() => onchange({ ...filter, edited: filter.edited ? undefined : true })}
+  >
+    <Aperture size={18} strokeWidth={1.75} />
+  </button>
+  <button
+    class="raised glow madekey"
+    class:lit={filter.layouts}
+    aria-pressed={!!filter.layouts}
+    aria-label="Layouts"
+    title="Layouts"
+    onclick={() => onchange({ ...filter, layouts: filter.layouts ? undefined : true })}
+  >
+    <LayoutTemplate size={18} strokeWidth={1.75} />
+  </button>
+  <button
+    class="raised glow madekey"
+    class:lit={filter.dupes}
+    aria-pressed={!!filter.dupes}
+    aria-label="Dupes"
+    title="Dupes only"
+    onclick={() => onchange({ ...filter, dupes: filter.dupes ? undefined : true })}
+  >
+    <Copy size={18} strokeWidth={1.75} />
+  </button>
+  <!-- On a phone here, where it moves nothing but these. -->
+  <span class="narrow-only clear">{@render clear()}</span>
+  </div>
 </div>
 </div>
 </div>
@@ -373,15 +368,21 @@
     width: 40px;
     padding: 0;
   }
+  /* At the right end, on a line of its own too: `.end` takes the room before it. */
+  .view > .end {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
   .made {
+    margin-left: auto;
     display: flex;
     gap: 5px;
   }
-  .editedkey {
+  .madekey {
     display: grid;
     place-items: center;
     flex: none;
-    width: 40px;
+    width: 54px;
     height: 34px;
     padding: 0;
   }
@@ -468,8 +469,8 @@
     font-weight: 500;
   }
   /* One column (App.svelte): both rows fill the screen, on the same eleven
-     columns: 4 flags, 5 colors, 2 made here; the order's 2, 5 stars, and 4 for
-     the keyword and search. A group of n is n columns and the gaps between. */
+     columns: 4 flags, 5 colors, 2 for the keyword and search; the order's 2, 5
+     stars, and 4 for the three made here. A group of n is n columns and the gaps between. */
   @media (max-width: 720px) {
     .filter,
     .view {
@@ -490,12 +491,12 @@
       min-width: 0;
       gap: var(--gap);
     }
-    .made,
+    .words,
     .view > .sortkey {
       --n: 2;
     }
     .flags,
-    .words {
+    .made {
       --n: 4;
     }
     .colors,
@@ -504,7 +505,8 @@
     }
     .flags .key,
     .flags .key.icon,
-    .editedkey,
+    .madekey,
+    .kwkey,
     .dot,
     .star {
       flex: 1 1 0;
@@ -515,16 +517,12 @@
     .sortkey {
       padding: 0;
     }
-    /* A keyword or a search takes what room its name needs of the two. */
+    /* No room for what they find: lit, they say it in their sheets. */
     .kwkey {
-      flex: 1 1 auto;
       justify-content: center;
-      max-width: none;
-      padding: 0 6px;
     }
-    .dupekey {
-      flex: 1 1 0;
-      min-width: 32px;
+    .kwname {
+      display: none;
     }
     .clear {
       flex: none;
@@ -535,6 +533,7 @@
     }
     /* On a line of its own, when there is something to say. */
     .view > .end {
+      order: 1;
       flex: 1 0 100%;
       justify-content: flex-end;
     }
