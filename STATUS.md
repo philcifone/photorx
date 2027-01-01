@@ -29,6 +29,7 @@ Updated 2027-01-01.
 
 ## Waiting on Phil
 
+- **Picks** on the three options pages: Settings, the messages, Export.
 - **Push `main`:** 0.21.0's work is merged there (layouts, the film strip, dupes, the filter bar),
   not pushed, tagged or released.
 
@@ -41,7 +42,9 @@ Updated 2027-01-01.
 
 ## In progress
 
-- Nothing on a branch. 0.21.0 gathers on `main`; what is left before it goes out is under Next up.
+- Branch `error-message-style-gallery-ui-tweak` (Next up, 1): the options pages are up and nothing
+  is built yet. Settings and Export: `docs/options/settings-and-export/`; the messages, with the
+  answers so far: `docs/options/messages/`. The gallery in `rx-ui` comes after them.
 - Not tried in 0.20.0: a NAS that stops answering (a frozen mounted drive was), the
   desktop app's window with a drive gone, a Mac, and a rename made on the NAS or another
   computer, which photoRx sees at its next look, not at once.
